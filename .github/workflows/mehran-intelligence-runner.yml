@@ -487,7 +487,6 @@ jobs:
                     "worker.js",
                     "scripts/intelligence-agent.mjs",
                     "scripts/intelligence-capabilities.mjs",
-                    "scripts/intelligence-capabilities.test.mjs",
                     "scripts/intelligence-inbox-schema.mjs",
                     "scripts/intelligence-patch-policy.mjs"
                   ]
