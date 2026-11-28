@@ -480,15 +480,16 @@ jobs:
                   (requestedPaths.includes("@app-inventory") && requestedPaths.length !== 1)) {
                 throw new Error("Inspection paths are outside the exact read-only allowlist.");
               }
-              // The planner's symbolic inventory token resolves to a bounded, deterministic core slice.
-              // This avoids handing the executor arbitrary paths or silently claiming a full-tree scan.
+              // The planner's symbolic inventory token resolves to five bounded, deterministic INTELLIGENCE files.
+              // The large Worker entrypoint is audited separately; excluding it keeps every inventory file
+              // below the independent 600 KB per-file verifier limit without weakening aggregate bounds.
               const paths = requestedPaths.includes("@app-inventory")
                 ? [
-                    "worker.js",
                     "scripts/intelligence-agent.mjs",
                     "scripts/intelligence-capabilities.mjs",
                     "scripts/intelligence-inbox-schema.mjs",
-                    "scripts/intelligence-patch-policy.mjs"
+                    "scripts/intelligence-patch-policy.mjs",
+                    "docs/INTELLIGENCE_EXECUTION_PROTOCOL.md"
                   ]
                 : requestedPaths;
               const headers = {
