@@ -41,10 +41,13 @@ test("queued, in-progress, and retrying packages still block generation", () => 
   }
 });
 
-test("runner sends the explicit attention-required bypass for scheduled generation", () => {
+test("deterministic read-only mission generation runs automatically without an opt-in variable", () => {
   assert.match(runnerSource, /ignoreAttentionRequiredBlockers:\s*true/);
-  assert.match(runnerSource, /process\.env\.GITHUB_EVENT_NAME === "push"/,
-    "an explicitly enabled deterministic bootstrap must also run after runner workflow updates");
+  assert.match(runnerSource, /process\.env\.GITHUB_EVENT_NAME === "schedule"/);
+  assert.match(runnerSource, /process\.env\.GITHUB_EVENT_NAME === "push"/);
+  assert.match(runnerSource, /process\.env\.GITHUB_EVENT_NAME === "workflow_dispatch"/);
+  assert.doesNotMatch(runnerSource, /MEHRAN_MISSION_GENERATOR_ENABLED/);
+  assert.match(runnerSource, /AI-capable task execution stays behind its separate opt-in gate/);
 });
 
 test("completed, failed, and cancelled packages do not block a new cycle", () => {
