@@ -508,6 +508,7 @@ test("isolated test workflow runs one fixed suite without secrets or network acc
     "node:test",
     "./intelligence-patch-apply.mjs",
     "./intelligence-inspection-excerpts.mjs",
+    "./intelligence-routine-planner.mjs",
     "node:assert/strict",
     "node:fs",
     "./intelligence-patch-policy.mjs",
