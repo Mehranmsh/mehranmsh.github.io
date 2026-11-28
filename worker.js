@@ -8412,7 +8412,7 @@ export default {
           const cycleDate = cycleMatch ? new Date(Date.UTC(Number(cycleMatch[1]), Number(cycleMatch[2]) - 1, Number(cycleMatch[3]), Number(cycleMatch[4]), Number(cycleMatch[5]))) : null;
           if (!cycleMatch || !cycleDate || cycleDate.toISOString().replace(/[^0-9T]/g, "").slice(0, 13) !== cycleKey || Number(cycleMatch[5]) % 15 !== 0) return error("A valid UTC 15-minute cycle key is required.", 400);
           const packageId = crypto.randomUUID();
-          const mission = "service health check, repository quality check, and source security audit";
+          const mission = "service health check, repository quality check, source security audit, and repository inventory inspection";
           const idempotencyKey = "mission-generator:" + cycleKey;
           const planned = await planIntelligenceMission(env, {
             mission,
