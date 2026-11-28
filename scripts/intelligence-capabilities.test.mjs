@@ -3,6 +3,7 @@ import "./intelligence-mission-generator-policy.test.mjs";
 import "./intelligence-mission-generator-d1.test.mjs";
 import { applyValidatedPatchInMemory, readBoundedResponse } from "./intelligence-patch-apply.mjs";
 import { buildIntelligenceInspectionExcerpt, INTELLIGENCE_INSPECTION_EXCERPT_POLICY } from "./intelligence-inspection-excerpts.mjs";
+import { buildDeterministicRoutinePlan } from "./intelligence-routine-planner.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { validatePatchProposal, PATCH_PROPOSAL_POLICY, isAllowedPatchPath, isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
@@ -1892,4 +1893,19 @@ test("deferred optional AI retries do not block deterministic package finalizati
   assert.match(workerSource, /optionalPendingTasks = rows\.filter/);
   assert.match(workerSource, /: counts\.inProgress \? "in_progress"[\s\S]*?: counts\.retryWaiting && !hasRunnableQueued \? "waiting_retry"/);
   assert.match(workerSource, /Required tasks cannot depend on deferred optional AI tasks/);
+});
+
+
+test("every deterministic scheduled cycle includes bounded repository inventory", () => {
+  const mission = "service health check, repository quality check, source security audit, and repository inventory inspection";
+  const plan = buildDeterministicRoutinePlan(mission);
+  assert.deepEqual(plan.tasks.map(task => task.actionType), [
+    "service_health_report",
+    "repository_quality_check",
+    "source_security_audit",
+    "inspect_repository"
+  ]);
+  const inventory = plan.tasks.find(task => task.actionType === "inspect_repository");
+  assert.deepEqual(inventory.paths, ["@app-inventory"]);
+  assert.ok(workerSource.includes('const mission = "'+mission+'";'));
 });
