@@ -11,6 +11,7 @@ on:
     paths:
       - ".github/workflows/mehran-intelligence-runner.yml"
       - "scripts/intelligence-routine-planner.mjs"
+      - "worker.js"
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
