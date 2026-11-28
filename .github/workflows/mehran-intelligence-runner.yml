@@ -225,11 +225,13 @@ jobs:
             // Telemetry must never block mission execution during a rolling Worker deployment.
             console.log("Runner start telemetry temporarily unavailable; continuing work: " + String(error?.message || error).slice(0,160));
           }
-          // Scheduled generation remains opt-in. Once enabled, owner-authorized generation may
-          // pass attention_required packages, but active queued/running/retrying work still blocks it.
+          // The routine mission is deterministic, read-only, idempotent, and explicitly
+          // excludes AI inference. Run it automatically on every scheduled tick and runner
+          // workflow/source push; owner authorization and the Worker's D1 reservation remain
+          // mandatory. AI-capable task execution stays behind its separate opt-in gate.
           const missionGenerationRequested =
-            ((process.env.GITHUB_EVENT_NAME === "schedule" || process.env.GITHUB_EVENT_NAME === "push") &&
-             process.env.MEHRAN_MISSION_GENERATOR_ENABLED === "true") ||
+            process.env.GITHUB_EVENT_NAME === "schedule" ||
+            process.env.GITHUB_EVENT_NAME === "push" ||
             process.env.GITHUB_EVENT_NAME === "workflow_dispatch";
           if (missionGenerationRequested) {
             if (orchestratorToken.length < 40 || orchestratorToken.length > 200) {
