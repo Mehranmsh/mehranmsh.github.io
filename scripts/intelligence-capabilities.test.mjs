@@ -1749,7 +1749,7 @@ test("repository architecture inventory remains deterministic through runner exe
   assert.ok(routinePlannerSource.includes('actionType: "inspect_repository"'));
   assert.ok(routinePlannerSource.includes("No AI inference or repository writes are used."));
   assert.ok(routinePlannerSource.includes('paths: ["@app-inventory"]'));
-  assert.ok(routinePlannerSource.includes("complete safe application source tree"));
+  assert.ok(routinePlannerSource.includes("bounded INTELLIGENCE core source slice"));
   assert.ok(workerSource.includes("const deterministicPlan = buildDeterministicRoutinePlan(mission)"));
   assert.ok(workerSource.includes("aiInferenceUsed: false"));
   assert.ok(runnerSource.includes("No model inference or semantic review was used."));
