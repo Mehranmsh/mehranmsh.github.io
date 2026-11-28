@@ -115,18 +115,20 @@ test("D1 reservation is serialized, leased, and prevents competing package inser
 });
 
 
-test("scheduled routine mission creates exactly three deterministic checks without AI-only inventory", () => {
+test("scheduled routine mission creates four deterministic checks including bounded repository inventory", () => {
   const plan = buildDeterministicRoutinePlan(
-    "service health check, repository quality check, and source security audit"
+    "service health check, repository quality check, source security audit, and repository inventory inspection"
   );
   assert.ok(plan);
   assert.deepEqual(plan.tasks.map(task => task.actionType), [
     "service_health_report",
     "repository_quality_check",
-    "source_security_audit"
+    "source_security_audit",
+    "inspect_repository"
   ]);
-  assert.ok(!plan.tasks.some(task => task.actionType === "inspect_repository"));
-  assert.equal(plan.acceptanceCriteria.length, 5);
+  const inventory = plan.tasks.find(task => task.actionType === "inspect_repository");
+  assert.deepEqual(inventory.paths, ["@app-inventory"]);
+  assert.equal(plan.acceptanceCriteria.length, 6);
 });
 
 test("explicit repository inventory requests still create an inventory task", () => {
