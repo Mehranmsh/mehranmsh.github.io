@@ -22,8 +22,8 @@ export function buildDeterministicRoutinePlan(mission) {
       /(repository|repo|source|code|worker|intelligence|مخزن|سورس|کد|ورکر|اینتلیجنس)/i.test(text)) {
     add({
       taskId: "repository-inventory",
-      title: "Inventory the complete safe application source tree",
-      description: "Enumerate tracked application source files across all modules, excluding secrets, private data, workflows, dependencies, vendor code, and generated output. No AI inference or repository writes are used.",
+      title: "Inventory the bounded INTELLIGENCE core source slice",
+      description: "Inspect the five-file deterministic INTELLIGENCE core slice against one immutable commit. The slice stays below the 750 KB aggregate limit and excludes secrets, private data, and generated output. No AI inference or repository writes are used.",
       actionType: "inspect_repository",
       paths: ["@app-inventory"],
       dependsOn: []
