@@ -1167,14 +1167,14 @@ jobs:
       - name: Publish sanitized failure diagnostics
         if: always()
         env:
-          MEHRAN_AGENT_TOKEN: ${{ secrets.MEHRAN_AGENT_TOKEN }}
+          MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
           MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
         run: |
           node --input-type=module <<'NODE'
           const base = process.env.MEHRAN_AGENT_URL;
-          const token = process.env.MEHRAN_AGENT_TOKEN || "";
+          const token = process.env.MEHRAN_ORCHESTRATOR_TOKEN || "";
           if (!base || token.length < 40 || token.length > 200) {
-            console.log("Failure diagnostics skipped: runner identity unavailable.");
+            console.log("Failure diagnostics skipped: owner identity unavailable.");
             process.exit(0);
           }
           const response = await fetch(base + "/agent/v1/work-packages/scope-diagnostics", {
