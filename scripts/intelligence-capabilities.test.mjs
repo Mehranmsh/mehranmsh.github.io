@@ -23,6 +23,7 @@ import {
   validateIntelligenceCapabilityRequest
 } from "./intelligence-capabilities.mjs";
 
+import "./intelligence-remediation-planner.test.mjs";
 const workerSource = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
 const indexSource = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const runnerSource = readFileSync(new URL("../.github/workflows/mehran-intelligence-runner.yml", import.meta.url), "utf8");
