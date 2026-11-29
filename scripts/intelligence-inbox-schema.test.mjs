@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validatePrivateIntelligenceMission, resolvePrivateIntelligenceInspectionPaths } from "./intelligence-inbox-schema.mjs";
+import { validatePrivateIntelligenceMission, classifyPrivateIntelligenceMission, resolvePrivateIntelligenceInspectionPaths } from "./intelligence-inbox-schema.mjs";
 
 function validMission() {
   return {
@@ -130,4 +130,48 @@ test("rejects repair targets on read-only missions", () => {
   const mission = validMission();
   mission.scope.patch_target_path = "worker.js";
   assert.deepEqual(validatePrivateIntelligenceMission(mission), ["repair_target_path_in_read_only_scope"]);
+});
+
+
+test("auto classification routes explicit bounded code changes to proposal-only repair", () => {
+  const mission = validMission();
+  mission.title = "Repair the worker retry loop";
+  mission.objective = "Fix the retry loop in the worker and add a regression test for the corrected behavior.";
+  mission.scope.mode = "auto_classify";
+  mission.scope.allowed_actions.push("run_repository_tests", "propose_code_patch");
+  mission.scope.patch_target_path = "worker.js";
+  mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","non_draft_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
+  assert.deepEqual(validatePrivateIntelligenceMission(mission), []);
+  assert.deepEqual(classifyPrivateIntelligenceMission(mission), {
+    mode: "bounded_app_repair",
+    reason: "explicit_change_intent_and_allowlisted_target"
+  });
+});
+
+test("auto classification keeps diagnostic requests on deterministic read-only path", () => {
+  const mission = validMission();
+  mission.title = "Inspect repository architecture";
+  mission.objective = "Review the current repository architecture and report evidence-backed risks and recommendations.";
+  mission.scope.mode = "auto_classify";
+  mission.scope.allowed_actions.push("run_repository_tests", "propose_code_patch");
+  mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","non_draft_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
+  assert.deepEqual(validatePrivateIntelligenceMission(mission), []);
+  assert.deepEqual(classifyPrivateIntelligenceMission(mission), {
+    mode: "read_only_diagnostic",
+    reason: "no_explicit_change_intent"
+  });
+});
+
+test("auto classification fails closed when a change request has no allowlisted target", () => {
+  const mission = validMission();
+  mission.title = "Fix the worker retry loop";
+  mission.objective = "Repair the retry loop and add a regression test for the issue.";
+  mission.scope.mode = "auto_classify";
+  mission.scope.allowed_actions.push("run_repository_tests", "propose_code_patch");
+  mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","non_draft_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
+  assert.deepEqual(validatePrivateIntelligenceMission(mission), []);
+  assert.deepEqual(classifyPrivateIntelligenceMission(mission), {
+    mode: "needs_owner_scope",
+    reason: "change_intent_requires_allowlisted_target"
+  });
 });
