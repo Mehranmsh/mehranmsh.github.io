@@ -33,6 +33,19 @@ const REPAIR_FORBIDDEN = Object.freeze([
  * isolated test-gated draft-PR runner. Production writes, merge, deploy,
  * secrets, wallet data, and arbitrary shell remain prohibited.
  */
+export function classifyPrivateIntelligenceMission(mission) {
+  const text = [mission?.title, mission?.objective].filter(value => typeof value === "string").join("\\n");
+  const changeIntent = /\\b(fix|repair|change|modify|update|edit|implement|build|create|add|remove|delete|refactor|improve|enhance|optimize|deploy|merge|apply|write|resolve|remediate|harden|secure|upgrade|install|configure|migrate|rewrite|correct|address)\\b|ترمیم|تعمیر|اصلاح|تغییر|بهبود|پیاده[\\s\\u200c]*سازی|ایجاد|ساخت|اضافه|حذف|بازنویسی|بهینه[\\s\\u200c]*سازی|استقرار|برطرف|رفع|حل|درست(?:ش|ن)?|ارتقا|نصب|پیکربندی|مهاجرت|ایمن[\\s\\u200c]*سازی|سخت[\\s\\u200c]*سازی|به[\\s\\u200c]*روزرسانی/i;
+  if (!changeIntent.test(text)) {
+    return Object.freeze({ mode: "read_only_diagnostic", reason: "no_explicit_change_intent" });
+  }
+  if (typeof mission?.scope?.patch_target_path !== "string" ||
+      !isAllowedPatchPath(mission.scope.patch_target_path)) {
+    return Object.freeze({ mode: "needs_owner_scope", reason: "change_intent_requires_allowlisted_target" });
+  }
+  return Object.freeze({ mode: "bounded_app_repair", reason: "explicit_change_intent_and_allowlisted_target" });
+}
+
 export function validatePrivateIntelligenceMission(mission) {
   const reasons = [];
   if (!mission || typeof mission !== "object" || Array.isArray(mission)) {
@@ -50,7 +63,7 @@ export function validatePrivateIntelligenceMission(mission) {
   }
   const mode = mission.scope?.mode;
   if (!mission.scope || typeof mission.scope !== "object" ||
-      !["read_only_diagnostic","bounded_app_repair"].includes(mode)) {
+      !["read_only_diagnostic","bounded_app_repair","auto_classify"].includes(mode)) {
     reasons.push("scope_mode_mismatch");
   }
   const allowed = mission.scope?.allowed_actions;
@@ -64,14 +77,14 @@ export function validatePrivateIntelligenceMission(mission) {
   if (mode === "read_only_diagnostic" && Array.isArray(allowed) && allowed.includes("propose_code_patch")) {
     reasons.push("repair_action_in_read_only_scope");
   }
-  if (mode === "bounded_app_repair") {
+  if (mode === "bounded_app_repair" || mode === "auto_classify") {
     if (typeof mission.objective === "string" && mission.objective.trim().length > 800) {
       reasons.push("repair_objective_too_long");
     }
     if (typeof mission.scope.patch_target_path !== "string" || !isAllowedPatchPath(mission.scope.patch_target_path)) {
       reasons.push("repair_target_path_invalid");
     }
-  } else if (mission.scope?.patch_target_path !== undefined) {
+  } else if (mode === "read_only_diagnostic" && mission.scope?.patch_target_path !== undefined) {
     reasons.push("repair_target_path_in_read_only_scope");
   }
   if (mission.scope?.inspect_paths !== undefined) {
@@ -82,7 +95,7 @@ export function validatePrivateIntelligenceMission(mission) {
       reasons.push("inspection_paths_invalid");
     }
   }
-  const requiredForbidden = mode === "bounded_app_repair" ? REPAIR_FORBIDDEN : READ_ONLY_FORBIDDEN;
+  const requiredForbidden = ["bounded_app_repair","auto_classify"].includes(mode) ? REPAIR_FORBIDDEN : READ_ONLY_FORBIDDEN;
   if (!Array.isArray(mission.scope?.forbidden) ||
       !requiredForbidden.every(action => mission.scope.forbidden.includes(action))) {
     reasons.push("forbidden_actions_incomplete");
