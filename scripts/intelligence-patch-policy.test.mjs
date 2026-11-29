@@ -32,3 +32,24 @@ test("rejects unsafe or excessive hunk counts", () => {
     assert.equal(validatePatchProposal(input).code, "invalid_hunk_counts");
   }
 });
+
+const sourcePath = "scripts/intelligence-bounded-response.mjs";
+const sourceDiff = `--- a/${sourcePath}
++++ b/${sourcePath}
+@@ -1,2 +1,2 @@
+-export async function oldReader() {
++export async function readBoundedResponse() {
+   return "bounded";
+`;
+test("allows only one context-anchored hunk for the bounded source utility", () => {
+  const result = validatePatchProposal({ ...base, targetPaths: [sourcePath], diff: sourceDiff });
+  assert.equal(result.ok, true);
+  assert.equal(result.mode, "single_hunk_source");
+  assert.equal(result.contextLines, 1);
+});
+test("rejects source edits without context and multiple hunks", () => {
+  const noContext = sourceDiff.replace("@@ -1,2 +1,2 @@", "@@ -1,1 +1,1 @@").replace("   return \"bounded\";\n", "");
+  assert.equal(validatePatchProposal({ ...base, targetPaths: [sourcePath], diff: noContext }).code, "source_patch_requires_context");
+  const multiple = sourceDiff.replace("   return \"bounded\";\n", "   return \"bounded\";\n@@ -4,1 +4,1 @@\n-old\n+new\n");
+  assert.equal(validatePatchProposal({ ...base, targetPaths: [sourcePath], diff: multiple }).code, "multiple_hunks_not_allowed");
+});
