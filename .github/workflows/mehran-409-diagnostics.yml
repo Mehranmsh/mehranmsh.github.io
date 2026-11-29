@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Read aggregate work-package and generator-lock diagnostics
+      - name: Read read-only work-package and generator-lock diagnostics
         env:
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
           MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
@@ -48,8 +48,8 @@ jobs:
           let data;
           try { data = JSON.parse(raw); }
           catch { throw new Error("Diagnostics endpoint returned non-JSON HTTP " + response.status); }
-          if (!response.ok || data.success !== true || data.readOnly !== true || data.aggregateOnly !== true) {
-            throw new Error("Read-only production diagnostics failed; HTTP " + response.status);
+          if (!response.ok || data.success !== true || data.readOnly !== true || data.aggregateOnly !== false) {
+            throw new Error("Read-only production diagnostics contract failed; HTTP " + response.status);
           }
           const report = {
             readOnly: data.readOnly,
