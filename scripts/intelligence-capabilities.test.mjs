@@ -176,8 +176,8 @@ test("fixed repository tests are active only through the isolated GitHub runner"
   assert.match(workerSource, /validPatchBaseSha/);
   assert.match(workerSource, /actionType === "run_repository_tests"/);
   assert.match(workerSource, /report\.mode !== "isolated_fixed_repository_test"/);
-  assert.match(workerSource, /report\.testSuite !== "scripts\/\\*\.test\.mjs"/);
-  assert.match(runnerSource, /node --test --test-reporter=tap scripts\/\\*\.test\.mjs/);
+  assert.match(workerSource, /report\.testSuite !== "scripts\/\*\.test\.mjs"/);
+  assert.match(runnerSource, /node --test --test-reporter=tap scripts\/\*\.test\.mjs/);
   assert.match(workerSource, /before\.action_payload/);
   assert.match(workerSource, /expectedPayload\.baseSha !== parsedReport\.baseSha/);
   assert.match(runnerSource, /if \(task\.actionType === "run_repository_tests"\)/);
