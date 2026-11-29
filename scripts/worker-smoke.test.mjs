@@ -30,7 +30,7 @@ const planHistoryImport = 'import { compareIntelligencePlanVersions } from "./sc
 const planLearningImport = 'import { learnFromIntelligencePlanOutcomes } from "./scripts/intelligence-plan-learning.mjs";';
 const analysisValidationImport = 'import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } from "./scripts/intelligence-analysis-validation.mjs";';
 const objectiveVerificationImport = 'import { normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";';
-const remediationPlannerImport = "import { buildIntelligenceRemediationPlan } from \"./scripts/intelligence-remediation-planner.mjs\";";
+const remediationPlannerImport = 'import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";';
 if (!workerSource.includes(capabilityImport) || !workerSource.includes(patchStoreImport) || !workerSource.includes(patchPolicyImport) ||
     !workerSource.includes(patchGenerationImport) || !workerSource.includes(inboxSchemaImport) ||
     !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport)) {
@@ -74,6 +74,7 @@ const analysisValidationSource = (await readFile(new URL("./intelligence-analysi
   .replace("export function validateRepositoryAnalysis", "function validateRepositoryAnalysis");
 const objectiveVerificationSource = await readFile(new URL("./intelligence-objective-verification.mjs", import.meta.url), "utf8");
 const remediationPlannerSource = (await readFile(new URL("./intelligence-remediation-planner.mjs", import.meta.url), "utf8"))
+   .replace("export function buildIntelligenceFailureFingerprints", "function buildIntelligenceFailureFingerprints")
   .replace("export function buildIntelligenceRemediationPlan", "function buildIntelligenceRemediationPlan");
 const feedbackReviewSource = (await readFile(new URL("./intelligence-feedback-review.mjs", import.meta.url), "utf8"))
   .replace('from "./intelligence-feedback-learning.mjs"', 'from "' + feedbackLearningUrl + '"')

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildIntelligenceRemediationPlan } from "./intelligence-remediation-planner.mjs";
+import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./intelligence-remediation-planner.mjs";
 
 test("remediation planner prioritizes unknown failures without pretending to know their root cause", () => {
   const plan = buildIntelligenceRemediationPlan({
@@ -53,4 +53,40 @@ test("empty diagnostics produce an explicit no-action plan", () => {
   const plan = buildIntelligenceRemediationPlan({});
   assert.equal(plan.status, "no_actionable_blockers");
   assert.deepEqual(plan.items, []);
+});
+
+
+test("failure fingerprints identify evidenced root causes without returning raw failure text", () => {
+  const rows = [
+    { action_type: "run_repository_tests", result_text: "AssertionError: expected true but got false" },
+    { action_type: "run_repository_tests", result_text: "AssertionError: expected true but got false" },
+    { action_type: "inspect_repository", result_text: "Error: Cannot find module './missing.mjs'" },
+    { action_type: "propose_code_patch", result_text: "Workers AI quota exceeded (429)" },
+    { action_type: "service_health_report", result_text: "private token=do-not-return-this-value; opaque failure" }
+  ];
+  const fingerprints = buildIntelligenceFailureFingerprints(rows);
+  assert.ok(fingerprints.some(item => item.id === "test_assertion" && item.count === 2 && item.confidence === "high"));
+  assert.ok(fingerprints.some(item => item.id === "module_resolution" && item.count === 1));
+  assert.ok(fingerprints.some(item => item.id === "workers_ai_quota" && item.count === 1));
+  assert.ok(fingerprints.some(item => item.id === "unclassified_failure" && item.confidence === "insufficient_evidence"));
+  assert.equal(JSON.stringify(fingerprints).includes("do-not-return-this-value"), false);
+  assert.equal(JSON.stringify(fingerprints).includes("private token"), false);
+});
+
+test("remediation plan uses evidence fingerprints and keeps all recommendations review-only", () => {
+  const fingerprints = buildIntelligenceFailureFingerprints([
+    { action_type: "run_repository_tests", result_text: "AssertionError: expected status 200" },
+    { action_type: "run_repository_tests", result_text: "AssertionError: expected status 200" }
+  ]);
+  const plan = buildIntelligenceRemediationPlan({ failureFingerprints: fingerprints });
+  assert.equal(plan.items[0].id, "root_cause_test_assertion");
+  assert.equal(plan.items[0].count, 2);
+  assert.match(plan.items[0].rootCause, /test or acceptance assertion failed/);
+  assert.equal(plan.items[0].automaticExecution, false);
+  assert.equal(plan.items[0].requiresReview, true);
+  assert.equal(plan.safety.aiInference, false);
+  assert.equal(plan.safety.secretAccess, false);
+  assert.equal(plan.safety.userDataAccess, false);
+  assert.equal(plan.safety.walletAccess, false);
+  assert.equal(plan.safety.transactionExecution, false);
 });
