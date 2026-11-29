@@ -3676,6 +3676,7 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
             }
             return { meta: { changes: 0 } };
           }
+          if (sql.includes("INSERT OR IGNORE INTO intelligence_task_quarantine")) return { meta: { changes: 1 } };
           if (sql.includes("INSERT INTO intelligence_task_events")) return { meta: { changes: 1 } };
           throw new Error("Unexpected claim lifecycle run(): " + sql);
         }
