@@ -1,8 +1,13 @@
 const EXPECTED_RUNNER_NAME = "MEHRAN INTELLIGENCE private work-package runner";
+const RUNNER_WORKFLOW_PATH = ".github/workflows/mehran-intelligence-runner.yml";
+const TEST_WORKFLOW_PATH = ".github/workflows/intelligence-recovery-e2e-harness.yml";
 const ALERT_TITLE = "[MEHRAN ALERT] Independent recovery required";
 
 module.exports = async function superviseRunner({ run, repository, github, core, now = () => new Date() }) {
+  const isProductionRunner = run?.path === RUNNER_WORKFLOW_PATH;
+  const isIsolatedTestRunner = run?.path === TEST_WORKFLOW_PATH && run?.event === "workflow_dispatch";
   if (!run || !Number.isInteger(run.id) || run.name !== EXPECTED_RUNNER_NAME ||
+      (!isProductionRunner && !isIsolatedTestRunner) ||
       run.head_branch !== "main" ||
       run.head_repository?.full_name !== repository.owner + "/" + repository.repo) {
     core.setFailed("Recovery supervisor rejected an unexpected runner event.");
