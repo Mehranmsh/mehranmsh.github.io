@@ -582,7 +582,7 @@ test("proposal-only work-package tasks require a bounded objective", () => {
     scope: { modules: ["intelligence"], private: true, allowedActions: ["propose_code_patch"] },
     tasks: [{
       taskId: "patch", title: "Propose a regression test", description: "Create a narrow test-only proposal",
-      actionType: "propose_code_patch", dependsOn: [], objective: "Add regression coverage for an identified validation edge case"
+      actionType: "propose_code_patch", dependsOn: [], baseSha: "c".repeat(40), objective: "Add regression coverage for an identified validation edge case"
     }]
   };
   const valid = validateIntelligenceWorkPackage(base);
