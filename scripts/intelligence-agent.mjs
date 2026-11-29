@@ -81,13 +81,13 @@ async function runQualityChecks() {
   ];
   try {
     const result = await run("docker", dockerArgs, { timeout: 180000, maxBuffer: 2 * 1024 * 1024 });
-    output.push("PASS: Full isolated Node.js repository suite (network disabled, read-only filesystem)\\n" + bounded(result.stdout, 900));
+    output.push("PASS: Full isolated Node.js repository suite (network disabled, read-only filesystem)\n" + bounded(result.stdout, 900));
     if (result.stderr) output.push(bounded(result.stderr, 300));
   } catch (error) {
-    output.push("FAIL: Full isolated Node.js repository suite\\n" + bounded(error.stdout, 500) + "\\n" + bounded(error.stderr, 900));
-    return { status: "blocked", result: output.join("\\n\\n") };
+    output.push("FAIL: Full isolated Node.js repository suite\n" + bounded(error.stdout, 500) + "\n" + bounded(error.stderr, 900));
+    return { status: "blocked", result: output.join("\n\n") };
   }
-  return { status: "completed", result: output.join("\\n\\n") };
+  return { status: "completed", result: output.join("\n\n") };
 }
 
 async function runRepositoryTests(payload) {
