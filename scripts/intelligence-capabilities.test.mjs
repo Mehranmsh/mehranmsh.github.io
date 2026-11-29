@@ -1934,9 +1934,9 @@ test("private inbox inspection checkpoints retain the exact mission contract all
   }
 });
 
-test("isolated test report schema matches the two suites executed by the runner", () => {
-  assert.ok(runnerSource.includes('testSuite: "scripts/intelligence-capabilities.test.mjs + scripts/intelligence-inbox-schema.test.mjs"'));
-  assert.ok(workerSource.includes('report.testSuite !== "scripts/intelligence-capabilities.test.mjs + scripts/intelligence-inbox-schema.test.mjs"'));
+test("isolated test report schema matches all three suites executed by the runner", () => {
+  assert.ok(runnerSource.includes('testSuite: "scripts/intelligence-capabilities.test.mjs + scripts/intelligence-inbox-schema.test.mjs + scripts/intelligence-routine-planner.test.mjs"'));
+  assert.ok(workerSource.includes('report.testSuite !== "scripts/intelligence-capabilities.test.mjs + scripts/intelligence-inbox-schema.test.mjs + scripts/intelligence-routine-planner.test.mjs"'));
 });
 
 
