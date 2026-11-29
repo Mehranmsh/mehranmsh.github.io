@@ -57,3 +57,5 @@ jobs:
 # Owner-approved deployment: publish the merged and CI-verified private mission auto-classification from PR #443.
 
 # Owner-approved deployment: publish fail-closed automatic AI quota guard from PR #444.
+
+# Owner-approved deployment: publish sanitized Scheduler failure diagnostics from PR #445.
