@@ -2,7 +2,7 @@ import { buildPatchGenerationPrompt, validateGeneratedPatch } from "./intelligen
 import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 
 const REPOSITORY = "Mehranmsh/mehranmsh.github.io";
-const TARGET_PATH = "scripts/intelligence-capabilities.test.mjs";
+const TARGET_PATH = "scripts/intelligence-bounded-response.mjs";
 const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const MAX_SOURCE_BYTES = 128 * 1024;
 
@@ -153,8 +153,8 @@ async function readBoundedText(response, maxBytes) {
 export function canonicalizeAppendOnlyHunkHeader(diff, sourceLineCount) {
   if (typeof diff !== "string" || !Number.isInteger(sourceLineCount) || sourceLineCount < 1) return diff;
   const lines = diff.endsWith("\n") ? diff.slice(0, -1).split("\n") : diff.split("\n");
-  const target = "--- a/scripts/intelligence-capabilities.test.mjs";
-  const replacement = "+++ b/scripts/intelligence-capabilities.test.mjs";
+  const target = "--- a/scripts/intelligence-bounded-response.mjs";
+  const replacement = "+++ b/scripts/intelligence-bounded-response.mjs";
   if (lines.length < 4 || lines[0] !== target || lines[1] !== replacement) return diff;
   const payload = lines.slice(3);
   // Model output commonly includes unchanged context lines even though this
@@ -174,8 +174,8 @@ export function canonicalizeAppendOnlyHunkHeader(diff, sourceLineCount) {
 export function inspectGeneratedDiffShape(diff) {
   if (typeof diff !== "string") return { reason: "not_string" };
   const lines = diff.replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n");
-  const exactPath = lines[0] === "--- a/scripts/intelligence-capabilities.test.mjs" &&
-    lines[1] === "+++ b/scripts/intelligence-capabilities.test.mjs";
+  const exactPath = lines[0] === "--- a/scripts/intelligence-bounded-response.mjs" &&
+    lines[1] === "+++ b/scripts/intelligence-bounded-response.mjs";
   const payload = lines.slice(3);
   const additions = payload.filter(line => line.startsWith("+") && !line.startsWith("+++")).length;
   const deletions = payload.filter(line => line.startsWith("-") && !line.startsWith("---")).length;
