@@ -34,7 +34,7 @@ const REPAIR_FORBIDDEN = Object.freeze([
  * secrets, wallet data, and arbitrary shell remain prohibited.
  */
 export function classifyPrivateIntelligenceMission(mission) {
-  const text = [mission?.title, mission?.objective].filter(value => typeof value === "string").join("\n");
+  const text = typeof mission?.objective === "string" ? mission.objective : "";
   const changeIntent = /\b(fix|repair|change|modify|update|edit|implement|build|create|add|remove|delete|refactor|improve|enhance|optimize|deploy|merge|apply|write|resolve|remediate|harden|secure|upgrade|install|configure|migrate|rewrite|correct|address)\b|ترمیم|تعمیر|اصلاح|تغییر|بهبود|پیاده[\s\u200c]*سازی|ایجاد|ساخت|اضافه|حذف|بازنویسی|بهینه[\s\u200c]*سازی|استقرار|برطرف|رفع|حل|درست(?:ش|ن)?|ارتقا|نصب|پیکربندی|مهاجرت|ایمن[\s\u200c]*سازی|سخت[\s\u200c]*سازی|به[\s\u200c]*روزرسانی/i;
   if (!changeIntent.test(text)) {
     return Object.freeze({ mode: "read_only_diagnostic", reason: "no_explicit_change_intent" });
