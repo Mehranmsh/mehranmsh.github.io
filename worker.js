@@ -8669,6 +8669,33 @@ export default {
             cause: cleanText(row.cause, 48) || "unknown",
             taskCount: Math.max(0, Number(row.task_count) || 0)
           }));
+          // Read-only classification of non-retryable agent failures. Return only
+          // allowlisted categories and counts; never expose task IDs or result text.
+          const nonRetryableRows = await env.DB.prepare(
+            "SELECT t.action_type,t.result_text FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status='attention_required' AND t.status IN ('blocked','failed','cancelled') AND t.last_error_code='non_retryable_agent_error' ORDER BY t.updated_at ASC LIMIT 250"
+          ).all();
+          const failureCategoryCounts = new Map();
+          for (const row of nonRetryableRows.results || []) {
+            const message = String(row.result_text || "").slice(0, 3000);
+            const category = /acceptance verification failed/i.test(message) ? "acceptance_verification_failed"
+              : /failed independent schema verification/i.test(message) ? "schema_verification_failed"
+              : /unsupported action/i.test(message) ? "unsupported_action"
+              : /invalid (?:json|payload|task|report|checkpoint)/i.test(message) ? "invalid_input"
+              : /does not match the immutable/i.test(message) ? "immutable_evidence_mismatch"
+              : /not authorized|approval required/i.test(message) ? "authorization_blocker"
+              : /HTTP (?:400|401|403|404|422)(?:\s|$)/i.test(message) ? "http_client_error"
+              : "other_non_retryable";
+            const action = ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(row.action_type)
+              ? row.action_type : "other";
+            const key = action + "|" + category;
+            failureCategoryCounts.set(key, (failureCategoryCounts.get(key) || 0) + 1);
+          }
+          const nonRetryableFailureDiagnostics = [...failureCategoryCounts.entries()]
+            .map(([key, taskCount]) => {
+              const [actionType, category] = key.split("|");
+              return { actionType, category, taskCount };
+            })
+            .sort((a,b) => b.taskCount-a.taskCount || a.actionType.localeCompare(b.actionType) || a.category.localeCompare(b.category));
           const taskEligibility = await env.DB.prepare(
             "SELECT CASE WHEN t.requires_approval!=0 THEN 'approval_required' WHEN t.assigned_to NOT IN ('mehran_intelligence','shared') THEN 'not_assigned_to_runner' WHEN t.action_type NOT IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') THEN 'unsupported_action' WHEN COALESCE(t.attempts,0)>=COALESCE(t.max_attempts,3) THEN 'attempt_limit_reached' WHEN t.next_attempt_at IS NOT NULL AND datetime(t.next_attempt_at)>datetime('now') THEN 'retry_not_due' WHEN t.work_package_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END,'$.allowedActions') a WHERE a.type='text' AND a.value=t.action_type) THEN 'action_not_in_package_scope' WHEN EXISTS (SELECT 1 FROM intelligence_task_dependencies d LEFT JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=t.id AND p.id IS NULL) THEN 'dependency_missing' WHEN EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=t.id AND p.work_package_id<>t.work_package_id) THEN 'dependency_cross_package' WHEN EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=t.id AND p.status IN ('blocked','failed','cancelled')) THEN 'dependency_terminal' WHEN EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=t.id AND p.status<>'completed') THEN 'dependency_pending' ELSE 'eligible' END AS eligibility,COUNT(*) AS task_count FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status IN ('queued','in_progress','waiting_retry','attention_required') AND t.status IN ('queued','accepted','retry_wait') GROUP BY eligibility ORDER BY eligibility LIMIT 20"
           ).all();
@@ -8726,6 +8753,11 @@ export default {
               objectiveVerification: attentionObjectiveVerificationSummary
             },
             blockedTaskCauses: blockedTaskCauseSummary,
+            nonRetryableFailureDiagnostics: {
+              inspected: (nonRetryableRows.results || []).length,
+              truncated: (nonRetryableRows.results || []).length === 250,
+              categories: nonRetryableFailureDiagnostics
+            },
             taskEligibility: taskEligibilitySummary,
             generatorLock: generatorLock ? {
               status: cleanText(generatorLock.status, 24) || "unknown",
