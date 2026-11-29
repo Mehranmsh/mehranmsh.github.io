@@ -892,7 +892,7 @@ test("append-only canonicalizer uses the caller-selected allowlisted target path
     "+const appended = true;",
     " const after = false;",
     ""
-  ].join("\\n");
+  ].join("\n");
   const canonical = canonicalizeAppendOnlyHunkHeader(generated, 20, path);
   assert.equal(canonical, [
     `--- a/${path}`,
@@ -900,7 +900,7 @@ test("append-only canonicalizer uses the caller-selected allowlisted target path
     "@@ -20,0 +21,1 @@",
     "+const appended = true;",
     ""
-  ].join("\\n"));
+  ].join("\n"));
   assert.equal(canonicalizeAppendOnlyHunkHeader(generated, 20, "worker.js"), generated);
 });
 
