@@ -8663,6 +8663,10 @@ export default {
               blockersTruncated: blockers.length === 10
             },
             taskLedger: taskLedgerSummary,
+            attentionRequiredDiagnostics: {
+              taskBreakdown: attentionTaskBreakdownSummary,
+              objectiveVerification: attentionObjectiveVerificationSummary
+            },
             blockedTaskCauses: blockedTaskCauseSummary,
             taskEligibility: taskEligibilitySummary,
             generatorLock: generatorLock ? {
