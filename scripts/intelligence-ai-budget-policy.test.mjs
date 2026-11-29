@@ -11,7 +11,8 @@ test("normal operations preserve a protected reserve for critical Intelligence w
   const plan = planIntelligenceAIBudget({ operation: "mission_plan", maxTokens: 5000 });
   assert.equal(plan.priority, "normal");
   assert.equal(plan.dailyCreditCap, 4500);
-  assert.equal(plan.maxTokens, 900);
+  assert.equal(plan.maxTokens, 1200);
+  assert.equal(plan.maxInputChars, 16000);
   assert.equal(plan.protectedCriticalReserve, 2500);
   assert.equal(INTELLIGENCE_AI_NORMAL_DAILY_CREDIT_CAP + INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP);
 });
@@ -21,6 +22,7 @@ test("critical analysis can use the protected reserve but remains capped", () =>
   assert.equal(plan.priority, "critical");
   assert.equal(plan.dailyCreditCap, 7000);
   assert.equal(plan.maxTokens, 1200);
+  assert.equal(plan.maxInputChars, 16000);
   assert.equal(plan.reservationCredits, 160);
 });
 
@@ -28,6 +30,7 @@ test("routine operations use small bounded requests", () => {
   const plan = planIntelligenceAIBudget({ operation: "routine_summary" });
   assert.equal(plan.priority, "low");
   assert.equal(plan.maxTokens, 512);
+  assert.equal(plan.maxInputChars, 6000);
   assert.equal(plan.reservationCredits, 30);
 });
 
@@ -39,4 +42,5 @@ test("explicit reservation requests and output sizes are clamped", () => {
   });
   assert.equal(plan.reservationCredits, 250);
   assert.equal(plan.maxTokens, 1400);
+  assert.equal(plan.maxInputChars, 24000);
 });
