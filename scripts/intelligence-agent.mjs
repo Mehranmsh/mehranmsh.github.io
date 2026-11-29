@@ -70,7 +70,24 @@ async function runQualityChecks() {
       return { status: "blocked", result: output.join("\n\n") };
     }
   }
-  return { status: "completed", result: output.join("\n\n") };
+  const image = "node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a";
+  const dockerArgs = [
+    "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
+    "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m",
+    "--cpus", "1", "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=64m",
+    "--mount", "type=bind,src=" + process.cwd() + ",dst=/workspace,readonly",
+    "--workdir", "/workspace", image, "sh", "-c",
+    "set -e; find scripts -maxdepth 1 -type f -name '*.mjs' -print0 | xargs -0 -n1 node --check; node --check worker.js; node --test scripts/*.test.mjs"
+  ];
+  try {
+    const result = await run("docker", dockerArgs, { timeout: 180000, maxBuffer: 2 * 1024 * 1024 });
+    output.push("PASS: Full isolated Node.js repository suite (network disabled, read-only filesystem)\\n" + bounded(result.stdout, 900));
+    if (result.stderr) output.push(bounded(result.stderr, 300));
+  } catch (error) {
+    output.push("FAIL: Full isolated Node.js repository suite\\n" + bounded(error.stdout, 500) + "\\n" + bounded(error.stderr, 900));
+    return { status: "blocked", result: output.join("\\n\\n") };
+  }
+  return { status: "completed", result: output.join("\\n\\n") };
 }
 
 async function runRepositoryTests(payload) {
