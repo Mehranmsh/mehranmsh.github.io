@@ -6671,11 +6671,12 @@ async function planIntelligenceMission(env, input) {
     const diagnostic = safeWorkersAIErrorDetails(err);
     const providerAttempts = Array.isArray(err?.providerAttempts) ? err.providerAttempts : [];
     await recordIntelligenceAIProviderDiagnostics(env, traceId, providerAttempts);
+    const automaticAIDisabled = providerAttempts.some(item => item.reason === "automatic_ai_disabled");
     const noProviderConfigured = providerAttempts.length > 0 && providerAttempts.every(item => item.reason === "not_configured");
     const quotaRelevantAttempts = providerAttempts.filter(item => !["not_configured","non_free_model_blocked"].includes(item.reason));
     const onlyQuotaBlocked = quotaRelevantAttempts.length > 0 &&
       quotaRelevantAttempts.every(item => ["daily_quota","daily_quota_circuit_open","quota_or_rate_limit"].includes(item.reason));
-    const failureReason = noProviderConfigured ? "ai_binding_unavailable" : onlyQuotaBlocked ? "daily_ai_budget_unavailable" : "ai_inference_failed";
+    const failureReason = automaticAIDisabled ? "automatic_ai_disabled" : noProviderConfigured ? "ai_binding_unavailable" : onlyQuotaBlocked ? "daily_ai_budget_unavailable" : "ai_inference_failed";
     const elapsedMs = Date.now() - inferenceStartedAt;
     console.error("INTELLIGENCE_MISSION_PLANNER_FAILURE", JSON.stringify({traceId,elapsedMs,providerAttempts:providerAttempts.length,...diagnostic}));
     const detail = [
