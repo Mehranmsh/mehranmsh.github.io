@@ -1,4 +1,5 @@
-export function buildDeterministicRoutinePlan(mission) {
+export function buildDeterministicRoutinePlan(mission, options = {}) {
+  const baseSha = typeof options.baseSha === "string" && /^[a-f0-9]{40}$/.test(options.baseSha) ? options.baseSha : "";
   const text = String(mission || "").toLowerCase();
   // Never downgrade a change request into a read-only check just because it
   // also contains a recognized health, repository, or security keyword.
@@ -29,6 +30,10 @@ export function buildDeterministicRoutinePlan(mission) {
       dependsOn: []
     });
   }
+  // Fixed repository tests are safe only when tied to the exact immutable runner checkout.
+  if (baseSha) {
+    add({ taskId: "repository-tests", title: "Run the fixed isolated repository test suite", description: "Run only the predefined repository test suite in a network-disabled, read-only container against this exact runner commit. No AI inference or repository writes are used.", actionType: "run_repository_tests", baseSha, dependsOn: [] });
+  }
   if (!tasks.length) return null;
   const acceptanceCriteria = [];
   for (const task of tasks) {
@@ -53,6 +58,16 @@ export function buildDeterministicRoutinePlan(mission) {
       acceptanceCriteria.push(
         { id: "repository-inventory", description: "At least one allowlisted source file was inspected", evidence: [{ taskId: task.taskId, path: "summary.filesInspected", operator: "gte", expected: 1 }] }
       );
+    } else if (task.actionType === "run_repository_tests") {
+      acceptanceCriteria.push({
+        id: "isolated-tests-passed",
+        description: "The fixed isolated repository test suite ran and passed completely",
+        evidence: [
+          { taskId: task.taskId, path: "tests.total", operator: "gte", expected: 1 },
+          { taskId: task.taskId, path: "tests.failed", operator: "equals", expected: 0 },
+          { taskId: task.taskId, path: "passed", operator: "equals", expected: true }
+        ]
+      });
     }
   }
   return {
