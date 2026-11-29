@@ -65,3 +65,5 @@ jobs:
 # Owner-approved deployment: publish bounded non-retryable task failure diagnostics from PR #452.
 
 # Owner-approved deployment: publish the CI-verified deterministic remediation planner from PR #458.
+
+# Owner-approved deployment: publish the CI-verified Worker-owned deterministic routine mission generator from PR #461.
