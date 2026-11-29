@@ -1233,12 +1233,6 @@ jobs:
               taskBreakdown: countRows(data.attentionRequiredDiagnostics?.taskBreakdown, "taskStatus", "taskCount"),
               objectiveVerification: countRows(data.attentionRequiredDiagnostics?.objectiveVerification, "verificationStatus", "taskCount")
             },
-            remediationPlan: buildIntelligenceRemediationPlan({
-              nonRetryableFailureDiagnostics: { categories: safe.nonRetryableFailureDiagnostics.categories },
-              failureFingerprints: safe.nonRetryableFailureDiagnostics.failureFingerprints,
-              blockedTaskCauses: safe.blockedTaskCauses,
-              taskEligibility: safe.taskEligibility
-            }),
             taskEligibility: (Array.isArray(data.taskEligibility) ? data.taskEligibility : []).slice(0, 20).map(row => ({
               eligibility: String(row?.eligibility || "unknown").slice(0, 48),
               count: Math.max(0, Number(row?.taskCount) || 0)
@@ -1248,6 +1242,16 @@ jobs:
               leaseActive: data.generatorLock?.leaseActive === true
             }
           };
+          // Build the plan only after the sanitized snapshot is fully initialized.
+          // Referencing safe from inside its own initializer triggers a temporal-dead-zone error.
+          safe.remediationPlan = buildIntelligenceRemediationPlan({
+            nonRetryableFailureDiagnostics: {
+              categories: safe.nonRetryableFailureDiagnostics.categories
+            },
+            failureFingerprints: safe.nonRetryableFailureDiagnostics.failureFingerprints,
+            blockedTaskCauses: safe.blockedTaskCauses,
+            taskEligibility: safe.taskEligibility
+          });
           const output = JSON.stringify(safe, null, 2);
           console.log("Sanitized read-only failure diagnostics:\n" + output);
           const fs = await import("node:fs");
