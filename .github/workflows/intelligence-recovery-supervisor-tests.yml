@@ -1,0 +1,31 @@
+name: MEHRAN INTELLIGENCE recovery failure harness
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/intelligence-recovery-supervisor.yml"
+      - ".github/workflows/intelligence-recovery-supervisor-tests.yml"
+      - "scripts/intelligence-recovery-supervisor.cjs"
+      - "scripts/intelligence-recovery-supervisor.test.cjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-recovery-scenarios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check out test revision
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Simulate bounded retry and escalation with mocked GitHub API
+        run: node --test scripts/intelligence-recovery-supervisor.test.cjs
