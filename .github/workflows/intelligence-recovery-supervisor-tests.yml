@@ -7,6 +7,9 @@ on:
       - ".github/workflows/intelligence-recovery-supervisor-tests.yml"
       - "scripts/intelligence-recovery-supervisor.cjs"
       - "scripts/intelligence-recovery-supervisor.test.cjs"
+      - "scripts/intelligence-autonomy-e2e.test.cjs"
+      - "scripts/intelligence-error-quarantine.mjs"
+      - "scripts/intelligence-retry-policy.mjs"
   workflow_dispatch:
 
 permissions:
@@ -29,3 +32,6 @@ jobs:
 
       - name: Simulate bounded retry and escalation with mocked GitHub API
         run: node --test scripts/intelligence-recovery-supervisor.test.cjs
+
+      - name: Run the isolated Stage 6 end-to-end autonomy cycle
+        run: node --test scripts/intelligence-autonomy-e2e.test.cjs
