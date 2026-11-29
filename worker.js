@@ -6585,7 +6585,7 @@ async function planIntelligenceMission(env, input) {
     "- run_repository_tests: execute the fixed isolated repository test suite; include baseSha copied exactly from the immutable repository SHA above. No repository writes are performed.\n- propose_code_patch: request one narrow objective (12-800 characters) for a context-anchored, single-hunk source repair of scripts/intelligence-bounded-response.mjs only; include baseSha copied exactly from the immutable repository SHA above. The proposal is stored privately, then a separate fixed runner validates it in an isolated worktree and creates a draft PR only if the complete test suite passes.",
     "",
     'Return exactly this JSON shape: {"title":"...","objective":"...","priority":"low|normal|high","planSummary":"...","tasks":[{"taskId":"short-id","title":"...","description":"...","actionType":"one exact allowed type","dependsOn":[],"paths":["allowlisted/path"],"objective":"bounded proposal objective","baseSha":"exact 40-character SHA for run_repository_tests or propose_code_patch"}],"acceptanceCriteria":[{"id":"short-id","description":"observable outcome required by the owner mission","evidence":[{"taskId":"task-id","path":"field.path","operator":"equals|not_equals|gte|lte|includes|min_items|exists","expected":"string|number|boolean"}]}]}. Include paths only for inspect_repository, objective and baseSha only for propose_code_patch. Every acceptance criterion must be objectively testable against a field in a completed task report; never use vague claims or infer success from task completion alone. Include 1-8 criteria and 1-5 evidence checks per criterion.',
-    "Create between 1 and 5 tasks. Choose only tasks genuinely relevant to the mission. Use propose_code_patch only when the owner mission clearly requests code improvement; it remains proposal-only and never changes repository source."
+    "Create between 1 and 5 tasks. Choose only tasks genuinely relevant to the mission. Use propose_code_patch only when the owner mission clearly requests code improvement; the planner only stores a proposal, and a separate fixed runner may create a draft review PR after exact-base and full isolated-test validation. Never merge or deploy."
   ].join("\n");
 
   console.log("INTELLIGENCE_MISSION_PLANNER_START",JSON.stringify({traceId,model,missionChars:mission.length,memoryItems:durableMemoryContext.length}));
@@ -6719,7 +6719,7 @@ async function planIntelligenceMission(env, input) {
     planner: { provider: "cloudflare_workers_ai", model },
     planSummary: scope.planSummary,
     taskCount: created.taskCount || plan.tasks.length,
-    safety: "Read-only, isolated-test, and proposal-only allowlists enforced server-side; test execution is fixed and immutable, generated artifacts remain private, no patch is applied, no merge or deployment occurs, and no secret values or wallet data are accessed."
+    safety: "Read-only, isolated-test, and proposal allowlists enforced server-side; source proposals are limited to one context-anchored hunk in the bounded-response utility, applied only in a disposable worktree, and can produce draft review PRs only after the full isolated test suite passes. No main-branch merge, deployment, secret-value access, or wallet-data access occurs."
   };
 }
 
