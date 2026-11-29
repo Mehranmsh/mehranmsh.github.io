@@ -386,7 +386,8 @@ test("draft PR automation is isolated, main-only, test-gated, and never merges o
 
   assert.match(proposalRunnerSource, /proposals\.slice\(0,3\)/);
   assert.match(proposalRunnerSource, /proposal\.targetPath !== targetPath/);
-  assert.match(proposalRunnerSource, /scripts\/intelligence-capabilities\.test\.mjs/);
+  assert.match(proposalRunnerSource, /scripts\/intelligence-bounded-response\.mjs/);
+  assert.ok(proposalRunnerSource.includes("node --test --test-reporter=tap scripts/*.test.mjs"));
   assert.match(proposalRunnerSource, /--network", "none"/);
   assert.match(proposalRunnerSource, /draft: true/);
   assert.match(proposalRunnerSource, /base: "main"/);
@@ -754,7 +755,7 @@ test("generated source repairs require a context-anchored replacement hunk", () 
   assert.equal(result.deletions, 1);
   assert.equal(result.contextLines, 1);
   assert.equal(result.mode, "single_hunk_source_validate_only");
-  const noContext = diff.replace(" const tail = 1;\n", "");
+  const noContext = diff.replace("@@ -1,2 +1,2 @@", "@@ -1,1 +1,1 @@").replace(" const tail = 1;\n", "");
   assert.equal(validateGeneratedPatch({
     baseSha: "b".repeat(40), summary: "Repair a bounded response edge case", diff: noContext
   }).code, "source_patch_requires_context");
@@ -1714,7 +1715,7 @@ test("agent dispatches bounded patch proposals through the authenticated Worker 
   assert.match(agentSource, /objective\.length < 12 \|\| objective\.length > 800/);
   assert.match(agentSource, /requestId = "intelligence-" \+ taskId/);
   assert.match(agentSource, /proposal\.status !== "stored"/);
-  assert.match(agentSource, /No source code was applied/);
+  assert.match(agentSource, /Verified bounded source-repair proposal stored privately/);
   assert.doesNotMatch(agentSource, /env\.AI\.run|process\.env\.[A-Z0-9_]*SECRET/);
 });
 
