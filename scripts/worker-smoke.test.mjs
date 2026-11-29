@@ -24,6 +24,7 @@ const memoryRankingImport = 'import { selectMemoryContext } from "./scripts/inte
 const answerQualityImport = 'import { normalizeIntelligenceAnswer } from "./scripts/intelligence-answer-quality.mjs";';
 const retryPolicyImport = 'import { planIntelligenceRetry } from "./scripts/intelligence-retry-policy.mjs";';
 const quarantineImport = 'import { classifyIntelligenceFailure } from "./scripts/intelligence-error-quarantine.mjs";';
+const schedulerDiagnosticsImport = 'import { classifyIntelligenceSchedulerError } from "./scripts/intelligence-scheduler-diagnostics.mjs";';
 const feedbackReviewImport = 'import { buildIntelligenceFeedbackReview } from "./scripts/intelligence-feedback-review.mjs";';
 const planHistoryImport = 'import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-history.mjs";';
 const planLearningImport = 'import { learnFromIntelligencePlanOutcomes } from "./scripts/intelligence-plan-learning.mjs";';
@@ -56,6 +57,8 @@ const retryPolicySource = (await readFile(new URL("./intelligence-retry-policy.m
 const quarantineSource = (await readFile(new URL("./intelligence-error-quarantine.mjs", import.meta.url), "utf8"))
   .replace("export function classifyIntelligenceFailure", "function classifyIntelligenceFailure")
   .replace("export function isActiveIntelligenceQuarantine", "function isActiveIntelligenceQuarantine");
+const schedulerDiagnosticsSource = (await readFile(new URL("./intelligence-scheduler-diagnostics.mjs", import.meta.url), "utf8"))
+  .replace("export function classifyIntelligenceSchedulerError", "function classifyIntelligenceSchedulerError");
 const feedbackLearningSource = (await readFile(new URL("./intelligence-feedback-learning.mjs", import.meta.url), "utf8"))
   .replaceAll("BLOCKED_SENSITIVITY", "FEEDBACK_LEARNING_BLOCKED_SENSITIVITY")
   .replace("const clean=", "const cleanFeedbackLearning=")
@@ -131,13 +134,14 @@ const workerRest = workerSource.replace(capabilityImport, "")
   .replace(answerQualityImport, "")
   .replace(retryPolicyImport, "")
   .replace(quarantineImport, "")
+  .replace(schedulerDiagnosticsImport, "")
   .replace(feedbackReviewImport, "")
    .replace(planHistoryImport, "")
   .replace(planLearningImport, "")
   .replace(analysisValidationImport, "")
   .replace(objectiveVerificationImport, "");
 const objectiveVerificationUrl = moduleUrl(objectiveVerificationSource);
-const workerSourceForTest = knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
+const workerSourceForTest = knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
 import { generatePatchArtifact } from "${patchGenerationTestUrl}";
 import { validatePrivateIntelligenceMission } from "${inboxSchemaUrl}";
 const INTELLIGENCE_ACTION_TYPES = ${JSON.stringify(INTELLIGENCE_ACTION_TYPES)};
@@ -260,7 +264,7 @@ test("health endpoint exposes only a safe scheduler heartbeat summary", async ()
             started_at: "2026-11-18T04:00:00.000Z",
             finished_at: "2026-11-18T04:00:02.000Z",
             status: "completed", processed_count: 2,
-            completed_count: 2, blocked_count: 0
+            completed_count: 2, blocked_count: 0, error_text: ""
           };
           throw new Error("Unexpected SQL: " + sql);
         }
@@ -273,9 +277,34 @@ test("health endpoint exposes only a safe scheduler heartbeat summary", async ()
   assert.deepEqual(payload.scheduler, {
     lastStartedAt: "2026-11-18T04:00:00.000Z",
     lastFinishedAt: "2026-11-18T04:00:02.000Z",
-    lastStatus: "completed", processed: 2, completed: 2, blocked: 0
+    lastStatus: "completed", processed: 2, completed: 2, blocked: 0, lastErrorCode: null
   });
   assert.equal("error" in payload.scheduler, false);
+});
+
+test("health endpoint returns only an allowlisted scheduler error category", async () => {
+  const db = {
+    prepare(sql) {
+      return {
+        async first() {
+          if (sql.includes("SELECT 1 AS test")) return { test: 1 };
+          if (sql.includes("FROM intelligence_scheduler_runs")) return {
+            started_at: "2026-11-29T17:35:48.000Z",
+            finished_at: "2026-11-29T17:35:57.000Z",
+            status: "failed", processed_count: 0,
+            completed_count: 0, blocked_count: 0,
+            error_text: "SQLITE_BUSY: database is locked; token=private-secret"
+          };
+          throw new Error("Unexpected SQL: " + sql);
+        }
+      };
+    }
+  };
+  const response = await request("/health", {}, { DB: db });
+  const payload = await response.json();
+  assert.equal(payload.scheduler.lastErrorCode, "database_busy");
+  assert.equal(JSON.stringify(payload.scheduler).includes("private-secret"), false);
+  assert.equal(JSON.stringify(payload.scheduler).includes("SQLITE_BUSY"), false);
 });
 
 
