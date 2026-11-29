@@ -1314,8 +1314,8 @@ test("private report storage preserves safe HTTP status diagnostics", () => {
   const diagnosticEnd = workerSource.indexOf('console.error("INTELLIGENCE_PRIVATE_REPORT_STORE_FAILURE"', diagnosticStart);
   assert.ok(diagnosticStart >= 0 && diagnosticEnd > diagnosticStart, "private report storage diagnostic must be locatable");
   const diagnostic = workerSource.slice(diagnosticStart, diagnosticEnd);
-  assert.ok(diagnostic.includes("status \\d{3}\\."), "HTTP status regex must match a three-digit status code");
-  assert.equal(diagnostic.includes("status \\\\d{3}\\."), false, "regex must not search for a literal backslash-d sequence");
+  assert.ok(diagnostic.includes("status \\d{3}\."), "HTTP status regex must match a three-digit status code");
+  assert.equal(diagnostic.includes("status \\\\d{3}\."), false, "regex must not search for a literal backslash-d sequence");
 });
 
 
@@ -1933,7 +1933,7 @@ const recoverySupervisorSource = readFileSync(
 test("independent runner recovery is main-only, retries at most once, and escalates safely", () => {
   assert.match(recoverySupervisorWorkflowSource, /workflow_run:/);
   assert.match(recoverySupervisorWorkflowSource, /head_branch == 'main'/);
-  assert.match(recoverySupervisorWorkflowSource, /head_repository\\.full_name == github\\.repository/);
+  assert.match(recoverySupervisorWorkflowSource, /head_repository\.full_name == github\.repository/);
   assert.match(recoverySupervisorWorkflowSource, /actions: write/);
   assert.match(recoverySupervisorWorkflowSource, /issues: write/);
   assert.match(recoverySupervisorWorkflowSource, /contents: read/);
@@ -1942,5 +1942,5 @@ test("independent runner recovery is main-only, retries at most once, and escala
   assert.match(recoverySupervisorSource, /Independent recovery could not restore the runner/);
   assert.match(recoverySupervisorSource, /RECOVERED: the private work-package runner completed successfully/);
   assert.doesNotMatch(recoverySupervisorWorkflowSource, /contents: write|pull-requests: write/);
-  assert.doesNotMatch(recoverySupervisorSource, /secrets\\.[A-Za-z_]|wallet_operations|runIntelligenceAI|workers\\.ai/i);
+  assert.doesNotMatch(recoverySupervisorSource, /secrets\.[A-Za-z_]|wallet_operations|runIntelligenceAI|workers\.ai/i);
 });
