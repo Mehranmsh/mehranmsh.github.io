@@ -127,7 +127,7 @@ for (const proposal of proposals) {
         summary: String(artifact.summary || ""), diff: artifact.diff
       });
       if (!applied.ok || typeof applied.content !== "string") {
-        throw new Error("Patch application rejected by the fixed append-only policy: " + String(applied.code || "unknown"));
+        throw new Error("Patch application rejected by the bounded source-patch policy: " + String(applied.code || "unknown"));
       }
       writeFileSync(join(workspace, targetPath), applied.content, { encoding: "utf8", flag: "w" });
 
