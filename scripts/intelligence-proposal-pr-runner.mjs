@@ -138,7 +138,7 @@ for (const proposal of proposals) {
         "--cpus", "1", "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=64m",
         "--mount", "type=bind,src=" + workspace + ",dst=/workspace,readonly",
         "--workdir", "/workspace", image, "sh", "-c",
-        "node --check worker.js && find scripts -maxdepth 1 -type f -name "*.mjs" -print0 | xargs -0 -n1 node --check && node --test --test-reporter=tap scripts/*.test.mjs"
+        "node --check worker.js && find scripts -maxdepth 1 -type f -name '*.mjs' -print0 | xargs -0 -n1 node --check && node --test --test-reporter=tap scripts/*.test.mjs"
       ];
       const test = spawnSync("docker", dockerArgs, { encoding: "utf8", timeout: 180000, maxBuffer: 2 * 1024 * 1024 });
       if (test.error || test.status !== 0) {
