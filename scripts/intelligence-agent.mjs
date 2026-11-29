@@ -14,6 +14,7 @@ const INSPECTION_PATHS = Object.freeze([
   "scripts/intelligence-agent.mjs",
   "scripts/intelligence-capabilities.mjs",
   "scripts/intelligence-capabilities.test.mjs",
+  "scripts/intelligence-bounded-response.mjs",
   ".github/workflows/mehran-intelligence-runner.yml",
   "docs/INTELLIGENCE_EXECUTION_PROTOCOL.md"
 ]);
@@ -104,10 +105,10 @@ async function generatePatchProposal(taskId, payload) {
     validationMode: bounded(proposal.validationMode, 80)
   };
   if (proposal.success !== true || proposal.status !== "stored" ||
-      !safe.proposalId || safe.targetPath !== "scripts/intelligence-capabilities.test.mjs") {
+      !safe.proposalId || safe.targetPath !== "scripts/intelligence-bounded-response.mjs") {
     return { status: "blocked", result: "Patch generation did not produce a verified stored proposal: " + JSON.stringify(safe) };
   }
-  return { status: "completed", result: "Verified append-only regression-test proposal stored. No source code was applied and no branch or pull request was created by this action. " + JSON.stringify(safe) };
+  return { status: "completed", result: "Verified bounded source-repair proposal stored privately. The separate proposal runner must still apply it in an isolated worktree and pass the full test suite before creating a draft review PR. " + JSON.stringify(safe) };
 }
 function inspectRepository(payload) {
   const paths = payload.paths;
