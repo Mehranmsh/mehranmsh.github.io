@@ -383,7 +383,7 @@ jobs:
                 "--cpus", "1", "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=64m",
                 "--mount", `type=bind,src=${workspace},dst=/workspace,readonly`,
                 "--workdir", "/workspace", image, "sh", "-c",
-                "node --check worker.js && node --check scripts/intelligence-capabilities.mjs && node --test --test-reporter=tap scripts/intelligence-capabilities.test.mjs"
+                "find scripts -maxdepth 1 -type f -name "*.mjs" -print0 | xargs -0 -n1 node --check && node --check worker.js && node --test --test-reporter=tap scripts/*.test.mjs"
               ];
               const result = spawnSync("docker", args, { encoding: "utf8", timeout: 240000, maxBuffer: 1024 * 1024 });
               const output = [result.stdout || "", result.stderr || ""].join("\n").slice(-24000);
@@ -399,7 +399,7 @@ jobs:
                 baseSha,
                 workflowRunId: String(process.env.GITHUB_RUN_ID || ""),
                 workflowAttempt: Number(process.env.GITHUB_RUN_ATTEMPT || 0),
-                testSuite: "scripts/intelligence-capabilities.test.mjs",
+                testSuite: "scripts/*.test.mjs",
                 tests: { total, passed, failed },
                 exitCode,
                 outputSha256: createHash("sha256").update(output).digest("hex"),
