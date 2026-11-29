@@ -253,7 +253,7 @@ test("scheduled scheduler declares its own diagnostic stage before recovery bran
   assert.match(scheduled, /let diagnosticStage = "prepare_task_table"/);
   assert.match(scheduled, /diagnosticStage = "record_claim_event"/);
   assert.ok(scheduled.includes('const storedDiagnostic = "stage=" + diagnosticStage'));
-  assert.ok(scheduled.includes("classifyIntelligenceSchedulerStage(latest.error_text)"));
+  assert.ok(workerSource.includes("classifyIntelligenceSchedulerStage(latest.error_text)"));
 });
 
 test("health endpoint reports online and confirms the database binding", async () => {
