@@ -265,6 +265,9 @@ test("AI mission planner uses JSON mode and extracts one complete balanced objec
   assert.match(planner, /repositoryBaseSha/);
   assert.match(planner, /commits\/main/);
   assert.match(planner, /baseSha copied exactly from the immutable repository SHA above/);
+  assert.match(planner, /run_repository_tests: execute the fixed isolated repository test suite/);
+  assert.match(planner, /run_repository_tests.*baseSha copied exactly from the immutable repository SHA above/);
+  assert.match(planner, /allowedActions: \["service_health_report", "repository_quality_check", "source_security_audit", "inspect_repository", "run_repository_tests", "propose_code_patch"\]/);
   assert.match(workerSource, /actionType !== "run_repository_tests" && normalized\.actionType !== "propose_code_patch/);
   assert.match(workerSource.slice(start, plannerStart), /if \(depth === 0 && start >= 0\) return text\.slice\(start, index \+ 1\)/);
   assert.match(workerSource.slice(start, plannerStart), /if \(escaped\) escaped = false/);
