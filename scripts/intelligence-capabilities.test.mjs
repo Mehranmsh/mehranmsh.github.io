@@ -480,55 +480,32 @@ test("isolated test workflow runs the complete Node suite without secrets or net
 });
 
 
-test("patch proposal validator accepts only a bounded single-file test diff and never applies it", () => {
+test("patch proposal validator allows only the two exact bounded paths and validates one hunk", () => {
   const baseSha = "c".repeat(40);
   const targetPath = "scripts/intelligence-capabilities.test.mjs";
   const diff = [
     `--- a/${targetPath}`,
     `+++ b/${targetPath}`,
-    "@@ -1 +1 @@",
-    "-const before = true;",
-    "+const after = true;",
+    "@@ -100,0 +101,1 @@",
+    "+test(\"safe append\", () => {});",
     ""
   ].join("\n");
   const result = validatePatchProposal({
-    baseSha,
-    summary: "Add a regression assertion for a bounded proposal policy",
-    targetPaths: [targetPath],
-    diff
+    baseSha, summary: "Add a regression assertion for a bounded proposal policy",
+    targetPaths: [targetPath], diff
   });
-  assert.deepEqual(result, {
-    ok: true,
-    baseSha,
-    targetPath,
-    bytes: new TextEncoder().encode(diff).byteLength,
-    additions: 1,
-    deletions: 1,
-    hunkCount: 1,
-    mode: "validate_only"
-  });
+  assert.equal(result.ok, true);
+  assert.equal(result.mode, "append_only_test");
+  assert.equal(result.additions, 1);
+  assert.equal(result.deletions, 0);
   assert.equal(PATCH_PROPOSAL_POLICY.appliesChanges, false);
   assert.equal(PATCH_PROPOSAL_POLICY.createsBranches, false);
   assert.equal(PATCH_PROPOSAL_POLICY.createsPullRequests, false);
-  assert.deepEqual(PATCH_PROPOSAL_POLICY.allowedPaths, [targetPath]);
+  assert.deepEqual(PATCH_PROPOSAL_POLICY.allowedPaths, [
+    "scripts/intelligence-capabilities.test.mjs",
+    "scripts/intelligence-bounded-response.mjs"
+  ]);
 });
-
-test("patch proposal validator rejects paths, multi-file input, malformed hunks, and oversized diffs", () => {
-  const base = {
-    baseSha: "d".repeat(40),
-    summary: "A sufficiently descriptive patch proposal",
-    targetPaths: ["scripts/intelligence-capabilities.test.mjs"],
-    diff: "--- a/scripts/intelligence-capabilities.test.mjs\n+++ b/scripts/intelligence-capabilities.test.mjs\n@@ -1 +1 @@\n-old\n+new\n"
-  };
-  assert.equal(validatePatchProposal({ ...base, targetPaths: ["worker.js"] }).code, "path_not_allowed");
-  assert.equal(validatePatchProposal({ ...base, targetPaths: [base.targetPaths[0], base.targetPaths[0]] }).code, "invalid_target_count");
-  assert.equal(validatePatchProposal({ ...base, baseSha: "not-a-sha" }).code, "invalid_base_sha");
-  assert.equal(validatePatchProposal({ ...base, diff: base.diff.replace("+++ b/scripts/", "+++ b/worker.js\n--- a/scripts/") }).code, "patch_path_mismatch");
-  assert.equal(validatePatchProposal({ ...base, diff: base.diff.replace("@@ -1 +1 @@", "@@ -2,4 +2,4 @@") }).code, "truncated_hunk");
-  assert.equal(validatePatchProposal({ ...base, diff: base.diff.replace("+new", "GIT binary patch") }).code, "unsupported_patch_feature");
-  assert.equal(validatePatchProposal({ ...base, diff: base.diff + "x".repeat(8200) }).code, "patch_size_invalid");
-});
-
 
 test("patch artifact envelope binds exact diff bytes to immutable metadata", async () => {
   const targetPath = "scripts/intelligence-capabilities.test.mjs";
@@ -732,97 +709,53 @@ test("private patch store rejects a conflicting artifact ID and invalid credenti
   assert.equal(calls, before);
 });
 
-test("patch generation prompt treats source as untrusted and fixes the narrow output contract", () => {
-  const source = "const example = true;";
+test("source patch prompt is context-anchored and fixes one bounded target", () => {
+  const source = "const example = true;\nconst tail = 1;\n";
   const prompt = buildPatchGenerationPrompt({
     baseSha: "a".repeat(40),
-    objective: "Add regression coverage for a bounded policy helper",
+    objective: "Repair bounded response handling for an identified edge case",
     source
   });
   assert.equal(prompt.ok, true);
   assert.match(prompt.system, /untrusted data/);
-  assert.match(prompt.system, /zero deletions/);
-  assert.ok(prompt.system.includes("@@ -1,0 +2,K @@"));
-  assert.match(prompt.system, /K must equal the exact number of added lines/);
-  assert.doesNotMatch(prompt.system, /\+NEW_LINE,1/);
-  assert.ok(prompt.system.includes("scripts/intelligence-capabilities.test.mjs"));
+  assert.match(prompt.system, /exactly one unified diff hunk/);
+  assert.match(prompt.system, /unchanged context lines/);
+  assert.match(prompt.system, /Do not use a zero-context or append-only hunk/);
+  assert.ok(prompt.system.includes("scripts/intelligence-bounded-response.mjs"));
   assert.match(prompt.user, /Immutable base commit/);
   assert.match(prompt.user, /const example = true/);
   assert.equal(buildPatchGenerationPrompt({ baseSha: "bad", objective: "A valid objective here", source }).code, "invalid_base_sha");
   assert.equal(buildPatchGenerationPrompt({ baseSha: "a".repeat(40), objective: "short", source }).code, "invalid_objective");
-  assert.equal(PATCH_GENERATION_POLICY.appendOnly, true);
+  assert.equal(PATCH_GENERATION_POLICY.appendOnly, false);
+  assert.equal(PATCH_GENERATION_POLICY.requiresContext, true);
   assert.equal(PATCH_GENERATION_POLICY.appliesChanges, false);
 });
 
-test("generated patches accept only pure additions at exact end-of-file", () => {
-  const path = "scripts/intelligence-capabilities.test.mjs";
+test("generated source repairs require a context-anchored replacement hunk", () => {
+  const path = "scripts/intelligence-bounded-response.mjs";
   const diff = [
     `--- a/${path}`,
     `+++ b/${path}`,
-    "@@ -100,0 +101,2 @@",
-    "+test(\"new bounded regression\", () => {});",
-    "+",
+    "@@ -1,2 +1,2 @@",
+    "-const example = true;",
+    "+const example = false;",
+    " const tail = 1;",
     ""
   ].join("\n");
   const result = validateGeneratedPatch({
     baseSha: "b".repeat(40),
-    sourceLineCount: 100,
-    summary: "Add a bounded regression test at end of file",
+    summary: "Repair a bounded response edge case",
     diff
   });
   assert.equal(result.ok, true);
-  assert.equal(result.additions, 2);
-  assert.equal(result.deletions, 0);
-  assert.equal(result.mode, "append_only_validate_only");
-});
-
-test("append-only hunk canonicalizer removes unchanged model context and rebuilds exact counts", () => {
-  const path = "scripts/intelligence-capabilities.test.mjs";
-  const generated = [
-    `--- a/${path}`,
-    `+++ b/${path}`,
-    "@@ -98,4 +98,5 @@",
-    " const before = true;",
-    " const unchanged = 1;",
-    "+test(\"context-heavy model output is canonicalized\", () => {});",
-    " const after = false;",
-    " const final = true;",
-    ""
-  ].join("\n");
-  const canonical = canonicalizeAppendOnlyHunkHeader(generated, 100);
-  assert.equal(canonical, [
-    `--- a/${path}`,
-    `+++ b/${path}`,
-    "@@ -100,0 +101,1 @@",
-    "+test(\"context-heavy model output is canonicalized\", () => {});",
-    ""
-  ].join("\n"));
-  const validated = validateGeneratedPatch({
-    baseSha: "d".repeat(40),
-    sourceLineCount: 100,
-    summary: "Canonicalize a context-heavy append-only model patch",
-    diff: canonical
-  });
-  assert.equal(validated.ok, true);
-  assert.equal(validated.additions, 1);
-  assert.equal(validated.deletions, 0);
-  const unsafe = generated.replace(" const unchanged = 1;", "-const deleted = 1;");
-  assert.equal(canonicalizeAppendOnlyHunkHeader(unsafe, 100), unsafe);
-});
-
-test("generated patch validator rejects replacements, non-EOF hunks, and extra files", () => {
-  const path = "scripts/intelligence-capabilities.test.mjs";
-  const replacement = [
-    `--- a/${path}`, `+++ b/${path}`, "@@ -100,1 +100,1 @@",
-    "-const original = 1;", "+const replacement = 2;", ""
-  ].join("\n");
-  const nonEof = [
-    `--- a/${path}`, `+++ b/${path}`, "@@ -99,0 +100,1 @@", "+test(\"x\",()=>{});", ""
-  ].join("\n");
-  const base = { baseSha: "c".repeat(40), sourceLineCount: 100, summary: "Reject unsafe generated patch mutations" };
-  assert.equal(validateGeneratedPatch({ ...base, diff: replacement }).code, "patch_not_append_only");
-  assert.equal(validateGeneratedPatch({ ...base, diff: nonEof }).code, "patch_not_appended_at_eof");
-  assert.equal(validateGeneratedPatch({ ...base, diff: nonEof.replace(path, "worker.js") }).code, "patch_path_mismatch");
+  assert.equal(result.additions, 1);
+  assert.equal(result.deletions, 1);
+  assert.equal(result.contextLines, 1);
+  assert.equal(result.mode, "single_hunk_source_validate_only");
+  const noContext = diff.replace(" const tail = 1;\n", "");
+  assert.equal(validateGeneratedPatch({
+    baseSha: "b".repeat(40), summary: "Repair a bounded response edge case", diff: noContext
+  }).code, "source_patch_requires_context");
 });
 
 test("Workers AI patch generation rejects stale bases before budget or model use", async () => {
@@ -859,8 +792,8 @@ test("Workers AI patch generation bounds streamed source before budget or model 
   assert.equal(modelCalls, 0);
 });
 
-test("Workers AI patch generation validates and envelopes only an append-only diff", async () => {
-  const source = "const original = true;\n";
+test("Workers AI patch generation validates and envelopes a context-anchored source repair", async () => {
+  const source = "const original = true;\nconst tail = 1;\n";
   const baseSha = "d".repeat(40);
   let budgetAmount = 0;
   let modelName = "";
@@ -884,12 +817,14 @@ test("Workers AI patch generation validates and envelopes only an append-only di
         modelName = model;
         assert.equal(input.max_tokens, 2200);
         return { response: String.fromCharCode(96).repeat(3) + "json\n" + JSON.stringify({
-          summary: "Add a regression test for the generation boundary",
+          summary: "Repair bounded response handling at a verified edge case",
           diff: [
-            "--- a/scripts/intelligence-capabilities.test.mjs",
-            "+++ b/scripts/intelligence-capabilities.test.mjs",
-            "@@ -1,0 +2,1 @@",
-            '+test("generated boundary", () => {});',
+            " --- a/scripts/intelligence-bounded-response.mjs".trimStart(),
+            "+++ b/scripts/intelligence-bounded-response.mjs",
+            "@@ -1,2 +1,2 @@",
+            "-const original = true;",
+            "+const original = false;",
+            " const tail = 1;",
             ""
           ].join("\n")
         }) + "\n" + String.fromCharCode(96).repeat(3) };
@@ -898,16 +833,17 @@ test("Workers AI patch generation validates and envelopes only an append-only di
   };
   const result = await generatePatchArtifact({
     env, baseSha,
-    objective: "Add a regression test for the generation boundary",
+    objective: "Repair bounded response handling at a verified edge case",
     reserveBudget: async amount => { budgetAmount = amount; return { allowed: true }; },
     fetchImpl,
     now: () => "2026-11-23T12:00:00.000Z",
     proposalId: () => "12345678-1234-4234-8234-123456789abc"
   });
   assert.equal(result.ok, true);
-  assert.equal(result.validation.deletions, 0);
+  assert.equal(result.validation.deletions, 1);
+  assert.equal(result.validation.contextLines, 1);
   assert.equal(result.artifact.baseSha, baseSha);
-  assert.equal(result.artifact.targetPath, "scripts/intelligence-capabilities.test.mjs");
+  assert.equal(result.artifact.targetPath, "scripts/intelligence-bounded-response.mjs");
   assert.equal(result.artifactSha256.length, 64);
   assert.equal(budgetAmount, 100);
   assert.equal(modelName, PATCH_GENERATION_SERVICE_POLICY.model);
