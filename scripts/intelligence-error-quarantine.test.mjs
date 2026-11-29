@@ -26,3 +26,9 @@ test("quarantine validation accepts only active unknown-error records", () => {
   assert.equal(isActiveIntelligenceQuarantine({task_id:"t1",status:"released",reason_code:"unknown_execution_error"}), false);
   assert.equal(isActiveIntelligenceQuarantine({task_id:"t1",status:"active",reason_code:"known_execution_blocker"}), false);
 });
+
+
+test("HTTP 429 is transient and HTTP 422 remains a permanent validation blocker", () => {
+  assert.equal(classifyIntelligenceFailure("HTTP 429").kind, "transient");
+  assert.equal(classifyIntelligenceFailure("HTTP 422").kind, "known_permanent");
+});
