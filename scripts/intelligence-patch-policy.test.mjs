@@ -48,7 +48,7 @@ test("allows only one context-anchored hunk for the bounded source utility", () 
   assert.equal(result.contextLines, 1);
 });
 test("rejects source edits without context and multiple hunks", () => {
-  const noContext = sourceDiff.replace("@@ -1,2 +1,2 @@", "@@ -1,1 +1,1 @@").replace("  return \"bounded\";\n", "");
+  const noContext = sourceDiff.replace("@@ -1,2 +1,2 @@", "@@ -1,1 +1,1 @@").replace("  return \"bounded\";", "");
   assert.equal(validatePatchProposal({ ...base, targetPaths: [sourcePath], diff: noContext }).code, "source_patch_requires_context");
   const multiple = sourceDiff.replace("  return \"bounded\";\n", "  return \"bounded\";\n@@ -4,1 +4,1 @@\n-old\n+new\n");
   assert.equal(validatePatchProposal({ ...base, targetPaths: [sourcePath], diff: multiple }).code, "multiple_hunks_not_allowed");
