@@ -1968,6 +1968,8 @@ test("every deterministic scheduled cycle includes bounded inventory and isolate
   assert.ok(plan.acceptanceCriteria.some(item => item.id === "repository-tests-passed"));
   assert.equal(buildDeterministicRoutinePlan(mission), null, "tests must not be scheduled without an immutable base SHA");
   assert.ok(workerSource.includes('const mission = "'+mission+'";'));
+  assert.ok(workerSource.includes("repositoryBaseSha: body.baseSha"));
+  assert.match(workerSource, /body\.baseSha !== "string"|typeof body\.baseSha !== "string"/);
   assert.match(runnerSource, /baseSha,\s*\/\/ Owner explicitly authorized scheduled generation/);
 });
 
