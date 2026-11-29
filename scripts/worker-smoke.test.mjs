@@ -264,7 +264,7 @@ test("health endpoint exposes only a safe scheduler heartbeat summary", async ()
             started_at: "2026-11-18T04:00:00.000Z",
             finished_at: "2026-11-18T04:00:02.000Z",
             status: "completed", processed_count: 2,
-            completed_count: 2, blocked_count: 0
+            completed_count: 2, blocked_count: 0, error_text: ""
           };
           throw new Error("Unexpected SQL: " + sql);
         }
@@ -277,9 +277,34 @@ test("health endpoint exposes only a safe scheduler heartbeat summary", async ()
   assert.deepEqual(payload.scheduler, {
     lastStartedAt: "2026-11-18T04:00:00.000Z",
     lastFinishedAt: "2026-11-18T04:00:02.000Z",
-    lastStatus: "completed", processed: 2, completed: 2, blocked: 0
+    lastStatus: "completed", processed: 2, completed: 2, blocked: 0, lastErrorCode: null
   });
   assert.equal("error" in payload.scheduler, false);
+});
+
+test("health endpoint returns only an allowlisted scheduler error category", async () => {
+  const db = {
+    prepare(sql) {
+      return {
+        async first() {
+          if (sql.includes("SELECT 1 AS test")) return { test: 1 };
+          if (sql.includes("FROM intelligence_scheduler_runs")) return {
+            started_at: "2026-11-29T17:35:48.000Z",
+            finished_at: "2026-11-29T17:35:57.000Z",
+            status: "failed", processed_count: 0,
+            completed_count: 0, blocked_count: 0,
+            error_text: "SQLITE_BUSY: database is locked; token=private-secret"
+          };
+          throw new Error("Unexpected SQL: " + sql);
+        }
+      };
+    }
+  };
+  const response = await request("/health", {}, { DB: db });
+  const payload = await response.json();
+  assert.equal(payload.scheduler.lastErrorCode, "database_busy");
+  assert.equal(JSON.stringify(payload.scheduler).includes("private-secret"), false);
+  assert.equal(JSON.stringify(payload.scheduler).includes("SQLITE_BUSY"), false);
 });
 
 
