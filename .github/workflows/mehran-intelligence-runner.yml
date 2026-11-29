@@ -1233,3 +1233,5 @@ jobs:
           const fs = await import("node:fs");
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, ["## Sanitized read-only failure diagnostics", "", "```json", output, "```", ""].join(String.fromCharCode(10)));
           NODE
+
+# Post-deploy verification: exercise the deterministic remediation planner on the newly deployed diagnostics endpoint.
