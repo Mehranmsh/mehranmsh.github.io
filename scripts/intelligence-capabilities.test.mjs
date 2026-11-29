@@ -104,8 +104,13 @@ test("deterministic task claims include inspection and fixed tests but exclude A
   const claimEnd = workerSource.indexOf("const checkpointMatch", claimStart);
   assert.ok(claimStart >= 0 && claimEnd > claimStart);
   const claim = workerSource.slice(claimStart, claimEnd);
-  assert.ok(claim.includes(`? "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests'"`));
-  assert.ok(claim.includes(`: "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch'"`));
+  assert.match(claim, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "all"/);
+  assert.match(claim, /claimMode === "deterministic"/);
+  assert.match(claim, /claimMode === "patch-proposals-only"/);
+  assert.match(claim, /\? "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests'"/);
+  assert.match(claim, /: claimMode === "all"/);
+  assert.match(claim, /\? "'propose_code_patch'"/);
+  assert.match(claim, /"SELECT t\.id,t\.status FROM intelligence_tasks[\s\S]*claimableActionTypes/);
 });
 
 test("optional AI tasks are deferred without blocking required deterministic work or claiming success", () => {
@@ -460,7 +465,9 @@ test("private runner processes queued work without automatically seeding baselin
   assert.match(runnerSource, /const allowAiTasks = process\.env\.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED === "true"/);
   assert.match(runnerSource, /request\(taskClaimPath\)/);
   assert.match(runnerSource, /mode=deterministic/);
-  assert.match(workerSource, /const deterministicOnly = url\.searchParams\.get\("mode"\) === "deterministic"/);
+  assert.match(workerSource, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "all"/);
+  assert.match(workerSource, /claimMode === "deterministic"/);
+  assert.match(workerSource, /claimMode === "patch-proposals-only"/);
   assert.match(workerSource, /claimableActionTypes/);
   assert.match(runnerSource, /Automatic baseline, AI self-improvement, and fixed-test package seeding is intentionally disabled/);
   assert.ok(runnerSource.includes('cron: "*/15 * * * *"'));
@@ -1754,8 +1761,10 @@ test("repository architecture inventory remains deterministic through runner exe
   assert.ok(workerSource.includes("aiInferenceUsed: false"));
   assert.ok(runnerSource.includes("No model inference or semantic review was used."));
   assert.doesNotMatch(runnerSource.slice(runnerSource.indexOf('if (task.actionType === "inspect_repository")'), runnerSource.indexOf('if (task.actionType === "source_security_audit")')), /repository\/analyze/);
-  assert.match(workerSource, /const deterministicOnly = url\.searchParams\.get\("mode"\) === "deterministic"/);
-  assert.match(workerSource, /'source_security_audit','inspect_repository','run_repository_tests'/);
+  assert.match(workerSource, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "all"/);
+  assert.match(workerSource, /claimMode === "deterministic"[\s\S]*?claimMode === "patch-proposals-only"/);
+  assert.match(workerSource, /claimMode === "patch-proposals-only"[\s\S]*?"'propose_code_patch'"/);
+  assert.match(workerSource, /claimMode === "all"[\s\S]*?"'repository_quality_check'/);
 });
 
 
