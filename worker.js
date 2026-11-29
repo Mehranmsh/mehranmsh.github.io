@@ -8576,6 +8576,26 @@ export default {
             explicitlyAuthorizedCount: Math.max(0, Number(row.explicitly_authorized_count) || 0),
             reviewRequiredCount: Math.max(0, (Number(row.package_count) || 0) - (Number(row.explicitly_authorized_count) || 0))
           }));
+          // Read-only breakdown for attention-required packages. Group by lifecycle state,
+          // deferred AI-only work, and bounded error codes; never expose task payloads or IDs.
+          const attentionTaskBreakdown = await env.DB.prepare(
+            "SELECT t.status AS task_status,CASE WHEN t.action_type='propose_code_patch' AND t.status IN ('queued','accepted','retry_wait') THEN 'deferred_ai_patch' WHEN t.status='awaiting_approval' THEN 'awaiting_approval' WHEN t.status IN ('blocked','failed','cancelled') THEN 'terminal_problem' WHEN t.status='in_progress' THEN 'active_execution' WHEN t.status IN ('queued','accepted','retry_wait') THEN 'pending_execution' WHEN t.status='completed' THEN 'completed' ELSE 'other' END AS category,CASE WHEN t.last_error_code IN ('dependency_terminal','dependency_missing','dependency_cross_package','attempt_limit_reached','unsupported_action','action_not_in_package_scope','approval_required','claim_expired_max_attempts','claim_expired_retry','transient_execution_error','retry_limit_reached','execution_blocked') THEN t.last_error_code WHEN t.last_error_code IS NULL OR t.last_error_code='' THEN 'no_error_code' ELSE 'other' END AS cause,COUNT(*) AS task_count FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status='attention_required' GROUP BY t.status,category,cause ORDER BY category,t.status,cause LIMIT 40"
+          ).all();
+          const attentionTaskBreakdownSummary = (attentionTaskBreakdown.results || []).map(row => ({
+            taskStatus: cleanText(row.task_status, 40) || "unknown",
+            category: cleanText(row.category, 40) || "other",
+            cause: cleanText(row.cause, 48) || "unknown",
+            taskCount: Math.max(0, Number(row.task_count) || 0)
+          }));
+          const attentionObjectiveVerification = await env.DB.prepare(
+            "SELECT COALESCE(json_extract(CASE WHEN json_valid(report_json) THEN report_json ELSE '{}' END,'$.objectiveVerification.reason'),'not_recorded') AS reason,COUNT(*) AS package_count,SUM(COALESCE(json_extract(CASE WHEN json_valid(report_json) THEN report_json ELSE '{}' END,'$.objectiveVerification.passed'),0)) AS criteria_passed,SUM(COALESCE(json_extract(CASE WHEN json_valid(report_json) THEN report_json ELSE '{}' END,'$.objectiveVerification.total'),0)) AS criteria_total FROM intelligence_work_packages WHERE status='attention_required' GROUP BY reason ORDER BY package_count DESC,reason LIMIT 20"
+          ).all();
+          const attentionObjectiveVerificationSummary = (attentionObjectiveVerification.results || []).map(row => ({
+            reason: cleanText(row.reason, 80) || "not_recorded",
+            packageCount: Math.max(0, Number(row.package_count) || 0),
+            criteriaPassed: Math.max(0, Number(row.criteria_passed) || 0),
+            criteriaTotal: Math.max(0, Number(row.criteria_total) || 0)
+          }));
           const taskLedger = await env.DB.prepare(
             "SELECT wp.status AS package_status,t.status AS task_status,COUNT(*) AS task_count FROM intelligence_work_packages wp LEFT JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status IN ('queued','in_progress','waiting_retry') GROUP BY wp.status,t.status ORDER BY wp.status,t.status LIMIT 30"
           ).all();
