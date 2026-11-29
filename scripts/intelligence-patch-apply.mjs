@@ -28,6 +28,7 @@ export function applyValidatedPatchInMemory(input = {}) {
     }
     outputLines = [...sourceLines, ...patchLines.map(line => line.slice(1))];
   } else {
+    if (validated.newStart !== validated.oldStart) return { ok: false, code: "hunk_position_mismatch" };
     if (validated.oldCount !== validated.deletions + validated.contextLines ||
         validated.newCount !== validated.additions + validated.contextLines ||
         validated.oldStart < 1 || validated.oldStart - 1 + validated.oldCount > sourceLines.length) {
