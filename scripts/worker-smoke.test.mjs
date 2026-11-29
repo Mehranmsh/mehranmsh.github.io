@@ -635,8 +635,8 @@ test("patch proposal task reports are independently verified and bound to privat
     requestId: "package-id:patch", requestHash: "A".repeat(43), proposalId,
     path: `patch-proposals/2026/11/${proposalId}.json`,
     artifactSha256: "a".repeat(64), diffSha256: "b".repeat(64), status: "stored",
-    baseSha: "c".repeat(40), targetPath: "scripts/intelligence-capabilities.test.mjs",
-    validationMode: "append_only_validate_only", summary: "Add a bounded regression test for a validation edge case"
+    baseSha: "c".repeat(40), targetPath: "scripts/intelligence-bounded-response.mjs",
+    validationMode: "single_hunk_source_validate_only", summary: "Repair bounded response handling for a verified edge case"
   };
   assert.equal(verifyIntelligenceReport("propose_code_patch", report).passed, true);
   assert.equal(verifyIntelligenceReport("propose_code_patch", { ...report, path: "patch-proposals/2026/11/other.json" }).passed, false);
