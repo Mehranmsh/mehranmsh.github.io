@@ -1,8 +1,8 @@
 import { validatePatchProposal } from "./intelligence-patch-policy.mjs";
 
 /**
- * Apply only the currently approved append-only test patch to an in-memory
- * source string. This helper never reads or writes the filesystem.
+ * Apply one policy-validated hunk in memory. The caller must provide the exact
+ * source from the immutable base commit. This helper never touches a filesystem.
  */
 export function applyValidatedPatchInMemory(input = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, code: "invalid_input" };
@@ -13,29 +13,58 @@ export function applyValidatedPatchInMemory(input = {}) {
       new TextEncoder().encode(source).byteLength > 128 * 1024) return { ok: false, code: "invalid_source" };
   const validated = validatePatchProposal({ baseSha, targetPaths: [targetPath], summary, diff });
   if (!validated.ok) return validated;
-  if (validated.deletions !== 0 || validated.hunkCount !== 1) {
-    return { ok: false, code: "patch_not_append_only" };
-  }
 
-  const lines = diff.slice(0, -1).split("\n");
   const sourceLines = source.slice(0, -1).split("\n");
   if (sourceLines.length > 20000) return { ok: false, code: "invalid_source" };
-  const header = /^@@ -(\d+),0 \+(\d+),(\d+) @@$/.exec(lines[2] || "");
-  if (!header || Number(header[1]) !== sourceLines.length ||
-      Number(header[2]) !== sourceLines.length + 1 ||
-      Number(header[3]) !== validated.additions ||
-      lines.slice(3).some(line => !line.startsWith("+") || line.startsWith("+++"))) {
-    return { ok: false, code: "patch_not_appended_at_eof" };
+  const patchLines = validated.hunkLines;
+  let outputLines;
+
+  if (validated.mode === "append_only_test") {
+    if (validated.deletions !== 0 || validated.contextLines !== 0 ||
+        validated.oldCount !== 0 || validated.oldStart !== sourceLines.length ||
+        validated.newStart !== sourceLines.length + 1 ||
+        patchLines.some(line => !line.startsWith("+"))) {
+      return { ok: false, code: "patch_not_appended_at_eof" };
+    }
+    outputLines = [...sourceLines, ...patchLines.map(line => line.slice(1))];
+  } else {
+    if (validated.oldCount !== validated.deletions + validated.contextLines ||
+        validated.newCount !== validated.additions + validated.contextLines ||
+        validated.oldStart < 1 || validated.oldStart - 1 + validated.oldCount > sourceLines.length) {
+      return { ok: false, code: "hunk_range_invalid" };
+    }
+    const before = sourceLines.slice(0, validated.oldStart - 1);
+    const after = sourceLines.slice(validated.oldStart - 1 + validated.oldCount);
+    const replacement = [];
+    let sourceOffset = validated.oldStart - 1;
+    for (const line of patchLines) {
+      const marker = line[0];
+      const value = line.slice(1);
+      if (marker === " ") {
+        if (sourceLines[sourceOffset] !== value) return { ok: false, code: "hunk_context_mismatch" };
+        replacement.push(value);
+        sourceOffset++;
+      } else if (marker === "-") {
+        if (sourceLines[sourceOffset] !== value) return { ok: false, code: "hunk_source_mismatch" };
+        sourceOffset++;
+      } else if (marker === "+") {
+        replacement.push(value);
+      } else {
+        return { ok: false, code: "invalid_hunk_line" };
+      }
+    }
+    if (sourceOffset !== validated.oldStart - 1 + validated.oldCount) {
+      return { ok: false, code: "hunk_range_invalid" };
+    }
+    outputLines = [...before, ...replacement, ...after];
   }
 
-  const additions = lines.slice(3).map(line => line.slice(1));
-  const output = [...sourceLines, ...additions].join("\n") + "\n";
   return {
     ok: true,
-    content: output,
-    targetPath,
-    baseSha,
-    additions: additions.length,
+    content: outputLines.join("\n") + "\n",
+    targetPath, baseSha,
+    additions: validated.additions,
+    deletions: validated.deletions,
     mode: "in_memory_only"
   };
 }
