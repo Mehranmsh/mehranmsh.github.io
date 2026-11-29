@@ -1950,18 +1950,25 @@ test("deferred optional AI retries do not block deterministic package finalizati
 });
 
 
-test("every deterministic scheduled cycle includes bounded repository inventory", () => {
-  const mission = "service health check, repository quality check, source security audit, and repository inventory inspection";
-  const plan = buildDeterministicRoutinePlan(mission);
+test("every deterministic scheduled cycle includes bounded inventory and isolated repository tests", () => {
+  const mission = "service health check, repository quality check, source security audit, repository inventory inspection, and isolated repository tests";
+  const baseSha = "d".repeat(40);
+  const plan = buildDeterministicRoutinePlan(mission, { baseSha });
   assert.deepEqual(plan.tasks.map(task => task.actionType), [
     "service_health_report",
     "repository_quality_check",
     "source_security_audit",
-    "inspect_repository"
+    "inspect_repository",
+    "run_repository_tests"
   ]);
   const inventory = plan.tasks.find(task => task.actionType === "inspect_repository");
   assert.deepEqual(inventory.paths, ["@app-inventory"]);
+  const tests = plan.tasks.find(task => task.actionType === "run_repository_tests");
+  assert.equal(tests.baseSha, baseSha);
+  assert.ok(plan.acceptanceCriteria.some(item => item.id === "repository-tests-passed"));
+  assert.equal(buildDeterministicRoutinePlan(mission), null, "tests must not be scheduled without an immutable base SHA");
   assert.ok(workerSource.includes('const mission = "'+mission+'";'));
+  assert.match(runnerSource, /baseSha,\\s*\/\/ Owner explicitly authorized scheduled generation/);
 });
 
 
