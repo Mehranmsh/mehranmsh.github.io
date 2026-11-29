@@ -41,3 +41,5 @@ jobs:
 # Owner-approved deployment: align bounded source inspection with the current worker.js size.
 
 # Deploy the tested 700 KB bounded source-inspection ceiling from PR #416.
+
+# Deploy the merged and CI-verified PR #416 source inspection bound.
