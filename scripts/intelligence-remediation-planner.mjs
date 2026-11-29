@@ -66,8 +66,10 @@ export function buildIntelligenceRemediationPlan(input={}){
  const blocked=aggregate(input.blockedTaskCauses,"cause",BLOCKED_CAUSES);
  const eligibility=aggregate(input.taskEligibility,"eligibility",ELIGIBILITY);
  const items=[];
- for (const fingerprint of (Array.isArray(input.failureFingerprints) ? input.failureFingerprints : []).slice(0,30)) {\n  if (!fingerprint || typeof fingerprint.id !== "string" || !Number.isFinite(Number(fingerprint.count)) || Number(fingerprint.count) <= 0) continue;
-  items.push({id:"root_cause_" + fingerprint.id,priority:fingerprint.priority === "high" ? "high" : "medium",source:"failure_fingerprint",actionType:fingerprint.actionType,count:Math.min(250,Math.floor(Number(fingerprint.count))),rootCause:fingerprint.rootCause,confidence:fingerprint.confidence,plan:fingerprint.recommendation,automaticExecution:false,requiresReview:true});\n }
+ for (const fingerprint of (Array.isArray(input.failureFingerprints) ? input.failureFingerprints : []).slice(0,30)) {
+  if (!fingerprint || typeof fingerprint.id !== "string" || !Number.isFinite(Number(fingerprint.count)) || Number(fingerprint.count) <= 0) continue;
+  items.push({id:"root_cause_" + fingerprint.id,priority:fingerprint.priority === "high" ? "high" : "medium",source:"failure_fingerprint",actionType:fingerprint.actionType,count:Math.min(250,Math.floor(Number(fingerprint.count))),rootCause:fingerprint.rootCause,confidence:fingerprint.confidence,plan:fingerprint.recommendation,automaticExecution:false,requiresReview:true});
+ }
  for(const [category,count] of failures){
   if(!count)continue;
   const d=definitions[category]||definitions.other_non_retryable;
