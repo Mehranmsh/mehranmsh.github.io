@@ -1164,7 +1164,7 @@ jobs:
 
 # Post-PR-441 deployed Worker diagnostics verification tick 2026-11-29.
 
-- name: Publish sanitized failure diagnostics
+      - name: Publish sanitized failure diagnostics
         if: always()
         env:
           MEHRAN_AGENT_TOKEN: ${{ secrets.MEHRAN_AGENT_TOKEN }}
@@ -1229,7 +1229,7 @@ jobs:
             }
           };
           const output = JSON.stringify(safe, null, 2);
-          console.log("Sanitized read-only failure diagnostics:\\n" + output);
+          console.log("Sanitized read-only failure diagnostics:\n" + output);
           const fs = await import("node:fs");
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, "## Sanitized read-only failure diagnostics\\n\\n\\`json\\n" + output + "\\n\\`\\n");
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Sanitized read-only failure diagnostics\n\n\\`\\`\\`json\n${output}\n\\`\\`\\`\n`);
           NODE
