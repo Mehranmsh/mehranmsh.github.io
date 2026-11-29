@@ -59,6 +59,7 @@ const quarantineSource = (await readFile(new URL("./intelligence-error-quarantin
   .replace("export function isActiveIntelligenceQuarantine", "function isActiveIntelligenceQuarantine");
 const schedulerDiagnosticsSource = (await readFile(new URL("./intelligence-scheduler-diagnostics.mjs", import.meta.url), "utf8"))
   .replace("export function classifyIntelligenceSchedulerError", "function classifyIntelligenceSchedulerError")
+  .replace("export function classifyIntelligenceSchedulerStage", "function classifyIntelligenceSchedulerStage");
 const feedbackLearningSource = (await readFile(new URL("./intelligence-feedback-learning.mjs", import.meta.url), "utf8"))
   .replaceAll("BLOCKED_SENSITIVITY", "FEEDBACK_LEARNING_BLOCKED_SENSITIVITY")
   .replace("const clean=", "const cleanFeedbackLearning=")
