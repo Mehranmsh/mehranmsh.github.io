@@ -51,3 +51,5 @@ jobs:
 # Deploy the merged retryable task-claim SQL fix from PR #438.
 
 # Deploy the merged bounded task error diagnostics from PR #439.
+
+# Owner-approved deployment: publish the merged and CI-verified attention-required diagnostics from PR #441.
