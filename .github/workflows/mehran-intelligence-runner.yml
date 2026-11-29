@@ -1113,3 +1113,5 @@ jobs:
 # Post-deploy validator wake-up 2026-11-25 [read-only-wake]
 
 # Wake runner after private inbox mission schema correction 2026-11-25 [post-ingest]
+
+# Post-deployment verification tick for the 700 KB bounded inspection fix.
