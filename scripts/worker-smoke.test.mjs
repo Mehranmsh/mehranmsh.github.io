@@ -55,10 +55,10 @@ const routinePlannerSource = (await readFile(new URL("./intelligence-routine-pla
 const retryPolicySource = (await readFile(new URL("./intelligence-retry-policy.mjs", import.meta.url), "utf8"))
   .replace("export function planIntelligenceRetry", "function planIntelligenceRetry");
 const quarantineSource = (await readFile(new URL("./intelligence-error-quarantine.mjs", import.meta.url), "utf8"))
-const schedulerDiagnosticsSource = (await readFile(new URL("./intelligence-scheduler-diagnostics.mjs", import.meta.url), "utf8"))
-  .replace("export function classifyIntelligenceSchedulerError", "function classifyIntelligenceSchedulerError");
   .replace("export function classifyIntelligenceFailure", "function classifyIntelligenceFailure")
   .replace("export function isActiveIntelligenceQuarantine", "function isActiveIntelligenceQuarantine");
+const schedulerDiagnosticsSource = (await readFile(new URL("./intelligence-scheduler-diagnostics.mjs", import.meta.url), "utf8"))
+  .replace("export function classifyIntelligenceSchedulerError", "function classifyIntelligenceSchedulerError");
 const feedbackLearningSource = (await readFile(new URL("./intelligence-feedback-learning.mjs", import.meta.url), "utf8"))
   .replaceAll("BLOCKED_SENSITIVITY", "FEEDBACK_LEARNING_BLOCKED_SENSITIVITY")
   .replace("const clean=", "const cleanFeedbackLearning=")
