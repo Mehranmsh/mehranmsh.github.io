@@ -1,0 +1,112 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const superviseRunner = require("./intelligence-recovery-supervisor.cjs");
+
+const repository = { owner: "Mehranmsh", repo: "mehranmsh.github.io" };
+const baseRun = {
+  id: 12345,
+  name: "MEHRAN INTELLIGENCE private work-package runner",
+  head_branch: "main",
+  head_repository: { full_name: "Mehranmsh/mehranmsh.github.io" },
+  conclusion: "failure",
+  run_attempt: 1,
+  head_sha: "abcdef0123456789",
+  html_url: "https://github.com/Mehranmsh/mehranmsh.github.io/actions/runs/12345"
+};
+
+function harness({ alert = null, retryError = null } = {}) {
+  const calls = { retry: [], created: [], updated: [], comments: [], failed: [], info: [], warnings: [], list: 0 };
+  const github = {
+    async request(route, args) {
+      calls.retry.push({ route, args });
+      if (retryError) throw retryError;
+      return { status: 201 };
+    },
+    rest: { issues: {
+      async listForRepo() {
+        calls.list++;
+        return { data: alert ? [{ number: 77, title: "[MEHRAN ALERT] Independent recovery required", ...alert }] : [] };
+      },
+      async create(args) { calls.created.push(args); return { data: { number: 88 } }; },
+      async update(args) { calls.updated.push(args); return { data: {} }; },
+      async createComment(args) { calls.comments.push(args); return { data: {} }; }
+    } }
+  };
+  const core = {
+    setFailed(message) { calls.failed.push(message); },
+    info(message) { calls.info.push(message); },
+    notice(message) { calls.info.push(message); },
+    warning(message) { calls.warnings.push(message); }
+  };
+  return { calls, github, core };
+}
+
+test("first failure requests exactly one failed-jobs retry and does not open an alert", async () => {
+  const h = harness();
+  const result = await superviseRunner({ run: { ...baseRun }, repository, ...h });
+  assert.equal(result, "retry-requested");
+  assert.equal(h.calls.retry.length, 1);
+  assert.equal(h.calls.retry[0].route, "POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs");
+  assert.deepEqual(h.calls.retry[0].args, { owner: repository.owner, repo: repository.repo, run_id: 12345 });
+  assert.equal(h.calls.created.length, 0);
+  assert.equal(h.calls.failed.length, 0);
+});
+
+test("second failure escalates to an issue and never requests another retry", async () => {
+  const h = harness();
+  const result = await superviseRunner({
+    run: { ...baseRun, run_attempt: 2 },
+    repository, ...h, now: () => new Date("2026-11-29T00:00:00.000Z")
+  });
+  assert.equal(result, "escalated");
+  assert.equal(h.calls.retry.length, 0);
+  assert.equal(h.calls.created.length, 1);
+  assert.equal(h.calls.created[0].title, "[MEHRAN ALERT] Independent recovery required");
+  assert.match(h.calls.created[0].body, /At most one automatic retry is permitted/);
+  assert.match(h.calls.created[0].body, /2026-11-29T00:00:00.000Z/);
+  assert.equal(h.calls.failed.length, 1);
+});
+
+test("retry API failure escalates instead of silently losing recovery", async () => {
+  const h = harness({ retryError: new Error("simulated API failure") });
+  const result = await superviseRunner({ run: { ...baseRun }, repository, ...h });
+  assert.equal(result, "escalated");
+  assert.equal(h.calls.retry.length, 1);
+  assert.equal(h.calls.created.length, 1);
+  assert.equal(h.calls.warnings.length, 1);
+});
+
+test("non-failure conclusions are not retried or escalated", async () => {
+  const h = harness();
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "cancelled" }, repository, ...h
+  });
+  assert.equal(result, "not-retryable");
+  assert.equal(h.calls.retry.length, 0);
+  assert.equal(h.calls.created.length, 0);
+  assert.equal(h.calls.failed.length, 0);
+});
+
+test("success closes an existing alert without retrying", async () => {
+  const h = harness({ alert: { pull_request: undefined } });
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success" }, repository, ...h
+  });
+  assert.equal(result, "healthy");
+  assert.equal(h.calls.retry.length, 0);
+  assert.equal(h.calls.comments.length, 1);
+  assert.equal(h.calls.updated.length, 1);
+  assert.equal(h.calls.updated[0].state, "closed");
+});
+
+test("unexpected runner event is rejected before GitHub side effects", async () => {
+  const h = harness();
+  const result = await superviseRunner({
+    run: { ...baseRun, head_branch: "feature/untrusted" }, repository, ...h
+  });
+  assert.equal(result, "rejected");
+  assert.equal(h.calls.list, 0);
+  assert.equal(h.calls.retry.length, 0);
+  assert.equal(h.calls.created.length, 0);
+  assert.equal(h.calls.failed.length, 1);
+});
