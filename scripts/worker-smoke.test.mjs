@@ -1703,7 +1703,7 @@ test("Workers AI has separate Music, SOCIAL and MEHRAN INTELLIGENCE budgets unde
   assert.match(workerSource, /const totalReservationCondition = productKey === "intelligence"/);
   assert.match(workerSource, /workers_ai_daily_budget\.total_reserved\+excluded\.total_reserved<=\?/);
   assert.match(workerSource, /workers_ai_daily_budget\.music_reserved\+workers_ai_daily_budget\.social_reserved\+excluded\.total_reserved/);
-  assert.match(workerSource, /totalReservationCap,selected\.cap/);
+  assert.match(workerSource, /totalReservationCap,productCap/);
   assert.doesNotMatch(workerSource, /intelligence_ai_daily_budget/);
 });
 
