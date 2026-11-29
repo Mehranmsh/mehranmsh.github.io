@@ -10,7 +10,7 @@ import { buildIntelligenceFeedbackReview } from "./scripts/intelligence-feedback
 import { normalizeIntelligenceAnswer } from "./scripts/intelligence-answer-quality.mjs";
 import { planIntelligenceRetry } from "./scripts/intelligence-retry-policy.mjs";
 import { classifyIntelligenceFailure } from "./scripts/intelligence-error-quarantine.mjs";
-import { classifyIntelligenceSchedulerError } from "./scripts/intelligence-scheduler-diagnostics.mjs";
+import { classifyIntelligenceSchedulerError, classifyIntelligenceSchedulerStage } from "./scripts/intelligence-scheduler-diagnostics.mjs";
 import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-history.mjs";
 import { learnFromIntelligencePlanOutcomes } from "./scripts/intelligence-plan-learning.mjs";
 import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } from "./scripts/intelligence-analysis-validation.mjs";
@@ -7785,18 +7785,25 @@ export default {
       let completed = 0;
       let blocked = 0;
       let runRecordCreated = false;
+      let diagnosticStage = "prepare_task_table";
       try {
         await ensureIntelligenceTaskTable(env);
+        diagnosticStage = "prepare_protocol_tables";
         await ensureIntelligenceProtocolTables(env);
+        diagnosticStage = "prepare_scheduler_table";
         await ensureIntelligenceSchedulerRunsTable(env);
+        diagnosticStage = "ingest_private_inbox";
         await ingestPrivateIntelligenceInbox(env);
+        diagnosticStage = "ingest_github_inbox";
         await ingestGitHubIntelligenceInbox(env);
+        diagnosticStage = "create_run_record";
         await env.DB.prepare(
           "INSERT INTO intelligence_scheduler_runs(id,started_at,status) VALUES(?,?,'running')"
         ).bind(runId,startedAt).run();
         runRecordCreated = true;
 
         // Recover abandoned package claims so a crashed executor cannot strand work forever.
+        diagnosticStage = "recover_stale_claims";
         const staleClaims = await env.DB.prepare(
           "SELECT id,work_package_id,attempts,max_attempts FROM intelligence_tasks WHERE work_package_id IS NOT NULL AND status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)<datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('service_health_report','repository_quality_check','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type)"
         ).all();
@@ -7812,11 +7819,13 @@ export default {
             diagnosticStage = "record_claim_event";
             await env.DB.prepare("INSERT INTO intelligence_task_events(id,work_package_id,task_id,event_type,from_status,to_status,actor,details_json) VALUES(?,?,?,'claim_expired','in_progress',?,?,?)")
               .bind(crypto.randomUUID(),stale.work_package_id,stale.id,nextStatus,"scheduled_runner",JSON.stringify({attempts:Number(stale.attempts||0),maxAttempts:Number(stale.max_attempts||3),retryDelaySeconds:exhausted?0:delay})).run();
+            diagnosticStage = "refresh_recovered_package";
             await refreshIntelligenceWorkPackageSnapshot(env,stale.work_package_id);
           }
         }
 
         // Repair only stale approval labels on read-only tasks that are already explicitly pre-authorized.
+        diagnosticStage = "repair_approval_labels";
         await env.DB.prepare(
           "UPDATE intelligence_tasks SET status='queued',updated_at=CURRENT_TIMESTAMP WHERE status='awaiting_approval' AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('project_status_report','social_metrics_report')"
         ).run();
@@ -7827,6 +7836,7 @@ export default {
             "SELECT t.id,t.action_type,t.status,t.work_package_id,t.attempts,t.max_attempts FROM intelligence_tasks t WHERE t.requires_approval=0 AND t.assigned_to IN ('mehran_intelligence','shared') AND ((t.status IN ('queued','accepted') AND t.action_type IN ('project_status_report','social_metrics_report')) OR (t.work_package_id IS NOT NULL AND t.status IN ('queued','accepted','retry_wait') AND t.action_type IN ('service_health_report','repository_quality_check') AND EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=t.work_package_id AND scoped.value=t.action_type) AND COALESCE(t.attempts,0)<COALESCE(t.max_attempts,3) AND (t.next_attempt_at IS NULL OR datetime(t.next_attempt_at)<=datetime('now')) AND NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=t.id AND p.status<>'completed'))) ORDER BY CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,CASE WHEN t.work_package_id IS NOT NULL AND EXISTS (SELECT 1 FROM intelligence_tasks prior WHERE prior.work_package_id=t.work_package_id AND prior.status='completed') THEN 0 ELSE 1 END,t.created_at ASC LIMIT 1"
           ).first();
           if (!candidate) break;
+          diagnosticStage = "generate_claim_token";
           const claimTokenHash = await sha256(crypto.randomUUID());
           diagnosticStage = "claim_candidate";
           const claimed = await env.DB.prepare(
@@ -7834,9 +7844,11 @@ export default {
           ).bind(claimTokenHash,candidate.id,candidate.status).run();
           if (!Number(claimed?.meta?.changes || 0)) continue;
           processed++;
+          diagnosticStage = "record_task_claim";
           await env.DB.prepare("INSERT INTO intelligence_task_events(id,work_package_id,task_id,event_type,from_status,to_status,actor,details_json) VALUES(?,?,?,'task_claimed',?,'in_progress','scheduled_runner','{}')")
             .bind(crypto.randomUUID(),candidate.work_package_id || null,candidate.id,candidate.status || "queued").run();
           try {
+            diagnosticStage = "execute_report";
             let report;
             if (candidate.action_type === "project_status_report") {
               const rows = await env.DB.prepare("SELECT name,status,description,updated_at FROM projects ORDER BY created_at DESC LIMIT 50").all();
@@ -7881,9 +7893,11 @@ export default {
             } else {
               throw new Error("Unsupported action type.");
             }
+            diagnosticStage = "verify_report";
             const acceptance = verifyIntelligenceReport(candidate.action_type, report);
             if (!acceptance.passed) throw new Error("Acceptance verification failed: " + acceptance.checks.join(","));
             const resultText = JSON.stringify(report).slice(0,3000);
+            diagnosticStage = "commit_task_result";
             const completion = await env.DB.batch([
               env.DB.prepare("UPDATE intelligence_tasks SET status='completed',result_text=?,agent_claimed_at=NULL,agent_claim_token_hash='',next_attempt_at=NULL,last_error_code='',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='in_progress' AND agent_claim_token_hash=?").bind(resultText,candidate.id,claimTokenHash),
               env.DB.prepare("INSERT INTO intelligence_task_events(id,work_package_id,task_id,event_type,from_status,to_status,actor,details_json) SELECT ?,?,?, 'task_verified','in_progress','completed','scheduled_runner',? WHERE changes()>0")
@@ -7892,6 +7906,7 @@ export default {
             if (!Number(completion?.[0]?.meta?.changes || 0)) throw new Error("Task claim changed before completion could be committed.");
             completed++;
           } catch (err) {
+            diagnosticStage = "record_task_failure";
             const resultText = ("Safe report execution failed: " + String(err?.message || err)).slice(0,3000);
             const retryPlan = planIntelligenceRetry({
               attempts:Number(candidate.attempts || 0) + 1,
@@ -7911,21 +7926,26 @@ export default {
             if (failureCommitted && !retryable) blocked++;
             if (!failureCommitted) continue;
           }
-          if (candidate.work_package_id) await refreshIntelligenceWorkPackageSnapshot(env,candidate.work_package_id);
+          if (candidate.work_package_id) {
+            diagnosticStage = "refresh_package_snapshot";
+            await refreshIntelligenceWorkPackageSnapshot(env,candidate.work_package_id);
+          }
         }
 
         if (runRecordCreated) {
+          diagnosticStage = "finalize_run";
           await env.DB.prepare(
             "UPDATE intelligence_scheduler_runs SET finished_at=?,status='completed',processed_count=?,completed_count=?,blocked_count=?,error_text='' WHERE id=?"
           ).bind(new Date().toISOString(),processed,completed,blocked,runId).run();
         }
       } catch (err) {
         const errorText = String(err?.message || err || "Unknown scheduler error").slice(0,1000);
+        const storedDiagnostic = "stage=" + diagnosticStage + "; " + errorText;
         if (runRecordCreated) {
           try {
             await env.DB.prepare(
               "UPDATE intelligence_scheduler_runs SET finished_at=?,status='failed',processed_count=?,completed_count=?,blocked_count=?,error_text=? WHERE id=?"
-            ).bind(new Date().toISOString(),processed,completed,blocked,errorText,runId).run();
+            ).bind(new Date().toISOString(),processed,completed,blocked,storedDiagnostic,runId).run();
           } catch (logError) {
             console.error("INTELLIGENCE_SCHEDULER_LOG_FAILURE",String(logError?.message || logError).slice(0,300));
           }
@@ -8971,7 +8991,8 @@ export default {
                 completed: Number(latest.completed_count || 0),
                 blocked: Number(latest.blocked_count || 0),
                 // Never expose raw exception text from D1 through the public health endpoint.
-                lastErrorCode: latest.status === "failed" ? classifyIntelligenceSchedulerError(latest.error_text) : null
+                lastErrorCode: latest.status === "failed" ? classifyIntelligenceSchedulerError(latest.error_text) : null,
+                lastErrorStage: latest.status === "failed" ? classifyIntelligenceSchedulerStage(latest.error_text) : null
               };
             } catch {
               // Scheduler history may not exist yet on a fresh database.
