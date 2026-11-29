@@ -1754,8 +1754,10 @@ test("repository architecture inventory remains deterministic through runner exe
   assert.ok(workerSource.includes("aiInferenceUsed: false"));
   assert.ok(runnerSource.includes("No model inference or semantic review was used."));
   assert.doesNotMatch(runnerSource.slice(runnerSource.indexOf('if (task.actionType === "inspect_repository")'), runnerSource.indexOf('if (task.actionType === "source_security_audit")')), /repository\/analyze/);
-  assert.match(workerSource, /const deterministicOnly = url\.searchParams\.get\("mode"\) === "deterministic"/);
-  assert.match(workerSource, /'source_security_audit','inspect_repository','run_repository_tests'/);
+  assert.match(workerSource, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "all"/);
+  assert.match(workerSource, /claimMode === "deterministic"[\s\S]*?claimMode === "patch-proposals-only"/);
+  assert.match(workerSource, /claimMode === "patch-proposals-only"[\s\S]*?"'propose_code_patch'"/);
+  assert.match(workerSource, /claimMode === "all"[\s\S]*?"'repository_quality_check'/);
 });
 
 
