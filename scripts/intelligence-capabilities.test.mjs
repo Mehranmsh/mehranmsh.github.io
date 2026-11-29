@@ -295,8 +295,8 @@ test("runner does not create an automatic self-assessment follow-up", () => {
 });
 
 test("repository inspection report file-size limits stay aligned across Worker and Runner", () => {
-  assert.match(workerSource, /file\.bytes > 600000/);
-  assert.match(runnerSource, /file\.size > 600000/);
+  assert.match(workerSource, /file\.bytes > 700000/);
+  assert.match(runnerSource, /file\.size > 700000/);
   assert.match(runnerSource, /file\.bytes > 600000/);
 });
 
