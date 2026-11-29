@@ -1231,5 +1231,5 @@ jobs:
           const output = JSON.stringify(safe, null, 2);
           console.log("Sanitized read-only failure diagnostics:\n" + output);
           const fs = await import("node:fs");
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Sanitized read-only failure diagnostics\n\n\\`\\`\\`json\n${output}\n\\`\\`\\`\n`);
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, ["## Sanitized read-only failure diagnostics", "", "```json", output, "```", ""].join("\\n"));
           NODE
