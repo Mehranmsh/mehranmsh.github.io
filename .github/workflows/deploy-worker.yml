@@ -4,7 +4,7 @@ on:
   # Keep ordinary Worker source merges non-deploying. This narrowly scoped
   # push trigger lets an owner-approved deployment-workflow change deploy the
   # already-tested main revision without requiring a paid browser automation.
-  # Owner-approved deployment: publish the merged Worker notification validator fix.
+  # Owner-approved deployment: publish the merged all-authorized-task stale-claim recovery fix.
   # This comment-only revision triggers deployment of the already-merged main Worker source.
   push:
     branches: [main]
