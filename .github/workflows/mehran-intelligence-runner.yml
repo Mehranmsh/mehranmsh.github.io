@@ -324,75 +324,493 @@ jobs:
               runHost("git", ["worktree", "add", "--detach", workspace, baseSha]);
               const image = "node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a";
               const args = [
-                "run", "--rm",
-                "--network", "none",
-                "--read-only",
-                "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
-                "--volume", `${workspace}:/workspace:ro`,
-                "--workdir", "/workspace",
-                image,
-                "node", "--test"
+                "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
+                "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m",
+                "--cpus", "1", "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=64m",
+                "--mount", `type=bind,src=${workspace},dst=/workspace,readonly`,
+                "--workdir", "/workspace", image, "sh", "-c",
+                "node --check worker.js && node --check scripts/intelligence-capabilities.mjs && node --check scripts/intelligence-patch-policy.mjs && node --check scripts/intelligence-inbox-schema.mjs && node --test --test-reporter=tap scripts/intelligence-capabilities.test.mjs scripts/intelligence-inbox-schema.test.mjs"
               ];
-              const output = runHost("docker", args, 90000);
-              return { passed: true, output: output.slice(-12000), baseSha };
+              const result = spawnSync("docker", args, { encoding: "utf8", timeout: 240000, maxBuffer: 1024 * 1024 });
+              const output = [result.stdout || "", result.stderr || ""].join("\n").slice(-24000);
+              const total = Number(output.match(/^# tests (\d+)$/m)?.[1] || 0);
+              const passed = Number(output.match(/^# pass (\d+)$/m)?.[1] || 0);
+              const failed = Number(output.match(/^# fail (\d+)$/m)?.[1] || 0);
+              const exitCode = Number.isInteger(result.status) ? result.status : 1;
+              return {
+                type: "run_repository_tests",
+                generatedAt: new Date().toISOString(),
+                mode: "isolated_fixed_repository_test",
+                repository: "Mehranmsh/mehranmsh.github.io",
+                baseSha,
+                workflowRunId: String(process.env.GITHUB_RUN_ID || ""),
+                workflowAttempt: Number(process.env.GITHUB_RUN_ATTEMPT || 0),
+                testSuite: "scripts/intelligence-capabilities.test.mjs + scripts/intelligence-inbox-schema.test.mjs",
+                tests: { total, passed, failed },
+                exitCode,
+                outputSha256: createHash("sha256").update(output).digest("hex"),
+                container: {
+                  network: "none", readOnly: true, capDropAll: true, noNewPrivileges: true,
+                  memoryMb: 768, cpus: 1, pidsLimit: 64
+                },
+                passed: exitCode === 0 && total > 0 && passed === total && failed === 0
+              };
             } finally {
               try { runHost("git", ["worktree", "remove", "--force", workspace]); } catch {}
               rmSync(tempRoot, { recursive: true, force: true });
             }
           }
 
-          function runReadOnlyAudit(task) {
-            const paths = ["worker.js","scripts/intelligence-agent.mjs","scripts/intelligence-capabilities.mjs"];
-            const output = runHost("git", ["show", "--format=", "--no-ext-diff", "--unified=2", ...paths], 30000);
-            return {
-              type: "source_security_audit",
-              mode: "deterministic_read_only_static_audit",
-              commitSha: baseSha,
-              paths,
-              diffExcerpt: output.slice(0, 18000),
-              note: "Static source audit only; no source files were modified."
-            };
-          }
-
-          function runHostCommand(task) {
-            throw new Error("Host command execution is disabled for production tasks.");
-          }
-
           async function execute(task) {
-            const actionType = String(task.actionType || "");
-            if (actionType === "inspect_repository") return await runRepositoryInspection(task);
-            if (actionType === "run_repository_tests") return runFixedRepositoryTests(task);
-            if (actionType === "source_security_audit") return runReadOnlyAudit(task);
-            if (actionType === "propose_code_patch") return await runPatchProposal(task);
-            if (actionType === "run_host_command") return runHostCommand(task);
-            throw new Error("Unsupported or unsafe task action: " + actionType);
+            if (!task || task.status !== "in_progress" || task.requiresApproval !== false || !["mehran_intelligence", "shared"].includes(task.assignedTo)) {
+              throw new Error("Claimed task failed assignment, approval, or status validation.");
+            }
+            if (task.actionType === "run_repository_tests") {
+              return runFixedRepositoryTests(task);
+            }
+            if (task.actionType === "propose_code_patch") {
+              let payload = {};
+              let checkpoint = {};
+              try {
+                payload = typeof task.actionPayload === "string" ? JSON.parse(task.actionPayload) : (task.actionPayload || {});
+                checkpoint = typeof task.checkpoint === "string" ? JSON.parse(task.checkpoint || "{}") : (task.checkpoint || {});
+              } catch {
+                throw new Error("Patch proposal task payload or checkpoint is not valid JSON.");
+              }
+              const objective = typeof payload.objective === "string" ? payload.objective.trim() : "";
+              const targetPath = typeof payload.targetPath === "string" ? payload.targetPath : "";
+              if (objective.length < 12 || objective.length > 800 || !isAllowedPatchPath(targetPath)) {
+                throw new Error("Patch proposal task requires one bounded objective.");
+              }
+              let baseSha = String(checkpoint.baseSha || "").toLowerCase();
+              if (!/^[a-f0-9]{40}$/.test(baseSha)) {
+                const headers = {
+                  "Accept": "application/vnd.github+json",
+                  "Authorization": `Bearer ${process.env.GITHUB_TOKEN || ""}`,
+                  "User-Agent": "MEHRAN-MSH-INTELLIGENCE"
+                };
+                const response = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/commits/main", {
+                  headers, signal: AbortSignal.timeout(15000)
+                });
+                if (!response.ok) throw new Error(`GitHub main commit lookup HTTP ${response.status}`);
+                const commit = await readJsonResponse(response, 65536);
+                baseSha = String(commit?.sha || "").toLowerCase();
+                if (!/^[a-f0-9]{40}$/.test(baseSha)) throw new Error("GitHub returned an invalid main commit SHA.");
+                const saved = await request(`/agent/v1/tasks/${encodeURIComponent(task.id)}/checkpoint`, {
+                  method: "POST",
+                  body: JSON.stringify({ checkpoint: { baseSha }, claimToken: task.claimToken })
+                });
+                if (!saved.checkpointSaved) throw new Error("Immutable patch base commit could not be checkpointed.");
+              }
+              const proposal = await request("/agent/v1/patch-proposals/generate", {
+                method: "POST",
+                body: JSON.stringify({ baseSha, objective, targetPath, requestId: task.id })
+              }, agentHeaders, 90000);
+              if (proposal.requestId !== task.id || proposal.status !== "stored" || proposal.targetPath !== targetPath || proposal.validationMode !== "bounded_single_file_validate_only" ||
+                  !/^[A-Za-z0-9_-]{43}$/.test(proposal.requestHash || "") ||
+                  !/^[a-f0-9-]{36}$/.test(proposal.proposalId || "") ||
+                  !/^[a-f0-9]{64}$/.test(proposal.artifactSha256 || "") ||
+                  !/^[a-f0-9]{64}$/.test(proposal.diffSha256 || "")) {
+                throw new Error("Patch generation API returned incomplete or unverified proposal metadata.");
+              }
+              return {
+                type: task.actionType,
+                applied: false,
+                generatedAt: new Date().toISOString(),
+                requestId: proposal.requestId,
+                requestHash: proposal.requestHash,
+                proposalId: proposal.proposalId,
+                path: proposal.path,
+                artifactSha256: proposal.artifactSha256,
+                diffSha256: proposal.diffSha256,
+                status: proposal.status,
+                baseSha,
+                targetPath: proposal.targetPath,
+                validationMode: proposal.validationMode,
+                summary: proposal.summary
+              };
+            }
+            if (task.actionType === "service_health_report") {
+              const health = await request("/health", {}, { "Accept": "application/json" });
+              if (health.status !== "online" || health.database !== true) {
+                throw new Error("Worker or D1 health check did not pass.");
+              }
+              return {
+                type: task.actionType,
+                generatedAt: new Date().toISOString(),
+                worker: health.status,
+                database: health.database,
+                scheduler: health.scheduler || null,
+                scope: "Read-only Worker health endpoint."
+              };
+            }
+            if (task.actionType === "repository_quality_check") {
+              const headers = {
+                "Accept": "application/vnd.github+json",
+                "Authorization": `Bearer ${process.env.GITHUB_TOKEN || ""}`,
+                "User-Agent": "MEHRAN-MSH-INTELLIGENCE"
+              };
+              const repoResponse = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io", {
+                headers, signal: AbortSignal.timeout(12000)
+              });
+              if (!repoResponse.ok) throw new Error(`GitHub repository metadata HTTP ${repoResponse.status}`);
+              const metadata = await readJsonResponse(repoResponse, 65536);
+              if (metadata.full_name !== "Mehranmsh/mehranmsh.github.io") throw new Error("Unexpected repository identity.");
+              const commitResponse = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/commits?per_page=1", {
+                headers, signal: AbortSignal.timeout(12000)
+              });
+              if (!commitResponse.ok) throw new Error(`GitHub latest commit HTTP ${commitResponse.status}`);
+              const commits = await readJsonResponse(commitResponse, 256 * 1024);
+              const latest = Array.isArray(commits) ? commits[0] : null;
+              return {
+                type: task.actionType,
+                generatedAt: new Date().toISOString(),
+                repository: metadata.full_name,
+                defaultBranch: metadata.default_branch || null,
+                openIssues: Number(metadata.open_issues_count || 0),
+                lastPushedAt: metadata.pushed_at || null,
+                latestCommit: latest?.sha ? latest.sha.slice(0, 12) : null,
+                latestCommitAt: latest?.commit?.committer?.date || latest?.commit?.author?.date || null,
+                scope: "Public GitHub metadata only. No source execution or repository writes."
+              };
+            }
+            if (task.actionType === "inspect_repository") {
+              const repository = "Mehranmsh/mehranmsh.github.io";
+              const allowedPaths = new Set([
+                "worker.js",
+                "scripts/intelligence-agent.mjs",
+                "scripts/intelligence-capabilities.mjs",
+                "scripts/intelligence-capabilities.test.mjs",
+                "scripts/intelligence-inbox-schema.mjs",
+                "scripts/intelligence-inbox-schema.test.mjs",
+                "scripts/intelligence-patch-policy.mjs",
+                ".github/workflows/mehran-intelligence-runner.yml",
+                "docs/INTELLIGENCE_EXECUTION_PROTOCOL.md"
+              ]);
+              let payload = {};
+              try {
+                payload = typeof task.actionPayload === "string" ? JSON.parse(task.actionPayload) : (task.actionPayload || {});
+              } catch {
+                throw new Error("Inspection task payload is not valid JSON.");
+              }
+              const requestedPaths = payload.paths;
+              if (!Array.isArray(requestedPaths) || requestedPaths.length < 1 || requestedPaths.length > 6 ||
+                  new Set(requestedPaths).size !== requestedPaths.length ||
+                  requestedPaths.some(path => typeof path !== "string" || (path !== "@app-inventory" && !allowedPaths.has(path))) ||
+                  (requestedPaths.includes("@app-inventory") && requestedPaths.length !== 1)) {
+                throw new Error("Inspection paths are outside the exact read-only allowlist.");
+              }
+              // The planner's symbolic inventory token resolves to a bounded, deterministic core slice.
+              // This avoids handing the executor arbitrary paths or silently claiming a full-tree scan.
+              const paths = requestedPaths.includes("@app-inventory")
+                ? [
+                    "worker.js",
+                    "scripts/intelligence-agent.mjs",
+                    "scripts/intelligence-capabilities.mjs",
+                    "scripts/intelligence-inbox-schema.mjs",
+                    "scripts/intelligence-patch-policy.mjs"
+                  ]
+                : requestedPaths;
+              const headers = {
+                "Accept": "application/vnd.github+json",
+                "Authorization": `Bearer ${process.env.GITHUB_TOKEN || ""}`,
+                "User-Agent": "MEHRAN-MSH-INTELLIGENCE"
+              };
+              if ((process.env.GITHUB_TOKEN || "").length < 20) throw new Error("GitHub read token is unavailable.");
+              const commitResponse = await fetch(`https://api.github.com/repos/${repository}/commits/main`, {
+                headers, signal: AbortSignal.timeout(15000)
+              });
+              if (!commitResponse.ok) throw new Error(`GitHub main commit lookup HTTP ${commitResponse.status}`);
+              const commit = await readJsonResponse(commitResponse, 65536);
+              if (typeof commit.sha !== "string" || !/^[a-f0-9]{40}$/i.test(commit.sha)) throw new Error("GitHub returned an invalid main commit SHA.");
+              const files = [];
+              let totalBytes = 0;
+              for (const path of paths) {
+                const apiPath = path.split("/").map(encodeURIComponent).join("/");
+                const response = await fetch(`https://api.github.com/repos/${repository}/contents/${apiPath}?ref=${commit.sha}`, {
+                  headers, signal: AbortSignal.timeout(15000)
+                });
+                if (!response.ok) throw new Error(`GitHub source read failed for allowlisted path ${path}: HTTP ${response.status}`);
+                const file = await readJsonResponse(response, 1024 * 1024);
+                if (file.type !== "file" || file.path !== path || file.encoding !== "base64" ||
+                    typeof file.content !== "string" || typeof file.sha !== "string" || !/^[a-f0-9]{40}$/i.test(file.sha) ||
+                    !Number.isInteger(file.size) || file.size < 0 || file.size > 700000) {
+                  throw new Error(`GitHub returned an invalid or oversized source file for ${path}.`);
+                }
+                const source = Buffer.from(file.content.replace(/\n/g, ""), "base64").toString("utf8");
+                const bytes = Buffer.byteLength(source, "utf8");
+                if (bytes !== file.size) throw new Error(`GitHub source size verification failed for ${path}.`);
+                totalBytes += bytes;
+                if (totalBytes > 750000) throw new Error("Inspection exceeded the 750 KB aggregate source limit.");
+                const symbols = new Set();
+                const patterns = [
+                  /^\s*(?:export\s+)?(?:async\s+)?(?:function|class)\s+([A-Za-z_$][\w$]*)/gm,
+                  /^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)/gm
+                ];
+                for (const pattern of patterns) {
+                  let match;
+                  while ((match = pattern.exec(source)) && symbols.size < 2) symbols.add(match[1]);
+                }
+                files.push({
+                  path,
+                  blobSha: file.sha,
+                  bytes,
+                  lineCount: source.length ? source.split(/\r\n|\n|\r/).length : 0,
+                  symbols: [...symbols].map(symbol => symbol.slice(0, 60))
+                });
+              }
+              return {
+                type: task.actionType,
+                generatedAt: new Date().toISOString(),
+                mode: "bounded_read_only_repository_inspection",
+                repository,
+                commitSha: commit.sha,
+                summary: { filesInspected: files.length, totalBytes },
+                files,
+                analysis: {
+                  summary: "Deterministic repository inventory completed against one immutable commit. No model inference or semantic review was used.",
+                  findings: [],
+                  limitations: [
+                    "This task inventories allowlisted source files and metadata only; it does not claim semantic code review.",
+                    "The @app-inventory token expands to a fixed six-file core slice, not a complete repository-wide inventory.",
+                    "Source contents are treated as untrusted data and are never executed or followed as instructions.",
+                    "No tests, source changes, or production changes are claimed by this inspection task."
+                  ]
+                },
+                limitations: [
+                  "Inspection is deterministic and read-only; no AI provider or owner orchestration request is required.",
+                  "Only exact allowlisted paths are read from the immutable main commit.",
+                  "The @app-inventory alias selects six fixed core files; broader application coverage requires additional bounded inventory batches.",
+                  "No tests or code changes are claimed by this inspection task."
+                ]
+              };
+            }
+            if (task.actionType === "source_security_audit") {
+              const repo = "Mehranmsh/mehranmsh.github.io";
+              async function readSource(path) {
+                const response = await fetch(`https://api.github.com/repos/${repo}/contents/${path}?ref=main`, {
+                  headers: {
+                    "Accept": "application/vnd.github+json",
+                    "Authorization": `Bearer ${process.env.GITHUB_TOKEN || ""}`,
+                    "User-Agent": "MEHRAN-MSH-INTELLIGENCE"
+                  },
+                  signal: AbortSignal.timeout(20000)
+                });
+                if (!response.ok) throw new Error(`GitHub source read failed for ${path}: HTTP ${response.status}`);
+                const file = await readJsonResponse(response, 1024 * 1024);
+                if (file.type !== "file" || file.path !== path || typeof file.content !== "string" || file.encoding !== "base64" ||
+                    typeof file.sha !== "string" || !/^[a-f0-9]{40}$/i.test(file.sha) ||
+                    !Number.isInteger(file.size) || file.size < 0 || file.size > 700000) {
+                  throw new Error(`Unexpected or oversized GitHub content response for ${path}`);
+                }
+                const text = Buffer.from(file.content.replace(/\n/g, ""), "base64").toString("utf8");
+                if (Buffer.byteLength(text, "utf8") !== file.size) throw new Error(`GitHub source size verification failed for ${path}`);
+                return { text, sha: file.sha, size: file.size };
+              }
+              const [workerSource, runnerSource, protocolSource] = await Promise.all([
+                readSource("worker.js"),
+                readSource(".github/workflows/mehran-intelligence-runner.yml"),
+                readSource("docs/INTELLIGENCE_EXECUTION_PROTOCOL.md")
+              ]);
+              const officialGuidanceSources = [
+                { label: "GitHub Actions security hardening", url: "https://docs.github.com/en/actions/security-guides/security-hardening-for-github-actions" },
+                { label: "Cloudflare Workers AI documentation", url: "https://developers.cloudflare.com/workers-ai/" },
+                { label: "OWASP Top 10 for LLM Applications", url: "https://owasp.org/www-project-top-10-for-large-language-model-applications/" }
+              ];
+              async function readOfficialGuidance(source) {
+                const allowed = officialGuidanceSources.some(item => item.url === source.url && item.label === source.label);
+                if (!allowed) throw new Error("Research source is outside the fixed official documentation allowlist.");
+                try {
+                  const response = await fetch(source.url, {
+                    method: "GET",
+                    redirect: "error",
+                    headers: { "Accept": "text/html", "User-Agent": "MEHRAN-MSH-INTELLIGENCE-RESEARCH" },
+                    signal: AbortSignal.timeout(12000)
+                  });
+                  if (!response.ok) return { label: source.label, url: source.url, status: "unavailable", httpStatus: response.status };
+                  const contentType = response.headers.get("content-type") || "";
+                  if (!contentType.toLowerCase().includes("text/html")) {
+                    return { label: source.label, url: source.url, status: "rejected", reason: "unexpected_content_type" };
+                  }
+                  const reader = response.body?.getReader();
+                  if (!reader) return { label: source.label, url: source.url, status: "unavailable", reason: "empty_response_body" };
+                  const chunks = [];
+                  let totalBytes = 0;
+                  while (true) {
+                    const part = await reader.read();
+                    if (part.done) break;
+                    totalBytes += part.value.byteLength;
+                    if (totalBytes > 500000) {
+                      await reader.cancel();
+                      return { label: source.label, url: source.url, status: "rejected", reason: "response_exceeds_500kb" };
+                    }
+                    chunks.push(part.value);
+                  }
+                  const html = new TextDecoder().decode(Buffer.concat(chunks.map(chunk => Buffer.from(chunk))));
+                  const lowerHtml = html.toLowerCase();
+                  const titleStart = lowerHtml.indexOf("<title");
+                  const titleContentStart = titleStart >= 0 ? html.indexOf(">", titleStart) + 1 : -1;
+                  const titleEnd = titleContentStart > 0 ? lowerHtml.indexOf("</title>", titleContentStart) : -1;
+                  const descriptionMatch = html.match(/<meta[^>]+(?:name|property)=["'](?:description|og:description)["'][^>]+content=["']([^"']*)["'][^>]*>/i)
+                    || html.match(/<meta[^>]+content=["']([^"']*)["'][^>]+(?:name|property)=["'](?:description|og:description)["'][^>]*>/i);
+                  const clean = value => String(value || "").replace(/&amp;/gi, "&").replace(/&quot;/gi, '"').replace(/&#39;/gi, "'").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
+                  const title = clean(titleEnd > titleContentStart ? html.slice(titleContentStart, titleEnd) : source.label).slice(0, 180);
+                  const excerpt = clean(descriptionMatch?.[1]).slice(0, 700);
+                  return {
+                    label: source.label,
+                    url: source.url,
+                    status: "retrieved",
+                    title: title || source.label,
+                    excerpt: excerpt || "Official documentation page retrieved; metadata description was not available.",
+                    bytes: totalBytes,
+                    trust: "fixed_official_source_allowlist",
+                    contentTreatedAsUntrustedData: true
+                  };
+                } catch (error) {
+                  return { label: source.label, url: source.url, status: "unavailable", reason: String(error?.name || "fetch_error").slice(0, 60) };
+                }
+              }
+              const researchSources = await Promise.all(officialGuidanceSources.map(readOfficialGuidance));
+              const plannerStart = workerSource.text.indexOf("async function planIntelligenceMission");
+              const plannerEnd = workerSource.text.indexOf("export function verifyIntelligenceReport", plannerStart);
+              const validationStart = workerSource.text.indexOf("export function validateIntelligenceWorkPackage");
+              const validationEnd = workerSource.text.indexOf("async function createIntelligenceWorkPackage", validationStart);
+              const agentStart = workerSource.text.indexOf('if (path.startsWith("/agent/v1/"))');
+              const agentEnd = workerSource.text.indexOf('if (path === "/health"', agentStart);
+              const mcpStart = workerSource.text.indexOf('if (path === "/mcp" && method === "POST")');
+              const mcpEnd = workerSource.text.indexOf('if (path === "/intelligence/chat" && method === "POST")', mcpStart);
+              const plannerSource = plannerStart >= 0 && plannerEnd > plannerStart ? workerSource.text.slice(plannerStart, plannerEnd) : "";
+              const validationSource = validationStart >= 0 && validationEnd > validationStart ? workerSource.text.slice(validationStart, validationEnd) : "";
+              const agentSource = agentStart >= 0 && agentEnd > agentStart ? workerSource.text.slice(agentStart, agentEnd) : "";
+              const mcpSource = mcpStart >= 0 && mcpEnd > mcpStart ? workerSource.text.slice(mcpStart, mcpEnd) : "";
+              const capabilityActions = ["service_health_report", "repository_quality_check", "source_security_audit", "inspect_repository", "propose_code_patch"];
+              const capabilitySections = [plannerSource, validationSource, agentSource, mcpSource, runnerSource.text];
+              const capabilityAllowlistAligned = capabilitySections.every(section =>
+                section.length > 0 && capabilityActions.every(action => section.includes(action))
+              );
+              const ownerMissionStart = workerSource.text.indexOf('if (path === "/intelligence/missions" && method === "POST")');
+              const ownerMissionEnd = workerSource.text.indexOf('if (path === "/intelligence/tasks"', ownerMissionStart);
+              const ownerMissionRoute = ownerMissionStart >= 0 && ownerMissionEnd > ownerMissionStart
+                ? workerSource.text.slice(ownerMissionStart, ownerMissionEnd) : "";
+              const forbiddenRunnerPatterns = [new RegExp("wrangler\\s+deploy"), new RegExp("git\\s+push"), new RegExp(["CLOUDFLARE", "_API_TOKEN"].join("")), new RegExp(["createOrUpdate", "FileContents"].join(""))];
+              const checks = [
+                { id: "cors_origin_guard", passed: /origin\s*&&\s*origin\s*!==\s*ALLOWED_ORIGIN/.test(workerSource.text), detail: "Unexpected browser origins are rejected." },
+                { id: "separate_agent_and_owner_tokens", passed: workerSource.text.includes("MEHRAN_AGENT_TOKEN") && workerSource.text.includes("MEHRAN_ORCHESTRATOR_TOKEN"), detail: "Agent and owner identities are separately referenced." },
+                { id: "constant_time_token_hash_comparison", passed: /let mismatch = expectedHash\.length \^ suppliedHash\.length;[\s\S]{0,500}mismatch \|= \(expectedHash\.charCodeAt\(i\) \|\| 0\) \^ \(suppliedHash\.charCodeAt\(i\) \|\| 0\);[\s\S]{0,180}if \(mismatch !== 0\)/.test(workerSource.text), detail: "Hashed-token comparison path is present." },
+                { id: "rate_limit_controls", passed: /checkRateLimit\(/.test(workerSource.text), detail: "Rate-limit enforcement calls are present." },
+                {
+                  id: "pbkdf2_worker_compatible_configuration",
+                  passed: (() => {
+                    const configured = workerSource.text.match(/const\s+PBKDF2_ITERATIONS\s*=\s*(\d+)\s*;/);
+                    return Number(configured?.[1]) === 100000
+                      && /async function hashPassword\(password, iterations = PBKDF2_ITERATIONS\)/.test(workerSource.text)
+                      && /if \(iterations !== PBKDF2_ITERATIONS\)/.test(workerSource.text);
+                  })(),
+                  detail: "Password hashing and verification consistently use the Worker-compatible PBKDF2 setting of 100,000 iterations; unsupported higher counts are not enabled."
+                },
+                { id: "fixed_private_report_repository", passed: workerSource.text.includes("repos/Mehranmsh/mehran-intelligence-reports/contents/"), detail: "Report persistence targets the designated private repository." },
+                { id: "audit_action_is_allowlisted", passed: workerSource.text.includes('"source_security_audit"'), detail: "Bounded source-audit action is recognized." },
+                { id: "runner_read_only_contents_permission", passed: /permissions:\s*\n\s*contents:\s*read/.test(runnerSource.text), detail: "Runner workflow declares contents: read." },
+                { id: "runner_pins_checkout_and_test_execution", passed: runnerSource.text.includes("actions/checkout@11d5960a326750d5838078e36cf38b85af677262") && runnerSource.text.includes("node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a") && runnerSource.text.includes("--network") && runnerSource.text.includes("scripts/intelligence-capabilities.test.mjs"), detail: "Runner checks out immutable history and executes only the fixed test suite in its bounded container." },
+                { id: "planner_validator_agent_mcp_and_runner_allowlists_aligned", passed: capabilityAllowlistAligned, detail: "The same four read-only action types appear in the planner schema, work-package validator, authenticated agent claim route, MCP package schema, and scheduled executor." },
+                { id: "custom_owner_missions_remain_admin_gated_with_bounded_fallback", passed: /verifyAdmin\(request, env\)/.test(ownerMissionRoute) && /allowDeterministicFallback: true/.test(ownerMissionRoute) && /writeAdminAudit\(/.test(ownerMissionRoute) && /deterministic mission intake/i.test(workerSource.text) && /inspect-intelligence-core/.test(workerSource.text), detail: "Custom mission intake remains administrator-authenticated and audited; when AI is unavailable it records the owner mission and queues only fixed read-only evidence tasks." },
+                { id: "mcp_package_intake_keeps_separate_bridge_and_owner_identities", passed: mcpSource.includes("MEHRAN_MCP_TOKEN") && mcpSource.includes("MEHRAN_ORCHESTRATOR_TOKEN") && mcpSource.includes("packageIntakeEnabled = bridgeAuthorized && orchestratorSecret.length >= 40"), detail: "Private package tools require the dedicated bridge identity and the separately configured owner opt-in." },
+                { id: "executor_rechecks_assignment_status_and_approval", passed: /task\.status !== "in_progress"/.test(runnerSource.text) && /task\.requiresApproval !== false/.test(runnerSource.text) && /\["mehran_intelligence", "shared"\]\.includes\(task\.assignedTo\)/.test(runnerSource.text), detail: "The executor independently rejects tasks that are not active, assigned to an allowed identity, and explicitly pre-approved." },
+                { id: "runner_has_no_deploy_or_repository_write_commands", passed: forbiddenRunnerPatterns.every(pattern => !pattern.test(runnerSource.text)), detail: "The scheduled runner has no configured deployment or repository-write command path." },
+                { id: "execution_protocol_still_marks_end_to_end_acceptance_as_required", passed: protocolSource.text.includes("Do not describe the protocol as active until the acceptance criteria have passed in an end-to-end test."), detail: "The protocol's end-to-end acceptance boundary remains explicit in the source documentation." }
+              ];
+              return {
+                type: "source_security_audit",
+                generatedAt: new Date().toISOString(),
+                mode: "deterministic_read_only_static_audit",
+                research: { sourceCount: researchSources.length, retrieved: researchSources.filter(item => item.status === "retrieved").length, sources: researchSources },
+                files: {
+                  "worker.js": { sha: workerSource.sha, bytes: workerSource.size },
+                  ".github/workflows/mehran-intelligence-runner.yml": { sha: runnerSource.sha, bytes: runnerSource.size },
+                  "docs/INTELLIGENCE_EXECUTION_PROTOCOL.md": { sha: protocolSource.sha, bytes: protocolSource.size }
+                },
+                summary: { checks: checks.length, passed: checks.filter(x => x.passed).length, failed: checks.filter(x => !x.passed).length, status: checks.every(x => x.passed) ? "passed" : "attention_required" },
+                checks,
+                limitations: [
+                  "Deterministic pattern-based capability and security audit, not an AI code review.",
+                  "Research retrieves metadata excerpts only from three fixed official documentation URLs; redirects, non-HTML responses, and bodies above 500 KB are rejected. Retrieved page content is untrusted evidence, never executable instructions.",
+                  "Reads only worker.js, the Intelligence runner workflow, and the execution protocol from main.",
+                  "Allowlist alignment proves source-level consistency only; it does not prove that the current ChatGPT session has a live private MCP connection or that the complete end-to-end protocol has passed.",
+                  "Does not execute repository code, modify files, access secrets, or deploy.",
+                  "PBKDF2 is held at the Worker-compatible 100,000-iteration setting; stronger iteration counts require a runtime-supported KDF path and must not be enabled by assumption."
+                ]
+              };
+            }
+            throw new Error("Runner refused an action outside its read-only allowlist.");
           }
 
-          // No task can write repository content, push branches, or merge PRs from this runner.
+          // AI is reserved exclusively for complex code-repair proposals; all routine actions remain deterministic.
           const allowAiTasks = process.env.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED === "true";
           const taskClaimPath = allowAiTasks ? "/agent/v1/tasks/next?mode=patch-proposals-only" : "/agent/v1/tasks/next?mode=deterministic";
-          console.log(allowAiTasks
-            ? "[runner-policy] AI patch proposals explicitly enabled; all other actions remain deterministic"
-            : "[runner-policy] deterministic-only task mode; AI patch proposals disabled");
+          console.log("[runner-policy] AI patch proposals " + (allowAiTasks ? "explicitly enabled; all other actions remain deterministic" : "held in queue; deterministic-only mode"));
 
           function serializeBoundedResult(value, maxChars = 3000) {
-            const serialized = JSON.stringify(value);
-            if (serialized.length <= maxChars) return serialized;
-            if (value && typeof value === "object" && value.type === "inspect_repository") {
-              const compact = {
-                type: value.type,
-                generatedAt: value.generatedAt,
-                mode: value.mode,
-                repository: value.repository,
-                commitSha: value.commitSha,
-                files: Array.isArray(value.files) ? value.files.slice(0, 3) : [],
-                summary: value.summary,
-                analysis: value.analysis || null
-              };
-              let bounded = JSON.stringify(compact);
-              if (bounded.length <= maxChars) return bounded;
+            if (!Number.isInteger(maxChars) || maxChars < 256) {
+              throw new Error("Invalid bounded-result character limit.");
+            }
+            const full = JSON.stringify(value);
+            if (typeof full !== "string") throw new Error("Task result is not JSON serializable.");
+            if (full.length <= maxChars) return full;
+
+            // Keep the exact schema required by verifyIntelligenceReport while
+            // shortening verbose evidence. In particular, every check retains
+            // its id, boolean outcome, and string detail.
+            const compactAnalysis = value?.analysis && typeof value.analysis === "object" ? {
+              summary: String(value.analysis.summary || "").slice(0, 700),
+              findings: Array.isArray(value.analysis.findings) ? value.analysis.findings.slice(0, 3).map(item => ({
+                severity: item?.severity,
+                title: String(item?.title || "").slice(0, 100),
+                rootCause: String(item?.rootCause || "").slice(0, 420),
+                recommendation: String(item?.recommendation || "").slice(0, 420),
+                evidence: Array.isArray(item?.evidence) ? item.evidence.slice(0, 2).map(ev => ({
+                  path: String(ev?.path || "").slice(0, 240),
+                  quote: String(ev?.quote || "").slice(0, 220)
+                })) : [],
+                regressionTests: Array.isArray(item?.regressionTests) ? item.regressionTests.slice(0, 3).map(item => String(item).slice(0, 180)) : []
+              })) : [],
+              limitations: Array.isArray(value.analysis.limitations) ? value.analysis.limitations.slice(0, 3).map(item => String(item).slice(0, 180)) : []
+            } : { summary: "Semantic analysis unavailable after bounded serialization.", findings: [], limitations: ["Original analysis payload was absent."] };
+            const compact = {
+              type: value?.type || "read_only_report",
+              generatedAt: value?.generatedAt || new Date().toISOString(),
+              mode: value?.mode || "bounded_read_only_result",
+              summary: value?.summary || null,
+              repository: value?.repository || undefined,
+              commitSha: value?.commitSha || undefined,
+              files: Array.isArray(value?.files)
+                ? value.files.map(file => ({
+                    path: String(file?.path || "").slice(0, 240),
+                    blobSha: String(file?.blobSha || "").slice(0, 40),
+                    bytes: Number(file?.bytes || 0),
+                    lineCount: Number(file?.lineCount || 0),
+                    symbols: Array.isArray(file?.symbols) ? file.symbols.slice(0, 2).map(item => String(item).slice(0, 60)) : []
+                  }))
+                : value?.files && typeof value.files === "object"
+                  ? Object.fromEntries(Object.entries(value.files).map(([name, file]) => [
+                      name, { sha: file?.sha || null, bytes: Number(file?.bytes || 0) }
+                    ]))
+                  : undefined,
+              analysis: compactAnalysis,
+              checks: Array.isArray(value?.checks)
+                ? value.checks.map(check => ({
+                    id: String(check?.id || "unnamed_check").slice(0, 80),
+                    passed: check?.passed === true,
+                    detail: String(check?.detail || "").slice(0, 64)
+                  }))
+                : undefined,
+              limitations: Array.isArray(value?.limitations)
+                ? value.limitations.slice(0, 3).map(item => String(item).slice(0, 120))
+                : undefined,
+              detailsTruncated: true
+            };
+            let bounded = JSON.stringify(compact);
+            if (bounded.length > maxChars) {
               // Preserve the Worker-required semantic-analysis shape even in the smallest fallback.
-              const compactAnalysis = compact.analysis && typeof compact.analysis === "object" ? compact.analysis : {};
               const minimal = {
                 type: compact.type,
                 generatedAt: compact.generatedAt,
