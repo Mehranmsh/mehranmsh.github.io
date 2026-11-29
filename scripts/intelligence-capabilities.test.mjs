@@ -1801,7 +1801,7 @@ test("repository architecture inventory remains deterministic through runner exe
   assert.ok(routinePlannerSource.includes("No AI inference or repository writes are used."));
   assert.ok(routinePlannerSource.includes('paths: ["@app-inventory"]'));
   assert.ok(routinePlannerSource.includes("bounded INTELLIGENCE core source slice"));
-  assert.ok(workerSource.includes("const deterministicPlan = buildDeterministicRoutinePlan(mission)"));
+  assert.ok(workerSource.includes("const deterministicPlan = buildDeterministicRoutinePlan(mission, { baseSha: input?.repositoryBaseSha })"));
   assert.ok(workerSource.includes("aiInferenceUsed: false"));
   assert.ok(runnerSource.includes("No model inference or semantic review was used."));
   assert.doesNotMatch(runnerSource.slice(runnerSource.indexOf('if (task.actionType === "inspect_repository")'), runnerSource.indexOf('if (task.actionType === "source_security_audit")')), /repository\/analyze/);
@@ -1950,18 +1950,27 @@ test("deferred optional AI retries do not block deterministic package finalizati
 });
 
 
-test("every deterministic scheduled cycle includes bounded repository inventory", () => {
-  const mission = "service health check, repository quality check, source security audit, and repository inventory inspection";
-  const plan = buildDeterministicRoutinePlan(mission);
+test("every deterministic scheduled cycle includes bounded inventory and isolated repository tests", () => {
+  const mission = "service health check, repository quality check, source security audit, repository inventory inspection, and isolated repository tests";
+  const baseSha = "d".repeat(40);
+  const plan = buildDeterministicRoutinePlan(mission, { baseSha });
   assert.deepEqual(plan.tasks.map(task => task.actionType), [
     "service_health_report",
     "repository_quality_check",
     "source_security_audit",
-    "inspect_repository"
+    "inspect_repository",
+    "run_repository_tests"
   ]);
   const inventory = plan.tasks.find(task => task.actionType === "inspect_repository");
   assert.deepEqual(inventory.paths, ["@app-inventory"]);
+  const tests = plan.tasks.find(task => task.actionType === "run_repository_tests");
+  assert.equal(tests.baseSha, baseSha);
+  assert.ok(plan.acceptanceCriteria.some(item => item.id === "repository-tests-passed"));
+  assert.equal(buildDeterministicRoutinePlan(mission), null, "tests must not be scheduled without an immutable base SHA");
   assert.ok(workerSource.includes('const mission = "'+mission+'";'));
+  assert.ok(workerSource.includes("repositoryBaseSha: body.baseSha"));
+  assert.match(workerSource, /body\.baseSha !== "string"|typeof body\.baseSha !== "string"/);
+  assert.match(runnerSource, /baseSha,\s*\/\/ Owner explicitly authorized scheduled generation/);
 });
 
 

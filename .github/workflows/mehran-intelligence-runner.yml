@@ -277,6 +277,7 @@ jobs:
                   method: "POST",
                   body: JSON.stringify({
                     cycleKey,
+                    baseSha,
                     // Owner explicitly authorized scheduled generation to pass attention_required packages.
                     // The Worker still blocks queued, in-progress, retrying work and competing reservations.
                     ignoreAttentionRequiredBlockers: true
