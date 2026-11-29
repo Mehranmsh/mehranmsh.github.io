@@ -47,3 +47,5 @@ jobs:
 # Deploy the merged and CI-verified task-claim stage diagnostics from PR #436.
 
 # Deploy the merged safe task-claim diagnostics from PR #437.
+
+# Deploy the merged retryable task-claim SQL fix from PR #438.
