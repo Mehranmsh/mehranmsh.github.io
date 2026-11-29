@@ -1,5 +1,4 @@
 import { buildDeterministicRoutinePlan } from "./scripts/intelligence-routine-planner.mjs";
-import { isAutomaticIntelligenceAIEnabled } from "./scripts/intelligence-ai-policy.mjs";
 import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";
 import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";
 import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";
@@ -15,6 +14,10 @@ import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-his
 import { learnFromIntelligencePlanOutcomes } from "./scripts/intelligence-plan-learning.mjs";
 import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } from "./scripts/intelligence-analysis-validation.mjs";
 import { normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";
+
+function isAutomaticIntelligenceAIEnabled(env) {
+  return env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
+}
 
 function nextWorkersAIDailyResetAt(attemptedAt) {
   const timestamp = typeof attemptedAt === "number" ? attemptedAt : Date.parse(attemptedAt);
