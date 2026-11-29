@@ -746,7 +746,9 @@ jobs:
 
           // AI is reserved exclusively for complex code-repair proposals; all routine actions remain deterministic.
           const allowAiTasks = process.env.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED === "true";
-          const taskClaimPath = allowAiTasks ? "/agent/v1/tasks/next?mode=patch-proposals-only" : "/agent/v1/tasks/next?mode=deterministic";
+          // Always drain required deterministic work first. Optional AI proposals are a fallback only.
+          const deterministicTaskClaimPath = "/agent/v1/tasks/next?mode=deterministic";
+          const optionalAiTaskClaimPath = "/agent/v1/tasks/next?mode=patch-proposals-only";
           console.log("[runner-policy] AI patch proposals " + (allowAiTasks ? "explicitly enabled; all other actions remain deterministic" : "held in queue; deterministic-only mode"));
 
           function serializeBoundedResult(value, maxChars = 3000) {
@@ -834,7 +836,10 @@ jobs:
             return bounded;
           }
           for (let count = 0; count < 5 && Date.now() < taskExecutionDeadline; count++) {
-            const claim = await request(taskClaimPath);
+            let claim = await request(deterministicTaskClaimPath);
+            if (!claim.task && allowAiTasks) {
+              claim = await request(optionalAiTaskClaimPath);
+            }
             const task = claim.task;
             if (task?.workPackageId) packageIds.add(task.workPackageId);
             if (!task) {
