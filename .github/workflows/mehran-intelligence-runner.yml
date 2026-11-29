@@ -1163,3 +1163,73 @@ jobs:
 # Post-merge AI patch canonicalization verification wake-up 2026-11-29.
 
 # Post-PR-441 deployed Worker diagnostics verification tick 2026-11-29.
+
+- name: Publish sanitized failure diagnostics
+        if: always()
+        env:
+          MEHRAN_AGENT_TOKEN: ${{ secrets.MEHRAN_AGENT_TOKEN }}
+          MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.MEHRAN_AGENT_URL;
+          const token = process.env.MEHRAN_AGENT_TOKEN || "";
+          if (!base || token.length < 40 || token.length > 200) {
+            console.log("Failure diagnostics skipped: runner identity unavailable.");
+            process.exit(0);
+          }
+          const response = await fetch(base + "/agent/v1/work-packages/scope-diagnostics", {
+            method: "GET",
+            headers: {
+              "Authorization": "Bearer " + token,
+              "Accept": "application/json"
+            },
+            signal: AbortSignal.timeout(20000)
+          });
+          if (!response.ok) {
+            console.log("Failure diagnostics unavailable; HTTP " + response.status);
+            process.exit(0);
+          }
+          const data = await response.json();
+          const countRows = (rows, key, valueKey) => (Array.isArray(rows) ? rows : []).slice(0, 30).map(row => ({
+            [key]: String(row?.[key] || "unknown").slice(0, 48),
+            count: Math.max(0, Number(row?.[valueKey]) || 0)
+          }));
+          const safe = {
+            readOnly: data.readOnly === true,
+            packages: {
+              total: Math.max(0, Number(data.packages?.total) || 0),
+              attentionRequired: Math.max(0, Number(data.packages?.attentionRequiredCount) || 0),
+              byStatus: countRows(data.packages?.byStatus, "status", "packageCount")
+            },
+            taskLedger: (Array.isArray(data.taskLedger) ? data.taskLedger : []).slice(0, 30).map(row => ({
+              packageStatus: String(row?.packageStatus || "unknown").slice(0, 40),
+              taskStatus: String(row?.taskStatus || "unknown").slice(0, 40),
+              count: Math.max(0, Number(row?.taskCount) || 0)
+            })),
+            blockedTaskCauses: (Array.isArray(data.blockedTaskCauses) ? data.blockedTaskCauses : []).slice(0, 20).map(row => ({
+              cause: String(row?.cause || "unknown").slice(0, 48),
+              count: Math.max(0, Number(row?.taskCount) || 0)
+            })),
+            nonRetryableFailureDiagnostics: {
+              inspected: Math.max(0, Number(data.nonRetryableFailureDiagnostics?.inspected) || 0),
+              truncated: data.nonRetryableFailureDiagnostics?.truncated === true,
+              categories: (Array.isArray(data.nonRetryableFailureDiagnostics?.categories) ? data.nonRetryableFailureDiagnostics.categories : []).slice(0, 30).map(row => ({
+                actionType: String(row?.actionType || "other").slice(0, 48),
+                category: String(row?.category || "other_non_retryable").slice(0, 48),
+                count: Math.max(0, Number(row?.taskCount) || 0)
+              }))
+            },
+            taskEligibility: (Array.isArray(data.taskEligibility) ? data.taskEligibility : []).slice(0, 20).map(row => ({
+              eligibility: String(row?.eligibility || "unknown").slice(0, 48),
+              count: Math.max(0, Number(row?.taskCount) || 0)
+            })),
+            generatorLock: {
+              status: String(data.generatorLock?.status || "unknown").slice(0, 24),
+              leaseActive: data.generatorLock?.leaseActive === true
+            }
+          };
+          const output = JSON.stringify(safe, null, 2);
+          console.log("Sanitized read-only failure diagnostics:\\n" + output);
+          const fs = await import("node:fs");
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, "## Sanitized read-only failure diagnostics\\n\\n\\`json\\n" + output + "\\n\\`\\n");
+          NODE
