@@ -15,6 +15,7 @@ import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-his
 import { learnFromIntelligencePlanOutcomes } from "./scripts/intelligence-plan-learning.mjs";
 import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } from "./scripts/intelligence-analysis-validation.mjs";
 import { normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";
+import { buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";
 
 function isAutomaticIntelligenceAIEnabled(env) {
   return env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
@@ -8758,6 +8759,11 @@ export default {
               truncated: (nonRetryableRows.results || []).length === 250,
               categories: nonRetryableFailureDiagnostics
             },
+            remediationPlan: buildIntelligenceRemediationPlan({
+              nonRetryableFailureDiagnostics: { categories: nonRetryableFailureDiagnostics },
+              blockedTaskCauses: blockedTaskCauseSummary,
+              taskEligibility: taskEligibilitySummary
+            }),
             taskEligibility: taskEligibilitySummary,
             generatorLock: generatorLock ? {
               status: cleanText(generatorLock.status, 24) || "unknown",
