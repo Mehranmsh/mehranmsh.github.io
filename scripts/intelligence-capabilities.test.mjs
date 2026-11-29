@@ -922,7 +922,7 @@ test("Workers AI patch generation fails closed on budget denial and unsafe model
     }) }; } } },
     reserveBudget: async () => ({ allowed: true })
   });
-  assert.equal(unsafe.code, "patch_not_append_only");
+  assert.equal(unsafe.code, "source_patch_requires_context");
 });
 
 
@@ -1493,7 +1493,7 @@ test("patch generation uses the approved provider router without a second budget
   const result = await generatePatchArtifact({
     env: {},
     baseSha,
-    objective: "Add regression coverage through the approved AI provider router",
+    objective: "Repair bounded response behavior through the approved AI provider router",
     reserveBudget: async () => { legacyBudgetCalls++; return { allowed: true }; },
     runAI: async ({ messages, maxTokens, temperature }) => {
       routedCalls++;
@@ -1505,12 +1505,14 @@ test("patch generation uses the approved provider router without a second budget
         provider: "cloudflare",
         model: "approved-test-model",
         text: JSON.stringify({
-          summary: "Add a regression test for approved provider routing",
+          summary: "Repair bounded response behavior through approved provider routing",
           diff: [
-            "--- a/scripts/intelligence-capabilities.test.mjs",
-            "+++ b/scripts/intelligence-capabilities.test.mjs",
-            "@@ -1,0 +2,1 @@",
-            '+test("provider router path", () => {});',
+            "--- a/scripts/intelligence-bounded-response.mjs",
+            "+++ b/scripts/intelligence-bounded-response.mjs",
+            "@@ -1,2 +1,2 @@",
+            "-const original = true;",
+            "+const original = false;",
+            " const tail = 1;",
             ""
           ].join("\n")
         })
@@ -1525,7 +1527,7 @@ test("patch generation uses the approved provider router without a second budget
   assert.equal(result.model, "approved-test-model");
   assert.equal(routedCalls, 1);
   assert.equal(legacyBudgetCalls, 0);
-  assert.equal(result.validation.deletions, 0);
+  assert.equal(result.validation.deletions, 1);
 });
 
 test("Cloudflare AI diagnostics distinguish budget reservation failures from inference failures", () => {
@@ -1640,6 +1642,7 @@ test("capability schemas are deeply immutable, including nested allowlists and v
     "scripts/intelligence-agent.mjs",
     "scripts/intelligence-capabilities.mjs",
     "scripts/intelligence-capabilities.test.mjs",
+    "scripts/intelligence-bounded-response.mjs",
     ".github/workflows/mehran-intelligence-runner.yml",
     "docs/INTELLIGENCE_EXECUTION_PROTOCOL.md"
   ]);
