@@ -28,7 +28,7 @@ function aggregate(rows,key,allowed){
  return totals;
 }
 const FAILURE_FINGERPRINTS = [
-  { id:"workers_ai_quota", pattern:/(?:429|quota exceeded|daily_ai_budget_unavailable|rate limit)/i, priority:"high", rootCause:"Workers AI quota or rate limit blocked inference", recommendation:"Keep deterministic tasks available, respect the quota circuit, and retry AI work only after the configured reset/cooldown." },
+  { id:"workers_ai_quota", pattern:/(?:quota exceeded|daily_ai_budget_unavailable|workers ai.*429|rate limit)/i, priority:"high", rootCause:"Workers AI quota or rate limit blocked inference", recommendation:"Keep deterministic tasks available, respect the quota circuit, and retry AI work only after the configured reset/cooldown." },
   { id:"workers_ai_unavailable", pattern:/(?:ai_binding_unavailable|workers.?ai.*(?:unavailable|not configured)|inference.*503)/i, priority:"high", rootCause:"Workers AI binding or inference service was unavailable", recommendation:"Verify the non-secret AI binding configuration and service availability; do not repeatedly retry a persistent 503." },
   { id:"http_authorization", pattern:/HTTP\s*(?:401|403)\b|(?:not authorized|forbidden|unauthorized)/i, priority:"high", rootCause:"The request was rejected by an authorization boundary", recommendation:"Check the documented service identity and least-privilege permission contract without reading or exposing credential values." },
   { id:"http_route_missing", pattern:/HTTP\s*404\b|(?:route|endpoint|resource) not found/i, priority:"medium", rootCause:"The requested route or resource was not found", recommendation:"Compare the caller's route and method with the deployed Worker route table and version." },
