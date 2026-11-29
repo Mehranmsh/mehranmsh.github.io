@@ -14,7 +14,8 @@ on:
       - "scripts/intelligence-routine-planner.mjs"
       - "worker.js"
   schedule:
-    - cron: "*/15 * * * *"
+    # Stagger quarter-hour ticks away from common cron boundaries.
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 
 permissions:
