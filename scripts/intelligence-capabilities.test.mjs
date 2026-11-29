@@ -312,7 +312,7 @@ test("unknown capabilities and malformed inputs fail closed", () => {
 });
 
 test("patch proposal capability is active only for bounded private proposal generation", () => {
-  const good = { objective: "Add a regression test for a safe parser boundary" };
+  const good = { baseSha: "c".repeat(40), objective: "Add a regression test for a safe parser boundary" };
   const capability = getIntelligenceCapability("propose_code_patch");
   assert.equal(capability.status, "active");
   assert.equal(capability.permissionTier, "proposal_only");
@@ -349,6 +349,7 @@ test("bounded patch proposals and verified draft PR creation are pre-authorized 
   assert.equal(proposal.status, "active");
   assert.equal(proposal.permissionTier, "proposal_only");
   assert.equal(validateIntelligenceCapabilityRequest("propose_code_patch", {
+    baseSha: "c".repeat(40),
     objective: "Add a regression test for a safe parser boundary"
   }).ok, true);
   const pullRequest = getIntelligenceCapability("create_pull_request");
