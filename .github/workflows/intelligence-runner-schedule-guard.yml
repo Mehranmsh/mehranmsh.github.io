@@ -1,0 +1,73 @@
+name: MEHRAN INTELLIGENCE runner schedule guard
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: mehran-intelligence-runner-schedule-guard
+  cancel-in-progress: false
+
+jobs:
+  ensure-runner-tick:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Dispatch the owner runner only when its normal tick is missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUNNER_WORKFLOW_ID: "426834000"
+        run: |
+          node --input-type=module <<'NODE'
+          const repository = process.env.REPOSITORY;
+          const workflowId = process.env.RUNNER_WORKFLOW_ID;
+          const token = process.env.GH_TOKEN;
+          const api = `https://api.github.com/repos/${repository}`;
+          const headers = {
+            Accept: "application/vnd.github+json",
+            Authorization: `Bearer ${token}`,
+            "X-GitHub-Api-Version": "2022-11-28"
+          };
+          const response = await fetch(
+            `${api}/actions/workflows/${workflowId}/runs?branch=main&per_page=20`,
+            { headers }
+          );
+          if (!response.ok) {
+            throw new Error(`Could not inspect runner history (HTTP ${response.status}).`);
+          }
+          const data = await response.json();
+          const latest = (data.workflow_runs || [])
+            .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+          const ageMinutes = latest
+            ? (Date.now() - Date.parse(latest.created_at)) / 60000
+            : Number.POSITIVE_INFINITY;
+          if (latest && ageMinutes < 18) {
+            console.log(`Runner tick is present: run #${latest.run_number}, ${Math.floor(ageMinutes)} minutes old, ${latest.status}.`);
+            await import("node:fs").then(({ appendFileSync }) =>
+              appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+                `Runner tick present: #${latest.run_number} (${latest.status}). No dispatch needed.\n`));
+            process.exit(0);
+          }
+          console.log("No recent runner tick found; dispatching the bounded owner runner.");
+          const dispatch = await fetch(
+            `${api}/actions/workflows/${workflowId}/dispatches`,
+            {
+              method: "POST",
+              headers: { ...headers, "Content-Type": "application/json" },
+              body: JSON.stringify({ ref: "main" })
+            }
+          );
+          if (!dispatch.ok) {
+            throw new Error(`Runner dispatch failed (HTTP ${dispatch.status}).`);
+          }
+          await import("node:fs").then(({ appendFileSync }) =>
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+              "No recent runner tick existed. A bounded workflow_dispatch was submitted.\n"));
+          NODE
