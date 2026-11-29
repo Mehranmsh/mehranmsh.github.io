@@ -391,10 +391,17 @@ function intelligenceProviderError(provider, status, message) {
 }
 async function runIntelligenceAI(env, options) {
   const budgetPolicy = planIntelligenceAIBudget({ operation: options?.operation, maxTokens: options?.maxTokens, cloudflareReservation: options?.cloudflareReservation });
-  console.info("INTELLIGENCE_AI_BUDGET_ADMISSION", JSON.stringify({ operation: budgetPolicy.operation, priority: budgetPolicy.priority, maxTokens: budgetPolicy.maxTokens, reservationCredits: budgetPolicy.reservationCredits, dailyCreditCap: budgetPolicy.dailyCreditCap, protectedCriticalReserve: budgetPolicy.protectedCriticalReserve }));
+  console.info("INTELLIGENCE_AI_BUDGET_ADMISSION", JSON.stringify({ operation: budgetPolicy.operation, priority: budgetPolicy.priority, maxTokens: budgetPolicy.maxTokens, maxInputChars: budgetPolicy.maxInputChars, reservationCredits: budgetPolicy.reservationCredits, dailyCreditCap: budgetPolicy.dailyCreditCap, protectedCriticalReserve: budgetPolicy.protectedCriticalReserve }));
   const messages = Array.isArray(options?.messages) ? options.messages : [];
   if (!messages.length || messages.some(item => !item || !["system","user","assistant"].includes(item.role) || typeof item.content !== "string")) {
     throw new Error("Invalid Intelligence model request.");
+  }
+  const inputChars = messages.reduce((total, item) => total + item.content.length, 0);
+  if (inputChars > budgetPolicy.maxInputChars) {
+    const error = new Error("Intelligence AI input exceeds the operation-specific safety budget; deterministic fallback is required.");
+    error.code = "intelligence_ai_input_budget_exceeded";
+    error.providerAttempts = [{ provider: "policy", reason: "input_budget_exceeded", operation: budgetPolicy.operation, inputChars, maxInputChars: budgetPolicy.maxInputChars }];
+    throw error;
   }
   if (options?.automatic === true && !isAutomaticIntelligenceAIEnabled(env)) {
     const error = new Error("Automatic Intelligence AI is disabled by owner policy.");
@@ -455,7 +462,8 @@ async function runIntelligenceAI(env, options) {
           }));
           continue;
         }
-        if (!reservation.allowed) { attempts.push({provider, reason:"daily_quota", stage:"budget_reservation"}); continue; }
+        if (!reservation.allowed) { attempts.push({provider, reason:"daily_quota", stage:"budget_reservation"}); console.info("INTELLIGENCE_AI_BUDGET_BLOCKED", JSON.stringify({ operation: budgetPolicy.operation, priority: budgetPolicy.priority, dailyCreditCap: budgetPolicy.dailyCreditCap })); continue; }
+        console.info("INTELLIGENCE_AI_BUDGET_RESERVED", JSON.stringify({ operation: budgetPolicy.operation, priority: budgetPolicy.priority, reservedCredits: reservation.reservedCredits, totalReservedCredits: reservation.totalReservedCredits, requestCount: reservation.requestCount, dayKey: reservation.dayKey }));
         try {
           const result = await env.AI.run(model, {
             messages,
