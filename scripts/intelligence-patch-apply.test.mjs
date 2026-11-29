@@ -61,3 +61,37 @@ test("never accepts a deletion or a patch targeting another file", () => {
     summary: "Append a focused regression test", diff: wrongPath
   }).code, "path_not_allowed");
 });
+
+const sourcePath = "scripts/intelligence-bounded-response.mjs";
+const sourceText = "export function readBoundedResponse() {\n  return \"old\";\n}\n";
+const sourceDiff = `--- a/${sourcePath}
++++ b/${sourcePath}
+@@ -1,3 +1,3 @@
+ export function readBoundedResponse() {
+-  return "old";
++  return "new";
+ }
+`;
+test("applies one context-verified source replacement in memory", () => {
+  const result = applyValidatedPatchInMemory({
+    baseSha, expectedBaseSha: baseSha, source: sourceText, targetPath: sourcePath,
+    summary: "Repair bounded response output handling", diff: sourceDiff
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.content, sourceText.replace('"old"', '"new"'));
+});
+test("rejects source hunks when their context does not match the immutable source", () => {
+  const result = applyValidatedPatchInMemory({
+    baseSha, expectedBaseSha: baseSha, source: sourceText.replace("readBoundedResponse", "different"),
+    targetPath: sourcePath, summary: "Repair bounded response output handling", diff: sourceDiff
+  });
+  assert.equal(result.code, "hunk_context_mismatch");
+});
+test("rejects a source hunk with an inconsistent new-side position", () => {
+  const result = applyValidatedPatchInMemory({
+    baseSha, expectedBaseSha: baseSha, source: sourceText, targetPath: sourcePath,
+    summary: "Repair bounded response output handling",
+    diff: sourceDiff.replace("@@ -1,3 +1,3 @@", "@@ -1,3 +99,3 @@")
+  });
+  assert.equal(result.code, "hunk_position_mismatch");
+});
