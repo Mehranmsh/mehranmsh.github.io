@@ -45,7 +45,7 @@ const ERROR_STAGES = Object.freeze([
 /** Extract only a known scheduler stage from a private diagnostic prefix. */
 export function classifyIntelligenceSchedulerStage(value) {
   const message = typeof value === "string" ? value : "";
-  const match = message.match(/(?:^|;\\s*)stage=([a-z_]+)/);
+  const match = message.match(/(?:^|;\s*)stage=([a-z_]+)/);
   if (!match) return "unknown";
   return ERROR_STAGES.includes(match[1]) ? match[1] : "unknown";
 }
