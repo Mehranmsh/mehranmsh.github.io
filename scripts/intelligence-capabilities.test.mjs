@@ -463,7 +463,11 @@ test("private runner processes queued work without automatically seeding baselin
   assert.doesNotMatch(runnerSource, /mehran-intelligence-self-improvement-v3-/);
   assert.doesNotMatch(runnerSource, /mehran-intelligence-fixed-tests-v2-/);
   assert.match(runnerSource, /const allowAiTasks = process\.env\.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED === "true"/);
-  assert.match(runnerSource, /request\(taskClaimPath\)/);
+  assert.match(runnerSource, /const deterministicTaskClaimPath = "\/agent\/v1\/tasks\/next\?mode=deterministic"/);
+  assert.match(runnerSource, /let claim = await request\(deterministicTaskClaimPath\)/);
+  assert.match(runnerSource, /if \(!claim\.task && allowAiTasks\)[\s\S]*?request\(optionalAiTaskClaimPath\)/);
+  assert.ok(runnerSource.indexOf("deterministicTaskClaimPath") < runnerSource.indexOf("optionalAiTaskClaimPath"),
+    "required deterministic tasks must be checked before optional AI patch proposals");
   assert.match(runnerSource, /mode=deterministic/);
   assert.match(workerSource, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "all"/);
   assert.match(workerSource, /claimMode === "deterministic"/);
