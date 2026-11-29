@@ -265,6 +265,7 @@ jobs:
                     taskLedger: diagnostics.taskLedger || null,
                     taskEligibility: diagnostics.taskEligibility || null,
                     blockedTaskCauses: diagnostics.blockedTaskCauses || null,
+                    attentionRequiredDiagnostics: diagnostics.attentionRequiredDiagnostics || null,
                     generatorLock: diagnostics.generatorLock || null
                   }));
                 } catch (diagnosticError) {
