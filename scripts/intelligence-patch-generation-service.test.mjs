@@ -155,9 +155,9 @@ test("patch prompt supplies the exact append-only hunk header for the source lin
     source
   });
   assert.equal(prompt.ok, true);
-  assert.ok(prompt.system.includes("@@ -2,0 +3,K @@"));
-  assert.match(prompt.system, /no blank line or commentary/);
-  assert.match(prompt.system, /Do not omit ,0 or ,K/);
+  assert.match(prompt.system, /exactly one unified diff hunk/);
+  assert.match(prompt.system, /unchanged context lines/);
+  assert.match(prompt.system, /Do not use a zero-context or append-only hunk/);
 });
 
 test("generated patch normalization converts CRLF and adds the required final newline", () => {
@@ -171,8 +171,8 @@ test("generated patch normalization rejects bare carriage returns", () => {
 
 test("canonicalizes only malformed hunk counts for exact-path additions-only patches", () => {
   const input = [
-    "--- a/scripts/intelligence-capabilities.test.mjs",
-    "+++ b/scripts/intelligence-capabilities.test.mjs",
+    "--- a/scripts/intelligence-bounded-response.mjs",
+    "+++ b/scripts/intelligence-bounded-response.mjs",
     "@@ malformed header",
     "+test(\"safe append-only case\", () => {});",
     "+test(\"second safe case\", () => {});",
@@ -184,17 +184,17 @@ test("canonicalizes only malformed hunk counts for exact-path additions-only pat
 });
 
 test("canonicalizes safe context but rejects deletions and a different path", () => {
-  const context = "--- a/scripts/intelligence-capabilities.test.mjs\n+++ b/scripts/intelligence-capabilities.test.mjs\n@@ broken\n context\n+addition\n";
-  const deletion = "--- a/scripts/intelligence-capabilities.test.mjs\n+++ b/scripts/intelligence-capabilities.test.mjs\n@@ broken\n-deletion\n+addition\n";
+  const context = "--- a/scripts/intelligence-bounded-response.mjs\n+++ b/scripts/intelligence-bounded-response.mjs\n@@ broken\n context\n+addition\n";
+  const deletion = "--- a/scripts/intelligence-bounded-response.mjs\n+++ b/scripts/intelligence-bounded-response.mjs\n@@ broken\n-deletion\n+addition\n";
   const wrongPath = "--- a/other.js\n+++ b/other.js\n@@ broken\n+addition\n";
-  assert.equal(canonicalizeAppendOnlyHunkHeader(context, 42), "--- a/scripts/intelligence-capabilities.test.mjs\n+++ b/scripts/intelligence-capabilities.test.mjs\n@@ -42,0 +43,1 @@\n+addition\n");
+  assert.equal(canonicalizeAppendOnlyHunkHeader(context, 42), "--- a/scripts/intelligence-bounded-response.mjs\n+++ b/scripts/intelligence-bounded-response.mjs\n@@ -42,0 +43,1 @@\n+addition\n");
   assert.equal(canonicalizeAppendOnlyHunkHeader(deletion, 42), deletion);
   assert.equal(canonicalizeAppendOnlyHunkHeader(wrongPath, 42), wrongPath);
 });
 test("diff diagnostics expose only structural metadata and identify unsafe payload shapes", () => {
   const malformed = [
-    "--- a/scripts/intelligence-capabilities.test.mjs",
-    "+++ b/scripts/intelligence-capabilities.test.mjs",
+    "--- a/scripts/intelligence-bounded-response.mjs",
+    "+++ b/scripts/intelligence-bounded-response.mjs",
     "@@ malformed",
     "+one",
     " context",
