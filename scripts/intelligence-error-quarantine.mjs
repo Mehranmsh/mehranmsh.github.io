@@ -1,5 +1,5 @@
-const TRANSIENT = /timeout|abort|fetch failed|network|HTTP 5[0-9]{2}|temporarily unavailable|rate limit|\\b429\\b|connection reset|upstream unavailable/i;
-const KNOWN_PERMANENT = /acceptance verification failed|failed independent schema verification|unsupported action type|invalid (?:json|payload|task|report|checkpoint)|does not match the immutable|not authorized|approval required/i;
+const TRANSIENT = /timeout|abort|fetch failed|network|HTTP 5[0-9]{2}|temporarily unavailable|rate limit|\\b429\\b|connection reset|upstream unavailable|already in progress|concurrently reserved/i;
+const KNOWN_PERMANENT = /acceptance verification failed|failed independent schema verification|unsupported action type|invalid (?:json|payload|task|report|checkpoint)|does not match the immutable|not authorized|approval required|HTTP (?:400|401|403|404|422)\\b/i;
 
 export function classifyIntelligenceFailure(value) {
   let message = "";
