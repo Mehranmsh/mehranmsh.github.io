@@ -1,0 +1,21 @@
+name: MEHRAN INTELLIGENCE private work-package runner
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-recovery-failure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Confirm isolated test mode
+        run: |
+          echo "Isolated recovery E2E harness only."
+          echo "No production runner, secrets, tasks, or state are accessed."
+      - name: Produce controlled failure for supervisor verification
+        run: |
+          echo "Intentional failure: this isolated workflow exists only to test the real workflow_run retry and escalation path."
+          exit 1

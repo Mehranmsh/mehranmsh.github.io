@@ -6,6 +6,8 @@ const repository = { owner: "Mehranmsh", repo: "mehranmsh.github.io" };
 const baseRun = {
   id: 12345,
   name: "MEHRAN INTELLIGENCE private work-package runner",
+  path: ".github/workflows/mehran-intelligence-runner.yml",
+  event: "schedule",
   head_branch: "main",
   head_repository: { full_name: "Mehranmsh/mehranmsh.github.io" },
   conclusion: "failure",
@@ -41,7 +43,7 @@ function harness({ alert = null, retryError = null } = {}) {
   return { calls, github, core };
 }
 
-test("first failure requests exactly one failed-jobs retry and does not open an alert", async () => {
+test("first production-runner failure requests exactly one failed-jobs retry", async () => {
   const h = harness();
   const result = await superviseRunner({ run: { ...baseRun }, repository, ...h });
   assert.equal(result, "retry-requested");
@@ -50,6 +52,16 @@ test("first failure requests exactly one failed-jobs retry and does not open an 
   assert.deepEqual(h.calls.retry[0].args, { owner: repository.owner, repo: repository.repo, run_id: 12345 });
   assert.equal(h.calls.created.length, 0);
   assert.equal(h.calls.failed.length, 0);
+});
+
+test("isolated manual E2E workflow is accepted by exact path and event", async () => {
+  const h = harness();
+  const result = await superviseRunner({
+    run: { ...baseRun, path: ".github/workflows/intelligence-recovery-e2e-harness.yml", event: "workflow_dispatch" },
+    repository, ...h
+  });
+  assert.equal(result, "retry-requested");
+  assert.equal(h.calls.retry.length, 1);
 });
 
 test("second failure escalates to an issue and never requests another retry", async () => {
@@ -99,14 +111,18 @@ test("success closes an existing alert without retrying", async () => {
   assert.equal(h.calls.updated[0].state, "closed");
 });
 
-test("unexpected runner event is rejected before GitHub side effects", async () => {
-  const h = harness();
-  const result = await superviseRunner({
-    run: { ...baseRun, head_branch: "feature/untrusted" }, repository, ...h
-  });
-  assert.equal(result, "rejected");
-  assert.equal(h.calls.list, 0);
-  assert.equal(h.calls.retry.length, 0);
-  assert.equal(h.calls.created.length, 0);
-  assert.equal(h.calls.failed.length, 1);
+test("unexpected runner path or test event is rejected before GitHub side effects", async () => {
+  for (const run of [
+    { ...baseRun, head_branch: "feature/untrusted" },
+    { ...baseRun, path: ".github/workflows/unrelated.yml" },
+    { ...baseRun, path: ".github/workflows/intelligence-recovery-e2e-harness.yml", event: "push" }
+  ]) {
+    const h = harness();
+    const result = await superviseRunner({ run, repository, ...h });
+    assert.equal(result, "rejected");
+    assert.equal(h.calls.list, 0);
+    assert.equal(h.calls.retry.length, 0);
+    assert.equal(h.calls.created.length, 0);
+    assert.equal(h.calls.failed.length, 1);
+  }
 });
