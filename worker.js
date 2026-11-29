@@ -3,7 +3,7 @@ import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from
 import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";
 import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";
 import { isAllowedPatchPath, isAllowedInspectionPath } from "./scripts/intelligence-patch-policy.mjs";
-import { validatePrivateIntelligenceMission, resolvePrivateIntelligenceInspectionPaths } from "./scripts/intelligence-inbox-schema.mjs";
+import { validatePrivateIntelligenceMission, classifyPrivateIntelligenceMission, resolvePrivateIntelligenceInspectionPaths } from "./scripts/intelligence-inbox-schema.mjs";
 import { selectMemoryContext } from "./scripts/intelligence-memory-ranking.mjs";
 // Shared owner-scoped feedback analysis; Worker persists proposals but never applies them.
 import { buildIntelligenceFeedbackReview } from "./scripts/intelligence-feedback-review.mjs";
@@ -7556,7 +7556,16 @@ async function ingestPrivateIntelligenceInbox(env) {
       const repositoryBaseSha = mission.scope.allowed_actions.includes("run_repository_tests")
         ? await resolvePrivateInboxRepositoryBaseSha()
         : "";
-      const repairMode = mission.scope.mode === "bounded_app_repair";
+      const classification = mission.scope.mode === "auto_classify"
+        ? classifyPrivateIntelligenceMission(mission)
+        : { mode: mission.scope.mode, reason: "owner_explicit_scope" };
+      if (classification.mode === "needs_owner_scope") {
+        rejected++;
+        lastRejectionCode = "auto_repair_target_required";
+        console.warn("INTELLIGENCE_PRIVATE_INBOX_REJECTED", lastRejectionCode);
+        continue;
+      }
+      const repairMode = classification.mode === "bounded_app_repair";
       const packageInput = {
         idempotencyKey: "private-inbox:" + mission.mission_id,
         title: cleanText(mission.title, 150) || (repairMode ? "Private Intelligence bounded repair" : "Private Intelligence diagnostic"),
