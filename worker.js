@@ -7781,6 +7781,66 @@ function isIntelligenceReportQuiescent(counts) {
     counts.queued <= counts.blockedDependencies + optionalQueued;
 }
 
+async function createScheduledDeterministicRoutinePackage(env, scheduledTime) {
+  const scheduledDate = new Date(Number(scheduledTime));
+  if (!Number.isFinite(scheduledDate.getTime()) || scheduledDate.getUTCMinutes() % 15 !== 0) {
+    return { success: false, skipped: true, reason: "not_a_generation_boundary" };
+  }
+  const cycleKey = scheduledDate.toISOString().replace(/[^0-9T]/g, "").slice(0, 13);
+  const idempotencyKey = "mission-generator:" + cycleKey;
+  const existing = await env.DB.prepare(
+    "SELECT id,status FROM intelligence_work_packages WHERE idempotency_key=? LIMIT 1"
+  ).bind(idempotencyKey).first();
+  if (existing) {
+    return { success: true, duplicate: true, workPackageId: existing.id, status: existing.status, cycleKey };
+  }
+
+  // Read only the public main-branch SHA so the fixed test task is pinned to an
+  // immutable checkout. If GitHub is temporarily unavailable, the other fixed
+  // read-only checks can still be planned without adding the test task.
+  let baseSha = "";
+  try {
+    const response = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/commits/main", {
+      headers: { "Accept": "application/vnd.github+json", "User-Agent": "MEHRAN-INTELLIGENCE-Scheduled-Planner" },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (response.ok) {
+      const commit = await response.json();
+      if (typeof commit?.sha === "string" && /^[a-f0-9]{40}$/.test(commit.sha)) baseSha = commit.sha;
+    }
+  } catch {}
+
+  const mission = "service health check, repository quality check, source security audit, and repository inventory inspection";
+  const plan = buildDeterministicRoutinePlan(mission, { baseSha });
+  const allowedActions = new Set([
+    "service_health_report",
+    "repository_quality_check",
+    "source_security_audit",
+    "inspect_repository",
+    "run_repository_tests"
+  ]);
+  if (!plan || !Array.isArray(plan.tasks) || plan.tasks.length < 1 || plan.tasks.length > 5 ||
+      plan.tasks.some(task => !allowedActions.has(task.actionType))) {
+    return { success: false, skipped: true, reason: "deterministic_plan_validation_failed", cycleKey };
+  }
+
+  const created = await createDeterministicRoutinePackage(
+    env,
+    mission,
+    idempotencyKey,
+    "mehran_intelligence",
+    plan,
+    {
+      cycleKey,
+      packageId: crypto.randomUUID(),
+      // Preserve the existing owner-approved policy: only attention_required
+      // packages may be bypassed; queued, active, and retrying work still blocks.
+      ignoreAttentionRequiredBlockers: true
+    }
+  );
+  return { ...created, cycleKey, aiInferenceUsed: false, baseShaAvailable: !!baseSha };
+}
+
 export default {
   async scheduled(controller, env, ctx) {
     // Fast lane: poll only the private owner inbox on intervening minutes.
@@ -7818,6 +7878,33 @@ export default {
           "INSERT INTO intelligence_scheduler_runs(id,started_at,status) VALUES(?,?,'running')"
         ).bind(runId,startedAt).run();
         runRecordCreated = true;
+
+        // The five-minute Worker trigger owns deterministic mission generation.
+        // This removes the GitHub runner's owner-token dependency for routine
+        // read-only intake; no token or secret is read or passed to the planner.
+        const scheduledDate = new Date(Number(controller?.scheduledTime));
+        if (controller?.cron === "*/5 * * * *" &&
+            Number.isFinite(scheduledDate.getTime()) &&
+            scheduledDate.getUTCMinutes() % 15 === 0) {
+          diagnosticStage = "generate_scheduled_deterministic_package";
+          try {
+            const generated = await createScheduledDeterministicRoutinePackage(env, controller.scheduledTime);
+            console.log("INTELLIGENCE_SCHEDULED_MISSION_GENERATION", JSON.stringify({
+              success: generated.success === true,
+              duplicate: generated.duplicate === true,
+              skipped: generated.skipped === true,
+              reason: generated.reason || null,
+              workPackageId: generated.workPackageId || null,
+              status: generated.status || null,
+              cycleKey: generated.cycleKey || null,
+              taskCount: generated.taskCount || 0,
+              aiInferenceUsed: false,
+              baseShaAvailable: generated.baseShaAvailable === true
+            }));
+          } catch (generationError) {
+            console.warn("INTELLIGENCE_SCHEDULED_MISSION_GENERATION_SKIPPED", String(generationError?.message || generationError).slice(0, 240));
+          }
+        }
 
         // Recover abandoned package claims so a crashed executor cannot strand work forever.
         diagnosticStage = "recover_stale_claims";
