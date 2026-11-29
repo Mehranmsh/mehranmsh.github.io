@@ -1108,7 +1108,7 @@ jobs:
             echo "- Runner job result: **${{ job.status }}**"
             echo "- Mission generation and task execution details (sanitized):"
             if [ -f "$RUNNER_TEMP/intelligence-runner.log" ]; then
-              grep -E '^\\[mission-generator\\]|^Bounded task [0-9]+ finished with status:|^No eligible approved tasks\\.|^Work package .* final status:|^Private report storage:' "$RUNNER_TEMP/intelligence-runner.log" | sed -E 's/(path=)[^; ]+/\\1[private]/g' | head -40 || true
+              grep -E '^\[mission-generator\]|^Bounded task [0-9]+ finished with status:|^No eligible approved tasks\.|^Work package .* final status:|^Private report storage:' "$RUNNER_TEMP/intelligence-runner.log" | sed -E 's/(path=)[^; ]+/\1[private]/g' | head -40 || true
             else
               echo '- Runner log was not produced.'
             fi
