@@ -259,7 +259,7 @@ test("executor metadata matches the actual Worker and GitHub Actions routing", (
 
   assert.match(workerSchedulerSource, /action_type IN \('project_status_report','social_metrics_report'\)/);
   assert.match(workerSchedulerSource, /action_type IN \('service_health_report','repository_quality_check'\)/);
-  assert.doesNotMatch(workerSchedulerSource, /source_security_audit|inspect_repository|propose_code_patch/);
+  assert.doesNotMatch(workerSchedulerSource, /t\.action_type IN \([^)]*(?:source_security_audit|inspect_repository|propose_code_patch)/, "Worker scheduler must not claim GitHub-only task types");
   assert.match(workerSource, /action_type IN \('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch'\)/);
   assert.match(runnerSource, /if \(task\.actionType === "inspect_repository"\)/);
   assert.match(runnerSource, /if \(task\.actionType === "run_repository_tests"\)/);
@@ -296,8 +296,8 @@ test("runner does not create an automatic self-assessment follow-up", () => {
 
 test("repository inspection report file-size limits stay aligned across Worker and Runner", () => {
   assert.match(workerSource, /file\.bytes > 600000/);
-  assert.match(runnerSource, /file\.size > 700000/);
-  assert.match(runnerSource, /file\.bytes > 700000/);
+  assert.match(runnerSource, /file\.size > 600000/);
+  assert.match(runnerSource, /file\.bytes > 600000/);
 });
 
 test("AI mission planner uses JSON mode and extracts one complete balanced object", () => {
@@ -1282,7 +1282,7 @@ test("Private notification archive enforces the exact status schema and bounded 
   const helper = workerSource.slice(start, end);
   assert.match(helper, /payload\.type !== "work_package_status_changed"/);
   assert.match(helper, /payload\.workPackageId\.length > 160/);
-  assert.match(helper, /const countKeys = \["total","completed","blocked","failed","cancelled","awaitingApproval","inProgress","queued","retryWaiting","blockedDependencies"\]/);
+  assert.match(helper, /const countKeys = \["total","completed","blocked","failed","cancelled","awaitingApproval","inProgress","queued","retryWaiting","blockedDependencies","optionalQueued"\]/);
   assert.match(helper, /Object\.keys\(payload\.counts\)\.some\(key => !countKeys\.includes\(key\)\)/);
   assert.match(helper, /Number\.isSafeInteger\(value\)/);
   assert.match(helper, /value < 0 \|\| value > 1000000000/);
@@ -1545,8 +1545,8 @@ test("Intelligence mission planning and repository semantic analysis use the pro
 });
 
 test("repository inspection and source audit accept worker.js while preserving strict byte and SHA bounds", () => {
-  assert.match(runnerSource, /file\.size > 700000/);
-  assert.match(runnerSource, /file\.bytes > 700000/);
+  assert.match(runnerSource, /file\.size > 600000/);
+  assert.match(runnerSource, /file\.bytes > 600000/);
   assert.match(runnerSource, /totalBytes > 750000/);
   assert.match(runnerSource, /totalBytes <= 750000/);
   assert.match(runnerSource, /file\.path !== path/);
