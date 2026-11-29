@@ -1801,7 +1801,7 @@ test("repository architecture inventory remains deterministic through runner exe
   assert.ok(routinePlannerSource.includes("No AI inference or repository writes are used."));
   assert.ok(routinePlannerSource.includes('paths: ["@app-inventory"]'));
   assert.ok(routinePlannerSource.includes("bounded INTELLIGENCE core source slice"));
-  assert.ok(workerSource.includes("const deterministicPlan = buildDeterministicRoutinePlan(mission)"));
+  assert.ok(workerSource.includes("const deterministicPlan = buildDeterministicRoutinePlan(mission, { baseSha: input?.repositoryBaseSha })"));
   assert.ok(workerSource.includes("aiInferenceUsed: false"));
   assert.ok(runnerSource.includes("No model inference or semantic review was used."));
   assert.doesNotMatch(runnerSource.slice(runnerSource.indexOf('if (task.actionType === "inspect_repository")'), runnerSource.indexOf('if (task.actionType === "source_security_audit")')), /repository\/analyze/);
@@ -1968,7 +1968,7 @@ test("every deterministic scheduled cycle includes bounded inventory and isolate
   assert.ok(plan.acceptanceCriteria.some(item => item.id === "repository-tests-passed"));
   assert.equal(buildDeterministicRoutinePlan(mission), null, "tests must not be scheduled without an immutable base SHA");
   assert.ok(workerSource.includes('const mission = "'+mission+'";'));
-  assert.match(runnerSource, /baseSha,\\s*\/\/ Owner explicitly authorized scheduled generation/);
+  assert.match(runnerSource, /baseSha,\s*\/\/ Owner explicitly authorized scheduled generation/);
 });
 
 
