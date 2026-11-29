@@ -16,6 +16,7 @@ import { learnFromIntelligencePlanOutcomes } from "./scripts/intelligence-plan-l
 import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } from "./scripts/intelligence-analysis-validation.mjs";
 import { normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";
 import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";
+import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";
 
 function isAutomaticIntelligenceAIEnabled(env) {
   return env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
@@ -308,7 +309,7 @@ const WORKERS_AI_CUSTOMER_DAILY_RESERVATION_CREDITS = 2000;
 const WORKERS_AI_GLOBAL_DAILY_RESERVATION_CREDITS = 9000;
 const WORKERS_AI_MUSIC_DAILY_RESERVATION_CREDITS = 6000;
 const WORKERS_AI_SOCIAL_DAILY_RESERVATION_CREDITS = 3000;
-async function reserveSocialWorkersAIBudget(env, reservedCredits, productKey = "social") {
+async function reserveSocialWorkersAIBudget(env, reservedCredits, productKey = "social", budgetPolicy = {}) {
   const budgetColumns = {
     music: { column: "music_reserved", cap: WORKERS_AI_MUSIC_DAILY_RESERVATION_CREDITS },
     social: { column: "social_reserved", cap: WORKERS_AI_SOCIAL_DAILY_RESERVATION_CREDITS },
@@ -327,6 +328,11 @@ async function reserveSocialWorkersAIBudget(env, reservedCredits, productKey = "
   const totalReservationCap = productKey === "intelligence"
     ? WORKERS_AI_GLOBAL_DAILY_RESERVATION_CREDITS
     : WORKERS_AI_CUSTOMER_DAILY_RESERVATION_CREDITS;
+  const requestedProductCap = Number(budgetPolicy?.dailyCreditCap);
+  const normalIntelligenceCap = WORKERS_AI_INTELLIGENCE_DAILY_RESERVATION_CREDITS - 2500;
+  const productCap = productKey === "intelligence"
+    ? Math.min(selected.cap, Number.isInteger(requestedProductCap) && requestedProductCap > 0 ? requestedProductCap : normalIntelligenceCap)
+    : selected.cap;
   const row = await env.DB.prepare(`
     INSERT INTO workers_ai_daily_budget(day_key,${column},total_reserved,request_count)
     VALUES(?,?,?,1)
@@ -338,7 +344,7 @@ async function reserveSocialWorkersAIBudget(env, reservedCredits, productKey = "
     WHERE ${totalReservationCondition}
       AND workers_ai_daily_budget.${column}+excluded.${column}<=?
     RETURNING ${column} AS product_reserved,total_reserved,request_count
-  `).bind(dayKey,reservedCredits,reservedCredits,totalReservationCap,selected.cap).first();
+  `).bind(dayKey,reservedCredits,reservedCredits,totalReservationCap,productCap).first();
   return {
     allowed: !!row,
     product: productKey,
@@ -384,9 +390,18 @@ function intelligenceProviderError(provider, status, message) {
   return error;
 }
 async function runIntelligenceAI(env, options) {
+  const budgetPolicy = planIntelligenceAIBudget({ operation: options?.operation, maxTokens: options?.maxTokens, cloudflareReservation: options?.cloudflareReservation });
+  console.info("INTELLIGENCE_AI_BUDGET_ADMISSION", JSON.stringify({ operation: budgetPolicy.operation, priority: budgetPolicy.priority, maxTokens: budgetPolicy.maxTokens, maxInputChars: budgetPolicy.maxInputChars, reservationCredits: budgetPolicy.reservationCredits, dailyCreditCap: budgetPolicy.dailyCreditCap, protectedCriticalReserve: budgetPolicy.protectedCriticalReserve }));
   const messages = Array.isArray(options?.messages) ? options.messages : [];
   if (!messages.length || messages.some(item => !item || !["system","user","assistant"].includes(item.role) || typeof item.content !== "string")) {
     throw new Error("Invalid Intelligence model request.");
+  }
+  const inputChars = messages.reduce((total, item) => total + item.content.length, 0);
+  if (inputChars > budgetPolicy.maxInputChars) {
+    const error = new Error("Intelligence AI input exceeds the operation-specific safety budget; deterministic fallback is required.");
+    error.code = "intelligence_ai_input_budget_exceeded";
+    error.providerAttempts = [{ provider: "policy", reason: "input_budget_exceeded", operation: budgetPolicy.operation, inputChars, maxInputChars: budgetPolicy.maxInputChars }];
+    throw error;
   }
   if (options?.automatic === true && !isAutomaticIntelligenceAIEnabled(env)) {
     const error = new Error("Automatic Intelligence AI is disabled by owner policy.");
@@ -432,7 +447,7 @@ async function runIntelligenceAI(env, options) {
         }
         let reservation;
         try {
-          reservation = await reserveSocialWorkersAIBudget(env, Number(options.cloudflareReservation || 500), "intelligence");
+          reservation = await reserveSocialWorkersAIBudget(env, budgetPolicy.reservationCredits, "intelligence", budgetPolicy);
         } catch (error) {
           const details = safeWorkersAIErrorDetails(error);
           attempts.push({
@@ -447,7 +462,8 @@ async function runIntelligenceAI(env, options) {
           }));
           continue;
         }
-        if (!reservation.allowed) { attempts.push({provider, reason:"daily_quota", stage:"budget_reservation"}); continue; }
+        if (!reservation.allowed) { attempts.push({provider, reason:"daily_quota", stage:"budget_reservation"}); console.info("INTELLIGENCE_AI_BUDGET_BLOCKED", JSON.stringify({ operation: budgetPolicy.operation, priority: budgetPolicy.priority, dailyCreditCap: budgetPolicy.dailyCreditCap })); continue; }
+        console.info("INTELLIGENCE_AI_BUDGET_RESERVED", JSON.stringify({ operation: budgetPolicy.operation, priority: budgetPolicy.priority, reservedCredits: reservation.reservedCredits, totalReservedCredits: reservation.totalReservedCredits, requestCount: reservation.requestCount, dayKey: reservation.dayKey }));
         try {
           const result = await env.AI.run(model, {
             messages,
@@ -466,7 +482,7 @@ async function runIntelligenceAI(env, options) {
         const key = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY : "";
         if (!key) { attempts.push({provider,reason:"not_configured"}); continue; }
         const model = cleanText(env.MEHRAN_GROQ_MODEL, 120) || "llama-3.3-70b-versatile";
-        const payload = {model,messages,max_tokens:options.maxTokens || 1600,temperature:options.temperature ?? 0};
+        const payload = {model,messages,max_tokens:budgetPolicy.maxTokens,temperature:options.temperature ?? 0};
         if (options.jsonMode) payload.response_format = {type:"json_object"};
         if (options.tools) { payload.tools=options.tools; payload.tool_choice=options.toolChoice || "auto"; }
         const response = await fetch("https://api.groq.com/openai/v1/chat/completions",{
@@ -491,7 +507,7 @@ async function runIntelligenceAI(env, options) {
         const payload = {
           ...(systemText ? {systemInstruction:{parts:[{text:systemText}]}} : {}),
           contents,
-          generationConfig:{maxOutputTokens:options.maxTokens || 1600,temperature:options.temperature ?? 0,
+          generationConfig:{maxOutputTokens:budgetPolicy.maxTokens,temperature:options.temperature ?? 0,
             ...(options.jsonMode ? {responseMimeType:"application/json"} : {})}
         };
         const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(key),{
@@ -509,7 +525,7 @@ async function runIntelligenceAI(env, options) {
         // The OpenRouter free router selects an available $0 model dynamically. Explicit model overrides must remain free variants.
         const model = cleanText(env.MEHRAN_OPENROUTER_MODEL, 160) || "openrouter/free";
         if (model !== "openrouter/free" && !model.endsWith(":free")) { attempts.push({provider,reason:"non_free_model_blocked"}); continue; }
-        const payload = {model,messages,max_tokens:options.maxTokens || 1600,temperature:options.temperature ?? 0};
+        const payload = {model,messages,max_tokens:budgetPolicy.maxTokens,temperature:options.temperature ?? 0};
         if (options.jsonMode) payload.response_format = {type:"json_object"};
         if (options.tools) { payload.tools=options.tools; payload.tool_choice=options.toolChoice || "auto"; }
         const response = await fetch("https://openrouter.ai/api/v1/chat/completions",{
