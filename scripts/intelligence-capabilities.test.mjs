@@ -899,7 +899,7 @@ test("Workers AI patch generation fails closed on budget denial and unsafe model
     : new Response("const original = true;\n", { status: 200 });
   const base = {
     baseSha,
-    objective: "Add a regression test for unsafe model output",
+    objective: "Repair bounded response behavior with an unsafe model output",
     fetchImpl
   };
   const denied = await generatePatchArtifact({
@@ -910,10 +910,10 @@ test("Workers AI patch generation fails closed on budget denial and unsafe model
   const unsafe = await generatePatchArtifact({
     ...base,
     env: { AI: { async run() { return { response: JSON.stringify({
-      summary: "Replace an existing assertion with a different behavior",
+      summary: "Repair bounded response behavior with an unanchored change",
       diff: [
-        "--- a/scripts/intelligence-capabilities.test.mjs",
-        "+++ b/scripts/intelligence-capabilities.test.mjs",
+        "--- a/scripts/intelligence-bounded-response.mjs",
+        "+++ b/scripts/intelligence-bounded-response.mjs",
         "@@ -1,1 +1,1 @@",
         "-const original = true;",
         "+const original = false;",
@@ -1474,7 +1474,7 @@ test("patch application is in-memory only and rejects stale or non-append-only p
 
 
 test("patch generation uses the approved provider router without a second budget reservation", async () => {
-  const source = "const original = true;\n";
+  const source = "const original = true;\nconst tail = 1;\n";
   const baseSha = "c".repeat(40);
   let routedCalls = 0;
   let legacyBudgetCalls = 0;
