@@ -882,6 +882,28 @@ test("append-only hunk canonicalizer removes unchanged model context and rebuild
   assert.equal(canonicalizeAppendOnlyHunkHeader(unsafe, 100), unsafe);
 });
 
+test("append-only canonicalizer uses the caller-selected allowlisted target path", () => {
+  const path = "scripts/intelligence-patch-policy.mjs";
+  const generated = [
+    `--- a/${path}`,
+    `+++ b/${path}`,
+    "@@ -4,3 +4,4 @@",
+    " const before = true;",
+    "+const appended = true;",
+    " const after = false;",
+    ""
+  ].join("\\n");
+  const canonical = canonicalizeAppendOnlyHunkHeader(generated, 20, path);
+  assert.equal(canonical, [
+    `--- a/${path}`,
+    `+++ b/${path}`,
+    "@@ -20,0 +21,1 @@",
+    "+const appended = true;",
+    ""
+  ].join("\\n"));
+  assert.equal(canonicalizeAppendOnlyHunkHeader(generated, 20, "worker.js"), generated);
+});
+
 test("generated patch validator rejects replacements, non-EOF hunks, and extra files", () => {
   const path = "scripts/intelligence-capabilities.test.mjs";
   const replacement = [
