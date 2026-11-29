@@ -3535,7 +3535,7 @@ test("Agent task claim tokens fence checkpoint and result commits to the current
 // Route-level claim lifecycle test using a deliberately narrow in-memory D1 fake.
 // This exercises the real Worker fetch/auth/claim/checkpoint/result handlers; it is
 // not a Cloudflare D1 integration test.
-function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringCheckpointCommit = false, expireDuringResultCommit = false } = {}) {
+function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringCheckpointCommit = false, expireDuringResultCommit = false, quarantineAfterCandidateRead = false } = {}) {
   const state = {
     row: {
       id: "claim-lifecycle-task",
@@ -3555,6 +3555,7 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
       created_at: "2026-11-23T00:00:00.000Z"
     },
     expired: false,
+    quarantineActive: false,
     candidateReads: 0,
     releaseCandidates: null
   };
@@ -3580,9 +3581,14 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
             const r = state.row;
             const retryIsDue = r.status !== "retry_wait" ||
               !r.next_attempt_at || Date.parse(r.next_attempt_at) <= Date.now();
-            if (["queued", "accepted", "retry_wait"].includes(r.status) && retryIsDue &&
-                Number(r.attempts) < Number(r.max_attempts)) return { id: r.id, status: r.status };
-            return null;
+            const candidate = !state.quarantineActive &&
+              ["queued", "accepted", "retry_wait"].includes(r.status) && retryIsDue &&
+              Number(r.attempts) < Number(r.max_attempts)
+              ? { id: r.id, status: r.status } : null;
+            // Simulate another actor activating quarantine after candidate
+            // selection but before the route's atomic UPDATE commits.
+            if (candidate && quarantineAfterCandidateRead) state.quarantineActive = true;
+            return candidate;
           }
           if (sql.includes("SELECT * FROM intelligence_tasks WHERE id=?")) {
             return args[0] === state.row.id ? { ...state.row } : null;
@@ -3629,7 +3635,7 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
           if (sql.includes("UPDATE intelligence_tasks SET status='queued'")) return { meta: { changes: 0 } };
           if (sql.includes("SET status='in_progress'") && sql.includes("agent_claim_token_hash=?")) {
             const [hash, id] = args;
-            if (id === state.row.id && ["queued", "accepted", "retry_wait"].includes(state.row.status)) {
+            if (id === state.row.id && !state.quarantineActive && ["queued", "accepted", "retry_wait"].includes(state.row.status)) {
               state.row.status = "in_progress";
               state.row.attempts++;
               state.row.agent_claimed_at = new Date().toISOString();
@@ -3685,6 +3691,35 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
   };
   return { db, state };
 }
+
+test("real Worker task route refuses active quarantine during selection and rechecks it at atomic claim", async () => {
+  const token = "test-agent-token-".padEnd(48, "x");
+  const auth = { Authorization: "Bearer " + token };
+
+  const quarantined = makeClaimLifecycleDb();
+  quarantined.state.quarantineActive = true;
+  const quarantinedResponse = await request("/agent/v1/tasks/next", {
+    method: "GET", headers: auth
+  }, { DB: quarantined.db, MEHRAN_AGENT_TOKEN: token });
+  assert.equal(quarantinedResponse.status, 200);
+  assert.equal((await quarantinedResponse.json()).task, null);
+  assert.equal(quarantined.state.row.status, "queued");
+  assert.equal(quarantined.state.row.attempts, 0,
+    "an actively quarantined task must not be selected or consume an attempt");
+
+  const raced = makeClaimLifecycleDb({ quarantineAfterCandidateRead: true });
+  const racedResponse = await request("/agent/v1/tasks/next", {
+    method: "GET", headers: auth
+  }, { DB: raced.db, MEHRAN_AGENT_TOKEN: token });
+  assert.equal(racedResponse.status, 200);
+  const racedPayload = await racedResponse.json();
+  assert.equal(racedPayload.task, null);
+  assert.equal(racedPayload.retry, true,
+    "if quarantine activates after selection, the atomic claim must reject the race");
+  assert.equal(raced.state.row.status, "queued");
+  assert.equal(raced.state.row.attempts, 0,
+    "a claim rejected by the quarantine fence must not consume an attempt");
+});
 
 test("real Worker task route blocks an expired claim after the retry budget is exhausted", async () => {
   const token = "test-agent-token-".padEnd(48, "x");
