@@ -59,6 +59,21 @@ export async function verifyPatchArtifactRecord(record, expectedArtifactSha256) 
   if (JSON.stringify(keys) !== JSON.stringify(expectedKeys) || record.schemaVersion !== 1) {
     return { ok: false, code: "artifact_schema_mismatch" };
   }
+  if (typeof record.createdAt !== "string" || typeof record.diff !== "string" ||
+      typeof record.diffSha256 !== "string" || !/^[a-f0-9]{64}$/.test(record.diffSha256)) {
+    return { ok: false, code: "invalid_artifact_metadata" };
+  }
+  const date = new Date(record.createdAt);
+  if (!Number.isFinite(date.getTime()) || date.toISOString() !== record.createdAt ||
+      typeof record.proposalId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(record.proposalId)) {
+    return { ok: false, code: "invalid_artifact_metadata" };
+  }
+  // Verify the stored bytes before interpreting the patch. A tampered diff
+  // must be reported as an integrity failure even when the mutation also
+  // makes the patch structurally invalid.
+  if (await digestText(record.diff) !== record.diffSha256) {
+    return { ok: false, code: "diff_digest_mismatch" };
+  }
   const validated = validatePatchProposal({
     baseSha: record.baseSha,
     summary: record.summary,
@@ -66,15 +81,6 @@ export async function verifyPatchArtifactRecord(record, expectedArtifactSha256) 
     diff: record.diff
   });
   if (!validated.ok) return validated;
-  if (typeof record.createdAt !== "string") return { ok: false, code: "invalid_artifact_metadata" };
-  const date = new Date(record.createdAt);
-  if (!Number.isFinite(date.getTime()) || date.toISOString() !== record.createdAt ||
-      typeof record.proposalId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(record.proposalId)) {
-    return { ok: false, code: "invalid_artifact_metadata" };
-  }
-  if (await digestText(record.diff) !== record.diffSha256) {
-    return { ok: false, code: "diff_digest_mismatch" };
-  }
   const canonical = canonicalArtifactFields(record);
   if (await digestText(JSON.stringify(canonical)) !== expectedArtifactSha256) {
     return { ok: false, code: "artifact_digest_mismatch" };
