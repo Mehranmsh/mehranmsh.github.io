@@ -61,3 +61,5 @@ jobs:
 # Owner-approved deployment: publish sanitized Scheduler failure diagnostics from PR #445.
 
 # Owner-approved deployment: publish the merged Scheduler diagnostic-stage scope fix from PR #446.
+
+# Owner-approved deployment: publish bounded non-retryable task failure diagnostics from PR #452.
