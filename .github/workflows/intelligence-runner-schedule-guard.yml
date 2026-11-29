@@ -52,7 +52,7 @@ jobs:
             console.log(`Runner tick is present: run #${latest.run_number}, ${Math.floor(ageMinutes)} minutes old, ${latest.status}.`);
             await import("node:fs").then(({ appendFileSync }) =>
               appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-                `Runner tick present: #${latest.run_number} (${latest.status}). No dispatch needed.\\n`));
+                `Runner tick present: #${latest.run_number} (${latest.status}). No dispatch needed.\n`));
             process.exit(0);
           }
           console.log("No recent runner tick found; dispatching the bounded owner runner.");
@@ -69,5 +69,5 @@ jobs:
           }
           await import("node:fs").then(({ appendFileSync }) =>
             appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-              "No recent runner tick existed. A bounded workflow_dispatch was submitted.\\n"));
+              "No recent runner tick existed. A bounded workflow_dispatch was submitted.\n"));
           NODE
