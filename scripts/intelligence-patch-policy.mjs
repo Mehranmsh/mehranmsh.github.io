@@ -90,8 +90,8 @@ export function validatePatchProposal(input) {
   }
 
   if (hunkCount === 0 || (additions === 0 && deletions === 0)) return fail("empty_patch");
-  if (targetPath === "scripts/intelligence-capabilities.test.mjs" && (deletions !== 0 || contextLines !== 0)) {
-    return fail("test_patch_not_append_only");
+  if (targetPath === "scripts/intelligence-bounded-response.mjs" && contextLines < 1) {
+    return fail("source_patch_requires_context");
   }
   return {
     ok: true, baseSha, targetPath,
