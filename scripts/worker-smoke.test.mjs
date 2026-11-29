@@ -2947,7 +2947,9 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
   assert.ok(route.includes('path === "/agent/v1/missions/plan" && method === "POST"'), "mission planning must require the separate owner orchestration identity");
   assert.ok(route.includes('path === "/agent/v1/work-packages" && method === "POST"'));
   assert.ok(route.includes('path === "/agent/v1/work-packages/scope-diagnostics" && method === "GET"'), "scope diagnostics must be an explicit owner-only GET route");
-  assert.ok(route.includes('packages: {') && route.includes('aggregateOnly: true') && route.includes('reviewRequiredCount'), "scope diagnostics must return bounded aggregate counts only");
+  assert.ok(route.includes('packages: {') && route.includes('aggregateOnly: false') && route.includes('reviewRequiredCount'), "scope diagnostics must retain aggregate counts while exposing bounded blocker details");
+  assert.ok(route.includes('blockersTruncated: blockers.length === 10') && route.includes('LIMIT 10'), "scope diagnostics must cap blocker detail at ten packages");
+  assert.ok(route.includes('terminalProblem: Math.max(0, Number(row.terminal_problem_tasks) || 0)'), "scope diagnostics must expose task lifecycle counts without task payloads");
   assert.ok(route.includes("blockerCount") && route.includes("attentionRequiredCount"), "scope diagnostics must distinguish package blockers from attention-required packages");
   assert.ok(route.includes("generatorLock") && route.includes("leaseActive") && route.includes("expiresAt"), "scope diagnostics must expose only bounded generator lease metadata");
   assert.ok(route.includes("json_each(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.allowedActions')"), "scope diagnostics must safely classify malformed or missing legacy scope JSON");
