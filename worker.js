@@ -6607,7 +6607,7 @@ async function planIntelligenceMission(env, input) {
     "SELECT id,status FROM intelligence_work_packages WHERE idempotency_key=? LIMIT 1"
   ).bind(idempotencyKey).first();
   if (existing) return { success: true, duplicate: true, workPackageId: existing.id, status: existing.status };
-  const deterministicPlan = buildDeterministicRoutinePlan(mission);
+  const deterministicPlan = buildDeterministicRoutinePlan(mission, { baseSha: input?.baseSha });
   if (deterministicPlan) {
     return createDeterministicRoutinePackage(env, mission, idempotencyKey, input?.ownerUid, deterministicPlan, input?.generatorReservation || null);
   }
@@ -8458,9 +8458,11 @@ export default {
         if (path === "/agent/v1/missions/generate" && method === "POST") {
           const body = await readBody(request);
           const cycleKey = cleanText(body?.cycleKey, 32);
-          if (!body || Object.keys(body).some(key => !["cycleKey","ignoreAttentionRequiredBlockers"].includes(key)) ||
+          const baseSha = cleanText(body?.baseSha, 40).toLowerCase();
+          if (!body || Object.keys(body).some(key => !["cycleKey","baseSha","ignoreAttentionRequiredBlockers"].includes(key)) ||
+              !/^[a-f0-9]{40}$/.test(baseSha) ||
               (body.ignoreAttentionRequiredBlockers !== undefined && typeof body.ignoreAttentionRequiredBlockers !== "boolean")) {
-            return error("Only a cycle key and an optional boolean manual-bootstrap override are accepted.", 400);
+            return error("A valid cycle key, exact runner base SHA, and optional boolean manual-bootstrap override are required.", 400);
           }
           const cycleMatch = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})$/.exec(cycleKey);
           const cycleDate = cycleMatch ? new Date(Date.UTC(Number(cycleMatch[1]), Number(cycleMatch[2]) - 1, Number(cycleMatch[3]), Number(cycleMatch[4]), Number(cycleMatch[5]))) : null;
@@ -8470,6 +8472,7 @@ export default {
           const idempotencyKey = "mission-generator:" + cycleKey;
           const planned = await planIntelligenceMission(env, {
             mission,
+            baseSha,
             idempotencyKey,
             ownerUid: "mehran_intelligence",
             allowDeterministicFallback: false,
