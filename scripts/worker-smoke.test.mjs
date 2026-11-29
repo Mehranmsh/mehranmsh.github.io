@@ -3795,7 +3795,7 @@ test("real Worker task routes fence concurrent, expired, superseded, and replaye
 
   const terminalResult = await request("/agent/v1/tasks/" + state.row.id + "/result", {
     method: "POST", headers: auth,
-    body: { claimToken: retryClaim.claimToken, status: "blocked", retryable: true, result: "controlled lifecycle test complete" }
+    body: { claimToken: retryClaim.claimToken, status: "blocked", retryable: true, result: "upstream unavailable during controlled lifecycle test" }
   }, env);
   assert.equal(terminalResult.status, 200);
   assert.equal(state.row.status, "blocked", "retryable=true must not schedule an attempt beyond max_attempts");
