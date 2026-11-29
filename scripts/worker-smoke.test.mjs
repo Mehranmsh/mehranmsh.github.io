@@ -2953,6 +2953,10 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
   assert.ok(route.includes('blockersTruncated: blockers.length === 10') && route.includes('LIMIT 10'), "scope diagnostics must cap blocker detail at ten packages");
   assert.ok(route.includes('terminalProblem: Math.max(0, Number(row.terminal_problem_tasks) || 0)'), "scope diagnostics must expose task lifecycle counts without task payloads");
   assert.ok(route.includes("blockerCount") && route.includes("attentionRequiredCount"), "scope diagnostics must distinguish package blockers from attention-required packages");
+  assert.ok(route.includes("attentionRequiredDiagnostics:") && route.includes("taskBreakdown: attentionTaskBreakdownSummary"), "scope diagnostics must expose the bounded attention-required task breakdown");
+  assert.ok(route.includes("deferred_ai_patch") && route.includes("terminal_problem") && route.includes("awaiting_approval"), "attention-required tasks must be categorized without retrying or mutating them");
+  assert.ok(route.includes("attentionObjectiveVerificationSummary") && route.includes("$.objectiveVerification.reason"), "scope diagnostics must summarize acceptance-criteria verification reasons");
+  assert.ok(route.includes("WHERE wp.status='attention_required'") && route.includes("LIMIT 40") && route.includes("LIMIT 20"), "attention-required diagnostics must be scoped and bounded");
   assert.ok(route.includes("generatorLock") && route.includes("leaseActive") && route.includes("expiresAt"), "scope diagnostics must expose only bounded generator lease metadata");
   assert.ok(route.includes("json_each(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.allowedActions')"), "scope diagnostics must safely classify malformed or missing legacy scope JSON");
   assert.ok(route.includes("it.work_package_id=intelligence_work_packages.id") && route.includes("authorized.value=it.action_type"), "scope diagnostics must verify every package task against its declared action authorization");
