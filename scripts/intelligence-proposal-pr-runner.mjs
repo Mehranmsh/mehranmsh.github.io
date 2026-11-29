@@ -12,7 +12,7 @@ const githubToken = process.env.GITHUB_TOKEN || "";
 const runId = String(process.env.GITHUB_RUN_ID || "");
 const currentMainSha = String(process.env.GITHUB_SHA || "").toLowerCase();
 const repository = "Mehranmsh/mehranmsh.github.io";
-const targetPath = "scripts/intelligence-capabilities.test.mjs";
+const targetPath = "scripts/intelligence-bounded-response.mjs";
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const apiRoot = "https://api.github.com";
 if (!baseUrl || agentToken.length < 40 || ownerToken.length < 40 || githubToken.length < 40 ||
@@ -138,7 +138,7 @@ for (const proposal of proposals) {
         "--cpus", "1", "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=64m",
         "--mount", "type=bind,src=" + workspace + ",dst=/workspace,readonly",
         "--workdir", "/workspace", image, "sh", "-c",
-        "node --check worker.js && node --test --test-reporter=tap scripts/intelligence-capabilities.test.mjs"
+        "node --check worker.js && find scripts -maxdepth 1 -type f -name "*.mjs" -print0 | xargs -0 -n1 node --check && node --test --test-reporter=tap scripts/*.test.mjs"
       ];
       const test = spawnSync("docker", dockerArgs, { encoding: "utf8", timeout: 180000, maxBuffer: 2 * 1024 * 1024 });
       if (test.error || test.status !== 0) {
@@ -179,8 +179,8 @@ for (const proposal of proposals) {
           "- Source base: `" + baseSha + "`",
           "- Proposal: `" + proposalId + "`",
           "- Changed path: `" + targetPath + "`",
-          "- Patch policy: append-only test additions; no deletions or replacements",
-          "- Validation: isolated, network-disabled Node test container",
+          "- Patch policy: one context-anchored hunk against the explicitly allowlisted bounded-response source file",
+          "- Validation: full isolated, network-disabled Node test suite",
           "- Test result: " + Number(passMatch[1]) + " passed, 0 failed",
           "",
           "This is a draft for owner review. It is never merged or deployed automatically."
