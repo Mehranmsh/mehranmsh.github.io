@@ -53,3 +53,5 @@ jobs:
 # Deploy the merged bounded task error diagnostics from PR #439.
 
 # Owner-approved deployment: publish the merged and CI-verified attention-required diagnostics from PR #441.
+
+# Owner-approved deployment: publish the merged and CI-verified private mission auto-classification from PR #443.
