@@ -27,7 +27,7 @@ jobs:
       - name: Check out supervisor implementation
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: main
           persist-credentials: false
 
       - name: Retry once or escalate repeated runner failure
