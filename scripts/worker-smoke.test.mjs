@@ -4328,10 +4328,10 @@ test("active quarantine records are excluded from task selection and the atomic 
   const claimRouteEnd = workerSource.indexOf('const checkpointMatch = path.match', claimRouteStart);
   assert.ok(claimRouteStart >= 0 && claimRouteEnd > claimRouteStart);
   const claimRoute = workerSource.slice(claimRouteStart, claimRouteEnd);
-  assert.match(claimRoute, /NOT EXISTS \\(SELECT 1 FROM intelligence_task_quarantine q WHERE q\\.task_id=t\\.id AND q\\.status='active'\\)/);
+  assert.ok(claimRoute.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=t.id AND q.status='active')"), "candidate selection must exclude active quarantine");
   const atomicClaimStart = claimRoute.indexOf("const claimed = await env.DB.prepare(");
   const atomicClaimEnd = claimRoute.indexOf(").bind(claimTokenHash,candidate.id).run()", atomicClaimStart);
   assert.ok(atomicClaimStart >= 0 && atomicClaimEnd > atomicClaimStart, "atomic claim UPDATE must be present");
   const atomicClaimSql = claimRoute.slice(atomicClaimStart, atomicClaimEnd);
-  assert.match(atomicClaimSql, /NOT EXISTS \\(SELECT 1 FROM intelligence_task_quarantine q WHERE q\\.task_id=intelligence_tasks\\.id AND q\\.status='active'\\)/);
+  assert.ok(atomicClaimSql.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active')"), "atomic claim UPDATE must exclude active quarantine");
 });
