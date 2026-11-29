@@ -45,7 +45,7 @@ test("automatic Workers AI is disabled by default and patch proposals require bo
     MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: "true",
     MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true"
   }), true);
-  assert.match(workerSource, /options\\?\\.automatic === true && !isAutomaticIntelligenceAIEnabled\\(env\\)/);
+  assert.match(workerSource, /options\?\.automatic === true && !isAutomaticIntelligenceAIEnabled\(env\)/);
   assert.match(runnerSource, /areAutomaticIntelligenceAIPatchTasksEnabled\\(process\\.env\\)/);
   assert.match(workerSource, /automatic: true/);
 });
