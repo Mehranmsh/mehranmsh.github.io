@@ -8683,7 +8683,7 @@ export default {
               : /invalid (?:json|payload|task|report|checkpoint)/i.test(message) ? "invalid_input"
               : /does not match the immutable/i.test(message) ? "immutable_evidence_mismatch"
               : /not authorized|approval required/i.test(message) ? "authorization_blocker"
-              : /HTTP (?:400|401|403|404|422)(?:\\s|$)/i.test(message) ? "http_client_error"
+              : /HTTP (?:400|401|403|404|422)(?:\s|$)/i.test(message) ? "http_client_error"
               : "other_non_retryable";
             const action = ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(row.action_type)
               ? row.action_type : "other";
