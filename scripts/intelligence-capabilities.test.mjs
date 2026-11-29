@@ -470,7 +470,7 @@ test("private runner processes queued work without automatically seeding baselin
   assert.match(workerSource, /claimMode === "patch-proposals-only"/);
   assert.match(workerSource, /claimableActionTypes/);
   assert.match(runnerSource, /Automatic baseline, AI self-improvement, and fixed-test package seeding is intentionally disabled/);
-  assert.match(runnerSource, /cron: "7,22,37,52 \\* \\* \\* \\*"/, "runner must retain four staggered 15-minute ticks per hour");
+  assert.match(runnerSource, /cron: "7,22,37,52 \* \* \* \*"/, "runner must retain four staggered 15-minute ticks per hour");
   assert.doesNotMatch(runnerSource, /create-review-pr-from-verified-patch/);
   assert.doesNotMatch(runnerSource, /contents: write|pull-requests: write/);
 });
