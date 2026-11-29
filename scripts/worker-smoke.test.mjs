@@ -24,7 +24,7 @@ const memoryRankingImport = 'import { selectMemoryContext } from "./scripts/inte
 const answerQualityImport = 'import { normalizeIntelligenceAnswer } from "./scripts/intelligence-answer-quality.mjs";';
 const retryPolicyImport = 'import { planIntelligenceRetry } from "./scripts/intelligence-retry-policy.mjs";';
 const quarantineImport = 'import { classifyIntelligenceFailure } from "./scripts/intelligence-error-quarantine.mjs";';
-const schedulerDiagnosticsImport = 'import { classifyIntelligenceSchedulerError } from "./scripts/intelligence-scheduler-diagnostics.mjs";';
+const schedulerDiagnosticsImport = 'import { classifyIntelligenceSchedulerError, classifyIntelligenceSchedulerStage } from "./scripts/intelligence-scheduler-diagnostics.mjs";';
 const feedbackReviewImport = 'import { buildIntelligenceFeedbackReview } from "./scripts/intelligence-feedback-review.mjs";';
 const planHistoryImport = 'import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-history.mjs";';
 const planLearningImport = 'import { learnFromIntelligencePlanOutcomes } from "./scripts/intelligence-plan-learning.mjs";';
@@ -58,7 +58,7 @@ const quarantineSource = (await readFile(new URL("./intelligence-error-quarantin
   .replace("export function classifyIntelligenceFailure", "function classifyIntelligenceFailure")
   .replace("export function isActiveIntelligenceQuarantine", "function isActiveIntelligenceQuarantine");
 const schedulerDiagnosticsSource = (await readFile(new URL("./intelligence-scheduler-diagnostics.mjs", import.meta.url), "utf8"))
-  .replace("export function classifyIntelligenceSchedulerError", "function classifyIntelligenceSchedulerError");
+  .replace("export function classifyIntelligenceSchedulerError", "function classifyIntelligenceSchedulerError")
 const feedbackLearningSource = (await readFile(new URL("./intelligence-feedback-learning.mjs", import.meta.url), "utf8"))
   .replaceAll("BLOCKED_SENSITIVITY", "FEEDBACK_LEARNING_BLOCKED_SENSITIVITY")
   .replace("const clean=", "const cleanFeedbackLearning=")
@@ -245,6 +245,16 @@ test("private notification archive accepts cancelled and deferred optional-work 
   assert.match(workerSource, /\boptionalQueued\b/, "optional AI work must be represented explicitly in package reports");
 });
 
+test("scheduled scheduler declares its own diagnostic stage before recovery branches", () => {
+  const start = workerSource.indexOf("async scheduled(controller, env, ctx)");
+  const end = workerSource.indexOf("async fetch(request, env)", start);
+  const scheduled = workerSource.slice(start, end);
+  assert.match(scheduled, /let diagnosticStage = "prepare_task_table"/);
+  assert.match(scheduled, /diagnosticStage = "record_claim_event"/);
+  assert.ok(scheduled.includes('const storedDiagnostic = "stage=" + diagnosticStage'));
+  assert.ok(scheduled.includes("classifyIntelligenceSchedulerStage(latest.error_text)"));
+});
+
 test("health endpoint reports online and confirms the database binding", async () => {
   const response = await request("/health", {}, { DB: mockDb() });
   assert.equal(response.status, 200);
@@ -277,7 +287,7 @@ test("health endpoint exposes only a safe scheduler heartbeat summary", async ()
   assert.deepEqual(payload.scheduler, {
     lastStartedAt: "2026-11-18T04:00:00.000Z",
     lastFinishedAt: "2026-11-18T04:00:02.000Z",
-    lastStatus: "completed", processed: 2, completed: 2, blocked: 0, lastErrorCode: null
+    lastStatus: "completed", processed: 2, completed: 2, blocked: 0, lastErrorCode: null, lastErrorStage: null
   });
   assert.equal("error" in payload.scheduler, false);
 });
@@ -293,7 +303,7 @@ test("health endpoint returns only an allowlisted scheduler error category", asy
             finished_at: "2026-11-29T17:35:57.000Z",
             status: "failed", processed_count: 0,
             completed_count: 0, blocked_count: 0,
-            error_text: "SQLITE_BUSY: database is locked; token=private-secret"
+            error_text: "stage=record_claim_event; SQLITE_BUSY: database is locked; token=private-secret"
           };
           throw new Error("Unexpected SQL: " + sql);
         }
@@ -303,6 +313,7 @@ test("health endpoint returns only an allowlisted scheduler error category", asy
   const response = await request("/health", {}, { DB: db });
   const payload = await response.json();
   assert.equal(payload.scheduler.lastErrorCode, "database_busy");
+  assert.equal(payload.scheduler.lastErrorStage, "record_claim_event");
   assert.equal(JSON.stringify(payload.scheduler).includes("private-secret"), false);
   assert.equal(JSON.stringify(payload.scheduler).includes("SQLITE_BUSY"), false);
 });
