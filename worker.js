@@ -8871,7 +8871,7 @@ export default {
             }
           }
           const failureClass = requestedStatus === "blocked" ? classifyIntelligenceFailure(resultText) : null;
-          const retryable = requestedStatus === "blocked" && body.retryable === true && failureClass?.kind === "transient" && Number(before.attempts || 0) < Number(before.max_attempts || 3);
+          const retryable = requestedStatus === "blocked" && body.retryable === true && Number(before.attempts || 0) < Number(before.max_attempts || 3) && failureClass?.kind === "transient";
           const quarantineUnknown = requestedStatus === "blocked" && failureClass?.quarantine === true;
           const retryDelaySeconds = Math.min(3600,30 * (2 ** Math.max(0,Number(before.attempts || 1)-1)));
           const nextAttemptAt = retryable ? new Date(Date.now() + retryDelaySeconds * 1000).toISOString() : null;
