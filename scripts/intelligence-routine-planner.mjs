@@ -1,4 +1,4 @@
-export function buildDeterministicRoutinePlan(mission) {
+export function buildDeterministicRoutinePlan(mission, options = {}) {
   const text = String(mission || "").toLowerCase();
   // Never downgrade a change request into a read-only check just because it
   // also contains a recognized health, repository, or security keyword.
@@ -29,6 +29,19 @@ export function buildDeterministicRoutinePlan(mission) {
       dependsOn: []
     });
   }
+  const requestsRepositoryTests = /(repository tests|fixed repository tests|run repository tests|isolated test suite|تست(?:های| های)? مخزن|آزمون(?:های| های)? مخزن)/i.test(text);
+  if (requestsRepositoryTests) {
+    const baseSha = typeof options?.baseSha === "string" ? options.baseSha.toLowerCase() : "";
+    if (!/^[a-f0-9]{40}$/.test(baseSha)) return null;
+    add({
+      taskId: "repository-tests",
+      title: "Run the fixed isolated repository regression suite",
+      description: "Run only the predefined repository regression suite in a network-disabled, read-only container against the exact immutable runner commit.",
+      actionType: "run_repository_tests",
+      baseSha,
+      dependsOn: []
+    });
+  }
   if (!tasks.length) return null;
   const acceptanceCriteria = [];
   for (const task of tasks) {
@@ -52,6 +65,13 @@ export function buildDeterministicRoutinePlan(mission) {
     } else if (task.actionType === "inspect_repository") {
       acceptanceCriteria.push(
         { id: "repository-inventory", description: "At least one allowlisted source file was inspected", evidence: [{ taskId: task.taskId, path: "summary.filesInspected", operator: "gte", expected: 1 }] }
+      );
+    } else if (task.actionType === "run_repository_tests") {
+      acceptanceCriteria.push(
+        { id: "repository-tests-passed", description: "The isolated fixed repository regression suite passed without failures", evidence: [
+          { taskId: task.taskId, path: "passed", operator: "equals", expected: true },
+          { taskId: task.taskId, path: "tests.failed", operator: "equals", expected: 0 }
+        ] }
       );
     }
   }
