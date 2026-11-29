@@ -1919,3 +1919,23 @@ test("every deterministic scheduled cycle includes bounded repository inventory"
   assert.deepEqual(inventory.paths, ["@app-inventory"]);
   assert.ok(workerSource.includes('const mission = "'+mission+'";'));
 });
+
+
+const recoverySupervisorSource = readFileSync(
+  new URL("../.github/workflows/intelligence-recovery-supervisor.yml", import.meta.url),
+  "utf8"
+);
+
+test("independent runner recovery is main-only, retries at most once, and escalates safely", () => {
+  assert.match(recoverySupervisorSource, /workflow_run:/);
+  assert.match(recoverySupervisorSource, /head_branch == 'main'/);
+  assert.match(recoverySupervisorSource, /head_repository\.full_name == github\.repository/);
+  assert.match(recoverySupervisorSource, /actions: write/);
+  assert.match(recoverySupervisorSource, /issues: write/);
+  assert.match(recoverySupervisorSource, /rerun-failed-jobs/);
+  assert.match(recoverySupervisorSource, /attempt < 2/);
+  assert.match(recoverySupervisorSource, /Independent recovery could not restore the runner/);
+  assert.match(recoverySupervisorSource, /RECOVERED: the private work-package runner completed successfully/);
+  assert.doesNotMatch(recoverySupervisorSource, /contents: write|pull-requests: write/);
+  assert.doesNotMatch(recoverySupervisorSource, /secrets\.[A-Za-z_]|wallet_operations|runIntelligenceAI|workers\.ai/i);
+});
