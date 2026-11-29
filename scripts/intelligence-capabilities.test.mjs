@@ -1775,7 +1775,7 @@ test("routine missions are routed through the deterministic planner before any A
   assert.match(routinePlannerSource, /if \(changeIntent\.test\(text\)\) return null/);
 
   const plannerStart = workerSource.indexOf("async function planIntelligenceMission(");
-  const deterministicStart = workerSource.indexOf("const deterministicPlan = buildDeterministicRoutinePlan(mission)", plannerStart);
+  const deterministicStart = workerSource.indexOf("const deterministicPlan = buildDeterministicRoutinePlan(mission, { baseSha: input?.baseSha })", plannerStart);
   const deterministicReturn = workerSource.indexOf("return createDeterministicRoutinePackage", deterministicStart);
   const memoryStart = workerSource.indexOf("await ensureIntelligenceMemoryTables(env)", plannerStart);
   const inferenceStart = workerSource.indexOf("runIntelligenceAI(env", plannerStart);
@@ -1801,7 +1801,7 @@ test("repository architecture inventory remains deterministic through runner exe
   assert.ok(routinePlannerSource.includes("No AI inference or repository writes are used."));
   assert.ok(routinePlannerSource.includes('paths: ["@app-inventory"]'));
   assert.ok(routinePlannerSource.includes("bounded INTELLIGENCE core source slice"));
-  assert.ok(workerSource.includes("const deterministicPlan = buildDeterministicRoutinePlan(mission)"));
+  assert.ok(workerSource.includes("const deterministicPlan = buildDeterministicRoutinePlan(mission, { baseSha: input?.baseSha })"));
   assert.ok(workerSource.includes("aiInferenceUsed: false"));
   assert.ok(runnerSource.includes("No model inference or semantic review was used."));
   assert.doesNotMatch(runnerSource.slice(runnerSource.indexOf('if (task.actionType === "inspect_repository")'), runnerSource.indexOf('if (task.actionType === "source_security_audit")')), /repository\/analyze/);
