@@ -1,4 +1,5 @@
 import { buildDeterministicRoutinePlan } from "./scripts/intelligence-routine-planner.mjs";
+import { isAutomaticIntelligenceAIEnabled } from "./scripts/intelligence-ai-policy.mjs";
 import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";
 import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";
 import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";
@@ -381,6 +382,12 @@ async function runIntelligenceAI(env, options) {
   const messages = Array.isArray(options?.messages) ? options.messages : [];
   if (!messages.length || messages.some(item => !item || !["system","user","assistant"].includes(item.role) || typeof item.content !== "string")) {
     throw new Error("Invalid Intelligence model request.");
+  }
+  if (options?.automatic === true && !isAutomaticIntelligenceAIEnabled(env)) {
+    const error = new Error("Automatic Intelligence AI is disabled by owner policy.");
+    error.code = "automatic_ai_disabled";
+    error.providerAttempts = [{ provider: "policy", reason: "automatic_ai_disabled", operation: String(options.operation || "unknown").slice(0, 80) }];
+    throw error;
   }
   const attempts = [];
   // Fail closed: only explicitly approved free-tier providers may receive requests.
@@ -6653,7 +6660,8 @@ async function planIntelligenceMission(env, input) {
   try {
     const routed = await runIntelligenceAI(env, {
       messages: [{ role: "system", content: system }, { role: "user", content: userPrompt }],
-      jsonMode: true, temperature: 0, maxTokens: 1000, cloudflareReservation: 25
+      jsonMode: true, temperature: 0, maxTokens: 1000, cloudflareReservation: 25,
+      automatic: input?.automatic === true, operation: "mission_plan"
     });
     modelResult = routed.result;
     selectedProvider = routed.provider;
@@ -8095,7 +8103,8 @@ export default {
                   jsonMode: true,
                   temperature,
                   maxTokens,
-                  cloudflareReservation: 100
+                  cloudflareReservation: 100,
+                  automatic: true, operation: "patch_proposal"
                 });
                 const text = extractPatchModelText(routed?.result);
                 if (typeof text !== "string" || !text.trim()) {
@@ -8358,7 +8367,8 @@ export default {
                 {role:"system",content:system},
                 {role:"user",content:JSON.stringify({repository:"Mehranmsh/mehranmsh.github.io",commitSha:body.commitSha,files})}
               ],
-              jsonMode:true,temperature:0,maxTokens:1500,cloudflareReservation:500
+              jsonMode:true,temperature:0,maxTokens:1500,cloudflareReservation:500,
+              automatic:true,operation:"repository_analysis"
             });
             result = routed.result;
             console.log("INTELLIGENCE_CODE_ANALYSIS_PROVIDER",JSON.stringify({traceId,provider:routed.provider,model:routed.model,priorAttempts:routed.attempts.length}));
@@ -8438,6 +8448,7 @@ export default {
             idempotencyKey,
             ownerUid: "mehran_intelligence",
             allowDeterministicFallback: false,
+            automatic: true,
             generatorReservation: {
               cycleKey,
               packageId,
