@@ -8738,12 +8738,15 @@ export default {
           return json({success:true,workPackage:{...pkg,status,counts,report,objectiveVerification},tasks:rows.map(row=>({...row,requiresApproval:!!Number(row.requires_approval)})),events:eventRows,reportStorage});
         }
         if (path === "/agent/v1/tasks/next" && method === "GET") {
-          // The runner opts into deterministic mode explicitly. Repository inspection is deterministic;
-          // only bounded patch generation remains AI-capable and is excluded from this claim path.
-          const deterministicOnly = url.searchParams.get("mode") === "deterministic";
-          const claimableActionTypes = deterministicOnly
+          // Claim modes are explicit and fail closed: routine actions are deterministic; AI mode can claim only patch proposals.
+          const claimMode = url.searchParams.get("mode") || "all";
+          const claimableActionTypes = claimMode === "deterministic"
             ? "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests'"
-            : "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch'";
+            : claimMode === "patch-proposals-only"
+              ? "'propose_code_patch'"
+              : claimMode === "all"
+                ? "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch'"
+                : "";
           // Recover only claims made by this agent API; never reset manually managed in-progress tasks.
           await env.DB.prepare(
             "UPDATE intelligence_tasks SET status='blocked',agent_claimed_at=NULL,agent_claim_token_hash='',last_error_code='claim_expired_max_attempts',result_text='Agent claim expired and retry limit was reached.',updated_at=CURRENT_TIMESTAMP WHERE status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at) < datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND (work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type)) AND COALESCE(attempts,0)>=COALESCE(max_attempts,3)"
