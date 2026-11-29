@@ -1536,7 +1536,7 @@ test("scheduled Intelligence runner is single-flight, secret-backed and restrict
   assert.doesNotMatch(proposalRunnerSource, /response\.text\(\)|response\.json\(\)/,
     "proposal runner must not read unbounded API response bodies");
   assert.match(runner, /schedule:/);
-  assert.match(runner, /cron: "7,22,37,52 \\* \\* \\* \\*"/, "scheduled runner must use four staggered 15-minute ticks per hour");
+  assert.match(runner, /cron: "7,22,37,52 \* \* \* \*"/, "scheduled runner must use four staggered 15-minute ticks per hour");
   assert.match(runner, /concurrency:/);
   assert.match(runner, /cancel-in-progress:\s*false/,
     "an active runner must not be cancelled by a later scheduled tick");
