@@ -4321,3 +4321,13 @@ test("bounded patch targets cover safe application modules but reject private an
     assert.equal(isAllowedPatchPath(path), false, path);
   }
 });
+
+
+test("active quarantine records are excluded from task selection and atomic claim", () => {
+  const claimRouteStart = workerSource.indexOf('if (path === "/agent/v1/tasks/next" && method === "GET")');
+  const claimRouteEnd = workerSource.indexOf('const checkpointMatch = path.match', claimRouteStart);
+  assert.ok(claimRouteStart >= 0 && claimRouteEnd > claimRouteStart);
+  const claimRoute = workerSource.slice(claimRouteStart, claimRouteEnd);
+  assert.match(claimRoute, /NOT EXISTS \(SELECT 1 FROM intelligence_task_quarantine q WHERE q\.task_id=t\.id AND q\.status='active'\)/);
+  assert.match(claimRoute, /NOT EXISTS \(SELECT 1 FROM intelligence_task_quarantine q WHERE q\.task_id=intelligence_tasks\.id AND q\.status='active'\)/);
+});
