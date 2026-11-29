@@ -151,11 +151,11 @@ async function readBoundedText(response, maxBytes) {
  * Generate one bounded proposal from the exact current main commit.
  * The returned artifact is validated but not stored or applied.
  */
-export function canonicalizeAppendOnlyHunkHeader(diff, sourceLineCount) {
-  if (typeof diff !== "string" || !Number.isInteger(sourceLineCount) || sourceLineCount < 1) return diff;
+export function canonicalizeAppendOnlyHunkHeader(diff, sourceLineCount, targetPath = "scripts/intelligence-capabilities.test.mjs") {
+  if (typeof diff !== "string" || !Number.isInteger(sourceLineCount) || sourceLineCount < 1 || !isAllowedPatchPath(targetPath)) return diff;
   const lines = diff.endsWith("\n") ? diff.slice(0, -1).split("\n") : diff.split("\n");
-  const target = "--- a/scripts/intelligence-capabilities.test.mjs";
-  const replacement = "+++ b/scripts/intelligence-capabilities.test.mjs";
+  const target = `--- a/${targetPath}`;
+  const replacement = `+++ b/${targetPath}`;
   if (lines.length < 4 || lines[0] !== target || lines[1] !== replacement) return diff;
   const payload = lines.slice(3);
   // Model output commonly includes unchanged context lines even though this
@@ -172,11 +172,10 @@ export function canonicalizeAppendOnlyHunkHeader(diff, sourceLineCount) {
   return lines.join("\n") + "\n";
 }
 
-export function inspectGeneratedDiffShape(diff) {
+export function inspectGeneratedDiffShape(diff, targetPath = "scripts/intelligence-capabilities.test.mjs") {
   if (typeof diff !== "string") return { reason: "not_string" };
   const lines = diff.replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n");
-  const exactPath = lines[0] === "--- a/scripts/intelligence-capabilities.test.mjs" &&
-    lines[1] === "+++ b/scripts/intelligence-capabilities.test.mjs";
+  const exactPath = lines[0] === `--- a/${targetPath}` && lines[1] === `+++ b/${targetPath}`;
   const payload = lines.slice(3);
   const additions = payload.filter(line => line.startsWith("+") && !line.startsWith("+++")).length;
   const deletions = payload.filter(line => line.startsWith("-") && !line.startsWith("---")).length;
@@ -317,7 +316,8 @@ export async function generatePatchArtifact({
   // Preserve patch content; reject lone carriage returns and malformed no-newline markers.
   const normalizedDiff = normalizeGeneratedDiff(generated.diff);
   if (normalizedDiff === null) return fail("model_diff_encoding_invalid");
-  const canonicalDiff = normalizedDiff;
+  const sourceLineCount = source.split("\n").length - (source.endsWith("\n") ? 1 : 0);
+  const canonicalDiff = canonicalizeAppendOnlyHunkHeader(normalizedDiff, sourceLineCount, targetPath);
   const validated = validateGeneratedPatch({
     baseSha,
     targetPath,
@@ -329,7 +329,7 @@ export async function generatePatchArtifact({
       ...validated,
       diagnostic: {
         stage: "generated_diff_validation",
-        shape: inspectGeneratedDiffShape(canonicalDiff),
+        shape: inspectGeneratedDiffShape(canonicalDiff, targetPath),
         canonicalizerApplied: canonicalDiff !== normalizedDiff
       }
     };
