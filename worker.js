@@ -8816,12 +8816,24 @@ export default {
           }
           return json({success:true,task:row?{...formatIntelligenceTask(row),claimToken}:null});
           } catch (err) {
+            const safeStage = [
+              "validate_claim_mode", "recover_expired_max_attempts",
+              "recover_expired_retryable_claims", "repair_stale_approval_labels",
+              "select_candidate", "generate_claim_token", "claim_candidate",
+              "load_claimed_task", "record_claim_event"
+            ].includes(diagnosticStage) ? diagnosticStage : "unknown";
+            const safeName = ["Error", "TypeError", "RangeError", "SyntaxError"].includes(String(err?.name || ""))
+              ? String(err.name) : "Error";
             console.error("INTELLIGENCE_TASK_NEXT_FAILURE", {
-              stage: diagnosticStage,
-              name: String(err?.name || "Error").slice(0, 80),
+              stage: safeStage,
+              name: safeName,
               message: String(err?.message || err).slice(0, 300)
             });
-            throw err;
+            // Return only an allowlisted stage and generic error class to the authenticated runner.
+            // Never expose SQL text, bindings, task data, or raw exception messages.
+            return json({ success: false, error: "Internal service error", diagnostic: {
+              stage: safeStage, name: safeName
+            } }, 500);
           }
         }
         const checkpointMatch = path.match(/^\/agent\/v1\/tasks\/([^/]+)\/checkpoint$/);
