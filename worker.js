@@ -10,6 +10,7 @@ import { buildIntelligenceFeedbackReview } from "./scripts/intelligence-feedback
 import { normalizeIntelligenceAnswer } from "./scripts/intelligence-answer-quality.mjs";
 import { planIntelligenceRetry } from "./scripts/intelligence-retry-policy.mjs";
 import { classifyIntelligenceFailure } from "./scripts/intelligence-error-quarantine.mjs";
+import { classifyIntelligenceSchedulerError } from "./scripts/intelligence-scheduler-diagnostics.mjs";
 import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-history.mjs";
 import { learnFromIntelligencePlanOutcomes } from "./scripts/intelligence-plan-learning.mjs";
 import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } from "./scripts/intelligence-analysis-validation.mjs";
@@ -8960,7 +8961,7 @@ export default {
             database = true;
             try {
               const latest = await env.DB.prepare(
-                "SELECT started_at,finished_at,status,processed_count,completed_count,blocked_count FROM intelligence_scheduler_runs ORDER BY started_at DESC LIMIT 1"
+                "SELECT started_at,finished_at,status,processed_count,completed_count,blocked_count,error_text FROM intelligence_scheduler_runs ORDER BY started_at DESC LIMIT 1"
               ).first();
               if (latest) scheduler = {
                 lastStartedAt: latest.started_at || null,
@@ -8968,7 +8969,9 @@ export default {
                 lastStatus: latest.status || "unknown",
                 processed: Number(latest.processed_count || 0),
                 completed: Number(latest.completed_count || 0),
-                blocked: Number(latest.blocked_count || 0)
+                blocked: Number(latest.blocked_count || 0),
+                // Never expose raw exception text from D1 through the public health endpoint.
+                lastErrorCode: latest.status === "failed" ? classifyIntelligenceSchedulerError(latest.error_text) : null
               };
             } catch {
               // Scheduler history may not exist yet on a fresh database.
