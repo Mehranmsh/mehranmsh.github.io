@@ -27,11 +27,45 @@ function aggregate(rows,key,allowed){
  }
  return totals;
 }
+const FAILURE_FINGERPRINTS = [
+  { id:"workers_ai_quota", pattern:/(?:429|quota exceeded|daily_ai_budget_unavailable|rate limit)/i, priority:"high", rootCause:"Workers AI quota or rate limit blocked inference", recommendation:"Keep deterministic tasks available, respect the quota circuit, and retry AI work only after the configured reset/cooldown." },
+  { id:"workers_ai_unavailable", pattern:/(?:ai_binding_unavailable|workers.?ai.*(?:unavailable|not configured)|inference.*503)/i, priority:"high", rootCause:"Workers AI binding or inference service was unavailable", recommendation:"Verify the non-secret AI binding configuration and service availability; do not repeatedly retry a persistent 503." },
+  { id:"http_authorization", pattern:/HTTP\s*(?:401|403)\b|(?:not authorized|forbidden|unauthorized)/i, priority:"high", rootCause:"The request was rejected by an authorization boundary", recommendation:"Check the documented service identity and least-privilege permission contract without reading or exposing credential values." },
+  { id:"http_route_missing", pattern:/HTTP\s*404\b|(?:route|endpoint|resource) not found/i, priority:"medium", rootCause:"The requested route or resource was not found", recommendation:"Compare the caller's route and method with the deployed Worker route table and version." },
+  { id:"http_input_rejected", pattern:/HTTP\s*(?:400|422)\b|(?:invalid|malformed) (?:json|payload|request)/i, priority:"medium", rootCause:"The receiver rejected the request shape or input contract", recommendation:"Compare producer and consumer schemas and add a negative fixture for the rejected shape." },
+  { id:"module_resolution", pattern:/(?:ERR_MODULE_NOT_FOUND|cannot find module|module not found)/i, priority:"high", rootCause:"A required module or import could not be resolved", recommendation:"Verify the exact import path, filename casing, and package/module availability in the tested revision." },
+  { id:"json_parse", pattern:/(?:unexpected token|json parse|invalid json|unexpected end of json)/i, priority:"medium", rootCause:"A JSON document or serialized payload could not be parsed", recommendation:"Identify the producer boundary and validate the serialized shape before parsing; add a malformed-input test." },
+  { id:"test_assertion", pattern:/(?:AssertionError|assertion failed|test failed|tests?\s+failed)/i, priority:"high", rootCause:"A deterministic test or acceptance assertion failed", recommendation:"Locate the first failing assertion and compare expected behavior with the acceptance contract before changing implementation." },
+  { id:"timeout", pattern:/(?:TimeoutError|timed? out|deadline exceeded|operation timeout)/i, priority:"medium", rootCause:"The operation exceeded its allowed execution time", recommendation:"Separate slow external dependencies from local processing and inspect bounded timing metrics before changing limits." },
+  { id:"network_transport", pattern:/(?:ECONNRESET|ECONNREFUSED|ENOTFOUND|fetch failed|network error|socket hang up)/i, priority:"medium", rootCause:"A network or transport failure interrupted the operation", recommendation:"Check the target service availability and transport status; use bounded backoff only for explicitly retryable operations." },
+  { id:"schema_mismatch", pattern:/(?:schema mismatch|schema validation|missing required field|unknown field)/i, priority:"high", rootCause:"The produced data did not satisfy the expected schema", recommendation:"Compare the producer and consumer schema versions and add a fixture for the exact rejected field shape." }
+];
+
+export function buildIntelligenceFailureFingerprints(rows=[]) {
+  const grouped = new Map();
+  for (const row of (Array.isArray(rows) ? rows : []).slice(0,250)) {
+    const message = String(row?.result_text || "").slice(0,3000);
+    const match = FAILURE_FINGERPRINTS.find(item => item.pattern.test(message));
+    const fingerprint = match || {
+      id:"unclassified_failure",
+      priority:"high",
+      rootCause:"Insufficient safe evidence to identify the failure mechanism",
+      recommendation:"Capture a bounded allowlisted failure code at the executor boundary; do not infer a cause from unclassified text."
+    };
+    const actionType = ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(row?.action_type) ? row.action_type : "other";
+    const key = actionType + "|" + fingerprint.id;
+    const prior = grouped.get(key);
+    if (prior) prior.count += 1;
+    else grouped.set(key, { actionType, id:fingerprint.id, priority:fingerprint.priority, rootCause:fingerprint.rootCause, recommendation:fingerprint.recommendation, count:1, confidence:match ? "high" : "insufficient_evidence" });
+  }
+  return [...grouped.values()].sort((a,b) => (a.priority === "high" ? 0 : 1) - (b.priority === "high" ? 0 : 1) || b.count-a.count || a.id.localeCompare(b.id)).slice(0,30);
+}
+
 export function buildIntelligenceRemediationPlan(input={}){
  const failures=aggregate(input.nonRetryableFailureDiagnostics?.categories,"category",FAILURE_CATEGORIES);
  const blocked=aggregate(input.blockedTaskCauses,"cause",BLOCKED_CAUSES);
  const eligibility=aggregate(input.taskEligibility,"eligibility",ELIGIBILITY);
- const items=[];
+ const items=[];\n for (const fingerprint of (Array.isArray(input.failureFingerprints) ? input.failureFingerprints : []).slice(0,30)) {\n  if (!fingerprint || typeof fingerprint.id !== "string" || !Number.isFinite(Number(fingerprint.count)) || Number(fingerprint.count) <= 0) continue;\n  items.push({id:"root_cause_" + fingerprint.id,priority:fingerprint.priority === "high" ? "high" : "medium",source:"failure_fingerprint",actionType:fingerprint.actionType,count:Math.min(250,Math.floor(Number(fingerprint.count))),rootCause:fingerprint.rootCause,confidence:fingerprint.confidence,plan:fingerprint.recommendation,automaticExecution:false,requiresReview:true});\n }
  for(const [category,count] of failures){
   if(!count)continue;
   const d=definitions[category]||definitions.other_non_retryable;
