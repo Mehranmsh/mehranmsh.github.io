@@ -51,7 +51,7 @@ export function buildIntelligenceRemediationPlan(input={}){
   items.push({id:d[1],priority:d[0],source:"blocked_task_cause",category:cause,count,plan:d[2],automaticExecution:false,requiresReview:true});
  }
  const pending=eligibility.get("dependency_pending")||0;
- if(pending>0&&!items.some(x=>x.id==="inspect_dependency_chain"))items.push({id:"inspect_pending_dependencies",priority:"medium",source:"task_eligibility",category:"dependency_pending",count:pending,plan:"Wait for the prerequisite task to complete and verify its evidence before claiming dependent work.",automaticExecution:false,requiresReview:true});
+ if(pending>0)items.push({id:"inspect_pending_dependencies",priority:"medium",source:"task_eligibility",category:"dependency_pending",count:pending,plan:"Wait for the prerequisite task to complete and verify its evidence before claiming dependent work.",automaticExecution:false,requiresReview:true});
  const rank={high:0,medium:1,low:2};
  items.sort((a,b)=>rank[a.priority]-rank[b.priority]||b.count-a.count||a.id.localeCompare(b.id));
  return {version:1,mode:"deterministic_read_only_plan",status:items.length?"actionable_plan_available":"no_actionable_blockers",summary:items.length?"Prioritized remediation steps were derived from bounded aggregate diagnostics. No repair was executed.":"No recognized remediation items were present in the supplied aggregate diagnostics.",items:items.slice(0,20),safety:{readOnly:true,taskMutation:false,automaticRetry:false,sourceWrite:false,aiInference:false,secretAccess:false,userDataAccess:false,walletAccess:false,transactionExecution:false}};
