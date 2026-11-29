@@ -45,6 +45,7 @@ jobs:
           MEHRAN_AGENT_TOKEN: ${{ secrets.MEHRAN_AGENT_TOKEN }}
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
           MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: ${{ vars.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED }}
+          MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: ${{ vars.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED }}
           MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -55,6 +56,7 @@ jobs:
           import { join } from "node:path";
           import { createHash } from "node:crypto";
           import { verifyIntelligenceResultCheckpoint } from "./scripts/intelligence-checkpoint.mjs";
+          import { areAutomaticIntelligenceAIPatchTasksEnabled } from "./scripts/intelligence-ai-policy.mjs";
           import { isAllowedPatchPath } from "./scripts/intelligence-patch-policy.mjs";
           import { readBoundedResponse } from "./scripts/intelligence-bounded-response.mjs";
           import { buildIntelligenceInspectionExcerpt } from "./scripts/intelligence-inspection-excerpts.mjs";
@@ -745,7 +747,7 @@ jobs:
           }
 
           // AI is reserved exclusively for complex code-repair proposals; all routine actions remain deterministic.
-          const allowAiTasks = process.env.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED === "true";
+          const allowAiTasks = areAutomaticIntelligenceAIPatchTasksEnabled(process.env);
           // Always drain required deterministic work first. Optional AI proposals are a fallback only.
           const deterministicTaskClaimPath = "/agent/v1/tasks/next?mode=deterministic";
           const optionalAiTaskClaimPath = "/agent/v1/tasks/next?mode=patch-proposals-only";

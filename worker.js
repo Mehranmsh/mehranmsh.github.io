@@ -15,6 +15,10 @@ import { learnFromIntelligencePlanOutcomes } from "./scripts/intelligence-plan-l
 import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } from "./scripts/intelligence-analysis-validation.mjs";
 import { normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";
 
+function isAutomaticIntelligenceAIEnabled(env) {
+  return env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
+}
+
 function nextWorkersAIDailyResetAt(attemptedAt) {
   const timestamp = typeof attemptedAt === "number" ? attemptedAt : Date.parse(attemptedAt);
   if (!Number.isFinite(timestamp)) return null;
@@ -381,6 +385,12 @@ async function runIntelligenceAI(env, options) {
   const messages = Array.isArray(options?.messages) ? options.messages : [];
   if (!messages.length || messages.some(item => !item || !["system","user","assistant"].includes(item.role) || typeof item.content !== "string")) {
     throw new Error("Invalid Intelligence model request.");
+  }
+  if (options?.automatic === true && !isAutomaticIntelligenceAIEnabled(env)) {
+    const error = new Error("Automatic Intelligence AI is disabled by owner policy.");
+    error.code = "automatic_ai_disabled";
+    error.providerAttempts = [{ provider: "policy", reason: "automatic_ai_disabled", operation: String(options.operation || "unknown").slice(0, 80) }];
+    throw error;
   }
   const attempts = [];
   // Fail closed: only explicitly approved free-tier providers may receive requests.
@@ -6653,7 +6663,8 @@ async function planIntelligenceMission(env, input) {
   try {
     const routed = await runIntelligenceAI(env, {
       messages: [{ role: "system", content: system }, { role: "user", content: userPrompt }],
-      jsonMode: true, temperature: 0, maxTokens: 1000, cloudflareReservation: 25
+      jsonMode: true, temperature: 0, maxTokens: 1000, cloudflareReservation: 25,
+      automatic: input?.automatic === true, operation: "mission_plan"
     });
     modelResult = routed.result;
     selectedProvider = routed.provider;
@@ -6663,11 +6674,12 @@ async function planIntelligenceMission(env, input) {
     const diagnostic = safeWorkersAIErrorDetails(err);
     const providerAttempts = Array.isArray(err?.providerAttempts) ? err.providerAttempts : [];
     await recordIntelligenceAIProviderDiagnostics(env, traceId, providerAttempts);
+    const automaticAIDisabled = providerAttempts.some(item => item.reason === "automatic_ai_disabled");
     const noProviderConfigured = providerAttempts.length > 0 && providerAttempts.every(item => item.reason === "not_configured");
     const quotaRelevantAttempts = providerAttempts.filter(item => !["not_configured","non_free_model_blocked"].includes(item.reason));
     const onlyQuotaBlocked = quotaRelevantAttempts.length > 0 &&
       quotaRelevantAttempts.every(item => ["daily_quota","daily_quota_circuit_open","quota_or_rate_limit"].includes(item.reason));
-    const failureReason = noProviderConfigured ? "ai_binding_unavailable" : onlyQuotaBlocked ? "daily_ai_budget_unavailable" : "ai_inference_failed";
+    const failureReason = automaticAIDisabled ? "automatic_ai_disabled" : noProviderConfigured ? "ai_binding_unavailable" : onlyQuotaBlocked ? "daily_ai_budget_unavailable" : "ai_inference_failed";
     const elapsedMs = Date.now() - inferenceStartedAt;
     console.error("INTELLIGENCE_MISSION_PLANNER_FAILURE", JSON.stringify({traceId,elapsedMs,providerAttempts:providerAttempts.length,...diagnostic}));
     const detail = [
@@ -8095,7 +8107,8 @@ export default {
                   jsonMode: true,
                   temperature,
                   maxTokens,
-                  cloudflareReservation: 100
+                  cloudflareReservation: 100,
+                  automatic: true, operation: "patch_proposal"
                 });
                 const text = extractPatchModelText(routed?.result);
                 if (typeof text !== "string" || !text.trim()) {
@@ -8358,7 +8371,8 @@ export default {
                 {role:"system",content:system},
                 {role:"user",content:JSON.stringify({repository:"Mehranmsh/mehranmsh.github.io",commitSha:body.commitSha,files})}
               ],
-              jsonMode:true,temperature:0,maxTokens:1500,cloudflareReservation:500
+              jsonMode:true,temperature:0,maxTokens:1500,cloudflareReservation:500,
+              automatic:true,operation:"repository_analysis"
             });
             result = routed.result;
             console.log("INTELLIGENCE_CODE_ANALYSIS_PROVIDER",JSON.stringify({traceId,provider:routed.provider,model:routed.model,priorAttempts:routed.attempts.length}));
@@ -8438,6 +8452,7 @@ export default {
             idempotencyKey,
             ownerUid: "mehran_intelligence",
             allowDeterministicFallback: false,
+            automatic: true,
             generatorReservation: {
               cycleKey,
               packageId,

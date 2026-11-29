@@ -12,6 +12,7 @@ import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getVerifie
 import { buildPatchGenerationPrompt, validateGeneratedPatch, PATCH_GENERATION_POLICY } from "./intelligence-patch-generation.mjs";
 import { generatePatchArtifact, PATCH_GENERATION_SERVICE_POLICY, canonicalizeAppendOnlyHunkHeader } from "./intelligence-patch-generation-service.mjs";
 import { nextWorkersAIDailyResetAt, isWorkersAIDailyQuotaCircuitOpen } from "./intelligence-ai-quota.mjs";
+import { isAutomaticIntelligenceAIEnabled, areAutomaticIntelligenceAIPatchTasksEnabled } from "./intelligence-ai-policy.mjs";
 import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } from "./intelligence-analysis-validation.mjs";
 import {
   INTELLIGENCE_CAPABILITIES,
@@ -33,6 +34,21 @@ const scheduledStart = workerSource.indexOf("async scheduled(controller, env, ct
 const scheduledEnd = workerSource.indexOf("async fetch(request, env)", scheduledStart);
 assert.ok(scheduledStart >= 0 && scheduledEnd > scheduledStart, "Worker scheduled handler must be locatable");
 const workerSchedulerSource = workerSource.slice(scheduledStart, scheduledEnd);
+
+test("automatic Workers AI is disabled by default and patch proposals require both explicit gates", () => {
+  assert.equal(isAutomaticIntelligenceAIEnabled({}), false);
+  assert.equal(isAutomaticIntelligenceAIEnabled({ MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "false" }), false);
+  assert.equal(isAutomaticIntelligenceAIEnabled({ MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "TRUE" }), false);
+  assert.equal(isAutomaticIntelligenceAIEnabled({ MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }), true);
+  assert.equal(areAutomaticIntelligenceAIPatchTasksEnabled({ MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: "true" }), false);
+  assert.equal(areAutomaticIntelligenceAIPatchTasksEnabled({
+    MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: "true",
+    MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true"
+  }), true);
+  assert.match(workerSource, /options\?\.automatic === true && !isAutomaticIntelligenceAIEnabled\(env\)/);
+  assert.match(runnerSource, /areAutomaticIntelligenceAIPatchTasksEnabled\(process\.env\)/);
+  assert.match(workerSource, /automatic: true/);
+});
 
 test("Workers AI inference failures expose only bounded sanitized diagnostics to the private runner", () => {
   assert.match(workerSource, /const diagnostic = safeWorkersAIErrorDetails\(err\)/);
@@ -462,7 +478,7 @@ test("private runner processes queued work without automatically seeding baselin
   assert.doesNotMatch(runnerSource, /mehran-intelligence-repo-inspection-v2-/);
   assert.doesNotMatch(runnerSource, /mehran-intelligence-self-improvement-v3-/);
   assert.doesNotMatch(runnerSource, /mehran-intelligence-fixed-tests-v2-/);
-  assert.match(runnerSource, /const allowAiTasks = process\.env\.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED === "true"/);
+  assert.match(runnerSource, /const allowAiTasks = areAutomaticIntelligenceAIPatchTasksEnabled\(process\.env\)/);
   assert.match(runnerSource, /const deterministicTaskClaimPath = "\/agent\/v1\/tasks\/next\?mode=deterministic"/);
   assert.match(runnerSource, /let claim = await request\(deterministicTaskClaimPath\)/);
   assert.match(runnerSource, /if \(!claim\.task && allowAiTasks\)[\s\S]*?request\(optionalAiTaskClaimPath\)/);
@@ -528,6 +544,7 @@ test("isolated test workflow runs one fixed suite without secrets or network acc
     "./intelligence-patch-generation.mjs",
     "./intelligence-patch-generation-service.mjs",
     "./intelligence-ai-quota.mjs",
+    "./intelligence-ai-policy.mjs",
     "./intelligence-analysis-validation.mjs",
     "./intelligence-capabilities.mjs"
   ]);
