@@ -176,6 +176,8 @@ test("fixed repository tests are active only through the isolated GitHub runner"
   assert.match(workerSource, /validPatchBaseSha/);
   assert.match(workerSource, /actionType === "run_repository_tests"/);
   assert.match(workerSource, /report\.mode !== "isolated_fixed_repository_test"/);
+  assert.match(workerSource, /report\.testSuite !== "scripts\/\\*\.test\.mjs"/);
+  assert.match(runnerSource, /node --test --test-reporter=tap scripts\/\\*\.test\.mjs/);
   assert.match(workerSource, /before\.action_payload/);
   assert.match(workerSource, /expectedPayload\.baseSha !== parsedReport\.baseSha/);
   assert.match(runnerSource, /if \(task\.actionType === "run_repository_tests"\)/);
@@ -1425,6 +1427,8 @@ test("proposal PR runner imports the patch applier from its own scripts director
   const runnerSource = readFileSync(new URL("./intelligence-proposal-pr-runner.mjs", import.meta.url), "utf8");
   assert.ok(runnerSource.includes(["from", '"./intelligence-patch-apply.mjs"'].join(" ")));
   assert.ok(!runnerSource.includes(["from", '"./scripts/intelligence-patch-apply.mjs"'].join(" ")));
+  assert.ok(runnerSource.includes("scripts/intelligence-bounded-response.mjs"));
+  assert.ok(runnerSource.includes("node --test --test-reporter=tap scripts/*.test.mjs"));
 });
 
 test("patch application is in-memory only and rejects stale or non-append-only patches", () => {
@@ -1649,6 +1653,7 @@ test("capability schemas are deeply immutable, including nested allowlists and v
   assert.throws(() => pathsRule.itemEnum.push("secrets.env"), TypeError);
   assert.throws(() => { pathsRule.maxItems = 1000; }, TypeError);
   assert.equal(validateIntelligenceCapabilityRequest("inspect_repository", { paths: ["worker.js"] }).ok, true);
+  assert.equal(validateIntelligenceCapabilityRequest("inspect_repository", { paths: ["scripts/intelligence-bounded-response.mjs"] }).ok, true);
   assert.equal(validateIntelligenceCapabilityRequest("inspect_repository", { paths: ["secrets.env"] }).code, "invalid_input_value");
 });
 
