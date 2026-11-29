@@ -96,6 +96,7 @@ export const INTELLIGENCE_CAPABILITIES = Object.freeze({
             "scripts/intelligence-agent.mjs",
             "scripts/intelligence-capabilities.mjs",
             "scripts/intelligence-capabilities.test.mjs",
+            "scripts/intelligence-bounded-response.mjs",
             ".github/workflows/mehran-intelligence-runner.yml",
             "docs/INTELLIGENCE_EXECUTION_PROTOCOL.md"
           ]
@@ -123,7 +124,7 @@ export const INTELLIGENCE_CAPABILITIES = Object.freeze({
     executors: ["github_actions_runner"],
     requiresApproval: false,
     autonomous: true,
-    description: "Generate and store one bounded append-only regression-test proposal in private storage; never apply it or create a branch or pull request.",
+    description: "Generate and store one context-anchored single-hunk repair proposal for scripts/intelligence-bounded-response.mjs only. A separate isolated runner may apply it in a disposable worktree, run all repository tests, and create a draft review PR; never merge or deploy.",
     inputSchema: {
       required: ["baseSha", "objective"],
       properties: {
@@ -140,7 +141,7 @@ export const INTELLIGENCE_CAPABILITIES = Object.freeze({
     executors: ["github_actions_runner"],
     requiresApproval: false,
     autonomous: true,
-    description: "Create a draft review PR only from a verified private proposal after append-only validation and isolated tests; never merge or deploy.",
+    description: "Create a draft review PR only from a verified private proposal after exact-base, context-match, allowlist, and full isolated test validation; never merge or deploy.",
     inputSchema: {
       required: ["branch", "title", "headSha"],
       properties: {
