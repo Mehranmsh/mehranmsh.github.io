@@ -1134,3 +1134,5 @@ jobs:
 # Wake runner after private inbox mission schema correction 2026-11-25 [post-ingest]
 
 # Post-deployment verification tick for the 700 KB bounded inspection fix.
+
+# Run the post-PR-439 deployed task-cause diagnostics on the next bounded tick.
