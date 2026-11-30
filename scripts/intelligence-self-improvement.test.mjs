@@ -65,6 +65,7 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
       success: true, workPackageId: "package-1", status: "queued", taskCount: 2,
       planner: { provider: "deterministic_fallback" },
       fallback: true,
+      fallbackReason: "ai_plan_validation_failed",
       diagnostic: {
         stage: "workers_ai_inference", operation: "mission_plan",
         traceId: "trace-123", elapsedMs: 1250, name: "TypeError",
@@ -85,6 +86,7 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.equal(result.success, true);
   assert.equal(result.workPackageId, "package-1");
   assert.equal(result.fallback, true);
+  assert.equal(result.fallbackReason, "ai_plan_validation_failed");
   assert.deepEqual(result.diagnostic, {
     stage: "workers_ai_inference", operation: "mission_plan",
     traceId: "trace-123", elapsedMs: 1250, name: "TypeError",
@@ -114,7 +116,8 @@ test("self-repair reports the actual task count and planner for an existing dupl
     }
     return { ok: true, json: async () => ({
       success: true, duplicate: true, workPackageId: "existing-package",
-      status: "completed", taskCount: 4, planner: "deterministic_fallback"
+      status: "completed", taskCount: 4, planner: "deterministic_fallback",
+      fallbackReason: "workers_ai_unavailable"
     }) };
   };
   const result = await runIntelligenceSelfRepair({
@@ -129,5 +132,6 @@ test("self-repair reports the actual task count and planner for an existing dupl
   assert.equal(result.workPackageId, "existing-package");
   assert.equal(result.taskCount, 4);
   assert.equal(result.planner, "deterministic_fallback");
+  assert.equal(result.fallbackReason, "workers_ai_unavailable");
   assert.equal(calls.length, 2);
 });
