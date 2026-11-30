@@ -966,6 +966,7 @@ jobs:
               console.log("Resuming task " + task.id + " from its durable result checkpoint; execution will not be repeated.");
             }
             const executionStartedAt = Date.now();
+            let failurePhase = "execute";
             try {
               if (!resumedFromCheckpoint) {
                 const executionResult = await execute(task);
@@ -983,6 +984,7 @@ jobs:
                     resultSha256: createHash("sha256").update(result).digest("hex"),
                     preparedAt: new Date().toISOString()
                   };
+                  failurePhase = "checkpoint";
                   const saved = await request(`/agent/v1/tasks/${encodeURIComponent(task.id)}/checkpoint`, {
                     method: "POST",
                     body: JSON.stringify({ checkpoint, claimToken: task.claimToken })
@@ -993,23 +995,50 @@ jobs:
               }
             } catch (error) {
               status = "blocked";
+              const errorMessage = String(error?.message || error || "").slice(0, 1200);
+              const httpStatus = Number.isInteger(Number(error?.status)) && Number(error.status) >= 100 && Number(error.status) <= 599
+                ? Number(error.status) : null;
+              const safeCodes = [
+                [/HTTP\\s*(?:401|403)\\b|unauthorized|forbidden|not authorized/i, "http_authorization"],
+                [/HTTP\\s*(?:400|422)\\b|invalid (?:json|payload|request)|schema verification/i, "http_input_rejected"],
+                [/HTTP\\s*404\\b|route.*not found|endpoint.*not found/i, "http_route_missing"],
+                [/HTTP\\s*409\\b|already in progress|concurrently reserved|claim.*expired/i, "http_conflict_or_stale_claim"],
+                [/HTTP\\s*429\\b|quota exceeded|rate limit/i, "rate_limited"],
+                [/HTTP\\s*5[0-9]{2}\\b|temporarily unavailable|upstream unavailable/i, "upstream_unavailable"],
+                [/TimeoutError|timed? out|deadline exceeded/i, "timeout"],
+                [/AbortError|aborted/i, "aborted"],
+                [/ERR_MODULE_NOT_FOUND|cannot find module/i, "module_resolution"],
+                [/invalid .*json|not valid json|JSON.*parse/i, "invalid_json"],
+                [/immutable.*(?:objective|commit)|does not match the immutable/i, "immutable_evidence_mismatch"],
+                [/acceptance verification failed|independent schema verification/i, "acceptance_or_schema_verification"],
+                [/requires one bounded objective|assignment, approval, or status validation/i, "executor_precondition_failed"]
+              ];
+              const matched = safeCodes.find(([pattern]) => pattern.test(errorMessage));
+              const failureCode = matched ? matched[1] : "unclassified_executor_error";
               const isWorkersAIInferenceFailure = error?.safeDiagnostic?.stage === "workers_ai_inference";
               retryable = !isWorkersAIInferenceFailure && (
-                Number(error?.status) === 503 ||
-                error?.name === "TimeoutError" || error?.name === "AbortError" ||
-                (task.actionType === "propose_code_patch" &&
-                  Number(error?.status) === 409 && /already in progress|concurrently reserved/i.test(String(error?.message || "")))
+                httpStatus === 503 || error?.name === "TimeoutError" || error?.name === "AbortError" ||
+                (task.actionType === "propose_code_patch" && httpStatus === 409 &&
+                  /already in progress|concurrently reserved/i.test(errorMessage))
               );
+              const allowedStages = new Set(["generated_diff_validation","workers_ai_inference","analysis_validation","budget_reservation"]);
+              const stage = allowedStages.has(error?.safeDiagnostic?.stage) ? error.safeDiagnostic.stage : failurePhase;
+              const safeDiagnostic = {
+                version: 1,
+                actionType: ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(task.actionType) ? task.actionType : "other",
+                phase: failurePhase,
+                stage,
+                failureCode,
+                httpStatus,
+                httpStatusLabel: httpStatus ? "HTTP " + httpStatus : null,
+                retryable,
+                dependencyState: Array.isArray(task.dependencies) && task.dependencies.length ? "has_dependencies" : "no_dependencies"
+              };
               if (isWorkersAIInferenceFailure) {
                 console.log("Workers AI inference failure is recorded as non-retryable; preventing repeated provider calls.");
               }
-              const diagnostic = String(error?.message || error).slice(0,300);
-              console.log(`Bounded task diagnostic (${task.actionType}): ${diagnostic}`);
-              if (error?.safeDiagnostic) console.log("Bounded safe diagnostic: " + JSON.stringify(error.safeDiagnostic));
-              const safeDiagnosticText = error?.safeDiagnostic
-                ? ` Safe diagnostic: ${JSON.stringify(error.safeDiagnostic)}`
-                : "";
-              result = (`Bounded runner failed: ${diagnostic}` + safeDiagnosticText).slice(0, 3000);
+              console.log("Bounded task failure fingerprint: " + JSON.stringify(safeDiagnostic));
+              result = "INTEL_FAILURE_DIAGNOSTIC:" + JSON.stringify(safeDiagnostic);
             }
             recordTiming(`task_execute:${task.actionType}`, executionStartedAt);
             await request(`/agent/v1/tasks/${encodeURIComponent(task.id)}/result`, {
