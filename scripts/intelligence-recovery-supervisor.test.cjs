@@ -138,6 +138,17 @@ test("successful process without outcome evidence is never accepted as healthy",
   assert.match(h.calls.created[0].body, /task_level_evidence_missing_or_invalid/);
 });
 
+test("empty runner evidence without an explicit idle marker is not healthy", async () => {
+  const h = harness();
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success" }, repository, ...h,
+    outcome: { schemaVersion: 1, runId: "12345", taskStatuses: [], packageStatuses: [] },
+    diagnostics: cleanDiagnostics
+  });
+  assert.equal(result, "task-outcome-unhealthy");
+  assert.equal(h.calls.created.length, 1);
+});
+
 test("clean task and aggregate evidence is required before closing an alert", async () => {
   const h = harness({ alert: { pull_request: undefined } });
   const result = await superviseRunner({
