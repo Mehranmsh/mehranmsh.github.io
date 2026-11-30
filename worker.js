@@ -6474,21 +6474,23 @@ async function createIntelligenceWorkPackage(env, input) {
 }
 
 async function createIntelligenceFallbackPackage(env, mission, idempotencyKey, reason, ownerUid, options = {}) {
-  const planSummary = "AI planning was unavailable. A fixed, read-only readiness package was created using only the existing allowlisted checks.";
+  const patchProposalTask = buildFallbackPatchProposalTask({
+    mission, baseSha: options.baseSha, automatic: options.automatic
+  });
+  const planSummary = patchProposalTask
+    ? "AI mission planning was unavailable. A deterministic readiness package and one optional, bounded code-patch proposal were queued; the proposal remains isolated and review-only."
+    : "AI planning was unavailable. A fixed, read-only readiness package was created using only the existing allowlisted checks.";
   const scope = {
-    mode: "read_only",
+    mode: patchProposalTask ? "bounded_read_only_and_proposal" : "read_only",
     planner: "deterministic_fallback",
     plannerReason: cleanText(reason, 80) || "ai_unavailable",
     mission,
     planSummary,
     allowedActions: ["service_health_report", "repository_quality_check", "source_security_audit", "inspect_repository",
-      ...(buildFallbackPatchProposalTask({ mission, baseSha: options.baseSha, automatic: options.automatic }) ? ["propose_code_patch"] : [])],
-    ...(buildFallbackPatchProposalTask({ mission, baseSha: options.baseSha, automatic: options.automatic }) ? { optionalActions: ["propose_code_patch"] } : {}),
+      ...(patchProposalTask ? ["propose_code_patch"] : [])],
+    ...(patchProposalTask ? { optionalActions: ["propose_code_patch"] } : {}),
     forbidden: ["source_changes", "deployment", "secret_changes", "account_mutations", "financial_actions", "external_user_actions"]
   };
-  const patchProposalTask = buildFallbackPatchProposalTask({
-    mission, baseSha: options.baseSha, automatic: options.automatic
-  });
   const tasks = [
     {
       taskId: "service-health",
