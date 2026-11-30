@@ -127,7 +127,7 @@ export async function runIntelligenceSelfRepair({
     workPackageId: result.workPackageId || null,
     status: result.status || null,
     taskCount: Number(result.taskCount) || 0,
-    planner: result.planner?.provider || "unknown",
+    planner: typeof result.planner === "string" ? result.planner.slice(0, 48) : result.planner?.provider || "unknown",
     fallback: result.fallback === true,
     diagnostic,
     cycleKey
