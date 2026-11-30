@@ -18,7 +18,6 @@ on:
       - ".github/workflows/intelligence-runner-schedule-guard.yml"
       - ".github/workflows/intelligence-recovery-supervisor.yml"
       - ".github/workflows/intelligence-recovery-e2e-harness.yml"
-      - ".github/workflows/mehran-intelligence-runner.yml"
   pull_request:
     paths:
       - "index.html"
@@ -31,6 +30,8 @@ on:
       - ".github/workflows/quality-checks.yml"
       - ".github/workflows/mehran-intelligence-runner.yml"
       - ".github/workflows/intelligence-runner-schedule-guard.yml"
+      - ".github/workflows/intelligence-recovery-supervisor.yml"
+      - ".github/workflows/intelligence-recovery-e2e-harness.yml"
   workflow_dispatch:
 
 permissions:
