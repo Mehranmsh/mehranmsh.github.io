@@ -5,6 +5,7 @@ const superviseRunner = require("./intelligence-recovery-supervisor.cjs");
 const repository = { owner: "Mehranmsh", repo: "mehranmsh.github.io" };
 const baseRun = {
   id: 12345,
+  workflow_id: 426834000,
   name: "MEHRAN INTELLIGENCE private work-package runner",
   path: ".github/workflows/mehran-intelligence-runner.yml",
   event: "schedule",
@@ -162,8 +163,9 @@ test("clean task and aggregate evidence is required before closing an alert", as
   assert.equal(h.calls.updated[0].state, "closed");
 });
 
-test("unexpected runner path or test event is rejected before GitHub side effects", async () => {
+test("unexpected runner identity, branch, path, or test event is rejected before GitHub side effects", async () => {
   for (const run of [
+    { ...baseRun, workflow_id: 999999999 },
     { ...baseRun, head_branch: "feature/untrusted" },
     { ...baseRun, path: ".github/workflows/unrelated.yml" },
     { ...baseRun, path: ".github/workflows/intelligence-recovery-e2e-harness.yml", event: "push" }
