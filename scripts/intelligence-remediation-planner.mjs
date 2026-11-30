@@ -144,7 +144,7 @@ function classifyFailureFingerprint(message) {
       }
     } catch {}
   }
-  const structuredCode = /failureCode\\s*["']?\\s*:\\s*["']([a-z0-9_]+)["']/i.exec(message)?.[1];
+  const structuredCode = /failureCode\s*["']?\s*:\s*["']([a-z0-9_]+)["']/i.exec(message)?.[1];
   if (structuredCode) {
     const exact = FAILURE_FINGERPRINTS.find(item => item.id === structuredCode);
     if (exact) return { ...exact, httpStatus: status };
