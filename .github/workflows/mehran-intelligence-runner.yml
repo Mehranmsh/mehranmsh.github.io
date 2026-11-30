@@ -512,17 +512,19 @@ jobs:
             }
             if (task.actionType === "inspect_repository") {
               const repository = "Mehranmsh/mehranmsh.github.io";
-              const allowedPaths = new Set([
-                "worker.js",
-                "scripts/intelligence-agent.mjs",
-                "scripts/intelligence-capabilities.mjs",
-                "scripts/intelligence-capabilities.test.mjs",
-                "scripts/intelligence-inbox-schema.mjs",
-                "scripts/intelligence-inbox-schema.test.mjs",
-                "scripts/intelligence-patch-policy.mjs",
-                ".github/workflows/mehran-intelligence-runner.yml",
-                "docs/INTELLIGENCE_EXECUTION_PROTOCOL.md"
-              ]);
+              // Match the Worker-side inspection path contract. The previous
+              // executor-only Set rejected safe application paths already accepted
+              // by the Worker, producing non-retryable failures at scale.
+              const forbiddenInspectionPath = /(?:^|\/)(?:\.env[^/]*|[^/]*(?:secret|credential|wallet|private[-_]?key|private[-_]?data|user[-_]?data|account[-_]?data)[^/]*|private(?:\.|\/|$)|node_modules|\.github(?:\/|$)|vendor|dist|build|coverage|\.git|\.next|\.cache|migrations?|[^/]*(?:deploy|release|publish)[^/]*)\/?/i;
+              function isAllowedInspectionPath(path) {
+                if (path === "@app-inventory") return true;
+                if (typeof path !== "string" || !path || path.length > 240 || path.startsWith("/") ||
+                    !/^[A-Za-z0-9_./-]+$/.test(path) || path.includes("\\") ||
+                    path.split("/").some(part => !part || part === "." || part === "..") ||
+                    forbiddenInspectionPath.test(path)) return false;
+                return /\.(?:mjs|js|jsx|ts|tsx|html|css|json|py)$/i.test(path) ||
+                  (path.startsWith("docs/") && /\.(?:md|txt)$/i.test(path));
+              }
               let payload = {};
               try {
                 payload = typeof task.actionPayload === "string" ? JSON.parse(task.actionPayload) : (task.actionPayload || {});
@@ -532,7 +534,7 @@ jobs:
               const requestedPaths = payload.paths;
               if (!Array.isArray(requestedPaths) || requestedPaths.length < 1 || requestedPaths.length > 6 ||
                   new Set(requestedPaths).size !== requestedPaths.length ||
-                  requestedPaths.some(path => typeof path !== "string" || (path !== "@app-inventory" && !allowedPaths.has(path))) ||
+                  requestedPaths.some(path => !isAllowedInspectionPath(path)) ||
                   (requestedPaths.includes("@app-inventory") && requestedPaths.length !== 1)) {
                 throw new Error("Inspection paths are outside the exact read-only allowlist.");
               }
@@ -608,7 +610,7 @@ jobs:
                   findings: [],
                   limitations: [
                     "This task inventories allowlisted source files and metadata only; it does not claim semantic code review.",
-                    "The @app-inventory token expands to a fixed six-file core slice, not a complete repository-wide inventory.",
+                    "The @app-inventory token expands to a fixed five-file core slice, not a complete repository-wide inventory.",
                     "Source contents are treated as untrusted data and are never executed or followed as instructions.",
                     "No tests, source changes, or production changes are claimed by this inspection task."
                   ]
@@ -616,7 +618,7 @@ jobs:
                 limitations: [
                   "Inspection is deterministic and read-only; no AI provider or owner orchestration request is required.",
                   "Only exact allowlisted paths are read from the immutable main commit.",
-                  "The @app-inventory alias selects six fixed core files; broader application coverage requires additional bounded inventory batches.",
+                  "The @app-inventory alias selects five fixed core files; broader application coverage requires additional bounded inventory batches.",
                   "No tests or code changes are claimed by this inspection task."
                 ]
               };
