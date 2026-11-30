@@ -104,6 +104,30 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
 });
 
 
+test("manual dispatch uses a unique run-scoped key while scheduled runs remain hourly idempotent", async () => {
+  const submittedKeys = [];
+  const fetchImpl = async (url, options = {}) => {
+    if (url.endsWith("/scope-diagnostics")) return { ok: true, json: async () => ({
+      packages: { total: 3, attentionRequiredCount: 1 },
+      blockedTaskCauses: [{ cause: "execution_blocked", taskCount: 1 }]
+    }) };
+    submittedKeys.push(JSON.parse(options.body).idempotencyKey);
+    return { ok: true, json: async () => ({ success: true, workPackageId: "pkg", status: "queued", taskCount: 1 }) };
+  };
+  const common = {
+    baseUrl: "https://worker.example", ownerToken: "x".repeat(48),
+    baseSha: "c".repeat(40), now: new Date("2026-11-30T09:07:00.000Z"), fetchImpl
+  };
+  await runIntelligenceSelfRepair({ ...common, eventName: "workflow_dispatch", runId: "464900001" });
+  await runIntelligenceSelfRepair({ ...common, eventName: "workflow_dispatch", runId: "464900002" });
+  await runIntelligenceSelfRepair({ ...common, eventName: "schedule", runId: "464900003" });
+  assert.deepEqual(submittedKeys, [
+    "intelligence-self-repair:manual-464900001",
+    "intelligence-self-repair:manual-464900002",
+    "intelligence-self-repair:20261130T09"
+  ]);
+});
+
 test("self-repair reports the actual task count and planner for an existing duplicate package", async () => {
   const calls = [];
   const fetchImpl = async (url) => {

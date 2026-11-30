@@ -51,6 +51,7 @@ jobs:
           MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
         run: |
           node --input-type=module <<'NODE'
           import { appendFileSync } from "node:fs";
@@ -59,7 +60,8 @@ jobs:
             baseUrl: process.env.MEHRAN_AGENT_URL,
             ownerToken: process.env.MEHRAN_ORCHESTRATOR_TOKEN,
             baseSha: String(process.env.GITHUB_SHA || "").toLowerCase(),
-            eventName: process.env.GITHUB_EVENT_NAME
+            eventName: process.env.GITHUB_EVENT_NAME,
+            runId: process.env.GITHUB_RUN_ID
           });
           console.log("[self-repair] " + JSON.stringify(result));
           if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "submitted=" + (result.success === true && Boolean(result.workPackageId) ? "true" : "false") + "\n");

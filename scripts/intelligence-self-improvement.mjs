@@ -72,6 +72,7 @@ export async function runIntelligenceSelfRepair({
   ownerToken,
   baseSha,
   eventName,
+  runId,
   now = new Date(),
   fetchImpl = fetch
 } = {}) {
@@ -101,6 +102,12 @@ export async function runIntelligenceSelfRepair({
   const date = now instanceof Date ? now : new Date(now);
   // One mission per UTC hour even if a scheduled tick and a manual dispatch overlap.
   const cycleKey = date.toISOString().slice(0, 13).replace(/[-:]/g, "");
+  const safeRunId = typeof runId === "string" && /^[0-9]{1,24}$/.test(runId) ? runId : "";
+  // Manual dispatches get one fresh idempotency key per GitHub run. Scheduled/push
+  // ticks retain hourly deduplication so overlapping automation cannot duplicate work.
+  const missionKey = eventName === "workflow_dispatch" && safeRunId
+    ? "manual-" + safeRunId
+    : cycleKey;
   const mission = [
     "Autonomous MEHRAN INTELLIGENCE self-repair cycle. Diagnose and prioritize the largest actionable failure groups using the sanitized evidence below.",
     "Start with the highest-count concrete failure category. Inspect only the minimum relevant allowlisted source files and compare producer/consumer contracts, executor input schemas, and immutable-checkout assumptions.",
@@ -117,7 +124,7 @@ export async function runIntelligenceSelfRepair({
     body: JSON.stringify({
       mission,
       baseSha,
-      idempotencyKey: "intelligence-self-repair:" + cycleKey,
+      idempotencyKey: "intelligence-self-repair:" + missionKey,
       ownerUid: "mehran_intelligence",
       automatic: true
     }),
@@ -159,6 +166,7 @@ export async function runIntelligenceSelfRepair({
       ? result.fallbackReason.slice(0, 80)
       : null,
     diagnostic,
-    cycleKey
+    cycleKey,
+    idempotencyKey: "intelligence-self-repair:" + missionKey
   };
 }
