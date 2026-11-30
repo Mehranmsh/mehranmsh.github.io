@@ -4492,4 +4492,8 @@ test("verified proposal PR runner preserves GitHub list responses for idempotent
   assert.doesNotMatch(proposalPrRunnerSource, /!Array\.isArray\(value\)/);
   assert.match(proposalPrRunnerSource, /existing\) && existing\.length/);
   assert.match(proposalPrRunnerSource, /pulls\?state=open&head=/);
+  assert.match(proposalPrRunnerSource, /failure\.status = response\.status/);
+  assert.match(proposalPrRunnerSource, /git\/ref\/heads\//);
+  assert.match(proposalPrRunnerSource, /existingCommit\.tree\?\.sha !== tree\.sha/);
+  assert.match(proposalPrRunnerSource, /existingCommit\.parents\?\.\[0\]\?\.sha !== baseSha/);
 });
