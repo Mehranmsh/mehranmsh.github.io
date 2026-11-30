@@ -32,3 +32,15 @@ test("HTTP 429 is transient and HTTP 422 remains a permanent validation blocker"
   assert.equal(classifyIntelligenceFailure("HTTP 429").kind, "transient");
   assert.equal(classifyIntelligenceFailure("HTTP 422").kind, "known_permanent");
 });
+
+test("structured safe executor codes preserve retry and quarantine policy", () => {
+  const classify = failureCode => classifyIntelligenceFailure(JSON.stringify({ failureCode }));
+  assert.equal(classify("rate_limited").kind, "transient");
+  assert.equal(classify("timeout").kind, "transient");
+  assert.equal(classify("http_conflict_retryable").kind, "transient");
+  assert.equal(classify("http_conflict_or_stale_claim").kind, "known_permanent");
+  assert.equal(classify("module_resolution").kind, "known_permanent");
+  assert.equal(classify("executor_precondition_failed").kind, "known_permanent");
+  assert.equal(classify("unclassified_executor_error").kind, "unknown");
+  assert.equal(classify("unclassified_executor_error").quarantine, true);
+});
