@@ -107,9 +107,9 @@ test("structured executor fingerprints are classified without returning raw erro
 test("HTTP failure fingerprints retain exact status, task action, and bounded executor stage", () => {
   const fingerprints = buildIntelligenceFailureFingerprints([
     { action_type: "inspect_repository", result_text: "Agent API HTTP 400: rejected input" },
-    { action_type: "inspect_repository", result_text: "Agent API HTTP 403: forbidden" },
+    { action_type: "inspect_repository", result_text: "Agent API HTTP 403: rejected" },
     { action_type: "run_repository_tests", result_text: "stage=verify_report; HTTP 422: invalid report" },
-    { action_type: "service_health_report", result_text: "Agent API HTTP 503: upstream unavailable" }
+    { action_type: "service_health_report", result_text: "Agent API HTTP 503: service error" }
   ]);
   const badRequest = fingerprints.find(item => item.id === "http_400_bad_request");
   const forbidden = fingerprints.find(item => item.id === "http_403_forbidden");
