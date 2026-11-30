@@ -8290,17 +8290,20 @@ export default {
             const safeGenerationCodes = new Set([
               "ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha",
               "main_commit_lookup_failed","source_fetch_failed","source_size_invalid",
-              "model_request_failed","ai_budget_guard_failed","ai_budget_exhausted",
+              "model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","main_commit_recheck_failed",
               "model_returned_error","model_output_invalid","model_output_not_json",
               "model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed"
             ]);
+            const safeDiagnostic = generated.diagnostic?.stage === "generated_diff_validation"
+              ? { ...generated.diagnostic, code: "generated_diff_validation_failed" }
+              : generated.diagnostic || {
+                  stage: "patch_generation",
+                  code: safeGenerationCodes.has(generated.code) ? generated.code : "generation_failed"
+                };
             return json({
               success: false,
               error: "Patch generation rejected: " + String(generated.code || "unknown"),
-              diagnostic: generated.diagnostic || {
-                stage: "patch_generation",
-                code: safeGenerationCodes.has(generated.code) ? generated.code : "generation_failed"
-              }
+              diagnostic: safeDiagnostic
             },status);
           }
           const artifact = generated.artifact;
