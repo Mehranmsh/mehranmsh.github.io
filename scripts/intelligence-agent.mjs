@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { isAllowedPatchPath, isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 import { filterRepositoryInventoryPaths, getRepositoryModuleKey } from "./intelligence-repository-inventory.mjs";
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
+import { serializeExecutorFailure } from "./intelligence-executor-diagnostics.mjs";
 
 const run = promisify(execFile);
 const WORKER = "https://mehran-msh-auth.mehran79mehran.workers.dev";
@@ -246,16 +247,22 @@ async function main() {
   console.log(`Claimed task ${bounded(taskId, 80)}: ${bounded(task.title, 160)}`);
   const payload = readTaskPayload(task);
   let outcome;
+  let failureStage = "execute_task";
   try {
     if (task.actionType === "repository_quality_check") {
+      failureStage = "execute_task";
       outcome = await runQualityChecks();
     } else if (task.actionType === "service_health_report") {
+      failureStage = "execute_task";
       outcome = await runServiceHealth();
     } else if (task.actionType === "inspect_repository") {
+      failureStage = "input_validation";
       outcome = inspectRepository(payload);
     } else if (task.actionType === "run_repository_tests") {
+      failureStage = "verify_report";
       outcome = await runRepositoryTests(payload);
     } else if (task.actionType === "propose_code_patch") {
+      failureStage = "patch_generation";
       outcome = await generatePatchProposal(taskId, payload);
     } else {
       outcome = {
@@ -265,6 +272,10 @@ async function main() {
     }
   } catch (error) {
     outcome = { status: "blocked", result: bounded(error.message || error) };
+  }
+
+  if (outcome.status === "blocked") {
+    outcome.result = serializeExecutorFailure({ actionType: task.actionType, stage: failureStage, message: outcome.result });
   }
 
   await request(`/agent/v1/tasks/${encodeURIComponent(taskId)}/result`, {
