@@ -36,4 +36,5 @@ test("rejects unsafe or excessive hunk counts", () => {
 test("recovery supervisor and its tests are protected from autonomous patch proposals", () => {
   assert.equal(isAllowedPatchPath("scripts/intelligence-recovery-supervisor.cjs"), false);
   assert.equal(isAllowedPatchPath("scripts/intelligence-recovery-supervisor.test.cjs"), false);
+  assert.equal(isAllowedPatchPath("scripts/quality-check.py"), false);
 });
