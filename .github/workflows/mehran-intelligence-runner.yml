@@ -1017,8 +1017,8 @@ jobs:
               const failureCode = matched ? matched[1] : "unclassified_executor_error";
               const isWorkersAIInferenceFailure = error?.safeDiagnostic?.stage === "workers_ai_inference";
               retryable = !isWorkersAIInferenceFailure && (
-                httpStatus === 503 || error?.name === "TimeoutError" || error?.name === "AbortError" ||
-                (task.actionType === "propose_code_patch" && httpStatus === 409 &&
+                Number(error?.status) === 503 || error?.name === "TimeoutError" || error?.name === "AbortError" ||
+                (task.actionType === "propose_code_patch" && Number(error?.status) === 409 &&
                   /already in progress|concurrently reserved/i.test(errorMessage))
               );
               const allowedStages = new Set(["generated_diff_validation","workers_ai_inference","analysis_validation","budget_reservation"]);
@@ -1037,8 +1037,9 @@ jobs:
               if (isWorkersAIInferenceFailure) {
                 console.log("Workers AI inference failure is recorded as non-retryable; preventing repeated provider calls.");
               }
-              console.log("Bounded task failure fingerprint: " + JSON.stringify(safeDiagnostic));
-              result = "INTEL_FAILURE_DIAGNOSTIC:" + JSON.stringify(safeDiagnostic);
+              console.log("Bounded safe diagnostic: " + JSON.stringify(safeDiagnostic));
+              const diagnostic = failureCode;
+              result = (`Bounded runner failed: ${diagnostic}. Safe diagnostic: ${JSON.stringify(safeDiagnostic)}`).slice(0, 3000);
             }
             recordTiming(`task_execute:${task.actionType}`, executionStartedAt);
             await request(`/agent/v1/tasks/${encodeURIComponent(task.id)}/result`, {
