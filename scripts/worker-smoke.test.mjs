@@ -3018,6 +3018,8 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
   assert.ok(route.includes('packages: {') && route.includes('aggregateOnly: false') && route.includes('reviewRequiredCount'), "scope diagnostics must retain aggregate counts while exposing bounded blocker details");
   assert.ok(route.includes('blockersTruncated: blockers.length === 10') && route.includes('LIMIT 10'), "scope diagnostics must cap blocker detail at ten packages");
   assert.ok(route.includes('terminalProblem: Math.max(0, Number(row.terminal_problem_tasks) || 0)'), "scope diagnostics must expose task lifecycle counts without task payloads");
+  assert.ok(route.includes("const blockerTaskDiagnostics = await env.DB.prepare(") && route.includes("terminalCauses: blockerCauseRows.filter"), "active blockers must expose per-package allowlisted terminal failure causes without raw task data");
+  assert.ok(route.includes("non_retryable_agent_error") && route.includes("taskCount: Math.max(0, Number(row.task_count) || 0)"), "blocker failure diagnostics must expose only bounded cause codes and counts");
   assert.ok(route.includes("blockerCount") && route.includes("attentionRequiredCount"), "scope diagnostics must distinguish package blockers from attention-required packages");
   assert.ok(route.includes("attentionRequiredDiagnostics:") && route.includes("taskBreakdown: attentionTaskBreakdownSummary"), "scope diagnostics must expose the bounded attention-required task breakdown");
   assert.ok(route.includes("deferred_ai_patch") && route.includes("terminal_problem") && route.includes("awaiting_approval"), "attention-required tasks must be categorized without retrying or mutating them");
