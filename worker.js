@@ -8878,7 +8878,7 @@ export default {
           const failureCategoryCounts = new Map();
           for (const row of nonRetryableRows.results || []) {
             const message = String(row.result_text || "").slice(0, 3000);
-            const structuredCode = /"failureCode"\\s*:\\s*"([a-z0-9_]+)"/i.exec(message)?.[1] || "";
+            const structuredCode = /"failureCode"\s*:\s*"([a-z0-9_]+)"/i.exec(message)?.[1] || "";
             const structuredCategories = new Set(["http_400_bad_request","http_401_unauthorized","http_403_forbidden","http_404_route_missing","http_409_conflict","http_422_unprocessable","http_429_rate_limited","http_5xx_server_error","timeout","network_transport","module_resolution","json_parse","test_assertion","schema_mismatch","executor_precondition_failed","unsupported_action","invalid_input","executor_unknown_error"]);
             const category = structuredCategories.has(structuredCode) ? structuredCode : /acceptance verification failed/i.test(message) ? "acceptance_verification_failed"
               : /failed independent schema verification/i.test(message) ? "schema_verification_failed"
