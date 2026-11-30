@@ -8231,6 +8231,7 @@ export default {
             targetPath:row.target_path,summary:row.summary,validationMode:row.validation_mode,generatedAt:row.created_at
           },row.status === "stored" ? 200 : 202);
           const existing = await readRequest();
+          let retryingExistingRequest = false;
           if (existing) {
             if (existing.request_hash !== requestHash || existing.base_sha !== body.baseSha) {
               return error("Request ID was already used with a different generation payload.",409);
@@ -8265,16 +8266,19 @@ export default {
                 "UPDATE intelligence_patch_generation_requests SET status='processing',failure_code='',updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND request_hash=? AND base_sha=? AND status='failed' AND failure_code='model_request_failed'"
               ).bind(body.requestId,requestHash,body.baseSha).run();
               if (!Number(reopened?.meta?.changes || 0)) return error("The transient generation retry was concurrently claimed; retry the same request ID later.",409);
+              retryingExistingRequest = true;
             } else {
               return error("This generation request is terminal; submit a new request ID to retry.",409);
             }
           }
           await ensureSocialTables(env);
-          const reservation = await env.DB.prepare(
-            "INSERT OR IGNORE INTO intelligence_patch_generation_requests(request_id,request_hash,base_sha,status) VALUES(?,?,?,'processing')"
-          ).bind(body.requestId,requestHash,body.baseSha).run();
-          if (!Number(reservation?.meta?.changes || 0)) {
-            return error("Generation request was concurrently reserved; retry the same request ID.",409);
+          if (!retryingExistingRequest) {
+            const reservation = await env.DB.prepare(
+              "INSERT OR IGNORE INTO intelligence_patch_generation_requests(request_id,request_hash,base_sha,status) VALUES(?,?,?,'processing')"
+            ).bind(body.requestId,requestHash,body.baseSha).run();
+            if (!Number(reservation?.meta?.changes || 0)) {
+              return error("Generation request was concurrently reserved; retry the same request ID.",409);
+            }
           }
           const reserved = await readRequest();
           if (!reserved || reserved.request_hash !== requestHash || reserved.base_sha !== body.baseSha) {
