@@ -22,6 +22,7 @@ const cleanOutcome = {
   noEligibleTasks: false
 };
 const cleanDiagnostics = {
+  schemaVersion: 1, runId: "12345", runAttempt: 1,
   readOnly: true, packages: { attentionRequired: 0, byStatus: [{ status: "completed", count: 1 }] },
   blockedTaskCauses: [], taskLedger: []
 };
@@ -114,6 +115,7 @@ test("successful process with blocked task evidence is not marked healthy or ret
     run: { ...baseRun, conclusion: "success" }, repository, ...h,
     outcome: { schemaVersion: 1, runId: "12345", runAttempt: 1, runnerJobStatus: "success", taskStatuses: ["blocked"], packageStatuses: ["attention_required"] },
     diagnostics: {
+      schemaVersion: 1, runId: "12345", runAttempt: 1,
       readOnly: true, packages: { attentionRequired: 1, byStatus: [{ status: "attention_required", count: 1 }] },
       blockedTaskCauses: [{ cause: "non_retryable_agent_error", count: 1 }],
       taskLedger: [{ taskStatus: "blocked", count: 1 }]
@@ -227,6 +229,7 @@ test("successful idle marker cannot close recovery while a queued or retrying pa
       run: { ...baseRun, conclusion: "success" }, repository, ...h,
       outcome: { schemaVersion: 1, runId: "12345", runAttempt: 1, runnerJobStatus: "success", taskStatuses: [], packageStatuses: [], noEligibleTasks: true },
       diagnostics: {
+        schemaVersion: 1, runId: "12345", runAttempt: 1,
         readOnly: true,
         packages: { attentionRequired: 0, byStatus: [{ status, count: 1 }] },
         blockedTaskCauses: [],
@@ -245,6 +248,7 @@ test("aggregate package status wins when the attention-required counter is incon
     run: { ...baseRun, conclusion: "success" }, repository, ...h,
     outcome: cleanOutcome,
     diagnostics: {
+      schemaVersion: 1, runId: "12345", runAttempt: 1,
       readOnly: true,
       packages: { attentionRequired: 0, byStatus: [{ status: "attention_required", count: 1 }] },
       blockedTaskCauses: [],
@@ -253,4 +257,15 @@ test("aggregate package status wins when the attention-required counter is incon
   });
   assert.equal(result, "task-outcome-unhealthy");
   assert.match(h.calls.created[0].body, /Attention-required packages: 1/);
+});
+
+test("diagnostics from an earlier rerun attempt are rejected independently of runner outcome", async () => {
+  const h = harness();
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success", run_attempt: 2 }, repository, ...h,
+    outcome: { ...cleanOutcome, runAttempt: 2 },
+    diagnostics: cleanDiagnostics
+  });
+  assert.equal(result, "task-outcome-unhealthy");
+  assert.match(h.calls.created[0].body, /task_level_evidence_missing_or_invalid/);
 });
