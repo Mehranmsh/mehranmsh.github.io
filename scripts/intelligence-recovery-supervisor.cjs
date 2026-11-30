@@ -27,12 +27,15 @@ function assessTaskOutcome(run, outcome, diagnostics) {
   const packageFailures = outcome.packageStatuses.filter(status => status !== "completed");
   const blockedTasks = diagnostics.blockedTaskCauses.reduce((sum, item) =>
     sum + Math.max(0, Number(item?.count) || 0), 0);
-  const attentionPackages = Math.max(0, Number(diagnostics.packages.attentionRequired) || 0);
+  const attentionPackagesByStatus = diagnostics.packages.byStatus
+    .filter(item => item.status === "attention_required")
+    .reduce((sum, item) => sum + item.count, 0);
+  const attentionPackages = Math.max(0, Number(diagnostics.packages.attentionRequired) || 0, attentionPackagesByStatus);
   const activePackages = diagnostics.packages.byStatus
     .filter(item => ["queued", "in_progress", "waiting_retry", "pending", "running", "processing"].includes(item.status))
     .reduce((sum, item) => sum + item.count, 0);
   const ledgerBlocked = (Array.isArray(diagnostics.taskLedger) ? diagnostics.taskLedger : [])
-    .filter(item => item?.taskStatus === "blocked")
+    .filter(item => ["blocked", "failed", "cancelled"].includes(item?.taskStatus))
     .reduce((sum, item) => sum + Math.max(0, Number(item?.count) || 0), 0);
 
   const healthy = taskFailures.length === 0 &&
