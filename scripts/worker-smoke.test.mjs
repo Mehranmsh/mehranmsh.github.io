@@ -827,6 +827,10 @@ test("AI patch generation endpoint has a strict bounded request and storage-only
   assert.match(generationFailure, /source_fetch_failed.*502/);
   assert.match(generationFailure, /stage: "patch_generation"/,
     "generation failures without a detailed validator diagnostic must retain a bounded failure code");
+  assert.match(generationFailure, /generated_diff_validation_failed/,
+    "structural diff failures must retain a stable allowlisted classification instead of collapsing into generic HTTP 400");
+  assert.match(generationFailure, /main_commit_recheck_failed/,
+    "a failed immutable-base recheck must retain its distinct safe diagnostic code");
   assert.match(route, /stage: "patch_request_validation"/,
     "request-contract rejection must be distinguishable from model or diff rejection");
   assert.doesNotMatch(generationFailure, /\? 503/,
