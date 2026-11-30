@@ -4487,6 +4487,11 @@ test("patch generation persists transient model failures and permits only same-I
   assert.match(route, /This generation request is terminal; submit a new request ID to retry/);
 });
 
+test("runner outcome and diagnostics artifacts are bound to exact workflow attempts", () => {
+  assert.match(runnerSource, /runAttempt: Math\.max\(1, Number\(process\.env\.GITHUB_RUN_ATTEMPT\) \|\| 1\)/);
+  assert.match(runnerSource, /schemaVersion: 1,[\s\S]*?runId: String\(process\.env\.GITHUB_RUN_ID \|\| ""\),[\s\S]*?runAttempt: Math\.max\(1, Number\(process\.env\.GITHUB_RUN_ATTEMPT\) \|\| 1\)/);
+});
+
 test("verified proposal PR runner preserves GitHub list responses for idempotent PR detection", () => {
   assert.match(proposalPrRunnerSource, /return value && typeof value === "object" \? value : \{\}/);
   assert.doesNotMatch(proposalPrRunnerSource, /!Array\.isArray\(value\)/);
