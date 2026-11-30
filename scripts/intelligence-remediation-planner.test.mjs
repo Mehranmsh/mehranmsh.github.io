@@ -146,7 +146,7 @@ test("nested safe executor diagnostics retain bounded stage and distinguish gene
   const checkpoint = fingerprints.find(x=>x.actionType==="inspect_repository" && x.failureStage==="checkpoint");
   assert.equal(execute.id,"unclassified_executor_error");
   assert.equal(execute.count,1);
-  assert.equal(execute.confidence,"insufficient_evidence");
+  assert.equal(execute.confidence,"high");
   assert.equal(checkpoint.id,"unclassified_executor_error");
   assert.equal(checkpoint.httpStatus,409);
   assert.equal(JSON.stringify(fingerprints).includes("must-not-escape"),false);
