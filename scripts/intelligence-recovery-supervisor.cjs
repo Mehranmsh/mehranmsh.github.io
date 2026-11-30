@@ -7,6 +7,8 @@ function assessTaskOutcome(run, outcome, diagnostics) {
       String(outcome.runId || "") !== String(run.id) ||
       !Array.isArray(outcome.taskStatuses) ||
       !Array.isArray(outcome.packageStatuses) ||
+      (outcome.taskStatuses.length === 0 && outcome.packageStatuses.length === 0 && outcome.noEligibleTasks !== true) ||
+      outcome.runnerJobStatus === "failure" || outcome.runnerJobStatus === "cancelled" ||
       !diagnostics || diagnostics.readOnly !== true ||
       !diagnostics.packages || !Array.isArray(diagnostics.blockedTaskCauses)) {
     return { healthy: false, reason: "task_level_evidence_missing_or_invalid" };
