@@ -22,7 +22,7 @@ const cleanOutcome = {
   noEligibleTasks: false
 };
 const cleanDiagnostics = {
-  readOnly: true, packages: { attentionRequired: 0 },
+  readOnly: true, packages: { attentionRequired: 0, byStatus: [{ status: "completed", count: 1 }] },
   blockedTaskCauses: [], taskLedger: []
 };
 
@@ -114,7 +114,7 @@ test("successful process with blocked task evidence is not marked healthy or ret
     run: { ...baseRun, conclusion: "success" }, repository, ...h,
     outcome: { schemaVersion: 1, runId: "12345", runAttempt: 1, runnerJobStatus: "success", taskStatuses: ["blocked"], packageStatuses: ["attention_required"] },
     diagnostics: {
-      readOnly: true, packages: { attentionRequired: 1 },
+      readOnly: true, packages: { attentionRequired: 1, byStatus: [{ status: "attention_required", count: 1 }] },
       blockedTaskCauses: [{ cause: "non_retryable_agent_error", count: 1 }],
       taskLedger: [{ taskStatus: "blocked", count: 1 }]
     }
@@ -195,8 +195,8 @@ test("partial aggregate diagnostics are rejected instead of defaulting missing c
   for (const diagnostics of [
     { readOnly: true, packages: {}, blockedTaskCauses: [], taskLedger: [] },
     { readOnly: true, packages: { attentionRequired: 0 }, blockedTaskCauses: [] },
-    { readOnly: true, packages: { attentionRequired: 0 }, blockedTaskCauses: [{ cause: "blocked", count: "unknown" }], taskLedger: [] },
-    { readOnly: true, packages: { attentionRequired: 0 }, blockedTaskCauses: [], taskLedger: [{ taskStatus: "blocked", count: "unknown" }] }
+    { readOnly: true, packages: { attentionRequired: 0, byStatus: [] }, blockedTaskCauses: [{ cause: "blocked", count: "unknown" }], taskLedger: [] },
+    { readOnly: true, packages: { attentionRequired: 0, byStatus: [] }, blockedTaskCauses: [], taskLedger: [{ taskStatus: "blocked", count: "unknown" }] }
   ]) {
     const h = harness();
     const result = await superviseRunner({
@@ -218,4 +218,23 @@ test("evidence from an earlier rerun attempt is rejected even when the run ID ma
   assert.equal(result, "task-outcome-unhealthy");
   assert.equal(h.calls.created.length, 1);
   assert.match(h.calls.created[0].body, /task_level_evidence_missing_or_invalid/);
+});
+
+test("successful idle marker cannot close recovery while a queued or retrying package remains", async () => {
+  for (const status of ["queued", "in_progress", "waiting_retry"]) {
+    const h = harness();
+    const result = await superviseRunner({
+      run: { ...baseRun, conclusion: "success" }, repository, ...h,
+      outcome: { schemaVersion: 1, runId: "12345", runAttempt: 1, runnerJobStatus: "success", taskStatuses: [], packageStatuses: [], noEligibleTasks: true },
+      diagnostics: {
+        readOnly: true,
+        packages: { attentionRequired: 0, byStatus: [{ status, count: 1 }] },
+        blockedTaskCauses: [],
+        taskLedger: [{ packageStatus: status, taskStatus: "queued", count: 1 }]
+      }
+    });
+    assert.equal(result, "task-outcome-unhealthy");
+    assert.equal(h.calls.created.length, 1);
+    assert.match(h.calls.created[0].body, /Active or retrying packages: 1/);
+  }
 });
