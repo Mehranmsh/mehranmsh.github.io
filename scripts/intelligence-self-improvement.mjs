@@ -99,6 +99,28 @@ export async function runIntelligenceSelfRepair({
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error("Self-repair mission planning HTTP " + response.status + ": " + String(result.error || "request failed").slice(0, 180));
+  const rawDiagnostic = result.diagnostic && typeof result.diagnostic === "object"
+    ? result.diagnostic
+    : null;
+  const allowedErrorNames = new Set(["Error", "TypeError", "RangeError", "SyntaxError", "TimeoutError", "AbortError"]);
+  const diagnostic = rawDiagnostic?.stage === "workers_ai_inference" &&
+      rawDiagnostic?.operation === "mission_plan"
+    ? {
+        stage: "workers_ai_inference",
+        operation: "mission_plan",
+        traceId: typeof rawDiagnostic.traceId === "string"
+          ? rawDiagnostic.traceId.replace(/[^A-Za-z0-9._:-]/g, "").slice(0, 100)
+          : null,
+        elapsedMs: Number.isFinite(rawDiagnostic.elapsedMs) && rawDiagnostic.elapsedMs >= 0
+          ? Math.min(Math.floor(rawDiagnostic.elapsedMs), 600000)
+          : null,
+        name: allowedErrorNames.has(rawDiagnostic.name) ? rawDiagnostic.name : "Error",
+        causeName: allowedErrorNames.has(rawDiagnostic.causeName) ? rawDiagnostic.causeName : null,
+        status: Number.isInteger(rawDiagnostic.status) && rawDiagnostic.status >= 100 && rawDiagnostic.status <= 599
+          ? rawDiagnostic.status
+          : null
+      }
+    : null;
   return {
     success: result.success === true,
     duplicate: result.duplicate === true,
@@ -106,6 +128,8 @@ export async function runIntelligenceSelfRepair({
     status: result.status || null,
     taskCount: Number(result.taskCount) || 0,
     planner: result.planner?.provider || "unknown",
+    fallback: result.fallback === true,
+    diagnostic,
     cycleKey
   };
 }
