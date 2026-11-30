@@ -137,18 +137,32 @@ jobs:
                     if (payload.diagnostic && typeof payload.diagnostic === "object" && !Array.isArray(payload.diagnostic)) {
                       const shape = payload.diagnostic.shape;
                       if (payload.diagnostic.stage === "generated_diff_validation" && shape && typeof shape === "object") {
+                        const allowedReasons = new Set([
+                          "eligible_for_header_repair", "path_mismatch", "missing_hunk_or_payload",
+                          "extra_file_header", "contains_non_addition"
+                        ]);
                         failure.safeDiagnostic = {
                           stage: "generated_diff_validation",
-                          reason: String(shape.reason || "unknown").slice(0, 80),
-                          lineCount: Number.isInteger(shape.lineCount) ? shape.lineCount : null,
+                          code: "generated_diff_validation_failed",
+                          reason: allowedReasons.has(shape.reason) ? shape.reason : "unknown",
+                          lineCount: Number.isInteger(shape.lineCount) && shape.lineCount >= 0 ? Math.min(shape.lineCount, 500) : null,
                           exactPath: shape.exactPath === true,
                           thirdLineLooksLikeHunk: shape.thirdLineLooksLikeHunk === true,
-                          additions: Number.isInteger(shape.additions) ? shape.additions : null,
-                          deletions: Number.isInteger(shape.deletions) ? shape.deletions : null,
-                          contexts: Number.isInteger(shape.contexts) ? shape.contexts : null,
-                          blankPayloadLines: Number.isInteger(shape.blankPayloadLines) ? shape.blankPayloadLines : null,
-                          metadataLines: Number.isInteger(shape.metadataLines) ? shape.metadataLines : null,
+                          additions: Number.isInteger(shape.additions) && shape.additions >= 0 ? Math.min(shape.additions, 200) : null,
+                          deletions: Number.isInteger(shape.deletions) && shape.deletions >= 0 ? Math.min(shape.deletions, 200) : null,
+                          contexts: Number.isInteger(shape.contexts) && shape.contexts >= 0 ? Math.min(shape.contexts, 200) : null,
+                          blankPayloadLines: Number.isInteger(shape.blankPayloadLines) && shape.blankPayloadLines >= 0 ? Math.min(shape.blankPayloadLines, 200) : null,
+                          metadataLines: Number.isInteger(shape.metadataLines) && shape.metadataLines >= 0 ? Math.min(shape.metadataLines, 200) : null,
                           canonicalizerApplied: payload.diagnostic.canonicalizerApplied === true
+                        };
+                      } else if (payload.diagnostic.stage === "model_response_extraction") {
+                        failure.safeDiagnostic = {
+                          stage: "model_response_extraction",
+                          code: "model_output_invalid",
+                          responsePresent: payload.diagnostic.responsePresent === true,
+                          responseLength: Number.isInteger(payload.diagnostic.responseLength) && payload.diagnostic.responseLength >= 0
+                            ? Math.min(payload.diagnostic.responseLength, 24000) : null,
+                          responseLimit: payload.diagnostic.responseLimit === 24000 ? 24000 : null
                         };
                       } else if (payload.diagnostic.stage === "workers_ai_inference") {
                         const diagnostic = payload.diagnostic;
@@ -1020,16 +1034,37 @@ jobs:
                 Number(error?.status) === 503 || error?.name === "TimeoutError" || error?.name === "AbortError" ||
                 (task.actionType === "propose_code_patch" && Number(error?.status) === 409 && /already in progress|concurrently reserved/i.test(errorMessage))
               );
-              const allowedStages = new Set(["generated_diff_validation","workers_ai_inference","analysis_validation","budget_reservation"]);
-              const stage = allowedStages.has(error?.safeDiagnostic?.stage) ? error.safeDiagnostic.stage : failurePhase;
+              const allowedStages = new Set(["generated_diff_validation","model_response_extraction","workers_ai_inference","analysis_validation","budget_reservation"]);
+              const detail = error?.safeDiagnostic && typeof error.safeDiagnostic === "object" ? error.safeDiagnostic : {};
+              const stage = allowedStages.has(detail.stage) ? detail.stage : failurePhase;
               const normalizedFailureCode = failureCode === "http_conflict_or_stale_claim" && retryable
                 ? "http_conflict_retryable" : failureCode;
+              const allowedValidationReasons = new Set([
+                "eligible_for_header_repair", "path_mismatch", "missing_hunk_or_payload",
+                "extra_file_header", "contains_non_addition"
+              ]);
+              const allowedDiagnosticCodes = new Set(["generated_diff_validation_failed","model_output_invalid"]);
               const safeDiagnostic = {
                 version: 1,
                 actionType: ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(task.actionType) ? task.actionType : "other",
                 phase: failurePhase,
                 stage,
                 failureCode: normalizedFailureCode,
+                diagnosticCode: allowedDiagnosticCodes.has(detail.code) ? detail.code : null,
+                validationReason: allowedValidationReasons.has(detail.reason) ? detail.reason : null,
+                diffShape: stage === "generated_diff_validation" ? {
+                  lineCount: Number.isInteger(detail.lineCount) && detail.lineCount >= 0 ? Math.min(detail.lineCount, 500) : null,
+                  exactPath: detail.exactPath === true,
+                  thirdLineLooksLikeHunk: detail.thirdLineLooksLikeHunk === true,
+                  additions: Number.isInteger(detail.additions) && detail.additions >= 0 ? Math.min(detail.additions, 200) : null,
+                  deletions: Number.isInteger(detail.deletions) && detail.deletions >= 0 ? Math.min(detail.deletions, 200) : null,
+                  contexts: Number.isInteger(detail.contexts) && detail.contexts >= 0 ? Math.min(detail.contexts, 200) : null,
+                  blankPayloadLines: Number.isInteger(detail.blankPayloadLines) && detail.blankPayloadLines >= 0 ? Math.min(detail.blankPayloadLines, 200) : null,
+                  metadataLines: Number.isInteger(detail.metadataLines) && detail.metadataLines >= 0 ? Math.min(detail.metadataLines, 200) : null,
+                  canonicalizerApplied: detail.canonicalizerApplied === true
+                } : null,
+                responseLength: stage === "model_response_extraction" && Number.isInteger(detail.responseLength) && detail.responseLength >= 0
+                  ? Math.min(detail.responseLength, 24000) : null,
                 httpStatus,
                 httpStatusLabel: httpStatus ? "HTTP " + httpStatus : null,
                 retryable,
