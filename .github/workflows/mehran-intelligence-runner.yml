@@ -580,20 +580,39 @@ jobs:
                 "User-Agent": "MEHRAN-MSH-INTELLIGENCE"
               };
               if ((process.env.GITHUB_TOKEN || "").length < 20) throw new Error("GitHub read token is unavailable.");
-              const commitResponse = await fetch(`https://api.github.com/repos/${repository}/commits/main`, {
-                headers, signal: AbortSignal.timeout(15000)
-              });
-              if (!commitResponse.ok) throw new Error(`GitHub main commit lookup HTTP ${commitResponse.status}`);
+              async function fetchGitHubWithRetry(url, label) {
+                for (let attempt = 0; attempt < 3; attempt++) {
+                  const response = await fetch(url, {
+                    headers,
+                    signal: AbortSignal.timeout(15000)
+                  });
+                  if (response.ok) return response;
+                  const status = response.status;
+                  if (status >= 500 && status <= 599 && attempt < 2) {
+                    try { await response.body?.cancel(); } catch {}
+                    await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
+                    continue;
+                  }
+                  const failure = new Error(`${label} HTTP ${status}`);
+                  failure.status = status;
+                  throw failure;
+                }
+                throw new Error("GitHub request failed after bounded retries.");
+              }
+              const commitResponse = await fetchGitHubWithRetry(
+                `https://api.github.com/repos/${repository}/commits/main`,
+                "GitHub main commit lookup"
+              );
               const commit = await readJsonResponse(commitResponse, 65536);
               if (typeof commit.sha !== "string" || !/^[a-f0-9]{40}$/i.test(commit.sha)) throw new Error("GitHub returned an invalid main commit SHA.");
               const files = [];
               let totalBytes = 0;
               for (const path of paths) {
                 const apiPath = path.split("/").map(encodeURIComponent).join("/");
-                const response = await fetch(`https://api.github.com/repos/${repository}/contents/${apiPath}?ref=${commit.sha}`, {
-                  headers, signal: AbortSignal.timeout(15000)
-                });
-                if (!response.ok) throw new Error(`GitHub source read failed for allowlisted path ${path}: HTTP ${response.status}`);
+                const response = await fetchGitHubWithRetry(
+                  `https://api.github.com/repos/${repository}/contents/${apiPath}?ref=${commit.sha}`,
+                  `GitHub source read failed for allowlisted path ${path}:`
+                );
                 const file = await readJsonResponse(response, 1024 * 1024);
                 if (file.type !== "file" || file.path !== path || file.encoding !== "base64" ||
                     typeof file.content !== "string" || typeof file.sha !== "string" || !/^[a-f0-9]{40}$/i.test(file.sha) ||
@@ -1085,9 +1104,11 @@ jobs:
               const matched = safeCodes.find(([pattern]) => pattern.test(errorMessage));
               const failureCode = matched ? matched[1] : "unclassified_executor_error";
               const isWorkersAIInferenceFailure = error?.safeDiagnostic?.stage === "workers_ai_inference";
-              retryable = !isWorkersAIInferenceFailure && (
-                Number(error?.status) === 503 || error?.name === "TimeoutError" || error?.name === "AbortError" ||
-                (task.actionType === "propose_code_patch" && Number(error?.status) === 409 && /already in progress|concurrently reserved/i.test(errorMessage))
+              const upstreamHttpStatus = Number(error?.status);
+              const retryable = !isWorkersAIInferenceFailure && (
+                (Number.isInteger(upstreamHttpStatus) && upstreamHttpStatus >= 500 && upstreamHttpStatus <= 599) ||
+                error?.name === "TimeoutError" || error?.name === "AbortError" ||
+                (task.actionType === "propose_code_patch" && upstreamHttpStatus === 409 && /already in progress|concurrently reserved/i.test(errorMessage))
               );
               const allowedStages = new Set(["generated_diff_validation","model_response_extraction","workers_ai_inference","analysis_validation","budget_reservation","patch_request_validation","patch_generation"]);
               const detail = error?.safeDiagnostic && typeof error.safeDiagnostic === "object" ? error.safeDiagnostic : {};
