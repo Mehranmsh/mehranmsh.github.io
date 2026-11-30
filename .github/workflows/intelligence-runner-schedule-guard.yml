@@ -73,7 +73,11 @@ jobs:
             }
           );
           if (!dispatch.ok) {
-            throw new Error(`Runner dispatch failed (HTTP ${dispatch.status}).`);
+            const payload = await dispatch.json().catch(() => ({}));
+            const detail = typeof payload.message === "string"
+              ? payload.message.replace(/\\s+/g, " ").slice(0, 180)
+              : "GitHub returned no safe error message";
+            throw new Error(`Runner dispatch failed (HTTP ${dispatch.status}): ${detail}`);
           }
           await import("node:fs").then(({ appendFileSync }) =>
             appendFileSync(process.env.GITHUB_STEP_SUMMARY,
