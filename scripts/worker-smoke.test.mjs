@@ -208,7 +208,7 @@ test("service health executor emits the canonical evidence schema used by object
 
 test("Intelligence package completion requires evidence-backed acceptance criteria", () => {
   const tasks = [
-    { id: "health", status: "completed", result_text: JSON.stringify({ worker: "online", database: true }) }
+    { id: "health", action_type: "service_health_report", status: "completed", result_text: JSON.stringify({ worker: "online", database: true }) }
   ];
   const criteria = [
     { id: "worker-online", description: "Worker is online", evidence: [{ taskId: "health", path: "worker", operator: "equals", expected: "online" }] },
