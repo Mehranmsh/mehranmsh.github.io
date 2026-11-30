@@ -86,12 +86,15 @@ test("semantic analysis validation diagnostics are allowlisted and persisted int
   assert.doesNotMatch(diagnosticBranch, /message|excerpt|quoteText|sourceCode/i);
 });
 
-test("persistent Workers AI inference 503 failures are not automatically retried", () => {
+test("upstream HTTP 5xx failures receive bounded retries while persistent Workers AI failures remain non-retryable", () => {
   assert.match(runnerSource, /const isWorkersAIInferenceFailure = error\?\.safeDiagnostic\?\.stage === "workers_ai_inference"/);
   assert.match(runnerSource, /retryable = !isWorkersAIInferenceFailure && \(/);
   assert.match(runnerSource, /Workers AI inference failure is recorded as non-retryable/);
+  assert.match(runnerSource, /upstreamHttpStatus >= 500 && upstreamHttpStatus <= 599/);
+  assert.match(runnerSource, /async function fetchGitHubWithRetry\(url, label\)/);
+  assert.match(runnerSource, /status >= 500 && status <= 599 && attempt < 2/);
+  assert.match(runnerSource, /failure\.status = status/);
   assert.match(runnerSource, /error\?\.name === "TimeoutError" \|\| error\?\.name === "AbortError"/);
-  assert.match(runnerSource, /Number\(error\?\.status\) === 503/);
 });
 
 test("bounded inspection serialization preserves a schema-valid semantic analysis", () => {
@@ -1150,17 +1153,15 @@ test("mission planner checks its idempotency key before routing to an AI provide
   assert.match(planner, /if \(existing\) \{[\s\S]*?duplicate: true/);
 });
 
-test("Intelligence runner retries only explicitly safe patch-generation interruptions", () => {
+test("Intelligence runner retries upstream 5xx and explicitly safe patch-generation interruptions", () => {
   const retryStart = runnerSource.indexOf("const isWorkersAIInferenceFailure =");
   const retryEnd = runnerSource.indexOf("const diagnostic =", retryStart);
   assert.ok(retryStart >= 0 && retryEnd > retryStart);
   const retryPolicy = runnerSource.slice(retryStart, retryEnd);
   assert.match(retryPolicy, /retryable = !isWorkersAIInferenceFailure && \(/);
-  assert.match(retryPolicy, /Number\(error\?\.status\) === 503/);
-  assert.match(retryPolicy, /Number\(error\?\.status\) === 409 && \/already in progress\|concurrently reserved\//);
+  assert.match(retryPolicy, /upstreamHttpStatus >= 500 && upstreamHttpStatus <= 599/);
+  assert.match(retryPolicy, /Number\(error\?\.status\) === 409|upstreamHttpStatus === 409/);
   assert.match(retryPolicy, /error\?\.name === "TimeoutError" \|\| error\?\.name === "AbortError"/);
-  assert.doesNotMatch(retryPolicy, /Number\(error\?\.status\) === 409\s*\|\|/);
-  assert.doesNotMatch(retryPolicy, /Number\(error\?\.status\) === 502/);
   assert.match(retryPolicy, /isWorkersAIInferenceFailure/);
 });
 
