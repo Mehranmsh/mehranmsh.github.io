@@ -156,3 +156,27 @@ test("nested safe executor diagnostics retain bounded stage, HTTP status, and al
   assert.equal(JSON.stringify(fingerprints).includes("PRIVATE_TOKEN"),false);
   assert.equal(JSON.stringify(fingerprints).includes("SecretError"),false);
 });
+
+
+test("safe diagnostic codes refine generic executor failures into actionable root causes", () => {
+  const fingerprints = buildIntelligenceFailureFingerprints([
+    { action_type:"propose_code_patch", result_text:'Bounded runner failed: patch_generation_rejected. Safe diagnostic: {"stage":"patch_generation","phase":"execute","failureCode":"patch_generation_rejected","diagnosticCode":"ai_budget_exhausted","httpStatus":429}' },
+    { action_type:"propose_code_patch", result_text:'Bounded runner failed: patch_request_contract_rejected. Safe diagnostic: {"stage":"patch_request_validation","phase":"execute","failureCode":"patch_request_contract_rejected","diagnosticCode":"request_contract_invalid","httpStatus":400}' },
+    { action_type:"propose_code_patch", result_text:'Bounded runner failed: patch_generation_rejected. Safe diagnostic: {"stage":"generated_diff_validation","phase":"execute","failureCode":"patch_generation_rejected","diagnosticCode":"generated_diff_validation_failed","validationReason":"path_mismatch"}' },
+    { action_type:"inspect_repository", result_text:'Bounded runner failed: unclassified_executor_error. Safe diagnostic: {"stage":"execute","phase":"execute","failureCode":"unclassified_executor_error","errorName":"TypeError","transportCode":"ECONNRESET"}' }
+  ]);
+  const quota = fingerprints.find(x=>x.id==="workers_ai_quota");
+  const request = fingerprints.find(x=>x.id==="patch_request_contract_rejected");
+  const diff = fingerprints.find(x=>x.id==="generated_diff_validation_failed");
+  const unknown = fingerprints.find(x=>x.id==="unclassified_executor_error");
+  assert.equal(quota.httpStatus,429);
+  assert.equal(quota.failureStage,"patch_generation");
+  assert.equal(request.httpStatus,400);
+  assert.equal(request.failureStage,"patch_request_validation");
+  assert.equal(diff.failureStage,"generated_diff_validation");
+  assert.equal(unknown.confidence,"insufficient_evidence");
+  assert.equal(unknown.errorName,"TypeError");
+  assert.equal(unknown.transportCode,"ECONNRESET");
+  assert.equal(JSON.stringify(fingerprints).includes("path_mismatch"),false);
+  assert.equal(JSON.stringify(fingerprints).includes("ECONNRESET"),true);
+});
