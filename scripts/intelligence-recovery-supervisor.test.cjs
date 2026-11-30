@@ -179,3 +179,31 @@ test("unexpected runner identity, branch, or test event is rejected before GitHu
     assert.equal(h.calls.failed.length, 1);
   }
 });
+
+test("package-only completion cannot substitute for task-level evidence", async () => {
+  const h = harness();
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success" }, repository, ...h,
+    outcome: { schemaVersion: 1, runId: "12345", runnerJobStatus: "success", taskStatuses: [], packageStatuses: ["completed"], noEligibleTasks: false },
+    diagnostics: cleanDiagnostics
+  });
+  assert.equal(result, "task-outcome-unhealthy");
+  assert.equal(h.calls.created.length, 1);
+});
+
+test("partial aggregate diagnostics are rejected instead of defaulting missing counts to zero", async () => {
+  for (const diagnostics of [
+    { readOnly: true, packages: {}, blockedTaskCauses: [], taskLedger: [] },
+    { readOnly: true, packages: { attentionRequired: 0 }, blockedTaskCauses: [] },
+    { readOnly: true, packages: { attentionRequired: 0 }, blockedTaskCauses: [{ cause: "blocked", count: "unknown" }], taskLedger: [] },
+    { readOnly: true, packages: { attentionRequired: 0 }, blockedTaskCauses: [], taskLedger: [{ taskStatus: "blocked", count: "unknown" }] }
+  ]) {
+    const h = harness();
+    const result = await superviseRunner({
+      run: { ...baseRun, conclusion: "success" }, repository, ...h,
+      outcome: cleanOutcome, diagnostics
+    });
+    assert.equal(result, "task-outcome-unhealthy");
+    assert.equal(h.calls.created.length, 1);
+  }
+});
