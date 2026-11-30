@@ -95,6 +95,10 @@ test("upstream HTTP 5xx failures receive bounded retries while persistent Worker
   assert.match(runnerSource, /status >= 500 && status <= 599 && attempt < 2/);
   assert.match(runnerSource, /failure\.status = status/);
   assert.match(runnerSource, /error\?\.name === "TimeoutError" \|\| error\?\.name === "AbortError"/);
+  assert.match(runnerSource, /detail\.httpStatus \?\? detail\.status/);
+  assert.match(runnerSource, /network_transport/);
+  assert.match(runnerSource, /transientTransportFailure/);
+  assert.match(runnerSource, /allowedTransportCodes\.has\(error\?\.code\)/);
 });
 
 test("bounded inspection serialization preserves a schema-valid semantic analysis", () => {
