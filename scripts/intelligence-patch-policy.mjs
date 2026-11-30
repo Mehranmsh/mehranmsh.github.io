@@ -14,7 +14,6 @@ export function isAllowedPatchPath(path) {
       !/\.(?:mjs|js|jsx|ts|tsx|html|css|json|py)$/i.test(path)) return false;
   return ALLOWED_ROOT_FILES.has(path) || ALLOWED_PREFIXES.some(prefix => path.startsWith(prefix));
 }
-}
 function count(value) {
   if (value === undefined) return 1;
   const n=Number(value); return Number.isSafeInteger(n)&&n>=0&&n<=MAX_CHANGED_LINES? n:null;
