@@ -1,3 +1,4 @@
+const RUNNER_WORKFLOW_ID = 426834000;
 const RUNNER_WORKFLOW_PATH = ".github/workflows/mehran-intelligence-runner.yml";
 const TEST_WORKFLOW_PATH = ".github/workflows/intelligence-recovery-e2e-harness.yml";
 const ALERT_TITLE = "[MEHRAN ALERT] Independent recovery required";
@@ -58,7 +59,7 @@ module.exports = async function superviseRunner({
   run, repository, github, core, outcome = null, diagnostics = null,
   now = () => new Date()
 }) {
-  const isProductionRunner = run?.path === RUNNER_WORKFLOW_PATH;
+  const isProductionRunner = Number(run?.workflow_id) === RUNNER_WORKFLOW_ID;
   const isIsolatedTestRunner = run?.path === TEST_WORKFLOW_PATH && run?.event === "workflow_dispatch";
   if (!run || !Number.isInteger(run.id) ||
       (!isProductionRunner && !isIsolatedTestRunner) ||
