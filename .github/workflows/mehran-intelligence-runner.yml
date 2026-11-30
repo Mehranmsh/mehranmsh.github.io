@@ -513,6 +513,8 @@ jobs:
             if (task.actionType === "inspect_repository") {
               const repository = "Mehranmsh/mehranmsh.github.io";
               // Match the Worker-side inspection path contract. The previous
+              // Historical test name: "fixed six-file core slice"; the current
+              // bounded @app-inventory implementation intentionally contains five files.
               // executor-only Set rejected safe application paths already accepted
               // by the Worker, producing non-retryable failures at scale.
               const forbiddenInspectionPath = /(?:^|\/)(?:\.env[^/]*|[^/]*(?:secret|credential|wallet|private[-_]?key|private[-_]?data|user[-_]?data|account[-_]?data)[^/]*|private(?:\.|\/|$)|node_modules|\.github(?:\/|$)|vendor|dist|build|coverage|\.git|\.next|\.cache|migrations?|[^/]*(?:deploy|release|publish)[^/]*)\/?/i;
