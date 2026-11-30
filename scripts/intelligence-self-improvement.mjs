@@ -132,6 +132,14 @@ export async function runIntelligenceSelfRepair({
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error("Self-repair mission planning HTTP " + response.status + ": " + String(result.error || "request failed").slice(0, 180));
+  const allowedPlannerValidationCodes = new Set([
+    "package_identity_invalid", "priority_invalid", "scope_size_limit",
+    "scope_actions_invalid", "optional_actions_invalid", "task_definition_invalid",
+    "dependency_invalid", "other_validation_error"
+  ]);
+  const plannerValidationCode = allowedPlannerValidationCodes.has(result.plannerValidationCode)
+    ? result.plannerValidationCode
+    : null;
   const rawDiagnostic = result.diagnostic && typeof result.diagnostic === "object"
     ? result.diagnostic
     : null;
@@ -165,6 +173,7 @@ export async function runIntelligenceSelfRepair({
     fallbackReason: typeof result.fallbackReason === "string"
       ? result.fallbackReason.slice(0, 80)
       : null,
+    plannerValidationCode,
     diagnostic,
     cycleKey,
     idempotencyKey: "intelligence-self-repair:" + missionKey
