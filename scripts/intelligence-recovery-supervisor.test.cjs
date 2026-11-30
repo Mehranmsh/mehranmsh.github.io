@@ -221,7 +221,7 @@ test("evidence from an earlier rerun attempt is rejected even when the run ID ma
 });
 
 test("successful idle marker cannot close recovery while a queued or retrying package remains", async () => {
-  for (const status of ["queued", "in_progress", "waiting_retry"]) {
+  for (const status of ["queued", "in_progress", "waiting_retry", "pending", "running", "processing"]) {
     const h = harness();
     const result = await superviseRunner({
       run: { ...baseRun, conclusion: "success" }, repository, ...h,
