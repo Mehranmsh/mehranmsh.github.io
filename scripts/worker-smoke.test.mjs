@@ -1655,7 +1655,8 @@ test("scheduled Intelligence runner is single-flight, secret-backed and restrict
   assert.match(workerSource, /generatorReservation\.ignoreAttentionRequiredBlockers === true/);
   assert.match(workerSource, /body\.ignoreAttentionRequiredBlockers === true/);
   assert.match(workerSource, /wp\.status IN \('queued','in_progress','waiting_retry'\)/);
-  assert.match(workerSource, /runnable\.action_type NOT IN \('inspect_repository','propose_code_patch'\)/);
+  assert.match(workerSource, /runnable\.action_type NOT IN \('propose_code_patch'\)/);
+  assert.doesNotMatch(workerSource, /runnable\.action_type NOT IN \('inspect_repository','propose_code_patch'\)/, "queued repository inspections must block overlapping mission generation");
   assert.match(workerSource, /active\.status IN \('accepted','retry_wait','in_progress'\)/);
   assert.match(workerSource, /\.bind\(cycleKey, packageId, ignoreDeferredAiOnly, ignoreAttentionRequired, ignoreDeferredAiOnly, ignoreAttentionRequired\)/,
     "only owner-authorized bootstrap may bypass packages whose sole outstanding work is deferred AI; active and retrying tasks still block");
