@@ -180,3 +180,25 @@ test("safe diagnostic codes refine generic executor failures into actionable roo
   assert.equal(JSON.stringify(fingerprints).includes("path_mismatch"),false);
   assert.equal(JSON.stringify(fingerprints).includes("ECONNRESET"),true);
 });
+
+test("structured HTTP failureCode JSON is classified by exact code", () => {
+  const codes = [
+    ["http_400_bad_request", "http_400_bad_request"],
+    ["http_401_unauthorized", "http_401_unauthorized"],
+    ["http_403_forbidden", "http_403_forbidden"],
+    ["http_404_route_missing", "http_404_route_missing"],
+    ["http_409_conflict", "http_409_conflict"],
+    ["http_422_unprocessable", "http_422_unprocessable"],
+    ["http_429_rate_limited", "http_429_rate_limited"],
+    ["http_5xx_server_error", "http_5xx_server_error"],
+    ["executor_unknown_error", "executor_unknown_error"]
+  ];
+  for (const [failureCode, expected] of codes) {
+    const fingerprints = buildIntelligenceFailureFingerprints([{
+      action_type: "inspect_repository",
+      result_text: JSON.stringify({ failureCode })
+    }]);
+    assert.equal(fingerprints[0].id, expected, failureCode);
+    assert.equal(fingerprints[0].confidence, "high", failureCode);
+  }
+});
