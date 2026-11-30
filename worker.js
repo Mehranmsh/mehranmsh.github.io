@@ -1,5 +1,4 @@
 import { buildDeterministicRoutinePlan } from "./scripts/intelligence-routine-planner.mjs";
-import { buildFallbackPatchProposalTask } from "./scripts/intelligence-fallback-patch-plan.mjs";
 import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";
 import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";
 import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";
@@ -6471,6 +6470,22 @@ async function createIntelligenceWorkPackage(env, input) {
       await releaseIntelligenceMissionGeneratorSlot(env, packageId).catch(() => {});
     }
   }
+}
+
+function buildFallbackPatchProposalTask({ mission, baseSha, automatic = false } = {}) {
+  if (automatic !== true || typeof mission !== "string" ||
+      !/self[- ]repair(?: cycle)?/i.test(mission) ||
+      typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) return null;
+  return {
+    taskId: "fallback-patch-proposal",
+    title: "Propose one evidence-based self-repair patch",
+    description: "Use sanitized failure evidence in the owner mission to propose one bounded change to the deterministic remediation classifier. If evidence does not establish a specific defect, do not invent a fix; preserve insufficient_evidence.",
+    actionType: "propose_code_patch",
+    objective: "Inspect the sanitized self-repair failure evidence in this mission and propose at most one focused, evidence-supported improvement to scripts/intelligence-remediation-planner.mjs. Add or refine only a safe failure fingerprint/root-cause classification and a regression test when observed evidence supports it. Preserve insufficient_evidence for unknown failures. Do not change permissions, secrets, authentication, security policy, workflows, deployment, wallet, transactions, or user data.",
+    baseSha,
+    targetPath: "scripts/intelligence-remediation-planner.mjs",
+    dependsOn: []
+  };
 }
 
 async function createIntelligenceFallbackPackage(env, mission, idempotencyKey, reason, ownerUid, options = {}) {
