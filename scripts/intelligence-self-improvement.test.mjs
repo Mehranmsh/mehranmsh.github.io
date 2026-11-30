@@ -50,6 +50,19 @@ test("diagnostic summary keeps only bounded aggregate failure evidence", () => {
   assert.equal("rawPayload" in summary.failureFingerprints[0], false);
 });
 
+test("diagnostic summary detects active packages and generator reservations", () => {
+  const summary = summarizeIntelligenceDiagnostics({
+    packages: { total: 9, attentionRequiredCount: 2, byStatus: [
+      { status: "queued", packageCount: 1 },
+      { status: "in_progress", packageCount: 2 },
+      { status: "completed", packageCount: 6 }
+    ] },
+    generatorLock: { status: "reserved", leaseActive: true }
+  });
+  assert.equal(summary.activePackages, 3);
+  assert.equal(summary.generatorLockActive, true);
+});
+
 test("self-repair submits one idempotent owner-scoped mission from sanitized diagnostics", async () => {
   const calls = [];
   const fetchImpl = async (url, options = {}) => {
@@ -130,6 +143,28 @@ test("manual dispatch uses a unique run-scoped key and scheduled recovery advanc
     "intelligence-self-repair:20261130T0900",
     "intelligence-self-repair:20261130T0915"
   ]);
+});
+
+test("self-repair waits for an active package instead of creating overlapping missions", async () => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    return { ok: true, json: async () => ({
+      packages: { total: 9, attentionRequiredCount: 2, byStatus: [{ status: "in_progress", packageCount: 1 }] },
+      blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 2 }],
+      generatorLock: { status: "reserved", leaseActive: true }
+    }) };
+  };
+  const result = await runIntelligenceSelfRepair({
+    baseUrl: "https://worker.example", ownerToken: "x".repeat(48),
+    baseSha: "d".repeat(40), eventName: "schedule",
+    now: new Date("2026-11-30T09:22:00.000Z"), fetchImpl
+  });
+  assert.equal(result.skipped, true);
+  assert.equal(result.reason, "active_work_package_exists");
+  assert.equal(result.activePackages, 1);
+  assert.equal(result.generatorLockActive, true);
+  assert.equal(calls.length, 1, "the planner must not be called while an active package or reservation exists");
 });
 
 test("self-repair reports the actual task count and planner for an existing duplicate package", async () => {
