@@ -1733,7 +1733,7 @@ test("Intelligence mission planner creates a bounded deterministic fallback when
   assert.match(planner, /ai_inference_failed/);
   assert.match(planner, /ai_response_invalid_json/);
   assert.match(planner, /ai_plan_validation_failed/);
-  assert.match(planner, /SELECT id,status FROM intelligence_work_packages WHERE idempotency_key=\?/);
+  assert.match(planner, /SELECT wp\.id,wp\.status,wp\.scope_json,[\s\S]*?WHERE wp\.idempotency_key=\?/);
 });
 
 test("owner mission intake is admin-gated and records custom missions through bounded read-only fallback", () => {
