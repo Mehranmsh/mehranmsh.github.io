@@ -94,11 +94,15 @@ function classifyFailureFingerprint(message) {
     try {
       const diagnostic = JSON.parse(safeDiagnosticText);
       if (Number.isInteger(diagnostic?.httpStatus) && diagnostic.httpStatus >= 100 && diagnostic.httpStatus <= 599) status = diagnostic.httpStatus;
+      const allowedErrorNames = new Set(["Error","TypeError","RangeError","SyntaxError","TimeoutError","AbortError"]);
+      const allowedTransportCodes = new Set(["ECONNRESET","ECONNREFUSED","EPIPE","ENOTFOUND","ETIMEDOUT","UND_ERR_CONNECT_TIMEOUT","UND_ERR_SOCKET","ABORT_ERR"]);
+      const errorName = allowedErrorNames.has(diagnostic?.errorName) ? diagnostic.errorName : null;
+      const transportCode = allowedTransportCodes.has(diagnostic?.transportCode) ? diagnostic.transportCode : null;
       if (diagnostic?.failureCode === "unclassified_executor_error") {
         return { id:"unclassified_executor_error", priority:"high",
           rootCause:"The executor failed but emitted only a generic safe failure code; the exact cause remains unproven",
-          recommendation:"Use the recorded action, stage, phase, and HTTP status to inspect the matching executor boundary; add only a bounded allowlisted error classification, never raw error text.",
-          httpStatus:status };
+          recommendation:"Use the recorded action, stage, phase, HTTP status, allowlisted error name, and transport code to inspect the matching executor boundary; add only a bounded allowlisted error classification, never raw error text.",
+          errorName, transportCode, httpStatus:status };
       }
     } catch {}
   }
@@ -119,7 +123,7 @@ export function buildIntelligenceFailureFingerprints(rows=[]) {
     const key = actionType + "|" + fingerprint.id + "|" + failureStage;
     const prior = grouped.get(key);
     if (prior) prior.count += 1;
-    else grouped.set(key, { actionType, id:fingerprint.id, priority:fingerprint.priority, rootCause:fingerprint.rootCause, recommendation:fingerprint.recommendation, failureStage, httpStatus:fingerprint.httpStatus, count:1, confidence:fingerprint.id === "unclassified_failure" ? "insufficient_evidence" : "high" });
+    else grouped.set(key, { actionType, id:fingerprint.id, priority:fingerprint.priority, rootCause:fingerprint.rootCause, recommendation:fingerprint.recommendation, failureStage, errorName:fingerprint.errorName || null, transportCode:fingerprint.transportCode || null, httpStatus:fingerprint.httpStatus, count:1, confidence:fingerprint.id === "unclassified_failure" ? "insufficient_evidence" : "high" });
   }
   return [...grouped.values()].sort((a,b) => (a.priority === "high" ? 0 : 1) - (b.priority === "high" ? 0 : 1) || b.count-a.count || a.id.localeCompare(b.id)).slice(0,30);
 }
