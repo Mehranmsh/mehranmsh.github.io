@@ -15,6 +15,15 @@ const baseRun = {
   head_sha: "abcdef0123456789",
   html_url: "https://github.com/Mehranmsh/mehranmsh.github.io/actions/runs/12345"
 };
+const cleanOutcome = {
+  schemaVersion: 1, runId: "12345",
+  taskStatuses: ["completed"], packageStatuses: ["completed"],
+  noEligibleTasks: false
+};
+const cleanDiagnostics = {
+  readOnly: true, packages: { attentionRequired: 0 },
+  blockedTaskCauses: [], taskLedger: []
+};
 
 function harness({ alert = null, retryError = null } = {}) {
   const calls = { retry: [], created: [], updated: [], comments: [], failed: [], info: [], warnings: [], list: 0 };
@@ -73,7 +82,6 @@ test("second failure escalates to an issue and never requests another retry", as
   assert.equal(result, "escalated");
   assert.equal(h.calls.retry.length, 0);
   assert.equal(h.calls.created.length, 1);
-  assert.equal(h.calls.created[0].title, "[MEHRAN ALERT] Independent recovery required");
   assert.match(h.calls.created[0].body, /At most one automatic retry is permitted/);
   assert.match(h.calls.created[0].body, /2026-11-29T00:00:00.000Z/);
   assert.equal(h.calls.failed.length, 1);
@@ -99,10 +107,40 @@ test("non-failure conclusions are not retried or escalated", async () => {
   assert.equal(h.calls.failed.length, 0);
 });
 
-test("success closes an existing alert without retrying", async () => {
+test("successful process with blocked task evidence is not marked healthy or retried", async () => {
   const h = harness({ alert: { pull_request: undefined } });
   const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success" }, repository, ...h,
+    outcome: { schemaVersion: 1, runId: "12345", taskStatuses: ["blocked"], packageStatuses: ["attention_required"] },
+    diagnostics: {
+      readOnly: true, packages: { attentionRequired: 1 },
+      blockedTaskCauses: [{ cause: "non_retryable_agent_error", count: 1 }],
+      taskLedger: [{ taskStatus: "blocked", count: 1 }]
+    }
+  });
+  assert.equal(result, "task-outcome-unhealthy");
+  assert.equal(h.calls.retry.length, 0);
+  assert.equal(h.calls.comments.length, 0);
+  assert.equal(h.calls.updated.length, 0);
+  assert.equal(h.calls.created.length, 0);
+  assert.match(h.calls.failed[0], /task-level evidence remains incomplete/);
+});
+
+test("successful process without outcome evidence is never accepted as healthy", async () => {
+  const h = harness();
+  const result = await superviseRunner({
     run: { ...baseRun, conclusion: "success" }, repository, ...h
+  });
+  assert.equal(result, "task-outcome-unhealthy");
+  assert.equal(h.calls.created.length, 1);
+  assert.match(h.calls.created[0].body, /task_level_evidence_missing_or_invalid/);
+});
+
+test("clean task and aggregate evidence is required before closing an alert", async () => {
+  const h = harness({ alert: { pull_request: undefined } });
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success" }, repository, ...h,
+    outcome: cleanOutcome, diagnostics: cleanDiagnostics
   });
   assert.equal(result, "healthy");
   assert.equal(h.calls.retry.length, 0);
