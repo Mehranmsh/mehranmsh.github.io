@@ -1,4 +1,5 @@
 import { buildDeterministicRoutinePlan } from "./scripts/intelligence-routine-planner.mjs";
+import { buildFallbackPatchProposalTask } from "./scripts/intelligence-fallback-patch-plan.mjs";
 import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";
 import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";
 import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";
@@ -6472,7 +6473,7 @@ async function createIntelligenceWorkPackage(env, input) {
   }
 }
 
-async function createIntelligenceFallbackPackage(env, mission, idempotencyKey, reason, ownerUid) {
+async function createIntelligenceFallbackPackage(env, mission, idempotencyKey, reason, ownerUid, options = {}) {
   const planSummary = "AI planning was unavailable. A fixed, read-only readiness package was created using only the existing allowlisted checks.";
   const scope = {
     mode: "read_only",
@@ -6480,9 +6481,14 @@ async function createIntelligenceFallbackPackage(env, mission, idempotencyKey, r
     plannerReason: cleanText(reason, 80) || "ai_unavailable",
     mission,
     planSummary,
-    allowedActions: ["service_health_report", "repository_quality_check", "source_security_audit", "inspect_repository"],
+    allowedActions: ["service_health_report", "repository_quality_check", "source_security_audit", "inspect_repository",
+      ...(buildFallbackPatchProposalTask({ mission, baseSha: options.baseSha, automatic: options.automatic }) ? ["propose_code_patch"] : [])],
+    ...(buildFallbackPatchProposalTask({ mission, baseSha: options.baseSha, automatic: options.automatic }) ? { optionalActions: ["propose_code_patch"] } : {}),
     forbidden: ["source_changes", "deployment", "secret_changes", "account_mutations", "financial_actions", "external_user_actions"]
   };
+  const patchProposalTask = buildFallbackPatchProposalTask({
+    mission, baseSha: options.baseSha, automatic: options.automatic
+  });
   const tasks = [
     {
       taskId: "service-health",
@@ -6512,7 +6518,8 @@ async function createIntelligenceFallbackPackage(env, mission, idempotencyKey, r
       actionType: "inspect_repository",
       paths: [...INTELLIGENCE_INSPECT_ALLOWED_PATHS],
       dependsOn: []
-    }
+    },
+    ...(patchProposalTask ? [patchProposalTask] : [])
   ];
   scope.acceptanceCriteria = [
     { id: "worker-online", description: "The production Worker is online", evidence: [{ taskId: "service-health", path: "worker", operator: "equals", expected: "online" }] },
@@ -6542,6 +6549,7 @@ async function createIntelligenceFallbackPackage(env, mission, idempotencyKey, r
     taskCount: created.taskCount || tasks.length,
     fallback: true,
     fallbackReason: scope.plannerReason,
+    patchProposalQueued: Boolean(patchProposalTask),
     safety: "Fixed read-only action allowlist enforced server-side; no source writes, deployments, secret access, or external actions."
   };
 }
@@ -6616,7 +6624,7 @@ async function planIntelligenceMission(env, input) {
     const safeDetail = cleanText(detail, 180);
     return input?.allowDeterministicFallback === false
       ? { success: false, error: `AI planning is unavailable (${safeReason})${safeDetail ? `: ${safeDetail}` : ""}; no custom mission package was created.`, code: -32003, plannerUnavailable: true, reason: safeReason }
-      : createIntelligenceFallbackPackage(env, mission, idempotencyKey, safeReason, input?.ownerUid);
+      : createIntelligenceFallbackPackage(env, mission, idempotencyKey, safeReason, input?.ownerUid, { baseSha: repositoryBaseSha, automatic: input?.automatic === true });
   };
   if (!mission || !idempotencyKey || !/^[A-Za-z0-9._:-]{8,120}$/.test(idempotencyKey)) {
     return { success: false, error: "A mission and valid idempotency key are required.", code: -32602 };
