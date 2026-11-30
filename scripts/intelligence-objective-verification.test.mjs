@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./intelligence-objective-verification.mjs";
+import { getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./intelligence-objective-verification.mjs";
+
+test("planner evidence contract is exported from the same allowlist used by validation", () => {
+  const contract = getIntelligenceAcceptanceEvidenceContract();
+  assert.deepEqual(contract.service_health_report, ["type", "generatedAt", "worker", "database", "scheduler", "scope"]);
+  assert.deepEqual(contract.propose_code_patch, ["type", "generatedAt", "requestId", "requestHash", "proposalId", "path", "artifactSha256", "diffSha256", "status", "baseSha", "targetPath", "validationMode", "summary"]);
+  assert.equal(contract.worker, undefined);
+});
 
 const tasks = [
   { taskId: "health", actionType: "service_health_report", status: "completed", result_text: JSON.stringify({ type: "service_health_report", worker: "online", database: true }) },
