@@ -61,3 +61,9 @@ test("structured network transport failures remain eligible for bounded retry", 
   assert.equal(result.kind, "transient");
   assert.equal(result.quarantine, false);
 });
+
+test("HTTP 408 request timeouts remain eligible for bounded retry", () => {
+  const result = classifyIntelligenceFailure("Agent API HTTP 408: request timeout");
+  assert.equal(result.kind, "transient");
+  assert.equal(result.quarantine, false);
+});
