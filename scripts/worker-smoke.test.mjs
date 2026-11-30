@@ -713,10 +713,13 @@ test("Agent runner verifies durable result checkpoint digests before resuming wo
   assert.match(runnerSource, /verifyIntelligenceResultCheckpoint\(savedCheckpoint, \{ maxResultChars: 3000 \}\)/);
 });
 
-test("Agent patch proposal runner checkpoints an immutable base and submits a stable task request ID", () => {
+test("Agent patch proposal runner checkpoints an immutable base and scopes its stable request ID to the base commit", () => {
   assert.match(runnerSource, /if \(task\.actionType === "propose_code_patch"\)/);
   assert.match(runnerSource, /\/agent\/v1\/patch-proposals\/generate/);
-  assert.match(runnerSource, /requestId: task\.id/);
+  assert.match(runnerSource, /function buildPatchGenerationRequestId\(taskId, baseSha\)/);
+  assert.match(runnerSource, /requestId: patchRequestId/);
+  assert.match(runnerSource, /buildPatchGenerationRequestId\(task\.id, baseSha\)/);
+  assert.match(runnerSource, /mehran-intelligence-patch-request\\n/);
   assert.match(runnerSource, /checkpoint: \{ baseSha \}/);
   assert.match(runnerSource, /retryable = !isWorkersAIInferenceFailure && \(/);
   assert.match(runnerSource, /isWorkersAIInferenceFailure = error\?\.safeDiagnostic\?\.stage === "workers_ai_inference"/);
