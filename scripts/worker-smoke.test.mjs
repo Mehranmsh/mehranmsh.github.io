@@ -3036,6 +3036,8 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
   assert.ok(route.includes("EXISTS (SELECT 1 FROM intelligence_tasks it WHERE it.work_package_id=intelligence_work_packages.id)"), "empty legacy packages must be flagged for review");
   assert.ok(route.includes("GROUP BY status ORDER BY status LIMIT 20"), "scope diagnostics must bound grouped output");
   assert.ok(route.includes("const ownerOrchestrationRoute =") && route.includes('path === "/agent/v1/work-packages/scope-diagnostics" && method === "GET"'), "scope diagnostics must use owner orchestration authentication");
+  assert.ok(route.includes('const structuredCode = /"failureCode"\\s*:\\s*"([a-z0-9_]+)"/i'), "structured failure codes must be extracted from JSON with whitespace-aware matching");
+  assert.ok(!route.includes('const structuredCode = /"failureCode"\\\\s*:\\\\s*'), "structured failure-code extraction must not match literal backslash-s sequences");
 
   assert.ok(route.includes('path.startsWith("/agent/v1/work-packages/") && method === "GET"'));
   assert.ok(route.includes('path.startsWith("/agent/v1/notifications/") && method === "POST"'), "notification delivery must require the separate owner orchestration identity");
