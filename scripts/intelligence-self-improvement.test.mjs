@@ -87,3 +87,34 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.match(submitted.mission, /non_retryable_agent_error/);
   assert.match(submitted.mission, /input_contract/);
 });
+
+
+test("self-repair reports the actual task count and planner for an existing duplicate package", async () => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    if (url.endsWith("/scope-diagnostics")) {
+      return { ok: true, json: async () => ({
+        packages: { total: 8, attentionRequiredCount: 2 },
+        blockedTaskCauses: [{ cause: "execution_blocked", taskCount: 2 }]
+      }) };
+    }
+    return { ok: true, json: async () => ({
+      success: true, duplicate: true, workPackageId: "existing-package",
+      status: "completed", taskCount: 4, planner: "deterministic_fallback"
+    }) };
+  };
+  const result = await runIntelligenceSelfRepair({
+    baseUrl: "https://worker.example",
+    ownerToken: "x".repeat(48),
+    baseSha: "b".repeat(40),
+    eventName: "schedule",
+    now: new Date("2026-11-30T09:07:00.000Z"),
+    fetchImpl
+  });
+  assert.equal(result.duplicate, true);
+  assert.equal(result.workPackageId, "existing-package");
+  assert.equal(result.taskCount, 4);
+  assert.equal(result.planner, "deterministic_fallback");
+  assert.equal(calls.length, 2);
+});
