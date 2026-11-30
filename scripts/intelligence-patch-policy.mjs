@@ -1,20 +1,20 @@
 const MAX_PATCH_BYTES = 16384;
 const MAX_CHANGED_LINES = 160;
-// Source repair may touch application modules, but never the Worker control plane,
-// auth/security/financial boundaries, deployment configuration, or generated data.
+// Patch proposals can target application modules, but never the Worker control plane,
+// secrets, wallet/private data, security policy, or protected Intelligence executors.
 const ALLOWED_ROOT_FILES = new Set(["index.html","social.html","nexus.html","ai.html","services.html","music-studio.html","instrument-sampler.js"]);
 const ALLOWED_PREFIXES = Object.freeze(["scripts/","src/","pages/","components/","modules/","social/","nexus/","ai/","music-studio/","studio/","assets/js/","assets/css/","public/js/","public/css/"]);
-const FORBIDDEN_PATH = /(?:^|\/)(?:\.env[^/]*|[^/]*(?:secret|credential|wallet|private[-_]?key|private[-_]?data|user[-_]?data|account[-_]?data)[^/]*|(?:auth|security|identity|wallet|payments?|transactions?|credentials?)(?:[-_.][^/]*)?|private(?:\.|\/$|$)|node_modules|\.github(?:\/|$)|vendor|dist|build|coverage|\.git|\.next|\.cache|migrations?|wrangler[^/]*|worker\.js|[^/]*(?:deploy|release|publish)[^/]*)\/?/i;
+const FORBIDDEN_PATH = /(?:^|\/)(?:\.env[^/]*|[^/]*(?:secret|credential|wallet|private[-_]?key|private[-_]?data|user[-_]?data|account[-_]?data)[^/]*|private(?:\.|\/$|$)|node_modules|\.github(?:\/|$)|vendor|dist|build|coverage|\.git|\.next|\.cache|migrations?|[^/]*(?:deploy|release|publish)[^/]*)\/?/i;
+const FORBIDDEN_PATCH_PATH = /(?:^|\/)(?:worker\.js|wrangler[^/]*|(?:security|identity|wallet|payments?|transactions?|credentials?)(?:[-_.][^/]*)?)\/?/i;
 const PROTECTED_CONTROL_PLANE = /^scripts\/intelligence-(?:agent|capabilities|patch-policy|patch-apply|patch-artifact|patch-generation(?:-service)?|private-patch-store|proposal-pr-runner|ai-policy|ai-budget-policy|checkpoint|mission-generator-policy|self-improvement)\.mjs$/i;
 function fail(code) { return { ok: false, code }; }
 export function isAllowedPatchPath(path) {
   if (typeof path !== "string" || !path || path.length > 240 || path.startsWith("/") || !/^[A-Za-z0-9_./-]+$/.test(path) ||
       path.includes("\\") || path.split("/").some(part => !part || part === "." || part === "..") ||
-      FORBIDDEN_PATH.test(path) || PROTECTED_CONTROL_PLANE.test(path) ||
+      FORBIDDEN_PATH.test(path) || FORBIDDEN_PATCH_PATH.test(path) || PROTECTED_CONTROL_PLANE.test(path) ||
       !/\.(?:mjs|js|jsx|ts|tsx|html|css|json|py)$/i.test(path)) return false;
   return ALLOWED_ROOT_FILES.has(path) || ALLOWED_PREFIXES.some(prefix => path.startsWith(prefix));
 }
-function count(value) {
   if (value === undefined) return 1;
   const n=Number(value); return Number.isSafeInteger(n)&&n>=0&&n<=MAX_CHANGED_LINES? n:null;
 }
