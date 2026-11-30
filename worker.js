@@ -6263,7 +6263,7 @@ export function validateIntelligenceWorkPackage(input) {
     return fail("A valid idempotencyKey, title, and 1-20 tasks are required.");
   }
   if (!["low", "normal", "high"].includes(priority)) return fail("Invalid work package priority.");
-  if (!scopeJson || scopeJson.length > 4000) return fail("Work package scope exceeds the 4 KB limit.");
+  if (!scopeJson || scopeJson.length > 12000) return fail("Work package scope exceeds the 12 KB limit.");
   const globalAllowedActions = ["service_health_report", "repository_quality_check", "source_security_audit", "inspect_repository", "run_repository_tests", "propose_code_patch"];
   const scopedActionsDeclared = Object.hasOwn(scope, "allowedActions");
   const scopedActions = scope.allowedActions;
@@ -6841,12 +6841,24 @@ async function planIntelligenceMission(env, input) {
   });
   if (!created.success) {
     if (created.code === -32602) {
-      console.error("INTELLIGENCE_PLAN_VALIDATION_REJECTED", {
-        reason: cleanText(created.error, 240),
+      const validationCodes = new Map([
+        ["A valid idempotencyKey, title, and 1-20 tasks are required.", "package_identity_invalid"],
+        ["Invalid work package priority.", "priority_invalid"],
+        ["Work package scope exceeds the 12 KB limit.", "scope_size_limit"],
+        ["Work package scope.allowedActions must explicitly authorize every task using a unique, non-empty bounded capability list.", "scope_actions_invalid"],
+        ["Work package scope.optionalActions may contain only the explicitly authorized optional AI patch capability.", "optional_actions_invalid"],
+        ["Invalid task definition or action outside the bounded capability allowlist.", "task_definition_invalid"],
+        ["Dependencies must be unique and reference earlier tasks in this package; cycles and forward references are rejected.", "dependency_invalid"]
+      ]);
+      const validationCode = validationCodes.get(created.error) || "other_validation_error";
+      console.error("INTELLIGENCE_PLAN_VALIDATION_REJECTED", JSON.stringify({
+        traceId,
+        validationCode,
         taskCount: normalizedTasks.length,
         taskTypes: normalizedTasks.map(item => cleanText(item?.actionType, 60))
-      });
-      return fallback("ai_plan_validation_failed", created.error);
+      }));
+      const fallbackResult = await fallback("ai_plan_validation_failed");
+      return { ...fallbackResult, plannerValidationCode: validationCode };
     }
     return { success: false, error: created.error || "AI-generated work package failed validation.", code: created.code || -32602 };
   }
