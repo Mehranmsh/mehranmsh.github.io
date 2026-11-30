@@ -2,6 +2,8 @@ name: MEHRAN INTELLIGENCE Independent Recovery Supervisor
 
 on:
   workflow_run:
+    workflows:
+      - "MEHRAN INTELLIGENCE private work-package runner"
     types: [completed]
 
 permissions:
