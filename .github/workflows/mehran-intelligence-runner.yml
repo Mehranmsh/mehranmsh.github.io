@@ -305,10 +305,7 @@ jobs:
           // excludes AI inference. Run it automatically on every scheduled tick and runner
           // workflow/source push; owner authorization and the Worker's D1 reservation remain
           // mandatory. AI-capable task execution stays behind its separate opt-in gate.
-          const missionGenerationRequested =
-            process.env.GITHUB_EVENT_NAME === "schedule" ||
-            process.env.GITHUB_EVENT_NAME === "push" ||
-            process.env.GITHUB_EVENT_NAME === "workflow_dispatch";
+          const missionGenerationRequested = process.env.GITHUB_EVENT_NAME === "push";
           if (missionGenerationRequested) {
             if (orchestratorToken.length < 40 || orchestratorToken.length > 200) {
               console.log("[mission-generator] Disabled for this tick: owner orchestration token is unavailable.");
@@ -355,6 +352,9 @@ jobs:
                 }
               }
             }
+          }
+          if (process.env.GITHUB_EVENT_NAME === "schedule" || process.env.GITHUB_EVENT_NAME === "workflow_dispatch") {
+            console.log("[mission-generator] Skipped: the self-repair planner already submitted this tick's owner mission.");
           }
           // Automatic baseline, AI self-improvement, and fixed-test package seeding is intentionally disabled.
           // The runner processes explicitly queued, approved work packages plus the opt-in read-only generator above.

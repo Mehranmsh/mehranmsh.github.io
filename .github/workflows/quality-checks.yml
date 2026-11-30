@@ -91,6 +91,19 @@ jobs:
           console.log("PASS: schedule guard filters qualifying events and retains bounded owner-runner fallback.");
           NODE
 
+      - name: Verify self-repair owns scheduled mission generation
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          import assert from "node:assert/strict";
+          const source = readFileSync(".github/workflows/mehran-intelligence-runner.yml", "utf8");
+          assert.match(source, /const missionGenerationRequested = process\.env\.GITHUB_EVENT_NAME === "push";/,
+            "scheduled and manual ticks must use the self-repair mission planner, not a competing routine generator");
+          assert.match(source, /self-repair planner already submitted this tick's owner mission/,
+            "runner must explain why the duplicate generator is skipped on self-repair ticks");
+          console.log("PASS: scheduled/manual self-repair ticks cannot collide with the generic mission generator.");
+          NODE
+
       - name: Run Worker smoke tests
         run: node --test scripts/worker-smoke.test.mjs
 
