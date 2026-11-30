@@ -146,7 +146,7 @@ test("nested safe executor diagnostics retain bounded stage, HTTP status, and al
   const checkpoint = fingerprints.find(x=>x.actionType==="inspect_repository" && x.failureStage==="checkpoint");
   assert.equal(execute.id,"unclassified_executor_error");
   assert.equal(execute.count,1);
-  assert.equal(execute.confidence,"high");
+  assert.equal(execute.confidence,"insufficient_evidence");
   assert.equal(execute.errorName,"TypeError");
   assert.equal(execute.transportCode,"ECONNRESET");
   assert.equal(checkpoint.id,"unclassified_executor_error");
