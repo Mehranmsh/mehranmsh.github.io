@@ -1,9 +1,10 @@
 export function shouldRunIntelligenceSelfRepair({ eventName, now = new Date() } = {}) {
   const date = now instanceof Date ? now : new Date(now);
-  return eventName === "schedule" &&
-    Number.isFinite(date.getTime()) &&
-    date.getUTCMinutes() < 15 &&
-    date.getUTCHours() % 4 === 0;
+  if (!Number.isFinite(date.getTime())) return false;
+  // Scheduled ticks run once per UTC hour at :07. Manual dispatch is available
+  // immediately; the hourly idempotency key prevents duplicate mission creation.
+  if (eventName === "workflow_dispatch") return true;
+  return eventName === "schedule" && date.getUTCMinutes() < 15;
 }
 
 export function summarizeIntelligenceDiagnostics(data = {}) {
@@ -23,10 +24,18 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
         count: Math.max(0, Number(item?.taskCount) || 0)
       }))
     : [];
+  const categories = Array.isArray(data.nonRetryableFailureDiagnostics?.categories)
+    ? data.nonRetryableFailureDiagnostics.categories.slice(0, 12).map(item => ({
+        actionType: String(item?.actionType || "other").slice(0, 48),
+        category: String(item?.category || "unknown").slice(0, 64),
+        count: Math.max(0, Number(item?.taskCount) || 0)
+      }))
+    : [];
   return {
     attentionRequiredPackages: Math.max(0, Number(data.packages?.attentionRequiredCount) || 0),
     totalPackages: Math.max(0, Number(data.packages?.total) || 0),
     blockedTasks: blocked,
+    failureCategories: categories,
     nonRetryableFailuresInspected: Math.max(0, Number(data.nonRetryableFailureDiagnostics?.inspected) || 0),
     failureFingerprints: fingerprints
   };
@@ -59,17 +68,19 @@ export async function runIntelligenceSelfRepair({
   const summary = summarizeIntelligenceDiagnostics(diagnostics);
   const actionable = summary.attentionRequiredPackages > 0 ||
     summary.blockedTasks.some(item => item.count > 0) ||
+    summary.failureCategories.some(item => item.count > 0) ||
     summary.failureFingerprints.some(item => item.count > 0);
   if (!actionable) return { skipped: true, reason: "no_actionable_failures" };
 
   const date = now instanceof Date ? now : new Date(now);
+  // One mission per UTC hour even if a scheduled tick and a manual dispatch overlap.
   const cycleKey = date.toISOString().slice(0, 13).replace(/[-:]/g, "");
   const mission = [
-    "Autonomous MEHRAN INTELLIGENCE self-repair cycle. Diagnose the highest-priority actionable failures using the sanitized evidence below.",
-    "Inspect only the minimum relevant allowlisted source files. Identify a specific root cause before proposing a fix.",
+    "Autonomous MEHRAN INTELLIGENCE self-repair cycle. Diagnose and prioritize the largest actionable failure groups using the sanitized evidence below.",
+    "Start with the highest-count concrete failure category. Inspect only the minimum relevant allowlisted source files and compare producer/consumer contracts, executor input schemas, and immutable-checkout assumptions.",
     "If evidence is sufficient, create at most one bounded single-file code patch proposal for a non-sensitive application or Intelligence executor source file, then let the isolated proposal runner test it and open a draft review PR.",
+    "If the first candidate lacks evidence, do not stop at a generic summary: create a bounded read-only inspection task that captures the missing allowlisted evidence needed to identify its exact root cause.",
     "Do not modify authentication, authorization, security policy, secrets, credentials, wallet, transactions, personal data, workflows, deployment configuration, or migrations. Never request or expose secret values.",
-    "If evidence is insufficient, create read-only inspection tasks and state exactly what evidence is missing. Do not invent a fix.",
     "Sanitized failure evidence: " + JSON.stringify(summary)
   ].join("\n");
 
