@@ -55,11 +55,12 @@ test("diagnostic summary detects active packages and generator reservations", ()
     packages: { total: 9, attentionRequiredCount: 2, byStatus: [
       { status: "queued", packageCount: 1 },
       { status: "in_progress", packageCount: 2 },
+      { status: "waiting_retry", packageCount: 3 },
       { status: "completed", packageCount: 6 }
     ] },
     generatorLock: { status: "reserved", leaseActive: true }
   });
-  assert.equal(summary.activePackages, 3);
+  assert.equal(summary.activePackages, 6);
   assert.equal(summary.generatorLockActive, true);
 });
 
