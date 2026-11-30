@@ -490,10 +490,14 @@ test("private runner processes queued work without automatically seeding baselin
   assert.doesNotMatch(runnerSource, /mehran-intelligence-fixed-tests-v2-/);
   assert.match(runnerSource, /const allowAiTasks = areAutomaticIntelligenceAIPatchTasksEnabled\(process\.env\)/);
   assert.match(runnerSource, /const deterministicTaskClaimPath = "\/agent\/v1\/tasks\/next\?mode=deterministic"/);
-  assert.match(runnerSource, /let claim = await request\(deterministicTaskClaimPath\)/);
-  assert.match(runnerSource, /if \(!claim\.task && allowAiTasks\)[\s\S]*?request\(optionalAiTaskClaimPath\)/);
-  assert.ok(runnerSource.indexOf("deterministicTaskClaimPath") < runnerSource.indexOf("optionalAiTaskClaimPath"),
-    "required deterministic tasks must be checked before optional AI patch proposals");
+  assert.match(runnerSource, /let aiProposalClaimed = false/);
+  assert.match(runnerSource, /reservedAiProposalSlot = allowAiTasks && !aiProposalClaimed && count === 4/);
+  assert.match(runnerSource, /if \(reservedAiProposalSlot\)[\s\S]*?request\(optionalAiTaskClaimPath\)[\s\S]*?request\(deterministicTaskClaimPath\)/);
+  assert.match(runnerSource, /if \(!claim\.task && allowAiTasks && !aiProposalClaimed\)[\s\S]*?request\(optionalAiTaskClaimPath\)/);
+  assert.match(runnerSource, /task\?\.actionType === "propose_code_patch"\) aiProposalClaimed = true/);
+  assert.ok(runnerSource.indexOf("deterministicTaskClaimPath") < runnerSource.indexOf("reservedAiProposalSlot"),
+    "deterministic tasks retain first priority before the reserved AI repair slot");
+  assert.match(runnerSource, /permanently non-empty deterministic queue cannot starve the repair path/);
   assert.match(runnerSource, /mode=deterministic/);
   assert.match(workerSource, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "all"/);
   assert.match(workerSource, /claimMode === "deterministic"/);
