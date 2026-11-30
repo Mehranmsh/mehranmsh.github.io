@@ -8285,8 +8285,9 @@ export default {
             return error("Generation request reservation failed.",409);
           }
           if (reserved.status !== "processing") return error("Generation request was concurrently reserved; retry the same request ID.",409);
-          // Only the atomic single-winner reservation consumes an IP rate-limit slot.
-          if (!await checkRateLimit(env,request,"intelligence-patch-generation",3,86400,86400)) {
+          // A new atomic reservation consumes an IP rate-limit slot; retrying the same
+          // immutable request must not spend another slot from the daily creation limit.
+          if (!retryingExistingRequest && !await checkRateLimit(env,request,"intelligence-patch-generation",3,86400,86400)) {
             await env.DB.prepare(
               "UPDATE intelligence_patch_generation_requests SET status='failed',failure_code='rate_limited',updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='processing'"
             ).bind(body.requestId).run();
