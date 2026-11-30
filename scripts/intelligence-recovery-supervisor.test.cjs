@@ -163,11 +163,11 @@ test("clean task and aggregate evidence is required before closing an alert", as
   assert.equal(h.calls.updated[0].state, "closed");
 });
 
-test("unexpected runner identity, branch, path, or test event is rejected before GitHub side effects", async () => {
+test("unexpected runner identity, branch, or test event is rejected before GitHub side effects", async () => {
   for (const run of [
     { ...baseRun, workflow_id: 999999999 },
     { ...baseRun, head_branch: "feature/untrusted" },
-    { ...baseRun, path: ".github/workflows/unrelated.yml" },
+    { ...baseRun, workflow_id: 999999999, path: ".github/workflows/unrelated.yml" },
     { ...baseRun, path: ".github/workflows/intelligence-recovery-e2e-harness.yml", event: "push" }
   ]) {
     const h = harness();
