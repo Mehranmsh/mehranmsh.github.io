@@ -10,8 +10,13 @@ function assessTaskOutcome(run, outcome, diagnostics) {
       !Array.isArray(outcome.packageStatuses) ||
       (outcome.taskStatuses.length === 0 && outcome.packageStatuses.length === 0 && outcome.noEligibleTasks !== true) ||
       outcome.runnerJobStatus !== "success" ||
+      (outcome.taskStatuses.length === 0 && outcome.noEligibleTasks !== true) ||
       !diagnostics || diagnostics.readOnly !== true ||
-      !diagnostics.packages || !Array.isArray(diagnostics.blockedTaskCauses)) {
+      !Number.isInteger(diagnostics.packages?.attentionRequired) || diagnostics.packages.attentionRequired < 0 ||
+      !Array.isArray(diagnostics.blockedTaskCauses) ||
+      !diagnostics.blockedTaskCauses.every(item => typeof item?.cause === "string" && Number.isInteger(item?.count) && item.count >= 0) ||
+      !Array.isArray(diagnostics.taskLedger) ||
+      !diagnostics.taskLedger.every(item => typeof item?.taskStatus === "string" && Number.isInteger(item?.count) && item.count >= 0)) {
     return { healthy: false, reason: "task_level_evidence_missing_or_invalid" };
   }
 
