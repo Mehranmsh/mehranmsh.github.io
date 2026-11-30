@@ -123,7 +123,7 @@ export function buildIntelligenceFailureFingerprints(rows=[]) {
     const key = actionType + "|" + fingerprint.id + "|" + failureStage;
     const prior = grouped.get(key);
     if (prior) prior.count += 1;
-    else grouped.set(key, { actionType, id:fingerprint.id, priority:fingerprint.priority, rootCause:fingerprint.rootCause, recommendation:fingerprint.recommendation, failureStage, httpStatus:fingerprint.httpStatus, count:1, confidence:fingerprint.id === "unclassified_failure" ? "insufficient_evidence" : "high" });
+    else grouped.set(key, { actionType, id:fingerprint.id, priority:fingerprint.priority, rootCause:fingerprint.rootCause, recommendation:fingerprint.recommendation, failureStage, errorName:fingerprint.errorName || null, transportCode:fingerprint.transportCode || null, httpStatus:fingerprint.httpStatus, count:1, confidence:fingerprint.id === "unclassified_failure" ? "insufficient_evidence" : "high" });
   }
   return [...grouped.values()].sort((a,b) => (a.priority === "high" ? 0 : 1) - (b.priority === "high" ? 0 : 1) || b.count-a.count || a.id.localeCompare(b.id)).slice(0,30);
 }
