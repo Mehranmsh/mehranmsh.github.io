@@ -8905,6 +8905,20 @@ export default {
             "FROM intelligence_work_packages wp WHERE wp.status IN ('queued','in_progress','waiting_retry') " +
             "ORDER BY CASE wp.status WHEN 'in_progress' THEN 0 WHEN 'waiting_retry' THEN 1 ELSE 2 END,wp.updated_at ASC LIMIT 10"
           ).all();
+          const blockerTaskDiagnostics = await env.DB.prepare(
+            "SELECT t.work_package_id," +
+            "CASE WHEN t.action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') THEN t.action_type ELSE 'other' END AS action_type," +
+            "CASE WHEN t.last_error_code IN ('dependency_terminal','dependency_missing','dependency_cross_package','attempt_limit_reached','unsupported_action','action_not_in_package_scope','approval_required','claim_expired_max_attempts','claim_expired_retry','transient_execution_error','retry_limit_reached','execution_blocked','non_retryable_agent_error') THEN t.last_error_code WHEN t.last_error_code IS NULL OR t.last_error_code='' THEN 'no_error_code' WHEN length(t.last_error_code)<=48 AND t.last_error_code NOT GLOB '*[^a-z0-9_]*' THEN t.last_error_code ELSE 'other' END AS cause," +
+            "COUNT(*) AS task_count FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id " +
+            "WHERE wp.status IN ('queued','in_progress','waiting_retry') AND t.status IN ('blocked','failed','cancelled') " +
+            "GROUP BY t.work_package_id,action_type,cause ORDER BY t.work_package_id,action_type,cause LIMIT 120"
+          ).all();
+          const blockerCauseRows = (blockerTaskDiagnostics.results || []).map(row => ({
+            packageId: cleanText(row.work_package_id, 100),
+            actionType: ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(row.action_type) ? row.action_type : "other",
+            cause: /^[a-z0-9_]{1,48}$/.test(String(row.cause || "")) ? row.cause : "other",
+            taskCount: Math.max(0, Number(row.task_count) || 0)
+          }));
           const blockers = (blockerRows.results || []).map(row => ({
             id: cleanText(row.id, 100),
             title: cleanText(row.title, 120),
@@ -8917,7 +8931,8 @@ export default {
               retryWaiting: Math.max(0, Number(row.retry_wait_tasks) || 0),
               awaitingApproval: Math.max(0, Number(row.approval_tasks) || 0),
               terminalProblem: Math.max(0, Number(row.terminal_problem_tasks) || 0)
-            }
+            },
+            terminalCauses: blockerCauseRows.filter(item => item.packageId === cleanText(row.id, 100)).map(({actionType,cause,taskCount}) => ({actionType,cause,taskCount}))
           }));
           const generatorLock = await env.DB.prepare(
             "SELECT status,expires_at,updated_at,CASE WHEN datetime(expires_at)>datetime('now') THEN 1 ELSE 0 END AS lease_active FROM intelligence_mission_generator_lock WHERE id=1"
