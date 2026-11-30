@@ -900,8 +900,7 @@ jobs:
           }
           let aiProposalClaimed = false;
           for (let count = 0; count < 5 && Date.now() < taskExecutionDeadline; count++) {
-            // Reserve the fifth execution slot for one AI patch proposal so a permanently
-            // non-empty deterministic queue cannot starve the repair path.
+            // Reserve the fifth execution slot so a permanently non-empty deterministic queue cannot starve the repair path.
             const reservedAiProposalSlot = allowAiTasks && !aiProposalClaimed && count === 4;
             let claim;
             if (reservedAiProposalSlot) {
