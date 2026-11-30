@@ -102,3 +102,35 @@ test("structured executor fingerprints are classified without returning raw erro
   assert.ok(fingerprints.some(item => item.id === "unclassified_failure" && item.count === 1));
   assert.equal(JSON.stringify(fingerprints).includes("must-not-escape"), false);
 });
+
+
+test("HTTP failure fingerprints retain exact status, task action, and bounded executor stage", () => {
+  const fingerprints = buildIntelligenceFailureFingerprints([
+    { action_type: "inspect_repository", result_text: "Agent API HTTP 400: rejected input" },
+    { action_type: "inspect_repository", result_text: "Agent API HTTP 403: rejected" },
+    { action_type: "run_repository_tests", result_text: "stage=verify_report; HTTP 422: invalid report" },
+    { action_type: "service_health_report", result_text: "Agent API HTTP 503: service error" }
+  ]);
+  const badRequest = fingerprints.find(item => item.id === "http_400_bad_request");
+  const forbidden = fingerprints.find(item => item.id === "http_403_forbidden");
+  const unprocessable = fingerprints.find(item => item.id === "http_422_unprocessable");
+  const upstream = fingerprints.find(item => item.id === "http_5xx_server_error");
+  assert.equal(badRequest.actionType, "inspect_repository");
+  assert.equal(badRequest.failureStage, "agent_api_request");
+  assert.equal(badRequest.httpStatus, 400);
+  assert.equal(forbidden.httpStatus, 403);
+  assert.equal(unprocessable.failureStage, "verify_report");
+  assert.equal(unprocessable.httpStatus, 422);
+  assert.equal(upstream.httpStatus, 503);
+  assert.equal(JSON.stringify(fingerprints).includes("rejected input"), false);
+});
+
+test("failure fingerprint classification never leaks raw errors or unapproved stage labels", () => {
+  const fingerprints = buildIntelligenceFailureFingerprints([
+    { action_type: "inspect_repository", result_text: "stage=read_secret_value; token=never-return-this-value HTTP 404" }
+  ]);
+  assert.equal(fingerprints[0].failureStage, "unknown_stage");
+  assert.equal(fingerprints[0].httpStatus, 404);
+  assert.equal(JSON.stringify(fingerprints).includes("never-return-this-value"), false);
+  assert.equal(JSON.stringify(fingerprints).includes("read_secret_value"), false);
+});
