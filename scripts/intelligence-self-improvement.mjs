@@ -155,7 +155,7 @@ export async function runIntelligenceSelfRepair({
     taskCount: Number(result.taskCount) || 0,
     planner: typeof result.planner === "string" ? result.planner.slice(0, 48) : result.planner?.provider || "unknown",
     fallback: result.fallback === true,
-    fallbackReason: result.fallback === true && typeof result.fallbackReason === "string"
+    fallbackReason: typeof result.fallbackReason === "string"
       ? result.fallbackReason.slice(0, 80)
       : null,
     diagnostic,
