@@ -3,10 +3,63 @@ const RUNNER_WORKFLOW_PATH = ".github/workflows/mehran-intelligence-runner.yml";
 const TEST_WORKFLOW_PATH = ".github/workflows/intelligence-recovery-e2e-harness.yml";
 const ALERT_TITLE = "[MEHRAN ALERT] Independent recovery required";
 
-module.exports = async function superviseRunner({ run, repository, github, core, now = () => new Date() }) {
+function assessTaskOutcome(run, outcome, diagnostics) {
+  if (!outcome || outcome.schemaVersion !== 1 ||
+      String(outcome.runId || "") !== String(run.id) ||
+      !Array.isArray(outcome.taskStatuses) ||
+      !Array.isArray(outcome.packageStatuses) ||
+      !diagnostics || diagnostics.readOnly !== true ||
+      !diagnostics.packages || !Array.isArray(diagnostics.blockedTaskCauses)) {
+    return { healthy: false, reason: "task_level_evidence_missing_or_invalid" };
+  }
+
+  const taskFailures = outcome.taskStatuses.filter(status => status !== "completed");
+  const packageFailures = outcome.packageStatuses.filter(status => status !== "completed");
+  const blockedTasks = diagnostics.blockedTaskCauses.reduce((sum, item) =>
+    sum + Math.max(0, Number(item?.count) || 0), 0);
+  const attentionPackages = Math.max(0, Number(diagnostics.packages.attentionRequired) || 0);
+  const ledgerBlocked = (Array.isArray(diagnostics.taskLedger) ? diagnostics.taskLedger : [])
+    .filter(item => item?.taskStatus === "blocked")
+    .reduce((sum, item) => sum + Math.max(0, Number(item?.count) || 0), 0);
+
+  const healthy = taskFailures.length === 0 &&
+    packageFailures.length === 0 &&
+    blockedTasks === 0 &&
+    ledgerBlocked === 0 &&
+    attentionPackages === 0;
+
+  return {
+    healthy,
+    reason: healthy ? "all_task_and_package_evidence_completed" :
+      taskFailures.length || packageFailures.length ? "run_contains_incomplete_task_or_package" :
+      "aggregate_diagnostics_still_contain_blockers",
+    taskFailures: taskFailures.length,
+    packageFailures: packageFailures.length,
+    blockedTasks: Math.max(blockedTasks, ledgerBlocked),
+    attentionPackages
+  };
+}
+
+async function upsertAlert({ repository, github, alert, body }) {
+  if (alert) {
+    await github.rest.issues.update({
+      ...repository, issue_number: alert.number, body
+    });
+    return alert.number;
+  }
+  const created = await github.rest.issues.create({
+    ...repository, title: ALERT_TITLE, body
+  });
+  return created.data.number;
+}
+
+module.exports = async function superviseRunner({
+  run, repository, github, core, outcome = null, diagnostics = null,
+  now = () => new Date()
+}) {
   const isProductionRunner = run?.path === RUNNER_WORKFLOW_PATH;
   const isIsolatedTestRunner = run?.path === TEST_WORKFLOW_PATH && run?.event === "workflow_dispatch";
-  if (!run || !Number.isInteger(run.id) || run.name !== EXPECTED_RUNNER_NAME ||
+  if (!run || !Number.isInteger(run.id) ||
       (!isProductionRunner && !isIsolatedTestRunner) ||
       run.head_branch !== "main" ||
       run.head_repository?.full_name !== repository.owner + "/" + repository.repo) {
@@ -20,28 +73,51 @@ module.exports = async function superviseRunner({ run, repository, github, core,
   const alert = found.data.find(item => !item.pull_request && item.title === ALERT_TITLE);
 
   if (run.conclusion === "success") {
+    const assessment = assessTaskOutcome(run, outcome, diagnostics);
+    if (!assessment.healthy) {
+      const body = [
+        "## Runner process succeeded, but INTELLIGENCE is not healthy at task level",
+        "",
+        "- Run: " + run.html_url,
+        "- Commit: " + String(run.head_sha || "").slice(0, 12),
+        "- Detected: " + now().toISOString(),
+        "- Evidence assessment: " + assessment.reason,
+        "- Incomplete task results: " + (assessment.taskFailures ?? "unverified"),
+        "- Incomplete work packages: " + (assessment.packageFailures ?? "unverified"),
+        "- Blocked tasks in aggregate diagnostics: " + (assessment.blockedTasks ?? "unverified"),
+        "- Attention-required packages: " + (assessment.attentionPackages ?? "unverified"),
+        "",
+        "The runner's green process status is not accepted as proof of completed work.",
+        "No automatic retry is issued for non-retryable task blockers. The next scheduled self-repair cycle must use fresh evidence.",
+        "This supervisor does not edit source code, production state, secrets, wallet data, user records, or deployment settings."
+      ].join("\n");
+      await upsertAlert({ repository, github, alert, body });
+      core.setFailed("Runner process succeeded, but task-level evidence remains incomplete or unverified.");
+      return "task-outcome-unhealthy";
+    }
+
     if (alert) {
       await github.rest.issues.createComment({
         ...repository,
         issue_number: alert.number,
         body: [
-          "RECOVERED: the private work-package runner completed successfully.",
+          "RECOVERED: task-level and aggregate INTELLIGENCE health evidence is clean.",
           "",
-          `- Run: ${run.html_url}`,
-          `- Attempt: ${Number(run.run_attempt || 1)}`,
-          `- Commit: ${String(run.head_sha || "").slice(0, 12)}`
+          "- Run: " + run.html_url,
+          "- Attempt: " + Number(run.run_attempt || 1),
+          "- Commit: " + String(run.head_sha || "").slice(0, 12)
         ].join("\n")
       });
       await github.rest.issues.update({
         ...repository, issue_number: alert.number, state: "closed"
       });
     }
-    core.info("Runner succeeded; no recovery action is required.");
+    core.info("Runner and task-level evidence are healthy; no recovery action is required.");
     return "healthy";
   }
 
   if (run.conclusion !== "failure") {
-    core.info(`Conclusion ${String(run.conclusion)} is not retryable; no retry attempted.`);
+    core.info("Conclusion " + String(run.conclusion) + " is not retryable; no retry attempted.");
     return "not-retryable";
   }
 
@@ -52,7 +128,7 @@ module.exports = async function superviseRunner({ run, repository, github, core,
         "POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs",
         { owner: repository.owner, repo: repository.repo, run_id: run.id }
       );
-      core.notice(`Requested the single permitted retry for runner ${run.id}.`);
+      core.notice("Requested the single permitted retry for runner " + run.id + ".");
       return "retry-requested";
     } catch (error) {
       core.warning("Bounded retry request failed; escalating to the owner.");
@@ -62,31 +138,21 @@ module.exports = async function superviseRunner({ run, repository, github, core,
   const body = [
     "## Independent recovery could not restore the runner",
     "",
-    `- Workflow: ${run.name}`,
-    `- Conclusion: ${run.conclusion}`,
-    `- Attempt: ${attempt}`,
-    `- Commit: ${String(run.head_sha || "").slice(0, 12)}`,
-    `- Failed run: ${run.html_url}`,
-    `- Detected: ${now().toISOString()}`,
+    "- Workflow: " + String(run.name || run.path || "unknown"),
+    "- Conclusion: " + run.conclusion,
+    "- Attempt: " + attempt,
+    "- Commit: " + String(run.head_sha || "").slice(0, 12),
+    "- Failed run: " + run.html_url,
+    "- Detected: " + now().toISOString(),
     "",
     "At most one automatic retry is permitted. Repeated failure is escalated instead of looping.",
     "This supervisor does not edit source code, production state, secrets, wallet data, or user records.",
     "It does not create patches, merge changes, deploy, or invoke AI."
   ].join("\n");
 
-  const latest = await github.rest.issues.listForRepo({
-    ...repository, state: "open", per_page: 100
-  });
-  const current = latest.data.find(item => !item.pull_request && item.title === ALERT_TITLE);
-  if (current) {
-    await github.rest.issues.update({
-      ...repository, issue_number: current.number, body
-    });
-  } else {
-    await github.rest.issues.create({
-      ...repository, title: ALERT_TITLE, body
-    });
-  }
+  await upsertAlert({ repository, github, alert, body });
   core.setFailed("Runner failed after its one bounded retry; owner attention is required.");
   return "escalated";
 };
+
+module.exports.assessTaskOutcome = assessTaskOutcome;
