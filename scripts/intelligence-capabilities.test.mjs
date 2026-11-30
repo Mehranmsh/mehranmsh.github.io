@@ -598,7 +598,9 @@ test("patch proposal validator accepts only a bounded single-file test diff and 
   assert.equal(PATCH_PROPOSAL_POLICY.appliesChanges, false);
   assert.equal(PATCH_PROPOSAL_POLICY.createsBranches, false);
   assert.equal(PATCH_PROPOSAL_POLICY.createsPullRequests, false);
-  assert.ok(PATCH_PROPOSAL_POLICY.allowedPaths.includes("worker.js"));
+  assert.ok(PATCH_PROPOSAL_POLICY.allowedPaths.includes("index.html"));
+  assert.equal(PATCH_PROPOSAL_POLICY.allowedPaths.includes("worker.js"), false);
+  assert.equal(isAllowedInspectionPath("worker.js"), true);
   assert.ok(PATCH_PROPOSAL_POLICY.allowedPaths.includes("social/"));
 });
 
@@ -608,9 +610,9 @@ test("bounded patch allowlist spans app modules while excluding secrets and priv
   const validPath = "social/index.js";
   const validDiff = "--- a/social/index.js\n+++ b/social/index.js\n@@ -1 +1 @@\n-old\n+new\n";
   assert.equal(validatePatchProposal({ baseSha, summary, targetPaths: [validPath], diff: validDiff }).ok, true);
-  const rootDiff = "--- a/login.html\n+++ b/login.html\n@@ -1 +1 @@\n-old\n+new\n";
-  assert.equal(validatePatchProposal({ baseSha, summary, targetPaths: ["login.html"], diff: rootDiff }).ok, true);
-  for (const path of [".env", "scripts/secrets.json", "wallet/private.js", ".github/workflows/release.yml", ".github/actions/check.js", "src/wallet-balance.js", "src/user-data.json", "src/../worker.js"]) {
+  const rootDiff = "--- a/index.html\n+++ b/index.html\n@@ -1 +1 @@\n-old\n+new\n";
+  assert.equal(validatePatchProposal({ baseSha, summary, targetPaths: ["index.html"], diff: rootDiff }).ok, true);
+  for (const path of [".env", "scripts/secrets.json", "wallet/private.js", ".github/workflows/release.yml", ".github/actions/check.js", "src/wallet-balance.js", "src/user-data.json", "src/../worker.js", "worker.js", "src/security/permissions.js", "src/auth/session.js", "scripts/intelligence-patch-policy.mjs", "login.html"]) {
     const diff = "--- a/" + path + "\n+++ b/" + path + "\n@@ -1 +1 @@\n-old\n+new\n";
     assert.equal(validatePatchProposal({ baseSha, summary, targetPaths: [path], diff }).code, "path_not_allowed", path);
   }
@@ -914,7 +916,7 @@ test("append-only hunk canonicalizer removes unchanged model context and rebuild
 });
 
 test("append-only canonicalizer uses the caller-selected allowlisted target path", () => {
-  const path = "scripts/intelligence-patch-policy.mjs";
+  const path = "scripts/intelligence-remediation-planner.mjs";
   const generated = [
     `--- a/${path}`,
     `+++ b/${path}`,
