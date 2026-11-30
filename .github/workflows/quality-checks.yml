@@ -106,7 +106,7 @@ jobs:
           import { readFileSync } from "node:fs";
           import assert from "node:assert/strict";
           const source = readFileSync(".github/workflows/mehran-intelligence-runner.yml", "utf8");
-          const missionGenerationLine = source.split("\\n").find(line => line.includes("const missionGenerationRequested"));
+          const missionGenerationLine = source.split("\n").find(line => line.includes("const missionGenerationRequested"));
           assert.ok(missionGenerationLine && missionGenerationLine.includes('SELF_REPAIR_STEP_OUTCOME === "success"') &&
             missionGenerationLine.includes('SELF_REPAIR_SUBMITTED !== "true"') &&
             missionGenerationLine.includes('SELF_REPAIR_ACTIVE_PACKAGE !== "true"'),
