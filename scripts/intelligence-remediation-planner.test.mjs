@@ -202,3 +202,22 @@ test("structured HTTP failureCode JSON is classified by exact code", () => {
     assert.equal(fingerprints[0].confidence, "high", failureCode);
   }
 });
+
+test("runner failure categories normalize to actionable remediation groups", () => {
+  const plan = buildIntelligenceRemediationPlan({
+    nonRetryableFailureDiagnostics: { categories: [
+      { actionType: "inspect_repository", category: "http_authorization", taskCount: 2 },
+      { actionType: "inspect_repository", category: "upstream_unavailable", taskCount: 3 },
+      { actionType: "inspect_repository", category: "network_transport", taskCount: 1 },
+      { actionType: "inspect_repository", category: "timeout", taskCount: 1 },
+      { actionType: "inspect_repository", category: "module_resolution", taskCount: 1 },
+      { actionType: "inspect_repository", category: "patch_request_contract_rejected", taskCount: 1 }
+    ] }
+  });
+  assert.ok(plan.items.some(item => item.id === "inspect_service_authorization" && item.count === 2));
+  assert.ok(plan.items.some(item => item.id === "inspect_http_5xx_upstream" && item.count === 3));
+  assert.ok(plan.items.some(item => item.id === "inspect_network_transport" && item.count === 1));
+  assert.ok(plan.items.some(item => item.id === "inspect_timeout_boundary" && item.count === 1));
+  assert.ok(plan.items.some(item => item.id === "verify_module_resolution" && item.count === 1));
+  assert.ok(plan.items.some(item => item.id === "validate_input_contract" && item.count === 1));
+});
