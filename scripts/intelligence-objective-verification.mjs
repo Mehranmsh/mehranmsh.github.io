@@ -2,6 +2,20 @@ const MAX_CRITERIA = 8;
 const MAX_EVIDENCE_PER_CRITERION = 5;
 const PATH_PATTERN = /^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*){0,5}$/;
 const OPERATORS = new Set(["exists", "equals", "not_equals", "gte", "lte", "includes", "min_items"]);
+
+// Evidence paths are contracts owned by the executor, not free-form model output.
+// Unknown paths are rejected during planning so a package cannot finish all tasks
+// and then become permanently attention_required because its evidence is uncheckable.
+const EVIDENCE_PATHS_BY_ACTION = Object.freeze({
+  service_health_report: new Set(["type", "generatedAt", "worker", "database", "scheduler", "scope"]),
+  repository_quality_check: new Set(["type", "generatedAt", "repository", "defaultBranch", "openIssues", "lastPushedAt", "latestCommit", "latestCommitAt", "scope"]),
+  source_security_audit: new Set(["type", "generatedAt", "summary", "summary.checks", "summary.passed", "summary.failed", "summary.status", "checks", "limitations"]),
+  inspect_repository: new Set(["type", "generatedAt", "summary", "summary.filesInspected", "summary.totalBytes", "files", "analysis", "analysis.summary", "analysis.findings", "analysis.limitations", "limitations"]),
+  run_repository_tests: new Set(["type", "generatedAt", "baseSha", "tests", "tests.total", "tests.passed", "tests.failed", "passed", "summary"]),
+  propose_code_patch: new Set(["type", "generatedAt", "requestId", "requestHash", "proposalId", "path", "artifactSha256", "diffSha256", "status", "baseSha", "targetPath", "validationMode", "summary"])
+});
+const isAllowedEvidencePath = (actionType, path) =>
+  EVIDENCE_PATHS_BY_ACTION[actionType]?.has(path) === true;
 const own = (value, key) => value && typeof value === "object" && !Array.isArray(value) && Object.hasOwn(value, key);
 
 function readPath(value, path) {
@@ -37,6 +51,17 @@ export function normalizeIntelligenceAcceptanceCriteria(criteria, tasks) {
     return String(task?.id || "");
   };
   const taskIds = new Set(tasks.map(sourceTaskId).filter(Boolean));
+  const taskActionTypes = new Map(tasks.map(task => {
+    let actionType = typeof task?.actionType === "string" ? task.actionType :
+      typeof task?.action_type === "string" ? task.action_type : "";
+    if (!actionType) {
+      try {
+        const payload = typeof task?.action_payload === "string" ? JSON.parse(task.action_payload) : task?.action_payload;
+        actionType = typeof payload?.actionType === "string" ? payload.actionType : "";
+      } catch {}
+    }
+    return [sourceTaskId(task), actionType];
+  }).filter(([id]) => id));
   const ids = new Set();
   const normalized = [];
   for (const item of criteria) {
@@ -54,7 +79,7 @@ export function normalizeIntelligenceAcceptanceCriteria(criteria, tasks) {
       const operator = typeof entry?.operator === "string" ? entry.operator : "";
       const hasExpected = Object.hasOwn(entry || {}, "expected");
       const expected = entry?.expected;
-      if (!taskIds.has(taskId) || !PATH_PATTERN.test(path) || !OPERATORS.has(operator) ||
+      if (!taskIds.has(taskId) || !PATH_PATTERN.test(path) || !isAllowedEvidencePath(taskActionTypes.get(taskId), path) || !OPERATORS.has(operator) ||
           (operator !== "exists" && (!hasExpected || !["string", "number", "boolean"].includes(typeof expected))) ||
           (["gte", "lte", "min_items"].includes(operator) && typeof expected !== "number") ||
           (operator === "min_items" && (!Number.isInteger(expected) || expected < 0))) {
