@@ -99,14 +99,14 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   const submitted = JSON.parse(calls[1].options.body);
   assert.equal(submitted.ownerUid, "mehran_intelligence");
   assert.equal(submitted.automatic, true);
-  assert.equal(submitted.idempotencyKey, "intelligence-self-repair:20261130T08");
+  assert.equal(submitted.idempotencyKey, "intelligence-self-repair:20261130T0800");
   assert.match(submitted.mission, /non_retryable_agent_error/);
   assert.match(submitted.mission, /input_contract/);
   assert.match(submitted.mission, /Never bypass terminal prerequisites/);
 });
 
 
-test("manual dispatch uses a unique run-scoped key while scheduled runs remain hourly idempotent", async () => {
+test("manual dispatch uses a unique run-scoped key and scheduled recovery advances every 15-minute slot", async () => {
   const submittedKeys = [];
   const fetchImpl = async (url, options = {}) => {
     if (url.endsWith("/scope-diagnostics")) return { ok: true, json: async () => ({
@@ -123,10 +123,12 @@ test("manual dispatch uses a unique run-scoped key while scheduled runs remain h
   await runIntelligenceSelfRepair({ ...common, eventName: "workflow_dispatch", runId: "464900001" });
   await runIntelligenceSelfRepair({ ...common, eventName: "workflow_dispatch", runId: "464900002" });
   await runIntelligenceSelfRepair({ ...common, eventName: "schedule", runId: "464900003" });
+  await runIntelligenceSelfRepair({ ...common, eventName: "schedule", runId: "464900004", now: new Date("2026-11-30T09:22:00.000Z") });
   assert.deepEqual(submittedKeys, [
     "intelligence-self-repair:manual-464900001",
     "intelligence-self-repair:manual-464900002",
-    "intelligence-self-repair:20261130T09"
+    "intelligence-self-repair:20261130T0900",
+    "intelligence-self-repair:20261130T0915"
   ]);
 });
 
