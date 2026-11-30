@@ -1146,7 +1146,6 @@ jobs:
                   ? "patch_generation_rejected"
                   : failureCode === "http_conflict_or_stale_claim" && retryable
                     ? "http_conflict_retryable" : failureCode;
-                [/HTTP\\s*409\\b|claim conflict|stale claim/i, "http_conflict_or_stale_claim"],
               const allowedValidationReasons = new Set([
                 "eligible_for_header_repair", "path_mismatch", "missing_hunk_or_payload",
                 "extra_file_header", "contains_non_addition"
