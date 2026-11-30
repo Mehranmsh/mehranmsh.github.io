@@ -1110,7 +1110,7 @@ jobs:
                 [/HTTP\s*429\b|quota exceeded|rate limit/i, "rate_limited"],
                 [/HTTP\s*5[0-9]{2}\b|temporarily unavailable|upstream unavailable/i, "upstream_unavailable"],
                 [/ECONNRESET|ECONNREFUSED|EPIPE|ENOTFOUND|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET|fetch failed|network error|socket hang up/i, "network_transport"],
-                [/TimeoutError|timed? out|deadline exceeded/i, "timeout"],
+                [/HTTP\\s*408\\b|TimeoutError|timed? out|deadline exceeded/i, "timeout"],
                 [/AbortError|aborted/i, "aborted"],
                 [/ERR_MODULE_NOT_FOUND|cannot find module/i, "module_resolution"],
                 [/invalid .*json|not valid json|JSON.*parse/i, "invalid_json"],
@@ -1127,6 +1127,7 @@ jobs:
                 (error?.name === "TypeError" && /ECONNRESET|ECONNREFUSED|EPIPE|ENOTFOUND|ETIMEDOUT|fetch failed|network error|socket hang up/i.test(errorMessage));
               retryable = !isWorkersAIInferenceFailure && (
                 (Number.isInteger(upstreamHttpStatus) && upstreamHttpStatus >= 500 && upstreamHttpStatus <= 599) ||
+                upstreamHttpStatus === 408 || upstreamHttpStatus === 429 ||
                 error?.name === "TimeoutError" || error?.name === "AbortError" || transientTransportFailure ||
                 (task.actionType === "propose_code_patch" && upstreamHttpStatus === 409 && /already in progress|concurrently reserved/i.test(errorMessage))
               );
