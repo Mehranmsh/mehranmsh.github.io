@@ -1018,8 +1018,7 @@ jobs:
               const isWorkersAIInferenceFailure = error?.safeDiagnostic?.stage === "workers_ai_inference";
               retryable = !isWorkersAIInferenceFailure && (
                 Number(error?.status) === 503 || error?.name === "TimeoutError" || error?.name === "AbortError" ||
-                (task.actionType === "propose_code_patch" && Number(error?.status) === 409 &&
-                  /already in progress|concurrently reserved/i.test(errorMessage))
+                (task.actionType === "propose_code_patch" && Number(error?.status) === 409 && /already in progress|concurrently reserved/i.test(errorMessage))
               );
               const allowedStages = new Set(["generated_diff_validation","workers_ai_inference","analysis_validation","budget_reservation"]);
               const stage = allowedStages.has(error?.safeDiagnostic?.stage) ? error.safeDiagnostic.stage : failurePhase;
