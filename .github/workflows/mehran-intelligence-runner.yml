@@ -116,11 +116,11 @@ jobs:
           const packageIds = new Set();
           let requestSequence = 0;
           const traceRunId = String(process.env.GITHUB_RUN_ID || "local").replace(/[^A-Za-z0-9._:-]/g, "").slice(0, 40);
-function buildPatchGenerationRequestId(taskId, baseSha) {
-  return createHash("sha256")
-    .update("mehran-intelligence-patch-request\\n" + String(taskId) + "\\n" + String(baseSha).toLowerCase())
-    .digest("hex");
-}
+          function buildPatchGenerationRequestId(taskId, baseSha) {
+            return createHash("sha256")
+              .update("mehran-intelligence-patch-request\n" + String(taskId) + "\n" + String(baseSha).toLowerCase())
+              .digest("hex");
+          }
           function recordTiming(name, startedAt) {
             const elapsedMs = Date.now() - startedAt;
             timingSamples.push({ name, elapsedMs });
