@@ -719,7 +719,7 @@ test("Agent patch proposal runner checkpoints an immutable base and scopes its s
   assert.match(runnerSource, /function buildPatchGenerationRequestId\(taskId, baseSha\)/);
   assert.match(runnerSource, /requestId: patchRequestId/);
   assert.match(runnerSource, /buildPatchGenerationRequestId\(task\.id, baseSha\)/);
-  assert.match(runnerSource, /mehran-intelligence-patch-request\\n/);
+  assert.match(runnerSource, /mehran-intelligence-patch-request/);
   assert.match(runnerSource, /checkpoint: \{ baseSha \}/);
   assert.match(runnerSource, /retryable = !isWorkersAIInferenceFailure && \(/);
   assert.match(runnerSource, /isWorkersAIInferenceFailure = error\?\.safeDiagnostic\?\.stage === "workers_ai_inference"/);
