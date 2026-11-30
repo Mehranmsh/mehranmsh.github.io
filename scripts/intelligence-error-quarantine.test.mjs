@@ -44,3 +44,14 @@ test("structured safe executor codes preserve retry and quarantine policy", () =
   assert.equal(classify("unclassified_executor_error").kind, "unknown");
   assert.equal(classify("unclassified_executor_error").quarantine, true);
 });
+
+
+test("structured patch-generation HTTP 5xx diagnostics remain eligible for bounded retry", () => {
+  const result = classifyIntelligenceFailure(JSON.stringify({
+    failureCode: "patch_generation_rejected",
+    diagnosticCode: "model_request_failed",
+    httpStatus: 502
+  }));
+  assert.equal(result.kind, "transient");
+  assert.equal(result.quarantine, false);
+});
