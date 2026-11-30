@@ -16,6 +16,10 @@ const EVIDENCE_PATHS_BY_ACTION = Object.freeze({
 });
 const isAllowedEvidencePath = (actionType, path) =>
   EVIDENCE_PATHS_BY_ACTION[actionType]?.has(path) === true;
+
+export function getIntelligenceAcceptanceEvidenceContract() {
+  return Object.fromEntries(Object.entries(EVIDENCE_PATHS_BY_ACTION).map(([actionType, paths]) => [actionType, [...paths]]));
+}
 const own = (value, key) => value && typeof value === "object" && !Array.isArray(value) && Object.hasOwn(value, key);
 
 function readPath(value, path) {
