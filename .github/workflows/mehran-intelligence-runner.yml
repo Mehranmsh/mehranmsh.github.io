@@ -1022,12 +1022,14 @@ jobs:
               );
               const allowedStages = new Set(["generated_diff_validation","workers_ai_inference","analysis_validation","budget_reservation"]);
               const stage = allowedStages.has(error?.safeDiagnostic?.stage) ? error.safeDiagnostic.stage : failurePhase;
+              const normalizedFailureCode = failureCode === "http_conflict_or_stale_claim" && retryable
+                ? "http_conflict_retryable" : failureCode;
               const safeDiagnostic = {
                 version: 1,
                 actionType: ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(task.actionType) ? task.actionType : "other",
                 phase: failurePhase,
                 stage,
-                failureCode,
+                failureCode: normalizedFailureCode,
                 httpStatus,
                 httpStatusLabel: httpStatus ? "HTTP " + httpStatus : null,
                 retryable,
