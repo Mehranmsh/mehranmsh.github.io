@@ -14,7 +14,7 @@ import { classifyIntelligenceSchedulerError, classifyIntelligenceSchedulerStage 
 import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-history.mjs";
 import { learnFromIntelligencePlanOutcomes } from "./scripts/intelligence-plan-learning.mjs";
 import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } from "./scripts/intelligence-analysis-validation.mjs";
-import { getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";
+import { buildIntelligenceAcceptanceCriteria, getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";
 import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";
 import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";
 
@@ -6822,7 +6822,9 @@ async function planIntelligenceMission(env, input) {
     }
     return normalized;
   });
-  const objectiveCriteria = normalizeIntelligenceAcceptanceCriteria(plan.acceptanceCriteria, normalizedTasks);
+  // The model selects tasks, but acceptance evidence is generated deterministically
+  // from executor-owned report contracts to avoid invalid model-invented criteria.
+  const objectiveCriteria = buildIntelligenceAcceptanceCriteria(normalizedTasks);
   if (!objectiveCriteria.valid) {
     console.warn("INTELLIGENCE_PLAN_ACCEPTANCE_CRITERIA_REJECTED", JSON.stringify({
       traceId,

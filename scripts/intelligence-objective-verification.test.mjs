@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./intelligence-objective-verification.mjs";
+import { buildIntelligenceAcceptanceCriteria, getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./intelligence-objective-verification.mjs";
 
 test("planner evidence contract is exported from the same allowlist used by validation", () => {
   const contract = getIntelligenceAcceptanceEvidenceContract();
@@ -103,4 +103,55 @@ test("planner may use only the declared nested source-audit report fields", () =
   ], [auditTask]);
   assert.equal(accepted.valid, true);
   assert.equal(rejected.valid, false);
+});
+
+
+test("acceptance criteria are deterministically derived from executor report contracts", () => {
+  const plannedTasks = [
+    { taskId: "health", actionType: "service_health_report" },
+    { taskId: "quality", actionType: "repository_quality_check" },
+    { taskId: "audit", actionType: "source_security_audit" },
+    { taskId: "inspect", actionType: "inspect_repository" },
+    { taskId: "patch", actionType: "propose_code_patch" }
+  ];
+  const result = buildIntelligenceAcceptanceCriteria(plannedTasks);
+  assert.equal(result.valid, true);
+  assert.equal(result.criteria.length, 4);
+  assert.deepEqual(result.criteria[0].evidence, [
+    { taskId: "health", path: "worker", operator: "equals", expected: "online" },
+    { taskId: "health", path: "database", operator: "equals", expected: true }
+  ]);
+  assert.equal(result.criteria[1].evidence[1].path, "latestCommit");
+  assert.equal(result.criteria[2].evidence[1].path, "summary.failed");
+  assert.equal(result.criteria[3].evidence[0].path, "summary.filesInspected");
+  assert.equal(result.criteria.some(item => item.evidence.some(entry => entry.taskId === "patch")), false);
+});
+
+test("deterministic acceptance criteria verify against real executor-shaped reports", () => {
+  const plannedTasks = [
+    { taskId: "health", actionType: "service_health_report" },
+    { taskId: "quality", actionType: "repository_quality_check" },
+    { taskId: "audit", actionType: "source_security_audit" },
+    { taskId: "inspect", actionType: "inspect_repository" }
+  ];
+  const built = buildIntelligenceAcceptanceCriteria(plannedTasks);
+  assert.equal(built.valid, true);
+  const completedTasks = [
+    { ...plannedTasks[0], status: "completed", result_text: JSON.stringify({ type: "service_health_report", worker: "online", database: true }) },
+    { ...plannedTasks[1], status: "completed", result_text: JSON.stringify({ type: "repository_quality_check", repository: "Mehranmsh/mehranmsh.github.io", latestCommit: "a".repeat(12) }) },
+    { ...plannedTasks[2], status: "completed", result_text: JSON.stringify({ type: "source_security_audit", summary: { status: "passed", failed: 0 } }) },
+    { ...plannedTasks[3], status: "completed", result_text: JSON.stringify({ type: "inspect_repository", summary: { filesInspected: 3 } }) }
+  ];
+  const verified = verifyIntelligenceObjective(built.criteria, completedTasks);
+  assert.equal(verified.verified, true);
+  assert.equal(verified.passed, 4);
+  assert.equal(verified.total, 4);
+});
+
+test("deterministic acceptance criteria fail closed for unsupported required actions", () => {
+  const result = buildIntelligenceAcceptanceCriteria([
+    { taskId: "unknown", actionType: "unapproved_action" }
+  ]);
+  assert.equal(result.valid, false);
+  assert.equal(result.reason, "acceptance_action_unsupported");
 });
