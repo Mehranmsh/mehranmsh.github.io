@@ -136,18 +136,23 @@ test("failure fingerprint classification never leaks raw errors or unapproved st
 });
 
 
-test("nested safe executor diagnostics retain bounded stage and distinguish generic executor failures", () => {
+test("nested safe executor diagnostics retain bounded stage, HTTP status, and allowlisted error signatures", () => {
   const fingerprints = buildIntelligenceFailureFingerprints([
-    { action_type:"inspect_repository", result_text:'Safe diagnostic: {"stage":"execute","phase":"execute","failureCode":"unclassified_executor_error","httpStatus":null}' },
-    { action_type:"inspect_repository", result_text:'Safe diagnostic: {"stage":"checkpoint","phase":"checkpoint","failureCode":"unclassified_executor_error","httpStatus":409}' },
-    { action_type:"run_repository_tests", result_text:'Safe diagnostic: {"stage":"execute","phase":"execute","failureCode":"unclassified_executor_error","detail":"must-not-escape"}' }
+    { action_type:"inspect_repository", result_text:'Safe diagnostic: {"stage":"execute","phase":"execute","failureCode":"unclassified_executor_error","httpStatus":null,"errorName":"TypeError","transportCode":"ECONNRESET"}' },
+    { action_type:"inspect_repository", result_text:'Safe diagnostic: {"stage":"checkpoint","phase":"checkpoint","failureCode":"unclassified_executor_error","httpStatus":409,"errorName":"Error"}' },
+    { action_type:"run_repository_tests", result_text:'Safe diagnostic: {"stage":"execute","phase":"execute","failureCode":"unclassified_executor_error","detail":"must-not-escape","errorName":"SecretError","transportCode":"PRIVATE_TOKEN"}' }
   ]);
   const execute = fingerprints.find(x=>x.actionType==="inspect_repository" && x.failureStage==="execute");
   const checkpoint = fingerprints.find(x=>x.actionType==="inspect_repository" && x.failureStage==="checkpoint");
   assert.equal(execute.id,"unclassified_executor_error");
   assert.equal(execute.count,1);
   assert.equal(execute.confidence,"high");
+  assert.equal(execute.errorName,"TypeError");
+  assert.equal(execute.transportCode,"ECONNRESET");
   assert.equal(checkpoint.id,"unclassified_executor_error");
+  assert.equal(checkpoint.errorName,"Error");
   assert.equal(checkpoint.httpStatus,409);
   assert.equal(JSON.stringify(fingerprints).includes("must-not-escape"),false);
+  assert.equal(JSON.stringify(fingerprints).includes("PRIVATE_TOKEN"),false);
+  assert.equal(JSON.stringify(fingerprints).includes("SecretError"),false);
 });
