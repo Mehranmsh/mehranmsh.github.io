@@ -87,7 +87,7 @@ test("semantic analysis validation diagnostics are allowlisted and persisted int
 });
 
 test("upstream HTTP 5xx failures receive bounded retries while persistent Workers AI failures remain non-retryable", () => {
-  assert.match(runnerSource, /const isWorkersAIInferenceFailure = error\?\.safeDiagnostic\?\.stage === "workers_ai_inference"/);
+  assert.match(runnerSource, /const isWorkersAIInferenceFailure = detail\.stage === "workers_ai_inference"/);
   assert.match(runnerSource, /retryable = !isWorkersAIInferenceFailure && \(/);
   assert.match(runnerSource, /Workers AI inference failure is recorded as non-retryable/);
   assert.match(runnerSource, /upstreamHttpStatus >= 500 && upstreamHttpStatus <= 599/);
