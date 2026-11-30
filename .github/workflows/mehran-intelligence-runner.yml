@@ -1132,7 +1132,7 @@ jobs:
                 (error?.name === "TypeError" && /ECONNRESET|ECONNREFUSED|EPIPE|ENOTFOUND|ETIMEDOUT|fetch failed|network error|socket hang up/i.test(errorMessage));
               const transientHttpFailure = (Number.isInteger(upstreamHttpStatus) &&
                 ((upstreamHttpStatus >= 500 && upstreamHttpStatus <= 599) || upstreamHttpStatus === 408 || upstreamHttpStatus === 429)) ||
-                /HTTP\\s*(?:408|429|5[0-9]{2})\\b/i.test(errorMessage);
+                /HTTP\s*(?:408|429|5[0-9]{2})\b/i.test(errorMessage);
               retryable = !isWorkersAIInferenceFailure && (
                 transientHttpFailure ||
                 error?.name === "TimeoutError" || error?.name === "AbortError" || transientTransportFailure ||
