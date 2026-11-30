@@ -6621,9 +6621,23 @@ async function planIntelligenceMission(env, input) {
     return { success: false, error: "A mission and valid idempotency key are required.", code: -32602 };
   }
   const existing = await env.DB.prepare(
-    "SELECT id,status FROM intelligence_work_packages WHERE idempotency_key=? LIMIT 1"
+    "SELECT wp.id,wp.status,wp.scope_json,(SELECT COUNT(*) FROM intelligence_tasks t WHERE t.work_package_id=wp.id) AS task_count FROM intelligence_work_packages wp WHERE wp.idempotency_key=? LIMIT 1"
   ).bind(idempotencyKey).first();
-  if (existing) return { success: true, duplicate: true, workPackageId: existing.id, status: existing.status };
+  if (existing) {
+    let existingScope = {};
+    try {
+      const parsedScope = JSON.parse(String(existing.scope_json || "{}"));
+      if (parsedScope && typeof parsedScope === "object" && !Array.isArray(parsedScope)) existingScope = parsedScope;
+    } catch {}
+    return {
+      success: true,
+      duplicate: true,
+      workPackageId: existing.id,
+      status: existing.status,
+      taskCount: Math.max(0, Number(existing.task_count) || 0),
+      planner: typeof existingScope.planner === "string" ? existingScope.planner.slice(0, 48) : "unknown"
+    };
+  }
   const deterministicPlan = buildDeterministicRoutinePlan(mission, { baseSha: input?.baseSha });
   if (deterministicPlan) {
     return createDeterministicRoutinePackage(env, mission, idempotencyKey, input?.ownerUid, deterministicPlan, input?.generatorReservation || null);
