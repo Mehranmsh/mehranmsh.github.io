@@ -13,6 +13,7 @@ import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } f
 const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 const indexSource = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const runnerSource = await readFile(new URL("../.github/workflows/mehran-intelligence-runner.yml", import.meta.url), "utf8");
+const proposalPrRunnerSource = await readFile(new URL("./intelligence-proposal-pr-runner.mjs", import.meta.url), "utf8");
 const musicStudioSource = await readFile(new URL("../music-studio.html", import.meta.url), "utf8");
 const capabilityImport = 'import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";';
 const patchStoreImport = 'import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";';
@@ -4484,4 +4485,11 @@ test("patch generation persists transient model failures and permits only same-I
   assert.match(route, /retryingExistingRequest = true/);
   assert.match(route, /status='processing',failure_code=''.*failure_code='model_request_failed'/);
   assert.match(route, /This generation request is terminal; submit a new request ID to retry/);
+});
+
+test("verified proposal PR runner preserves GitHub list responses for idempotent PR detection", () => {
+  assert.match(proposalPrRunnerSource, /return value && typeof value === "object" \? value : \{\}/);
+  assert.doesNotMatch(proposalPrRunnerSource, /!Array\.isArray\(value\)/);
+  assert.match(proposalPrRunnerSource, /existing\) && existing\.length/);
+  assert.match(proposalPrRunnerSource, /pulls\?state=open&head=/);
 });
