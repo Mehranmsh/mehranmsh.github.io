@@ -15,6 +15,7 @@ on:
       - "assets/instruments/**"
       - ".github/workflows/quality-checks.yml"
       - ".github/workflows/mehran-intelligence-runner.yml"
+      - ".github/workflows/intelligence-runner-schedule-guard.yml"
       - ".github/workflows/mehran-intelligence-runner.yml"
   pull_request:
     paths:
@@ -27,6 +28,7 @@ on:
       - "assets/instruments/**"
       - ".github/workflows/quality-checks.yml"
       - ".github/workflows/mehran-intelligence-runner.yml"
+      - ".github/workflows/intelligence-runner-schedule-guard.yml"
   workflow_dispatch:
 
 permissions:
@@ -66,6 +68,27 @@ jobs:
           assert.match(source, /packageIds\.size/,
             "finalization must check the tracked package set");
           console.log("PASS: packageIds is initialized as a Set and supports claim/finalization use.");
+          NODE
+
+
+      - name: Verify schedule guard only trusts real self-repair ticks
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          import assert from "node:assert/strict";
+
+          const source = readFileSync(".github/workflows/intelligence-runner-schedule-guard.yml", "utf8");
+          assert.match(source, /\.filter\(run => run\.event === "schedule" \|\| run\.event === "workflow_dispatch"\)/,
+            "push-triggered runner executions must not satisfy the self-repair heartbeat");
+          assert.match(source, /per_page=50/,
+            "the guard must inspect enough recent runs to find the latest qualifying tick");
+          assert.match(source, /actions\/workflows\/\$\{workflowId\}\/dispatches/,
+            "the guard must retain its bounded fallback dispatch");
+          assert.match(source, /RUNNER_WORKFLOW_ID: "426834000"/,
+            "the guard must dispatch only the owner runner workflow");
+          assert.match(source, /actions: write[\s\S]*contents: read/,
+            "the guard must keep its existing narrow permissions");
+          console.log("PASS: schedule guard filters qualifying events and retains bounded owner-runner fallback.");
           NODE
 
       - name: Run Worker smoke tests
