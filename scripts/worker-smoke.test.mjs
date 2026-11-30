@@ -713,10 +713,13 @@ test("Agent runner verifies durable result checkpoint digests before resuming wo
   assert.match(runnerSource, /verifyIntelligenceResultCheckpoint\(savedCheckpoint, \{ maxResultChars: 3000 \}\)/);
 });
 
-test("Agent patch proposal runner checkpoints an immutable base and submits a stable task request ID", () => {
+test("Agent patch proposal runner checkpoints an immutable base and scopes its stable request ID to the base commit", () => {
   assert.match(runnerSource, /if \(task\.actionType === "propose_code_patch"\)/);
   assert.match(runnerSource, /\/agent\/v1\/patch-proposals\/generate/);
-  assert.match(runnerSource, /requestId: task\.id/);
+  assert.match(runnerSource, /function buildPatchGenerationRequestId\(taskId, baseSha\)/);
+  assert.match(runnerSource, /requestId: patchRequestId/);
+  assert.match(runnerSource, /buildPatchGenerationRequestId\(task\.id, baseSha\)/);
+  assert.match(runnerSource, /mehran-intelligence-patch-request/);
   assert.match(runnerSource, /checkpoint: \{ baseSha \}/);
   assert.match(runnerSource, /retryable = !isWorkersAIInferenceFailure && \(/);
   assert.match(runnerSource, /isWorkersAIInferenceFailure = error\?\.safeDiagnostic\?\.stage === "workers_ai_inference"/);
@@ -797,6 +800,8 @@ test("AI patch generation endpoint has a strict bounded request and storage-only
   const route = workerSource.slice(start, end);
   assert.match(route, /Object\.keys\(body\)\.sort\(\)\.join\(","\) !== "baseSha,objective,requestId,targetPath"/);
   assert.match(route, /checkRateLimit\(env,request,"intelligence-patch-generation",3,86400,86400\)/);
+  assert.match(route, /if \(!retryingExistingRequest && !await checkRateLimit\(env,request,"intelligence-patch-generation",3,86400,86400\)\)/,
+    "same-request model retries must not consume a new-request IP rate-limit slot");
   assert.match(route, /reserveSocialWorkersAIBudget\(env,credits,"intelligence"\)/);
   assert.match(route, /runIntelligenceAI\(env,\s*\{\s*messages,\s*jsonMode: true,/,
     "patch generation must request structured JSON because its parser requires a JSON object");
@@ -4470,6 +4475,7 @@ test("patch generation persists transient model failures and permits only same-I
   const route = workerSource.slice(routeStart, routeEnd);
   assert.match(route, /status='failed',failure_code=\?,updated_at=CURRENT_TIMESTAMP WHERE request_id=\? AND status='processing'/);
   assert.match(route, /existing\.status === "failed" && existing\.failure_code === "model_request_failed"/);
+  assert.match(route, /retryingExistingRequest = true/);
   assert.match(route, /status='processing',failure_code=''.*failure_code='model_request_failed'/);
   assert.match(route, /This generation request is terminal; submit a new request ID to retry/);
 });
