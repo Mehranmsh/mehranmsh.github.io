@@ -107,8 +107,8 @@ test("bounded inspection serialization preserves a schema-valid semantic analysi
 
 test("semantic inspection selects deterministic path-aware source windows instead of file prefixes", () => {
   const anchor = 'if (path === "/agent/v1/repository/analyze"';
-  const source = "prefix ".repeat(900) + "\n" + anchor + " && ownerOrchestrationRoute" +
-    "middle ".repeat(900) + "\nif (path === \"/agent/v1/tasks/next\")";
+  const source = "prefix ".repeat(900) + "\\n" + anchor + " && ownerOrchestrationRoute" +
+    "middle ".repeat(900) + "\\nif (path === \"/agent/v1/tasks/next\")";
   const excerpt = buildIntelligenceInspectionExcerpt("worker.js", source);
   assert.ok(excerpt.includes(anchor));
   assert.ok(excerpt.includes('if (path === "/agent/v1/tasks/next")'));
@@ -1345,7 +1345,7 @@ test("Private notification archive strips base64 whitespace before verification"
   const start = workerSource.indexOf("async function persistIntelligenceNotification");
   const end = workerSource.indexOf("export async function persistIntelligencePackageReport", start);
   const helper = workerSource.slice(start, end);
-  assert.match(helper, /body\.content\.replace\(\/\s\+\/g,""\)/);
+  assert.match(helper, /body\.content\.replace\(\/\\s\+\/g,""\)/);
 });
 
 test("Private notification archive enforces the exact status schema and bounded numeric counters", () => {
@@ -1442,7 +1442,7 @@ test("private report base64 verification strips actual whitespace before decodin
   const end = workerSource.indexOf("async function refreshIntelligenceWorkPackageSnapshot", start);
   assert.ok(start >= 0 && end > start);
   const persist = workerSource.slice(start, end);
-  assert.ok(persist.includes('existingPayload.content.replace(/\s+/g, "")'),
+  assert.ok(persist.includes('existingPayload.content.replace(/\\s+/g, "")'),
     "GitHub Contents API base64 must remove real whitespace, not literal backslash-s sequences");
 });
 
@@ -1471,7 +1471,7 @@ test("Workers AI inference failures retain safe actionable diagnostics without e
   assert.ok(workerSource.includes("function safeWorkersAIErrorDetails(err)"));
   assert.ok(workerSource.includes("err?.code ?? cause?.code"));
   assert.ok(workerSource.includes("err?.status ?? cause?.status"));
-  assert.ok(workerSource.includes("Bearer\s+"));
+  assert.ok(workerSource.includes("Bearer\\s+"));
   assert.ok(workerSource.includes("INTELLIGENCE_MISSION_PLANNER_FAILURE"));
   assert.ok(workerSource.includes("INTELLIGENCE_CODE_ANALYSIS_FAILURE"));
   assert.ok(workerSource.includes("JSON.stringify({traceId,elapsedMs,providerAttempts:safeAttempts,...diagnostic})"));
