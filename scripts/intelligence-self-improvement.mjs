@@ -100,8 +100,10 @@ export async function runIntelligenceSelfRepair({
   if (!actionable) return { skipped: true, reason: "no_actionable_failures" };
 
   const date = now instanceof Date ? now : new Date(now);
-  // One mission per UTC hour even if a scheduled tick and a manual dispatch overlap.
-  const cycleKey = date.toISOString().slice(0, 13).replace(/[-:]/g, "");
+  // One mission per 15-minute runner slot. A completed-but-ineffective mission must not
+  // suppress the next scheduled recovery attempt for the rest of the hour.
+  const cycleKey = date.toISOString().slice(0, 13).replace(/[-:]/g, "") +
+    String(Math.floor(date.getUTCMinutes() / 15) * 15).padStart(2, "0");
   const safeRunId = typeof runId === "string" && /^[0-9]{1,24}$/.test(runId) ? runId : "";
   // Manual dispatches get one fresh idempotency key per GitHub run. Scheduled/push
   // ticks retain hourly deduplication so overlapping automation cannot duplicate work.
