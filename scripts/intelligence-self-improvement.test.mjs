@@ -6,10 +6,12 @@ import {
   runIntelligenceSelfRepair
 } from "./intelligence-self-improvement.mjs";
 
-test("self-repair planning runs only in the bounded four-hour scheduled window", () => {
+test("self-repair planning runs hourly on schedule and immediately on manual dispatch", () => {
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T08:07:00.000Z" }), true);
-  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T09:07:00.000Z" }), false);
-  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "workflow_dispatch", now: "2026-11-30T08:07:00.000Z" }), false);
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T09:07:00.000Z" }), true);
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T09:22:00.000Z" }), false);
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "workflow_dispatch", now: "2026-11-30T08:22:00.000Z" }), true);
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "push", now: "2026-11-30T08:07:00.000Z" }), false);
 });
 
 test("diagnostic summary keeps only bounded aggregate failure evidence", () => {
@@ -41,7 +43,7 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
       return { ok: true, json: async () => ({
         packages: { total: 20, attentionRequiredCount: 4 },
         blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 3 }],
-        nonRetryableFailureDiagnostics: { inspected: 3, failureFingerprints: [] }
+        nonRetryableFailureDiagnostics: { inspected: 3, categories: [{ actionType: "inspect_repository", category: "input_contract", taskCount: 3 }], failureFingerprints: [] }
       }) };
     }
     return { ok: true, json: async () => ({
@@ -65,4 +67,5 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.equal(submitted.automatic, true);
   assert.equal(submitted.idempotencyKey, "intelligence-self-repair:20261130T08");
   assert.match(submitted.mission, /non_retryable_agent_error/);
+  assert.match(submitted.mission, /input_contract/);
 });
