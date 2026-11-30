@@ -90,3 +90,15 @@ test("remediation plan uses evidence fingerprints and keeps all recommendations 
   assert.equal(plan.safety.walletAccess, false);
   assert.equal(plan.safety.transactionExecution, false);
 });
+
+test("structured executor fingerprints are classified without returning raw error text", () => {
+  const fingerprints = buildIntelligenceFailureFingerprints([
+    { action_type: "propose_code_patch", result_text: JSON.stringify({ failureCode: "http_authorization", httpStatusLabel: "HTTP 403" }) },
+    { action_type: "inspect_repository", result_text: JSON.stringify({ failureCode: "executor_precondition_failed" }) },
+    { action_type: "run_repository_tests", result_text: JSON.stringify({ failureCode: "unclassified_executor_error", detail: "must-not-escape" }) }
+  ]);
+  assert.ok(fingerprints.some(item => item.id === "http_authorization" && item.count === 1));
+  assert.ok(fingerprints.some(item => item.id === "executor_precondition" && item.count === 1));
+  assert.ok(fingerprints.some(item => item.id === "unclassified_failure" && item.count === 1));
+  assert.equal(JSON.stringify(fingerprints).includes("must-not-escape"), false);
+});
