@@ -106,9 +106,15 @@ jobs:
           import { readFileSync } from "node:fs";
           import assert from "node:assert/strict";
           const source = readFileSync(".github/workflows/mehran-intelligence-runner.yml", "utf8");
-          assert.match(source, /const missionGenerationRequested = process\.env\.GITHUB_EVENT_NAME === "push" && process\.env\.SELF_REPAIR_SUBMITTED !== "true" && process\.env\.SELF_REPAIR_ACTIVE_PACKAGE !== "true";/,
-            "routine generation must not overlap a package that self-repair already found active");
-          assert.match(source, /continue-on-error: true[\\s\\S]*?id: self_repair|id: self_repair[\\s\\S]*?continue-on-error: true/,
+          const missionGenerationLine = source.split("\\n").find(line => line.includes("const missionGenerationRequested"));
+          assert.ok(missionGenerationLine && missionGenerationLine.includes('SELF_REPAIR_STEP_OUTCOME === "success"') &&
+            missionGenerationLine.includes('SELF_REPAIR_SUBMITTED !== "true"') &&
+            missionGenerationLine.includes('SELF_REPAIR_ACTIVE_PACKAGE !== "true"'),
+            "fallback generation must require a successful self-repair step and no active package");
+          const selfRepairStepStart = source.indexOf("id: self_repair");
+          const selfRepairStepEnd = source.indexOf("run: |", selfRepairStepStart);
+          assert.ok(selfRepairStepStart >= 0 && selfRepairStepEnd > selfRepairStepStart &&
+            source.slice(selfRepairStepStart, selfRepairStepEnd).includes("continue-on-error: true"),
             "a self-repair planning failure must not stop already-approved task execution");
           assert.match(source, /SELF_REPAIR_STEP_OUTCOME: \$\{\{ steps\.self_repair\.outcome \}\}/);
           assert.match(source, /selfRepairStepOutcome: String\(process\.env\.SELF_REPAIR_STEP_OUTCOME \|\| "unknown"\)/);
