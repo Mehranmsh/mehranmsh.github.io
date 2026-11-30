@@ -51,7 +51,15 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
     }
     return { ok: true, json: async () => ({
       success: true, workPackageId: "package-1", status: "queued", taskCount: 2,
-      planner: { provider: "cloudflare_workers_ai" }
+      planner: { provider: "deterministic_fallback" },
+      fallback: true,
+      diagnostic: {
+        stage: "workers_ai_inference", operation: "mission_plan",
+        traceId: "trace-123", elapsedMs: 1250, name: "TypeError",
+        causeName: "Error", status: 503,
+        message: "PRIVATE_TOKEN must never be returned",
+        stack: "PRIVATE_TOKEN must never be returned"
+      }
     }) };
   };
   const result = await runIntelligenceSelfRepair({
@@ -64,6 +72,13 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   });
   assert.equal(result.success, true);
   assert.equal(result.workPackageId, "package-1");
+  assert.equal(result.fallback, true);
+  assert.deepEqual(result.diagnostic, {
+    stage: "workers_ai_inference", operation: "mission_plan",
+    traceId: "trace-123", elapsedMs: 1250, name: "TypeError",
+    causeName: "Error", status: 503
+  });
+  assert.equal(JSON.stringify(result).includes("PRIVATE_TOKEN"), false);
   assert.equal(calls.length, 2);
   const submitted = JSON.parse(calls[1].options.body);
   assert.equal(submitted.ownerUid, "mehran_intelligence");
