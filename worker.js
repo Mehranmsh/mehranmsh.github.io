@@ -8154,7 +8154,7 @@ export default {
               typeof body.objective !== "string" || body.objective.trim().length < 12 ||
               body.objective.length > 800 || !isAllowedPatchPath(body.targetPath) || typeof body.requestId !== "string" ||
               !/^[A-Za-z0-9._:-]{8,160}$/.test(body.requestId)) {
-            return error("A current base SHA, bounded objective, and stable request ID are required.",400);
+            return json({ success: false, error: "A current base SHA, bounded objective, and stable request ID are required.", diagnostic: { stage: "patch_request_validation", code: "request_contract_invalid" } },400);
           }
           await ensureIntelligencePatchProposalTable(env);
           await ensureIntelligencePatchGenerationRequestsTable(env);
@@ -8273,7 +8273,21 @@ export default {
             const status = generated.code === "stale_base_sha" ? 409 :
               generated.code === "ai_budget_exhausted" ? 429 :
               ["ai_unavailable","budget_guard_unavailable","ai_budget_guard_failed","main_commit_lookup_failed","source_fetch_failed","model_request_failed","model_returned_error","model_output_not_json","model_output_invalid"].includes(generated.code) ? 502 : 400;
-            return json({ success: false, error: "Patch generation rejected: " + String(generated.code || "unknown"), ...(generated.diagnostic ? { diagnostic: generated.diagnostic } : {}) },status);
+            const safeGenerationCodes = new Set([
+              "ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha",
+              "main_commit_lookup_failed","source_fetch_failed","source_size_invalid",
+              "model_request_failed","ai_budget_guard_failed","ai_budget_exhausted",
+              "model_returned_error","model_output_invalid","model_output_not_json",
+              "model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed"
+            ]);
+            return json({
+              success: false,
+              error: "Patch generation rejected: " + String(generated.code || "unknown"),
+              diagnostic: generated.diagnostic || {
+                stage: "patch_generation",
+                code: safeGenerationCodes.has(generated.code) ? generated.code : "generation_failed"
+              }
+            },status);
           }
           const artifact = generated.artifact;
           const artifactPath = getPrivatePatchArtifactPath(artifact);
