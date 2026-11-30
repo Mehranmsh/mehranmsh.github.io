@@ -1288,6 +1288,7 @@ jobs:
           const outcome = {
             schemaVersion: 1,
             runId: String(process.env.GITHUB_RUN_ID || ""),
+            runAttempt: Math.max(1, Number(process.env.GITHUB_RUN_ATTEMPT) || 1),
             runnerJobStatus: String(process.env.JOB_STATUS || "unknown"),
             taskStatuses,
             packageStatuses,
