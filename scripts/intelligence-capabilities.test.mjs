@@ -915,7 +915,7 @@ test("append-only hunk canonicalizer removes unchanged model context and rebuild
 });
 
 test("append-only canonicalizer uses the caller-selected allowlisted target path", () => {
-  const path = "scripts/intelligence-patch-policy.mjs";
+  const path = "scripts/intelligence-remediation-planner.mjs";
   const generated = [
     `--- a/${path}`,
     `+++ b/${path}`,
