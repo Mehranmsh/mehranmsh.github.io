@@ -29,7 +29,7 @@ const feedbackReviewImport = 'import { buildIntelligenceFeedbackReview } from ".
 const planHistoryImport = 'import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-history.mjs";';
 const planLearningImport = 'import { learnFromIntelligencePlanOutcomes } from "./scripts/intelligence-plan-learning.mjs";';
 const analysisValidationImport = 'import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } from "./scripts/intelligence-analysis-validation.mjs";';
-const objectiveVerificationImport = 'import { getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";';
+const objectiveVerificationImport = 'import { buildIntelligenceAcceptanceCriteria, getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";';
 const remediationPlannerImport = 'import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";';
 const aiBudgetPolicyImport = 'import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";';
 if (!workerSource.includes(capabilityImport) || !workerSource.includes(patchStoreImport) || !workerSource.includes(patchPolicyImport) ||
@@ -4295,16 +4295,16 @@ test("private inbox resolves and attaches an immutable base SHA before creating 
 });
 
 
-test("AI mission plans validate and persist acceptance criteria before package creation", () => {
+test("AI mission plans use deterministic executor-backed acceptance criteria before package creation", () => {
   const start = workerSource.indexOf("async function planIntelligenceMission");
   const end = workerSource.indexOf("export function verifyIntelligenceReport", start);
   assert.ok(start >= 0 && end > start, "AI mission planner must exist");
   const planner = workerSource.slice(start, end);
-  const normalizeAt = planner.indexOf("normalizeIntelligenceAcceptanceCriteria(plan.acceptanceCriteria, normalizedTasks)");
+  const normalizeAt = planner.indexOf("buildIntelligenceAcceptanceCriteria(normalizedTasks)");
   const persistAt = planner.indexOf("scope.acceptanceCriteria = objectiveCriteria.criteria");
   const createAt = planner.indexOf("const created = await createIntelligenceWorkPackage(env, {", persistAt);
   assert.ok(normalizeAt >= 0 && persistAt > normalizeAt && createAt > persistAt,
-    "AI criteria must be validated and attached to scope before package creation");
+    "executor-backed criteria must be built and attached to scope before package creation");
   assert.match(planner, /ai_acceptance_criteria_invalid/);
   assert.match(planner, /plannerValidationCode: validationCode/);
   assert.match(planner, /scope_size_limit/);
