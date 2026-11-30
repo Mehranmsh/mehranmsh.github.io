@@ -48,10 +48,22 @@ jobs:
             throw new Error(`Could not inspect runner history (HTTP ${response.status}).`);
           }
           const data = await response.json();
-          // A push-triggered run may execute only bootstrap/reporting steps.
-          // It must never satisfy the scheduled self-repair heartbeat.
-          const latest = (data.workflow_runs || [])
-            .filter(run => run.event === "schedule" || run.event === "workflow_dispatch")
+          // Only scheduled/manual runs count as self-repair ticks.
+          const ownerTicks = (data.workflow_runs || [])
+            .filter(run => run.event === "schedule" || run.event === "workflow_dispatch");
+          // Never dispatch a duplicate while an owner tick is queued or running,
+          // even if an unusually long run has exceeded the normal heartbeat window.
+          const active = ownerTicks
+            .filter(run => ["queued", "in_progress", "waiting", "pending", "requested"].includes(run.status))
+            .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+          if (active) {
+            console.log(`Self-repair runner tick is still active: run #${active.run_number}, ${active.status}. No duplicate dispatch.`);
+            await import("node:fs").then(({ appendFileSync }) =>
+              appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+                `Active self-repair runner tick: #${active.run_number} (${active.status}). No duplicate dispatch.\\n`));
+            process.exit(0);
+          }
+          const latest = ownerTicks
             .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
           const ageMinutes = latest
             ? (Date.now() - Date.parse(latest.created_at)) / 60000
