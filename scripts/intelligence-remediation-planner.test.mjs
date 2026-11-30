@@ -214,7 +214,7 @@ test("runner failure categories normalize to actionable remediation groups", () 
       { actionType: "inspect_repository", category: "patch_request_contract_rejected", taskCount: 1 }
     ] }
   });
-  assert.ok(plan.items.some(item => item.id === "inspect_service_authorization" && item.count === 2));
+  assert.ok(plan.items.some(item => item.id === "verify_service_authorization" && item.count === 2));
   assert.ok(plan.items.some(item => item.id === "inspect_http_5xx_upstream" && item.count === 3));
   assert.ok(plan.items.some(item => item.id === "inspect_network_transport" && item.count === 1));
   assert.ok(plan.items.some(item => item.id === "inspect_timeout_boundary" && item.count === 1));
