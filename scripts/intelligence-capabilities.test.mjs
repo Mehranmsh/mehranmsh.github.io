@@ -506,7 +506,13 @@ test("private runner processes queued work without automatically seeding baselin
   assert.match(runnerSource, /Automatic baseline, AI self-improvement, and fixed-test package seeding is intentionally disabled/);
   assert.match(runnerSource, /cron: "7,22,37,52 \* \* \* \*"/, "runner must retain four staggered 15-minute ticks per hour");
   assert.doesNotMatch(runnerSource, /create-review-pr-from-verified-patch/);
-  assert.doesNotMatch(runnerSource, /contents: write|pull-requests: write/);
+  const reviewJobStart = runnerSource.indexOf("  create-verified-patch-review:");
+  assert.ok(reviewJobStart > 0, "write access must live in a separate review job");
+  const executorWorkflow = runnerSource.slice(0, reviewJobStart);
+  const reviewJob = runnerSource.slice(reviewJobStart);
+  assert.doesNotMatch(executorWorkflow, /contents:\\s*write|pull-requests:\\s*write/);
+  assert.match(reviewJob, /permissions:\\s*\\n\\s*contents:\\s*write\\s*\\n\\s*pull-requests:\\s*write/);
+  assert.match(reviewJob, /needs: execute-safe-reports/);
 });
 
 
@@ -1808,7 +1814,13 @@ test("runner schedules bounded autonomous self-repair while keeping repository w
   assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: \$\{\{ vars\.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED \|\| 'true' \}\}/);
   assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \$\{\{ vars\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \|\| 'true' \}\}/);
   assert.match(runnerSource, /contents: read/);
-  assert.doesNotMatch(runnerSource, /contents: write|pull-requests: write/);
+  const reviewJobStart = runnerSource.indexOf("  create-verified-patch-review:");
+  assert.ok(reviewJobStart > 0, "write access must live in a separate review job");
+  const executorWorkflow = runnerSource.slice(0, reviewJobStart);
+  const reviewJob = runnerSource.slice(reviewJobStart);
+  assert.doesNotMatch(executorWorkflow, /contents:\\s*write|pull-requests:\\s*write/);
+  assert.match(reviewJob, /permissions:\\s*\\n\\s*contents:\\s*write\\s*\\n\\s*pull-requests:\\s*write/);
+  assert.match(reviewJob, /needs: execute-safe-reports/);
 });
 
 
