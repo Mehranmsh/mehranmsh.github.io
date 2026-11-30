@@ -50,7 +50,7 @@ test("accepts a bounded repair mission with proposal and isolated test actions",
   const mission = validMission();
   mission.scope.mode = "bounded_app_repair";
   mission.scope.allowed_actions.push("propose_code_patch");
-  mission.scope.patch_target_path = "worker.js";
+  mission.scope.patch_target_path = "scripts/intelligence-remediation-planner.mjs";
   mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","non_draft_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
   assert.deepEqual(validatePrivateIntelligenceMission(mission), []);
 });
@@ -116,7 +116,7 @@ test("requires one explicit allowlisted patch target for bounded repair missions
   assert.deepEqual(validatePrivateIntelligenceMission(missingTarget), ["repair_target_path_invalid"]);
 
   const validRepair = structuredClone(missingTarget);
-  validRepair.scope.patch_target_path = "worker.js";
+  validRepair.scope.patch_target_path = "scripts/intelligence-remediation-planner.mjs";
   assert.deepEqual(validatePrivateIntelligenceMission(validRepair), []);
 
   for (const path of ["../worker.js", ".env", "src/wallet-balance.js", ".github/workflows/deploy.yml"]) {
@@ -128,18 +128,18 @@ test("requires one explicit allowlisted patch target for bounded repair missions
 
 test("rejects repair targets on read-only missions", () => {
   const mission = validMission();
-  mission.scope.patch_target_path = "worker.js";
+  mission.scope.patch_target_path = "scripts/intelligence-remediation-planner.mjs";
   assert.deepEqual(validatePrivateIntelligenceMission(mission), ["repair_target_path_in_read_only_scope"]);
 });
 
 
 test("auto classification routes explicit bounded code changes to proposal-only repair", () => {
   const mission = validMission();
-  mission.title = "Repair the worker retry loop";
-  mission.objective = "Fix the retry loop in the worker and add a regression test for the corrected behavior.";
+  mission.title = "Repair Intelligence failure classification";
+  mission.objective = "Fix the failure classification logic and add a regression test for the corrected behavior."
   mission.scope.mode = "auto_classify";
   mission.scope.allowed_actions.push("run_repository_tests", "propose_code_patch");
-  mission.scope.patch_target_path = "worker.js";
+  mission.scope.patch_target_path = "scripts/intelligence-remediation-planner.mjs";
   mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","non_draft_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
   assert.deepEqual(validatePrivateIntelligenceMission(mission), []);
   assert.deepEqual(classifyPrivateIntelligenceMission(mission), {
