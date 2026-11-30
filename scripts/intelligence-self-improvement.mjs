@@ -22,20 +22,20 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
   const blocked = Array.isArray(data.blockedTaskCauses)
     ? data.blockedTaskCauses.slice(0, 8).map(item => ({
         cause: String(item?.cause || "unknown").slice(0, 48),
-        count: Math.max(0, Number(item?.taskCount) || 0)
+        count: Math.max(0, Number(item?.taskCount ?? item?.count) || 0)
       }))
     : [];
   const categories = Array.isArray(data.nonRetryableFailureDiagnostics?.categories)
     ? data.nonRetryableFailureDiagnostics.categories.slice(0, 12).map(item => ({
         actionType: String(item?.actionType || "other").slice(0, 48),
         category: String(item?.category || "unknown").slice(0, 64),
-        count: Math.max(0, Number(item?.taskCount) || 0)
+        count: Math.max(0, Number(item?.taskCount ?? item?.count) || 0)
       }))
     : [];
   const taskEligibility = Array.isArray(data.taskEligibility)
     ? data.taskEligibility.slice(0, 8).map(item => ({
         eligibility: String(item?.eligibility || "unknown").slice(0, 48),
-        count: Math.max(0, Number(item?.taskCount) || 0)
+        count: Math.max(0, Number(item?.taskCount ?? item?.count) || 0)
       }))
     : [];
   const attentionTaskBreakdown = Array.isArray(data.attentionRequiredDiagnostics?.taskBreakdown)
@@ -43,13 +43,13 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
         taskStatus: String(item?.taskStatus || "unknown").slice(0, 32),
         category: String(item?.category || "other").slice(0, 48),
         cause: String(item?.cause || "unknown").slice(0, 48),
-        count: Math.max(0, Number(item?.taskCount) || 0)
+        count: Math.max(0, Number(item?.taskCount ?? item?.count) || 0)
       }))
     : [];
   const objectiveVerification = Array.isArray(data.attentionRequiredDiagnostics?.objectiveVerification)
     ? data.attentionRequiredDiagnostics.objectiveVerification.slice(0, 6).map(item => ({
-        reason: String(item?.reason || "unknown").slice(0, 64),
-        packages: Math.max(0, Number(item?.packageCount) || 0),
+        reason: String(item?.reason || item?.verificationStatus || "unknown").slice(0, 64),
+        packages: Math.max(0, Number(item?.packageCount ?? item?.count) || 0),
         criteriaPassed: Math.max(0, Number(item?.criteriaPassed) || 0),
         criteriaTotal: Math.max(0, Number(item?.criteriaTotal) || 0)
       }))
