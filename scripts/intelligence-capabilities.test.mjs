@@ -107,8 +107,8 @@ test("bounded inspection serialization preserves a schema-valid semantic analysi
 
 test("semantic inspection selects deterministic path-aware source windows instead of file prefixes", () => {
   const anchor = 'if (path === "/agent/v1/repository/analyze"';
-  const source = "prefix ".repeat(900) + "\\n" + anchor + " && ownerOrchestrationRoute" +
-    "middle ".repeat(900) + "\\nif (path === \"/agent/v1/tasks/next\")";
+  const source = "prefix ".repeat(900) + "\n" + anchor + " && ownerOrchestrationRoute" +
+    "middle ".repeat(900) + "\nif (path === \"/agent/v1/tasks/next\")";
   const excerpt = buildIntelligenceInspectionExcerpt("worker.js", source);
   assert.ok(excerpt.includes(anchor));
   assert.ok(excerpt.includes('if (path === "/agent/v1/tasks/next")'));
@@ -511,7 +511,7 @@ test("private runner processes queued work without automatically seeding baselin
   const executorWorkflow = runnerSource.slice(0, reviewJobStart);
   const reviewJob = runnerSource.slice(reviewJobStart);
   assert.doesNotMatch(executorWorkflow, /contents:\s*write|pull-requests:\s*write/);
-  assert.match(reviewJob, /permissions:\s*\\n\s*contents:\s*write\s*\\n\s*pull-requests:\s*write/);
+  assert.match(reviewJob, /permissions:\s*\n\s*contents:\s*write\s*\n\s*pull-requests:\s*write/);
   assert.match(reviewJob, /needs: execute-safe-reports/);
 });
 
@@ -1819,7 +1819,7 @@ test("runner schedules bounded autonomous self-repair while keeping repository w
   const executorWorkflow = runnerSource.slice(0, reviewJobStart);
   const reviewJob = runnerSource.slice(reviewJobStart);
   assert.doesNotMatch(executorWorkflow, /contents:\s*write|pull-requests:\s*write/);
-  assert.match(reviewJob, /permissions:\s*\\n\s*contents:\s*write\s*\\n\s*pull-requests:\s*write/);
+  assert.match(reviewJob, /permissions:\s*\n\s*contents:\s*write\s*\n\s*pull-requests:\s*write/);
   assert.match(reviewJob, /needs: execute-safe-reports/);
 });
 
