@@ -84,7 +84,9 @@ jobs:
             "the guard must inspect enough recent runs to find the latest qualifying tick");
           assert.match(source, /actions\/workflows\/\$\{workflowId\}\/dispatches/,
             "the guard must retain its bounded fallback dispatch");
-          assert.match(source, /payload\\.message/,\n            "the guard must preserve the safe GitHub rejection reason for diagnosis");\n          assert.match(source, /RUNNER_WORKFLOW_ID: "426834000"/,
+          assert.match(source, /payload\.message/,
+            "the guard must preserve the safe GitHub rejection reason for diagnosis");
+          assert.match(source, /RUNNER_WORKFLOW_ID: "426834000"/,
             "the guard must dispatch only the owner runner workflow");
           assert.match(source, /actions: write[\s\S]*contents: read/,
             "the guard must keep its existing narrow permissions");
