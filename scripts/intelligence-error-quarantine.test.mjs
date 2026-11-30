@@ -67,3 +67,12 @@ test("HTTP 408 request timeouts remain eligible for bounded retry", () => {
   assert.equal(result.kind, "transient");
   assert.equal(result.quarantine, false);
 });
+
+test("allowlisted transport codes in safe diagnostics remain transient", () => {
+  const result = classifyIntelligenceFailure(JSON.stringify({
+    failureCode: "unclassified_executor_error",
+    transportCode: "ECONNRESET"
+  }));
+  assert.equal(result.kind, "transient");
+  assert.equal(result.quarantine, false);
+});
