@@ -70,7 +70,8 @@ test("semantic analysis validation diagnostics are allowlisted and persisted int
   assert.ok(runnerSource.includes('"unknown_evidence_path"'));
   assert.ok(runnerSource.includes('field: allowedFields.has(diagnostic.field) ? diagnostic.field : null'));
   assert.ok(runnerSource.includes('const safeDiagnostic = {'));
-  assert.ok(runnerSource.includes('failureCode,'));
+  assert.ok(runnerSource.includes('const normalizedFailureCode = failureCode === "http_conflict_or_stale_claim" && retryable'));
+  assert.ok(runnerSource.includes('failureCode: normalizedFailureCode,'));
   assert.ok(runnerSource.includes('httpStatusLabel: httpStatus ? "HTTP " + httpStatus : null'));
   assert.ok(runnerSource.includes('result = (\`Bounded runner failed: \${diagnostic}. Safe diagnostic: \${JSON.stringify(safeDiagnostic)}\`)'));
   assert.doesNotMatch(runnerSource, /result = \`Bounded runner failed: \${diagnostic}\`/);
