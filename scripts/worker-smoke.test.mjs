@@ -3209,6 +3209,14 @@ test("MCP work-package validation rejects arbitrary actions, forward dependencie
   assert.equal(validateIntelligenceWorkPackage({ ...base, idempotencyKey: "short" }).ok, false);
   assert.equal(validateIntelligenceWorkPackage({ ...base, scope: undefined }).ok, false, "task plans without explicit capability scope must be rejected");
   assert.equal(validateIntelligenceWorkPackage({ ...base, scope: { allowedActions: ["repository_quality_check"] } }).ok, false, "every task action must be explicitly authorized by its package scope");
+  assert.equal(validateIntelligenceWorkPackage({
+    ...base,
+    scope: { ...base.scope, mission: "x".repeat(5000) }
+  }).ok, true, "bounded AI-generated mission metadata may exceed the old 4 KB scope ceiling");
+  assert.equal(validateIntelligenceWorkPackage({
+    ...base,
+    scope: { ...base.scope, mission: "x".repeat(12000) }
+  }).ok, false, "scope payloads remain capped at 12 KB");
 });
 
 test("Intelligence chat applies a bounded answer gate and self-review policy", () => {
@@ -4296,6 +4304,9 @@ test("AI mission plans validate and persist acceptance criteria before package c
   assert.ok(normalizeAt >= 0 && persistAt > normalizeAt && createAt > persistAt,
     "AI criteria must be validated and attached to scope before package creation");
   assert.match(planner, /ai_acceptance_criteria_invalid/);
+  assert.match(planner, /plannerValidationCode: validationCode/);
+  assert.match(planner, /scope_size_limit/);
+  assert.match(planner, /task_definition_invalid/);
 });
 
 test("scheduled package finalization requires verified objective evidence", () => {
