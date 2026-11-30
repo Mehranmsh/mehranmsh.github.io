@@ -238,3 +238,19 @@ test("successful idle marker cannot close recovery while a queued or retrying pa
     assert.match(h.calls.created[0].body, /Active or retrying packages: 1/);
   }
 });
+
+test("aggregate package status wins when the attention-required counter is inconsistent", async () => {
+  const h = harness();
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success" }, repository, ...h,
+    outcome: cleanOutcome,
+    diagnostics: {
+      readOnly: true,
+      packages: { attentionRequired: 0, byStatus: [{ status: "attention_required", count: 1 }] },
+      blockedTaskCauses: [],
+      taskLedger: []
+    }
+  });
+  assert.equal(result, "task-outcome-unhealthy");
+  assert.match(h.calls.created[0].body, /Attention-required packages: 1/);
+});
