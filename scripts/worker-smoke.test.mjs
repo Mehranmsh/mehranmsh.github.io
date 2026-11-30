@@ -4431,3 +4431,20 @@ test("active quarantine records are excluded from task selection and the atomic 
   const atomicClaimSql = claimRoute.slice(atomicClaimStart, atomicClaimEnd);
   assert.ok(atomicClaimSql.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active')"), "atomic claim UPDATE must exclude active quarantine");
 });
+
+
+test("automatic self-repair fallback enters the bounded patch proposal path", () => {
+  const helperStart = workerSource.indexOf("function buildFallbackPatchProposalTask(");
+  const fallbackStart = workerSource.indexOf("async function createIntelligenceFallbackPackage(", helperStart);
+  assert.ok(helperStart >= 0 && fallbackStart > helperStart, "fallback proposal gate must exist before package creation");
+  const helper = workerSource.slice(helperStart, fallbackStart);
+  assert.match(helper, /automatic !== true/);
+  assert.match(helper, /self\[- \]repair/);
+  assert.match(helper, /\^\[a-f0-9\]\{40\}\$/);
+  assert.match(helper, /actionType: "propose_code_patch"/);
+  assert.match(helper, /targetPath: "scripts\/intelligence-remediation-planner\.mjs"/);
+  const fallback = workerSource.slice(fallbackStart, workerSource.indexOf("function extractIntelligenceJsonObject", fallbackStart));
+  assert.match(fallback, /optionalActions: \["propose_code_patch"\]/);
+  assert.match(fallback, /patchProposalQueued: Boolean\(patchProposalTask\)/);
+  assert.match(workerSource, /automatic: input\?\.automatic === true/);
+});
