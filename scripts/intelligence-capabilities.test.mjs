@@ -91,6 +91,7 @@ test("upstream HTTP 5xx failures receive bounded retries while persistent Worker
   assert.match(runnerSource, /retryable = !isWorkersAIInferenceFailure && \(/);
   assert.match(runnerSource, /Workers AI inference failure is recorded as non-retryable/);
   assert.match(runnerSource, /upstreamHttpStatus >= 500 && upstreamHttpStatus <= 599/);
+  assert.match(runnerSource, /upstreamHttpStatus === 408 \|\| upstreamHttpStatus === 429/);
   assert.match(runnerSource, /async function fetchGitHubWithRetry\(url, label\)/);
   assert.match(runnerSource, /status >= 500 && status <= 599 && attempt < 2/);
   assert.match(runnerSource, /failure\.status = status/);
