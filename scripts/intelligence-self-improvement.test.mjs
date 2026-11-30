@@ -66,6 +66,7 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
       planner: { provider: "deterministic_fallback" },
       fallback: true,
       fallbackReason: "ai_plan_validation_failed",
+      plannerValidationCode: "task_definition_invalid",
       diagnostic: {
         stage: "workers_ai_inference", operation: "mission_plan",
         traceId: "trace-123", elapsedMs: 1250, name: "TypeError",
@@ -87,6 +88,7 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.equal(result.workPackageId, "package-1");
   assert.equal(result.fallback, true);
   assert.equal(result.fallbackReason, "ai_plan_validation_failed");
+  assert.equal(result.plannerValidationCode, "task_definition_invalid");
   assert.deepEqual(result.diagnostic, {
     stage: "workers_ai_inference", operation: "mission_plan",
     traceId: "trace-123", elapsedMs: 1250, name: "TypeError",
