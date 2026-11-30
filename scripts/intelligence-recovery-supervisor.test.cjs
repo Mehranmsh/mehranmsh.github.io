@@ -17,7 +17,7 @@ const baseRun = {
   html_url: "https://github.com/Mehranmsh/mehranmsh.github.io/actions/runs/12345"
 };
 const cleanOutcome = {
-  schemaVersion: 1, runId: "12345", runAttempt: 1, runnerJobStatus: "success",
+  schemaVersion: 1, runId: "12345", runAttempt: 1, selfRepairStepOutcome: "success", runnerJobStatus: "success",
   taskStatuses: ["completed"], packageStatuses: ["completed"],
   noEligibleTasks: false
 };
@@ -113,7 +113,7 @@ test("successful process with blocked task evidence is not marked healthy or ret
   const h = harness({ alert: { pull_request: undefined } });
   const result = await superviseRunner({
     run: { ...baseRun, conclusion: "success" }, repository, ...h,
-    outcome: { schemaVersion: 1, runId: "12345", runAttempt: 1, runnerJobStatus: "success", taskStatuses: ["blocked"], packageStatuses: ["attention_required"] },
+    outcome: { schemaVersion: 1, runId: "12345", runAttempt: 1, selfRepairStepOutcome: "success", runnerJobStatus: "success", taskStatuses: ["blocked"], packageStatuses: ["attention_required"] },
     diagnostics: {
       schemaVersion: 1, runId: "12345", runAttempt: 1,
       readOnly: true, packages: { attentionRequired: 1, byStatus: [{ status: "attention_required", count: 1 }] },
@@ -145,7 +145,7 @@ test("empty runner evidence without an explicit idle marker is not healthy", asy
   const h = harness();
   const result = await superviseRunner({
     run: { ...baseRun, conclusion: "success" }, repository, ...h,
-    outcome: { schemaVersion: 1, runId: "12345", runAttempt: 1, runnerJobStatus: "success", taskStatuses: [], packageStatuses: [] },
+    outcome: { schemaVersion: 1, runId: "12345", runAttempt: 1, selfRepairStepOutcome: "success", runnerJobStatus: "success", taskStatuses: [], packageStatuses: [] },
     diagnostics: cleanDiagnostics
   });
   assert.equal(result, "task-outcome-unhealthy");
@@ -186,7 +186,7 @@ test("package-only completion cannot substitute for task-level evidence", async 
   const h = harness();
   const result = await superviseRunner({
     run: { ...baseRun, conclusion: "success" }, repository, ...h,
-    outcome: { schemaVersion: 1, runId: "12345", runAttempt: 1, runnerJobStatus: "success", taskStatuses: [], packageStatuses: ["completed"], noEligibleTasks: false },
+    outcome: { schemaVersion: 1, runId: "12345", runAttempt: 1, selfRepairStepOutcome: "success", runnerJobStatus: "success", taskStatuses: [], packageStatuses: ["completed"], noEligibleTasks: false },
     diagnostics: cleanDiagnostics
   });
   assert.equal(result, "task-outcome-unhealthy");
@@ -227,7 +227,7 @@ test("successful idle marker cannot close recovery while a queued or retrying pa
     const h = harness();
     const result = await superviseRunner({
       run: { ...baseRun, conclusion: "success" }, repository, ...h,
-      outcome: { schemaVersion: 1, runId: "12345", runAttempt: 1, runnerJobStatus: "success", taskStatuses: [], packageStatuses: [], noEligibleTasks: true },
+      outcome: { schemaVersion: 1, runId: "12345", runAttempt: 1, selfRepairStepOutcome: "success", runnerJobStatus: "success", taskStatuses: [], packageStatuses: [], noEligibleTasks: true },
       diagnostics: {
         schemaVersion: 1, runId: "12345", runAttempt: 1,
         readOnly: true,
@@ -268,4 +268,16 @@ test("diagnostics from an earlier rerun attempt are rejected independently of ru
   });
   assert.equal(result, "task-outcome-unhealthy");
   assert.match(h.calls.created[0].body, /task_level_evidence_missing_or_invalid/);
+});
+
+test("failed self-repair planning does not stop task execution but cannot be reported healthy", async () => {
+  const h = harness();
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success" }, repository, ...h,
+    outcome: { ...cleanOutcome, selfRepairStepOutcome: "failure" },
+    diagnostics: cleanDiagnostics
+  });
+  assert.equal(result, "task-outcome-unhealthy");
+  assert.match(h.calls.created[0].body, /self_repair_planning_failed/);
+  assert.match(h.calls.created[0].body, /Self-repair planner step: failed or incomplete/);
 });
