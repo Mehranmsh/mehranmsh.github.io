@@ -144,6 +144,11 @@ function classifyFailureFingerprint(message) {
       }
     } catch {}
   }
+  const structuredCode = /failureCode\\s*["']?\\s*:\\s*["']([a-z0-9_]+)["']/i.exec(message)?.[1];
+  if (structuredCode) {
+    const exact = FAILURE_FINGERPRINTS.find(item => item.id === structuredCode);
+    if (exact) return { ...exact, httpStatus: status };
+  }
   const match = FAILURE_FINGERPRINTS.find(item => item.pattern.test(message));
   if (match) return { ...match, httpStatus:status };
   const ids = {400:"http_400_bad_request",401:"http_401_unauthorized",403:"http_403_forbidden",404:"http_404_route_missing",409:"http_409_conflict",422:"http_422_unprocessable",429:"http_429_rate_limited"};
