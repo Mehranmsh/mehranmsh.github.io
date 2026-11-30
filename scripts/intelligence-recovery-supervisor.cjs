@@ -6,6 +6,7 @@ const ALERT_TITLE = "[MEHRAN ALERT] Independent recovery required";
 function assessTaskOutcome(run, outcome, diagnostics) {
   if (!outcome || outcome.schemaVersion !== 1 ||
       String(outcome.runId || "") !== String(run.id) ||
+      Number(outcome.runAttempt) !== Number(run.run_attempt || 1) ||
       !Array.isArray(outcome.taskStatuses) ||
       !Array.isArray(outcome.packageStatuses) ||
       (outcome.taskStatuses.length === 0 && outcome.packageStatuses.length === 0 && outcome.noEligibleTasks !== true) ||
