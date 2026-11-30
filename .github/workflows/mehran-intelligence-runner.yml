@@ -46,6 +46,7 @@ jobs:
         id: self_repair
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         timeout-minutes: 2
+        continue-on-error: true
         env:
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
           MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
@@ -80,6 +81,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           SELF_REPAIR_SUBMITTED: ${{ steps.self_repair.outputs.submitted || 'false' }}
           SELF_REPAIR_ACTIVE_PACKAGE: ${{ steps.self_repair.outputs.active_package_exists || 'false' }}
+          SELF_REPAIR_STEP_OUTCOME: ${{ steps.self_repair.outcome }}
         run: |
           set -o pipefail
           node --input-type=module <<'NODE' | tee "$RUNNER_TEMP/intelligence-runner.log"
@@ -319,7 +321,7 @@ jobs:
           // excludes AI inference. Run it automatically on every scheduled tick and runner
           // workflow/source push; owner authorization and the Worker's D1 reservation remain
           // mandatory. AI-capable task execution stays behind its separate opt-in gate.
-          const missionGenerationRequested = process.env.GITHUB_EVENT_NAME === "push" && process.env.SELF_REPAIR_SUBMITTED !== "true" && process.env.SELF_REPAIR_ACTIVE_PACKAGE !== "true";
+          const missionGenerationRequested = process.env.GITHUB_EVENT_NAME === "push" && process.env.SELF_REPAIR_STEP_OUTCOME === "success" && process.env.SELF_REPAIR_SUBMITTED !== "true" && process.env.SELF_REPAIR_ACTIVE_PACKAGE !== "true";
           if (missionGenerationRequested) {
             if (orchestratorToken.length < 40 || orchestratorToken.length > 200) {
               console.log("[mission-generator] Disabled for this tick: owner orchestration token is unavailable.");
@@ -1275,6 +1277,7 @@ jobs:
         if: always()
         env:
           JOB_STATUS: ${{ job.status }}
+          SELF_REPAIR_STEP_OUTCOME: ${{ steps.self_repair.outcome }}
         run: |
           {
             echo '## MEHRAN INTELLIGENCE runner report'
@@ -1298,6 +1301,7 @@ jobs:
             schemaVersion: 1,
             runId: String(process.env.GITHUB_RUN_ID || ""),
             runAttempt: Math.max(1, Number(process.env.GITHUB_RUN_ATTEMPT) || 1),
+            selfRepairStepOutcome: String(process.env.SELF_REPAIR_STEP_OUTCOME || "unknown"),
             runnerJobStatus: String(process.env.JOB_STATUS || "unknown"),
             taskStatuses,
             packageStatuses,
