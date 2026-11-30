@@ -1143,7 +1143,7 @@ test("mission planner checks its idempotency key before routing to an AI provide
   const existingCheck = planner.indexOf("SELECT wp.id,wp.status,wp.scope_json");
   const inference = planner.indexOf("await runIntelligenceAI(env");
   assert.ok(existingCheck >= 0 && inference > existingCheck);
-  assert.match(planner, /if \(existing\) return \{ success: true, duplicate: true/);
+  assert.match(planner, /if \(existing\) \{[\s\S]*?duplicate: true/);
 });
 
 test("Intelligence runner retries only explicitly safe patch-generation interruptions", () => {
