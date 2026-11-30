@@ -5,7 +5,7 @@ export function shouldRunIntelligenceSelfRepair({ eventName, now = new Date() } 
   // Accept every scheduled tick; the hourly idempotency key prevents duplicate
   // mission creation while allowing a later tick to recover from a missed/failed
   // earlier tick. Manual dispatch remains immediate.
-  return eventName === "workflow_dispatch" || eventName === "schedule";
+  return eventName === "workflow_dispatch" || eventName === "schedule" || eventName === "push";
 }
 
 export function summarizeIntelligenceDiagnostics(data = {}) {
