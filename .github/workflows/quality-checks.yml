@@ -106,6 +106,12 @@ jobs:
           console.log("PASS: scheduled/manual self-repair ticks cannot collide with the generic mission generator.");
           NODE
 
+      - name: Run Intelligence self-repair cadence tests
+        run: node --check scripts/intelligence-self-improvement.mjs && node --test scripts/intelligence-self-improvement.test.mjs
+
+      - name: Run Intelligence task-level recovery supervisor tests
+        run: node --check scripts/intelligence-recovery-supervisor.cjs && node --test scripts/intelligence-recovery-supervisor.test.cjs scripts/intelligence-autonomy-e2e.test.cjs
+
       - name: Run Intelligence remediation fingerprint tests
         run: node --check scripts/intelligence-remediation-planner.mjs && node --test scripts/intelligence-remediation-planner.test.mjs
 
