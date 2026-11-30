@@ -50,6 +50,8 @@ function assessTaskOutcome(run, outcome, diagnostics) {
     reason: healthy ? "all_task_and_package_evidence_completed" :
       taskFailures.length || packageFailures.length ? "run_contains_incomplete_task_or_package" :
       activePackages > 0 ? "active_work_packages_remain" :
+      attentionPackages > 0 ? "attention_required_packages_remain" :
+      blockedTasks > 0 || ledgerBlocked > 0 ? "blocked_tasks_remain" :
       "aggregate_diagnostics_still_contain_blockers",
     taskFailures: taskFailures.length,
     packageFailures: packageFailures.length,
