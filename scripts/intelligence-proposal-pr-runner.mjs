@@ -99,13 +99,29 @@ for (const proposal of proposals) {
   }
 
   try {
-    const existing = await gh("/repos/" + repository + "/pulls?state=open&head=Mehranmsh%3Aintelligence%2Fproposal-" + proposalId);
-    if (Array.isArray(existing) && existing.length) {
+    const existing = await gh("/repos/" + repository + "/pulls?state=all&head=Mehranmsh%3Aintelligence%2Fproposal-" + proposalId);
+    const reviewBranch = "intelligence/proposal-" + proposalId;
+    const existingOpenPr = Array.isArray(existing)
+      ? existing.find(item => item?.state === "open" && item?.draft === true &&
+          item?.base?.ref === "main" && item?.head?.ref === reviewBranch &&
+          item?.head?.repo?.full_name === repository)
+      : null;
+    if (existingOpenPr) {
       await workerRequest("/agent/v1/patch-proposals/complete", ownerToken, {
         method: "POST", body: JSON.stringify({ proposalId, runId, status: "pull_request_created" })
       });
-      console.log("Existing review PR confirmed for proposal " + proposalId + ": " + existing[0].html_url);
+      console.log("Existing verified draft PR confirmed for proposal " + proposalId + ": " + existingOpenPr.html_url);
       continue;
+    }
+    if (Array.isArray(existing) && existing.some(item => item?.state === "closed")) {
+      await workerRequest("/agent/v1/patch-proposals/complete", ownerToken, {
+        method: "POST", body: JSON.stringify({ proposalId, runId, status: "pull_request_created" })
+      });
+      console.log("Closed review PR already exists for proposal " + proposalId + "; automatic reopening is disabled.");
+      continue;
+    }
+    if (Array.isArray(existing) && existing.length) {
+      throw new Error("Existing PR for this proposal does not match the verified draft review contract.");
     }
 
     if (baseSha !== currentMainSha) throw new Error("Proposal base is stale relative to this runner main snapshot.");
@@ -171,7 +187,6 @@ for (const proposal of proposals) {
         base_tree: commitInfo.tree.sha,
         tree: [{ path: targetPath, mode: "100644", type: "blob", sha: blob.sha }]
       });
-      const reviewBranch = "intelligence/proposal-" + proposalId;
       const refPath = "/repos/" + repository + "/git/ref/heads/" + reviewBranch;
       let existingRef = null;
       try {
