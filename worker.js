@@ -6350,7 +6350,7 @@ async function reserveIntelligenceMissionGeneratorSlot(env, cycleKey, packageId,
             SELECT 1 FROM intelligence_tasks runnable
             WHERE runnable.work_package_id=wp.id
               AND runnable.status IN ('queued','accepted','retry_wait','in_progress')
-              AND runnable.action_type NOT IN ('inspect_repository','propose_code_patch')
+              AND runnable.action_type NOT IN ('propose_code_patch')
           )
           AND NOT EXISTS (
             SELECT 1 FROM intelligence_tasks active
@@ -6385,7 +6385,7 @@ async function reserveIntelligenceMissionGeneratorSlot(env, cycleKey, packageId,
               SELECT 1 FROM intelligence_tasks runnable
               WHERE runnable.work_package_id=wp.id
                 AND runnable.status IN ('queued','accepted','retry_wait','in_progress')
-                AND runnable.action_type NOT IN ('inspect_repository','propose_code_patch')
+                AND runnable.action_type NOT IN ('propose_code_patch')
             )
             AND NOT EXISTS (
               SELECT 1 FROM intelligence_tasks active
