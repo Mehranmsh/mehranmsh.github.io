@@ -52,7 +52,7 @@ def run_runner_inline_node_checks():
             end = next((index for index in range(start + 1, len(lines)) if lines[index].strip() == "NODE"), None)
             if end is None:
                 raise SystemExit(f"Runner Node heredoc {block_number} has no closing NODE marker.")
-            source = textwrap.dedent("\\n".join(lines[start + 1:end]) + "\\n")
+            source = textwrap.dedent("\n".join(lines[start + 1:end]) + "\n")
             if not source.strip():
                 raise SystemExit(f"Runner Node heredoc {block_number} is empty.")
             candidate = Path(temp) / f"runner-inline-{block_number}.mjs"
