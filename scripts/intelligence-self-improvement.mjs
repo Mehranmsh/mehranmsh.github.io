@@ -32,10 +32,35 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
         count: Math.max(0, Number(item?.taskCount) || 0)
       }))
     : [];
+  const taskEligibility = Array.isArray(data.taskEligibility)
+    ? data.taskEligibility.slice(0, 8).map(item => ({
+        eligibility: String(item?.eligibility || "unknown").slice(0, 48),
+        count: Math.max(0, Number(item?.taskCount) || 0)
+      }))
+    : [];
+  const attentionTaskBreakdown = Array.isArray(data.attentionRequiredDiagnostics?.taskBreakdown)
+    ? data.attentionRequiredDiagnostics.taskBreakdown.slice(0, 8).map(item => ({
+        taskStatus: String(item?.taskStatus || "unknown").slice(0, 32),
+        category: String(item?.category || "other").slice(0, 48),
+        cause: String(item?.cause || "unknown").slice(0, 48),
+        count: Math.max(0, Number(item?.taskCount) || 0)
+      }))
+    : [];
+  const objectiveVerification = Array.isArray(data.attentionRequiredDiagnostics?.objectiveVerification)
+    ? data.attentionRequiredDiagnostics.objectiveVerification.slice(0, 6).map(item => ({
+        reason: String(item?.reason || "unknown").slice(0, 64),
+        packages: Math.max(0, Number(item?.packageCount) || 0),
+        criteriaPassed: Math.max(0, Number(item?.criteriaPassed) || 0),
+        criteriaTotal: Math.max(0, Number(item?.criteriaTotal) || 0)
+      }))
+    : [];
   return {
     attentionRequiredPackages: Math.max(0, Number(data.packages?.attentionRequiredCount) || 0),
     totalPackages: Math.max(0, Number(data.packages?.total) || 0),
     blockedTasks: blocked,
+    taskEligibility,
+    attentionTaskBreakdown,
+    objectiveVerification,
     failureCategories: categories,
     nonRetryableFailuresInspected: Math.max(0, Number(data.nonRetryableFailureDiagnostics?.inspected) || 0),
     failureFingerprints: fingerprints
@@ -80,6 +105,7 @@ export async function runIntelligenceSelfRepair({
     "Autonomous MEHRAN INTELLIGENCE self-repair cycle. Diagnose and prioritize the largest actionable failure groups using the sanitized evidence below.",
     "Start with the highest-count concrete failure category. Inspect only the minimum relevant allowlisted source files and compare producer/consumer contracts, executor input schemas, and immutable-checkout assumptions.",
     "If evidence is sufficient, create at most one bounded single-file code patch proposal for a non-sensitive application or Intelligence executor source file, then let the isolated proposal runner test it and open a draft review PR.",
+    "Use task eligibility and objective-verification evidence to identify dependency deadlocks and incomplete acceptance checks. Never bypass terminal prerequisites or revive stale tasks; create a fresh bounded work package with fresh evidence tasks, and connect a patch proposal only to prerequisites completed within that new package.",
     "If the first candidate lacks evidence, do not stop at a generic summary: create a bounded read-only inspection task that captures the missing allowlisted evidence needed to identify its exact root cause.",
     "Do not modify authentication, authorization, security policy, secrets, credentials, wallet, transactions, personal data, workflows, deployment configuration, or migrations. Never request or expose secret values.",
     "Sanitized failure evidence: " + JSON.stringify(summary)
