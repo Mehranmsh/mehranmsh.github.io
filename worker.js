@@ -9216,20 +9216,21 @@ export default {
           }
           const failureClass = requestedStatus === "blocked" ? classifyIntelligenceFailure(resultText) : null;
           const retryable = requestedStatus === "blocked" && body.retryable === true && Number(before.attempts || 0) < Number(before.max_attempts || 3) && failureClass?.kind === "transient";
+          const retryLimitReached = requestedStatus === "blocked" && body.retryable === true && Number(before.attempts || 0) >= Number(before.max_attempts || 3) && failureClass?.kind === "transient";
           const quarantineUnknown = requestedStatus === "blocked" && failureClass?.quarantine === true;
           const retryDelaySeconds = Math.min(3600,30 * (2 ** Math.max(0,Number(before.attempts || 1)-1)));
           const nextAttemptAt = retryable ? new Date(Date.now() + retryDelaySeconds * 1000).toISOString() : null;
           const finalStatus = retryable ? "retry_wait" : requestedStatus;
           const update = await env.DB.prepare(
             "UPDATE intelligence_tasks SET status=?,result_text=?,agent_claimed_at=NULL,agent_claim_token_hash='',next_attempt_at=?,last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='in_progress' AND agent_claim_token_hash=? AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)>=datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND (work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type))"
-          ).bind(finalStatus,resultText,nextAttemptAt,retryable?"retryable_agent_error":quarantineUnknown?"unknown_execution_error":requestedStatus==="blocked"?"non_retryable_agent_error":"",id,claimTokenHash).run();
+          ).bind(finalStatus,resultText,nextAttemptAt,retryable?"retryable_agent_error":quarantineUnknown?"unknown_execution_error":retryLimitReached?"retry_limit_reached":requestedStatus==="blocked"?"non_retryable_agent_error":"",id,claimTokenHash).run();
           if (!Number(update?.meta?.changes || 0)) return error("Task claim expired or changed before result commit.",409);
           if (quarantineUnknown) {
             const errorFingerprint = await sha256(resultText);
             await env.DB.prepare("INSERT OR IGNORE INTO intelligence_task_quarantine(task_id,work_package_id,reason_code,error_fingerprint,status) VALUES(?,?,?,? ,'active')").bind(id,before.work_package_id || null,"unknown_execution_error",errorFingerprint).run();
           }
           await env.DB.prepare("INSERT INTO intelligence_task_events(id,work_package_id,task_id,event_type,from_status,to_status,actor,details_json) VALUES(?,?,?,?,?,?, 'mehran_intelligence',?)")
-            .bind(crypto.randomUUID(),before.work_package_id || null,id,quarantineUnknown?"task_quarantined":retryable?"task_retry_scheduled":"task_result","in_progress",finalStatus,JSON.stringify({resultLength:resultText.length,retryable,retryDelaySeconds:retryable?retryDelaySeconds:0,quarantined:quarantineUnknown})).run();
+            .bind(crypto.randomUUID(),before.work_package_id || null,id,quarantineUnknown?"task_quarantined":retryable?"task_retry_scheduled":retryLimitReached?"task_retry_limit_reached":"task_result","in_progress",finalStatus,JSON.stringify({resultLength:resultText.length,retryable,retryLimitReached,retryDelaySeconds:retryable?retryDelaySeconds:0,quarantined:quarantineUnknown})).run();
           const row = await env.DB.prepare("SELECT * FROM intelligence_tasks WHERE id=?").bind(id).first();
           return json({success:true,task:row?formatIntelligenceTask(row):null});
         }
