@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { validatePatchProposal } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, validatePatchProposal } from "./intelligence-patch-policy.mjs";
 
 const path = "scripts/intelligence-capabilities.test.mjs";
 const base = {
@@ -31,4 +31,9 @@ test("rejects unsafe or excessive hunk counts", () => {
     const input = { ...base, diff: base.diff.replace("@@ -1,1 +1,1 @@", `@@ -1,${count} +1,1 @@`) };
     assert.equal(validatePatchProposal(input).code, "invalid_hunk_counts");
   }
+});
+
+test("recovery supervisor and its tests are protected from autonomous patch proposals", () => {
+  assert.equal(isAllowedPatchPath("scripts/intelligence-recovery-supervisor.cjs"), false);
+  assert.equal(isAllowedPatchPath("scripts/intelligence-recovery-supervisor.test.cjs"), false);
 });
