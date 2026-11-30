@@ -123,7 +123,7 @@ test("successful process with blocked task evidence is not marked healthy or ret
   assert.equal(h.calls.comments.length, 0);
   assert.equal(h.calls.updated.length, 1, "an existing alert must be updated, not closed");
   assert.equal(h.calls.updated[0].state, undefined);
-  assert.match(h.calls.updated[0].body, /task-level/);
+  assert.match(h.calls.updated[0].body, /task level/);
   assert.equal(h.calls.created.length, 0);
   assert.match(h.calls.failed[0], /task-level evidence remains incomplete/);
 });
