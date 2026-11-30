@@ -14,6 +14,8 @@ function assessTaskOutcome(run, outcome, diagnostics) {
       (outcome.taskStatuses.length === 0 && outcome.noEligibleTasks !== true) ||
       !diagnostics || diagnostics.readOnly !== true ||
       !Number.isInteger(diagnostics.packages?.attentionRequired) || diagnostics.packages.attentionRequired < 0 ||
+      !Array.isArray(diagnostics.packages?.byStatus) ||
+      !diagnostics.packages.byStatus.every(item => typeof item?.status === "string" && Number.isInteger(item?.count) && item.count >= 0) ||
       !Array.isArray(diagnostics.blockedTaskCauses) ||
       !diagnostics.blockedTaskCauses.every(item => typeof item?.cause === "string" && Number.isInteger(item?.count) && item.count >= 0) ||
       !Array.isArray(diagnostics.taskLedger) ||
@@ -26,6 +28,9 @@ function assessTaskOutcome(run, outcome, diagnostics) {
   const blockedTasks = diagnostics.blockedTaskCauses.reduce((sum, item) =>
     sum + Math.max(0, Number(item?.count) || 0), 0);
   const attentionPackages = Math.max(0, Number(diagnostics.packages.attentionRequired) || 0);
+  const activePackages = diagnostics.packages.byStatus
+    .filter(item => ["queued", "in_progress", "waiting_retry"].includes(item.status))
+    .reduce((sum, item) => sum + item.count, 0);
   const ledgerBlocked = (Array.isArray(diagnostics.taskLedger) ? diagnostics.taskLedger : [])
     .filter(item => item?.taskStatus === "blocked")
     .reduce((sum, item) => sum + Math.max(0, Number(item?.count) || 0), 0);
@@ -34,7 +39,8 @@ function assessTaskOutcome(run, outcome, diagnostics) {
     packageFailures.length === 0 &&
     blockedTasks === 0 &&
     ledgerBlocked === 0 &&
-    attentionPackages === 0;
+    attentionPackages === 0 &&
+    activePackages === 0;
 
   return {
     healthy,
@@ -93,6 +99,7 @@ module.exports = async function superviseRunner({
         "- Incomplete task results: " + (assessment.taskFailures ?? "unverified"),
         "- Incomplete work packages: " + (assessment.packageFailures ?? "unverified"),
         "- Blocked tasks in aggregate diagnostics: " + (assessment.blockedTasks ?? "unverified"),
+        "- Active or retrying packages: " + (assessment.activePackages ?? "unverified"),
         "- Attention-required packages: " + (assessment.attentionPackages ?? "unverified"),
         "",
         "The runner's green process status is not accepted as proof of completed work.",
