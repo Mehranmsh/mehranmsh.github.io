@@ -168,7 +168,7 @@ test("unexpected runner identity, branch, or test event is rejected before GitHu
     { ...baseRun, workflow_id: 999999999 },
     { ...baseRun, head_branch: "feature/untrusted" },
     { ...baseRun, workflow_id: 999999999, path: ".github/workflows/unrelated.yml" },
-    { ...baseRun, path: ".github/workflows/intelligence-recovery-e2e-harness.yml", event: "push" }
+    { ...baseRun, workflow_id: 999999999, path: ".github/workflows/intelligence-recovery-e2e-harness.yml", event: "push" }
   ]) {
     const h = harness();
     const result = await superviseRunner({ run, repository, ...h });
