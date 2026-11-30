@@ -55,7 +55,7 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
       }))
     : [];
   const activePackageCount = (Array.isArray(data.packages?.byStatus) ? data.packages.byStatus : [])
-    .filter(item => ["queued", "in_progress", "running", "processing", "pending"].includes(String(item?.status || "")))
+    .filter(item => ["queued", "in_progress", "waiting_retry", "running", "processing", "pending"].includes(String(item?.status || "")))
     .reduce((sum, item) => sum + Math.max(0, Number(item?.packageCount ?? item?.count) || 0), 0);
   return {
     attentionRequiredPackages: Math.max(0, Number(data.packages?.attentionRequiredCount) || 0),
