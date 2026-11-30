@@ -9,7 +9,10 @@ import {
 test("self-repair planning runs hourly on schedule and immediately on manual dispatch", () => {
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T08:07:00.000Z" }), true);
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T09:07:00.000Z" }), true);
-  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T09:22:00.000Z" }), false);
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T09:22:00.000Z" }), true);
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T09:37:00.000Z" }), true);
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T09:52:00.000Z" }), true);
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "invalid-date" }), false);
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "workflow_dispatch", now: "2026-11-30T08:22:00.000Z" }), true);
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "push", now: "2026-11-30T08:07:00.000Z" }), false);
 });
