@@ -825,8 +825,14 @@ test("AI patch generation endpoint has a strict bounded request and storage-only
   assert.match(route, /validationMode:row\.validation_mode/);
   const generationFailure = route.slice(route.indexOf("if (!generated.ok)"), route.indexOf("const artifact = generated.artifact"));
   assert.match(generationFailure, /source_fetch_failed.*502/);
+  assert.match(generationFailure, /stage: "patch_generation"/,
+    "generation failures without a detailed validator diagnostic must retain a bounded failure code");
+  assert.match(route, /stage: "patch_request_validation"/,
+    "request-contract rejection must be distinguishable from model or diff rejection");
   assert.doesNotMatch(generationFailure, /\? 503/,
     "HTTP 503 is reserved for prepared-artifact recovery paths that are safe to retry with the same request ID");
+  assert.match(runnerSource, /patch_request_validation/);
+  assert.match(runnerSource, /patch_generation_rejected/);
 });
 
 test("stale processing patch requests fail closed without regenerating under the same idempotency key", () => {

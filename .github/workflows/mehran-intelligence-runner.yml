@@ -202,6 +202,24 @@ jobs:
                             ? diagnostic.evidenceIndex : null,
                           field: allowedFields.has(diagnostic.field) ? diagnostic.field : null
                         };
+                      } else if (payload.diagnostic.stage === "patch_request_validation") {
+                        failure.safeDiagnostic = {
+                          stage: "patch_request_validation",
+                          code: payload.diagnostic.code === "request_contract_invalid" ? "request_contract_invalid" : "unknown"
+                        };
+                      } else if (payload.diagnostic.stage === "patch_generation") {
+                        const allowedCodes = new Set([
+                          "ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha",
+                          "main_commit_lookup_failed","source_fetch_failed","source_size_invalid",
+                          "model_request_failed","ai_budget_guard_failed","ai_budget_exhausted",
+                          "model_returned_error","model_output_invalid","model_output_not_json",
+                          "model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed",
+                          "generation_failed"
+                        ]);
+                        failure.safeDiagnostic = {
+                          stage: "patch_generation",
+                          code: allowedCodes.has(payload.diagnostic.code) ? payload.diagnostic.code : "generation_failed"
+                        };
                       } else if (payload.diagnostic.stage === "budget_reservation") {
                         failure.safeDiagnostic = {
                           stage: "budget_reservation",
@@ -1034,16 +1052,20 @@ jobs:
                 Number(error?.status) === 503 || error?.name === "TimeoutError" || error?.name === "AbortError" ||
                 (task.actionType === "propose_code_patch" && Number(error?.status) === 409 && /already in progress|concurrently reserved/i.test(errorMessage))
               );
-              const allowedStages = new Set(["generated_diff_validation","model_response_extraction","workers_ai_inference","analysis_validation","budget_reservation"]);
+              const allowedStages = new Set(["generated_diff_validation","model_response_extraction","workers_ai_inference","analysis_validation","budget_reservation","patch_request_validation","patch_generation"]);
               const detail = error?.safeDiagnostic && typeof error.safeDiagnostic === "object" ? error.safeDiagnostic : {};
               const stage = allowedStages.has(detail.stage) ? detail.stage : failurePhase;
-              const normalizedFailureCode = failureCode === "http_conflict_or_stale_claim" && retryable
-                ? "http_conflict_retryable" : failureCode;
+              const normalizedFailureCode = detail.stage === "patch_request_validation"
+                ? "patch_request_contract_rejected"
+                : detail.stage === "patch_generation"
+                  ? "patch_generation_rejected"
+                  : failureCode === "http_conflict_or_stale_claim" && retryable
+                    ? "http_conflict_retryable" : failureCode;
               const allowedValidationReasons = new Set([
                 "eligible_for_header_repair", "path_mismatch", "missing_hunk_or_payload",
                 "extra_file_header", "contains_non_addition"
               ]);
-              const allowedDiagnosticCodes = new Set(["generated_diff_validation_failed","model_output_invalid"]);
+              const allowedDiagnosticCodes = new Set(["generated_diff_validation_failed","model_output_invalid","request_contract_invalid","ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid","model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","model_returned_error","model_output_not_json","model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed","generation_failed"]);
               const safeDiagnostic = {
                 version: 1,
                 actionType: ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(task.actionType) ? task.actionType : "other",
