@@ -113,11 +113,15 @@ for (const proposal of proposals) {
       console.log("Existing verified draft PR confirmed for proposal " + proposalId + ": " + existingOpenPr.html_url);
       continue;
     }
-    if (Array.isArray(existing) && existing.some(item => item?.state === "closed")) {
+    const existingClosedPr = Array.isArray(existing)
+      ? existing.find(item => item?.state === "closed" && item?.base?.ref === "main" &&
+          item?.head?.ref === reviewBranch && item?.head?.repo?.full_name === repository)
+      : null;
+    if (existingClosedPr) {
       await workerRequest("/agent/v1/patch-proposals/complete", ownerToken, {
         method: "POST", body: JSON.stringify({ proposalId, runId, status: "pull_request_created" })
       });
-      console.log("Closed review PR already exists for proposal " + proposalId + "; automatic reopening is disabled.");
+      console.log("Closed review PR already exists for proposal " + proposalId + ": " + existingClosedPr.html_url + "; automatic reopening is disabled.");
       continue;
     }
     if (Array.isArray(existing) && existing.length) {
