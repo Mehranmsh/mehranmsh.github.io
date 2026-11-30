@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./intelligence-objective-verification.mjs";
 
 const tasks = [
-  { taskId: "health", status: "completed", result_text: JSON.stringify({ type: "service_health_report", worker: "online", database: true }) },
-  { taskId: "quality", status: "completed", result_text: JSON.stringify({ type: "repository_quality_check", openIssues: 0 }) }
+  { taskId: "health", actionType: "service_health_report", status: "completed", result_text: JSON.stringify({ type: "service_health_report", worker: "online", database: true }) },
+  { taskId: "quality", actionType: "repository_quality_check", status: "completed", result_text: JSON.stringify({ type: "repository_quality_check", openIssues: 0 }) }
 ];
 
 test("objective completion requires explicit criteria backed by completed task evidence", () => {
@@ -64,4 +64,35 @@ test("persisted task IDs resolve to their original planner task IDs", () => {
   const result = verifyIntelligenceObjective(criteria, persistedTasks);
   assert.equal(result.verified, true);
   assert.equal(result.criteria[0].evidence[0].reason, "evidence_verified");
+});
+
+test("planner cannot bind acceptance evidence to a field absent from the executor report contract", () => {
+  const result = normalizeIntelligenceAcceptanceCriteria([
+    { id: "fake-health-field", description: "Invented health field", evidence: [
+      { taskId: "health", path: "worker.status", operator: "equals", expected: "online" }
+    ] }
+  ], tasks);
+  assert.equal(result.valid, false);
+  assert.equal(result.reason, "acceptance_evidence_invalid");
+});
+
+test("planner may use only the declared nested source-audit report fields", () => {
+  const auditTask = {
+    taskId: "audit",
+    actionType: "source_security_audit",
+    status: "completed",
+    result_text: JSON.stringify({ summary: { status: "passed", failed: 0 } })
+  };
+  const accepted = normalizeIntelligenceAcceptanceCriteria([
+    { id: "audit-passed", description: "Audit passed", evidence: [
+      { taskId: "audit", path: "summary.status", operator: "equals", expected: "passed" }
+    ] }
+  ], [auditTask]);
+  const rejected = normalizeIntelligenceAcceptanceCriteria([
+    { id: "audit-invented", description: "Invented audit field", evidence: [
+      { taskId: "audit", path: "summary.privateToken", operator: "exists" }
+    ] }
+  ], [auditTask]);
+  assert.equal(accepted.valid, true);
+  assert.equal(rejected.valid, false);
 });
