@@ -12,7 +12,10 @@ function assessTaskOutcome(run, outcome, diagnostics) {
       (outcome.taskStatuses.length === 0 && outcome.packageStatuses.length === 0 && outcome.noEligibleTasks !== true) ||
       outcome.runnerJobStatus !== "success" ||
       (outcome.taskStatuses.length === 0 && outcome.noEligibleTasks !== true) ||
-      !diagnostics || diagnostics.readOnly !== true ||
+      !diagnostics || diagnostics.schemaVersion !== 1 ||
+      String(diagnostics.runId || "") !== String(run.id) ||
+      Number(diagnostics.runAttempt) !== Number(run.run_attempt || 1) ||
+      diagnostics.readOnly !== true ||
       !Number.isInteger(diagnostics.packages?.attentionRequired) || diagnostics.packages.attentionRequired < 0 ||
       !Array.isArray(diagnostics.packages?.byStatus) ||
       !diagnostics.packages.byStatus.every(item => typeof item?.status === "string" && Number.isInteger(item?.count) && item.count >= 0) ||
