@@ -24,7 +24,7 @@ const readJsonResponse = async (response, maxBytes) => {
   if (!raw) return {};
   try {
     const value = JSON.parse(raw);
-    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    return value && typeof value === "object" ? value : {};
   } catch {
     throw new Error("Remote API returned invalid JSON.");
   }
