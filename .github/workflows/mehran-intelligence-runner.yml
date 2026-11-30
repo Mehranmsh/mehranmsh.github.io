@@ -116,6 +116,11 @@ jobs:
           const packageIds = new Set();
           let requestSequence = 0;
           const traceRunId = String(process.env.GITHUB_RUN_ID || "local").replace(/[^A-Za-z0-9._:-]/g, "").slice(0, 40);
+function buildPatchGenerationRequestId(taskId, baseSha) {
+  return createHash("sha256")
+    .update("mehran-intelligence-patch-request\\n" + String(taskId) + "\\n" + String(baseSha).toLowerCase())
+    .digest("hex");
+}
           function recordTiming(name, startedAt) {
             const elapsedMs = Date.now() - startedAt;
             timingSamples.push({ name, elapsedMs });
@@ -468,11 +473,12 @@ jobs:
                 });
                 if (!saved.checkpointSaved) throw new Error("Immutable patch base commit could not be checkpointed.");
               }
+              const patchRequestId = buildPatchGenerationRequestId(task.id, baseSha);
               const proposal = await request("/agent/v1/patch-proposals/generate", {
                 method: "POST",
-                body: JSON.stringify({ baseSha, objective, targetPath, requestId: task.id })
+                body: JSON.stringify({ baseSha, objective, targetPath, requestId: patchRequestId })
               }, agentHeaders, 90000);
-              if (proposal.requestId !== task.id || proposal.status !== "stored" || proposal.targetPath !== targetPath || proposal.validationMode !== "bounded_single_file_validate_only" ||
+              if (proposal.requestId !== patchRequestId || proposal.status !== "stored" || proposal.targetPath !== targetPath || proposal.validationMode !== "bounded_single_file_validate_only" ||
                   !/^[A-Za-z0-9_-]{43}$/.test(proposal.requestHash || "") ||
                   !/^[a-f0-9-]{36}$/.test(proposal.proposalId || "") ||
                   !/^[a-f0-9]{64}$/.test(proposal.artifactSha256 || "") ||
@@ -1038,7 +1044,7 @@ jobs:
                   .update(String(patchReport?.baseSha || "") + "\n" + String(payload?.objective || "").trim() + "\n" + String(payload?.targetPath || ""))
                   .digest("base64url");
                 checkpointMatchesCurrentSchema = checkpointMatchesCurrentSchema && patchReport?.type === "propose_code_patch" &&
-                  patchReport?.requestId === task.id && patchReport?.targetPath === payload?.targetPath && patchReport?.applied === false &&
+                  patchReport?.requestId === buildPatchGenerationRequestId(task.id, patchReport?.baseSha) && patchReport?.targetPath === payload?.targetPath && patchReport?.applied === false &&
                   /^[a-f0-9]{40}$/.test(patchReport?.baseSha || "") &&
                   savedCheckpoint.baseSha === patchReport.baseSha &&
                   patchReport?.requestHash === expectedDigest;
