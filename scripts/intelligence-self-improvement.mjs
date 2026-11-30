@@ -54,8 +54,13 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
         criteriaTotal: Math.max(0, Number(item?.criteriaTotal) || 0)
       }))
     : [];
+  const activePackageCount = (Array.isArray(data.packages?.byStatus) ? data.packages.byStatus : [])
+    .filter(item => ["queued", "in_progress", "running", "processing", "pending"].includes(String(item?.status || "")))
+    .reduce((sum, item) => sum + Math.max(0, Number(item?.packageCount ?? item?.count) || 0), 0);
   return {
     attentionRequiredPackages: Math.max(0, Number(data.packages?.attentionRequiredCount) || 0),
+    activePackages: activePackageCount,
+    generatorLockActive: data.generatorLock?.leaseActive === true,
     totalPackages: Math.max(0, Number(data.packages?.total) || 0),
     blockedTasks: blocked,
     taskEligibility,
@@ -93,6 +98,14 @@ export async function runIntelligenceSelfRepair({
   if (!diagnosticsResponse.ok) throw new Error("Self-repair diagnostics HTTP " + diagnosticsResponse.status);
   const diagnostics = await diagnosticsResponse.json();
   const summary = summarizeIntelligenceDiagnostics(diagnostics);
+  if (summary.activePackages > 0 || summary.generatorLockActive) {
+    return {
+      skipped: true,
+      reason: "active_work_package_exists",
+      activePackages: summary.activePackages,
+      generatorLockActive: summary.generatorLockActive
+    };
+  }
   const actionable = summary.attentionRequiredPackages > 0 ||
     summary.blockedTasks.some(item => item.count > 0) ||
     summary.failureCategories.some(item => item.count > 0) ||
