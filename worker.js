@@ -6472,15 +6472,38 @@ async function createIntelligenceWorkPackage(env, input) {
   }
 }
 
-async function createIntelligenceFallbackPackage(env, mission, idempotencyKey, reason, ownerUid) {
-  const planSummary = "AI planning was unavailable. A fixed, read-only readiness package was created using only the existing allowlisted checks.";
+function buildFallbackPatchProposalTask({ mission, baseSha, automatic = false } = {}) {
+  if (automatic !== true || typeof mission !== "string" ||
+      !/self[- ]repair(?: cycle)?/i.test(mission) ||
+      typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) return null;
+  return {
+    taskId: "fallback-patch-proposal",
+    title: "Propose one evidence-based self-repair patch",
+    description: "Use sanitized failure evidence in the owner mission to propose one bounded change to the deterministic remediation classifier. If evidence does not establish a specific defect, do not invent a fix; preserve insufficient_evidence.",
+    actionType: "propose_code_patch",
+    objective: "Inspect the sanitized self-repair failure evidence in this mission and propose at most one focused, evidence-supported improvement to scripts/intelligence-remediation-planner.mjs. Add or refine only a safe failure fingerprint/root-cause classification and a regression test when observed evidence supports it. Preserve insufficient_evidence for unknown failures. Do not change permissions, secrets, authentication, security policy, workflows, deployment, wallet, transactions, or user data.",
+    baseSha,
+    targetPath: "scripts/intelligence-remediation-planner.mjs",
+    dependsOn: []
+  };
+}
+
+async function createIntelligenceFallbackPackage(env, mission, idempotencyKey, reason, ownerUid, options = {}) {
+  const patchProposalTask = buildFallbackPatchProposalTask({
+    mission, baseSha: options.baseSha, automatic: options.automatic
+  });
+  const planSummary = patchProposalTask
+    ? "AI mission planning was unavailable. A deterministic readiness package and one optional, bounded code-patch proposal were queued; the proposal remains isolated and review-only."
+    : "AI planning was unavailable. A fixed, read-only readiness package was created using only the existing allowlisted checks.";
   const scope = {
-    mode: "read_only",
+    mode: patchProposalTask ? "bounded_read_only_and_proposal" : "read_only",
     planner: "deterministic_fallback",
     plannerReason: cleanText(reason, 80) || "ai_unavailable",
     mission,
     planSummary,
-    allowedActions: ["service_health_report", "repository_quality_check", "source_security_audit", "inspect_repository"],
+    allowedActions: ["service_health_report", "repository_quality_check", "source_security_audit", "inspect_repository",
+      ...(patchProposalTask ? ["propose_code_patch"] : [])],
+    ...(patchProposalTask ? { optionalActions: ["propose_code_patch"] } : {}),
     forbidden: ["source_changes", "deployment", "secret_changes", "account_mutations", "financial_actions", "external_user_actions"]
   };
   const tasks = [
@@ -6512,7 +6535,8 @@ async function createIntelligenceFallbackPackage(env, mission, idempotencyKey, r
       actionType: "inspect_repository",
       paths: [...INTELLIGENCE_INSPECT_ALLOWED_PATHS],
       dependsOn: []
-    }
+    },
+    ...(patchProposalTask ? [patchProposalTask] : [])
   ];
   scope.acceptanceCriteria = [
     { id: "worker-online", description: "The production Worker is online", evidence: [{ taskId: "service-health", path: "worker", operator: "equals", expected: "online" }] },
@@ -6542,6 +6566,7 @@ async function createIntelligenceFallbackPackage(env, mission, idempotencyKey, r
     taskCount: created.taskCount || tasks.length,
     fallback: true,
     fallbackReason: scope.plannerReason,
+    patchProposalQueued: Boolean(patchProposalTask),
     safety: "Fixed read-only action allowlist enforced server-side; no source writes, deployments, secret access, or external actions."
   };
 }
@@ -6616,7 +6641,7 @@ async function planIntelligenceMission(env, input) {
     const safeDetail = cleanText(detail, 180);
     return input?.allowDeterministicFallback === false
       ? { success: false, error: `AI planning is unavailable (${safeReason})${safeDetail ? `: ${safeDetail}` : ""}; no custom mission package was created.`, code: -32003, plannerUnavailable: true, reason: safeReason }
-      : createIntelligenceFallbackPackage(env, mission, idempotencyKey, safeReason, input?.ownerUid);
+      : createIntelligenceFallbackPackage(env, mission, idempotencyKey, safeReason, input?.ownerUid, { baseSha: repositoryBaseSha, automatic: input?.automatic === true });
   };
   if (!mission || !idempotencyKey || !/^[A-Za-z0-9._:-]{8,120}$/.test(idempotencyKey)) {
     return { success: false, error: "A mission and valid idempotency key are required.", code: -32602 };
