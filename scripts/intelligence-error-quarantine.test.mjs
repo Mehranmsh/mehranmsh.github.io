@@ -55,3 +55,9 @@ test("structured patch-generation HTTP 5xx diagnostics remain eligible for bound
   assert.equal(result.kind, "transient");
   assert.equal(result.quarantine, false);
 });
+
+test("structured network transport failures remain eligible for bounded retry", () => {
+  const result = classifyIntelligenceFailure(JSON.stringify({ failureCode: "network_transport" }));
+  assert.equal(result.kind, "transient");
+  assert.equal(result.quarantine, false);
+});
