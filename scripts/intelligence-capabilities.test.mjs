@@ -86,12 +86,15 @@ test("semantic analysis validation diagnostics are allowlisted and persisted int
   assert.doesNotMatch(diagnosticBranch, /message|excerpt|quoteText|sourceCode/i);
 });
 
-test("persistent Workers AI inference 503 failures are not automatically retried", () => {
+test("upstream HTTP 5xx failures receive bounded retries while persistent Workers AI failures remain non-retryable", () => {
   assert.match(runnerSource, /const isWorkersAIInferenceFailure = error\?\.safeDiagnostic\?\.stage === "workers_ai_inference"/);
   assert.match(runnerSource, /retryable = !isWorkersAIInferenceFailure && \(/);
   assert.match(runnerSource, /Workers AI inference failure is recorded as non-retryable/);
+  assert.match(runnerSource, /upstreamHttpStatus >= 500 && upstreamHttpStatus <= 599/);
+  assert.match(runnerSource, /async function fetchGitHubWithRetry\(url, label\)/);
+  assert.match(runnerSource, /status >= 500 && status <= 599 && attempt < 2/);
+  assert.match(runnerSource, /failure\.status = status/);
   assert.match(runnerSource, /error\?\.name === "TimeoutError" \|\| error\?\.name === "AbortError"/);
-  assert.match(runnerSource, /Number\(error\?\.status\) === 503/);
 });
 
 test("bounded inspection serialization preserves a schema-valid semantic analysis", () => {
