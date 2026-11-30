@@ -16,7 +16,7 @@ const baseRun = {
   html_url: "https://github.com/Mehranmsh/mehranmsh.github.io/actions/runs/12345"
 };
 const cleanOutcome = {
-  schemaVersion: 1, runId: "12345",
+  schemaVersion: 1, runId: "12345", runnerJobStatus: "success",
   taskStatuses: ["completed"], packageStatuses: ["completed"],
   noEligibleTasks: false
 };
@@ -111,7 +111,7 @@ test("successful process with blocked task evidence is not marked healthy or ret
   const h = harness({ alert: { pull_request: undefined } });
   const result = await superviseRunner({
     run: { ...baseRun, conclusion: "success" }, repository, ...h,
-    outcome: { schemaVersion: 1, runId: "12345", taskStatuses: ["blocked"], packageStatuses: ["attention_required"] },
+    outcome: { schemaVersion: 1, runId: "12345", runnerJobStatus: "success", taskStatuses: ["blocked"], packageStatuses: ["attention_required"] },
     diagnostics: {
       readOnly: true, packages: { attentionRequired: 1 },
       blockedTaskCauses: [{ cause: "non_retryable_agent_error", count: 1 }],
@@ -142,7 +142,7 @@ test("empty runner evidence without an explicit idle marker is not healthy", asy
   const h = harness();
   const result = await superviseRunner({
     run: { ...baseRun, conclusion: "success" }, repository, ...h,
-    outcome: { schemaVersion: 1, runId: "12345", taskStatuses: [], packageStatuses: [] },
+    outcome: { schemaVersion: 1, runId: "12345", runnerJobStatus: "success", taskStatuses: [], packageStatuses: [] },
     diagnostics: cleanDiagnostics
   });
   assert.equal(result, "task-outcome-unhealthy");
