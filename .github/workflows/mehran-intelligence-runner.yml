@@ -1388,6 +1388,9 @@ jobs:
             count: Math.max(0, Number(row?.[valueKey]) || 0)
           }));
           const safe = {
+            schemaVersion: 1,
+            runId: String(process.env.GITHUB_RUN_ID || ""),
+            runAttempt: Math.max(1, Number(process.env.GITHUB_RUN_ATTEMPT) || 1),
             readOnly: data.readOnly === true,
             packages: {
               total: Math.max(0, Number(data.packages?.total) || 0),
