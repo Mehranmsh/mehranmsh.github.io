@@ -43,7 +43,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Plan autonomous self-repair from current failure evidence
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        id: self_repair
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         timeout-minutes: 2
         env:
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
@@ -52,6 +53,7 @@ jobs:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
         run: |
           node --input-type=module <<'NODE'
+          import { appendFileSync } from "node:fs";
           import { runIntelligenceSelfRepair } from "./scripts/intelligence-self-improvement.mjs";
           const result = await runIntelligenceSelfRepair({
             baseUrl: process.env.MEHRAN_AGENT_URL,
@@ -60,6 +62,7 @@ jobs:
             eventName: process.env.GITHUB_EVENT_NAME
           });
           console.log("[self-repair] " + JSON.stringify(result));
+          if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "submitted=" + (result.success === true && Boolean(result.workPackageId) ? "true" : "false") + "\n");
           NODE
       - name: Bootstrap bounded work packages and execute approved tasks
         id: execute_runner
@@ -71,6 +74,7 @@ jobs:
           MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: ${{ vars.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED || 'true' }}
           MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
           GITHUB_TOKEN: ${{ github.token }}
+          SELF_REPAIR_SUBMITTED: ${{ steps.self_repair.outputs.submitted || 'false' }}
         run: |
           set -o pipefail
           node --input-type=module <<'NODE' | tee "$RUNNER_TEMP/intelligence-runner.log"
@@ -305,7 +309,7 @@ jobs:
           // excludes AI inference. Run it automatically on every scheduled tick and runner
           // workflow/source push; owner authorization and the Worker's D1 reservation remain
           // mandatory. AI-capable task execution stays behind its separate opt-in gate.
-          const missionGenerationRequested = process.env.GITHUB_EVENT_NAME === "push";
+          const missionGenerationRequested = process.env.GITHUB_EVENT_NAME === "push" && process.env.SELF_REPAIR_SUBMITTED !== "true";
           if (missionGenerationRequested) {
             if (orchestratorToken.length < 40 || orchestratorToken.length > 200) {
               console.log("[mission-generator] Disabled for this tick: owner orchestration token is unavailable.");
@@ -353,7 +357,8 @@ jobs:
               }
             }
           }
-          if (process.env.GITHUB_EVENT_NAME === "schedule" || process.env.GITHUB_EVENT_NAME === "workflow_dispatch") {
+          if (process.env.GITHUB_EVENT_NAME === "schedule" || process.env.GITHUB_EVENT_NAME === "workflow_dispatch" ||
+              (process.env.GITHUB_EVENT_NAME === "push" && process.env.SELF_REPAIR_SUBMITTED === "true")) {
             console.log("[mission-generator] Skipped: the self-repair planner already submitted this tick's owner mission.");
           }
           // Automatic baseline, AI self-improvement, and fixed-test package seeding is intentionally disabled.

@@ -97,8 +97,10 @@ jobs:
           import { readFileSync } from "node:fs";
           import assert from "node:assert/strict";
           const source = readFileSync(".github/workflows/mehran-intelligence-runner.yml", "utf8");
-          assert.match(source, /const missionGenerationRequested = process\.env\.GITHUB_EVENT_NAME === "push";/,
-            "scheduled and manual ticks must use the self-repair mission planner, not a competing routine generator");
+          assert.match(source, /const missionGenerationRequested = process\.env\.GITHUB_EVENT_NAME === "push" && process\.env\.SELF_REPAIR_SUBMITTED !== "true";/,
+            "routine generation must be a fallback only when push self-repair did not submit a mission");
+          assert.match(source, /SELF_REPAIR_SUBMITTED: \$\{\{ steps\.self_repair\.outputs\.submitted \|\| 'false' \}\}/,
+            "the runner must receive the self-repair submission result");
           assert.match(source, /self-repair planner already submitted this tick's owner mission/,
             "runner must explain why the duplicate generator is skipped on self-repair ticks");
           console.log("PASS: scheduled/manual self-repair ticks cannot collide with the generic mission generator.");
