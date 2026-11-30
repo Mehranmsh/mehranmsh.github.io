@@ -1,10 +1,11 @@
 export function shouldRunIntelligenceSelfRepair({ eventName, now = new Date() } = {}) {
   const date = now instanceof Date ? now : new Date(now);
   if (!Number.isFinite(date.getTime())) return false;
-  // Scheduled ticks run once per UTC hour at :07. Manual dispatch is available
-  // immediately; the hourly idempotency key prevents duplicate mission creation.
-  if (eventName === "workflow_dispatch") return true;
-  return eventName === "schedule" && date.getUTCMinutes() < 15;
+  // The workflow schedules four ticks per hour (:07, :22, :37, :52).
+  // Accept every scheduled tick; the hourly idempotency key prevents duplicate
+  // mission creation while allowing a later tick to recover from a missed/failed
+  // earlier tick. Manual dispatch remains immediate.
+  return eventName === "workflow_dispatch" || eventName === "schedule";
 }
 
 export function summarizeIntelligenceDiagnostics(data = {}) {
