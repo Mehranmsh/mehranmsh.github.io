@@ -94,11 +94,15 @@ function classifyFailureFingerprint(message) {
     try {
       const diagnostic = JSON.parse(safeDiagnosticText);
       if (Number.isInteger(diagnostic?.httpStatus) && diagnostic.httpStatus >= 100 && diagnostic.httpStatus <= 599) status = diagnostic.httpStatus;
+      const allowedErrorNames = new Set(["Error","TypeError","RangeError","SyntaxError","TimeoutError","AbortError"]);
+      const allowedTransportCodes = new Set(["ECONNRESET","ECONNREFUSED","EPIPE","ENOTFOUND","ETIMEDOUT","UND_ERR_CONNECT_TIMEOUT","UND_ERR_SOCKET","ABORT_ERR"]);
+      const errorName = allowedErrorNames.has(diagnostic?.errorName) ? diagnostic.errorName : null;
+      const transportCode = allowedTransportCodes.has(diagnostic?.transportCode) ? diagnostic.transportCode : null;
       if (diagnostic?.failureCode === "unclassified_executor_error") {
         return { id:"unclassified_executor_error", priority:"high",
           rootCause:"The executor failed but emitted only a generic safe failure code; the exact cause remains unproven",
-          recommendation:"Use the recorded action, stage, phase, and HTTP status to inspect the matching executor boundary; add only a bounded allowlisted error classification, never raw error text.",
-          httpStatus:status };
+          recommendation:"Use the recorded action, stage, phase, HTTP status, allowlisted error name, and transport code to inspect the matching executor boundary; add only a bounded allowlisted error classification, never raw error text.",
+          errorName, transportCode, httpStatus:status };
       }
     } catch {}
   }
