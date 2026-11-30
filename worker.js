@@ -8258,7 +8258,16 @@ export default {
               if (current?.status === "processing") return error("This generation request is already in progress; retry the same request ID later.",409);
               return error("The previous generation attempt expired; submit a new request ID.",409);
             }
-            return error("This generation request is terminal; submit a new request ID to retry.",409);
+            // Retry only transient model-request failures under the same immutable task/request ID.
+            // Validation, quota, and artifact-storage failures remain terminal and fail closed.
+            if (existing.status === "failed" && existing.failure_code === "model_request_failed") {
+              const reopened = await env.DB.prepare(
+                "UPDATE intelligence_patch_generation_requests SET status='processing',failure_code='',updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND request_hash=? AND base_sha=? AND status='failed' AND failure_code='model_request_failed'"
+              ).bind(body.requestId,requestHash,body.baseSha).run();
+              if (!Number(reopened?.meta?.changes || 0)) return error("The transient generation retry was concurrently claimed; retry the same request ID later.",409);
+            } else {
+              return error("This generation request is terminal; submit a new request ID to retry.",409);
+            }
           }
           await ensureSocialTables(env);
           const reservation = await env.DB.prepare(
@@ -8342,11 +8351,15 @@ export default {
               "model_returned_error","model_output_invalid","model_output_not_json",
               "model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed"
             ]);
+            const persistedFailureCode = safeGenerationCodes.has(generated.code) ? generated.code : "generation_failed";
+            await env.DB.prepare(
+              "UPDATE intelligence_patch_generation_requests SET status='failed',failure_code=?,updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='processing'"
+            ).bind(persistedFailureCode,body.requestId).run();
             const safeDiagnostic = generated.diagnostic?.stage === "generated_diff_validation"
               ? { ...generated.diagnostic, code: "generated_diff_validation_failed" }
               : generated.diagnostic || {
                   stage: "patch_generation",
-                  code: safeGenerationCodes.has(generated.code) ? generated.code : "generation_failed"
+                  code: persistedFailureCode
                 };
             return json({
               success: false,
