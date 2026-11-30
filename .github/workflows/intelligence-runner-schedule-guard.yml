@@ -60,7 +60,7 @@ jobs:
             console.log(`Self-repair runner tick is present: run #${latest.run_number}, ${Math.floor(ageMinutes)} minutes old, ${latest.status}.`);
             await import("node:fs").then(({ appendFileSync }) =>
               appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-                `Self-repair runner tick present: #${latest.run_number} (${latest.event}, ${latest.status}). No dispatch needed.\\n`));
+                `Self-repair runner tick present: #${latest.run_number} (${latest.event}, ${latest.status}). No dispatch needed.\n`));
             process.exit(0);
           }
           console.log("No recent scheduled/manual self-repair tick found; dispatching the bounded owner runner.");
@@ -77,5 +77,5 @@ jobs:
           }
           await import("node:fs").then(({ appendFileSync }) =>
             appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-              "No recent scheduled/manual self-repair tick existed. A bounded workflow_dispatch was submitted.\\n"));
+              "No recent scheduled/manual self-repair tick existed. A bounded workflow_dispatch was submitted.\n"));
           NODE
