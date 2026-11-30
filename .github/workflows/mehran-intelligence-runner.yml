@@ -1097,8 +1097,11 @@ jobs:
             } catch (error) {
               status = "blocked";
               const errorMessage = String(error?.message || error || "").slice(0, 1200);
-              const httpStatus = Number.isInteger(Number(error?.status)) && Number(error.status) >= 100 && Number(error.status) <= 599
-                ? Number(error.status) : null;
+              const detail = error?.safeDiagnostic && typeof error.safeDiagnostic === "object" ? error.safeDiagnostic : {};
+              const statusCandidate = error?.status ?? detail.httpStatus ?? detail.status;
+              const httpStatusValue = Number(statusCandidate);
+              const httpStatus = Number.isInteger(httpStatusValue) && httpStatusValue >= 100 && httpStatusValue <= 599
+                ? httpStatusValue : null;
               const safeCodes = [
                 [/HTTP\s*(?:401|403)\b|unauthorized|forbidden|not authorized/i, "http_authorization"],
                 [/HTTP\s*(?:400|422)\b|invalid (?:json|payload|request)|schema verification/i, "http_input_rejected"],
@@ -1116,15 +1119,17 @@ jobs:
               ];
               const matched = safeCodes.find(([pattern]) => pattern.test(errorMessage));
               const failureCode = matched ? matched[1] : "unclassified_executor_error";
-              const isWorkersAIInferenceFailure = error?.safeDiagnostic?.stage === "workers_ai_inference";
-              const upstreamHttpStatus = Number(error?.status);
+              const isWorkersAIInferenceFailure = detail.stage === "workers_ai_inference";
+              const upstreamHttpStatus = httpStatus;
+              const allowedTransportCodes = new Set(["ECONNRESET","ECONNREFUSED","EPIPE","ENOTFOUND","ETIMEDOUT","UND_ERR_CONNECT_TIMEOUT","UND_ERR_SOCKET","ABORT_ERR"]);
+              const transientTransportFailure = allowedTransportCodes.has(error?.code) ||
+                (error?.name === "TypeError" && /ECONNRESET|ECONNREFUSED|EPIPE|ENOTFOUND|ETIMEDOUT|fetch failed|network error|socket hang up/i.test(errorMessage));
               retryable = !isWorkersAIInferenceFailure && (
                 (Number.isInteger(upstreamHttpStatus) && upstreamHttpStatus >= 500 && upstreamHttpStatus <= 599) ||
-                error?.name === "TimeoutError" || error?.name === "AbortError" ||
+                error?.name === "TimeoutError" || error?.name === "AbortError" || transientTransportFailure ||
                 (task.actionType === "propose_code_patch" && upstreamHttpStatus === 409 && /already in progress|concurrently reserved/i.test(errorMessage))
               );
               const allowedStages = new Set(["generated_diff_validation","model_response_extraction","workers_ai_inference","analysis_validation","budget_reservation","patch_request_validation","patch_generation"]);
-              const detail = error?.safeDiagnostic && typeof error.safeDiagnostic === "object" ? error.safeDiagnostic : {};
               const stage = allowedStages.has(detail.stage) ? detail.stage : failurePhase;
               const normalizedFailureCode = detail.stage === "patch_request_validation"
                 ? "patch_request_contract_rejected"
