@@ -21,6 +21,11 @@ test("diagnostic summary keeps only bounded aggregate failure evidence", () => {
   const summary = summarizeIntelligenceDiagnostics({
     packages: { total: 20, attentionRequiredCount: 4 },
     blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 3 }],
+    taskEligibility: [{ eligibility: "dependency_terminal", taskCount: 2 }],
+    attentionRequiredDiagnostics: {
+      taskBreakdown: [{ taskStatus: "queued", category: "deferred_ai_patch", cause: "no_error_code", taskCount: 1 }],
+      objectiveVerification: [{ reason: "acceptance_criteria_unproven", packageCount: 1, criteriaPassed: 2, criteriaTotal: 3 }]
+    },
     nonRetryableFailureDiagnostics: {
       inspected: 10,
       failureFingerprints: [{
@@ -33,6 +38,13 @@ test("diagnostic summary keeps only bounded aggregate failure evidence", () => {
     privateUserData: "must not be copied"
   });
   assert.equal(summary.attentionRequiredPackages, 4);
+  assert.deepEqual(summary.taskEligibility, [{ eligibility: "dependency_terminal", count: 2 }]);
+  assert.deepEqual(summary.attentionTaskBreakdown, [{
+    taskStatus: "queued", category: "deferred_ai_patch", cause: "no_error_code", count: 1
+  }]);
+  assert.deepEqual(summary.objectiveVerification, [{
+    reason: "acceptance_criteria_unproven", packages: 1, criteriaPassed: 2, criteriaTotal: 3
+  }]);
   assert.equal(summary.failureFingerprints[0].count, 3);
   assert.equal("privateUserData" in summary, false);
   assert.equal("rawPayload" in summary.failureFingerprints[0], false);
@@ -86,6 +98,7 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.equal(submitted.idempotencyKey, "intelligence-self-repair:20261130T08");
   assert.match(submitted.mission, /non_retryable_agent_error/);
   assert.match(submitted.mission, /input_contract/);
+  assert.match(submitted.mission, /Never bypass terminal prerequisites/);
 });
 
 
