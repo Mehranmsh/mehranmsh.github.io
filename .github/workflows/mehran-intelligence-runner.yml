@@ -1105,7 +1105,7 @@ jobs:
               const failureCode = matched ? matched[1] : "unclassified_executor_error";
               const isWorkersAIInferenceFailure = error?.safeDiagnostic?.stage === "workers_ai_inference";
               const upstreamHttpStatus = Number(error?.status);
-              const retryable = !isWorkersAIInferenceFailure && (
+              retryable = !isWorkersAIInferenceFailure && (
                 (Number.isInteger(upstreamHttpStatus) && upstreamHttpStatus >= 500 && upstreamHttpStatus <= 599) ||
                 error?.name === "TimeoutError" || error?.name === "AbortError" ||
                 (task.actionType === "propose_code_patch" && upstreamHttpStatus === 409 && /already in progress|concurrently reserved/i.test(errorMessage))
