@@ -51,6 +51,7 @@ test("persisted task IDs resolve to their original planner task IDs", () => {
   const persistedTasks = [
     {
       id: "package-123:health",
+      action_type: "service_health_report",
       action_payload: JSON.stringify({ sourceTaskId: "health" }),
       status: "completed",
       result_text: JSON.stringify({ worker: "online" })
