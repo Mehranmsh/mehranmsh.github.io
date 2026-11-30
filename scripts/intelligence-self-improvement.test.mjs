@@ -135,3 +135,34 @@ test("self-repair reports the actual task count and planner for an existing dupl
   assert.equal(result.fallbackReason, "workers_ai_unavailable");
   assert.equal(calls.length, 2);
 });
+
+test("diagnostic summary accepts the deployed aggregate-count schema", () => {
+  const summary = summarizeIntelligenceDiagnostics({
+    packages: { total: 326, attentionRequiredCount: 124 },
+    blockedTaskCauses: [{ cause: "non_retryable_agent_error", count: 98 }],
+    taskEligibility: [{ eligibility: "dependency_terminal", count: 17 }],
+    attentionRequiredDiagnostics: {
+      taskBreakdown: [{ taskStatus: "blocked", count: 137 }],
+      objectiveVerification: [{ verificationStatus: "acceptance_criteria_unproven", count: 4 }]
+    },
+    nonRetryableFailureDiagnostics: {
+      inspected: 120,
+      categories: [{ actionType: "propose_code_patch", category: "http_400_bad_request", count: 11 }],
+      failureFingerprints: [{
+        actionType: "propose_code_patch", id: "root_cause_http_400_bad_request",
+        priority: "high", rootCause: "Request rejected", recommendation: "Inspect request contract", count: 11
+      }]
+    }
+  });
+  assert.deepEqual(summary.blockedTasks, [{ cause: "non_retryable_agent_error", count: 98 }]);
+  assert.deepEqual(summary.taskEligibility, [{ eligibility: "dependency_terminal", count: 17 }]);
+  assert.deepEqual(summary.attentionTaskBreakdown, [{
+    taskStatus: "blocked", category: "other", cause: "unknown", count: 137
+  }]);
+  assert.deepEqual(summary.objectiveVerification, [{
+    reason: "acceptance_criteria_unproven", packages: 4, criteriaPassed: 0, criteriaTotal: 0
+  }]);
+  assert.deepEqual(summary.failureCategories, [{
+    actionType: "propose_code_patch", category: "http_400_bad_request", count: 11
+  }]);
+});
