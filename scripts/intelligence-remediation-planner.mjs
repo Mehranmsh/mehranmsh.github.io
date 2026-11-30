@@ -70,7 +70,7 @@ const FAILURE_FINGERPRINTS = [
 
 function classifyFailureStage(message) {
   const explicit = /\bstage\s*=\s*([a-z0-9_]{1,48})/i.exec(message)?.[1]?.toLowerCase();
-  const allowed = new Set(["task_claim","load_claimed_task","record_claim_event","execute_task","execute","checkpoint","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run","safe_report_execution","agent_api_request","patch_generation","patch_validation","analysis_validation","input_validation"]);
+  const allowed = new Set(["task_claim","load_claimed_task","record_claim_event","execute_task","execute","checkpoint","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run","safe_report_execution","agent_api_request","patch_generation","patch_validation","patch_request_validation","generated_diff_validation","workers_ai_inference","model_response_extraction","budget_reservation","analysis_validation","input_validation"]);
   if (explicit && allowed.has(explicit)) return explicit;
   const safeDiagnosticText = /Safe diagnostic:\s*(\{[^\r\n]{1,2000}\})/i.exec(message)?.[1];
   if (safeDiagnosticText) {
@@ -98,10 +98,48 @@ function classifyFailureFingerprint(message) {
       const allowedTransportCodes = new Set(["ECONNRESET","ECONNREFUSED","EPIPE","ENOTFOUND","ETIMEDOUT","UND_ERR_CONNECT_TIMEOUT","UND_ERR_SOCKET","ABORT_ERR"]);
       const errorName = allowedErrorNames.has(diagnostic?.errorName) ? diagnostic.errorName : null;
       const transportCode = allowedTransportCodes.has(diagnostic?.transportCode) ? diagnostic.transportCode : null;
+      const allowedDiagnosticCodes = new Set([
+        "request_contract_invalid","ai_unavailable","budget_guard_unavailable","invalid_base_sha",
+        "stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid",
+        "model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","model_returned_error",
+        "model_output_invalid","model_output_not_json","model_output_schema_invalid",
+        "model_diff_encoding_invalid","artifact_creation_failed","generation_failed",
+        "generated_diff_validation_failed","invalid_analysis_structure","invalid_finding_shape",
+        "invalid_severity","field_limit_exceeded","invalid_evidence_array","invalid_evidence_shape",
+        "unknown_evidence_path","quote_mismatch","invalid_regression_tests"
+      ]);
+      const code = allowedDiagnosticCodes.has(diagnostic?.diagnosticCode)
+        ? diagnostic.diagnosticCode
+        : allowedDiagnosticCodes.has(diagnostic?.code) ? diagnostic.code : null;
+      const codeFingerprints = {
+        request_contract_invalid: {id:"patch_request_contract_rejected",priority:"high",rootCause:"The patch-generation request failed its explicit input contract",recommendation:"Compare the exact request fields, objective length, immutable base SHA, target path, and request ID against the Worker route schema."},
+        ai_budget_exhausted: {id:"workers_ai_quota",priority:"high",rootCause:"Workers AI budget or quota prevented patch generation",recommendation:"Preserve deterministic work and wait for the configured quota reset; do not repeat inference during cooldown."},
+        ai_budget_guard_failed: {id:"ai_budget_guard_unavailable",priority:"high",rootCause:"The AI budget guard could not authorize a safe inference attempt",recommendation:"Inspect the budget-guard availability path without changing limits or bypassing quota protection."},
+        budget_guard_unavailable: {id:"ai_budget_guard_unavailable",priority:"high",rootCause:"The AI budget guard was unavailable",recommendation:"Inspect the budget-guard service boundary without bypassing quota protection."},
+        ai_unavailable: {id:"workers_ai_unavailable",priority:"high",rootCause:"Workers AI inference was unavailable",recommendation:"Verify the non-secret AI service binding and availability; avoid repeated calls while unavailable."},
+        model_request_failed: {id:"model_request_failed",priority:"high",rootCause:"The model request failed after reaching the inference boundary",recommendation:"Inspect bounded provider status and timing evidence; do not expose provider response text."},
+        model_output_invalid: {id:"model_output_invalid",priority:"high",rootCause:"The model response did not satisfy the required output contract",recommendation:"Compare the bounded response shape with the expected patch schema and add a regression fixture."},
+        model_output_not_json: {id:"model_output_invalid",priority:"high",rootCause:"The model response was not valid JSON",recommendation:"Validate the response extraction boundary and add a malformed-output fixture."},
+        model_output_schema_invalid: {id:"model_output_invalid",priority:"high",rootCause:"The model response did not match the required schema",recommendation:"Identify the first missing or invalid allowlisted field and add a schema regression fixture."},
+        model_diff_encoding_invalid: {id:"model_diff_encoding_invalid",priority:"high",rootCause:"The generated patch diff failed encoding validation",recommendation:"Inspect the bounded diff encoding and newline contract before another generation attempt."},
+        generated_diff_validation_failed: {id:"generated_diff_validation_failed",priority:"high",rootCause:"The generated single-file diff failed structural validation",recommendation:"Use the allowlisted diff-shape reason to correct the hunk or path contract; never relax patch limits."},
+        source_fetch_failed: {id:"patch_source_fetch_failed",priority:"high",rootCause:"The patch generator could not retrieve the immutable source file",recommendation:"Verify the source path and immutable base revision against the repository read boundary."},
+        source_size_invalid: {id:"patch_source_size_invalid",priority:"medium",rootCause:"The source file exceeded or violated the bounded patch-generation size contract",recommendation:"Keep the one-file size limit and choose a smaller eligible source target."},
+        invalid_base_sha: {id:"invalid_patch_base_sha",priority:"high",rootCause:"The patch request did not contain a valid immutable base commit",recommendation:"Re-read the exact main commit SHA and verify it before generating a patch."},
+        stale_base_sha: {id:"stale_patch_base_sha",priority:"high",rootCause:"The patch request used a stale base commit",recommendation:"Discard stale evidence and re-plan against the current immutable main revision."},
+        main_commit_lookup_failed: {id:"main_commit_lookup_failed",priority:"high",rootCause:"The generator could not resolve the current main commit",recommendation:"Inspect the repository metadata lookup boundary and its bounded HTTP status."},
+        artifact_creation_failed: {id:"patch_artifact_storage_failed",priority:"high",rootCause:"The generated patch artifact could not be durably stored or finalized",recommendation:"Inspect private artifact storage and metadata finalization as separate bounded stages; do not expose private artifact contents."},
+        model_returned_error: {id:"model_returned_error",priority:"high",rootCause:"The model returned an explicit error instead of a patch",recommendation:"Inspect the bounded model result classification and provider availability without logging raw response content."},
+        generation_failed: {id:"patch_generation_failed",priority:"high",rootCause:"Patch generation failed without a more specific allowlisted classification",recommendation:"Inspect the generation stage and add a narrower safe diagnostic at the failing boundary."},
+        invalid_analysis_structure: {id:"analysis_output_invalid",priority:"high",rootCause:"The repository analysis output did not match its required structure",recommendation:"Compare the analysis response against the bounded schema and add a negative fixture."}
+      };
+      if (code && codeFingerprints[code]) {
+        return {...codeFingerprints[code],errorName,transportCode,httpStatus:status};
+      }
       if (diagnostic?.failureCode === "unclassified_executor_error") {
         return { id:"unclassified_executor_error", priority:"high",
           rootCause:"The executor failed but emitted only a generic safe failure code; the exact cause remains unproven",
-          recommendation:"Use the recorded action, stage, phase, HTTP status, allowlisted error name, and transport code to inspect the matching executor boundary; add only a bounded allowlisted error classification, never raw error text.",
+          recommendation:"Use the recorded action, stage, phase, HTTP status, allowlisted error name, transport code, and diagnostic code to inspect the matching executor boundary; add only a bounded allowlisted classification, never raw error text.",
           errorName, transportCode, httpStatus:status };
       }
     } catch {}
@@ -123,7 +161,7 @@ export function buildIntelligenceFailureFingerprints(rows=[]) {
     const key = actionType + "|" + fingerprint.id + "|" + failureStage;
     const prior = grouped.get(key);
     if (prior) prior.count += 1;
-    else grouped.set(key, { actionType, id:fingerprint.id, priority:fingerprint.priority, rootCause:fingerprint.rootCause, recommendation:fingerprint.recommendation, failureStage, errorName:fingerprint.errorName || null, transportCode:fingerprint.transportCode || null, httpStatus:fingerprint.httpStatus, count:1, confidence:fingerprint.id === "unclassified_failure" ? "insufficient_evidence" : "high" });
+    else grouped.set(key, { actionType, id:fingerprint.id, priority:fingerprint.priority, rootCause:fingerprint.rootCause, recommendation:fingerprint.recommendation, failureStage, errorName:fingerprint.errorName || null, transportCode:fingerprint.transportCode || null, httpStatus:fingerprint.httpStatus, count:1, confidence:["unclassified_failure","unclassified_executor_error"].includes(fingerprint.id) ? "insufficient_evidence" : "high" });
   }
   return [...grouped.values()].sort((a,b) => (a.priority === "high" ? 0 : 1) - (b.priority === "high" ? 0 : 1) || b.count-a.count || a.id.localeCompare(b.id)).slice(0,30);
 }
