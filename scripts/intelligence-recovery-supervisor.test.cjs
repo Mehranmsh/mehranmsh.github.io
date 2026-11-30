@@ -207,3 +207,15 @@ test("partial aggregate diagnostics are rejected instead of defaulting missing c
     assert.equal(h.calls.created.length, 1);
   }
 });
+
+test("evidence from an earlier rerun attempt is rejected even when the run ID matches", async () => {
+  const h = harness();
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success", run_attempt: 2 }, repository, ...h,
+    outcome: cleanOutcome,
+    diagnostics: cleanDiagnostics
+  });
+  assert.equal(result, "task-outcome-unhealthy");
+  assert.equal(h.calls.created.length, 1);
+  assert.match(h.calls.created[0].body, /task_level_evidence_missing_or_invalid/);
+});
