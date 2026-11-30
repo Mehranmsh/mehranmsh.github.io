@@ -70,8 +70,16 @@ const FAILURE_FINGERPRINTS = [
 
 function classifyFailureStage(message) {
   const explicit = /\bstage\s*=\s*([a-z0-9_]{1,48})/i.exec(message)?.[1]?.toLowerCase();
-  const allowed = new Set(["task_claim","load_claimed_task","record_claim_event","execute_task","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run","safe_report_execution","agent_api_request","patch_generation","patch_validation","analysis_validation","input_validation"]);
+  const allowed = new Set(["task_claim","load_claimed_task","record_claim_event","execute_task","execute","checkpoint","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run","safe_report_execution","agent_api_request","patch_generation","patch_validation","analysis_validation","input_validation"]);
   if (explicit && allowed.has(explicit)) return explicit;
+  const safeDiagnosticText = /Safe diagnostic:\s*(\{[^\r\n]{1,2000}\})/i.exec(message)?.[1];
+  if (safeDiagnosticText) {
+    try {
+      const diagnostic = JSON.parse(safeDiagnosticText);
+      if (typeof diagnostic.stage === "string" && allowed.has(diagnostic.stage)) return diagnostic.stage;
+      if (typeof diagnostic.phase === "string" && allowed.has(diagnostic.phase)) return diagnostic.phase;
+    } catch {}
+  }
   if (/Acceptance verification failed/i.test(message)) return "verify_report";
   if (/Safe report execution failed/i.test(message)) return "safe_report_execution";
   if (/Agent API HTTP/i.test(message)) return "agent_api_request";
@@ -80,7 +88,20 @@ function classifyFailureStage(message) {
   return "unknown_stage";
 }
 function classifyFailureFingerprint(message) {
-  const status = Number(/\bHTTP\s*(\d{3})\b/i.exec(message)?.[1] || 0) || null;
+  let status = Number(/\bHTTP\s*(\d{3})\b/i.exec(message)?.[1] || 0) || null;
+  const safeDiagnosticText = /Safe diagnostic:\s*(\{[^\r\n]{1,2000}\})/i.exec(message)?.[1];
+  if (safeDiagnosticText) {
+    try {
+      const diagnostic = JSON.parse(safeDiagnosticText);
+      if (Number.isInteger(diagnostic?.httpStatus) && diagnostic.httpStatus >= 100 && diagnostic.httpStatus <= 599) status = diagnostic.httpStatus;
+      if (diagnostic?.failureCode === "unclassified_executor_error") {
+        return { id:"unclassified_executor_error", priority:"high",
+          rootCause:"The executor failed but emitted only a generic safe failure code; the exact cause remains unproven",
+          recommendation:"Use the recorded action, stage, phase, and HTTP status to inspect the matching executor boundary; add only a bounded allowlisted error classification, never raw error text.",
+          httpStatus:status };
+      }
+    } catch {}
+  }
   const match = FAILURE_FINGERPRINTS.find(item => item.pattern.test(message));
   if (match) return { ...match, httpStatus:status };
   const ids = {400:"http_400_bad_request",401:"http_401_unauthorized",403:"http_403_forbidden",404:"http_404_route_missing",409:"http_409_conflict",422:"http_422_unprocessable",429:"http_429_rate_limited"};

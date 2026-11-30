@@ -134,3 +134,20 @@ test("failure fingerprint classification never leaks raw errors or unapproved st
   assert.equal(JSON.stringify(fingerprints).includes("never-return-this-value"), false);
   assert.equal(JSON.stringify(fingerprints).includes("read_secret_value"), false);
 });
+
+
+test("nested safe executor diagnostics retain bounded stage and distinguish generic executor failures", () => {
+  const fingerprints = buildIntelligenceFailureFingerprints([
+    { action_type:"inspect_repository", result_text:'Safe diagnostic: {"stage":"execute","phase":"execute","failureCode":"unclassified_executor_error","httpStatus":null}' },
+    { action_type:"inspect_repository", result_text:'Safe diagnostic: {"stage":"checkpoint","phase":"checkpoint","failureCode":"unclassified_executor_error","httpStatus":409}' },
+    { action_type:"run_repository_tests", result_text:'Safe diagnostic: {"stage":"execute","phase":"execute","failureCode":"unclassified_executor_error","detail":"must-not-escape"}' }
+  ]);
+  const execute = fingerprints.find(x=>x.actionType==="inspect_repository" && x.failureStage==="execute");
+  const checkpoint = fingerprints.find(x=>x.actionType==="inspect_repository" && x.failureStage==="checkpoint");
+  assert.equal(execute.id,"unclassified_executor_error");
+  assert.equal(execute.count,1);
+  assert.equal(execute.confidence,"high");
+  assert.equal(checkpoint.id,"unclassified_executor_error");
+  assert.equal(checkpoint.httpStatus,409);
+  assert.equal(JSON.stringify(fingerprints).includes("must-not-escape"),false);
+});

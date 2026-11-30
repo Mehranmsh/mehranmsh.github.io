@@ -104,6 +104,9 @@ jobs:
           console.log("PASS: scheduled/manual self-repair ticks cannot collide with the generic mission generator.");
           NODE
 
+      - name: Run Intelligence remediation fingerprint tests
+        run: node --check scripts/intelligence-remediation-planner.mjs && node --test scripts/intelligence-remediation-planner.test.mjs
+
       - name: Run Worker smoke tests
         run: node --test scripts/worker-smoke.test.mjs
 
