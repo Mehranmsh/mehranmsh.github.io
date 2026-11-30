@@ -1724,6 +1724,7 @@ test("Intelligence mission planner creates a bounded deterministic fallback when
   assert.ok(helperStart >= 0 && helperEnd > helperStart, "deterministic fallback package helper must exist");
   const helper = workerSource.slice(helperStart, helperEnd);
   assert.match(helper, /planner: "deterministic_fallback"/);
+  assert.match(helper, /fallbackReason: scope\.plannerReason/);
   assert.match(helper, /service_health_report/);
   assert.match(helper, /repository_quality_check/);
   assert.match(helper, /source_security_audit/);
