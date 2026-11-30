@@ -1536,6 +1536,9 @@ test("MEHRAN Intelligence Agent API is enabled only behind its dedicated bearer 
   assert.match(route, /new TextEncoder\(\)\.encode\(body\.result\)\.byteLength > 12 \* 1024/);
   assert.match(route, /checkpoint_saved/);
   assert.match(route, /finalStatus = retryable \? "retry_wait" : requestedStatus/);
+  assert.match(route, /const retryLimitReached = requestedStatus === "blocked" && body\.retryable === true/);
+  assert.match(route, /retryLimitReached\?"retry_limit_reached"/);
+  assert.match(route, /retryLimitReached\?"task_retry_limit_reached"/);
   assert.match(route, /Math\.min\(3600,30 \* \(2 \*\* Math\.max/);
   assert.match(route, /id\.length > 160/);
   assert.match(route, /Agent authentication required/);
