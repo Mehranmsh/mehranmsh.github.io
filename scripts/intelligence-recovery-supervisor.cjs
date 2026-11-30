@@ -46,10 +46,12 @@ function assessTaskOutcome(run, outcome, diagnostics) {
     healthy,
     reason: healthy ? "all_task_and_package_evidence_completed" :
       taskFailures.length || packageFailures.length ? "run_contains_incomplete_task_or_package" :
+      activePackages > 0 ? "active_work_packages_remain" :
       "aggregate_diagnostics_still_contain_blockers",
     taskFailures: taskFailures.length,
     packageFailures: packageFailures.length,
     blockedTasks: Math.max(blockedTasks, ledgerBlocked),
+    activePackages,
     attentionPackages
   };
 }
