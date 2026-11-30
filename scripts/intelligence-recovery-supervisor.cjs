@@ -10,6 +10,7 @@ function assessTaskOutcome(run, outcome, diagnostics) {
       !Array.isArray(outcome.taskStatuses) ||
       !Array.isArray(outcome.packageStatuses) ||
       (outcome.taskStatuses.length === 0 && outcome.packageStatuses.length === 0 && outcome.noEligibleTasks !== true) ||
+      !["success", "failure", "cancelled", "skipped"].includes(outcome.selfRepairStepOutcome) ||
       outcome.runnerJobStatus !== "success" ||
       (outcome.taskStatuses.length === 0 && outcome.noEligibleTasks !== true) ||
       !diagnostics || diagnostics.schemaVersion !== 1 ||
@@ -41,7 +42,8 @@ function assessTaskOutcome(run, outcome, diagnostics) {
     .filter(item => ["blocked", "failed", "cancelled"].includes(item?.taskStatus))
     .reduce((sum, item) => sum + Math.max(0, Number(item?.count) || 0), 0);
 
-  const healthy = taskFailures.length === 0 &&
+  const selfRepairHealthy = outcome.selfRepairStepOutcome === "success";
+  const healthy = selfRepairHealthy && taskFailures.length === 0 &&
     packageFailures.length === 0 &&
     blockedTasks === 0 &&
     ledgerBlocked === 0 &&
@@ -50,8 +52,10 @@ function assessTaskOutcome(run, outcome, diagnostics) {
 
   return {
     healthy,
+    selfRepairHealthy,
     reason: healthy ? "all_task_and_package_evidence_completed" :
       taskFailures.length || packageFailures.length ? "run_contains_incomplete_task_or_package" :
+      !selfRepairHealthy ? "self_repair_planning_failed" :
       activePackages > 0 ? "active_work_packages_remain" :
       attentionPackages > 0 ? "attention_required_packages_remain" :
       blockedTasks > 0 || ledgerBlocked > 0 ? "blocked_tasks_remain" :
@@ -106,6 +110,7 @@ module.exports = async function superviseRunner({
         "- Commit: " + String(run.head_sha || "").slice(0, 12),
         "- Detected: " + now().toISOString(),
         "- Evidence assessment: " + assessment.reason,
+        "- Self-repair planner step: " + (assessment.selfRepairHealthy ? "success" : "failed or incomplete"),
         "- Incomplete task results: " + (assessment.taskFailures ?? "unverified"),
         "- Incomplete work packages: " + (assessment.packageFailures ?? "unverified"),
         "- Blocked tasks in aggregate diagnostics: " + (assessment.blockedTasks ?? "unverified"),
