@@ -4461,3 +4461,15 @@ test("automatic self-repair fallback enters the bounded patch proposal path", ()
   assert.match(fallback, /patchProposalQueued: Boolean\(patchProposalTask\)/);
   assert.match(workerSource, /automatic: input\?\.automatic === true/);
 });
+
+
+test("patch generation persists transient model failures and permits only same-ID model-request retry", () => {
+  const routeStart = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/generate" && method === "POST")');
+  const routeEnd = workerSource.indexOf('if (path === "/agent/v1/patch-proposals" && method === "POST")', routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart, "patch generation route must exist");
+  const route = workerSource.slice(routeStart, routeEnd);
+  assert.match(route, /status='failed',failure_code=\?,updated_at=CURRENT_TIMESTAMP WHERE request_id=\? AND status='processing'/);
+  assert.match(route, /existing\.status === "failed" && existing\.failure_code === "model_request_failed"/);
+  assert.match(route, /status='processing',failure_code=''.*failure_code='model_request_failed'/);
+  assert.match(route, /This generation request is terminal; submit a new request ID to retry/);
+});
