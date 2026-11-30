@@ -4491,7 +4491,10 @@ test("verified proposal PR runner preserves GitHub list responses for idempotent
   assert.match(proposalPrRunnerSource, /return value && typeof value === "object" \? value : \{\}/);
   assert.doesNotMatch(proposalPrRunnerSource, /!Array\.isArray\(value\)/);
   assert.match(proposalPrRunnerSource, /existing\) && existing\.length/);
-  assert.match(proposalPrRunnerSource, /pulls\?state=open&head=/);
+  assert.match(proposalPrRunnerSource, /pulls\?state=all&head=/);
+  assert.match(proposalPrRunnerSource, /existingOpenPr/);
+  assert.match(proposalPrRunnerSource, /existingClosedPr/);
+  assert.match(proposalPrRunnerSource, /automatic reopening is disabled/);
   assert.match(proposalPrRunnerSource, /failure\.status = response\.status/);
   assert.match(proposalPrRunnerSource, /git\/ref\/heads\//);
   assert.match(proposalPrRunnerSource, /existingCommit\.tree\?\.sha !== tree\.sha/);
