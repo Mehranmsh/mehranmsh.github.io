@@ -14,7 +14,7 @@ import { classifyIntelligenceSchedulerError, classifyIntelligenceSchedulerStage 
 import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-history.mjs";
 import { learnFromIntelligencePlanOutcomes } from "./scripts/intelligence-plan-learning.mjs";
 import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } from "./scripts/intelligence-analysis-validation.mjs";
-import { normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";
+import { getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";
 import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";
 import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";
 
@@ -6709,6 +6709,8 @@ async function planIntelligenceMission(env, input) {
     "",
     "Immutable repository base SHA for any patch proposal: " + (repositoryBaseSha || "unavailable; do not create propose_code_patch tasks"),
     "Available executor capabilities:",
+    "Authoritative acceptance evidence contract (exact actionType-to-path mapping): " + JSON.stringify(getIntelligenceAcceptanceEvidenceContract()),
+    "Every evidence.taskId must exactly match a task.taskId, and evidence.path must be listed under that task exact actionType above. Never invent or infer report fields; use only the exact listed paths.",
     "- service_health_report: read-only Worker and D1 health report.",
     "- repository_quality_check: read-only metadata for Mehranmsh/mehranmsh.github.io.",
     "- source_security_audit: deterministic read-only checks on worker.js and the runner workflow plus bounded metadata excerpts from three fixed official security/AI documentation sources; this is evidence collection, not a semantic AI code review.",
