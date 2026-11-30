@@ -2,6 +2,7 @@ import test from "node:test";
 import "./intelligence-scheduler-diagnostics.test.mjs";
 import "./intelligence-mission-generator-policy.test.mjs";
 import "./intelligence-mission-generator-d1.test.mjs";
+import "./intelligence-self-improvement.test.mjs";
 import { applyValidatedPatchInMemory, readBoundedResponse } from "./intelligence-patch-apply.mjs";
 import { buildIntelligenceInspectionExcerpt, INTELLIGENCE_INSPECTION_EXCERPT_POLICY } from "./intelligence-inspection-excerpts.mjs";
 import { buildDeterministicRoutinePlan } from "./intelligence-routine-planner.mjs";
@@ -1795,10 +1796,12 @@ test("routine missions are routed through the deterministic planner before any A
   assert.ok(workerSource.includes('planner: "deterministic_rules_v1"'));
 });
 
-test("runner disables automatic self-improvement planning and proposal PR creation", () => {
-  assert.doesNotMatch(runnerSource, /request\("\/agent\/v1\/missions\/plan"/);
-  assert.doesNotMatch(runnerSource, /mehran-intelligence-self-improvement-v3-/);
-  assert.doesNotMatch(runnerSource, /create-review-pr-from-verified-patch/);
+test("runner schedules bounded autonomous self-repair while keeping repository writes isolated", () => {
+  assert.match(runnerSource, /runIntelligenceSelfRepair/);
+  assert.match(runnerSource, /github\.event_name == 'schedule'/);
+  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: \$\{\{ vars\.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED \|\| 'true' \}\}/);
+  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \$\{\{ vars\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \|\| 'true' \}\}/);
+  assert.match(runnerSource, /contents: read/);
   assert.doesNotMatch(runnerSource, /contents: write|pull-requests: write/);
 });
 

@@ -4,7 +4,7 @@ name: MEHRAN INTELLIGENCE private work-package runner
 # Validation tick: exercise the append-only patch-header canonicalizer on the latest main commit.
 # Post-deploy verification: run the deterministic-only inspection path against the deployed Worker.
 # Trigger a fresh owner-only blocker snapshot after PR #413 deployment.
-# Continue bounded verification after dependency unlock; keep AI-capable patch work deferred.
+# Schedule evidence-based autonomous self-repair every four hours; deterministic work remains first.
 
 on:
   push:
@@ -12,6 +12,10 @@ on:
     paths:
       - ".github/workflows/mehran-intelligence-runner.yml"
       - "scripts/intelligence-routine-planner.mjs"
+      - "scripts/intelligence-self-improvement.mjs"
+      - "scripts/intelligence-self-improvement.test.mjs"
+      - "scripts/intelligence-capabilities.test.mjs"
+      - "wrangler.jsonc"
       - "worker.js"
   schedule:
     # Stagger quarter-hour ticks away from common cron boundaries.
@@ -38,14 +42,33 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
+      - name: Plan autonomous self-repair from current failure evidence
+        if: github.event_name == 'schedule'
+        timeout-minutes: 2
+        env:
+          MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
+          MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { runIntelligenceSelfRepair } from "./scripts/intelligence-self-improvement.mjs";
+          const result = await runIntelligenceSelfRepair({
+            baseUrl: process.env.MEHRAN_AGENT_URL,
+            ownerToken: process.env.MEHRAN_ORCHESTRATOR_TOKEN,
+            baseSha: String(process.env.GITHUB_SHA || "").toLowerCase(),
+            eventName: process.env.GITHUB_EVENT_NAME
+          });
+          console.log("[self-repair] " + JSON.stringify(result));
+          NODE
       - name: Bootstrap the first bounded read-only work package and execute approved tasks
         id: execute_runner
         timeout-minutes: 7
         env:
           MEHRAN_AGENT_TOKEN: ${{ secrets.MEHRAN_AGENT_TOKEN }}
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
-          MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: ${{ vars.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED }}
-          MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: ${{ vars.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED }}
+          MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: ${{ vars.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED || 'true' }}
+          MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: ${{ vars.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED || 'true' }}
           MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
           GITHUB_TOKEN: ${{ github.token }}
         run: |

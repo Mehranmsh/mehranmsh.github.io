@@ -1,0 +1,68 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  shouldRunIntelligenceSelfRepair,
+  summarizeIntelligenceDiagnostics,
+  runIntelligenceSelfRepair
+} from "./intelligence-self-improvement.mjs";
+
+test("self-repair planning runs only in the bounded four-hour scheduled window", () => {
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T08:07:00.000Z" }), true);
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T09:07:00.000Z" }), false);
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "workflow_dispatch", now: "2026-11-30T08:07:00.000Z" }), false);
+});
+
+test("diagnostic summary keeps only bounded aggregate failure evidence", () => {
+  const summary = summarizeIntelligenceDiagnostics({
+    packages: { total: 20, attentionRequiredCount: 4 },
+    blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 3 }],
+    nonRetryableFailureDiagnostics: {
+      inspected: 10,
+      failureFingerprints: [{
+        actionType: "inspect_repository", id: "source_contract_mismatch",
+        priority: "high", rootCause: "A bounded contract mismatch",
+        recommendation: "Align the executor contract", count: 3,
+        rawPayload: "must not be copied"
+      }]
+    },
+    privateUserData: "must not be copied"
+  });
+  assert.equal(summary.attentionRequiredPackages, 4);
+  assert.equal(summary.failureFingerprints[0].count, 3);
+  assert.equal("privateUserData" in summary, false);
+  assert.equal("rawPayload" in summary.failureFingerprints[0], false);
+});
+
+test("self-repair submits one idempotent owner-scoped mission from sanitized diagnostics", async () => {
+  const calls = [];
+  const fetchImpl = async (url, options = {}) => {
+    calls.push({ url, options });
+    if (url.endsWith("/scope-diagnostics")) {
+      return { ok: true, json: async () => ({
+        packages: { total: 20, attentionRequiredCount: 4 },
+        blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 3 }],
+        nonRetryableFailureDiagnostics: { inspected: 3, failureFingerprints: [] }
+      }) };
+    }
+    return { ok: true, json: async () => ({
+      success: true, workPackageId: "package-1", status: "queued", taskCount: 2,
+      planner: { provider: "cloudflare_workers_ai" }
+    }) };
+  };
+  const result = await runIntelligenceSelfRepair({
+    baseUrl: "https://worker.example",
+    ownerToken: "x".repeat(48),
+    baseSha: "a".repeat(40),
+    eventName: "schedule",
+    now: new Date("2026-11-30T08:07:00.000Z"),
+    fetchImpl
+  });
+  assert.equal(result.success, true);
+  assert.equal(result.workPackageId, "package-1");
+  assert.equal(calls.length, 2);
+  const submitted = JSON.parse(calls[1].options.body);
+  assert.equal(submitted.ownerUid, "mehran_intelligence");
+  assert.equal(submitted.automatic, true);
+  assert.equal(submitted.idempotencyKey, "intelligence-self-repair:20261130T08");
+  assert.match(submitted.mission, /non_retryable_agent_error/);
+});
