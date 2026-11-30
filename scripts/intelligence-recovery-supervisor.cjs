@@ -1,4 +1,3 @@
-const EXPECTED_RUNNER_NAME = "MEHRAN INTELLIGENCE private work-package runner";
 const RUNNER_WORKFLOW_PATH = ".github/workflows/mehran-intelligence-runner.yml";
 const TEST_WORKFLOW_PATH = ".github/workflows/intelligence-recovery-e2e-harness.yml";
 const ALERT_TITLE = "[MEHRAN ALERT] Independent recovery required";
