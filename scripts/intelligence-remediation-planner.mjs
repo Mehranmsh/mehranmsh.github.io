@@ -88,11 +88,12 @@ function classifyFailureStage(message) {
   return "unknown_stage";
 }
 function classifyFailureFingerprint(message) {
-  const status = Number(/\bHTTP\s*(\d{3})\b/i.exec(message)?.[1] || 0) || null;
+  let status = Number(/\bHTTP\s*(\d{3})\b/i.exec(message)?.[1] || 0) || null;
   const safeDiagnosticText = /Safe diagnostic:\s*(\{[^\r\n]{1,2000}\})/i.exec(message)?.[1];
   if (safeDiagnosticText) {
     try {
       const diagnostic = JSON.parse(safeDiagnosticText);
+      if (Number.isInteger(diagnostic?.httpStatus) && diagnostic.httpStatus >= 100 && diagnostic.httpStatus <= 599) status = diagnostic.httpStatus;
       if (diagnostic?.failureCode === "unclassified_executor_error") {
         return { id:"unclassified_executor_error", priority:"high",
           rootCause:"The executor failed but emitted only a generic safe failure code; the exact cause remains unproven",
