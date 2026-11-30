@@ -50,7 +50,11 @@ const gh = async (path, method = "GET", body = undefined) => {
     signal: AbortSignal.timeout(30000)
   });
   const payload = await readJsonResponse(response, 256 * 1024);
-  if (!response.ok) throw new Error("GitHub API HTTP " + response.status + " for " + method + " " + path.slice(0,100) + ": " + String(payload.message || "request failed").slice(0,160));
+  if (!response.ok) {
+    const failure = new Error("GitHub API HTTP " + response.status + " for " + method + " " + path.slice(0,100) + ": " + String(payload.message || "request failed").slice(0,160));
+    failure.status = response.status;
+    throw failure;
+  }
   return payload;
 };
 const run = (command, args, timeout = 120000) => {
@@ -167,14 +171,28 @@ for (const proposal of proposals) {
         base_tree: commitInfo.tree.sha,
         tree: [{ path: targetPath, mode: "100644", type: "blob", sha: blob.sha }]
       });
-      const commit = await gh("/repos/" + repository + "/git/commits", "POST", {
-        message: "INTELLIGENCE: " + String(artifact.summary).slice(0,120),
-        tree: tree.sha, parents: [baseSha]
-      });
       const reviewBranch = "intelligence/proposal-" + proposalId;
-      await gh("/repos/" + repository + "/git/refs", "POST", {
-        ref: "refs/heads/" + reviewBranch, sha: commit.sha
-      });
+      const refPath = "/repos/" + repository + "/git/ref/heads/" + reviewBranch;
+      let existingRef = null;
+      try {
+        existingRef = await gh(refPath);
+      } catch (error) {
+        if (error?.status !== 404) throw error;
+      }
+      if (existingRef) {
+        const existingCommit = await gh("/repos/" + repository + "/git/commits/" + String(existingRef.object?.sha || ""));
+        if (existingCommit.tree?.sha !== tree.sha || existingCommit.parents?.[0]?.sha !== baseSha) {
+          throw new Error("Existing proposal branch does not match the verified base and patch tree.");
+        }
+      } else {
+        const commit = await gh("/repos/" + repository + "/git/commits", "POST", {
+          message: "INTELLIGENCE: " + String(artifact.summary).slice(0,120),
+          tree: tree.sha, parents: [baseSha]
+        });
+        await gh("/repos/" + repository + "/git/refs", "POST", {
+          ref: "refs/heads/" + reviewBranch, sha: commit.sha
+        });
+      }
       const pr = await gh("/repos/" + repository + "/pulls", "POST", {
         title: "[INTELLIGENCE] " + String(artifact.summary).slice(0,130),
         head: reviewBranch, base: "main", draft: true,
