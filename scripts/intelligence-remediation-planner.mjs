@@ -3,7 +3,7 @@
  * Emits safe next-step plans only; it never mutates tasks, retries work, invokes AI,
  * accesses credentials, or reads user/wallet data.
  */
-const FAILURE_CATEGORIES = new Set(["acceptance_verification_failed","schema_verification_failed","unsupported_action","invalid_input","immutable_evidence_mismatch","authorization_blocker","http_client_error","other_non_retryable"]);
+const FAILURE_CATEGORIES = new Set(["acceptance_verification_failed","schema_verification_failed","unsupported_action","invalid_input","immutable_evidence_mismatch","authorization_blocker","http_client_error","http_400_bad_request","http_401_unauthorized","http_403_forbidden","http_404_route_missing","http_409_conflict","http_422_unprocessable","http_429_rate_limited","http_5xx_server_error","other_non_retryable"]);
 const BLOCKED_CAUSES = new Set(["claim_expired_max_attempts","dependency_terminal","execution_blocked","dependency_missing","dependency_cross_package","attempt_limit_reached","unsupported_action","action_not_in_package_scope","approval_required","claim_expired_retry","transient_execution_error","retry_limit_reached","no_error_code","other"]);
 const ELIGIBILITY = new Set(["dependency_pending","dependency_terminal","approval_required","not_assigned_to_runner","unsupported_action","attempt_limit_reached","retry_not_due","action_not_in_package_scope","dependency_missing","dependency_cross_package","eligible"]);
 const definitions = {
@@ -14,6 +14,14 @@ const definitions = {
  immutable_evidence_mismatch:{priority:"high",id:"refresh_immutable_evidence",plan:"Re-read the exact immutable base revision and compare evidence hashes; discard stale evidence rather than rewriting history."},
  authorization_blocker:{priority:"high",id:"verify_service_authorization",plan:"Verify the documented service identity and permission boundary; never inspect or print credential values and do not bypass authorization."},
  http_client_error:{priority:"medium",id:"inspect_http_contract",plan:"Inspect the bounded HTTP status and route contract, then verify endpoint path, method, and service identity without exposing response bodies."},
+ http_400_bad_request:{priority:"medium",id:"inspect_http_400_contract",plan:"Inspect the rejected request shape and required fields at the producer/consumer boundary; add a safe negative fixture."},
+ http_401_unauthorized:{priority:"high",id:"inspect_http_401_identity",plan:"Verify the documented service identity and authorization contract without reading, printing, or changing credentials."},
+ http_403_forbidden:{priority:"high",id:"inspect_http_403_permission",plan:"Verify the least-privilege permission boundary and owner authorization; never bypass or broaden access automatically."},
+ http_404_route_missing:{priority:"medium",id:"inspect_http_404_route",plan:"Compare the exact route template and HTTP method with the deployed Worker route table and version."},
+ http_409_conflict:{priority:"medium",id:"inspect_http_409_precondition",plan:"Inspect claim, lease, and idempotency preconditions; do not reset claims or retry stale mutations."},
+ http_422_unprocessable:{priority:"medium",id:"inspect_http_422_schema",plan:"Compare validated input fields and action-specific schema versions; add a fixture for the rejected shape."},
+ http_429_rate_limited:{priority:"high",id:"respect_http_429_budget",plan:"Respect the rate-limit or quota response, preserve deterministic work, and avoid repeated inference or retries during cooldown."},
+ http_5xx_server_error:{priority:"high",id:"inspect_http_5xx_upstream",plan:"Identify the failing upstream boundary from safe status and timing evidence; use bounded retry only when explicitly retryable."},
  other_non_retryable:{priority:"high",id:"collect_safe_failure_fingerprints",plan:"Root cause is not yet evidenced. Add a bounded allowlisted failure fingerprint at the executor boundary, then reclassify; do not retry or expose raw result text."}
 };
 function aggregate(rows,key,allowed){
@@ -51,22 +59,37 @@ const FAILURE_FINGERPRINTS = [
   { id:"schema_mismatch", pattern:/(?:schema mismatch|schema validation|missing required field|unknown field)/i, priority:"high", rootCause:"The produced data did not satisfy the expected schema", recommendation:"Compare the producer and consumer schema versions and add a fixture for the exact rejected field shape." }
 ];
 
+function classifyFailureStage(message) {
+  const explicit = /\bstage\s*=\s*([a-z0-9_]{1,48})/i.exec(message)?.[1]?.toLowerCase();
+  const allowed = new Set(["task_claim","load_claimed_task","record_claim_event","execute_task","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run","safe_report_execution","agent_api_request","patch_generation","patch_validation","analysis_validation","input_validation"]);
+  if (explicit && allowed.has(explicit)) return explicit;
+  if (/Acceptance verification failed/i.test(message)) return "verify_report";
+  if (/Safe report execution failed/i.test(message)) return "safe_report_execution";
+  if (/Agent API HTTP/i.test(message)) return "agent_api_request";
+  if (/patch.*(?:generation|validation)|generated diff/i.test(message)) return "patch_generation";
+  if (/schema|invalid (?:json|payload|task|report)/i.test(message)) return "input_validation";
+  return "unknown_stage";
+}
+function classifyFailureFingerprint(message) {
+  const status = Number(/\bHTTP\s*(\d{3})\b/i.exec(message)?.[1] || 0) || null;
+  const match = FAILURE_FINGERPRINTS.find(item => item.pattern.test(message));
+  if (match) return { ...match, httpStatus:status };
+  const ids = {400:"http_400_bad_request",401:"http_401_unauthorized",403:"http_403_forbidden",404:"http_404_route_missing",409:"http_409_conflict",422:"http_422_unprocessable",429:"http_429_rate_limited"};
+  if (status && ids[status]) return {id:ids[status],priority:[401,403].includes(status)?"high":"medium",rootCause:"The HTTP request was rejected with a specific client status",recommendation:"Inspect the bounded route, request, or authorization contract without exposing response bodies or credentials.",httpStatus:status};
+  if (status && status>=500) return {id:"http_5xx_server_error",priority:"high",rootCause:"The HTTP request failed at an upstream or server boundary",recommendation:"Identify the failing upstream boundary from safe status and timing evidence; use bounded retry only when explicitly retryable.",httpStatus:status};
+  return {id:"unclassified_failure",priority:"high",rootCause:"Insufficient safe evidence to identify the failure mechanism",recommendation:"Capture a bounded allowlisted failure code at the executor boundary; do not infer a cause from unclassified text.",httpStatus:status};
+}
 export function buildIntelligenceFailureFingerprints(rows=[]) {
   const grouped = new Map();
   for (const row of (Array.isArray(rows) ? rows : []).slice(0,250)) {
     const message = String(row?.result_text || "").slice(0,3000);
-    const match = FAILURE_FINGERPRINTS.find(item => item.pattern.test(message));
-    const fingerprint = match || {
-      id:"unclassified_failure",
-      priority:"high",
-      rootCause:"Insufficient safe evidence to identify the failure mechanism",
-      recommendation:"Capture a bounded allowlisted failure code at the executor boundary; do not infer a cause from unclassified text."
-    };
+    const fingerprint = classifyFailureFingerprint(message);
+    const failureStage = classifyFailureStage(message);
     const actionType = ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(row?.action_type) ? row.action_type : "other";
-    const key = actionType + "|" + fingerprint.id;
+    const key = actionType + "|" + fingerprint.id + "|" + failureStage;
     const prior = grouped.get(key);
     if (prior) prior.count += 1;
-    else grouped.set(key, { actionType, id:fingerprint.id, priority:fingerprint.priority, rootCause:fingerprint.rootCause, recommendation:fingerprint.recommendation, count:1, confidence:match ? "high" : "insufficient_evidence" });
+    else grouped.set(key, { actionType, id:fingerprint.id, priority:fingerprint.priority, rootCause:fingerprint.rootCause, recommendation:fingerprint.recommendation, failureStage, httpStatus:fingerprint.httpStatus, count:1, confidence:fingerprint.id === "unclassified_failure" ? "insufficient_evidence" : "high" });
   }
   return [...grouped.values()].sort((a,b) => (a.priority === "high" ? 0 : 1) - (b.priority === "high" ? 0 : 1) || b.count-a.count || a.id.localeCompare(b.id)).slice(0,30);
 }
