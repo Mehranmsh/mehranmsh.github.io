@@ -1264,6 +1264,8 @@ function buildPatchGenerationRequestId(taskId, baseSha) {
           NODE
       - name: Publish safe runner execution summary
         if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
         run: |
           {
             echo '## MEHRAN INTELLIGENCE runner report'
@@ -1276,6 +1278,23 @@ function buildPatchGenerationRequestId(taskId, baseSha) {
               echo '- Runner log was not produced.'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from "node:fs";
+          const logPath = process.env.RUNNER_TEMP + "/intelligence-runner.log";
+          let log = "";
+          try { log = readFileSync(logPath, "utf8"); } catch {}
+          const taskStatuses = [...log.matchAll(/Bounded task [0-9]+ finished with status: ([a-z_]+)/g)].map(match => match[1]).slice(0, 100);
+          const packageStatuses = [...log.matchAll(/Work package [a-f0-9-]+ final status: ([a-z_]+)/g)].map(match => match[1]).slice(0, 100);
+          const outcome = {
+            schemaVersion: 1,
+            runId: String(process.env.GITHUB_RUN_ID || ""),
+            runnerJobStatus: String(process.env.JOB_STATUS || "unknown"),
+            taskStatuses,
+            packageStatuses,
+            noEligibleTasks: /No eligible approved tasks\./.test(log)
+          };
+          writeFileSync(process.env.RUNNER_TEMP + "/intelligence-runner-outcome.json", JSON.stringify(outcome));
+          NODE
       - name: Publish runner completion telemetry
         if: always()
         env:
@@ -1418,7 +1437,19 @@ function buildPatchGenerationRequestId(taskId, baseSha) {
           const output = JSON.stringify(safe, null, 2);
           console.log("Sanitized read-only failure diagnostics:\n" + output);
           const fs = await import("node:fs");
+          fs.writeFileSync(process.env.RUNNER_TEMP + "/intelligence-diagnostics.json", output);
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, ["## Sanitized read-only failure diagnostics", "", "```json", output, "```", ""].join(String.fromCharCode(10)));
           NODE
 
 # Post-deploy verification: exercise the deterministic remediation planner on the newly deployed diagnostics endpoint.
+
+      - name: Upload safe runner outcome evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: intelligence-runner-outcome
+          path: |
+            ${{ runner.temp }}/intelligence-runner-outcome.json
+            ${{ runner.temp }}/intelligence-diagnostics.json
+          if-no-files-found: warn
+          retention-days: 7
