@@ -55,3 +55,8 @@ jobs:
                 scripts/intelligence-inbox-schema.test.mjs \
                 scripts/intelligence-routine-planner.test.mjs
             '
+      - name: Verify the shared full-tree inventory contract on the runner checkout
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+        run: node --test scripts/intelligence-inventory-acceptance.test.mjs
+
