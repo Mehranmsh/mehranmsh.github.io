@@ -4654,6 +4654,6 @@ test("proposal PR runner retries only transient failures within a bounded attemp
   assert.match(workerSource, /attempt_count INTEGER NOT NULL DEFAULT 0/);
   assert.match(workerSource, /attempt_count=MIN\(attempt_count\+1,5\)/);
   assert.match(workerSource, /attemptCount:Number\(record\.attempt_count\)\|\|0/);
-  assert.match(workerSource, /"retry"\) THEN 'stored' ELSE \?/);
+  assert.match(workerSource, /CASE WHEN \?='retry' THEN 'stored' ELSE \?/);
   assert.match(workerSource, /attempt_count<4/);
 });
