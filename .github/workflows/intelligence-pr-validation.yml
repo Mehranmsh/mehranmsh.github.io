@@ -20,6 +20,8 @@ on:
   push:
     branches: ["intelligence/**"]
     paths:
+      - "scripts/intelligence-proposal-queue-policy.mjs"
+      - "scripts/intelligence-proposal-queue-policy.test.mjs"
       - "worker.js"
       - "scripts/worker-smoke.test.mjs"
       - "scripts/intelligence-proposal-pr-runner.mjs"
@@ -68,6 +70,8 @@ jobs:
             --workdir /workspace \
             "$image" sh -euc '
               node --check scripts/intelligence-agent.mjs
+              node --check worker.js
+              node --check scripts/intelligence-proposal-pr-runner.mjs
               node --check scripts/intelligence-dependency-audit.mjs
               node --check scripts/intelligence-dependency-audit.test.mjs
               node --test --test-reporter=tap \
