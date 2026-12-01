@@ -2976,7 +2976,7 @@ test("MEHRAN INTELLIGENCE private work packages are idempotent, bounded, depende
     [route, "requestHash = await sha256(JSON.stringify({title,objective,priority,scope,tasks:normalized}))"],
     [route, "Idempotency key was already used with a different work package payload."],
     [route, "new Set(dependencies).size !== dependencies.length"],
-    [route, "scopeJson.length > 4000"],
+    [route, "scopeBytes > 12000"],
     [route, "const packageAllowedActions = scope.allowedActions"],
     [route, "tasks.some(task => !packageAllowedActions.includes(cleanText(task?.actionType,80)))"],
     [route, "Work package scope.allowedActions must explicitly authorize every task"],
