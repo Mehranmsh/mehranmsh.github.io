@@ -167,6 +167,7 @@ try {
 }
 const patchStoreModule = await import(patchStoreUrl);
 const worker = workerModule.default;
+const { inspectRepository: inspectRepositoryForWorkerAcceptance } = await import("./intelligence-agent.mjs");
 const { verifyIntelligenceReport, validateIntelligenceWorkPackage, persistIntelligencePackageReport,
   isWorkersAIDailyQuotaCircuitOpen, nextWorkersAIDailyResetAt } = workerModule;
 
@@ -3673,13 +3674,13 @@ test("Agent task claim tokens fence checkpoint and result commits to the current
 // Route-level claim lifecycle test using a deliberately narrow in-memory D1 fake.
 // This exercises the real Worker fetch/auth/claim/checkpoint/result handlers; it is
 // not a Cloudflare D1 integration test.
-function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringCheckpointCommit = false, expireDuringResultCommit = false, quarantineAfterCandidateRead = false } = {}) {
+function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringCheckpointCommit = false, expireDuringResultCommit = false, quarantineAfterCandidateRead = false, actionType = "repository_quality_check" } = {}) {
   const state = {
     row: {
       id: "claim-lifecycle-task",
       status: "queued",
       assigned_to: "mehran_intelligence",
-      action_type: "repository_quality_check",
+      action_type: actionType,
       action_payload: "{}",
       checkpoint_json: "{}",
       attempts: 0,
@@ -3829,6 +3830,45 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
   };
   return { db, state };
 }
+
+test("shared full-tree inventory report completes the real Worker claim-to-result lifecycle", async (t) => {
+  const baseSha = String(process.env.GITHUB_SHA || "").toLowerCase();
+  if (!/^[a-f0-9]{40}$/.test(baseSha)) {
+    t.skip("An immutable GitHub checkout SHA is required for the full Worker lifecycle acceptance test.");
+    return;
+  }
+  const inspection = inspectRepositoryForWorkerAcceptance({ paths: ["@app-inventory"] });
+  assert.equal(inspection.status, "completed", inspection.result);
+  const report = JSON.parse(inspection.result);
+  const token = "test-agent-token-".padEnd(48, "x");
+  const { db, state } = makeClaimLifecycleDb({ actionType: "inspect_repository" });
+  const env = { DB: db, MEHRAN_AGENT_TOKEN: token };
+  const headers = { Authorization: "Bearer " + token };
+
+  const claimResponse = await request("/agent/v1/tasks/next?mode=deterministic", {
+    method: "GET", headers
+  }, env);
+  assert.equal(claimResponse.status, 200);
+  const claim = (await claimResponse.json()).task;
+  assert.ok(claim, "the real Worker must claim the synthetic inspection task");
+  assert.equal(claim.actionType, "inspect_repository");
+
+  const resultResponse = await request("/agent/v1/tasks/" + state.row.id + "/result", {
+    method: "POST",
+    headers,
+    body: {
+      claimToken: claim.claimToken,
+      status: "completed",
+      result: JSON.stringify(report)
+    }
+  }, env);
+  assert.equal(resultResponse.status, 200);
+  const result = await resultResponse.json();
+  assert.equal(result.success, true);
+  assert.equal(state.row.status, "completed");
+  assert.equal(state.row.agent_claim_token_hash, "", "successful result commit must revoke the claim token");
+  assert.equal(state.row.result_text, JSON.stringify(report), "the Worker must persist the verified full-tree report");
+});
 
 test("real Worker task route refuses active quarantine during selection and rechecks it at atomic claim", async () => {
   const token = "test-agent-token-".padEnd(48, "x");
