@@ -50,7 +50,7 @@ async function request(path, options = {}) {
     try { return text ? JSON.parse(text) : {}; }
     catch {
       const error = new Error(`Invalid JSON response from Worker (HTTP ${response.status}).`);
-      error.safeStage = "agent_api_request";
+      error.safeStage = safeStage;
       throw error;
     }
   } catch (error) {
