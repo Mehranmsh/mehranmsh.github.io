@@ -243,17 +243,28 @@ export function inspectRepository(payload) {
   const safetyBoundaryAudit = auditIntelligenceSafetyBoundaries(dependencySources);
   const autonomyReadiness = auditIntelligenceAutonomy(dependencySources);
   const platformAudit = auditPlatformSurface(dependencySources);
+  const sourceFileEvidence = {};
+  for (const requiredPath of ["worker.js", ".github/workflows/mehran-intelligence-runner.yml"]) {
+    const evidence = dependencySources.find(item => item.path === requiredPath);
+    if (!evidence) return { status: "blocked", result: "A required source-security evidence file is missing from the bounded inventory." };
+    sourceFileEvidence[requiredPath] = {
+      sha: createHash("sha256").update(evidence.source, "utf8").digest("hex"),
+      bytes: Buffer.byteLength(evidence.source, "utf8")
+    };
+  }
   const sortedModules = Object.entries(moduleCounts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const compactModuleCounts = Object.fromEntries(sortedModules.slice(0, 24));
   return {
     status: "completed",
     result: JSON.stringify({
+      type: "inspect_repository",
       mode: "bounded_read_only_repository_inspection",
       repository: REPOSITORY,
       commitSha,
       files,
       summary: { filesInspected: files.length, totalBytes: sampleBytes },
       inventory: inventoryMode,
+      sourceFileEvidence,
       inventorySummary: {
         filesInspected: inspectionPaths.length,
         totalBytes,
