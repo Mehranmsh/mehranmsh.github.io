@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { auditRepositoryDependencies, auditRegressionCoverage, auditIntelligenceToolchain } from "./intelligence-dependency-audit.mjs";
@@ -54,4 +55,14 @@ test("toolchain audit detects runner, capability, and classifier drift", () => {
   assert.deepEqual(result.findings, [
     { action: "run_repository_tests", code: "runner_action_missing_failure_classifier" }
   ]);
+});
+
+test("toolchain audit passes against the actual repository control-plane files", () => {
+  const result = auditIntelligenceToolchain([
+    { path: "scripts/intelligence-agent.mjs", source: readFileSync("scripts/intelligence-agent.mjs", "utf8") },
+    { path: "scripts/intelligence-capabilities.mjs", source: readFileSync("scripts/intelligence-capabilities.mjs", "utf8") },
+    { path: "scripts/intelligence-executor-diagnostics.mjs", source: readFileSync("scripts/intelligence-executor-diagnostics.mjs", "utf8") }
+  ]);
+  assert.equal(result.status, "completed");
+  assert.deepEqual(result.findings, []);
 });
