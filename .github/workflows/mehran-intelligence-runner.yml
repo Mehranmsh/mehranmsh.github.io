@@ -323,6 +323,7 @@ jobs:
                 errorName: allowedErrorNames.has(error?.name) ? error.name : "Error",
                 transportCode: allowedTransportCodes.has(error?.code) ? error.code : null
               };
+              console.log("[request-failure] " + JSON.stringify(error.safeDiagnostic));
               throw error;
             } finally {
               const elapsedMs = Date.now() - requestStartedAt;
@@ -1424,6 +1425,31 @@ jobs:
           }
           const data = await response.json();
           const { buildIntelligenceRemediationPlan } = await import("./scripts/intelligence-remediation-planner.mjs");
+          const fs = await import("node:fs");
+          let runnerLog = "";
+          try { runnerLog = fs.readFileSync(process.env.RUNNER_TEMP + "/intelligence-runner.log", "utf8"); } catch {}
+          const requestFailures = [...runnerLog.matchAll(/^\\[request-failure\\] (\\{[^\\r\\n]{1,1600}\\})$/gm)]
+            .slice(0, 30)
+            .flatMap(match => {
+              try {
+                const item = JSON.parse(match[1]);
+                const allowedOperations = ["mission_plan","mission_generate","repository_analyze","task_claim","task_result","package_finalize","worker_health","agent_api"];
+                const allowedNames = ["Error","TypeError","RangeError","SyntaxError","TimeoutError","AbortError"];
+                const allowedTransport = ["ECONNRESET","ECONNREFUSED","EPIPE","ENOTFOUND","ETIMEDOUT","UND_ERR_CONNECT_TIMEOUT","UND_ERR_SOCKET","ABORT_ERR"];
+                const allowedMethods = ["GET","POST","PUT","PATCH","DELETE","OTHER"];
+                if (!allowedOperations.includes(item.apiOperation) || !allowedMethods.includes(item.httpMethod)) return [];
+                return [{
+                  apiOperation: item.apiOperation,
+                  httpMethod: item.httpMethod,
+                  httpStatus: Number.isInteger(item.httpStatus) && item.httpStatus >= 100 && item.httpStatus <= 599 ? item.httpStatus : null,
+                  requestAttempt: Number.isInteger(item.requestAttempt) && item.requestAttempt >= 1 && item.requestAttempt <= 3 ? item.requestAttempt : null,
+                  apiElapsedMs: Number.isInteger(item.apiElapsedMs) && item.apiElapsedMs >= 0 ? Math.min(item.apiElapsedMs, 600000) : null,
+                  errorName: allowedNames.includes(item.errorName) ? item.errorName : null,
+                  transportCode: allowedTransport.includes(item.transportCode) ? item.transportCode : null,
+                  stage: /^[a-z0-9_]{1,48}$/.test(String(item.stage || "")) ? item.stage : "unknown_stage"
+                }];
+              } catch { return []; }
+            });
           const countRows = (rows, key, valueKey) => (Array.isArray(rows) ? rows : []).slice(0, 30).map(row => ({
             [key]: String(row?.[key] || "unknown").slice(0, 48),
             count: Math.max(0, Number(row?.[valueKey]) || 0)
@@ -1432,6 +1458,7 @@ jobs:
             schemaVersion: 1,
             runId: String(process.env.GITHUB_RUN_ID || ""),
             runAttempt: Math.max(1, Number(process.env.GITHUB_RUN_ATTEMPT) || 1),
+            requestFailures,
             readOnly: data.readOnly === true,
             packages: {
               total: Math.max(0, Number(data.packages?.total) || 0),
@@ -1464,7 +1491,12 @@ jobs:
                 count: Math.max(0, Number(row?.count) || 0),
                 confidence: row?.confidence === "high" ? "high" : "insufficient_evidence",
                 failureStage: /^[a-z0-9_]{1,48}$/.test(String(row?.failureStage || "")) ? String(row.failureStage) : "unknown_stage",
+                phase: ["task_claim","load_claimed_task","record_claim_event","execute","checkpoint","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run"].includes(row?.phase) ? row.phase : null,
                 operation: ["mission_plan", "mission_generate", "repository_analyze", "task_claim", "task_result", "package_finalize", "worker_health", "agent_api"].includes(row?.operation) ? row.operation : null,
+                apiOperation: ["mission_plan", "mission_generate", "repository_analyze", "task_claim", "task_result", "package_finalize", "worker_health", "agent_api"].includes(row?.apiOperation) ? row.apiOperation : null,
+                httpMethod: ["GET","POST","PUT","PATCH","DELETE","OTHER"].includes(row?.httpMethod) ? row.httpMethod : null,
+                requestAttempt: Number.isInteger(row?.requestAttempt) && row.requestAttempt >= 1 && row.requestAttempt <= 3 ? row.requestAttempt : null,
+                apiElapsedMs: Number.isInteger(row?.apiElapsedMs) && row.apiElapsedMs >= 0 ? Math.min(row.apiElapsedMs, 600000) : null,
                 httpStatus: Number.isInteger(row?.httpStatus) && row.httpStatus >= 100 && row.httpStatus <= 599 ? row.httpStatus : null,
                 errorName: ["Error", "TypeError", "RangeError", "SyntaxError", "TimeoutError", "AbortError"].includes(row?.errorName) ? row.errorName : null,
                 transportCode: ["ECONNRESET", "ECONNREFUSED", "EPIPE", "ENOTFOUND", "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET", "ABORT_ERR"].includes(row?.transportCode) ? row.transportCode : null
