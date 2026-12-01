@@ -139,13 +139,15 @@ export function auditIntelligenceToolchain(sourceFiles) {
   if (![agent, capabilities, diagnostics].every((value) => typeof value === "string")) {
     return { status: "blocked", reason: "required_control_plane_source_missing", checkedActions: [], findings: [] };
   }
-  function extractSet(source, expression) {
-    const match = expression.exec(source);
-    if (!match) return null;
-    return [...match[1].matchAll(/["']([a-z][a-z0-9_]*)["']/g)].map((item) => item[1]);
+  function extractSet(source, declaration) {
+    const declarationStart = source.indexOf(declaration);
+    const open = declarationStart < 0 ? -1 : source.indexOf("[", declarationStart);
+    const close = open < 0 ? -1 : source.indexOf("]);", open);
+    if (open < 0 || close < 0) return null;
+    return [...source.slice(open + 1, close).matchAll(/["']([a-z][a-z0-9_]*)["']/g)].map((item) => item[1]);
   }
-  const runnerActions = extractSet(agent, /const allowedActions = new Set\\(\\[([\\s\\S]*?)\\]\\);/);
-  const diagnosticActions = extractSet(diagnostics, /const ACTIONS = new Set\\(\\[([\\s\\S]*?)\\]\\);/);
+  const runnerActions = extractSet(agent, "const allowedActions = new Set(");
+  const diagnosticActions = extractSet(diagnostics, "const ACTIONS = new Set(");
   if (!runnerActions || !diagnosticActions || new Set(runnerActions).size !== runnerActions.length ||
       new Set(diagnosticActions).size !== diagnosticActions.length) {
     return { status: "blocked", reason: "action_allowlist_parse_failed", checkedActions: [], findings: [] };
@@ -159,7 +161,7 @@ export function auditIntelligenceToolchain(sourceFiles) {
     const capabilityBlock = blockStart < 0 ? "" : capabilities.slice(blockStart, nextCapability < 0 ? undefined : nextCapability);
     if (!capabilityBlock || !capabilityBlock.includes('id: "' + action + '"') ||
         !capabilityBlock.includes('status: "active"') ||
-        !/executors:\\s*\\[[^\\]]*"github_actions_runner"/s.test(capabilityBlock)) {
+        !capabilityBlock.includes("executors:") || !capabilityBlock.includes('"github_actions_runner"')) {
       findings.push({ action, code: "runner_action_missing_active_capability" });
     }
     if (!diagnosticActions.includes(action)) {
