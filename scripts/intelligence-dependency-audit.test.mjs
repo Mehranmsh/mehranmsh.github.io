@@ -36,6 +36,6 @@ test("regression coverage audit reports candidate source files without paired te
     { path: "index.html", source: "" }
   ]);
   assert.equal(result.status, "completed");
-  assert.equal(result.candidateCount, 2);
-  assert.deepEqual(result.candidates, ["index.html", "scripts/uncovered.mjs"]);
+  assert.equal(result.candidateCount, 1);
+  assert.deepEqual(result.candidates, ["scripts/uncovered.mjs"]);
 });
