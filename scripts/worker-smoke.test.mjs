@@ -3235,6 +3235,10 @@ test("MCP work-package validation rejects arbitrary actions, forward dependencie
     ...base,
     scope: { ...base.scope, mission: "x".repeat(12000) }
   }).ok, false, "scope payloads remain capped at 12 KB");
+  assert.equal(validateIntelligenceWorkPackage({
+    ...base,
+    scope: { ...base.scope, mission: "😀".repeat(3000) }
+  }).ok, false, "scope limit must count UTF-8 bytes, not JavaScript UTF-16 code units");
   const intakeStart = workerSource.indexOf('if (path === "/agent/v1/work-packages" && method === "POST")');
   const intakeEnd = workerSource.indexOf('if (path === "/agent/v1/work-packages/pending-finalization"', intakeStart);
   assert.ok(intakeStart >= 0 && intakeEnd > intakeStart, "HTTP work-package intake route must exist");
