@@ -1138,8 +1138,10 @@ jobs:
                 error?.name === "TimeoutError" || error?.name === "AbortError" || transientTransportFailure ||
                 (task.actionType === "propose_code_patch" && upstreamHttpStatus === 409 && /already in progress|concurrently reserved/i.test(errorMessage))
               );
-              const allowedStages = new Set(["generated_diff_validation","model_response_extraction","workers_ai_inference","analysis_validation","budget_reservation","patch_request_validation","patch_generation"]);
+              const allowedStages = new Set(["agent_api","generated_diff_validation","model_response_extraction","workers_ai_inference","analysis_validation","budget_reservation","patch_request_validation","patch_generation"]);
               const stage = allowedStages.has(detail.stage) ? detail.stage : failurePhase;
+              const allowedOperations = new Set(["mission_plan","mission_generate","repository_analyze","task_claim","task_result","package_finalize","worker_health","agent_api"]);
+              const operation = allowedOperations.has(detail.operation) ? detail.operation : null;
               const normalizedFailureCode = detail.stage === "patch_request_validation"
                 ? "patch_request_contract_rejected"
                 : detail.stage === "patch_generation"
@@ -1157,6 +1159,7 @@ jobs:
                 actionType: ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(task.actionType) ? task.actionType : "other",
                 phase: failurePhase,
                 stage,
+                operation: stage === "agent_api" ? operation : null,
                 failureCode: normalizedFailureCode,
                 errorName: allowedErrorNames.has(error?.name) ? error.name : "Error",
                 transportCode: allowedTransportCodes.has(error?.code) ? error.code : null,
@@ -1429,6 +1432,7 @@ jobs:
                 count: Math.max(0, Number(row?.count) || 0),
                 confidence: row?.confidence === "high" ? "high" : "insufficient_evidence",
                 failureStage: /^[a-z0-9_]{1,48}$/.test(String(row?.failureStage || "")) ? String(row.failureStage) : "unknown_stage",
+                operation: ["mission_plan", "mission_generate", "repository_analyze", "task_claim", "task_result", "package_finalize", "worker_health", "agent_api"].includes(row?.operation) ? row.operation : null,
                 httpStatus: Number.isInteger(row?.httpStatus) && row.httpStatus >= 100 && row.httpStatus <= 599 ? row.httpStatus : null,
                 errorName: ["Error", "TypeError", "RangeError", "SyntaxError", "TimeoutError", "AbortError"].includes(row?.errorName) ? row.errorName : null,
                 transportCode: ["ECONNRESET", "ECONNREFUSED", "EPIPE", "ENOTFOUND", "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET", "ABORT_ERR"].includes(row?.transportCode) ? row.transportCode : null
