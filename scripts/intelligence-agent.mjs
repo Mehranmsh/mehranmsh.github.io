@@ -230,9 +230,11 @@ export function inspectRepository(payload) {
         }
         const source = readFileSync(targetPath, "utf8");
         const bytes = Buffer.byteLength(source, "utf8");
-        totalBytes += bytes;
-        dependencySources.push({ path: controlPath, source });
-        inventoryHasher.update(controlPath + ":" + createHash("sha256").update(source, "utf8").digest("hex") + "\\n");
+        if (!dependencySources.some(item => item.path === controlPath)) {
+          totalBytes += bytes;
+          dependencySources.push({ path: controlPath, source });
+          inventoryHasher.update(controlPath + ":" + createHash("sha256").update(source, "utf8").digest("hex") + "\\n");
+        }
       } catch {
         return { status: "blocked", result: "A required allowlisted control-plane source could not be safely read. No partial autonomy audit was reported." };
       }
