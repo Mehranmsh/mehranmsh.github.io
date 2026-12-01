@@ -2020,14 +2020,13 @@ test("patch proposal result validation uses the same deterministic request ID as
   const input = "mehran-intelligence-patch-request\n" + taskId + "\n" + baseSha;
   const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
   const expected = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-  const helperSource = readFileSync(new URL("./intelligence-patch-request-id.mjs", import.meta.url), "utf8");
 
-  assert.match(helperSource, /mehran-intelligence-patch-request\\n/);
-  assert.match(helperSource, /cryptoProvider\.subtle\.digest\("SHA-256"/);
+  assert.match(workerSource, /mehran-intelligence-patch-request\\n/);
+  assert.match(workerSource, /cryptoProvider\.subtle\.digest\("SHA-256"/);
   assert.match(runnerSource, /buildPatchGenerationRequestId\(task\.id, baseSha\)/);
   assert.match(workerSource, /buildIntelligencePatchGenerationRequestId\(id, parsedReport\.baseSha\)/);
   assert.doesNotMatch(workerSource, /parsedReport\.requestId !== id/);
-  assert.match(helperSource, /return Array\.from\(new Uint8Array\(digest\), byte => byte\.toString\(16\)\.padStart\(2, "0"\)\)\.join\(""\)/);
+  assert.match(workerSource, /return Array\.from\(new Uint8Array\(digest\), byte => byte\.toString\(16\)\.padStart\(2, "0"\)\)\.join\(""\)/);
   assert.equal(expected.length, 64);
   assert.notEqual(expected, "");
 });
