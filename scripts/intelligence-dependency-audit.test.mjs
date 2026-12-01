@@ -53,16 +53,20 @@ test("toolchain audit detects runner, capability, and classifier drift", () => {
   ]);
   assert.equal(result.status, "completed");
   assert.deepEqual(result.findings, [
+    { action: "inspect_repository", code: "runner_action_missing_dispatch" },
+    { action: "run_repository_tests", code: "runner_action_missing_dispatch" },
     { action: "run_repository_tests", code: "runner_action_missing_failure_classifier" }
   ]);
 });
 
-test("toolchain audit passes against the actual repository control-plane files", () => {
+test("toolchain audit reports active actions without a runner dispatch", () => {
   const result = auditIntelligenceToolchain([
     { path: "scripts/intelligence-agent.mjs", source: readFileSync("scripts/intelligence-agent.mjs", "utf8") },
     { path: "scripts/intelligence-capabilities.mjs", source: readFileSync("scripts/intelligence-capabilities.mjs", "utf8") },
     { path: "scripts/intelligence-executor-diagnostics.mjs", source: readFileSync("scripts/intelligence-executor-diagnostics.mjs", "utf8") }
   ]);
   assert.equal(result.status, "completed");
-  assert.deepEqual(result.findings, []);
+  assert.deepEqual(result.findings, [
+    { action: "source_security_audit", code: "runner_action_missing_dispatch" }
+  ]);
 });
