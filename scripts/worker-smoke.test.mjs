@@ -1582,7 +1582,7 @@ test("owner approval remains the only way to release approval-gated tasks", () =
   assert.match(workerSource, /status='in_progress' AND agent_claimed_at IS NOT NULL/);
 });
 
-test("scheduled Intelligence runner is single-flight, secret-backed and restricted to read-only reports", async () => {
+test("scheduled Intelligence runner is single-flight and delegates read-only inspection to the shared bounded engine", async () => {
   const runner = await readFile(new URL("../.github/workflows/mehran-intelligence-runner.yml", import.meta.url), "utf8");
   assert.match(runner, /import \{ readBoundedResponse \} from "\.\/scripts\/intelligence-bounded-response\.mjs"/,
     "scheduled runner must import the shared bounded response reader");
@@ -1592,12 +1592,23 @@ test("scheduled Intelligence runner is single-flight, secret-backed and restrict
     "scheduled runner must not read unbounded API response bodies");
   assert.match(runner, /readJsonResponse\(repoResponse, 65536\)/,
     "scheduled runner must cap GitHub repository metadata responses");
-  assert.match(runner, /readJsonResponse\(commitResponse, 256 \* 1024\)/,
-    "scheduled runner must cap GitHub commit-list responses");
+  const sharedAgent = await readFile(new URL("./intelligence-agent.mjs", import.meta.url), "utf8");
+  assert.match(runner, /inspectRepository: inspectRepositoryWithSharedEngine/,
+    "scheduled runner must delegate inventory to the shared Intelligence engine");
+  assert.match(runner, /inspectRepositoryWithSharedEngine\(payload\)/,
+    "scheduled runner must execute the shared inspection implementation");
+  assert.match(sharedAgent, /execFileSync\("git", \["ls-files", "-z"\]/,
+    "shared inventory must enumerate tracked repository files deterministically");
+  assert.match(sharedAgent, /execFileSync\("git", \["rev-parse", commitSha \+ ":" \+ path\]/,
+    "shared inventory must bind every sample to an immutable Git blob");
+  assert.match(sharedAgent, /targetStat\.size > 1024 \* 1024/,
+    "shared inventory must cap individual local source files");
+  assert.match(sharedAgent, /totalBytes \+ targetStat\.size > 32 \* 1024 \* 1024/,
+    "shared inventory must cap aggregate source bytes");
+  assert.match(sharedAgent, /inspectionPaths\.length > 5000/,
+    "shared inventory must cap tracked source file count");
   assert.match(runner, /if \(!value \|\| typeof value !== "object"\) throw new Error\("invalid JSON value"\)/,
-    "bounded GitHub response parser must accept valid JSON arrays such as commit lists");
-  assert.match(runner, /readJsonResponse\(commitResponse, 65536\)/,
-    "scheduled runner must cap individual GitHub commit responses");
+    "bounded Agent API parser must reject malformed JSON responses");
   const proposalRunnerSource = await readFile(new URL("./intelligence-proposal-pr-runner.mjs", import.meta.url), "utf8");
   assert.match(proposalRunnerSource, /readJsonResponse\(response, 65536\)/,
     "proposal runner must bound Worker API responses");
