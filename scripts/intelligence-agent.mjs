@@ -19,7 +19,15 @@ function bounded(value, max = 2500) {
   return String(value ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").slice(0, max);
 }
 
+function requestFailureStage(path) {
+  if (path === "/agent/v1/tasks/next") return "task_claim";
+  if (path === "/agent/v1/patch-proposals/generate") return "patch_generation";
+  if (/^\\/agent\\/v1\\/tasks\\/[A-Za-z0-9._:%-]+\\/result$/.test(path)) return "commit_task_result";
+  return "agent_api_request";
+}
+
 async function request(path, options = {}) {
+  const safeStage = requestFailureStage(path);
   let response;
   try {
     response = await fetch(new URL(path, WORKER), {
@@ -36,7 +44,7 @@ async function request(path, options = {}) {
     // HTTP status is sufficient for the allowlisted failure classifier.
     if (!response.ok) {
       const error = new Error(`HTTP ${response.status}`);
-      error.safeStage = "agent_api_request";
+      error.safeStage = safeStage;
       throw error;
     }
     try { return text ? JSON.parse(text) : {}; }
@@ -46,7 +54,7 @@ async function request(path, options = {}) {
       throw error;
     }
   } catch (error) {
-    if (error && typeof error === "object" && !error.safeStage) error.safeStage = "agent_api_request";
+    if (error && typeof error === "object" && !error.safeStage) error.safeStage = safeStage;
     throw error;
   }
 }
@@ -285,7 +293,7 @@ async function main() {
       };
     }
   } catch (error) {
-    if (error?.safeStage === "agent_api_request") failureStage = "agent_api_request";
+    if (typeof error?.safeStage === "string") failureStage = error.safeStage;
     outcome = { status: "blocked", result: bounded(error.message || error) };
   }
 
