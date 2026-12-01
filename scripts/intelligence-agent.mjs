@@ -8,6 +8,7 @@ import { filterRepositoryInventoryPaths, getRepositoryModuleKey } from "./intell
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
 import { serializeExecutorFailure, extractSafeExecutorStage } from "./intelligence-executor-diagnostics.mjs";
 import { shouldRetryIntelligenceTaskResult } from "./intelligence-error-quarantine.mjs";
+import { auditRepositoryDependencies } from "./intelligence-dependency-audit.mjs";
 
 const run = promisify(execFile);
 const WORKER = "https://mehran-msh-auth.mehran79mehran.workers.dev";
@@ -171,6 +172,7 @@ function inspectRepository(payload) {
   let totalBytes = 0;
   const moduleCounts = {};
   const inventoryHasher = createHash("sha256");
+  const dependencySources = [];
   for (const [index, path] of inspectionPaths.entries()) {
     try {
       const workspaceRoot = realpathSync(".");
@@ -181,6 +183,7 @@ function inspectRepository(payload) {
         throw new Error("Inspection target exceeded the regular-file or byte bound.");
       }
       const source = readFileSync(targetPath, "utf8");
+      dependencySources.push({ path, source });
       const bytes = Buffer.byteLength(source, "utf8");
       const sha256 = createHash("sha256").update(source, "utf8").digest("hex");
       totalBytes += bytes;
@@ -205,6 +208,7 @@ function inspectRepository(payload) {
       return { status: "blocked", result: "An inventory source file could not be safely read within the configured bounds. No partial inventory was reported." };
     }
   }
+  const dependencyAudit = auditRepositoryDependencies(dependencySources);
   const sortedModules = Object.entries(moduleCounts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const compactModuleCounts = Object.fromEntries(sortedModules.slice(0, 24));
   return {
@@ -223,9 +227,13 @@ function inspectRepository(payload) {
         moduleGroupCount: sortedModules.length,
         inventorySha256: inventoryHasher.digest("hex")
       },
+      dependencyAudit,
       analysis: {
-        summary: "A deterministic inventory of the tracked safe application source tree was completed.",
-        findings: [],
+        summary: "A deterministic inventory and local dependency audit of the tracked safe application source tree was completed.",
+        findings: dependencyAudit.status === "completed" ? [
+          ...(dependencyAudit.unresolvedCount ? [{ severity: "medium", category: "unresolved_local_imports", count: dependencyAudit.unresolvedCount }] : []),
+          ...(dependencyAudit.cycleCount ? [{ severity: "medium", category: "dependency_cycles", count: dependencyAudit.cycleCount }] : [])
+        ] : [],
         limitations: ["This task records source inventory only; semantic code review is a separate, quota-controlled mission."]
       }
     })
