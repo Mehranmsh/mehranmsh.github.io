@@ -206,7 +206,7 @@ test("repository inspection is fully deterministic and does not call the semanti
   const inspectEnd = runnerSource.indexOf('if (task.actionType === "source_security_audit")', inspectStart);
   assert.ok(inspectStart >= 0 && inspectEnd > inspectStart);
   const inspect = runnerSource.slice(inspectStart, inspectEnd);
-  assert.ok(inspect.includes("bounded_read_only_repository_inspection"));
+  assert.match(inspect, /inspectRepositoryWithSharedEngine\(payload\)/);
   assert.match(agentSource, /blobSha = execFileSync\("git", \["rev-parse", commitSha \+ ":" \+ path\]/);
   assert.match(agentSource, /lineCount: source\.split\("\\n"\)\.length/);
   assert.match(agentSource, /symbols: \[\]/);
