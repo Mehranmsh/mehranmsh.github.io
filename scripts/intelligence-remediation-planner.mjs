@@ -196,7 +196,7 @@ export function buildIntelligenceFailureFingerprints(rows=[]) {
     const phase = fingerprint.phase || null;
     const apiOperation = fingerprint.apiOperation || null;
     const httpMethod = fingerprint.httpMethod || null;
-    const key = actionType + "|" + fingerprint.id + "|" + failureStage + "|" + (phase || "") + "|" + (operation || "") + "|" + (apiOperation || "") + "|" + (httpMethod || "");
+    const key = actionType + "|" + fingerprint.id + "|" + failureStage + "|" + (phase || "") + "|" + (operation || "") + "|" + (apiOperation || "") + "|" + (httpMethod || "") + "|" + (fingerprint.requestAttempt || "");
     const prior = grouped.get(key);
     if (prior) prior.count += 1;
     else grouped.set(key, { actionType, id:fingerprint.id, priority:fingerprint.priority, rootCause:fingerprint.rootCause, recommendation:fingerprint.recommendation, failureStage, phase, operation, apiOperation, httpMethod, requestAttempt:fingerprint.requestAttempt || null, apiElapsedMs:fingerprint.apiElapsedMs ?? null, errorName:fingerprint.errorName || null, transportCode:fingerprint.transportCode || null, httpStatus:fingerprint.httpStatus, count:1, confidence:["unclassified_failure","unclassified_executor_error"].includes(fingerprint.id) ? "insufficient_evidence" : "high" });
