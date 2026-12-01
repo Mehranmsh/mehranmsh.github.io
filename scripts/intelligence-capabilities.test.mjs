@@ -100,7 +100,7 @@ test("upstream HTTP 5xx failures receive bounded retries while persistent Worker
   assert.match(runnerSource, /for \(let attempt = 0; attempt < 3; attempt\+\+\)/);
   assert.match(runnerSource, /upstreamHttpStatus >= 500 && upstreamHttpStatus <= 599/);
   assert.match(runnerSource, /responseStatus = response.status/);
-  assert.match(runnerSource, /error\?\.name === "TimeoutError" \|\|assert.match(runnerSource, /TimeoutError/);
+  assert.match(runnerSource, /TimeoutError/);
   assert.match(runnerSource, /detail\.httpStatus \?\? detail\.status/);
   assert.match(runnerSource, /network_transport/);
   assert.match(runnerSource, /transientTransportFailure/);
