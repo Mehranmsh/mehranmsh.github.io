@@ -97,10 +97,10 @@ test("upstream HTTP 5xx failures receive bounded retries while persistent Worker
   assert.match(runnerSource, /upstreamHttpStatus >= 500 && upstreamHttpStatus <= 599/);
   assert.match(runnerSource, /upstreamHttpStatus === 408 \|\| upstreamHttpStatus === 429/);
   assert.match(runnerSource, /transientHttpFailure/);
-  assert.match(runnerSource, /async function fetchGitHubWithRetry\(url, label\)/);
-  assert.match(runnerSource, /status >= 500 && status <= 599 && attempt < 2/);
-  assert.match(runnerSource, /failure\.status = status/);
-  assert.match(runnerSource, /error\?\.name === "TimeoutError" \|\| error\?\.name === "AbortError"/);
+  assert.match(runnerSource, /for \(let attempt = 0; attempt < 3; attempt\+\+\)/);
+  assert.match(runnerSource, /upstreamHttpStatus >= 500 && upstreamHttpStatus <= 599/);
+  assert.match(runnerSource, /responseStatus = response.status/);
+  assert.match(runnerSource, /error\?\.name === "TimeoutError" \|\|assert.match(runnerSource, /TimeoutError/);
   assert.match(runnerSource, /detail\.httpStatus \?\? detail\.status/);
   assert.match(runnerSource, /network_transport/);
   assert.match(runnerSource, /transientTransportFailure/);
@@ -207,11 +207,11 @@ test("repository inspection is fully deterministic and does not call the semanti
   assert.ok(inspectStart >= 0 && inspectEnd > inspectStart);
   const inspect = runnerSource.slice(inspectStart, inspectEnd);
   assert.ok(inspect.includes("bounded_read_only_repository_inspection"));
-  assert.ok(inspect.includes("blobSha: file.sha"));
-  assert.ok(inspect.includes("lineCount:"));
-  assert.ok(inspect.includes("symbols:"));
-  assert.ok(inspect.includes("Deterministic repository inventory completed"));
-  assert.ok(inspect.includes("No model inference or semantic review was used."));
+  assert.match(agentSource, /blobSha = execFileSync\("git", \["rev-parse", commitSha \+ ":" \+ path\]/);
+  assert.match(agentSource, /lineCount: source\.split\("\\n"\)\.length/);
+  assert.match(agentSource, /symbols: \[\]/);
+  assert.match(agentSource, /A deterministic inventory and local dependency audit/);
+  assert.match(agentSource, /semantic code review is a separate, quota-controlled mission/);
   assert.doesNotMatch(inspect, /orchestratorToken|repository\/analyze|ownerHeaders|request\(/);
   assert.match(workerSource, /inspect_repository_inventory_only/);
   assert.match(workerSource, /inspect_repository_schema/);
@@ -1568,7 +1568,7 @@ test("semantic repository analysis is owner-authenticated, bounded, and evidence
   const inspectEnd = runnerSource.indexOf('if (task.actionType === "source_security_audit")', inspectStart);
   assert.ok(inspectStart >= 0 && inspectEnd > inspectStart);
   const inspect = runnerSource.slice(inspectStart, inspectEnd);
-  assert.ok(inspect.includes("Deterministic repository inventory completed"));
+  assert.match(agentSource, /A deterministic inventory and local dependency audit/);
   assert.doesNotMatch(inspect, /repository\/analyze|ownerHeaders|semantic\.commitSha|analysisFiles|orchestratorToken/);
   assert.doesNotMatch(runnerSource, /request\("\/agent\/v1\/repository\/analyze"/);
   assert.ok(workerSource.includes("Do not call a named constant a magic number"));
@@ -1633,14 +1633,14 @@ test("Intelligence mission planning and repository semantic analysis use the pro
   assert.doesNotMatch(analysis, /await env\.AI\.run\(model/);
 });
 
-test("repository inspection and source audit accept worker.js while preserving strict byte and SHA bounds", () => {
-  assert.match(runnerSource, /file\.size > 700000/);
-  assert.match(runnerSource, /file\.bytes > 700000/);
-  assert.match(runnerSource, /totalBytes > 750000/);
-  assert.match(runnerSource, /totalBytes <= 750000/);
-  assert.match(runnerSource, /file\.path !== path/);
-  assert.match(runnerSource, /Buffer\.byteLength\(text, "utf8"\) !== file\.size/);
-  assert.match(runnerSource, /file\.sha !== "string"/);
+test("shared inspection engine enforces bounded local reads and immutable Git blob identity", () => {
+  assert.match(agentSource, /targetStat\.size > 1024 \* 1024/);
+  assert.match(agentSource, /totalBytes \+ targetStat\.size > 32 \* 1024 \* 1024/);
+  assert.match(agentSource, /inspectionPaths\.length > 5000/);
+  assert.match(agentSource, /targetStat\.isSymbolicLink\(\)/);
+  assert.match(agentSource, /git", \["rev-parse", commitSha \+ ":" \+ path\]/);
+  assert.match(workerSource, /file\.bytes > 700000/);
+  assert.match(workerSource, /totalBytes > 750000/);
 });
 
 
@@ -1843,7 +1843,7 @@ test("repository architecture inventory remains deterministic through runner exe
   assert.ok(routinePlannerSource.includes("bounded INTELLIGENCE core source slice"));
   assert.ok(workerSource.includes("const deterministicPlan = buildDeterministicRoutinePlan(mission, { baseSha: input?.baseSha })"));
   assert.ok(workerSource.includes("aiInferenceUsed: false"));
-  assert.ok(runnerSource.includes("No model inference or semantic review was used."));
+  assert.match(agentSource, /semantic code review is a separate, quota-controlled mission/);
   assert.doesNotMatch(runnerSource.slice(runnerSource.indexOf('if (task.actionType === "inspect_repository")'), runnerSource.indexOf('if (task.actionType === "source_security_audit")')), /repository\/analyze/);
   assert.match(workerSource, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "all"/);
   assert.match(workerSource, /claimMode === "deterministic"[\s\S]*?claimMode === "patch-proposals-only"/);
