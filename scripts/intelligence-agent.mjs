@@ -193,7 +193,7 @@ export function inspectRepository(payload) {
       const module = getRepositoryModuleKey(path);
       moduleCounts[module] = (moduleCounts[module] || 0) + 1;
       inventoryHasher.update(path + ":" + sha256 + "\n");
-      if (files.length < 6) {
+      if (files.length < 6 && bytes <= 700000) {
         const blobSha = execFileSync("git", ["rev-parse", commitSha + ":" + path], {
           encoding: "utf8", timeout: 10000
         }).trim().toLowerCase();
@@ -253,6 +253,7 @@ export function inspectRepository(payload) {
     };
   }
   const sortedModules = Object.entries(moduleCounts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  if (sortedModules.length > 500) return { status: "blocked", result: "The application inventory exceeds the 500-module summary safety bound." };
   const compactModuleCounts = Object.fromEntries(sortedModules.slice(0, 24));
   return {
     status: "completed",
