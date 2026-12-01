@@ -3897,8 +3897,8 @@ test("shared full-tree inventory report completes the real Worker claim-to-resul
       result: boundedResult
     }
   }, env);
-  assert.equal(resultResponse.status, 200);
   const result = await resultResponse.json();
+  assert.equal(resultResponse.status, 200, JSON.stringify(result));
   assert.equal(result.success, true);
   assert.equal(state.row.status, "completed");
   assert.equal(state.row.agent_claim_token_hash, "", "successful result commit must revoke the claim token");
