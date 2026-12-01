@@ -89,6 +89,7 @@ function classifyFailureStage(message) {
   const explicit = /\bstage\s*=\s*([a-z0-9_]{1,48})/i.exec(message)?.[1]?.toLowerCase();
   const allowed = new Set(["task_claim","load_claimed_task","record_claim_event","execute_task","execute","checkpoint","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run","safe_report_execution","agent_api","agent_api_request","patch_generation","patch_validation","patch_request_validation","generated_diff_validation","workers_ai_inference","model_response_extraction","budget_reservation","analysis_validation","input_validation","repository_inspection","repository_tests","source_security_audit","repository_quality_check","service_health_report","patch_proposal_execution"]);
   if (explicit && allowed.has(explicit)) return explicit;
+  let requestMetadata = { phase:null, apiOperation:null, httpMethod:null, requestAttempt:null, apiElapsedMs:null };
   const safeDiagnosticText = /Safe diagnostic:\s*(\{[^\r\n]{1,2000}\})/i.exec(message)?.[1];
   if (safeDiagnosticText) {
     try {
@@ -126,7 +127,7 @@ function classifyFailureFingerprint(message) {
       const phase = allowedPhases.has(diagnostic?.phase) ? diagnostic.phase : null;
       const requestAttempt = Number.isInteger(diagnostic?.requestAttempt) && diagnostic.requestAttempt >= 1 && diagnostic.requestAttempt <= 3 ? diagnostic.requestAttempt : null;
       const apiElapsedMs = Number.isInteger(diagnostic?.apiElapsedMs) && diagnostic.apiElapsedMs >= 0 ? Math.min(diagnostic.apiElapsedMs, 600000) : null;
-      const requestMetadata = { phase, apiOperation, httpMethod, requestAttempt, apiElapsedMs };
+      requestMetadata = { phase, apiOperation, httpMethod, requestAttempt, apiElapsedMs };
       const allowedDiagnosticCodes = new Set([
         "request_contract_invalid","ai_unavailable","budget_guard_unavailable","invalid_base_sha",
         "stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid",
