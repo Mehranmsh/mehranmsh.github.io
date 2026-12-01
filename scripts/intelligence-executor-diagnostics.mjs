@@ -41,6 +41,14 @@ export function serializeExecutorFailure(input) {
 export function extractSafeExecutorStage(responseText, fallbackStage = "agent_api_request") {
   const safeFallback = STAGES.has(fallbackStage) ? fallbackStage : "agent_api_request";
   const boundedText = typeof responseText === "string" ? responseText.slice(0, 65536) : "";
-  const match = boundedText.match(/"stage"\\s*:\\s*"([a-z_]{1,48})"/);
-  return match && STAGES.has(match[1]) ? match[1] : safeFallback;
+  const keyIndex = boundedText.indexOf('"stage"');
+  if (keyIndex < 0) return safeFallback;
+  const colonIndex = boundedText.indexOf(":", keyIndex + 7);
+  if (colonIndex < 0) return safeFallback;
+  const valueStart = boundedText.indexOf('"', colonIndex + 1);
+  if (valueStart < 0) return safeFallback;
+  const valueEnd = boundedText.indexOf('"', valueStart + 1);
+  if (valueEnd < 0) return safeFallback;
+  const candidate = boundedText.slice(valueStart + 1, valueEnd);
+  return STAGES.has(candidate) ? candidate : safeFallback;
 }
