@@ -234,12 +234,12 @@ function inspectRepository(payload) {
       toolchainAudit,
       analysis: {
         summary: "A deterministic inventory and local dependency audit of the tracked safe application source tree was completed.",
-        findings: dependencyAudit.status === "completed" ? [
-          ...(dependencyAudit.unresolvedCount ? [{ severity: "medium", category: "unresolved_local_imports", count: dependencyAudit.unresolvedCount }] : []),
-          ...(dependencyAudit.cycleCount ? [{ severity: "medium", category: "dependency_cycles", count: dependencyAudit.cycleCount }] : []),
-          ...(regressionCoverage.candidateCount ? [{ severity: "low", category: "test_coverage_candidates", count: regressionCoverage.candidateCount }] : []),
-          ...(toolchainAudit.findingCount ? [{ severity: "high", category: "intelligence_toolchain_contract_drift", count: toolchainAudit.findingCount }] : [])
-        ] : [],
+        findings: [
+          ...(dependencyAudit.status === "completed" && dependencyAudit.unresolvedCount ? [{ severity: "medium", category: "unresolved_local_imports", count: dependencyAudit.unresolvedCount }] : []),
+          ...(dependencyAudit.status === "completed" && dependencyAudit.cycleCount ? [{ severity: "medium", category: "dependency_cycles", count: dependencyAudit.cycleCount }] : []),
+          ...(regressionCoverage.status === "completed" && regressionCoverage.candidateCount ? [{ severity: "low", category: "test_coverage_candidates", count: regressionCoverage.candidateCount }] : []),
+          ...(toolchainAudit.status === "completed" && toolchainAudit.findingCount ? [{ severity: "high", category: "intelligence_toolchain_contract_drift", count: toolchainAudit.findingCount }] : [])
+        ],
         limitations: ["This task records source inventory only; semantic code review is a separate, quota-controlled mission."]
       }
     })
