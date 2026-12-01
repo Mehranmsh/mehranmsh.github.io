@@ -63,7 +63,8 @@ test("toolchain audit reports active actions without a runner dispatch", () => {
   const result = auditIntelligenceToolchain([
     { path: "scripts/intelligence-agent.mjs", source: readFileSync("scripts/intelligence-agent.mjs", "utf8") },
     { path: "scripts/intelligence-capabilities.mjs", source: readFileSync("scripts/intelligence-capabilities.mjs", "utf8") },
-    { path: "scripts/intelligence-executor-diagnostics.mjs", source: readFileSync("scripts/intelligence-executor-diagnostics.mjs", "utf8") }
+    { path: "scripts/intelligence-executor-diagnostics.mjs", source: readFileSync("scripts/intelligence-executor-diagnostics.mjs", "utf8") },
+    { path: ".github/workflows/mehran-intelligence-runner.yml", source: readFileSync(".github/workflows/mehran-intelligence-runner.yml", "utf8") }
   ]);
   assert.equal(result.status, "completed");
   assert.deepEqual(result.findings, []);
