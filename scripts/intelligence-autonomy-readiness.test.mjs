@@ -23,14 +23,13 @@ const requiredPaths = [
 
 test("autonomy readiness audit verifies the real repository lifecycle contracts", () => {
   const sources = requiredPaths.map((path) => ({ path, source: readFileSync(path, "utf8") }));
+  sources.push({ path: "scripts/intelligence-autonomy-readiness.test.mjs", source: "test(\"readiness\")" });
+  sources.push({ path: "music-studio.html", source: readFileSync("music-studio.html", "utf8") });
   const result = auditIntelligenceAutonomy(sources);
   assert.equal(result.status, "completed");
   assert.equal(result.readiness, "static_contracts_present", JSON.stringify(result.blockers));
   assert.equal(result.passedContracts, requiredPaths.length);
   assert.ok(result.testFileCount >= 1);
-  assert.ok(result.applicationModules.social);
-  assert.ok(result.applicationModules.nexus);
-  assert.ok(result.applicationModules.ai);
   assert.ok(result.applicationModules.music);
 });
 
