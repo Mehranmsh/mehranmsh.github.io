@@ -131,7 +131,7 @@ export const INTELLIGENCE_CAPABILITIES = Object.freeze({
     status: "active",
     permissionTier: "branch_scoped_write",
     executionMode: "verified_proposal_outbox",
-    executors: ["github_actions_runner"],
+    executors: ["github_actions_proposal_pr_runner"],
     requiresApproval: false,
     autonomous: true,
     description: "Create a draft review PR only from a verified private proposal after append-only validation and isolated tests; never merge or deploy.",
