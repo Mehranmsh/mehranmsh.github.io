@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { auditRepositoryDependencies } from "./intelligence-dependency-audit.mjs";
+import { auditRepositoryDependencies, auditRegressionCoverage } from "./intelligence-dependency-audit.mjs";
 
 test("dependency audit resolves local imports and reports missing local modules", () => {
   const result = auditRepositoryDependencies([
@@ -26,4 +26,16 @@ test("dependency audit detects cycles without following external imports", () =>
 test("dependency audit rejects unsafe or oversized inventories", () => {
   assert.equal(auditRepositoryDependencies([{ path: "../secret", source: "" }]).status, "blocked");
   assert.equal(auditRepositoryDependencies(new Array(5001)).status, "blocked");
+});
+
+test("regression coverage audit reports candidate source files without paired tests", () => {
+  const result = auditRegressionCoverage([
+    { path: "scripts/covered.mjs", source: "" },
+    { path: "scripts/covered.test.mjs", source: "" },
+    { path: "scripts/uncovered.mjs", source: "" },
+    { path: "index.html", source: "" }
+  ]);
+  assert.equal(result.status, "completed");
+  assert.equal(result.candidateCount, 2);
+  assert.deepEqual(result.candidates, ["index.html", "scripts/uncovered.mjs"]);
 });
