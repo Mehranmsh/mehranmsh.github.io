@@ -7,6 +7,7 @@ import { isAllowedPatchPath, isAllowedInspectionPath } from "./intelligence-patc
 import { filterRepositoryInventoryPaths, getRepositoryModuleKey } from "./intelligence-repository-inventory.mjs";
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
 import { serializeExecutorFailure, extractSafeExecutorStage } from "./intelligence-executor-diagnostics.mjs";
+import { shouldRetryIntelligenceTaskResult } from "./intelligence-error-quarantine.mjs";
 
 const run = promisify(execFile);
 const WORKER = "https://mehran-msh-auth.mehran79mehran.workers.dev";
@@ -303,7 +304,12 @@ async function main() {
 
   await request(`/agent/v1/tasks/${encodeURIComponent(taskId)}/result`, {
     method: "POST",
-    body: JSON.stringify({ claimToken, status: outcome.status, result: bounded(outcome.result, 2900) })
+    body: JSON.stringify({
+      claimToken,
+      status: outcome.status,
+      result: bounded(outcome.result, 2900),
+      retryable: shouldRetryIntelligenceTaskResult(outcome.status, outcome.result)
+    })
   });
   console.log(`Task ${bounded(taskId, 80)} finished with status: ${outcome.status}`);
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classifyIntelligenceFailure, isActiveIntelligenceQuarantine } from "./intelligence-error-quarantine.mjs";
+import { classifyIntelligenceFailure, isActiveIntelligenceQuarantine, shouldRetryIntelligenceTaskResult } from "./intelligence-error-quarantine.mjs";
 
 test("transient infrastructure failures remain eligible for bounded retry", () => {
   const result = classifyIntelligenceFailure("fetch failed: upstream unavailable");
@@ -75,4 +75,28 @@ test("allowlisted transport codes in safe diagnostics remain transient", () => {
   }));
   assert.equal(result.kind, "transient");
   assert.equal(result.quarantine, false);
+});
+
+test("executor HTTP failure codes map to the intended retry and permanent-block policies", () => {
+  const classify = failureCode => classifyIntelligenceFailure(JSON.stringify({ failureCode }));
+  assert.equal(classify("http_5xx_server_error").kind, "transient");
+  assert.equal(classify("http_429_rate_limited").kind, "transient");
+  for (const code of [
+    "http_400_bad_request",
+    "http_401_unauthorized",
+    "http_403_forbidden",
+    "http_404_route_missing",
+    "http_409_conflict",
+    "http_422_unprocessable"
+  ]) {
+    assert.equal(classify(code).kind, "known_permanent", code);
+  }
+});
+
+test("runner retry flag is enabled only for blocked transient failures", () => {
+  assert.equal(shouldRetryIntelligenceTaskResult("blocked", JSON.stringify({ failureCode: "http_5xx_server_error" })), true);
+  assert.equal(shouldRetryIntelligenceTaskResult("blocked", JSON.stringify({ failureCode: "http_429_rate_limited" })), true);
+  assert.equal(shouldRetryIntelligenceTaskResult("blocked", JSON.stringify({ failureCode: "http_403_forbidden" })), false);
+  assert.equal(shouldRetryIntelligenceTaskResult("blocked", JSON.stringify({ failureCode: "executor_unknown_error" })), false);
+  assert.equal(shouldRetryIntelligenceTaskResult("completed", JSON.stringify({ failureCode: "http_5xx_server_error" })), false);
 });
