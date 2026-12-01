@@ -8,9 +8,20 @@ on:
       - "scripts/worker-smoke.test.mjs"
       - "scripts/intelligence-proposal-pr-runner.mjs"
       - "scripts/intelligence-proposal-retry-policy.mjs"
+      - "scripts/intelligence-agent.mjs"
+      - "scripts/intelligence-capabilities.mjs"
+      - "scripts/intelligence-executor-diagnostics.mjs"
+      - "scripts/intelligence-dependency-audit.mjs"
+      - "scripts/intelligence-dependency-audit.test.mjs"
+      - "scripts/intelligence-capabilities.test.mjs"
+      - ".github/workflows/intelligence-pr-validation.yml"
   push:
     branches: ["intelligence/**"]
     paths:
+      - "worker.js"
+      - "scripts/worker-smoke.test.mjs"
+      - "scripts/intelligence-proposal-pr-runner.mjs"
+      - "scripts/intelligence-proposal-retry-policy.mjs"
       - "scripts/intelligence-agent.mjs"
       - "scripts/intelligence-capabilities.mjs"
       - "scripts/intelligence-executor-diagnostics.mjs"
@@ -23,7 +34,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: intelligence-pr-validation-${{ github.event.pull_request.number }}
+  group: intelligence-pr-validation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - name: Check out the pull request revision without persisted credentials
+      - name: Check out the exact triggering revision without persisted credentials
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
