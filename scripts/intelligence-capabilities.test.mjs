@@ -480,6 +480,11 @@ test("draft PR automation is isolated, main-only, test-gated, and never merges o
   assert.doesNotMatch(proposalRunnerSource, /wrangler deploy/i);
 });
 
+test("full source inventory explicitly includes the dedicated proposal executor and workflow", () => {
+  assert.ok(agentSource.includes(".github/workflows/intelligence-proposal-pr-runner.yml"));
+  assert.ok(agentSource.includes("scripts/intelligence-proposal-pr-runner.mjs"));
+});
+
 test("repository inspection is active, pre-authorized, exact-path allowlisted, and read-only", () => {
   const capability = getIntelligenceCapability("inspect_repository");
   assert.equal(capability.status, "active");
