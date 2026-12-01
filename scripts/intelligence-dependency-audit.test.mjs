@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { auditRepositoryDependencies, auditRegressionCoverage } from "./intelligence-dependency-audit.mjs";
+import { auditRepositoryDependencies, auditRegressionCoverage, auditIntelligenceToolchain } from "./intelligence-dependency-audit.mjs";
 
 test("dependency audit resolves local imports and reports missing local modules", () => {
   const result = auditRepositoryDependencies([
@@ -38,4 +38,20 @@ test("regression coverage audit reports candidate source files without paired te
   assert.equal(result.status, "completed");
   assert.equal(result.candidateCount, 1);
   assert.deepEqual(result.candidates, ["scripts/uncovered.mjs"]);
+});
+
+test("toolchain audit detects runner, capability, and classifier drift", () => {
+  const actions = ["inspect_repository", "run_repository_tests"];
+  const capabilityBlocks = actions.map((action) =>
+    `  ${action}: freezeCapability({ id: "${action}", status: "active", permissionTier: "read_only", executors: ["github_actions_runner"] }),`
+  ).join("\\n");
+  const result = auditIntelligenceToolchain([
+    { path: "scripts/intelligence-agent.mjs", source: `const allowedActions = new Set([ "${actions.join('", "')}" ]);` },
+    { path: "scripts/intelligence-capabilities.mjs", source: capabilityBlocks },
+    { path: "scripts/intelligence-executor-diagnostics.mjs", source: `const ACTIONS = new Set([ "${actions[0]}" ]);` }
+  ]);
+  assert.equal(result.status, "completed");
+  assert.deepEqual(result.findings, [
+    { action: "run_repository_tests", code: "runner_action_missing_failure_classifier" }
+  ]);
 });
