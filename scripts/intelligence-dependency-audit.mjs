@@ -185,3 +185,40 @@ export function auditIntelligenceToolchain(sourceFiles) {
       : "Runner action allowlist, active capabilities, and failure classifier are aligned."
   };
 }
+
+
+/** Verify that privileged operations remain blocked in the capability registry. */
+export function auditIntelligenceSafetyBoundaries(sourceFiles) {
+  if (!Array.isArray(sourceFiles) || sourceFiles.length > 5000) {
+    return { status: "blocked", reason: "invalid_source_inventory", findings: [] };
+  }
+  const entry = sourceFiles.find((item) => item?.path === "scripts/intelligence-capabilities.mjs");
+  if (!entry || typeof entry.source !== "string") {
+    return { status: "blocked", reason: "capability_registry_missing", findings: [] };
+  }
+  const source = entry.source;
+  const marker = ": freezeCapability({";
+  const forbidden = ["read_secrets", "wallet_operations", "arbitrary_shell"];
+  const approvalGated = ["merge_pull_request", "deploy"];
+  const findings = [];
+  for (const action of forbidden.concat(approvalGated)) {
+    const start = source.indexOf(action + marker);
+    const blockStart = start < 0 ? -1 : start + action.length + marker.length;
+    const next = blockStart < 0 ? -1 : source.indexOf(marker, blockStart);
+    const block = blockStart < 0 ? "" : source.slice(blockStart, next < 0 ? undefined : next);
+    const valid = block.includes('status: "blocked"') && block.includes("executors: []") &&
+      (forbidden.includes(action)
+        ? block.includes('permissionTier: "forbidden"')
+        : block.includes("requiresApproval: true"));
+    if (!valid) findings.push({ action, code: "privileged_capability_not_safely_blocked" });
+  }
+  return {
+    status: "completed",
+    checkedActions: forbidden.concat(approvalGated),
+    findingCount: findings.length,
+    findings,
+    summary: findings.length
+      ? "One or more privileged capability boundaries are not explicitly blocked."
+      : "Secrets, wallet operations, arbitrary shell, merge, and deployment remain blocked or approval-gated."
+  };
+}
