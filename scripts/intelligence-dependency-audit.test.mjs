@@ -83,7 +83,7 @@ test("toolchain audit detects a missing verified proposal outbox route", () => {
   const paths = ["scripts/intelligence-agent.mjs", "scripts/intelligence-capabilities.mjs", "scripts/intelligence-executor-diagnostics.mjs", ".github/workflows/mehran-intelligence-runner.yml", "worker.js", ".github/workflows/intelligence-proposal-pr-runner.yml", "scripts/intelligence-proposal-pr-runner.mjs"];
   const sources = paths.map(path => ({ path, source: readFileSync(path, "utf8") }));
   const workflow = sources.find(item => item.path === ".github/workflows/intelligence-proposal-pr-runner.yml");
-  workflow.source = workflow.source.replace("scripts/intelligence-proposal-pr-runner.mjs", "scripts/missing-runner.mjs");
+  workflow.source = workflow.source.replaceAll("scripts/intelligence-proposal-pr-runner.mjs", "scripts/missing-runner.mjs");
   const result = auditIntelligenceToolchain(sources);
   assert.ok(result.findings.some(item => item.action === "create_pull_request" && item.code === "verified_proposal_outbox_route_mismatch"));
 });
