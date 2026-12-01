@@ -1933,6 +1933,9 @@ test("agent executes repository inspection and fixed tests only within immutable
   assert.match(agentSource, /task\.actionType === "run_repository_tests"/);
   assert.match(agentSource, /createHash\("sha256"\)/);
   assert.doesNotMatch(agentSource, /execSync\(|spawn\(|shell:\s*true|process\.env\.[A-Z0-9_]*SECRET/);
+  assert.match(agentSource, /task\.actionType === "source_security_audit"/);
+  assert.match(agentSource, /summarizeSourceSecurityAudit\(inspectRepository\(\{ paths: \["@app-inventory"\] \}\)\)/);
+  assert.match(agentSource, /source_security_audit/);
 });
 
 test("private inbox bridge runner allowlists only the exact mission contract files and executes its regression suite", () => {
