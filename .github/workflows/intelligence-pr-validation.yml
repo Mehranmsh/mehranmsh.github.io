@@ -8,6 +8,8 @@ on:
       - "scripts/worker-smoke.test.mjs"
       - "scripts/intelligence-proposal-pr-runner.mjs"
       - "scripts/intelligence-proposal-retry-policy.mjs"
+      - "scripts/intelligence-proposal-queue-policy.mjs"
+      - "scripts/intelligence-proposal-queue-policy.test.mjs"
       - "scripts/intelligence-agent.mjs"
       - "scripts/intelligence-capabilities.mjs"
       - "scripts/intelligence-executor-diagnostics.mjs"
@@ -71,7 +73,8 @@ jobs:
               node --test --test-reporter=tap \
                 scripts/intelligence-capabilities.test.mjs \
                 scripts/intelligence-inbox-schema.test.mjs \
-                scripts/intelligence-routine-planner.test.mjs
+                scripts/intelligence-routine-planner.test.mjs \
+                scripts/intelligence-proposal-queue-policy.test.mjs
             '
       - name: Verify the shared full-tree inventory contract on the runner checkout
         env:
