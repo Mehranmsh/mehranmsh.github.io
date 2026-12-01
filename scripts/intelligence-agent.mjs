@@ -144,7 +144,7 @@ async function generatePatchProposal(taskId, payload) {
   }
   return { status: "completed", result: JSON.stringify(safe) };
 }
-function inspectRepository(payload) {
+export function inspectRepository(payload) {
   const paths = payload.paths;
   if (!Array.isArray(paths) || paths.length < 1 || paths.length > 6 ||
       new Set(paths).size !== paths.length ||
@@ -369,7 +369,7 @@ async function main() {
   console.log(`Task ${bounded(taskId, 80)} finished with status: ${outcome.status}`);
 }
 
-main().catch(error => {
+if (process.env.MEHRAN_AGENT_LIBRARY_MODE !== "true") main().catch(error => {
   console.error(bounded(error.message || error, 1000));
   process.exitCode = 1;
 });
