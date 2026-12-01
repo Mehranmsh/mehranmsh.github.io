@@ -6270,12 +6270,13 @@ export function validateIntelligenceWorkPackage(input) {
   const priority = input.priority === undefined ? "normal" : input.priority;
   const scope = input.scope && typeof input.scope === "object" && !Array.isArray(input.scope) ? input.scope : {};
   const scopeJson = JSON.stringify(scope);
+  const scopeBytes = scopeJson ? new TextEncoder().encode(scopeJson).byteLength : 0;
   const tasks = Array.isArray(input.tasks) ? input.tasks : [];
   if (!idempotencyKey || !/^[A-Za-z0-9._:-]{8,120}$/.test(idempotencyKey) || !title || !tasks.length || tasks.length > 20) {
     return fail("A valid idempotencyKey, title, and 1-20 tasks are required.");
   }
   if (!["low", "normal", "high"].includes(priority)) return fail("Invalid work package priority.");
-  if (!scopeJson || scopeJson.length > 12000) return fail("Work package scope exceeds the 12 KB limit.");
+  if (!scopeJson || scopeBytes > 12000) return fail("Work package scope exceeds the 12 KB limit.");
   const globalAllowedActions = ["service_health_report", "repository_quality_check", "source_security_audit", "inspect_repository", "run_repository_tests", "propose_code_patch"];
   const scopedActionsDeclared = Object.hasOwn(scope, "allowedActions");
   const scopedActions = scope.allowedActions;
@@ -8716,7 +8717,8 @@ export default {
           const priority = ["low","normal","high"].includes(body?.priority) ? body.priority : "normal";
           const scope = body?.scope && typeof body.scope === "object" && !Array.isArray(body.scope) ? body.scope : {};
           const scopeJson = JSON.stringify(scope);
-          if (!scopeJson || scopeJson.length > 4000) return error("Work package scope exceeds the 4 KB limit.",400);
+          const scopeBytes = scopeJson ? new TextEncoder().encode(scopeJson).byteLength : 0;
+          if (!scopeJson || scopeBytes > 12000) return error("Work package scope exceeds the 12 KB limit.",400);
           const packageAllowedActions = scope.allowedActions;
           const packageActionAllowlist = ["service_health_report","repository_quality_check","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"];
           if (!Array.isArray(packageAllowedActions) || packageAllowedActions.length < 1 || packageAllowedActions.length > packageActionAllowlist.length ||

@@ -2976,7 +2976,7 @@ test("MEHRAN INTELLIGENCE private work packages are idempotent, bounded, depende
     [route, "requestHash = await sha256(JSON.stringify({title,objective,priority,scope,tasks:normalized}))"],
     [route, "Idempotency key was already used with a different work package payload."],
     [route, "new Set(dependencies).size !== dependencies.length"],
-    [route, "scopeJson.length > 4000"],
+    [route, "scopeBytes > 12000"],
     [route, "const packageAllowedActions = scope.allowedActions"],
     [route, "tasks.some(task => !packageAllowedActions.includes(cleanText(task?.actionType,80)))"],
     [route, "Work package scope.allowedActions must explicitly authorize every task"],
@@ -3235,6 +3235,18 @@ test("MCP work-package validation rejects arbitrary actions, forward dependencie
     ...base,
     scope: { ...base.scope, mission: "x".repeat(12000) }
   }).ok, false, "scope payloads remain capped at 12 KB");
+  assert.equal(validateIntelligenceWorkPackage({
+    ...base,
+    scope: { ...base.scope, mission: "😀".repeat(3000) }
+  }).ok, false, "scope limit must count UTF-8 bytes, not JavaScript UTF-16 code units");
+  const intakeStart = workerSource.indexOf('if (path === "/agent/v1/work-packages" && method === "POST")');
+  const intakeEnd = workerSource.indexOf('if (path === "/agent/v1/work-packages/pending-finalization"', intakeStart);
+  assert.ok(intakeStart >= 0 && intakeEnd > intakeStart, "HTTP work-package intake route must exist");
+  const intakeRoute = workerSource.slice(intakeStart, intakeEnd);
+  assert.match(intakeRoute, /scopeBytes > 12000/);
+  assert.match(intakeRoute, /Work package scope exceeds the 12 KB limit/);
+  assert.doesNotMatch(intakeRoute, /scopeJson\.length > 4000|4 KB limit/,
+    "HTTP intake must use the same 12 KB byte ceiling as the MCP validator");
 });
 
 test("Intelligence chat applies a bounded answer gate and self-review policy", () => {
