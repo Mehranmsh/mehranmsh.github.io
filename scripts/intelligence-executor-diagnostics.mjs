@@ -1,4 +1,4 @@
-const STAGES = new Set(["task_claim","load_claimed_task","record_claim_event","execute_task","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run","safe_report_execution","agent_api_request","patch_generation","patch_validation","analysis_validation","input_validation"]);
+const STAGES = new Set(["task_claim","validate_claim_mode","recover_expired_max_attempts","recover_expired_retryable_claims","repair_stale_approval_labels","select_candidate","generate_claim_token","claim_candidate","load_claimed_task","record_claim_event","execute_task","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run","safe_report_execution","agent_api_request","patch_request_validation","patch_generation","worker_response_extraction","patch_validation","analysis_validation","input_validation"]);
 const ACTIONS = new Set(["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"]);
 const RULES = [
   ["http_429_rate_limited", /HTTP\s*429\b|rate.?limit|quota exceeded/i],
@@ -36,4 +36,22 @@ export function classifyExecutorFailure({ actionType, stage, message } = {}) {
 }
 export function serializeExecutorFailure(input) {
   return JSON.stringify(classifyExecutorFailure(input));
+}
+
+export function extractSafeExecutorStage(responseText, fallbackStage = "agent_api_request") {
+  const safeFallback = STAGES.has(fallbackStage) ? fallbackStage : "agent_api_request";
+  const boundedText = typeof responseText === "string" ? responseText.slice(0, 65536) : "";
+  let payload;
+  try {
+    payload = JSON.parse(boundedText);
+  } catch {
+    return safeFallback;
+  }
+  const candidate = payload && typeof payload === "object"
+    && payload.diagnostic && typeof payload.diagnostic === "object"
+    ? payload.diagnostic.stage
+    : undefined;
+  return typeof candidate === "string" && STAGES.has(candidate)
+    ? candidate
+    : safeFallback;
 }

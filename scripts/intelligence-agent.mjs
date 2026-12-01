@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { isAllowedPatchPath, isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 import { filterRepositoryInventoryPaths, getRepositoryModuleKey } from "./intelligence-repository-inventory.mjs";
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
-import { serializeExecutorFailure } from "./intelligence-executor-diagnostics.mjs";
+import { serializeExecutorFailure, extractSafeExecutorStage } from "./intelligence-executor-diagnostics.mjs";
 
 const run = promisify(execFile);
 const WORKER = "https://mehran-msh-auth.mehran79mehran.workers.dev";
@@ -19,22 +19,44 @@ function bounded(value, max = 2500) {
   return String(value ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").slice(0, max);
 }
 
+function requestFailureStage(path) {
+  if (path === "/agent/v1/tasks/next") return "task_claim";
+  if (path === "/agent/v1/patch-proposals/generate") return "patch_generation";
+  if (path.startsWith("/agent/v1/tasks/") && path.endsWith("/result") && path.split("/").length === 6) return "commit_task_result";
+  return "agent_api_request";
+}
+
 async function request(path, options = {}) {
-  const response = await fetch(new URL(path, WORKER), {
-    ...options,
-    signal: AbortSignal.timeout(15000),
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
-      ...options.headers
+  const safeStage = requestFailureStage(path);
+  let response;
+  try {
+    response = await fetch(new URL(path, WORKER), {
+      ...options,
+      signal: AbortSignal.timeout(15000),
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
+        ...options.headers
+      }
+    });
+    const text = await readBoundedResponse(response, 65536);
+    // Never propagate an upstream response body into task diagnostics. The
+    // HTTP status is sufficient for the allowlisted failure classifier.
+    if (!response.ok) {
+      const error = new Error(`HTTP ${response.status}`);
+      error.safeStage = extractSafeExecutorStage(text, safeStage);
+      throw error;
     }
-  });
-  const text = await readBoundedResponse(response, 65536);
-  let data;
-  try { data = text ? JSON.parse(text) : {}; }
-  catch { throw new Error(`Worker returned non-JSON response (${response.status}).`); }
-  if (!response.ok) throw new Error(bounded(data.error || `Worker request failed: ${response.status}`));
-  return data;
+    try { return text ? JSON.parse(text) : {}; }
+    catch {
+      const error = new Error(`Invalid JSON response from Worker (HTTP ${response.status}).`);
+      error.safeStage = safeStage;
+      throw error;
+    }
+  } catch (error) {
+    if (error && typeof error === "object" && !error.safeStage) error.safeStage = safeStage;
+    throw error;
+  }
 }
 
 function readTaskPayload(task) {
@@ -271,6 +293,7 @@ async function main() {
       };
     }
   } catch (error) {
+    if (typeof error?.safeStage === "string") failureStage = error.safeStage;
     outcome = { status: "blocked", result: bounded(error.message || error) };
   }
 
