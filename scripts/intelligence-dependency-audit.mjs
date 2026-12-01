@@ -136,6 +136,7 @@ export function auditIntelligenceToolchain(sourceFiles) {
   const agent = sources.get("scripts/intelligence-agent.mjs");
   const capabilities = sources.get("scripts/intelligence-capabilities.mjs");
   const diagnostics = sources.get("scripts/intelligence-executor-diagnostics.mjs");
+  const runnerWorkflow = sources.get(".github/workflows/mehran-intelligence-runner.yml");
   if (![agent, capabilities, diagnostics].every((value) => typeof value === "string")) {
     return { status: "blocked", reason: "required_control_plane_source_missing", checkedActions: [], findings: [] };
   }
@@ -164,7 +165,7 @@ export function auditIntelligenceToolchain(sourceFiles) {
         !capabilityBlock.includes("executors:") || !capabilityBlock.includes('"github_actions_runner"')) {
       findings.push({ action, code: "runner_action_missing_active_capability" });
     }
-    if (!agent.includes('task.actionType === "' + action + '"')) {
+    if (!(agent + "\n" + (runnerWorkflow || "")).includes('task.actionType === "' + action + '"')) {
       findings.push({ action, code: "runner_action_missing_dispatch" });
     }
     if (!diagnosticActions.includes(action)) {
