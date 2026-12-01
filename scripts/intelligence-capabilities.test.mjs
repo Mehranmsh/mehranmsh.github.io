@@ -181,16 +181,23 @@ test("optional AI tasks are deferred without blocking required deterministic wor
   assert.match(packageRoute, /allRequiredCompleted && counts\.optionalQueued === 0 && objectiveVerification\.verified/);
 });
 
-test("symbolic app inventory requests resolve to a fixed six-file allowlisted slice", () => {
+test("scheduled runner delegates app inventory to the shared bounded full-tree inspection engine", () => {
   const inspectStart = runnerSource.indexOf('if (task.actionType === "inspect_repository")');
   const inspectEnd = runnerSource.indexOf('if (task.actionType === "source_security_audit")', inspectStart);
   assert.ok(inspectStart >= 0 && inspectEnd > inspectStart);
   const inspect = runnerSource.slice(inspectStart, inspectEnd);
-  assert.match(inspect, /requestedPaths\.includes\("@app-inventory"\)/);
-  assert.match(inspect, /requestedPaths\.length !== 1/);
-  assert.match(inspect, /"scripts\/intelligence-agent\.mjs"/);
-  assert.match(inspect, /"scripts\/intelligence-patch-policy\.mjs"/);
-  assert.match(inspect, /fixed six-file core slice/);
+  assert.match(runnerSource, /MEHRAN_AGENT_LIBRARY_MODE = "true"/);
+  assert.match(runnerSource, /inspectRepository: inspectRepositoryWithSharedEngine/);
+  assert.match(inspect, /inspectRepositoryWithSharedEngine\(payload\)/);
+  assert.match(inspect, /report\.inventory/);
+  assert.match(inspect, /report\.dependencyAudit/);
+  assert.match(inspect, /report\.toolchainAudit/);
+  assert.doesNotMatch(inspect, /const paths = requestedPaths\.includes\("@app-inventory"\)/);
+  assert.match(agentSource, /export function inspectRepository\(payload\)/);
+  assert.match(agentSource, /filterRepositoryInventoryPaths\(tracked\)/);
+  assert.match(agentSource, /inspectionPaths\.length > 5000/);
+  assert.match(agentSource, /totalBytes \+ targetStat\.size > 32 \* 1024 \* 1024/);
+  assert.match(agentSource, /MEHRAN_AGENT_LIBRARY_MODE !== "true"/);
   assert.match(routinePlannerSource, /paths: \["@app-inventory"\]/);
 });
 
