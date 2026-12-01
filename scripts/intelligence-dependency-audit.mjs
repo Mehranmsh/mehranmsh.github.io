@@ -128,7 +128,7 @@ export function auditIntelligenceToolchain(sourceFiles) {
   const sources = new Map();
   for (const item of sourceFiles) {
     if (!item || typeof item.path !== "string" || typeof item.source !== "string" ||
-        item.path.startsWith("/") || item.path.split("/").includes("..")) {
+        item.path.startsWith("/") || item.path.split("/").includes("..") || sources.has(item.path)) {
       return { status: "blocked", reason: "invalid_source_entry", checkedActions: [], findings: [] };
     }
     sources.set(item.path, item.source);
@@ -144,19 +144,27 @@ export function auditIntelligenceToolchain(sourceFiles) {
     if (!match) return null;
     return [...match[1].matchAll(/["']([a-z][a-z0-9_]*)["']/g)].map((item) => item[1]);
   }
-  const runnerActions = extractSet(agent, /const allowedActions = new Set\(\[([\s\S]*?)\]\);/);
-  const diagnosticActions = extractSet(diagnostics, /const ACTIONS = new Set\(\[([\s\S]*?)\]\);/);
-  if (!runnerActions || !diagnosticActions || new Set(runnerActions).size !== runnerActions.length) {
+  const runnerActions = extractSet(agent, /const allowedActions = new Set\\(\\[([\\s\\S]*?)\\]\\);/);
+  const diagnosticActions = extractSet(diagnostics, /const ACTIONS = new Set\\(\\[([\\s\\S]*?)\\]\\);/);
+  if (!runnerActions || !diagnosticActions || new Set(runnerActions).size !== runnerActions.length ||
+      new Set(diagnosticActions).size !== diagnosticActions.length) {
     return { status: "blocked", reason: "action_allowlist_parse_failed", checkedActions: [], findings: [] };
   }
   const findings = [];
   for (const action of runnerActions) {
-    const capabilityStart = capabilities.indexOf(action + ": freezeCapability({");
-    const nextCapability = capabilities.indexOf(": freezeCapability({", capabilityStart + 1);
-    const capabilityBlock = capabilityStart < 0 ? "" : capabilities.slice(capabilityStart, nextCapability < 0 ? undefined : nextCapability);
-    if (!capabilityBlock || !new RegExp('id: "' + action + '"').test(capabilityBlock) ||
-        !/status: "active"/.test(capabilityBlock) ||
-        !/executors: \[[^\]]*"github_actions_runner"/s.test(capabilityBlock)) {
+    const declaration = new RegExp("(?:^|\\\\n)\\\\s*" + action + "\\\\s*:\\\\s*freezeCapability\\\\(\\\\{");
+    const match = declaration.exec(capabilities);
+    let capabilityBlock = "";
+    if (match) {
+      const blockStart = match.index + match[0].length;
+      const nextDeclaration = /(?:^|\\n)\\s*[a-z][a-z0-9_]*\\s*:\\s*freezeCapability\\(\\{/g;
+      nextDeclaration.lastIndex = blockStart;
+      const next = nextDeclaration.exec(capabilities);
+      capabilityBlock = capabilities.slice(blockStart, next ? next.index : undefined);
+    }
+    if (!capabilityBlock || !new RegExp('id: "\\\\s*' + action + '"').test(capabilityBlock) ||
+        !/status: "\\\\s*active"/.test(capabilityBlock) ||
+        !/executors: \\[([^\\]]*"github_actions_runner")/s.test(capabilityBlock)) {
       findings.push({ action, code: "runner_action_missing_active_capability" });
     }
     if (!diagnosticActions.includes(action)) {
