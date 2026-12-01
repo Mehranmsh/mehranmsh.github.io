@@ -4652,6 +4652,7 @@ test("proposal PR runner retries only transient failures within a bounded attemp
   assert.match(proposalPrRunnerSource, /status: retry \? "retry" : "failed"/);
   assert.match(proposalPrRunnerSource, /claimAttempt > MAX_PROPOSAL_RUNNER_ATTEMPTS/);
   assert.match(workerSource, /attempt_count INTEGER NOT NULL DEFAULT 0/);
+  assert.match(workerSource, /failure_code TEXT NOT NULL DEFAULT ''/);
   assert.match(workerSource, /attempt_count=MIN\(attempt_count\+1,5\)/);
   assert.match(workerSource, /attemptCount:Number\(record\.attempt_count\)\|\|0/);
   assert.match(workerSource, /CASE WHEN \?='retry' THEN 'stored' ELSE \?/);
@@ -4665,11 +4666,11 @@ test("proposal queue quarantines malformed oldest rows so valid proposals cannot
   assert.ok(start >= 0 && end > start, "pending proposal route must exist before claim route");
   const route = workerSource.slice(start, end);
   assert.match(route, /ORDER BY created_at ASC LIMIT 12/);
-  assert.match(route, /const valid =/);
+  assert.match(route, /const validation = validateQueuedPatchProposal\(row\)/);
   assert.match(route, /validateQueuedPatchProposal\(row\)/);
   assert.match(route, /proposals\.push\(validation\.proposal\)/);
   assert.match(workerSource, /import \{ validateQueuedPatchProposal \} from "\.\/scripts\/intelligence-proposal-queue-policy\.mjs"/);
-  assert.match(route, /SET status='failed' WHERE proposal_id=\? AND status=\?/);
+  assert.match(route, /SET status='failed',failure_code=\? WHERE proposal_id=\? AND status=\?/);
   assert.match(route, /quarantinedCount/);
   assert.match(route, /if \(proposals\.length >= 3\) break/);
   assert.match(route, /return json\(\{success:true,proposals,quarantinedCount\}\)/);
