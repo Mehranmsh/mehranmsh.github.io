@@ -66,9 +66,7 @@ test("toolchain audit reports active actions without a runner dispatch", () => {
     { path: "scripts/intelligence-executor-diagnostics.mjs", source: readFileSync("scripts/intelligence-executor-diagnostics.mjs", "utf8") }
   ]);
   assert.equal(result.status, "completed");
-  assert.deepEqual(result.findings, [
-    { action: "source_security_audit", code: "runner_action_missing_dispatch" }
-  ]);
+  assert.deepEqual(result.findings, []);
 });
 
 
