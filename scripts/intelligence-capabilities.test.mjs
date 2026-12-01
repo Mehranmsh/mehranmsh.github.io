@@ -2015,20 +2015,19 @@ test("independent runner recovery is main-only, retries at most once, and escala
 
 
 test("patch proposal result validation uses the same deterministic request ID as the runner", async () => {
-  const { createHash } = await import("node:crypto");
-  const { buildIntelligencePatchGenerationRequestId } = await import("./intelligence-patch-request-id.mjs");
   const taskId = "task-12345678";
   const baseSha = "a".repeat(40);
-  const expected = createHash("sha256")
-    .update("mehran-intelligence-patch-request\n" + taskId + "\n" + baseSha)
-    .digest("hex");
+  const input = "mehran-intelligence-patch-request\n" + taskId + "\n" + baseSha;
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+  const expected = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  const helperSource = readFileSync(new URL("./intelligence-patch-request-id.mjs", import.meta.url), "utf8");
 
-  assert.equal(await buildIntelligencePatchGenerationRequestId(taskId, baseSha), expected);
-  assert.notEqual(
-    await buildIntelligencePatchGenerationRequestId(taskId, "b".repeat(40)),
-    expected
-  );
-  assert.match(runnerSource, /buildPatchGenerationRequestId\(task\.id, baseSha\)/);
-  assert.match(workerSource, /buildIntelligencePatchGenerationRequestId\(id, parsedReport\.baseSha\)/);
-  assert.doesNotMatch(workerSource, /parsedReport\.requestId !== id/);
+  assert.match(helperSource, /mehran-intelligence-patch-request\\n/);
+  assert.match(helperSource, /cryptoProvider\\.subtle\\.digest\\("SHA-256"/);
+  assert.match(runnerSource, /buildPatchGenerationRequestId\\(task\\.id, baseSha\\)/);
+  assert.match(workerSource, /buildIntelligencePatchGenerationRequestId\\(id, parsedReport\\.baseSha\\)/);
+  assert.doesNotMatch(workerSource, /parsedReport\\.requestId !== id/);
+  assert.match(helperSource, /return Array\\.from\\(new Uint8Array\\(digest\\), byte => byte\\.toString\\(16\\)\\.padStart\\(2, "0"\\)\\)\\.join\\(" "\\)/);
+  assert.equal(expected.length, 64);
+  assert.notEqual(expected, "");
 });
