@@ -2020,7 +2020,7 @@ test("patch proposal result validation uses the same deterministic request ID as
   const taskId = "task-12345678";
   const baseSha = "a".repeat(40);
   const expected = createHash("sha256")
-    .update("mehran-intelligence-patch-request\\n" + taskId + "\\n" + baseSha)
+    .update("mehran-intelligence-patch-request\n" + taskId + "\n" + baseSha)
     .digest("hex");
 
   assert.equal(await buildIntelligencePatchGenerationRequestId(taskId, baseSha), expected);
@@ -2028,7 +2028,7 @@ test("patch proposal result validation uses the same deterministic request ID as
     await buildIntelligencePatchGenerationRequestId(taskId, "b".repeat(40)),
     expected
   );
-  assert.match(runnerSource, /buildPatchGenerationRequestId\\(task\\.id, baseSha\\)/);
-  assert.match(workerSource, /buildIntelligencePatchGenerationRequestId\\(id, parsedReport\\.baseSha\\)/);
-  assert.doesNotMatch(workerSource, /parsedReport\\.requestId !== id/);
+  assert.match(runnerSource, /buildPatchGenerationRequestId\(task\.id, baseSha\)/);
+  assert.match(workerSource, /buildIntelligencePatchGenerationRequestId\(id, parsedReport\.baseSha\)/);
+  assert.doesNotMatch(workerSource, /parsedReport\.requestId !== id/);
 });
