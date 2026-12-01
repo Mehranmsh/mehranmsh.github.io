@@ -1,7 +1,7 @@
 /**
- * Convert the bounded repository inventory into a deterministic source-security
- * report. This reuses the same read-only evidence gathered by inspect_repository;
- * it never reads secrets, user data, wallet data, or executes repository code.
+ * Convert the shared bounded repository inventory into the Worker-accepted
+ * deterministic source-security report. No credentials, user data, wallets,
+ * external systems, or source execution are involved.
  */
 export function summarizeSourceSecurityAudit(inspection) {
   if (!inspection || inspection.status !== "completed" || typeof inspection.result !== "string") {
@@ -15,23 +15,63 @@ export function summarizeSourceSecurityAudit(inspection) {
   const safety = report.safetyBoundaryAudit;
   const platform = report.platformAudit;
   const dependencies = report.dependencyAudit;
+  const evidence = report.sourceFileEvidence || {};
   if (!report.inventory || !report.commitSha ||
       safety?.status !== "completed" || platform?.status !== "completed" ||
-      dependencies?.status !== "completed") {
+      dependencies?.status !== "completed" ||
+      !evidence["worker.js"] || !evidence[".github/workflows/mehran-intelligence-runner.yml"]) {
     return { status: "blocked", result: "Source security audit is missing one or more required read-only audit sections; no partial pass was reported." };
   }
+  const checks = [
+    {
+      id: "repository_inventory_complete",
+      passed: report.inventorySummary?.filesInspected > 0 && /^[a-f0-9]{64}$/.test(report.inventorySummary?.inventorySha256 || ""),
+      detail: "Bounded tracked-source inventory and immutable inventory digest were verified."
+    },
+    {
+      id: "local_dependency_resolution",
+      passed: dependencies.unresolvedCount === 0,
+      detail: "Local dependency audit reported " + Number(dependencies.unresolvedCount || 0) + " unresolved imports."
+    },
+    {
+      id: "dependency_cycle_review",
+      passed: dependencies.cycleCount === 0,
+      detail: "Local dependency audit reported " + Number(dependencies.cycleCount || 0) + " dependency cycles."
+    },
+    {
+      id: "intelligence_toolchain_contract",
+      passed: report.toolchainAudit?.status === "completed" && report.toolchainAudit.findingCount === 0,
+      detail: "Capability, scheduler, runner, and proposal outbox contract audit completed."
+    },
+    {
+      id: "privileged_capability_boundaries",
+      passed: safety.findingCount === 0,
+      detail: "Read-only audit checked secret, wallet, arbitrary-shell, merge, and deployment boundaries."
+    },
+    {
+      id: "platform_surface_review",
+      passed: platform.findingCount === 0,
+      detail: "Static route, migration, workflow, frontend, CI, and outbound-call review completed."
+    }
+  ];
+  const passed = checks.filter(item => item.passed).length;
+  const failed = checks.length - passed;
   return {
     status: "completed",
     result: JSON.stringify({
-      mode: "bounded_read_only_source_security_audit",
-      commitSha: report.commitSha,
-      inventorySummary: report.inventorySummary,
-      safetyBoundaryAudit: safety,
-      platformAudit: platform,
-      dependencyAudit: dependencies,
+      type: "source_security_audit",
+      generatedAt: new Date().toISOString(),
+      mode: "deterministic_read_only_static_audit",
+      files: {
+        "worker.js": evidence["worker.js"],
+        ".github/workflows/mehran-intelligence-runner.yml": evidence[".github/workflows/mehran-intelligence-runner.yml"]
+      },
+      summary: { checks: checks.length, passed, failed, status: failed === 0 ? "passed" : "attention_required" },
+      checks,
       limitations: [
         "Static source checks do not prove runtime security or absence of vulnerabilities.",
-        "No secrets, user data, wallet data, private credentials, or production systems were accessed."
+        "No secrets, user data, wallet data, private credentials, or production systems were accessed.",
+        "The audit inventories bounded tracked source and does not execute repository content."
       ]
     })
   };
