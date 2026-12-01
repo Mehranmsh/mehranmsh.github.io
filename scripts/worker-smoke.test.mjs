@@ -1655,6 +1655,9 @@ test("scheduled Intelligence runner is single-flight, secret-backed and restrict
   assert.match(failureStageSource, /"agent_api"/,
     "shared failure-stage resolver must continue to allow the safe Agent API stage");
   assert.match(runner, /const stage = resolveIntelligenceFailureStage/);
+  assert.match(runner, /\[request-failure\]/, "runner must emit sanitized API boundary failures for diagnostics artifacts");
+  assert.match(runner, /requestFailures:/, "diagnostics artifact must include bounded request failures");
+  assert.match(runner, /apiOperation: \["mission_plan"/, "diagnostics artifact must preserve the bounded API operation");
   assert.match(runner, /apiOperation: timingRoute\(path\)/, "API failures must retain a bounded route identifier");
   assert.match(runner, /requestAttempt: Math\.max\(1, Math\.min\(3, requestAttempts \|\| 1\)\)/, "API failures must retain bounded retry-attempt evidence");
   assert.match(runner, /apiElapsedMs: elapsedMs/, "API failures must retain bounded request latency");
