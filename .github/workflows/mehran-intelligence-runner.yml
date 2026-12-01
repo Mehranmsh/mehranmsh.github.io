@@ -96,7 +96,6 @@ jobs:
           import { readBoundedResponse } from "./scripts/intelligence-bounded-response.mjs";
           import { resolveIntelligenceFailureStage } from "./scripts/intelligence-failure-stage.mjs";
           import { buildIntelligenceInspectionExcerpt } from "./scripts/intelligence-inspection-excerpts.mjs";
-          process.env.MEHRAN_AGENT_LIBRARY_MODE = "true";
           const { inspectRepository: inspectRepositoryWithSharedEngine } = await import("./scripts/intelligence-agent.mjs");
           const base = process.env.MEHRAN_AGENT_URL;
           const agentToken = process.env.MEHRAN_AGENT_TOKEN || "";
