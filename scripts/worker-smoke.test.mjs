@@ -4666,9 +4666,9 @@ test("proposal queue quarantines malformed oldest rows so valid proposals cannot
   const route = workerSource.slice(start, end);
   assert.match(route, /ORDER BY created_at ASC LIMIT 12/);
   assert.match(route, /const valid =/);
-  assert.match(route, /isAllowedPatchPath\(row\.target_path\)/);
-  assert.match(route, /createdDate\.toISOString\(\) === createdAt/);
-  assert.match(route, /row\.artifact_path === artifactPath/);
+  assert.match(route, /validateQueuedPatchProposal\(row\)/);
+  assert.match(route, /proposals\.push\(validation\.proposal\)/);
+  assert.match(workerSource, /import \{ validateQueuedPatchProposal \} from "\.\/scripts\/intelligence-proposal-queue-policy\.mjs"/);
   assert.match(route, /SET status='failed' WHERE proposal_id=\? AND status=\?/);
   assert.match(route, /quarantinedCount/);
   assert.match(route, /if \(proposals\.length >= 3\) break/);
