@@ -1647,6 +1647,14 @@ test("scheduled Intelligence runner is single-flight, secret-backed and restrict
   assert.match(runner, /task\.assignedTo/);
   assert.match(runner, /secrets\.MEHRAN_AGENT_TOKEN/);
   assert.ok(runner.includes("secrets.MEHRAN_ORCHESTRATOR_TOKEN"));
+  assert.match(runner, /failureStage: \/\^\[a-z0-9_\]\{1,48\}\$\//,
+    "sanitized diagnostics must preserve only bounded failure stages");
+  assert.match(runner, /httpStatus: Number\.isInteger\(row\?\.httpStatus\).*row\.httpStatus <= 599/,
+    "sanitized diagnostics must preserve only valid HTTP status codes");
+  assert.match(runner, /errorName: \["Error", "TypeError", "RangeError", "SyntaxError", "TimeoutError", "AbortError"\]/,
+    "sanitized diagnostics must preserve only allowlisted error names");
+  assert.match(runner, /transportCode: \["ECONNRESET", "ECONNREFUSED", "EPIPE", "ENOTFOUND", "ETIMEDOUT"/,
+    "sanitized diagnostics must preserve only allowlisted transport codes");
   assert.ok(!runner.includes("vars.MEHRAN_MISSION_GENERATOR_ENABLED"));
   assert.ok(runner.includes('GITHUB_EVENT_NAME === "schedule"'));
   assert.ok(runner.includes('GITHUB_EVENT_NAME === "workflow_dispatch"'));

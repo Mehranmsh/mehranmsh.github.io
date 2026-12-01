@@ -1427,7 +1427,11 @@ jobs:
                 rootCause: String(row?.rootCause || "Insufficient safe evidence").slice(0, 240),
                 recommendation: String(row?.recommendation || "Collect bounded failure evidence").slice(0, 400),
                 count: Math.max(0, Number(row?.count) || 0),
-                confidence: row?.confidence === "high" ? "high" : "insufficient_evidence"
+                confidence: row?.confidence === "high" ? "high" : "insufficient_evidence",
+                failureStage: /^[a-z0-9_]{1,48}$/.test(String(row?.failureStage || "")) ? String(row.failureStage) : "unknown_stage",
+                httpStatus: Number.isInteger(row?.httpStatus) && row.httpStatus >= 100 && row.httpStatus <= 599 ? row.httpStatus : null,
+                errorName: ["Error", "TypeError", "RangeError", "SyntaxError", "TimeoutError", "AbortError"].includes(row?.errorName) ? row.errorName : null,
+                transportCode: ["ECONNRESET", "ECONNREFUSED", "EPIPE", "ENOTFOUND", "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET", "ABORT_ERR"].includes(row?.transportCode) ? row.transportCode : null
               }))
             },
             attentionRequiredDiagnostics: {
