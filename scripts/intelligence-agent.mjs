@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { isAllowedPatchPath, isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 import { filterRepositoryInventoryPaths, getRepositoryModuleKey } from "./intelligence-repository-inventory.mjs";
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
-import { serializeExecutorFailure } from "./intelligence-executor-diagnostics.mjs";
+import { serializeExecutorFailure, extractSafeExecutorStage } from "./intelligence-executor-diagnostics.mjs";
 
 const run = promisify(execFile);
 const WORKER = "https://mehran-msh-auth.mehran79mehran.workers.dev";
@@ -44,7 +44,7 @@ async function request(path, options = {}) {
     // HTTP status is sufficient for the allowlisted failure classifier.
     if (!response.ok) {
       const error = new Error(`HTTP ${response.status}`);
-      error.safeStage = safeStage;
+      error.safeStage = extractSafeExecutorStage(text, safeStage);
       throw error;
     }
     try { return text ? JSON.parse(text) : {}; }
