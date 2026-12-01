@@ -22,7 +22,7 @@ function bounded(value, max = 2500) {
 function requestFailureStage(path) {
   if (path === "/agent/v1/tasks/next") return "task_claim";
   if (path === "/agent/v1/patch-proposals/generate") return "patch_generation";
-  if (/^\\/agent\\/v1\\/tasks\\/[A-Za-z0-9._:%-]+\\/result$/.test(path)) return "commit_task_result";
+  if (path.startsWith("/agent/v1/tasks/") && path.endsWith("/result") && path.split("/").length === 6) return "commit_task_result";
   return "agent_api_request";
 }
 
