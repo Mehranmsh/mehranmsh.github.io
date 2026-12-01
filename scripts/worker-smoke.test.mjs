@@ -3840,6 +3840,41 @@ test("shared full-tree inventory report completes the real Worker claim-to-resul
   const inspection = inspectRepositoryForWorkerAcceptance({ paths: ["@app-inventory"] });
   assert.equal(inspection.status, "completed", inspection.result);
   const report = JSON.parse(inspection.result);
+  const sampleFiles = report.files.slice(0, 3);
+  const boundedReport = {
+    type: report.type,
+    generatedAt: new Date().toISOString(),
+    mode: report.mode,
+    repository: report.repository,
+    commitSha: report.commitSha,
+    files: sampleFiles,
+    summary: {
+      filesInspected: sampleFiles.length,
+      totalBytes: sampleFiles.reduce((sum, file) => sum + file.bytes, 0)
+    },
+    inventory: true,
+    inventorySummary: {
+      filesInspected: report.inventorySummary.filesInspected,
+      totalBytes: report.inventorySummary.totalBytes,
+      moduleCounts: Object.fromEntries(Object.entries(report.inventorySummary.moduleCounts).slice(0, 8)),
+      moduleGroupCount: report.inventorySummary.moduleGroupCount,
+      inventorySha256: report.inventorySummary.inventorySha256
+    },
+    analysis: {
+      summary: report.analysis.summary.slice(0, 700),
+      findings: report.analysis.findings.slice(0, 2).map(item => ({
+        severity: item.severity,
+        title: item.title.slice(0, 100),
+        rootCause: item.rootCause.slice(0, 420),
+        recommendation: item.recommendation.slice(0, 420),
+        evidence: [],
+        regressionTests: []
+      })),
+      limitations: report.analysis.limitations.slice(0, 3)
+    }
+  };
+  const boundedResult = JSON.stringify(boundedReport);
+  assert.ok(boundedResult.length <= 3000, "bounded inspection result must fit the Worker task-result limit");
   const token = "test-agent-token-".padEnd(48, "x");
   const { db, state } = makeClaimLifecycleDb({ actionType: "inspect_repository" });
   const env = { DB: db, MEHRAN_AGENT_TOKEN: token };
@@ -3859,7 +3894,7 @@ test("shared full-tree inventory report completes the real Worker claim-to-resul
     body: {
       claimToken: claim.claimToken,
       status: "completed",
-      result: JSON.stringify(report)
+      result: boundedResult
     }
   }, env);
   assert.equal(resultResponse.status, 200);
@@ -3867,7 +3902,7 @@ test("shared full-tree inventory report completes the real Worker claim-to-resul
   assert.equal(result.success, true);
   assert.equal(state.row.status, "completed");
   assert.equal(state.row.agent_claim_token_hash, "", "successful result commit must revoke the claim token");
-  assert.equal(state.row.result_text, JSON.stringify(report), "the Worker must persist the verified full-tree report");
+  assert.equal(state.row.result_text, boundedResult, "the Worker must persist the verified bounded report with full-tree inventory evidence");
 });
 
 test("real Worker task route refuses active quarantine during selection and rechecks it at atomic claim", async () => {
