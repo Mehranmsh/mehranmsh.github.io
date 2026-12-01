@@ -214,6 +214,8 @@ function inspectRepository(payload) {
   if (inventoryMode) {
     for (const controlPath of [
       ".github/workflows/mehran-intelligence-runner.yml",
+      ".github/workflows/intelligence-proposal-pr-runner.yml",
+      "scripts/intelligence-proposal-pr-runner.mjs",
       "scripts/intelligence-recovery-supervisor.cjs"
     ]) {
       try {
