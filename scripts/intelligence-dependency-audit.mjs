@@ -175,6 +175,52 @@ export function auditIntelligenceToolchain(sourceFiles) {
   for (const action of diagnosticActions) {
     if (!runnerActions.includes(action)) findings.push({ action, code: "diagnostic_action_not_in_runner_allowlist" });
   }
+
+  // Verify separate Worker scheduler and verified proposal-outbox execution lanes.
+  const worker = sources.get("worker.js");
+  const proposalWorkflow = sources.get(".github/workflows/intelligence-proposal-pr-runner.yml");
+  const proposalRunner = sources.get("scripts/intelligence-proposal-pr-runner.mjs");
+  if (typeof worker === "string") {
+    const schedulerStart = worker.indexOf("async scheduled(controller, env, ctx)");
+    const schedulerEnd = worker.indexOf("async fetch(request, env)", schedulerStart);
+    const scheduler = schedulerStart >= 0 && schedulerEnd > schedulerStart ? worker.slice(schedulerStart, schedulerEnd) : "";
+    for (const action of ["project_status_report", "social_metrics_report"]) {
+      if (!scheduler.includes('candidate.action_type === "' + action + '"') ||
+          !scheduler.includes("action_type IN ('project_status_report','social_metrics_report')")) {
+        findings.push({ action, code: "worker_scheduler_route_missing" });
+      }
+    }
+    const workerPackageActions = ["service_health_report", "repository_quality_check", "source_security_audit", "inspect_repository", "run_repository_tests", "propose_code_patch"];
+    for (const action of workerPackageActions) {
+      if (!worker.includes('"' + action + '"')) findings.push({ action, code: "worker_package_route_missing" });
+    }
+    if (workerPackageActions.some(action => !runnerActions.includes(action))) {
+      findings.push({ action: "worker_package_actions", code: "worker_runner_allowlist_mismatch" });
+    }
+  }
+  const createPrMarker = "create_pull_request" + marker;
+  const createPrStart = capabilities.indexOf(createPrMarker);
+  if (createPrStart >= 0) {
+    const blockStart = createPrStart + createPrMarker.length;
+    const nextCapability = capabilities.indexOf(marker, blockStart);
+    const block = capabilities.slice(blockStart, nextCapability < 0 ? undefined : nextCapability);
+    const routed = block.includes('status: "active"') &&
+      block.includes('executionMode: "verified_proposal_outbox"') &&
+      block.includes('"github_actions_proposal_pr_runner"');
+    const workflowReady = typeof proposalWorkflow === "string" &&
+      proposalWorkflow.includes("scripts/intelligence-proposal-pr-runner.mjs") &&
+      proposalWorkflow.includes("create-verified-draft-prs");
+    const executorReady = typeof proposalRunner === "string" &&
+      proposalRunner.includes('"/repos/" + repository + "/pulls", "POST"') &&
+      proposalRunner.includes("draft: true");
+    if (!routed || !workflowReady || !executorReady) {
+      findings.push({ action: "create_pull_request", code: "verified_proposal_outbox_route_mismatch" });
+    }
+    if (runnerActions.includes("create_pull_request") ||
+        (agent + "\n" + (runnerWorkflow || "")).includes('task.actionType === "create_pull_request"')) {
+      findings.push({ action: "create_pull_request", code: "draft_pr_action_must_remain_on_proposal_outbox" });
+    }
+  }
   return {
     status: "completed",
     checkedActions: runnerActions,
