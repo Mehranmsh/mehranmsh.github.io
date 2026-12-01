@@ -116,7 +116,7 @@ function classifyFailureFingerprint(message) {
       const errorName = allowedErrorNames.has(diagnostic?.errorName) ? diagnostic.errorName : null;
       const transportCode = allowedTransportCodes.has(diagnostic?.transportCode) ? diagnostic.transportCode : null;
       const allowedOperations = new Set(["mission_plan","mission_generate","repository_analyze","task_claim","task_result","package_finalize","worker_health","agent_api"]);
-      const operation = allowedOperations.has(diagnostic?.operation) ? diagnostic.operation : null;
+      operation = allowedOperations.has(diagnostic?.operation) ? diagnostic.operation : null;
       const allowedDiagnosticCodes = new Set([
         "request_contract_invalid","ai_unavailable","budget_guard_unavailable","invalid_base_sha",
         "stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid",
@@ -166,14 +166,14 @@ function classifyFailureFingerprint(message) {
   const structuredCode = /failureCode\s*["']?\s*:\s*["']([a-z0-9_]+)["']/i.exec(message)?.[1];
   if (structuredCode) {
     const exact = FAILURE_FINGERPRINTS.find(item => item.id === structuredCode);
-    if (exact) return { ...exact, httpStatus: status };
+    if (exact) return { ...exact, httpStatus: status, operation };
   }
   const match = FAILURE_FINGERPRINTS.find(item => item.pattern.test(message));
-  if (match) return { ...match, httpStatus:status };
+  if (match) return { ...match, httpStatus:status, operation };
   const ids = {400:"http_400_bad_request",401:"http_401_unauthorized",403:"http_403_forbidden",404:"http_404_route_missing",409:"http_409_conflict",422:"http_422_unprocessable",429:"http_429_rate_limited"};
-  if (status && ids[status]) return {id:ids[status],priority:[401,403].includes(status)?"high":"medium",rootCause:"The HTTP request was rejected with a specific client status",recommendation:"Inspect the bounded route, request, or authorization contract without exposing response bodies or credentials.",httpStatus:status};
-  if (status && status>=500) return {id:"http_5xx_server_error",priority:"high",rootCause:"The HTTP request failed at an upstream or server boundary",recommendation:"Identify the failing upstream boundary from safe status and timing evidence; use bounded retry only when explicitly retryable.",httpStatus:status};
-  return {id:"unclassified_failure",priority:"high",rootCause:"Insufficient safe evidence to identify the failure mechanism",recommendation:"Capture a bounded allowlisted failure code at the executor boundary; do not infer a cause from unclassified text.",httpStatus:status};
+  if (status && ids[status]) return {id:ids[status],priority:[401,403].includes(status)?"high":"medium",rootCause:"The HTTP request was rejected with a specific client status",recommendation:"Inspect the bounded route, request, or authorization contract without exposing response bodies or credentials.",httpStatus:status,operation};
+  if (status && status>=500) return {id:"http_5xx_server_error",priority:"high",rootCause:"The HTTP request failed at an upstream or server boundary",recommendation:"Identify the failing upstream boundary from safe status and timing evidence; use bounded retry only when explicitly retryable.",httpStatus:status,operation};
+  return {id:"unclassified_failure",priority:"high",rootCause:"Insufficient safe evidence to identify the failure mechanism",recommendation:"Capture a bounded allowlisted failure code at the executor boundary; do not infer a cause from unclassified text.",httpStatus:status,operation};
 }
 export function buildIntelligenceFailureFingerprints(rows=[]) {
   const grouped = new Map();
