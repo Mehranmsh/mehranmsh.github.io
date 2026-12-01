@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { auditIntelligenceAutonomy } from "./intelligence-autonomy-readiness.mjs";
+
+const requiredPaths = [
+  "scripts/intelligence-agent.mjs",
+  "scripts/intelligence-capabilities.mjs",
+  "scripts/intelligence-executor-diagnostics.mjs",
+  "scripts/intelligence-remediation-planner.mjs",
+  "scripts/intelligence-checkpoint.mjs",
+  "scripts/intelligence-error-quarantine.mjs",
+  "scripts/intelligence-self-improvement.mjs",
+  "scripts/intelligence-patch-policy.mjs",
+  "scripts/intelligence-patch-generation-service.mjs",
+  "scripts/intelligence-patch-artifact.mjs",
+  "scripts/intelligence-private-patch-store.mjs",
+  "scripts/intelligence-patch-apply.mjs",
+  "scripts/intelligence-proposal-pr-runner.mjs",
+  "scripts/intelligence-recovery-supervisor.cjs",
+  ".github/workflows/mehran-intelligence-runner.yml"
+];
+
+test("autonomy readiness audit verifies the real repository lifecycle contracts", () => {
+  const sources = requiredPaths.map((path) => ({ path, source: readFileSync(path, "utf8") }));
+  const result = auditIntelligenceAutonomy(sources);
+  assert.equal(result.status, "completed");
+  assert.equal(result.readiness, "static_contracts_present", JSON.stringify(result.blockers));
+  assert.equal(result.passedContracts, requiredPaths.length);
+  assert.ok(result.testFileCount >= 1);
+  assert.ok(result.applicationModules.social);
+  assert.ok(result.applicationModules.nexus);
+  assert.ok(result.applicationModules.ai);
+  assert.ok(result.applicationModules.music);
+});
+
+test("autonomy readiness audit reports missing lifecycle components instead of claiming readiness", () => {
+  const result = auditIntelligenceAutonomy([
+    { path: "scripts/intelligence-agent.mjs", source: "/agent/v1/tasks/next /result" }
+  ]);
+  assert.equal(result.status, "completed");
+  assert.equal(result.readiness, "attention_required");
+  assert.ok(result.blockers.some((item) => item.component === "scheduled_runner"));
+  assert.ok(result.blockers.some((item) => item.component === "private_patch_storage"));
+});
+
+test("autonomy readiness audit rejects unsafe or ambiguous inventories", () => {
+  assert.equal(auditIntelligenceAutonomy(null).status, "blocked");
+  assert.equal(auditIntelligenceAutonomy([
+    { path: "../secrets", source: "x" }
+  ]).status, "blocked");
+});
