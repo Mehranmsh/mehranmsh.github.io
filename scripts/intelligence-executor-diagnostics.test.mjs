@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classifyExecutorFailure, serializeExecutorFailure } from "./intelligence-executor-diagnostics.mjs";
+import { classifyExecutorFailure, serializeExecutorFailure, extractSafeExecutorStage } from "./intelligence-executor-diagnostics.mjs";
 
 test("executor failures map to safe allowlisted codes without raw error disclosure", () => {
   const result = classifyExecutorFailure({actionType:"propose_code_patch",stage:"patch_generation",message:"HTTP 429: private response body secret-value"});
@@ -52,4 +52,13 @@ test("HTTP status-only diagnostics preserve the failing API boundary without res
     assert.equal(result.stage, "agent_api_request");
     assert.equal(JSON.stringify(result).includes("response body"), false);
   }
+});
+
+test("only allowlisted Worker diagnostic stages are retained", () => {
+  assert.equal(
+    extractSafeExecutorStage('{"diagnostic":{"stage":"load_claimed_task","name":"Error"},"private":"never-copy"}', "task_claim"),
+    "load_claimed_task"
+  );
+  assert.equal(extractSafeExecutorStage('{"diagnostic":{"stage":"wallet_lookup"}}', "task_claim"), "task_claim");
+  assert.equal(extractSafeExecutorStage("not-json", "unknown_stage"), "agent_api_request");
 });
