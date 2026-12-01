@@ -2022,7 +2022,7 @@ test("patch proposal result validation uses the same deterministic request ID as
   const expected = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 
   assert.match(workerSource, /mehran-intelligence-patch-request\\n/);
-  assert.match(workerSource, /cryptoProvider\.subtle\.digest\("SHA-256"/);
+  assert.match(workerSource, /crypto\.subtle\.digest\([\s\S]{0,80}"SHA-256"/);
   assert.match(runnerSource, /buildPatchGenerationRequestId\(task\.id, baseSha\)/);
   assert.match(workerSource, /buildIntelligencePatchGenerationRequestId\(id, parsedReport\.baseSha\)/);
   assert.doesNotMatch(workerSource, /parsedReport\.requestId !== id/);
