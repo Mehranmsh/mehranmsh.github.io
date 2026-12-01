@@ -207,7 +207,7 @@ test("repository inspection is fully deterministic and does not call the semanti
   const inspect = runnerSource.slice(inspectStart, inspectEnd);
   assert.match(inspect, /inspectRepositoryWithSharedEngine\(payload\)/);
   assert.match(agentSource, /blobSha = execFileSync\("git", \["rev-parse", commitSha \+ ":" \+ path\]/);
-  assert.match(agentSource, /lineCount: source\.split\("\\n"\)\.length/);
+  assert.match(agentSource, /const lineCount = source\.split\("\\n"\)\.length/);
   assert.match(agentSource, /symbols: \[\]/);
   assert.match(agentSource, /A deterministic inventory and local dependency audit/);
   assert.match(agentSource, /semantic code review is a separate, quota-controlled mission/);
