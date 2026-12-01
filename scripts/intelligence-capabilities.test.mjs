@@ -257,7 +257,7 @@ test("fixed repository tests are active only through the isolated GitHub runner"
   assert.equal(capability.permissionTier, "isolated_ci");
   assert.equal(capability.requiresApproval, false);
   assert.equal(capability.autonomous, true);
-  assert.deepEqual(capability.executors, ["github_actions_runner"]);
+  assert.deepEqual(capability.executors, ["github_actions_proposal_pr_runner"]);
   assert.equal(validateIntelligenceCapabilityRequest("run_repository_tests", { baseSha: "b".repeat(40) }).ok, true);
   assert.equal(validateIntelligenceCapabilityRequest("run_repository_tests", { baseSha: "not-a-commit" }).ok, false);
   assert.equal(validateIntelligenceCapabilityRequest("run_repository_tests", { baseSha: "b".repeat(40), command: "echo unsafe" }).code, "unknown_input_field");
