@@ -244,13 +244,15 @@ export function inspectRepository(payload) {
   const autonomyReadiness = auditIntelligenceAutonomy(dependencySources);
   const platformAudit = auditPlatformSurface(dependencySources);
   const sourceFileEvidence = {};
-  for (const requiredPath of ["worker.js", ".github/workflows/mehran-intelligence-runner.yml"]) {
-    const evidence = dependencySources.find(item => item.path === requiredPath);
-    if (!evidence) return { status: "blocked", result: "A required source-security evidence file is missing from the bounded inventory." };
-    sourceFileEvidence[requiredPath] = {
-      sha: createHash("sha256").update(evidence.source, "utf8").digest("hex"),
-      bytes: Buffer.byteLength(evidence.source, "utf8")
-    };
+  if (inventoryMode) {
+    for (const requiredPath of ["worker.js", ".github/workflows/mehran-intelligence-runner.yml"]) {
+      const evidence = dependencySources.find(item => item.path === requiredPath);
+      if (!evidence) return { status: "blocked", result: "A required source-security evidence file is missing from the bounded inventory." };
+      sourceFileEvidence[requiredPath] = {
+        sha: createHash("sha256").update(evidence.source, "utf8").digest("hex"),
+        bytes: Buffer.byteLength(evidence.source, "utf8")
+      };
+    }
   }
   const sortedModules = Object.entries(moduleCounts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   if (sortedModules.length > 500) return { status: "blocked", result: "The application inventory exceeds the 500-module summary safety bound." };
