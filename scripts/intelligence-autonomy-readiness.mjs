@@ -11,7 +11,7 @@ const CONTRACTS = Object.freeze([
   ["patch_artifact_integrity", "scripts/intelligence-patch-artifact.mjs", ["createPatchArtifactRecord", "verifyPatchArtifactRecord"]],
   ["private_patch_storage", "scripts/intelligence-private-patch-store.mjs", ["storePrivatePatchArtifact", "verifyPrivatePatchArtifactAtPath"]],
   ["patch_application", "scripts/intelligence-patch-apply.mjs", ["applyValidatedPatchInMemory", "mode:\"in_memory_only\""]],
-  ["draft_pr_gate", "scripts/intelligence-proposal-pr-runner.mjs", ["/pulls", "draft: true", "isolated repository test suite"]],
+  ["draft_pr_gate", "scripts/intelligence-proposal-pr-runner.mjs", ["/pulls", "draft: true", "applyValidatedPatchInMemory"]],
   ["independent_recovery", "scripts/intelligence-recovery-supervisor.cjs", ["assessTaskOutcome", "attentionRequired"]],
   ["scheduled_runner", ".github/workflows/mehran-intelligence-runner.yml", ["runIntelligenceSelfRepair", "source_security_audit", "inspect_repository", "run_repository_tests", "propose_code_patch"]]
 ]);
