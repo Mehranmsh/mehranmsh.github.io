@@ -157,9 +157,11 @@ jobs:
             const requestStartedAt = Date.now();
             const traceId = traceRunId + "-" + (++requestSequence);
             let responseStatus = 0;
+            let requestAttempts = 0;
             try {
               let lastError;
               for (let attempt = 0; attempt < 3; attempt++) {
+                requestAttempts = attempt + 1;
                 try {
                   const response = await fetch(base + path, {
                     ...options,
@@ -301,6 +303,27 @@ jobs:
                 }
               }
               throw lastError || new Error("Agent API request failed after retries.");
+            } catch (error) {
+              const elapsedMs = Math.max(0, Math.min(600000, Date.now() - requestStartedAt));
+              const allowedTransportCodes = new Set(["ECONNRESET","ECONNREFUSED","EPIPE","ENOTFOUND","ETIMEDOUT","UND_ERR_CONNECT_TIMEOUT","UND_ERR_SOCKET","ABORT_ERR"]);
+              const allowedErrorNames = new Set(["Error","TypeError","RangeError","SyntaxError","TimeoutError","AbortError"]);
+              const allowedMethods = new Set(["GET","POST","PUT","PATCH","DELETE"]);
+              const prior = error?.safeDiagnostic && typeof error.safeDiagnostic === "object" && !Array.isArray(error.safeDiagnostic) ? error.safeDiagnostic : {};
+              const method = String(options.method || "GET").toUpperCase();
+              error.safeDiagnostic = {
+                ...prior,
+                stage: typeof prior.stage === "string" ? prior.stage : "agent_api",
+                operation: typeof prior.operation === "string" ? prior.operation : timingRoute(path),
+                apiOperation: timingRoute(path),
+                traceId,
+                httpStatus: Number.isInteger(responseStatus) && responseStatus >= 100 && responseStatus <= 599 ? responseStatus : null,
+                httpMethod: allowedMethods.has(method) ? method : "OTHER",
+                requestAttempt: Math.max(1, Math.min(3, requestAttempts || 1)),
+                apiElapsedMs: elapsedMs,
+                errorName: allowedErrorNames.has(error?.name) ? error.name : "Error",
+                transportCode: allowedTransportCodes.has(error?.code) ? error.code : null
+              };
+              throw error;
             } finally {
               const elapsedMs = Date.now() - requestStartedAt;
               console.log(`[trace] ${traceId} ${timingRoute(path)} http=${responseStatus || "network_error"} elapsed_ms=${elapsedMs}`);
@@ -1184,6 +1207,11 @@ jobs:
                   ? Math.min(detail.responseLength, 24000) : null,
                 httpStatus,
                 httpStatusLabel: httpStatus ? "HTTP " + httpStatus : null,
+                apiOperation: ["mission_plan","mission_generate","repository_analyze","task_claim","task_result","package_finalize","worker_health","agent_api"].includes(detail.apiOperation) ? detail.apiOperation : null,
+                httpMethod: ["GET","POST","PUT","PATCH","DELETE","OTHER"].includes(detail.httpMethod) ? detail.httpMethod : null,
+                requestAttempt: Number.isInteger(detail.requestAttempt) && detail.requestAttempt >= 1 && detail.requestAttempt <= 3 ? detail.requestAttempt : null,
+                traceId: typeof detail.traceId === "string" && /^[A-Za-z0-9._:-]{1,100}$/.test(detail.traceId) ? detail.traceId : null,
+                apiElapsedMs: Number.isInteger(detail.apiElapsedMs) && detail.apiElapsedMs >= 0 ? Math.min(detail.apiElapsedMs, 600000) : null,
                 retryable,
                 dependencyState: Array.isArray(task.dependencies) && task.dependencies.length ? "has_dependencies" : "no_dependencies"
               };
