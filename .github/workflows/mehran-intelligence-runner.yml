@@ -1428,7 +1428,7 @@ jobs:
           const fs = await import("node:fs");
           let runnerLog = "";
           try { runnerLog = fs.readFileSync(process.env.RUNNER_TEMP + "/intelligence-runner.log", "utf8"); } catch {}
-          const requestFailures = [...runnerLog.matchAll(/^\\[request-failure\\] (\\{[^\\r\\n]{1,1600}\\})$/gm)]
+          const requestFailures = [...runnerLog.matchAll(/^\[request-failure\] (\{[^\r\n]{1,1600}\})$/gm)]
             .slice(0, 30)
             .flatMap(match => {
               try {
