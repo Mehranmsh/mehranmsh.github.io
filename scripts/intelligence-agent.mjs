@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { readFileSync, lstatSync, realpathSync } from "node:fs";
 import { sep } from "node:path";
 import { createHash } from "node:crypto";
+import { pathToFileURL } from "node:url";
 import { isAllowedPatchPath, isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 import { filterRepositoryInventoryPaths, getRepositoryModuleKey } from "./intelligence-repository-inventory.mjs";
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
@@ -390,7 +391,7 @@ async function main() {
   console.log(`Task ${bounded(taskId, 80)} finished with status: ${outcome.status}`);
 }
 
-if (process.env.MEHRAN_AGENT_LIBRARY_MODE !== "true") main().catch(error => {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch(error => {
   console.error(bounded(error.message || error, 1000));
   process.exitCode = 1;
 });
