@@ -119,7 +119,9 @@ test("bounded inspection serialization preserves a schema-valid semantic analysi
   assert.match(serializer, /inventory: value\?\.inventory === true \? true : undefined/);
   assert.match(serializer, /inventorySummary: compactInventorySummary/);
   assert.match(serializer, /inventorySummary: compact\.inventorySummary/);
-  assert.match(serializer, /dependencyAudit: compactAudit\(value\?\.dependencyAudit\)/);
+  assert.match(serializer, /auditSummary,/);
+  assert.match(serializer, /auditSummary: compact\.auditSummary/);
+  assert.match(serializer, /compactAuditSummary\(value\?\.dependencyAudit\)/);
 });
 
 test("semantic inspection selects deterministic path-aware source windows instead of file prefixes", () => {
