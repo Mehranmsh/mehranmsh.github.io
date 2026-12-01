@@ -83,3 +83,36 @@ export function auditRepositoryDependencies(sourceFiles) {
       : "No unresolved local imports or dependency cycles were detected."
   };
 }
+
+const TEST_FILE = /(?:^|\/)(?:__tests__\/)?[^/]+\.(?:test|spec)\.(?:mjs|cjs|js|jsx|ts|tsx)$/i;
+const SOURCE_FILE = /\.(?:mjs|cjs|js|jsx|ts|tsx|py)$/i;
+
+export function auditRegressionCoverage(sourceFiles) {
+  if (!Array.isArray(sourceFiles) || sourceFiles.length > 5000) {
+    return { status: "blocked", reason: "invalid_source_inventory", candidates: [], candidateCount: 0 };
+  }
+  const paths = new Set();
+  for (const item of sourceFiles) {
+    if (!item || typeof item.path !== "string" || item.path.startsWith("/") ||
+        item.path.split("/").includes("..")) {
+      return { status: "blocked", reason: "invalid_source_entry", candidates: [], candidateCount: 0 };
+    }
+    paths.add(item.path);
+  }
+  const testBases = new Set([...paths].filter((item) => TEST_FILE.test(item)).map((item) =>
+    item.replace(/\.(?:test|spec)\.(?:mjs|cjs|js|jsx|ts|tsx)$/i, "")
+  ));
+  const candidates = [...paths].filter((item) => {
+    if (!SOURCE_FILE.test(item) || TEST_FILE.test(item)) return false;
+    const base = item.replace(/\.(?:mjs|cjs|js|jsx|ts|tsx|py)$/i, "");
+    return !testBases.has(base);
+  }).sort();
+  return {
+    status: "completed",
+    candidateCount: candidates.length,
+    candidates: candidates.slice(0, 100),
+    summary: candidates.length
+      ? "Source files without a same-basename test/spec file are candidates for regression-test coverage review; this is a heuristic, not proof that tests are absent."
+      : "Every inventoried executable source file has a same-basename test/spec file."
+  };
+}
