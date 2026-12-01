@@ -151,20 +151,15 @@ export function auditIntelligenceToolchain(sourceFiles) {
     return { status: "blocked", reason: "action_allowlist_parse_failed", checkedActions: [], findings: [] };
   }
   const findings = [];
+  const marker = ": freezeCapability({";
   for (const action of runnerActions) {
-    const declaration = new RegExp("(?:^|\\\\n)\\\\s*" + action + "\\\\s*:\\\\s*freezeCapability\\\\(\\\\{");
-    const match = declaration.exec(capabilities);
-    let capabilityBlock = "";
-    if (match) {
-      const blockStart = match.index + match[0].length;
-      const nextDeclaration = /(?:^|\\n)\\s*[a-z][a-z0-9_]*\\s*:\\s*freezeCapability\\(\\{/g;
-      nextDeclaration.lastIndex = blockStart;
-      const next = nextDeclaration.exec(capabilities);
-      capabilityBlock = capabilities.slice(blockStart, next ? next.index : undefined);
-    }
-    if (!capabilityBlock || !new RegExp('id: "\\\\s*' + action + '"').test(capabilityBlock) ||
-        !/status: "\\\\s*active"/.test(capabilityBlock) ||
-        !/executors: \\[([^\\]]*"github_actions_runner")/s.test(capabilityBlock)) {
+    const capabilityStart = capabilities.indexOf(action + marker);
+    const blockStart = capabilityStart < 0 ? -1 : capabilityStart + action.length + marker.length;
+    const nextCapability = blockStart < 0 ? -1 : capabilities.indexOf(marker, blockStart);
+    const capabilityBlock = blockStart < 0 ? "" : capabilities.slice(blockStart, nextCapability < 0 ? undefined : nextCapability);
+    if (!capabilityBlock || !capabilityBlock.includes('id: "' + action + '"') ||
+        !capabilityBlock.includes('status: "active"') ||
+        !/executors:\\s*\\[[^\\]]*"github_actions_runner"/s.test(capabilityBlock)) {
       findings.push({ action, code: "runner_action_missing_active_capability" });
     }
     if (!diagnosticActions.includes(action)) {
