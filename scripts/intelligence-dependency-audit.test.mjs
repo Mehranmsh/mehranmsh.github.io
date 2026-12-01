@@ -1,0 +1,29 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { auditRepositoryDependencies } from "./intelligence-dependency-audit.mjs";
+
+test("dependency audit resolves local imports and reports missing local modules", () => {
+  const result = auditRepositoryDependencies([
+    { path: "scripts/a.mjs", source: 'import "./b.mjs"; import "./missing.mjs";' },
+    { path: "scripts/b.mjs", source: 'export const value = 1;' }
+  ]);
+  assert.equal(result.status, "completed");
+  assert.equal(result.files, 2);
+  assert.equal(result.edges, 1);
+  assert.deepEqual(result.unresolved, [{ from: "scripts/a.mjs", specifier: "./missing.mjs" }]);
+  assert.equal(result.cycleCount, 0);
+});
+
+test("dependency audit detects cycles without following external imports", () => {
+  const result = auditRepositoryDependencies([
+    { path: "a.mjs", source: 'import "node:fs"; import "./b.mjs";' },
+    { path: "b.mjs", source: 'export * from "./a.mjs";' }
+  ]);
+  assert.equal(result.edges, 2);
+  assert.equal(result.cycleCount, 1);
+});
+
+test("dependency audit rejects unsafe or oversized inventories", () => {
+  assert.equal(auditRepositoryDependencies([{ path: "../secret", source: "" }]).status, "blocked");
+  assert.equal(auditRepositoryDependencies(new Array(5001)).status, "blocked");
+});
