@@ -10,7 +10,6 @@ import { buildIntelligenceFeedbackReview } from "./scripts/intelligence-feedback
 import { normalizeIntelligenceAnswer } from "./scripts/intelligence-answer-quality.mjs";
 import { planIntelligenceRetry } from "./scripts/intelligence-retry-policy.mjs";
 import { classifyIntelligenceFailure } from "./scripts/intelligence-error-quarantine.mjs";
-import { buildIntelligencePatchGenerationRequestId } from "./scripts/intelligence-patch-request-id.mjs";
 import { classifyIntelligenceSchedulerError, classifyIntelligenceSchedulerStage } from "./scripts/intelligence-scheduler-diagnostics.mjs";
 import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-history.mjs";
 import { learnFromIntelligencePlanOutcomes } from "./scripts/intelligence-plan-learning.mjs";
@@ -161,6 +160,18 @@ async function sha256(value) {
     new TextEncoder().encode(value)
   );
   return toBase64Url(new Uint8Array(digest));
+}
+
+async function buildIntelligencePatchGenerationRequestId(taskId, baseSha) {
+  if (typeof taskId !== "string" || taskId.length < 1 || taskId.length > 160 ||
+      typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) {
+    throw new TypeError("A bounded task ID and exact base commit SHA are required.");
+  }
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode("mehran-intelligence-patch-request\n" + taskId + "\n" + baseSha)
+  );
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 async function hashPassword(password, iterations = PBKDF2_ITERATIONS) {
