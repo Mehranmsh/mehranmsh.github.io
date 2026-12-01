@@ -14,7 +14,16 @@ const ALLOWED_STAGES = new Set([
   "model_response_extraction", "budget_reservation", "analysis_validation",
   "input_validation", "repository_inspection", "repository_tests",
   "source_security_audit", "repository_quality_check",
-  "service_health_report", "patch_proposal_execution"
+  "service_health_report", "patch_proposal_execution",
+  "repository_tests_input", "repository_tests_ancestry", "repository_tests_worktree",
+  "repository_tests_container", "repository_tests_result_parse",
+  "patch_proposal_input", "patch_proposal_base_lookup", "patch_proposal_generation",
+  "patch_proposal_result_validation", "service_health_validation",
+  "repository_quality_metadata_fetch", "repository_quality_commit_fetch",
+  "repository_inspection_input", "repository_inspection_commit_lookup",
+  "repository_inspection_source_fetch", "repository_inspection_source_decode",
+  "repository_inspection_output_validation", "source_security_audit_source_fetch",
+  "source_security_audit_document_fetch", "source_security_audit_analysis"
 ]);
 
 const ACTION_STAGE = Object.freeze({
