@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { auditRepositoryDependencies, auditRegressionCoverage, auditIntelligenceToolchain } from "./intelligence-dependency-audit.mjs";
+import { auditRepositoryDependencies, auditRegressionCoverage, auditIntelligenceToolchain, auditIntelligenceSafetyBoundaries } from "./intelligence-dependency-audit.mjs";
 
 test("dependency audit resolves local imports and reports missing local modules", () => {
   const result = auditRepositoryDependencies([
@@ -68,5 +68,36 @@ test("toolchain audit reports active actions without a runner dispatch", () => {
   assert.equal(result.status, "completed");
   assert.deepEqual(result.findings, [
     { action: "source_security_audit", code: "runner_action_missing_dispatch" }
+  ]);
+});
+
+
+test("safety boundary audit verifies blocked privileged capabilities", () => {
+  const registry = [
+    "read_secrets", "wallet_operations", "arbitrary_shell", "merge_pull_request", "deploy"
+  ].map((action) => {
+    const permission = ["read_secrets", "wallet_operations", "arbitrary_shell"].includes(action)
+      ? 'permissionTier: "forbidden",'
+      : "requiresApproval: true,";
+    return action + ': freezeCapability({ status: "blocked", ' + permission + ' executors: [] }),';
+  }).join("\n");
+  const result = auditIntelligenceSafetyBoundaries([
+    { path: "scripts/intelligence-capabilities.mjs", source: registry }
+  ]);
+  assert.equal(result.status, "completed");
+  assert.deepEqual(result.findings, []);
+});
+
+test("safety boundary audit flags any privileged capability that becomes executable", () => {
+  const registry = 'read_secrets: freezeCapability({ status: "active", permissionTier: "forbidden", executors: ["github_actions_runner"] }),';
+  const result = auditIntelligenceSafetyBoundaries([
+    { path: "scripts/intelligence-capabilities.mjs", source: registry }
+  ]);
+  assert.deepEqual(result.findings, [
+    { action: "read_secrets", code: "privileged_capability_not_safely_blocked" },
+    { action: "wallet_operations", code: "privileged_capability_not_safely_blocked" },
+    { action: "arbitrary_shell", code: "privileged_capability_not_safely_blocked" },
+    { action: "merge_pull_request", code: "privileged_capability_not_safely_blocked" },
+    { action: "deploy", code: "privileged_capability_not_safely_blocked" }
   ]);
 });
