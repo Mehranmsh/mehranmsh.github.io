@@ -5830,13 +5830,15 @@ async function ensureIntelligencePatchProposalTable(env) {
       diff_sha256 TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'stored',
       created_at TEXT NOT NULL,
-      attempt_count INTEGER NOT NULL DEFAULT 0
+      attempt_count INTEGER NOT NULL DEFAULT 0,
+      failure_code TEXT NOT NULL DEFAULT ''
     )
   `).run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_intelligence_patch_proposals_created ON intelligence_patch_proposals(created_at DESC)").run();
   try { await env.DB.prepare("ALTER TABLE intelligence_patch_proposals ADD COLUMN runner_run_id TEXT").run(); } catch {}
   try { await env.DB.prepare("ALTER TABLE intelligence_patch_proposals ADD COLUMN claimed_at TEXT").run(); } catch {}
   try { await env.DB.prepare("ALTER TABLE intelligence_patch_proposals ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0").run(); } catch {}
+  try { await env.DB.prepare("ALTER TABLE intelligence_patch_proposals ADD COLUMN failure_code TEXT NOT NULL DEFAULT ''").run(); } catch {}
 }
 
 async function persistIntelligenceNotification(env, row) {
@@ -8479,8 +8481,8 @@ export default {
             const validation = validateQueuedPatchProposal(row);
             if (!validation.ok) {
               const quarantined = await env.DB.prepare(
-                "UPDATE intelligence_patch_proposals SET status='failed' WHERE proposal_id=? AND status=? AND (status!='claimed' OR claimed_at < datetime('now','-15 minutes'))"
-              ).bind(row.proposal_id,row.status).run();
+                "UPDATE intelligence_patch_proposals SET status='failed',failure_code=? WHERE proposal_id=? AND status=? AND (status!='claimed' OR claimed_at < datetime('now','-15 minutes'))"
+              ).bind(validation.code,row.proposal_id,row.status).run();
               if (quarantined.meta?.changes) quarantinedCount++;
               continue;
             }
