@@ -818,10 +818,39 @@ jobs:
               })) : [],
               limitations: Array.isArray(value.analysis.limitations) ? value.analysis.limitations.slice(0, 3).map(item => String(item).slice(0, 180)) : []
             } : { summary: "Semantic analysis unavailable after bounded serialization.", findings: [], limitations: ["Original analysis payload was absent."] };
+            const compactInventorySummary = value?.inventorySummary && typeof value.inventorySummary === "object" ? {
+              filesInspected: Number(value.inventorySummary.filesInspected || 0),
+              totalBytes: Number(value.inventorySummary.totalBytes || 0),
+              moduleCounts: Object.fromEntries(Object.entries(value.inventorySummary.moduleCounts || {}).slice(0, 8).map(([key, count]) => [String(key).slice(0, 40), Number(count)])),
+              moduleGroupCount: Number(value.inventorySummary.moduleGroupCount || 0),
+              inventorySha256: String(value.inventorySummary.inventorySha256 || "").slice(0, 64)
+            } : undefined;
+            const compactAudit = (audit) => audit && typeof audit === "object" ? {
+              status: String(audit.status || "unknown").slice(0, 24),
+              findingCount: Number(audit.findingCount || 0),
+              unresolvedCount: Number(audit.unresolvedCount || 0),
+              cycleCount: Number(audit.cycleCount || 0),
+              candidateCount: Number(audit.candidateCount || 0),
+              blockers: Array.isArray(audit.blockers) ? audit.blockers.slice(0, 4).map(item => String(item).slice(0, 100)) : undefined,
+              findings: Array.isArray(audit.findings) ? audit.findings.slice(0, 3).map(item => ({
+                action: String(item?.action || "").slice(0, 60),
+                code: String(item?.code || "").slice(0, 80),
+                path: String(item?.path || "").slice(0, 120),
+                severity: String(item?.severity || "").slice(0, 16)
+              })) : undefined
+            } : undefined;
             const compact = {
               type: value?.type || "read_only_report",
               generatedAt: value?.generatedAt || new Date().toISOString(),
               mode: value?.mode || "bounded_read_only_result",
+              inventory: value?.inventory === true ? true : undefined,
+              inventorySummary: compactInventorySummary,
+              dependencyAudit: compactAudit(value?.dependencyAudit),
+              regressionCoverage: compactAudit(value?.regressionCoverage),
+              toolchainAudit: compactAudit(value?.toolchainAudit),
+              safetyBoundaryAudit: compactAudit(value?.safetyBoundaryAudit),
+              autonomyReadiness: compactAudit(value?.autonomyReadiness),
+              platformAudit: compactAudit(value?.platformAudit),
               summary: value?.summary || null,
               repository: value?.repository || undefined,
               commitSha: value?.commitSha || undefined,
@@ -858,6 +887,8 @@ jobs:
                 type: compact.type,
                 generatedAt: compact.generatedAt,
                 mode: compact.mode,
+                inventory: compact.inventory,
+                inventorySummary: compact.inventorySummary,
                 repository: compact.repository,
                 commitSha: compact.commitSha,
                 files: compact.files,
