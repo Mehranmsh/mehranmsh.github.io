@@ -1,5 +1,6 @@
 import { buildDeterministicRoutinePlan } from "./scripts/intelligence-routine-planner.mjs";
 import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";
+import { validateQueuedPatchProposal } from "./scripts/intelligence-proposal-queue-policy.mjs";
 import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";
 import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";
 import { isAllowedPatchPath, isAllowedInspectionPath } from "./scripts/intelligence-patch-policy.mjs";
@@ -8475,30 +8476,15 @@ export default {
           const proposals = [];
           let quarantinedCount = 0;
           for (const row of rows.results || []) {
-            const proposalId = String(row.proposal_id || "");
-            const createdAt = typeof row.created_at === "string" ? row.created_at : "";
-            const createdDate = new Date(createdAt);
-            const artifactPath = "patch-proposals/" + createdAt.slice(0,4) + "/" + createdAt.slice(5,7) + "/" + proposalId + ".json";
-            const valid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(proposalId) &&
-              /^[a-f0-9]{40}$/.test(String(row.base_sha || "")) &&
-              isAllowedPatchPath(row.target_path) &&
-              typeof row.summary === "string" && row.summary.trim().length >= 12 && row.summary.length <= 500 &&
-              Number.isFinite(createdDate.getTime()) && createdDate.toISOString() === createdAt &&
-              row.artifact_path === artifactPath &&
-              /^[a-f0-9]{64}$/.test(String(row.artifact_sha256 || "")) &&
-              /^[a-f0-9]{64}$/.test(String(row.diff_sha256 || ""));
-            if (!valid) {
+            const validation = validateQueuedPatchProposal(row);
+            if (!validation.ok) {
               const quarantined = await env.DB.prepare(
                 "UPDATE intelligence_patch_proposals SET status='failed' WHERE proposal_id=? AND status=? AND (status!='claimed' OR claimed_at < datetime('now','-15 minutes'))"
               ).bind(row.proposal_id,row.status).run();
               if (quarantined.meta?.changes) quarantinedCount++;
               continue;
             }
-            proposals.push({
-              proposalId,baseSha:row.base_sha,targetPath:row.target_path,
-              summary:row.summary,path:row.artifact_path,artifactSha256:row.artifact_sha256,
-              diffSha256:row.diff_sha256,createdAt,attemptCount:Number(row.attempt_count)||0
-            });
+            proposals.push(validation.proposal);
             if (proposals.length >= 3) break;
           }
           return json({success:true,proposals,quarantinedCount});
