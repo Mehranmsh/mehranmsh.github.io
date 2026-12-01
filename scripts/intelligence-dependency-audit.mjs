@@ -164,7 +164,7 @@ export function auditIntelligenceToolchain(sourceFiles) {
         !capabilityBlock.includes("executors:") || !capabilityBlock.includes('"github_actions_runner"')) {
       findings.push({ action, code: "runner_action_missing_active_capability" });
     }
-    if (!agent.includes('task.actionType === "' + action + '" ')) {
+    if (!agent.includes('task.actionType === "' + action + '"')) {
       findings.push({ action, code: "runner_action_missing_dispatch" });
     }
     if (!diagnosticActions.includes(action)) {
