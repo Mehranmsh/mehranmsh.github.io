@@ -7,21 +7,32 @@ test("source security audit requires complete bounded evidence", () => {
   assert.equal(result.status, "blocked");
 });
 
-test("source security audit reports only complete inventory audit sections", () => {
+test("source security audit emits the exact Worker-accepted deterministic report contract", () => {
   const report = {
+    type: "inspect_repository",
     inventory: true,
     commitSha: "a".repeat(40),
-    inventorySummary: { filesInspected: 12, totalBytes: 1200 },
+    inventorySummary: { filesInspected: 12, totalBytes: 1200, inventorySha256: "b".repeat(64) },
+    sourceFileEvidence: {
+      "worker.js": { sha: "c".repeat(64), bytes: 800 },
+      ".github/workflows/mehran-intelligence-runner.yml": { sha: "d".repeat(64), bytes: 400 }
+    },
     safetyBoundaryAudit: { status: "completed", findingCount: 0 },
     platformAudit: { status: "completed", findingCount: 1 },
-    dependencyAudit: { status: "completed", unresolvedCount: 0 }
+    toolchainAudit: { status: "completed", findingCount: 0 },
+    dependencyAudit: { status: "completed", unresolvedCount: 0, cycleCount: 0 }
   };
   const result = summarizeSourceSecurityAudit({ status: "completed", result: JSON.stringify(report) });
   assert.equal(result.status, "completed");
   const parsed = JSON.parse(result.result);
-  assert.equal(parsed.mode, "bounded_read_only_source_security_audit");
-  assert.equal(parsed.platformAudit.findingCount, 1);
-  assert.equal(parsed.limitations.length, 2);
+  assert.equal(parsed.type, "source_security_audit");
+  assert.equal(parsed.mode, "deterministic_read_only_static_audit");
+  assert.equal(parsed.summary.checks, 6);
+  assert.equal(parsed.summary.failed, 1);
+  assert.equal(parsed.summary.status, "attention_required");
+  assert.ok(parsed.files["worker.js"]);
+  assert.ok(parsed.files[".github/workflows/mehran-intelligence-runner.yml"]);
+  assert.equal(parsed.checks.length, parsed.summary.checks);
 });
 
 test("source security audit rejects missing audit sections and malformed reports", () => {
