@@ -9,6 +9,7 @@ import {
 import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import { normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./intelligence-objective-verification.mjs";
 import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } from "./intelligence-analysis-validation.mjs";
+import { MAX_PROPOSAL_RUNNER_ATTEMPTS, isRetryableProposalRunnerFailure, shouldRetryProposalRunnerFailure } from "./intelligence-proposal-retry-policy.mjs";
 
 const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 const indexSource = await readFile(new URL("../index.html", import.meta.url), "utf8");
@@ -4634,4 +4635,25 @@ test("verified proposal PR runner preserves GitHub list responses for idempotent
   assert.match(proposalPrRunnerSource, /git\/ref\/heads\//);
   assert.match(proposalPrRunnerSource, /existingCommit\.tree\?\.sha !== tree\.sha/);
   assert.match(proposalPrRunnerSource, /existingCommit\.parents\?\.\[0\]\?\.sha !== baseSha/);
+});
+
+
+test("proposal PR runner retries only transient failures within a bounded attempt budget", () => {
+  assert.equal(MAX_PROPOSAL_RUNNER_ATTEMPTS, 4);
+  assert.equal(isRetryableProposalRunnerFailure(Object.assign(new Error("GitHub API unavailable"), { status: 503 })), true);
+  assert.equal(isRetryableProposalRunnerFailure(Object.assign(new Error("rate limited"), { status: 429 })), true);
+  assert.equal(isRetryableProposalRunnerFailure(new Error("ECONNRESET")), true);
+  assert.equal(isRetryableProposalRunnerFailure(Object.assign(new Error("stale proposal base"), { status: 409 })), false);
+  assert.equal(shouldRetryProposalRunnerFailure(Object.assign(new Error("temporary upstream failure"), { status: 502 }), 1), true);
+  assert.equal(shouldRetryProposalRunnerFailure(Object.assign(new Error("temporary upstream failure"), { status: 502 }), 3), true);
+  assert.equal(shouldRetryProposalRunnerFailure(Object.assign(new Error("temporary upstream failure"), { status: 502 }), 4), false);
+  assert.equal(shouldRetryProposalRunnerFailure(new Error("permanent validation failure"), 1), false);
+  assert.match(proposalPrRunnerSource, /shouldRetryProposalRunnerFailure\(error, claimAttempt\)/);
+  assert.match(proposalPrRunnerSource, /status: retry \? "retry" : "failed"/);
+  assert.match(proposalPrRunnerSource, /claimAttempt > MAX_PROPOSAL_RUNNER_ATTEMPTS/);
+  assert.match(workerSource, /attempt_count INTEGER NOT NULL DEFAULT 0/);
+  assert.match(workerSource, /attempt_count=MIN\(attempt_count\+1,5\)/);
+  assert.match(workerSource, /attemptCount:Number\(record\.attempt_count\)\|\|0/);
+  assert.match(workerSource, /"retry"\) THEN 'stored' ELSE \?/);
+  assert.match(workerSource, /attempt_count<4/);
 });
