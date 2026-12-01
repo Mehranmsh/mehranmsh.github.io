@@ -60,5 +60,7 @@ test("only allowlisted Worker diagnostic stages are retained", () => {
     "load_claimed_task"
   );
   assert.equal(extractSafeExecutorStage('{"diagnostic":{"stage":"wallet_lookup"}}', "task_claim"), "task_claim");
+  assert.equal(extractSafeExecutorStage('{"metadata":{"stage":"load_claimed_task"},"diagnostic":{"name":"Error"}}', "task_claim"), "task_claim");
+  assert.equal(extractSafeExecutorStage('{"diagnostic":{"stage":"load_claimed_task"}}', "task_claim"), "load_claimed_task");
   assert.equal(extractSafeExecutorStage("not-json", "unknown_stage"), "agent_api_request");
 });
