@@ -255,7 +255,7 @@ export function inspectRepository(payload) {
       summary: { filesInspected: files.length, totalBytes: sampleBytes },
       inventory: inventoryMode,
       inventorySummary: {
-        filesInspected: dependencySources.length,
+        filesInspected: inspectionPaths.length,
         totalBytes,
         moduleCounts: compactModuleCounts,
         moduleGroupCount: sortedModules.length,
@@ -277,7 +277,14 @@ export function inspectRepository(payload) {
           ...(safetyBoundaryAudit.status === "completed" && safetyBoundaryAudit.findingCount ? [{ severity: "critical", category: "privileged_capability_boundary_drift", count: safetyBoundaryAudit.findingCount }] : []),
           ...(autonomyReadiness.status === "completed" && autonomyReadiness.blockers.length ? [{ severity: "high", category: "autonomy_readiness_contract_gaps", count: autonomyReadiness.blockers.length }] : []),
           ...(platformAudit.status === "completed" && platformAudit.findingCount ? [{ severity: "high", category: "platform_surface_findings", count: platformAudit.findingCount }] : [])
-        ],
+        ].slice(0, 8).map(item => ({
+          severity: item.severity,
+          title: item.category,
+          rootCause: "Static repository audit identified " + item.count + " candidate issue(s) in " + item.category + ".",
+          recommendation: "Review the corresponding structured audit section before proposing any source change.",
+          evidence: [],
+          regressionTests: []
+        })),
         limitations: ["This task records source inventory only; semantic code review is a separate, quota-controlled mission."]
       }
     })
