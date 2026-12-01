@@ -194,18 +194,13 @@ export function inspectRepository(payload) {
       const module = getRepositoryModuleKey(path);
       moduleCounts[module] = (moduleCounts[module] || 0) + 1;
       inventoryHasher.update(path + ":" + sha256 + "\n");
-      if (files.length < 6 && bytes <= 700000) {
+      const lineCount = source.split("\n").length - (source.endsWith("\n") ? 1 : 0);
+      if (files.length < 6 && bytes <= 700000 && lineCount <= 20000) {
         const blobSha = execFileSync("git", ["rev-parse", commitSha + ":" + path], {
           encoding: "utf8", timeout: 10000
         }).trim().toLowerCase();
         if (!/^[a-f0-9]{40}$/.test(blobSha)) throw new Error("A source blob identity was not verified.");
-        files.push({
-          path,
-          blobSha,
-          bytes,
-          lineCount: source.split("\n").length - (source.endsWith("\n") ? 1 : 0),
-          symbols: []
-        });
+        files.push({ path, blobSha, bytes, lineCount, symbols: [] });
         sampleBytes += bytes;
       }
     } catch {
