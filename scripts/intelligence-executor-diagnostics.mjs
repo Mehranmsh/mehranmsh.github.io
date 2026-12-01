@@ -37,3 +37,10 @@ export function classifyExecutorFailure({ actionType, stage, message } = {}) {
 export function serializeExecutorFailure(input) {
   return JSON.stringify(classifyExecutorFailure(input));
 }
+
+export function extractSafeExecutorStage(responseText, fallbackStage = "agent_api_request") {
+  const safeFallback = STAGES.has(fallbackStage) ? fallbackStage : "agent_api_request";
+  const boundedText = typeof responseText === "string" ? responseText.slice(0, 65536) : "";
+  const match = boundedText.match(/"stage"\\s*:\\s*"([a-z_]{1,48})"/);
+  return match && STAGES.has(match[1]) ? match[1] : safeFallback;
+}
