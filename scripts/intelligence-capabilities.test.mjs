@@ -1901,7 +1901,7 @@ test("agent validates claimed task envelopes and returns the claim token", () =>
   assert.match(agentSource, /const allowedActions = new Set\(\[/);
   assert.match(agentSource, /allowedActions\.has\(task\.actionType\)/);
   assert.match(agentSource, /Claimed task envelope is invalid/);
-  assert.match(agentSource, /JSON\.stringify\(\{ claimToken, status: outcome\.status, result: bounded\(outcome\.result, 2900\) \}\)/);
+  assert.match(agentSource, /JSON\.stringify\(\{\s*claimToken,\s*status: outcome\.status,\s*result: bounded\(outcome\.result, 2900\),\s*retryable: shouldRetryIntelligenceTaskResult\(outcome\.status, outcome\.result\)\s*\}\)/);
   assert.match(agentSource, /encodeURIComponent\(taskId\)/);
   assert.doesNotMatch(agentSource, /encodeURIComponent\(task\.id\)/);
 });
