@@ -1647,6 +1647,9 @@ test("scheduled Intelligence runner is single-flight, secret-backed and restrict
   assert.match(runner, /task\.assignedTo/);
   assert.match(runner, /secrets\.MEHRAN_AGENT_TOKEN/);
   assert.ok(runner.includes("secrets.MEHRAN_ORCHESTRATOR_TOKEN"));
+  assert.match(runner, /allowedStages = new Set\(\["agent_api"/, "runner must preserve the safe Agent API failure stage");
+  assert.match(runner, /operation: stage === "agent_api" \? operation : null/, "runner must preserve only allowlisted Agent API operation names");
+  assert.match(runner, /operation: \["mission_plan", "mission_generate", "repository_analyze"/, "sanitized diagnostics must preserve only allowlisted API operations");
   assert.match(runner, /failureStage: \/\^\[a-z0-9_\]\{1,48\}\$\//,
     "sanitized diagnostics must preserve only bounded failure stages");
   assert.match(runner, /httpStatus: Number\.isInteger\(row\?\.httpStatus\).*row\.httpStatus <= 599/,
