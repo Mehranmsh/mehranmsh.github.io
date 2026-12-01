@@ -1,6 +1,4 @@
 import test from "node:test";
-import { createHash } from "node:crypto";
-import { buildIntelligencePatchGenerationRequestId } from "./intelligence-patch-request-id.mjs";
 import "./intelligence-scheduler-diagnostics.test.mjs";
 import "./intelligence-mission-generator-policy.test.mjs";
 import "./intelligence-mission-generator-d1.test.mjs";
@@ -2017,6 +2015,8 @@ test("independent runner recovery is main-only, retries at most once, and escala
 
 
 test("patch proposal result validation uses the same deterministic request ID as the runner", async () => {
+  const { createHash } = await import("node:crypto");
+  const { buildIntelligencePatchGenerationRequestId } = await import("./intelligence-patch-request-id.mjs");
   const taskId = "task-12345678";
   const baseSha = "a".repeat(40);
   const expected = createHash("sha256")
