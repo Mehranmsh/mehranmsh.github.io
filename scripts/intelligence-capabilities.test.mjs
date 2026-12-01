@@ -2023,11 +2023,11 @@ test("patch proposal result validation uses the same deterministic request ID as
   const helperSource = readFileSync(new URL("./intelligence-patch-request-id.mjs", import.meta.url), "utf8");
 
   assert.match(helperSource, /mehran-intelligence-patch-request\\n/);
-  assert.match(helperSource, /cryptoProvider\\.subtle\\.digest\\("SHA-256"/);
-  assert.match(runnerSource, /buildPatchGenerationRequestId\\(task\\.id, baseSha\\)/);
-  assert.match(workerSource, /buildIntelligencePatchGenerationRequestId\\(id, parsedReport\\.baseSha\\)/);
-  assert.doesNotMatch(workerSource, /parsedReport\\.requestId !== id/);
-  assert.match(helperSource, /return Array\\.from\\(new Uint8Array\\(digest\\), byte => byte\\.toString\\(16\\)\\.padStart\\(2, "0"\\)\\)\\.join\\(" "\\)/);
+  assert.match(helperSource, /cryptoProvider\.subtle\.digest\("SHA-256"/);
+  assert.match(runnerSource, /buildPatchGenerationRequestId\(task\.id, baseSha\)/);
+  assert.match(workerSource, /buildIntelligencePatchGenerationRequestId\(id, parsedReport\.baseSha\)/);
+  assert.doesNotMatch(workerSource, /parsedReport\.requestId !== id/);
+  assert.match(helperSource, /return Array\.from\(new Uint8Array\(digest\), byte => byte\.toString\(16\)\.padStart\(2, "0"\)\)\.join\(""\)/);
   assert.equal(expected.length, 64);
   assert.notEqual(expected, "");
 });
