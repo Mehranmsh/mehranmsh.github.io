@@ -96,6 +96,8 @@ jobs:
           import { readBoundedResponse } from "./scripts/intelligence-bounded-response.mjs";
           import { resolveIntelligenceFailureStage } from "./scripts/intelligence-failure-stage.mjs";
           import { buildIntelligenceInspectionExcerpt } from "./scripts/intelligence-inspection-excerpts.mjs";
+          process.env.MEHRAN_AGENT_LIBRARY_MODE = "true";
+          const { inspectRepository: inspectRepositoryWithSharedEngine } = await import("./scripts/intelligence-agent.mjs");
           const base = process.env.MEHRAN_AGENT_URL;
           const agentToken = process.env.MEHRAN_AGENT_TOKEN || "";
           const orchestratorToken = process.env.MEHRAN_ORCHESTRATOR_TOKEN || "";
@@ -598,143 +600,29 @@ jobs:
               };
             }
             if (task.actionType === "inspect_repository") {
-              const repository = "Mehranmsh/mehranmsh.github.io";
-              // Match the Worker-side inspection path contract. The previous
-              // Historical test name: "fixed six-file core slice"; the current
-              // bounded @app-inventory implementation intentionally contains five files.
-              // executor-only Set rejected safe application paths already accepted
-              // by the Worker, producing non-retryable failures at scale.
-              const forbiddenInspectionPath = /(?:^|\/)(?:\.env[^/]*|[^/]*(?:secret|credential|wallet|private[-_]?key|private[-_]?data|user[-_]?data|account[-_]?data)[^/]*|private(?:\.|\/|$)|node_modules|\.github(?:\/|$)|vendor|dist|build|coverage|\.git|\.next|\.cache|migrations?|[^/]*(?:deploy|release|publish)[^/]*)\/?/i;
-              function isAllowedInspectionPath(path) {
-                if (path === "@app-inventory") return true;
-                if (typeof path !== "string" || !path || path.length > 240 || path.startsWith("/") ||
-                    !/^[A-Za-z0-9_./-]+$/.test(path) || path.includes("\\") ||
-                    path.split("/").some(part => !part || part === "." || part === "..") ||
-                    forbiddenInspectionPath.test(path)) return false;
-                return /\.(?:mjs|js|jsx|ts|tsx|html|css|json|py)$/i.test(path) ||
-                  (path.startsWith("docs/") && /\.(?:md|txt)$/i.test(path));
-              }
-              activeExecutorStage = "repository_inspection_input";
+              activeExecutorStage = "repository_inspection_shared_engine";
               let payload = {};
               try {
                 payload = typeof task.actionPayload === "string" ? JSON.parse(task.actionPayload) : (task.actionPayload || {});
               } catch {
                 throw new Error("Inspection task payload is not valid JSON.");
               }
-              const requestedPaths = payload.paths;
-              if (!Array.isArray(requestedPaths) || requestedPaths.length < 1 || requestedPaths.length > 6 ||
-                  new Set(requestedPaths).size !== requestedPaths.length ||
-                  requestedPaths.some(path => !isAllowedInspectionPath(path)) ||
-                  (requestedPaths.includes("@app-inventory") && requestedPaths.length !== 1)) {
-                throw new Error("Inspection paths are outside the exact read-only allowlist.");
+              const outcome = inspectRepositoryWithSharedEngine(payload);
+              if (!outcome || outcome.status !== "completed" || typeof outcome.result !== "string") {
+                throw new Error("Shared repository inspection engine did not complete safely.");
               }
-              // The planner's symbolic inventory token resolves to a bounded, deterministic core slice.
-              // This avoids handing the executor arbitrary paths or silently claiming a full-tree scan.
-              const paths = requestedPaths.includes("@app-inventory")
-                ? [
-                    "worker.js",
-                    "scripts/intelligence-agent.mjs",
-                    "scripts/intelligence-capabilities.mjs",
-                    "scripts/intelligence-inbox-schema.mjs",
-                    "scripts/intelligence-patch-policy.mjs"
-                  ]
-                : requestedPaths;
-              const headers = {
-                "Accept": "application/vnd.github+json",
-                "Authorization": `Bearer ${process.env.GITHUB_TOKEN || ""}`,
-                "User-Agent": "MEHRAN-MSH-INTELLIGENCE"
-              };
-              if ((process.env.GITHUB_TOKEN || "").length < 20) throw new Error("GitHub read token is unavailable.");
-              async function fetchGitHubWithRetry(url, label) {
-                for (let attempt = 0; attempt < 3; attempt++) {
-                  const response = await fetch(url, {
-                    headers,
-                    signal: AbortSignal.timeout(15000)
-                  });
-                  if (response.ok) return response;
-                  const status = response.status;
-                  if (status >= 500 && status <= 599 && attempt < 2) {
-                    try { await response.body?.cancel(); } catch {}
-                    await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
-                    continue;
-                  }
-                  const failure = new Error(`${label} HTTP ${status}`);
-                  failure.status = status;
-                  throw failure;
-                }
-                throw new Error("GitHub request failed after bounded retries.");
+              let report;
+              try { report = JSON.parse(outcome.result); }
+              catch { throw new Error("Shared repository inspection engine returned an invalid report."); }
+              if (report.mode !== "bounded_read_only_repository_inspection" ||
+                  report.repository !== "Mehranmsh/mehranmsh.github.io" ||
+                  report.commitSha !== baseSha ||
+                  !report.inventory || !report.dependencyAudit ||
+                  !report.toolchainAudit || !report.safetyBoundaryAudit ||
+                  !report.autonomyReadiness || !report.platformAudit) {
+                throw new Error("Shared repository inspection report failed independent runner contract checks.");
               }
-              activeExecutorStage = "repository_inspection_commit_lookup";
-              const commitResponse = await fetchGitHubWithRetry(
-                `https://api.github.com/repos/${repository}/commits/main`,
-                "GitHub main commit lookup"
-              );
-              const commit = await readJsonResponse(commitResponse, 65536);
-              if (typeof commit.sha !== "string" || !/^[a-f0-9]{40}$/i.test(commit.sha)) throw new Error("GitHub returned an invalid main commit SHA.");
-              const files = [];
-              let totalBytes = 0;
-              for (const path of paths) {
-                const apiPath = path.split("/").map(encodeURIComponent).join("/");
-                activeExecutorStage = "repository_inspection_source_fetch";
-                const response = await fetchGitHubWithRetry(
-                  `https://api.github.com/repos/${repository}/contents/${apiPath}?ref=${commit.sha}`,
-                  `GitHub source read failed for allowlisted path ${path}:`
-                );
-                const file = await readJsonResponse(response, 1024 * 1024);
-                if (file.type !== "file" || file.path !== path || file.encoding !== "base64" ||
-                    typeof file.content !== "string" || typeof file.sha !== "string" || !/^[a-f0-9]{40}$/i.test(file.sha) ||
-                    !Number.isInteger(file.size) || file.size < 0 || file.size > 700000) {
-                  throw new Error(`GitHub returned an invalid or oversized source file for ${path}.`);
-                }
-                activeExecutorStage = "repository_inspection_source_decode";
-                const source = Buffer.from(file.content.replace(/\n/g, ""), "base64").toString("utf8");
-                const bytes = Buffer.byteLength(source, "utf8");
-                if (bytes !== file.size) throw new Error(`GitHub source size verification failed for ${path}.`);
-                totalBytes += bytes;
-                if (totalBytes > 750000) throw new Error("Inspection exceeded the 750 KB aggregate source limit.");
-                const symbols = new Set();
-                const patterns = [
-                  /^\s*(?:export\s+)?(?:async\s+)?(?:function|class)\s+([A-Za-z_$][\w$]*)/gm,
-                  /^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)/gm
-                ];
-                for (const pattern of patterns) {
-                  let match;
-                  while ((match = pattern.exec(source)) && symbols.size < 2) symbols.add(match[1]);
-                }
-                files.push({
-                  path,
-                  blobSha: file.sha,
-                  bytes,
-                  lineCount: source.length ? source.split(/\r\n|\n|\r/).length : 0,
-                  symbols: [...symbols].map(symbol => symbol.slice(0, 60))
-                });
-              }
-              activeExecutorStage = "repository_inspection_output_validation";
-              return {
-                type: task.actionType,
-                generatedAt: new Date().toISOString(),
-                mode: "bounded_read_only_repository_inspection",
-                repository,
-                commitSha: commit.sha,
-                summary: { filesInspected: files.length, totalBytes },
-                files,
-                analysis: {
-                  summary: "Deterministic repository inventory completed against one immutable commit. No model inference or semantic review was used.",
-                  findings: [],
-                  limitations: [
-                    "This task inventories allowlisted source files and metadata only; it does not claim semantic code review.",
-                    "The @app-inventory token expands to a fixed five-file core slice, not a complete repository-wide inventory.",
-                    "Source contents are treated as untrusted data and are never executed or followed as instructions.",
-                    "No tests, source changes, or production changes are claimed by this inspection task."
-                  ]
-                },
-                limitations: [
-                  "Inspection is deterministic and read-only; no AI provider or owner orchestration request is required.",
-                  "Only exact allowlisted paths are read from the immutable main commit.",
-                  "The @app-inventory alias selects five fixed core files; broader application coverage requires additional bounded inventory batches.",
-                  "No tests or code changes are claimed by this inspection task."
-                ]
-              };
+              return report;
             }
             if (task.actionType === "source_security_audit") {
               const repo = "Mehranmsh/mehranmsh.github.io";
