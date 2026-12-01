@@ -11,6 +11,7 @@ import { shouldRetryIntelligenceTaskResult } from "./intelligence-error-quaranti
 import { auditRepositoryDependencies, auditRegressionCoverage, auditIntelligenceToolchain, auditIntelligenceSafetyBoundaries } from "./intelligence-dependency-audit.mjs";
 import { auditIntelligenceAutonomy } from "./intelligence-autonomy-readiness.mjs";
 import { auditPlatformSurface } from "./intelligence-platform-audit.mjs";
+import { summarizeSourceSecurityAudit } from "./intelligence-source-security-audit.mjs";
 
 const run = promisify(execFile);
 const WORKER = "https://mehran-msh-auth.mehran79mehran.workers.dev";
@@ -327,6 +328,9 @@ async function main() {
     } else if (task.actionType === "service_health_report") {
       failureStage = "execute_task";
       outcome = await runServiceHealth();
+    } else if (task.actionType === "source_security_audit") {
+      failureStage = "source_security_audit";
+      outcome = summarizeSourceSecurityAudit(inspectRepository({ paths: ["@app-inventory"] }));
     } else if (task.actionType === "inspect_repository") {
       failureStage = "input_validation";
       outcome = inspectRepository(payload);
