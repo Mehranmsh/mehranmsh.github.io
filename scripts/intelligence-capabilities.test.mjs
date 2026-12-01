@@ -2,6 +2,7 @@ import test from "node:test";
 import "./intelligence-dependency-audit.test.mjs";
 import "./intelligence-autonomy-readiness.test.mjs";
 import "./intelligence-platform-audit.test.mjs";
+import "./intelligence-source-security-audit.test.mjs";
 import "./intelligence-scheduler-diagnostics.test.mjs";
 import "./intelligence-mission-generator-policy.test.mjs";
 import "./intelligence-mission-generator-d1.test.mjs";
