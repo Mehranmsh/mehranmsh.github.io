@@ -8,7 +8,7 @@ import { filterRepositoryInventoryPaths, getRepositoryModuleKey } from "./intell
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
 import { serializeExecutorFailure, extractSafeExecutorStage } from "./intelligence-executor-diagnostics.mjs";
 import { shouldRetryIntelligenceTaskResult } from "./intelligence-error-quarantine.mjs";
-import { auditRepositoryDependencies, auditRegressionCoverage } from "./intelligence-dependency-audit.mjs";
+import { auditRepositoryDependencies, auditRegressionCoverage, auditIntelligenceToolchain } from "./intelligence-dependency-audit.mjs";
 
 const run = promisify(execFile);
 const WORKER = "https://mehran-msh-auth.mehran79mehran.workers.dev";
@@ -210,6 +210,7 @@ function inspectRepository(payload) {
   }
   const dependencyAudit = auditRepositoryDependencies(dependencySources);
   const regressionCoverage = auditRegressionCoverage(dependencySources);
+  const toolchainAudit = auditIntelligenceToolchain(dependencySources);
   const sortedModules = Object.entries(moduleCounts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const compactModuleCounts = Object.fromEntries(sortedModules.slice(0, 24));
   return {
@@ -230,12 +231,14 @@ function inspectRepository(payload) {
       },
       dependencyAudit,
       regressionCoverage,
+      toolchainAudit,
       analysis: {
         summary: "A deterministic inventory and local dependency audit of the tracked safe application source tree was completed.",
         findings: dependencyAudit.status === "completed" ? [
           ...(dependencyAudit.unresolvedCount ? [{ severity: "medium", category: "unresolved_local_imports", count: dependencyAudit.unresolvedCount }] : []),
           ...(dependencyAudit.cycleCount ? [{ severity: "medium", category: "dependency_cycles", count: dependencyAudit.cycleCount }] : []),
-          ...(regressionCoverage.candidateCount ? [{ severity: "low", category: "test_coverage_candidates", count: regressionCoverage.candidateCount }] : [])
+          ...(regressionCoverage.candidateCount ? [{ severity: "low", category: "test_coverage_candidates", count: regressionCoverage.candidateCount }] : []),
+          ...(toolchainAudit.findingCount ? [{ severity: "high", category: "intelligence_toolchain_contract_drift", count: toolchainAudit.findingCount }] : [])
         ] : [],
         limitations: ["This task records source inventory only; semantic code review is a separate, quota-controlled mission."]
       }
