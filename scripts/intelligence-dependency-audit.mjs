@@ -200,7 +200,7 @@ export function auditIntelligenceToolchain(sourceFiles) {
   }
   const createPrMarker = "create_pull_request" + marker;
   const createPrStart = capabilities.indexOf(createPrMarker);
-  if (createPrStart >= 0) {
+  if (createPrStart >= 0 && (typeof worker === "string" || typeof proposalWorkflow === "string" || typeof proposalRunner === "string")) {
     const blockStart = createPrStart + createPrMarker.length;
     const nextCapability = capabilities.indexOf(marker, blockStart);
     const block = capabilities.slice(blockStart, nextCapability < 0 ? undefined : nextCapability);
