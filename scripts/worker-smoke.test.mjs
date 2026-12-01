@@ -3235,6 +3235,14 @@ test("MCP work-package validation rejects arbitrary actions, forward dependencie
     ...base,
     scope: { ...base.scope, mission: "x".repeat(12000) }
   }).ok, false, "scope payloads remain capped at 12 KB");
+  const intakeStart = workerSource.indexOf('if (path === "/agent/v1/work-packages" && method === "POST")');
+  const intakeEnd = workerSource.indexOf('if (path === "/agent/v1/work-packages/pending-finalization"', intakeStart);
+  assert.ok(intakeStart >= 0 && intakeEnd > intakeStart, "HTTP work-package intake route must exist");
+  const intakeRoute = workerSource.slice(intakeStart, intakeEnd);
+  assert.match(intakeRoute, /scopeBytes > 12000/);
+  assert.match(intakeRoute, /Work package scope exceeds the 12 KB limit/);
+  assert.doesNotMatch(intakeRoute, /scopeJson\.length > 4000|4 KB limit/,
+    "HTTP intake must use the same 12 KB byte ceiling as the MCP validator");
 });
 
 test("Intelligence chat applies a bounded answer gate and self-review policy", () => {
