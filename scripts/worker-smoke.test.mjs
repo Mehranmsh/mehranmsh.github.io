@@ -725,7 +725,8 @@ test("Agent patch proposal runner checkpoints an immutable base and scopes its s
   assert.match(runnerSource, /retryable = !isWorkersAIInferenceFailure && \(/);
   assert.match(runnerSource, /isWorkersAIInferenceFailure = detail\.stage === "workers_ai_inference"/);
   assert.match(runnerSource, /JSON\.stringify\(\{ status, result, retryable, claimToken: task\.claimToken \}\)/);
-  assert.match(workerSource, /parsedReport\.requestId !== id/);
+  assert.match(workerSource, /buildIntelligencePatchGenerationRequestId\(id, parsedReport\.baseSha\)/);
+  assert.match(workerSource, /parsedReport\.requestId !== expectedRequestId/);
   assert.match(workerSource, /checkpoint\.baseSha !== parsedReport\.baseSha/);
   assert.match(workerSource, /parsedReport\.requestHash !== expectedHash/);
 });

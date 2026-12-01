@@ -162,6 +162,18 @@ async function sha256(value) {
   return toBase64Url(new Uint8Array(digest));
 }
 
+async function buildIntelligencePatchGenerationRequestId(taskId, baseSha) {
+  if (typeof taskId !== "string" || taskId.length < 1 || taskId.length > 160 ||
+      typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) {
+    throw new TypeError("A bounded task ID and exact base commit SHA are required.");
+  }
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode("mehran-intelligence-patch-request\n" + taskId + "\n" + baseSha)
+  );
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 async function hashPassword(password, iterations = PBKDF2_ITERATIONS) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const key = await crypto.subtle.importKey(
@@ -9207,8 +9219,9 @@ export default {
                 checkpoint = JSON.parse(before.checkpoint_json || "{}");
               } catch { return error("Stored patch-task payload or checkpoint is invalid.",422); }
               const expectedHash = await sha256(parsedReport.baseSha + "\n" + String(expectedPayload.objective || "").trim() + "\n" + String(expectedPayload.targetPath || ""));
+              const expectedRequestId = await buildIntelligencePatchGenerationRequestId(id, parsedReport.baseSha);
               if (!expectedPayload || typeof expectedPayload.objective !== "string" ||
-                  parsedReport.requestId !== id || parsedReport.targetPath !== expectedPayload.targetPath || checkpoint.baseSha !== parsedReport.baseSha ||
+                  parsedReport.requestId !== expectedRequestId || parsedReport.targetPath !== expectedPayload.targetPath || checkpoint.baseSha !== parsedReport.baseSha ||
                   parsedReport.requestHash !== expectedHash) {
                 return error("Patch proposal report does not match the immutable task objective, ID, and base commit.",422);
               }
