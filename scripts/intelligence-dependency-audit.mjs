@@ -116,3 +116,64 @@ export function auditRegressionCoverage(sourceFiles) {
       : "Every inventoried executable source file has a same-basename test/spec file."
   };
 }
+
+/**
+ * Check that the runner's task allowlist, capability registry, and safe
+ * diagnostic classifier agree. This is static text inspection only.
+ */
+export function auditIntelligenceToolchain(sourceFiles) {
+  if (!Array.isArray(sourceFiles) || sourceFiles.length > 5000) {
+    return { status: "blocked", reason: "invalid_source_inventory", checkedActions: [], findings: [] };
+  }
+  const sources = new Map();
+  for (const item of sourceFiles) {
+    if (!item || typeof item.path !== "string" || typeof item.source !== "string" ||
+        item.path.startsWith("/") || item.path.split("/").includes("..")) {
+      return { status: "blocked", reason: "invalid_source_entry", checkedActions: [], findings: [] };
+    }
+    sources.set(item.path, item.source);
+  }
+  const agent = sources.get("scripts/intelligence-agent.mjs");
+  const capabilities = sources.get("scripts/intelligence-capabilities.mjs");
+  const diagnostics = sources.get("scripts/intelligence-executor-diagnostics.mjs");
+  if (![agent, capabilities, diagnostics].every((value) => typeof value === "string")) {
+    return { status: "blocked", reason: "required_control_plane_source_missing", checkedActions: [], findings: [] };
+  }
+  function extractSet(source, expression) {
+    const match = expression.exec(source);
+    if (!match) return null;
+    return [...match[1].matchAll(/["']([a-z][a-z0-9_]*)["']/g)].map((item) => item[1]);
+  }
+  const runnerActions = extractSet(agent, /const allowedActions = new Set\(\[([\s\S]*?)\]\);/);
+  const diagnosticActions = extractSet(diagnostics, /const ACTIONS = new Set\(\[([\s\S]*?)\]\);/);
+  if (!runnerActions || !diagnosticActions || new Set(runnerActions).size !== runnerActions.length) {
+    return { status: "blocked", reason: "action_allowlist_parse_failed", checkedActions: [], findings: [] };
+  }
+  const findings = [];
+  for (const action of runnerActions) {
+    const capabilityStart = capabilities.indexOf(action + ": freezeCapability({");
+    const nextCapability = capabilities.indexOf(": freezeCapability({", capabilityStart + 1);
+    const capabilityBlock = capabilityStart < 0 ? "" : capabilities.slice(capabilityStart, nextCapability < 0 ? undefined : nextCapability);
+    if (!capabilityBlock || !new RegExp('id: "' + action + '"').test(capabilityBlock) ||
+        !/status: "active"/.test(capabilityBlock) ||
+        !/executors: \[[^\]]*"github_actions_runner"/s.test(capabilityBlock)) {
+      findings.push({ action, code: "runner_action_missing_active_capability" });
+    }
+    if (!diagnosticActions.includes(action)) {
+      findings.push({ action, code: "runner_action_missing_failure_classifier" });
+    }
+  }
+  for (const action of diagnosticActions) {
+    if (!runnerActions.includes(action)) findings.push({ action, code: "diagnostic_action_not_in_runner_allowlist" });
+  }
+  return {
+    status: "completed",
+    checkedActions: runnerActions,
+    actionCount: runnerActions.length,
+    findings: findings.slice(0, 100),
+    findingCount: findings.length,
+    summary: findings.length
+      ? "The runner, capability registry, and failure classifier have action-list drift that needs review."
+      : "Runner action allowlist, active capabilities, and failure classifier are aligned."
+  };
+}
