@@ -106,6 +106,7 @@ function classifyFailureStage(message) {
 }
 function classifyFailureFingerprint(message) {
   let status = Number(/\bHTTP\s*(\d{3})\b/i.exec(message)?.[1] || 0) || null;
+  let operation = null;
   const safeDiagnosticText = /Safe diagnostic:\s*(\{[^\r\n]{1,2000}\})/i.exec(message)?.[1];
   if (safeDiagnosticText) {
     try {
