@@ -87,14 +87,20 @@ test("semantic analysis validation diagnostics are allowlisted and persisted int
 });
 
 test("upstream HTTP 5xx failures receive bounded retries while persistent Workers AI failures remain non-retryable", () => {
-  assert.match(runnerSource, /const isWorkersAIInferenceFailure = error\?\.safeDiagnostic\?\.stage === "workers_ai_inference"/);
+  assert.match(runnerSource, /const isWorkersAIInferenceFailure = detail\.stage === "workers_ai_inference"/);
   assert.match(runnerSource, /retryable = !isWorkersAIInferenceFailure && \(/);
   assert.match(runnerSource, /Workers AI inference failure is recorded as non-retryable/);
   assert.match(runnerSource, /upstreamHttpStatus >= 500 && upstreamHttpStatus <= 599/);
+  assert.match(runnerSource, /upstreamHttpStatus === 408 \|\| upstreamHttpStatus === 429/);
+  assert.match(runnerSource, /transientHttpFailure/);
   assert.match(runnerSource, /async function fetchGitHubWithRetry\(url, label\)/);
   assert.match(runnerSource, /status >= 500 && status <= 599 && attempt < 2/);
   assert.match(runnerSource, /failure\.status = status/);
   assert.match(runnerSource, /error\?\.name === "TimeoutError" \|\| error\?\.name === "AbortError"/);
+  assert.match(runnerSource, /detail\.httpStatus \?\? detail\.status/);
+  assert.match(runnerSource, /network_transport/);
+  assert.match(runnerSource, /transientTransportFailure/);
+  assert.match(runnerSource, /allowedTransportCodes\.has\(error\?\.code\)/);
 });
 
 test("bounded inspection serialization preserves a schema-valid semantic analysis", () => {
@@ -2002,7 +2008,7 @@ test("independent runner recovery is main-only, retries at most once, and escala
   assert.match(recoverySupervisorSource, /rerun-failed-jobs/);
   assert.match(recoverySupervisorSource, /attempt < 2/);
   assert.match(recoverySupervisorSource, /Independent recovery could not restore the runner/);
-  assert.match(recoverySupervisorSource, /RECOVERED: the private work-package runner completed successfully/);
+  assert.match(recoverySupervisorSource, /RECOVERED: task-level and aggregate INTELLIGENCE health evidence is clean/);
   assert.doesNotMatch(recoverySupervisorWorkflowSource, /contents: write|pull-requests: write/);
   assert.doesNotMatch(recoverySupervisorSource, /secrets\.[A-Za-z_]|wallet_operations|runIntelligenceAI|workers\.ai/i);
 });

@@ -24,7 +24,7 @@ const readJsonResponse = async (response, maxBytes) => {
   if (!raw) return {};
   try {
     const value = JSON.parse(raw);
-    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    return value && typeof value === "object" ? value : {};
   } catch {
     throw new Error("Remote API returned invalid JSON.");
   }
@@ -50,7 +50,11 @@ const gh = async (path, method = "GET", body = undefined) => {
     signal: AbortSignal.timeout(30000)
   });
   const payload = await readJsonResponse(response, 256 * 1024);
-  if (!response.ok) throw new Error("GitHub API HTTP " + response.status + " for " + method + " " + path.slice(0,100) + ": " + String(payload.message || "request failed").slice(0,160));
+  if (!response.ok) {
+    const failure = new Error("GitHub API HTTP " + response.status + " for " + method + " " + path.slice(0,100) + ": " + String(payload.message || "request failed").slice(0,160));
+    failure.status = response.status;
+    throw failure;
+  }
   return payload;
 };
 const run = (command, args, timeout = 120000) => {
@@ -95,13 +99,33 @@ for (const proposal of proposals) {
   }
 
   try {
-    const existing = await gh("/repos/" + repository + "/pulls?state=open&head=Mehranmsh%3Aintelligence%2Fproposal-" + proposalId);
-    if (Array.isArray(existing) && existing.length) {
+    const existing = await gh("/repos/" + repository + "/pulls?state=all&head=Mehranmsh%3Aintelligence%2Fproposal-" + proposalId);
+    const reviewBranch = "intelligence/proposal-" + proposalId;
+    const existingOpenPr = Array.isArray(existing)
+      ? existing.find(item => item?.state === "open" && item?.draft === true &&
+          item?.base?.ref === "main" && item?.head?.ref === reviewBranch &&
+          item?.head?.repo?.full_name === repository)
+      : null;
+    if (existingOpenPr) {
       await workerRequest("/agent/v1/patch-proposals/complete", ownerToken, {
         method: "POST", body: JSON.stringify({ proposalId, runId, status: "pull_request_created" })
       });
-      console.log("Existing review PR confirmed for proposal " + proposalId + ": " + existing[0].html_url);
+      console.log("Existing verified draft PR confirmed for proposal " + proposalId + ": " + existingOpenPr.html_url);
       continue;
+    }
+    const existingClosedPr = Array.isArray(existing)
+      ? existing.find(item => item?.state === "closed" && item?.base?.ref === "main" &&
+          item?.head?.ref === reviewBranch && item?.head?.repo?.full_name === repository)
+      : null;
+    if (existingClosedPr) {
+      await workerRequest("/agent/v1/patch-proposals/complete", ownerToken, {
+        method: "POST", body: JSON.stringify({ proposalId, runId, status: "pull_request_created" })
+      });
+      console.log("Closed review PR already exists for proposal " + proposalId + ": " + existingClosedPr.html_url + "; automatic reopening is disabled.");
+      continue;
+    }
+    if (Array.isArray(existing) && existing.length) {
+      throw new Error("Existing PR for this proposal does not match the verified draft review contract.");
     }
 
     if (baseSha !== currentMainSha) throw new Error("Proposal base is stale relative to this runner main snapshot.");
@@ -167,14 +191,27 @@ for (const proposal of proposals) {
         base_tree: commitInfo.tree.sha,
         tree: [{ path: targetPath, mode: "100644", type: "blob", sha: blob.sha }]
       });
-      const commit = await gh("/repos/" + repository + "/git/commits", "POST", {
-        message: "INTELLIGENCE: " + String(artifact.summary).slice(0,120),
-        tree: tree.sha, parents: [baseSha]
-      });
-      const reviewBranch = "intelligence/proposal-" + proposalId;
-      await gh("/repos/" + repository + "/git/refs", "POST", {
-        ref: "refs/heads/" + reviewBranch, sha: commit.sha
-      });
+      const refPath = "/repos/" + repository + "/git/ref/heads/" + reviewBranch;
+      let existingRef = null;
+      try {
+        existingRef = await gh(refPath);
+      } catch (error) {
+        if (error?.status !== 404) throw error;
+      }
+      if (existingRef) {
+        const existingCommit = await gh("/repos/" + repository + "/git/commits/" + String(existingRef.object?.sha || ""));
+        if (existingCommit.tree?.sha !== tree.sha || existingCommit.parents?.[0]?.sha !== baseSha) {
+          throw new Error("Existing proposal branch does not match the verified base and patch tree.");
+        }
+      } else {
+        const commit = await gh("/repos/" + repository + "/git/commits", "POST", {
+          message: "INTELLIGENCE: " + String(artifact.summary).slice(0,120),
+          tree: tree.sha, parents: [baseSha]
+        });
+        await gh("/repos/" + repository + "/git/refs", "POST", {
+          ref: "refs/heads/" + reviewBranch, sha: commit.sha
+        });
+      }
       const pr = await gh("/repos/" + repository + "/pulls", "POST", {
         title: "[INTELLIGENCE] " + String(artifact.summary).slice(0,130),
         head: reviewBranch, base: "main", draft: true,

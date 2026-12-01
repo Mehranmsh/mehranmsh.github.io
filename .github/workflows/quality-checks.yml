@@ -16,7 +16,8 @@ on:
       - ".github/workflows/quality-checks.yml"
       - ".github/workflows/mehran-intelligence-runner.yml"
       - ".github/workflows/intelligence-runner-schedule-guard.yml"
-      - ".github/workflows/mehran-intelligence-runner.yml"
+      - ".github/workflows/intelligence-recovery-supervisor.yml"
+      - ".github/workflows/intelligence-recovery-e2e-harness.yml"
   pull_request:
     paths:
       - "index.html"
@@ -29,6 +30,8 @@ on:
       - ".github/workflows/quality-checks.yml"
       - ".github/workflows/mehran-intelligence-runner.yml"
       - ".github/workflows/intelligence-runner-schedule-guard.yml"
+      - ".github/workflows/intelligence-recovery-supervisor.yml"
+      - ".github/workflows/intelligence-recovery-e2e-harness.yml"
   workflow_dispatch:
 
 permissions:
@@ -51,6 +54,10 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.x"
+
+      - name: Validate all GitHub Actions workflow YAML
+        run: |
+          ruby -e 'require "yaml"; Dir.glob(".github/workflows/*.{yml,yaml}").sort.each { |path| YAML.parse_file(path); puts "PASS: #{path}" }'
 
       - name: Run syntax checks
         run: python scripts/quality-check.py
@@ -84,6 +91,8 @@ jobs:
             "the guard must inspect enough recent runs to find the latest qualifying tick");
           assert.match(source, /actions\/workflows\/\$\{workflowId\}\/dispatches/,
             "the guard must retain its bounded fallback dispatch");
+          assert.match(source, /payload\.message/,
+            "the guard must preserve the safe GitHub rejection reason for diagnosis");
           assert.match(source, /RUNNER_WORKFLOW_ID: "426834000"/,
             "the guard must dispatch only the owner runner workflow");
           assert.match(source, /actions: write[\s\S]*contents: read/,
@@ -97,14 +106,32 @@ jobs:
           import { readFileSync } from "node:fs";
           import assert from "node:assert/strict";
           const source = readFileSync(".github/workflows/mehran-intelligence-runner.yml", "utf8");
-          assert.match(source, /const missionGenerationRequested = process\.env\.GITHUB_EVENT_NAME === "push" && process\.env\.SELF_REPAIR_SUBMITTED !== "true";/,
-            "routine generation must be a fallback only when push self-repair did not submit a mission");
+          const missionGenerationLine = source.split("\n").find(line => line.includes("const missionGenerationRequested"));
+          assert.ok(missionGenerationLine && missionGenerationLine.includes('SELF_REPAIR_STEP_OUTCOME === "success"') &&
+            missionGenerationLine.includes('SELF_REPAIR_SUBMITTED !== "true"') &&
+            missionGenerationLine.includes('SELF_REPAIR_ACTIVE_PACKAGE !== "true"'),
+            "fallback generation must require a successful self-repair step and no active package");
+          const selfRepairStepStart = source.indexOf("id: self_repair");
+          const selfRepairStepEnd = source.indexOf("run: |", selfRepairStepStart);
+          assert.ok(selfRepairStepStart >= 0 && selfRepairStepEnd > selfRepairStepStart &&
+            source.slice(selfRepairStepStart, selfRepairStepEnd).includes("continue-on-error: true"),
+            "a self-repair planning failure must not stop already-approved task execution");
+          assert.match(source, /SELF_REPAIR_STEP_OUTCOME: \$\{\{ steps\.self_repair\.outcome \}\}/);
+          assert.match(source, /selfRepairStepOutcome: String\(process\.env\.SELF_REPAIR_STEP_OUTCOME \|\| "unknown"\)/);
+          assert.match(source, /SELF_REPAIR_ACTIVE_PACKAGE: \$\{\{ steps\.self_repair\.outputs\.active_package_exists \|\| 'false' \}\}/,
+            "the runner must receive the active-package guard result");
           assert.match(source, /SELF_REPAIR_SUBMITTED: \$\{\{ steps\.self_repair\.outputs\.submitted \|\| 'false' \}\}/,
             "the runner must receive the self-repair submission result");
           assert.match(source, /self-repair planner already submitted this tick's owner mission/,
             "runner must explain why the duplicate generator is skipped on self-repair ticks");
           console.log("PASS: scheduled/manual self-repair ticks cannot collide with the generic mission generator.");
           NODE
+
+      - name: Run Intelligence self-repair cadence tests
+        run: node --check scripts/intelligence-self-improvement.mjs && node --test scripts/intelligence-self-improvement.test.mjs
+
+      - name: Run Intelligence task-level recovery supervisor tests
+        run: node --check scripts/intelligence-recovery-supervisor.cjs && node --test scripts/intelligence-recovery-supervisor.test.cjs scripts/intelligence-autonomy-e2e.test.cjs
 
       - name: Run Intelligence remediation fingerprint tests
         run: node --check scripts/intelligence-remediation-planner.mjs && node --test scripts/intelligence-remediation-planner.test.mjs

@@ -105,7 +105,9 @@ test("stage 6 isolated autonomy cycle: one retry, quarantine, escalation, no loo
   assert.equal(calls.failures.length, 1);
 
   const recovered = await superviseRunner({
-    run: { ...isolatedRun, conclusion: "success", run_attempt: 2 }, repository, github, core
+    run: { ...isolatedRun, conclusion: "success", run_attempt: 2 }, repository, github, core,
+    outcome: { schemaVersion: 1, runId: String(isolatedRun.id), runAttempt: 2, selfRepairStepOutcome: "success", runnerJobStatus: "success", taskStatuses: ["completed"], packageStatuses: ["completed"] },
+    diagnostics: { schemaVersion: 1, runId: String(isolatedRun.id), runAttempt: 2, readOnly: true, packages: { attentionRequired: 0, byStatus: [{ status: "completed", count: 1 }] }, blockedTaskCauses: [], taskLedger: [] }
   });
   assert.equal(recovered, "healthy");
   assert.equal(calls.retry, 1);

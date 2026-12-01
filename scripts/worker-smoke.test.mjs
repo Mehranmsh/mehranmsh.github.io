@@ -13,6 +13,7 @@ import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } f
 const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 const indexSource = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const runnerSource = await readFile(new URL("../.github/workflows/mehran-intelligence-runner.yml", import.meta.url), "utf8");
+const proposalPrRunnerSource = await readFile(new URL("./intelligence-proposal-pr-runner.mjs", import.meta.url), "utf8");
 const musicStudioSource = await readFile(new URL("../music-studio.html", import.meta.url), "utf8");
 const capabilityImport = 'import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";';
 const patchStoreImport = 'import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";';
@@ -722,7 +723,7 @@ test("Agent patch proposal runner checkpoints an immutable base and scopes its s
   assert.match(runnerSource, /mehran-intelligence-patch-request/);
   assert.match(runnerSource, /checkpoint: \{ baseSha \}/);
   assert.match(runnerSource, /retryable = !isWorkersAIInferenceFailure && \(/);
-  assert.match(runnerSource, /isWorkersAIInferenceFailure = error\?\.safeDiagnostic\?\.stage === "workers_ai_inference"/);
+  assert.match(runnerSource, /isWorkersAIInferenceFailure = detail\.stage === "workers_ai_inference"/);
   assert.match(runnerSource, /JSON\.stringify\(\{ status, result, retryable, claimToken: task\.claimToken \}\)/);
   assert.match(workerSource, /parsedReport\.requestId !== id/);
   assert.match(workerSource, /checkpoint\.baseSha !== parsedReport\.baseSha/);
@@ -1536,6 +1537,9 @@ test("MEHRAN Intelligence Agent API is enabled only behind its dedicated bearer 
   assert.match(route, /new TextEncoder\(\)\.encode\(body\.result\)\.byteLength > 12 \* 1024/);
   assert.match(route, /checkpoint_saved/);
   assert.match(route, /finalStatus = retryable \? "retry_wait" : requestedStatus/);
+  assert.match(route, /const retryLimitReached = requestedStatus === "blocked" && body\.retryable === true/);
+  assert.match(route, /retryLimitReached\?"retry_limit_reached"/);
+  assert.match(route, /retryLimitReached\?"task_retry_limit_reached"/);
   assert.match(route, /Math\.min\(3600,30 \* \(2 \*\* Math\.max/);
   assert.match(route, /id\.length > 160/);
   assert.match(route, /Agent authentication required/);
@@ -1655,7 +1659,8 @@ test("scheduled Intelligence runner is single-flight, secret-backed and restrict
   assert.match(workerSource, /generatorReservation\.ignoreAttentionRequiredBlockers === true/);
   assert.match(workerSource, /body\.ignoreAttentionRequiredBlockers === true/);
   assert.match(workerSource, /wp\.status IN \('queued','in_progress','waiting_retry'\)/);
-  assert.match(workerSource, /runnable\.action_type NOT IN \('inspect_repository','propose_code_patch'\)/);
+  assert.match(workerSource, /runnable\.action_type NOT IN \('propose_code_patch'\)/);
+  assert.doesNotMatch(workerSource, /runnable\.action_type NOT IN \('inspect_repository','propose_code_patch'\)/, "queued repository inspections must block overlapping mission generation");
   assert.match(workerSource, /active\.status IN \('accepted','retry_wait','in_progress'\)/);
   assert.match(workerSource, /\.bind\(cycleKey, packageId, ignoreDeferredAiOnly, ignoreAttentionRequired, ignoreDeferredAiOnly, ignoreAttentionRequired\)/,
     "only owner-authorized bootstrap may bypass packages whose sole outstanding work is deferred AI; active and retrying tasks still block");
@@ -3036,6 +3041,11 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
   assert.ok(route.includes("EXISTS (SELECT 1 FROM intelligence_tasks it WHERE it.work_package_id=intelligence_work_packages.id)"), "empty legacy packages must be flagged for review");
   assert.ok(route.includes("GROUP BY status ORDER BY status LIMIT 20"), "scope diagnostics must bound grouped output");
   assert.ok(route.includes("const ownerOrchestrationRoute =") && route.includes('path === "/agent/v1/work-packages/scope-diagnostics" && method === "GET"'), "scope diagnostics must use owner orchestration authentication");
+  assert.ok(route.includes('const structuredCode = /"failureCode"\\s*:\\s*"([a-z0-9_]+)"/i'), "structured failure codes must be extracted from JSON with whitespace-aware matching");
+  assert.ok(!route.includes('const structuredCode = /"failureCode"\\\\s*:\\\\s*'), "structured failure-code extraction must not match literal backslash-s sequences");
+  for (const code of ["http_authorization","http_input_rejected","http_route_missing","http_conflict_or_stale_claim","rate_limited","upstream_unavailable","network_transport","patch_request_contract_rejected","patch_generation_rejected"]) {
+    assert.ok(route.includes('"' + code + '"'), "diagnostics must recognize runner failure code " + code);
+  }
 
   assert.ok(route.includes('path.startsWith("/agent/v1/work-packages/") && method === "GET"'));
   assert.ok(route.includes('path.startsWith("/agent/v1/notifications/") && method === "POST"'), "notification delivery must require the separate owner orchestration identity");
@@ -4478,4 +4488,23 @@ test("patch generation persists transient model failures and permits only same-I
   assert.match(route, /retryingExistingRequest = true/);
   assert.match(route, /status='processing',failure_code=''.*failure_code='model_request_failed'/);
   assert.match(route, /This generation request is terminal; submit a new request ID to retry/);
+});
+
+test("runner outcome and diagnostics artifacts are bound to exact workflow attempts", () => {
+  assert.match(runnerSource, /runAttempt: Math\.max\(1, Number\(process\.env\.GITHUB_RUN_ATTEMPT\) \|\| 1\)/);
+  assert.match(runnerSource, /schemaVersion: 1,[\s\S]*?runId: String\(process\.env\.GITHUB_RUN_ID \|\| ""\),[\s\S]*?runAttempt: Math\.max\(1, Number\(process\.env\.GITHUB_RUN_ATTEMPT\) \|\| 1\)/);
+});
+
+test("verified proposal PR runner preserves GitHub list responses for idempotent PR detection", () => {
+  assert.match(proposalPrRunnerSource, /return value && typeof value === "object" \? value : \{\}/);
+  assert.doesNotMatch(proposalPrRunnerSource, /!Array\.isArray\(value\)/);
+  assert.match(proposalPrRunnerSource, /existing\) && existing\.length/);
+  assert.match(proposalPrRunnerSource, /pulls\?state=all&head=/);
+  assert.match(proposalPrRunnerSource, /existingOpenPr/);
+  assert.match(proposalPrRunnerSource, /existingClosedPr/);
+  assert.match(proposalPrRunnerSource, /automatic reopening is disabled/);
+  assert.match(proposalPrRunnerSource, /failure\.status = response\.status/);
+  assert.match(proposalPrRunnerSource, /git\/ref\/heads\//);
+  assert.match(proposalPrRunnerSource, /existingCommit\.tree\?\.sha !== tree\.sha/);
+  assert.match(proposalPrRunnerSource, /existingCommit\.parents\?\.\[0\]\?\.sha !== baseSha/);
 });

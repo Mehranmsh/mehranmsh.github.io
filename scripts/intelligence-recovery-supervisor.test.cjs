@@ -5,6 +5,7 @@ const superviseRunner = require("./intelligence-recovery-supervisor.cjs");
 const repository = { owner: "Mehranmsh", repo: "mehranmsh.github.io" };
 const baseRun = {
   id: 12345,
+  workflow_id: 426834000,
   name: "MEHRAN INTELLIGENCE private work-package runner",
   path: ".github/workflows/mehran-intelligence-runner.yml",
   event: "schedule",
@@ -14,6 +15,16 @@ const baseRun = {
   run_attempt: 1,
   head_sha: "abcdef0123456789",
   html_url: "https://github.com/Mehranmsh/mehranmsh.github.io/actions/runs/12345"
+};
+const cleanOutcome = {
+  schemaVersion: 1, runId: "12345", runAttempt: 1, selfRepairStepOutcome: "success", runnerJobStatus: "success",
+  taskStatuses: ["completed"], packageStatuses: ["completed"],
+  noEligibleTasks: false
+};
+const cleanDiagnostics = {
+  schemaVersion: 1, runId: "12345", runAttempt: 1,
+  readOnly: true, packages: { attentionRequired: 0, byStatus: [{ status: "completed", count: 1 }] },
+  blockedTaskCauses: [], taskLedger: []
 };
 
 function harness({ alert = null, retryError = null } = {}) {
@@ -73,7 +84,6 @@ test("second failure escalates to an issue and never requests another retry", as
   assert.equal(result, "escalated");
   assert.equal(h.calls.retry.length, 0);
   assert.equal(h.calls.created.length, 1);
-  assert.equal(h.calls.created[0].title, "[MEHRAN ALERT] Independent recovery required");
   assert.match(h.calls.created[0].body, /At most one automatic retry is permitted/);
   assert.match(h.calls.created[0].body, /2026-11-29T00:00:00.000Z/);
   assert.equal(h.calls.failed.length, 1);
@@ -99,10 +109,54 @@ test("non-failure conclusions are not retried or escalated", async () => {
   assert.equal(h.calls.failed.length, 0);
 });
 
-test("success closes an existing alert without retrying", async () => {
+test("successful process with blocked task evidence is not marked healthy or retried", async () => {
   const h = harness({ alert: { pull_request: undefined } });
   const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success" }, repository, ...h,
+    outcome: { schemaVersion: 1, runId: "12345", runAttempt: 1, selfRepairStepOutcome: "success", runnerJobStatus: "success", taskStatuses: ["blocked"], packageStatuses: ["attention_required"] },
+    diagnostics: {
+      schemaVersion: 1, runId: "12345", runAttempt: 1,
+      readOnly: true, packages: { attentionRequired: 1, byStatus: [{ status: "attention_required", count: 1 }] },
+      blockedTaskCauses: [{ cause: "non_retryable_agent_error", count: 1 }],
+      taskLedger: [{ taskStatus: "blocked", count: 1 }]
+    }
+  });
+  assert.equal(result, "task-outcome-unhealthy");
+  assert.equal(h.calls.retry.length, 0);
+  assert.equal(h.calls.comments.length, 0);
+  assert.equal(h.calls.updated.length, 1, "an existing alert must be updated, not closed");
+  assert.equal(h.calls.updated[0].state, undefined);
+  assert.match(h.calls.updated[0].body, /task level/);
+  assert.equal(h.calls.created.length, 0);
+  assert.match(h.calls.failed[0], /task-level evidence remains incomplete/);
+});
+
+test("successful process without outcome evidence is never accepted as healthy", async () => {
+  const h = harness();
+  const result = await superviseRunner({
     run: { ...baseRun, conclusion: "success" }, repository, ...h
+  });
+  assert.equal(result, "task-outcome-unhealthy");
+  assert.equal(h.calls.created.length, 1);
+  assert.match(h.calls.created[0].body, /task_level_evidence_missing_or_invalid/);
+});
+
+test("empty runner evidence without an explicit idle marker is not healthy", async () => {
+  const h = harness();
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success" }, repository, ...h,
+    outcome: { schemaVersion: 1, runId: "12345", runAttempt: 1, selfRepairStepOutcome: "success", runnerJobStatus: "success", taskStatuses: [], packageStatuses: [] },
+    diagnostics: cleanDiagnostics
+  });
+  assert.equal(result, "task-outcome-unhealthy");
+  assert.equal(h.calls.created.length, 1);
+});
+
+test("clean task and aggregate evidence is required before closing an alert", async () => {
+  const h = harness({ alert: { pull_request: undefined } });
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success" }, repository, ...h,
+    outcome: cleanOutcome, diagnostics: cleanDiagnostics
   });
   assert.equal(result, "healthy");
   assert.equal(h.calls.retry.length, 0);
@@ -111,11 +165,12 @@ test("success closes an existing alert without retrying", async () => {
   assert.equal(h.calls.updated[0].state, "closed");
 });
 
-test("unexpected runner path or test event is rejected before GitHub side effects", async () => {
+test("unexpected runner identity, branch, or test event is rejected before GitHub side effects", async () => {
   for (const run of [
+    { ...baseRun, workflow_id: 999999999 },
     { ...baseRun, head_branch: "feature/untrusted" },
-    { ...baseRun, path: ".github/workflows/unrelated.yml" },
-    { ...baseRun, path: ".github/workflows/intelligence-recovery-e2e-harness.yml", event: "push" }
+    { ...baseRun, workflow_id: 999999999, path: ".github/workflows/unrelated.yml" },
+    { ...baseRun, workflow_id: 999999999, path: ".github/workflows/intelligence-recovery-e2e-harness.yml", event: "push" }
   ]) {
     const h = harness();
     const result = await superviseRunner({ run, repository, ...h });
@@ -125,4 +180,104 @@ test("unexpected runner path or test event is rejected before GitHub side effect
     assert.equal(h.calls.created.length, 0);
     assert.equal(h.calls.failed.length, 1);
   }
+});
+
+test("package-only completion cannot substitute for task-level evidence", async () => {
+  const h = harness();
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success" }, repository, ...h,
+    outcome: { schemaVersion: 1, runId: "12345", runAttempt: 1, selfRepairStepOutcome: "success", runnerJobStatus: "success", taskStatuses: [], packageStatuses: ["completed"], noEligibleTasks: false },
+    diagnostics: cleanDiagnostics
+  });
+  assert.equal(result, "task-outcome-unhealthy");
+  assert.equal(h.calls.created.length, 1);
+});
+
+test("partial aggregate diagnostics are rejected instead of defaulting missing counts to zero", async () => {
+  for (const diagnostics of [
+    { readOnly: true, packages: {}, blockedTaskCauses: [], taskLedger: [] },
+    { readOnly: true, packages: { attentionRequired: 0 }, blockedTaskCauses: [] },
+    { readOnly: true, packages: { attentionRequired: 0, byStatus: [] }, blockedTaskCauses: [{ cause: "blocked", count: "unknown" }], taskLedger: [] },
+    { readOnly: true, packages: { attentionRequired: 0, byStatus: [] }, blockedTaskCauses: [], taskLedger: [{ taskStatus: "blocked", count: "unknown" }] }
+  ]) {
+    const h = harness();
+    const result = await superviseRunner({
+      run: { ...baseRun, conclusion: "success" }, repository, ...h,
+      outcome: cleanOutcome, diagnostics
+    });
+    assert.equal(result, "task-outcome-unhealthy");
+    assert.equal(h.calls.created.length, 1);
+  }
+});
+
+test("evidence from an earlier rerun attempt is rejected even when the run ID matches", async () => {
+  const h = harness();
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success", run_attempt: 2 }, repository, ...h,
+    outcome: cleanOutcome,
+    diagnostics: cleanDiagnostics
+  });
+  assert.equal(result, "task-outcome-unhealthy");
+  assert.equal(h.calls.created.length, 1);
+  assert.match(h.calls.created[0].body, /task_level_evidence_missing_or_invalid/);
+});
+
+test("successful idle marker cannot close recovery while a queued or retrying package remains", async () => {
+  for (const status of ["queued", "in_progress", "waiting_retry", "pending", "running", "processing"]) {
+    const h = harness();
+    const result = await superviseRunner({
+      run: { ...baseRun, conclusion: "success" }, repository, ...h,
+      outcome: { schemaVersion: 1, runId: "12345", runAttempt: 1, selfRepairStepOutcome: "success", runnerJobStatus: "success", taskStatuses: [], packageStatuses: [], noEligibleTasks: true },
+      diagnostics: {
+        schemaVersion: 1, runId: "12345", runAttempt: 1,
+        readOnly: true,
+        packages: { attentionRequired: 0, byStatus: [{ status, count: 1 }] },
+        blockedTaskCauses: [],
+        taskLedger: [{ packageStatus: status, taskStatus: "queued", count: 1 }]
+      }
+    });
+    assert.equal(result, "task-outcome-unhealthy");
+    assert.equal(h.calls.created.length, 1);
+    assert.match(h.calls.created[0].body, /Active or retrying packages: 1/);
+  }
+});
+
+test("aggregate package status wins when the attention-required counter is inconsistent", async () => {
+  const h = harness();
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success" }, repository, ...h,
+    outcome: cleanOutcome,
+    diagnostics: {
+      schemaVersion: 1, runId: "12345", runAttempt: 1,
+      readOnly: true,
+      packages: { attentionRequired: 0, byStatus: [{ status: "attention_required", count: 1 }] },
+      blockedTaskCauses: [],
+      taskLedger: []
+    }
+  });
+  assert.equal(result, "task-outcome-unhealthy");
+  assert.match(h.calls.created[0].body, /Attention-required packages: 1/);
+});
+
+test("diagnostics from an earlier rerun attempt are rejected independently of runner outcome", async () => {
+  const h = harness();
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success", run_attempt: 2 }, repository, ...h,
+    outcome: { ...cleanOutcome, runAttempt: 2 },
+    diagnostics: cleanDiagnostics
+  });
+  assert.equal(result, "task-outcome-unhealthy");
+  assert.match(h.calls.created[0].body, /task_level_evidence_missing_or_invalid/);
+});
+
+test("failed self-repair planning does not stop task execution but cannot be reported healthy", async () => {
+  const h = harness();
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success" }, repository, ...h,
+    outcome: { ...cleanOutcome, selfRepairStepOutcome: "failure" },
+    diagnostics: cleanDiagnostics
+  });
+  assert.equal(result, "task-outcome-unhealthy");
+  assert.match(h.calls.created[0].body, /self_repair_planning_failed/);
+  assert.match(h.calls.created[0].body, /Self-repair planner step: failed or incomplete/);
 });

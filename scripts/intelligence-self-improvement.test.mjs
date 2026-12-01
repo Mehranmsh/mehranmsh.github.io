@@ -50,6 +50,20 @@ test("diagnostic summary keeps only bounded aggregate failure evidence", () => {
   assert.equal("rawPayload" in summary.failureFingerprints[0], false);
 });
 
+test("diagnostic summary detects active packages and generator reservations", () => {
+  const summary = summarizeIntelligenceDiagnostics({
+    packages: { total: 9, attentionRequiredCount: 2, byStatus: [
+      { status: "queued", packageCount: 1 },
+      { status: "in_progress", packageCount: 2 },
+      { status: "waiting_retry", packageCount: 3 },
+      { status: "completed", packageCount: 6 }
+    ] },
+    generatorLock: { status: "reserved", leaseActive: true }
+  });
+  assert.equal(summary.activePackages, 6);
+  assert.equal(summary.generatorLockActive, true);
+});
+
 test("self-repair submits one idempotent owner-scoped mission from sanitized diagnostics", async () => {
   const calls = [];
   const fetchImpl = async (url, options = {}) => {
@@ -99,14 +113,14 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   const submitted = JSON.parse(calls[1].options.body);
   assert.equal(submitted.ownerUid, "mehran_intelligence");
   assert.equal(submitted.automatic, true);
-  assert.equal(submitted.idempotencyKey, "intelligence-self-repair:20261130T08");
+  assert.equal(submitted.idempotencyKey, "intelligence-self-repair:20261130T0800");
   assert.match(submitted.mission, /non_retryable_agent_error/);
   assert.match(submitted.mission, /input_contract/);
   assert.match(submitted.mission, /Never bypass terminal prerequisites/);
 });
 
 
-test("manual dispatch uses a unique run-scoped key while scheduled runs remain hourly idempotent", async () => {
+test("manual dispatch uses a unique run-scoped key and scheduled recovery advances every 15-minute slot", async () => {
   const submittedKeys = [];
   const fetchImpl = async (url, options = {}) => {
     if (url.endsWith("/scope-diagnostics")) return { ok: true, json: async () => ({
@@ -123,11 +137,35 @@ test("manual dispatch uses a unique run-scoped key while scheduled runs remain h
   await runIntelligenceSelfRepair({ ...common, eventName: "workflow_dispatch", runId: "464900001" });
   await runIntelligenceSelfRepair({ ...common, eventName: "workflow_dispatch", runId: "464900002" });
   await runIntelligenceSelfRepair({ ...common, eventName: "schedule", runId: "464900003" });
+  await runIntelligenceSelfRepair({ ...common, eventName: "schedule", runId: "464900004", now: new Date("2026-11-30T09:22:00.000Z") });
   assert.deepEqual(submittedKeys, [
     "intelligence-self-repair:manual-464900001",
     "intelligence-self-repair:manual-464900002",
-    "intelligence-self-repair:20261130T09"
+    "intelligence-self-repair:20261130T0900",
+    "intelligence-self-repair:20261130T0915"
   ]);
+});
+
+test("self-repair waits for an active package instead of creating overlapping missions", async () => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    return { ok: true, json: async () => ({
+      packages: { total: 9, attentionRequiredCount: 2, byStatus: [{ status: "in_progress", packageCount: 1 }] },
+      blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 2 }],
+      generatorLock: { status: "reserved", leaseActive: true }
+    }) };
+  };
+  const result = await runIntelligenceSelfRepair({
+    baseUrl: "https://worker.example", ownerToken: "x".repeat(48),
+    baseSha: "d".repeat(40), eventName: "schedule",
+    now: new Date("2026-11-30T09:22:00.000Z"), fetchImpl
+  });
+  assert.equal(result.skipped, true);
+  assert.equal(result.reason, "active_work_package_exists");
+  assert.equal(result.activePackages, 1);
+  assert.equal(result.generatorLockActive, true);
+  assert.equal(calls.length, 1, "the planner must not be called while an active package or reservation exists");
 });
 
 test("self-repair reports the actual task count and planner for an existing duplicate package", async () => {

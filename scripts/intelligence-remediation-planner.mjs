@@ -3,7 +3,20 @@
  * Emits safe next-step plans only; it never mutates tasks, retries work, invokes AI,
  * accesses credentials, or reads user/wallet data.
  */
-const FAILURE_CATEGORIES = new Set(["acceptance_verification_failed","schema_verification_failed","unsupported_action","invalid_input","immutable_evidence_mismatch","authorization_blocker","http_client_error","http_400_bad_request","http_401_unauthorized","http_403_forbidden","http_404_route_missing","http_409_conflict","http_422_unprocessable","http_429_rate_limited","http_5xx_server_error","other_non_retryable"]);
+const FAILURE_CATEGORIES = new Set(["acceptance_verification_failed","schema_verification_failed","unsupported_action","invalid_input","immutable_evidence_mismatch","authorization_blocker","http_client_error","http_400_bad_request","http_401_unauthorized","http_403_forbidden","http_404_route_missing","http_409_conflict","http_422_unprocessable","http_429_rate_limited","http_5xx_server_error","timeout","network_transport_error","module_resolution_error","other_non_retryable"]);
+const FAILURE_CATEGORY_ALIASES = new Map([
+ ["http_authorization","authorization_blocker"], ["http_input_rejected","invalid_input"],
+ ["http_route_missing","http_404_route_missing"], ["http_conflict_or_stale_claim","http_409_conflict"],
+ ["http_conflict_retryable","http_409_conflict"], ["rate_limited","http_429_rate_limited"],
+ ["upstream_unavailable","http_5xx_server_error"], ["aborted","timeout"],
+ ["network_transport","network_transport_error"], ["module_resolution","module_resolution_error"],
+ ["json_parse","schema_verification_failed"], ["invalid_json","schema_verification_failed"],
+ ["schema_mismatch","schema_verification_failed"], ["test_assertion","acceptance_verification_failed"],
+ ["executor_precondition_failed","invalid_input"], ["patch_request_contract_rejected","invalid_input"],
+ ["acceptance_or_schema_verification","acceptance_verification_failed"],
+ ["patch_generation_rejected","other_non_retryable"], ["unclassified_executor_error","other_non_retryable"],
+ ["executor_unknown_error","other_non_retryable"]
+]);
 const BLOCKED_CAUSES = new Set(["claim_expired_max_attempts","dependency_terminal","execution_blocked","dependency_missing","dependency_cross_package","attempt_limit_reached","unsupported_action","action_not_in_package_scope","approval_required","claim_expired_retry","transient_execution_error","retry_limit_reached","no_error_code","other"]);
 const ELIGIBILITY = new Set(["dependency_pending","dependency_terminal","approval_required","not_assigned_to_runner","unsupported_action","attempt_limit_reached","retry_not_due","action_not_in_package_scope","dependency_missing","dependency_cross_package","eligible"]);
 const definitions = {
@@ -22,13 +35,17 @@ const definitions = {
  http_422_unprocessable:{priority:"medium",id:"inspect_http_422_schema",plan:"Compare validated input fields and action-specific schema versions; add a fixture for the rejected shape."},
  http_429_rate_limited:{priority:"high",id:"respect_http_429_budget",plan:"Respect the rate-limit or quota response, preserve deterministic work, and avoid repeated inference or retries during cooldown."},
  http_5xx_server_error:{priority:"high",id:"inspect_http_5xx_upstream",plan:"Identify the failing upstream boundary from safe status and timing evidence; use bounded retry only when explicitly retryable."},
+ timeout:{priority:"medium",id:"inspect_timeout_boundary",plan:"Compare the request deadline, abort source, and bounded execution window; retry only when the operation is transient and idempotent."},
+ network_transport_error:{priority:"high",id:"inspect_network_transport",plan:"Use the allowlisted transport code and timing evidence to identify the failing service boundary; do not retry permanent DNS or configuration errors."},
+ module_resolution_error:{priority:"high",id:"verify_module_resolution",plan:"Verify the exact import path and pinned runtime dependency; do not widen repository or network permissions."},
  other_non_retryable:{priority:"high",id:"collect_safe_failure_fingerprints",plan:"Root cause is not yet evidenced. Add a bounded allowlisted failure fingerprint at the executor boundary, then reclassify; do not retry or expose raw result text."}
 };
 function aggregate(rows,key,allowed){
  const totals=new Map();
  for(const row of (Array.isArray(rows)?rows:[]).slice(0,50)){
   const raw=row&&typeof row==="object"?row[key]:"";
-  const value=allowed.has(raw)?raw:"other";
+  const canonical=allowed.has(raw)?raw:FAILURE_CATEGORY_ALIASES.get(raw);
+  const value=allowed.has(canonical)?canonical:"other";
   const n=Number(row?.taskCount??row?.count);
   if(!Number.isFinite(n)||n<=0)continue;
   totals.set(value,(totals.get(value)||0)+Math.min(1000000,Math.floor(n)));
@@ -57,15 +74,15 @@ const FAILURE_FINGERPRINTS = [
   { id:"timeout", pattern:/(?:TimeoutError|timed? out|deadline exceeded|operation timeout)/i, priority:"medium", rootCause:"The operation exceeded its allowed execution time", recommendation:"Separate slow external dependencies from local processing and inspect bounded timing metrics before changing limits." },
   { id:"network_transport", pattern:/(?:ECONNRESET|ECONNREFUSED|ENOTFOUND|fetch failed|network error|socket hang up)/i, priority:"medium", rootCause:"A network or transport failure interrupted the operation", recommendation:"Check the target service availability and transport status; use bounded backoff only for explicitly retryable operations." },
   { id:"schema_mismatch", pattern:/(?:schema mismatch|schema validation|missing required field|unknown field)/i, priority:"high", rootCause:"The produced data did not satisfy the expected schema", recommendation:"Compare the producer and consumer schema versions and add a fixture for the exact rejected field shape." },
-  { id:"http_400_bad_request", pattern:/failureCode["']?\\s*:\\s*["']http_400_bad_request/i, priority:"medium", rootCause:"The executor received a rejected HTTP request", recommendation:"Compare the request fields and endpoint contract; add a negative fixture." },
-  { id:"http_401_unauthorized", pattern:/failureCode["']?\\s*:\\s*["']http_401_unauthorized/i, priority:"high", rootCause:"The executor request was not authenticated", recommendation:"Verify service identity configuration without reading or exposing credential values." },
-  { id:"http_403_forbidden", pattern:/failureCode["']?\\s*:\\s*["']http_403_forbidden/i, priority:"high", rootCause:"The executor request crossed a denied permission boundary", recommendation:"Verify least-privilege authorization; never bypass the boundary." },
-  { id:"http_404_route_missing", pattern:/failureCode["']?\\s*:\\s*["']http_404_route_missing/i, priority:"medium", rootCause:"The executor called a missing route", recommendation:"Compare the route template and method with the deployed route table." },
-  { id:"http_409_conflict", pattern:/failureCode["']?\\s*:\\s*["']http_409_conflict/i, priority:"medium", rootCause:"The executor encountered a stale claim or conflicting state", recommendation:"Inspect bounded lease and idempotency preconditions; do not reset claims." },
-  { id:"http_422_unprocessable", pattern:/failureCode["']?\\s*:\\s*["']http_422_unprocessable/i, priority:"medium", rootCause:"The executor request failed schema validation", recommendation:"Compare action-specific input schema and rejected fields." },
-  { id:"http_429_rate_limited", pattern:/failureCode["']?\\s*:\\s*["']http_429_rate_limited/i, priority:"high", rootCause:"The executor hit a rate or quota limit", recommendation:"Respect cooldown and preserve deterministic work." },
-  { id:"http_5xx_server_error", pattern:/failureCode["']?\\s*:\\s*["']http_5xx_server_error/i, priority:"high", rootCause:"The executor encountered an upstream server failure", recommendation:"Identify the failing upstream boundary from status and timing evidence." },
-  { id:"executor_unknown_error", pattern:/failureCode["']?\\s*:\\s*["']executor_unknown_error/i, priority:"high", rootCause:"The executor failed without a recognized safe signature", recommendation:"Collect a narrowly scoped allowlisted diagnostic at the exact failing operation; never expose raw error text." }
+  { id:"http_400_bad_request", pattern:/failureCode["']?\s*:\s*["']http_400_bad_request/i, priority:"medium", rootCause:"The executor received a rejected HTTP request", recommendation:"Compare the request fields and endpoint contract; add a negative fixture." },
+  { id:"http_401_unauthorized", pattern:/failureCode["']?\s*:\s*["']http_401_unauthorized/i, priority:"high", rootCause:"The executor request was not authenticated", recommendation:"Verify service identity configuration without reading or exposing credential values." },
+  { id:"http_403_forbidden", pattern:/failureCode["']?\s*:\s*["']http_403_forbidden/i, priority:"high", rootCause:"The executor request crossed a denied permission boundary", recommendation:"Verify least-privilege authorization; never bypass the boundary." },
+  { id:"http_404_route_missing", pattern:/failureCode["']?\s*:\s*["']http_404_route_missing/i, priority:"medium", rootCause:"The executor called a missing route", recommendation:"Compare the route template and method with the deployed route table." },
+  { id:"http_409_conflict", pattern:/failureCode["']?\s*:\s*["']http_409_conflict/i, priority:"medium", rootCause:"The executor encountered a stale claim or conflicting state", recommendation:"Inspect bounded lease and idempotency preconditions; do not reset claims." },
+  { id:"http_422_unprocessable", pattern:/failureCode["']?\s*:\s*["']http_422_unprocessable/i, priority:"medium", rootCause:"The executor request failed schema validation", recommendation:"Compare action-specific input schema and rejected fields." },
+  { id:"http_429_rate_limited", pattern:/failureCode["']?\s*:\s*["']http_429_rate_limited/i, priority:"high", rootCause:"The executor hit a rate or quota limit", recommendation:"Respect cooldown and preserve deterministic work." },
+  { id:"http_5xx_server_error", pattern:/failureCode["']?\s*:\s*["']http_5xx_server_error/i, priority:"high", rootCause:"The executor encountered an upstream server failure", recommendation:"Identify the failing upstream boundary from status and timing evidence." },
+  { id:"executor_unknown_error", pattern:/failureCode["']?\s*:\s*["']executor_unknown_error/i, priority:"high", rootCause:"The executor failed without a recognized safe signature", recommendation:"Collect a narrowly scoped allowlisted diagnostic at the exact failing operation; never expose raw error text." }
 ];
 
 function classifyFailureStage(message) {
@@ -143,6 +160,11 @@ function classifyFailureFingerprint(message) {
           errorName, transportCode, httpStatus:status };
       }
     } catch {}
+  }
+  const structuredCode = /failureCode\s*["']?\s*:\s*["']([a-z0-9_]+)["']/i.exec(message)?.[1];
+  if (structuredCode) {
+    const exact = FAILURE_FINGERPRINTS.find(item => item.id === structuredCode);
+    if (exact) return { ...exact, httpStatus: status };
   }
   const match = FAILURE_FINGERPRINTS.find(item => item.pattern.test(message));
   if (match) return { ...match, httpStatus:status };

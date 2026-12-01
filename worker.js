@@ -6350,7 +6350,7 @@ async function reserveIntelligenceMissionGeneratorSlot(env, cycleKey, packageId,
             SELECT 1 FROM intelligence_tasks runnable
             WHERE runnable.work_package_id=wp.id
               AND runnable.status IN ('queued','accepted','retry_wait','in_progress')
-              AND runnable.action_type NOT IN ('inspect_repository','propose_code_patch')
+              AND runnable.action_type NOT IN ('propose_code_patch')
           )
           AND NOT EXISTS (
             SELECT 1 FROM intelligence_tasks active
@@ -6385,7 +6385,7 @@ async function reserveIntelligenceMissionGeneratorSlot(env, cycleKey, packageId,
               SELECT 1 FROM intelligence_tasks runnable
               WHERE runnable.work_package_id=wp.id
                 AND runnable.status IN ('queued','accepted','retry_wait','in_progress')
-                AND runnable.action_type NOT IN ('inspect_repository','propose_code_patch')
+                AND runnable.action_type NOT IN ('propose_code_patch')
             )
             AND NOT EXISTS (
               SELECT 1 FROM intelligence_tasks active
@@ -8878,8 +8878,8 @@ export default {
           const failureCategoryCounts = new Map();
           for (const row of nonRetryableRows.results || []) {
             const message = String(row.result_text || "").slice(0, 3000);
-            const structuredCode = /"failureCode"\\s*:\\s*"([a-z0-9_]+)"/i.exec(message)?.[1] || "";
-            const structuredCategories = new Set(["http_400_bad_request","http_401_unauthorized","http_403_forbidden","http_404_route_missing","http_409_conflict","http_422_unprocessable","http_429_rate_limited","http_5xx_server_error","timeout","network_transport","module_resolution","json_parse","test_assertion","schema_mismatch","executor_precondition_failed","unsupported_action","invalid_input","executor_unknown_error"]);
+            const structuredCode = /"failureCode"\s*:\s*"([a-z0-9_]+)"/i.exec(message)?.[1] || "";
+            const structuredCategories = new Set(["http_400_bad_request","http_401_unauthorized","http_403_forbidden","http_404_route_missing","http_409_conflict","http_422_unprocessable","http_429_rate_limited","http_5xx_server_error","http_authorization","http_input_rejected","http_route_missing","http_conflict_or_stale_claim","http_conflict_retryable","rate_limited","upstream_unavailable","timeout","aborted","network_transport","module_resolution","json_parse","invalid_json","test_assertion","schema_mismatch","executor_precondition_failed","unsupported_action","invalid_input","immutable_evidence_mismatch","acceptance_or_schema_verification","patch_request_contract_rejected","patch_generation_rejected","unclassified_executor_error","executor_unknown_error"]);
             const category = structuredCategories.has(structuredCode) ? structuredCode : /acceptance verification failed/i.test(message) ? "acceptance_verification_failed"
               : /failed independent schema verification/i.test(message) ? "schema_verification_failed"
               : /unsupported action/i.test(message) ? "unsupported_action"
@@ -9216,20 +9216,21 @@ export default {
           }
           const failureClass = requestedStatus === "blocked" ? classifyIntelligenceFailure(resultText) : null;
           const retryable = requestedStatus === "blocked" && body.retryable === true && Number(before.attempts || 0) < Number(before.max_attempts || 3) && failureClass?.kind === "transient";
+          const retryLimitReached = requestedStatus === "blocked" && body.retryable === true && Number(before.attempts || 0) >= Number(before.max_attempts || 3) && failureClass?.kind === "transient";
           const quarantineUnknown = requestedStatus === "blocked" && failureClass?.quarantine === true;
           const retryDelaySeconds = Math.min(3600,30 * (2 ** Math.max(0,Number(before.attempts || 1)-1)));
           const nextAttemptAt = retryable ? new Date(Date.now() + retryDelaySeconds * 1000).toISOString() : null;
           const finalStatus = retryable ? "retry_wait" : requestedStatus;
           const update = await env.DB.prepare(
             "UPDATE intelligence_tasks SET status=?,result_text=?,agent_claimed_at=NULL,agent_claim_token_hash='',next_attempt_at=?,last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='in_progress' AND agent_claim_token_hash=? AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)>=datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND (work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type))"
-          ).bind(finalStatus,resultText,nextAttemptAt,retryable?"retryable_agent_error":quarantineUnknown?"unknown_execution_error":requestedStatus==="blocked"?"non_retryable_agent_error":"",id,claimTokenHash).run();
+          ).bind(finalStatus,resultText,nextAttemptAt,retryable?"retryable_agent_error":quarantineUnknown?"unknown_execution_error":retryLimitReached?"retry_limit_reached":requestedStatus==="blocked"?"non_retryable_agent_error":"",id,claimTokenHash).run();
           if (!Number(update?.meta?.changes || 0)) return error("Task claim expired or changed before result commit.",409);
           if (quarantineUnknown) {
             const errorFingerprint = await sha256(resultText);
             await env.DB.prepare("INSERT OR IGNORE INTO intelligence_task_quarantine(task_id,work_package_id,reason_code,error_fingerprint,status) VALUES(?,?,?,? ,'active')").bind(id,before.work_package_id || null,"unknown_execution_error",errorFingerprint).run();
           }
           await env.DB.prepare("INSERT INTO intelligence_task_events(id,work_package_id,task_id,event_type,from_status,to_status,actor,details_json) VALUES(?,?,?,?,?,?, 'mehran_intelligence',?)")
-            .bind(crypto.randomUUID(),before.work_package_id || null,id,quarantineUnknown?"task_quarantined":retryable?"task_retry_scheduled":"task_result","in_progress",finalStatus,JSON.stringify({resultLength:resultText.length,retryable,retryDelaySeconds:retryable?retryDelaySeconds:0,quarantined:quarantineUnknown})).run();
+            .bind(crypto.randomUUID(),before.work_package_id || null,id,quarantineUnknown?"task_quarantined":retryable?"task_retry_scheduled":retryLimitReached?"task_retry_limit_reached":"task_result","in_progress",finalStatus,JSON.stringify({resultLength:resultText.length,retryable,retryLimitReached,retryDelaySeconds:retryable?retryDelaySeconds:0,quarantined:quarantineUnknown})).run();
           const row = await env.DB.prepare("SELECT * FROM intelligence_tasks WHERE id=?").bind(id).first();
           return json({success:true,task:row?formatIntelligenceTask(row):null});
         }

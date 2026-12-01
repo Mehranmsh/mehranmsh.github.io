@@ -54,8 +54,13 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
         criteriaTotal: Math.max(0, Number(item?.criteriaTotal) || 0)
       }))
     : [];
+  const activePackageCount = (Array.isArray(data.packages?.byStatus) ? data.packages.byStatus : [])
+    .filter(item => ["queued", "in_progress", "waiting_retry", "running", "processing", "pending"].includes(String(item?.status || "")))
+    .reduce((sum, item) => sum + Math.max(0, Number(item?.packageCount ?? item?.count) || 0), 0);
   return {
     attentionRequiredPackages: Math.max(0, Number(data.packages?.attentionRequiredCount) || 0),
+    activePackages: activePackageCount,
+    generatorLockActive: data.generatorLock?.leaseActive === true,
     totalPackages: Math.max(0, Number(data.packages?.total) || 0),
     blockedTasks: blocked,
     taskEligibility,
@@ -93,6 +98,14 @@ export async function runIntelligenceSelfRepair({
   if (!diagnosticsResponse.ok) throw new Error("Self-repair diagnostics HTTP " + diagnosticsResponse.status);
   const diagnostics = await diagnosticsResponse.json();
   const summary = summarizeIntelligenceDiagnostics(diagnostics);
+  if (summary.activePackages > 0 || summary.generatorLockActive) {
+    return {
+      skipped: true,
+      reason: "active_work_package_exists",
+      activePackages: summary.activePackages,
+      generatorLockActive: summary.generatorLockActive
+    };
+  }
   const actionable = summary.attentionRequiredPackages > 0 ||
     summary.blockedTasks.some(item => item.count > 0) ||
     summary.failureCategories.some(item => item.count > 0) ||
@@ -100,8 +113,10 @@ export async function runIntelligenceSelfRepair({
   if (!actionable) return { skipped: true, reason: "no_actionable_failures" };
 
   const date = now instanceof Date ? now : new Date(now);
-  // One mission per UTC hour even if a scheduled tick and a manual dispatch overlap.
-  const cycleKey = date.toISOString().slice(0, 13).replace(/[-:]/g, "");
+  // One mission per 15-minute runner slot. A completed-but-ineffective mission must not
+  // suppress the next scheduled recovery attempt for the rest of the hour.
+  const cycleKey = date.toISOString().slice(0, 13).replace(/[-:]/g, "") +
+    String(Math.floor(date.getUTCMinutes() / 15) * 15).padStart(2, "0");
   const safeRunId = typeof runId === "string" && /^[0-9]{1,24}$/.test(runId) ? runId : "";
   // Manual dispatches get one fresh idempotency key per GitHub run. Scheduled/push
   // ticks retain hourly deduplication so overlapping automation cannot duplicate work.

@@ -4,6 +4,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 import subprocess
 import tempfile
+import textwrap
 import sys
 import json
 
@@ -40,6 +41,29 @@ def run_node_check(path):
         print(result.stderr.strip() or result.stdout.strip())
         raise SystemExit(result.returncode)
 
+def run_runner_inline_node_checks():
+    workflow = ROOT / ".github" / "workflows" / "mehran-intelligence-runner.yml"
+    lines = workflow.read_text(encoding="utf-8").splitlines()
+    starts = [index for index, line in enumerate(lines) if "node --input-type=module <<'NODE'" in line]
+    if not starts:
+        raise SystemExit("No embedded Node runner scripts were found; refusing a false-green check.")
+    with tempfile.TemporaryDirectory() as temp:
+        for block_number, start in enumerate(starts, start=1):
+            end = next((index for index in range(start + 1, len(lines)) if lines[index].strip() == "NODE"), None)
+            if end is None:
+                raise SystemExit(f"Runner Node heredoc {block_number} has no closing NODE marker.")
+            source = textwrap.dedent("\n".join(lines[start + 1:end]) + "\n")
+            if not source.strip():
+                raise SystemExit(f"Runner Node heredoc {block_number} is empty.")
+            candidate = Path(temp) / f"runner-inline-{block_number}.mjs"
+            candidate.write_text(source, encoding="utf-8")
+            result = subprocess.run(["node", "--check", str(candidate)], text=True, capture_output=True)
+            if result.returncode:
+                print(f"Embedded Runner JavaScript block {block_number} failed syntax validation:")
+                print(result.stderr.strip() or result.stdout.strip())
+                raise SystemExit(result.returncode)
+    print(f"PASS: syntax checked {len(starts)} embedded Runner JavaScript block(s).")
+
 def main():
     for path in (*HTML_FILES, WORKER_FILE):
         if not path.is_file():
@@ -47,6 +71,7 @@ def main():
 
     print("1/3 Checking Cloudflare Worker JavaScript syntax...")
     run_node_check(WORKER_FILE)
+    run_runner_inline_node_checks()
     for path in (SAMPLER_FILE, SAMPLE_MANIFEST):
         if not path.is_file():
             raise SystemExit(f"Required recorded-instrument asset file is missing: {path.relative_to(ROOT)}")

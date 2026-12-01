@@ -55,3 +55,24 @@ test("structured patch-generation HTTP 5xx diagnostics remain eligible for bound
   assert.equal(result.kind, "transient");
   assert.equal(result.quarantine, false);
 });
+
+test("structured network transport failures remain eligible for bounded retry", () => {
+  const result = classifyIntelligenceFailure(JSON.stringify({ failureCode: "network_transport" }));
+  assert.equal(result.kind, "transient");
+  assert.equal(result.quarantine, false);
+});
+
+test("HTTP 408 request timeouts remain eligible for bounded retry", () => {
+  const result = classifyIntelligenceFailure("Agent API HTTP 408: request timeout");
+  assert.equal(result.kind, "transient");
+  assert.equal(result.quarantine, false);
+});
+
+test("allowlisted transport codes in safe diagnostics remain transient", () => {
+  const result = classifyIntelligenceFailure(JSON.stringify({
+    failureCode: "unclassified_executor_error",
+    transportCode: "ECONNRESET"
+  }));
+  assert.equal(result.kind, "transient");
+  assert.equal(result.quarantine, false);
+});

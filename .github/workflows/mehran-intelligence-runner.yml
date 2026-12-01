@@ -46,6 +46,7 @@ jobs:
         id: self_repair
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         timeout-minutes: 2
+        continue-on-error: true
         env:
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
           MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
@@ -64,7 +65,9 @@ jobs:
             runId: process.env.GITHUB_RUN_ID
           });
           console.log("[self-repair] " + JSON.stringify(result));
-          if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "submitted=" + (result.success === true && Boolean(result.workPackageId) ? "true" : "false") + "\n");
+          if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,
+            "submitted=" + (result.success === true && Boolean(result.workPackageId) ? "true" : "false") + "\n" +
+            "active_package_exists=" + (result.reason === "active_work_package_exists" ? "true" : "false") + "\n");
           NODE
       - name: Bootstrap bounded work packages and execute approved tasks
         id: execute_runner
@@ -77,6 +80,8 @@ jobs:
           MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
           GITHUB_TOKEN: ${{ github.token }}
           SELF_REPAIR_SUBMITTED: ${{ steps.self_repair.outputs.submitted || 'false' }}
+          SELF_REPAIR_ACTIVE_PACKAGE: ${{ steps.self_repair.outputs.active_package_exists || 'false' }}
+          SELF_REPAIR_STEP_OUTCOME: ${{ steps.self_repair.outcome }}
         run: |
           set -o pipefail
           node --input-type=module <<'NODE' | tee "$RUNNER_TEMP/intelligence-runner.log"
@@ -116,11 +121,11 @@ jobs:
           const packageIds = new Set();
           let requestSequence = 0;
           const traceRunId = String(process.env.GITHUB_RUN_ID || "local").replace(/[^A-Za-z0-9._:-]/g, "").slice(0, 40);
-function buildPatchGenerationRequestId(taskId, baseSha) {
-  return createHash("sha256")
-    .update("mehran-intelligence-patch-request\\n" + String(taskId) + "\\n" + String(baseSha).toLowerCase())
-    .digest("hex");
-}
+          function buildPatchGenerationRequestId(taskId, baseSha) {
+            return createHash("sha256")
+              .update("mehran-intelligence-patch-request\n" + String(taskId) + "\n" + String(baseSha).toLowerCase())
+              .digest("hex");
+          }
           function recordTiming(name, startedAt) {
             const elapsedMs = Date.now() - startedAt;
             timingSamples.push({ name, elapsedMs });
@@ -316,7 +321,7 @@ function buildPatchGenerationRequestId(taskId, baseSha) {
           // excludes AI inference. Run it automatically on every scheduled tick and runner
           // workflow/source push; owner authorization and the Worker's D1 reservation remain
           // mandatory. AI-capable task execution stays behind its separate opt-in gate.
-          const missionGenerationRequested = process.env.GITHUB_EVENT_NAME === "push" && process.env.SELF_REPAIR_SUBMITTED !== "true";
+          const missionGenerationRequested = process.env.GITHUB_EVENT_NAME === "push" && process.env.SELF_REPAIR_STEP_OUTCOME === "success" && process.env.SELF_REPAIR_SUBMITTED !== "true" && process.env.SELF_REPAIR_ACTIVE_PACKAGE !== "true";
           if (missionGenerationRequested) {
             if (orchestratorToken.length < 40 || orchestratorToken.length > 200) {
               console.log("[mission-generator] Disabled for this tick: owner orchestration token is unavailable.");
@@ -1097,8 +1102,11 @@ function buildPatchGenerationRequestId(taskId, baseSha) {
             } catch (error) {
               status = "blocked";
               const errorMessage = String(error?.message || error || "").slice(0, 1200);
-              const httpStatus = Number.isInteger(Number(error?.status)) && Number(error.status) >= 100 && Number(error.status) <= 599
-                ? Number(error.status) : null;
+              const detail = error?.safeDiagnostic && typeof error.safeDiagnostic === "object" ? error.safeDiagnostic : {};
+              const statusCandidate = error?.status ?? detail.httpStatus ?? detail.status;
+              const httpStatusValue = Number(statusCandidate);
+              const httpStatus = Number.isInteger(httpStatusValue) && httpStatusValue >= 100 && httpStatusValue <= 599
+                ? httpStatusValue : null;
               const safeCodes = [
                 [/HTTP\s*(?:401|403)\b|unauthorized|forbidden|not authorized/i, "http_authorization"],
                 [/HTTP\s*(?:400|422)\b|invalid (?:json|payload|request)|schema verification/i, "http_input_rejected"],
@@ -1106,7 +1114,8 @@ function buildPatchGenerationRequestId(taskId, baseSha) {
                 [/HTTP\s*409\b|already in progress|concurrently reserved|claim.*expired/i, "http_conflict_or_stale_claim"],
                 [/HTTP\s*429\b|quota exceeded|rate limit/i, "rate_limited"],
                 [/HTTP\s*5[0-9]{2}\b|temporarily unavailable|upstream unavailable/i, "upstream_unavailable"],
-                [/TimeoutError|timed? out|deadline exceeded/i, "timeout"],
+                [/ECONNRESET|ECONNREFUSED|EPIPE|ENOTFOUND|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET|fetch failed|network error|socket hang up/i, "network_transport"],
+                [/HTTP\s*408\b|TimeoutError|timed? out|deadline exceeded/i, "timeout"],
                 [/AbortError|aborted/i, "aborted"],
                 [/ERR_MODULE_NOT_FOUND|cannot find module/i, "module_resolution"],
                 [/invalid .*json|not valid json|JSON.*parse/i, "invalid_json"],
@@ -1116,15 +1125,20 @@ function buildPatchGenerationRequestId(taskId, baseSha) {
               ];
               const matched = safeCodes.find(([pattern]) => pattern.test(errorMessage));
               const failureCode = matched ? matched[1] : "unclassified_executor_error";
-              const isWorkersAIInferenceFailure = error?.safeDiagnostic?.stage === "workers_ai_inference";
-              const upstreamHttpStatus = Number(error?.status);
+              const isWorkersAIInferenceFailure = detail.stage === "workers_ai_inference";
+              const upstreamHttpStatus = httpStatus;
+              const allowedTransportCodes = new Set(["ECONNRESET","ECONNREFUSED","EPIPE","ENOTFOUND","ETIMEDOUT","UND_ERR_CONNECT_TIMEOUT","UND_ERR_SOCKET","ABORT_ERR"]);
+              const transientTransportFailure = allowedTransportCodes.has(error?.code) ||
+                (error?.name === "TypeError" && /ECONNRESET|ECONNREFUSED|EPIPE|ENOTFOUND|ETIMEDOUT|fetch failed|network error|socket hang up/i.test(errorMessage));
+              const transientHttpFailure = (Number.isInteger(upstreamHttpStatus) &&
+                ((upstreamHttpStatus >= 500 && upstreamHttpStatus <= 599) || upstreamHttpStatus === 408 || upstreamHttpStatus === 429)) ||
+                /HTTP\s*(?:408|429|5[0-9]{2})\b/i.test(errorMessage);
               retryable = !isWorkersAIInferenceFailure && (
-                (Number.isInteger(upstreamHttpStatus) && upstreamHttpStatus >= 500 && upstreamHttpStatus <= 599) ||
-                error?.name === "TimeoutError" || error?.name === "AbortError" ||
+                transientHttpFailure ||
+                error?.name === "TimeoutError" || error?.name === "AbortError" || transientTransportFailure ||
                 (task.actionType === "propose_code_patch" && upstreamHttpStatus === 409 && /already in progress|concurrently reserved/i.test(errorMessage))
               );
               const allowedStages = new Set(["generated_diff_validation","model_response_extraction","workers_ai_inference","analysis_validation","budget_reservation","patch_request_validation","patch_generation"]);
-              const detail = error?.safeDiagnostic && typeof error.safeDiagnostic === "object" ? error.safeDiagnostic : {};
               const stage = allowedStages.has(detail.stage) ? detail.stage : failurePhase;
               const normalizedFailureCode = detail.stage === "patch_request_validation"
                 ? "patch_request_contract_rejected"
@@ -1138,7 +1152,6 @@ function buildPatchGenerationRequestId(taskId, baseSha) {
               ]);
               const allowedDiagnosticCodes = new Set(["generated_diff_validation_failed","model_output_invalid","request_contract_invalid","ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid","model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","model_returned_error","model_output_not_json","model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed","generation_failed"]);
               const allowedErrorNames = new Set(["Error","TypeError","RangeError","SyntaxError","TimeoutError","AbortError"]);
-              const allowedTransportCodes = new Set(["ECONNRESET","ECONNREFUSED","EPIPE","ENOTFOUND","ETIMEDOUT","UND_ERR_CONNECT_TIMEOUT","UND_ERR_SOCKET","ABORT_ERR"]);
               const safeDiagnostic = {
                 version: 1,
                 actionType: ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(task.actionType) ? task.actionType : "other",
@@ -1264,6 +1277,9 @@ function buildPatchGenerationRequestId(taskId, baseSha) {
           NODE
       - name: Publish safe runner execution summary
         if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          SELF_REPAIR_STEP_OUTCOME: ${{ steps.self_repair.outcome }}
         run: |
           {
             echo '## MEHRAN INTELLIGENCE runner report'
@@ -1276,6 +1292,25 @@ function buildPatchGenerationRequestId(taskId, baseSha) {
               echo '- Runner log was not produced.'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from "node:fs";
+          const logPath = process.env.RUNNER_TEMP + "/intelligence-runner.log";
+          let log = "";
+          try { log = readFileSync(logPath, "utf8"); } catch {}
+          const taskStatuses = [...log.matchAll(/Bounded task [0-9]+ finished with status: ([a-z_]+)/g)].map(match => match[1]).slice(0, 100);
+          const packageStatuses = [...log.matchAll(/Work package [a-f0-9-]+ final status: ([a-z_]+)/g)].map(match => match[1]).slice(0, 100);
+          const outcome = {
+            schemaVersion: 1,
+            runId: String(process.env.GITHUB_RUN_ID || ""),
+            runAttempt: Math.max(1, Number(process.env.GITHUB_RUN_ATTEMPT) || 1),
+            selfRepairStepOutcome: String(process.env.SELF_REPAIR_STEP_OUTCOME || "unknown"),
+            runnerJobStatus: String(process.env.JOB_STATUS || "unknown"),
+            taskStatuses,
+            packageStatuses,
+            noEligibleTasks: /No eligible approved tasks\./.test(log)
+          };
+          writeFileSync(process.env.RUNNER_TEMP + "/intelligence-runner-outcome.json", JSON.stringify(outcome));
+          NODE
       - name: Publish runner completion telemetry
         if: always()
         env:
@@ -1359,6 +1394,9 @@ function buildPatchGenerationRequestId(taskId, baseSha) {
             count: Math.max(0, Number(row?.[valueKey]) || 0)
           }));
           const safe = {
+            schemaVersion: 1,
+            runId: String(process.env.GITHUB_RUN_ID || ""),
+            runAttempt: Math.max(1, Number(process.env.GITHUB_RUN_ATTEMPT) || 1),
             readOnly: data.readOnly === true,
             packages: {
               total: Math.max(0, Number(data.packages?.total) || 0),
@@ -1418,7 +1456,19 @@ function buildPatchGenerationRequestId(taskId, baseSha) {
           const output = JSON.stringify(safe, null, 2);
           console.log("Sanitized read-only failure diagnostics:\n" + output);
           const fs = await import("node:fs");
+          fs.writeFileSync(process.env.RUNNER_TEMP + "/intelligence-diagnostics.json", output);
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, ["## Sanitized read-only failure diagnostics", "", "```json", output, "```", ""].join(String.fromCharCode(10)));
           NODE
 
 # Post-deploy verification: exercise the deterministic remediation planner on the newly deployed diagnostics endpoint.
+
+      - name: Upload safe runner outcome evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: intelligence-runner-outcome
+          path: |
+            ${{ runner.temp }}/intelligence-runner-outcome.json
+            ${{ runner.temp }}/intelligence-diagnostics.json
+          if-no-files-found: warn
+          retention-days: 7
