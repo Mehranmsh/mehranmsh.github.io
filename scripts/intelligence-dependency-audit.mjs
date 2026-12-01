@@ -20,39 +20,55 @@ export function auditRepositoryDependencies(sourceFiles) {
     }
     sources.set(item.path, item.source);
   }
+  const knownPaths = new Set(sources.keys());
   const graph = new Map([...sources.keys()].map((file) => [file, new Set()]));
   const unresolved = [];
   const importPattern = /(?:\bimport\s+(?:[^"'()]*?\s+from\s*)?|\bexport\s+[^"'()]*?\s+from\s*|\brequire\s*\(|\bimport\s*\()(["'])(\.\.?\/[^"'\n]+)\1/g;
   for (const [file, source] of sources) {
     for (const match of source.matchAll(importPattern)) {
       const specifier = match[2];
-      const target = resolveLocalImport(file, specifier, new Set(sources.keys()));
+      const target = resolveLocalImport(file, specifier, knownPaths);
       if (target) graph.get(file).add(target);
       else if (specifier.startsWith(".")) unresolved.push({ from: file, specifier });
     }
   }
   const state = new Map();
-  const stack = [];
+  const activePath = [];
+  const activeIndex = new Map();
   const cycles = [];
   const cycleKeys = new Set();
-  function visit(file) {
-    state.set(file, 1);
-    stack.push(file);
-    for (const target of graph.get(file) || []) {
+  for (const root of graph.keys()) {
+    if (state.has(root)) continue;
+    state.set(root, 1);
+    activeIndex.set(root, activePath.length);
+    activePath.push(root);
+    const frames = [{ file: root, iterator: graph.get(root).values() }];
+    while (frames.length) {
+      const frame = frames[frames.length - 1];
+      const next = frame.iterator.next();
+      if (next.done) {
+        frames.pop();
+        state.set(frame.file, 2);
+        activePath.pop();
+        activeIndex.delete(frame.file);
+        continue;
+      }
+      const target = next.value;
       if (state.get(target) === 1) {
-        const start = stack.indexOf(target);
-        const cycle = [...stack.slice(start), target];
+        const cycle = [...activePath.slice(activeIndex.get(target)), target];
         const key = cycle.slice(0, -1).sort().join("|");
         if (!cycleKeys.has(key)) {
           cycleKeys.add(key);
           cycles.push(cycle.slice(0, 12));
         }
-      } else if (!state.has(target)) visit(target);
+      } else if (!state.has(target)) {
+        state.set(target, 1);
+        activeIndex.set(target, activePath.length);
+        activePath.push(target);
+        frames.push({ file: target, iterator: graph.get(target).values() });
+      }
     }
-    stack.pop();
-    state.set(file, 2);
   }
-  for (const file of graph.keys()) if (!state.has(file)) visit(file);
   const edges = [...graph.values()].reduce((sum, targets) => sum + targets.size, 0);
   return {
     status: "completed",
