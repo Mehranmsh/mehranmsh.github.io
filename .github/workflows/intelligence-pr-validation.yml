@@ -1,0 +1,56 @@
+name: MEHRAN INTELLIGENCE pull request validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/intelligence-agent.mjs"
+      - "scripts/intelligence-capabilities.mjs"
+      - "scripts/intelligence-executor-diagnostics.mjs"
+      - "scripts/intelligence-dependency-audit.mjs"
+      - "scripts/intelligence-dependency-audit.test.mjs"
+      - "scripts/intelligence-capabilities.test.mjs"
+      - ".github/workflows/intelligence-pr-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: intelligence-pr-validation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  isolated-intelligence-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out the pull request revision without persisted credentials
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Run bounded deterministic tests in a network-isolated container
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a"
+          docker run --rm \
+            --network none \
+            --read-only \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --pids-limit 64 \
+            --memory 768m \
+            --cpus 1 \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+            --mount "type=bind,src=$PWD,dst=/workspace,readonly" \
+            --workdir /workspace \
+            "$image" sh -euc '
+              node --check scripts/intelligence-agent.mjs
+              node --check scripts/intelligence-dependency-audit.mjs
+              node --check scripts/intelligence-dependency-audit.test.mjs
+              node --test --test-reporter=tap \
+                scripts/intelligence-capabilities.test.mjs \
+                scripts/intelligence-inbox-schema.test.mjs \
+                scripts/intelligence-routine-planner.test.mjs
+            '
