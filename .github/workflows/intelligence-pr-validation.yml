@@ -4,6 +4,13 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - "worker.js"
+      - "scripts/worker-smoke.test.mjs"
+      - "scripts/intelligence-proposal-pr-runner.mjs"
+      - "scripts/intelligence-proposal-retry-policy.mjs"
+  push:
+    branches: ["intelligence/**"]
+    paths:
       - "scripts/intelligence-agent.mjs"
       - "scripts/intelligence-capabilities.mjs"
       - "scripts/intelligence-executor-diagnostics.mjs"
