@@ -4657,3 +4657,20 @@ test("proposal PR runner retries only transient failures within a bounded attemp
   assert.match(workerSource, /CASE WHEN \?='retry' THEN 'stored' ELSE \?/);
   assert.match(workerSource, /attempt_count<4/);
 });
+
+
+test("proposal queue quarantines malformed oldest rows so valid proposals cannot be starved", () => {
+  const start = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/pending" && method === "GET")');
+  const end = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/claim" && method === "POST")', start);
+  assert.ok(start >= 0 && end > start, "pending proposal route must exist before claim route");
+  const route = workerSource.slice(start, end);
+  assert.match(route, /ORDER BY created_at ASC LIMIT 12/);
+  assert.match(route, /const valid =/);
+  assert.match(route, /isAllowedPatchPath\(row\.target_path\)/);
+  assert.match(route, /createdDate\.toISOString\(\) === createdAt/);
+  assert.match(route, /row\.artifact_path === artifactPath/);
+  assert.match(route, /SET status='failed' WHERE proposal_id=\? AND status=\?/);
+  assert.match(route, /quarantinedCount/);
+  assert.match(route, /if \(proposals\.length >= 3\) break/);
+  assert.match(route, /return json\(\{success:true,proposals,quarantinedCount\}\)/);
+});
