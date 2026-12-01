@@ -87,7 +87,7 @@ const FAILURE_FINGERPRINTS = [
 
 function classifyFailureStage(message) {
   const explicit = /\bstage\s*=\s*([a-z0-9_]{1,48})/i.exec(message)?.[1]?.toLowerCase();
-  const allowed = new Set(["task_claim","load_claimed_task","record_claim_event","execute_task","execute","checkpoint","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run","safe_report_execution","agent_api_request","patch_generation","patch_validation","patch_request_validation","generated_diff_validation","workers_ai_inference","model_response_extraction","budget_reservation","analysis_validation","input_validation"]);
+  const allowed = new Set(["task_claim","load_claimed_task","record_claim_event","execute_task","execute","checkpoint","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run","safe_report_execution","agent_api","agent_api_request","patch_generation","patch_validation","patch_request_validation","generated_diff_validation","workers_ai_inference","model_response_extraction","budget_reservation","analysis_validation","input_validation"]);
   if (explicit && allowed.has(explicit)) return explicit;
   const safeDiagnosticText = /Safe diagnostic:\s*(\{[^\r\n]{1,2000}\})/i.exec(message)?.[1];
   if (safeDiagnosticText) {
@@ -115,6 +115,8 @@ function classifyFailureFingerprint(message) {
       const allowedTransportCodes = new Set(["ECONNRESET","ECONNREFUSED","EPIPE","ENOTFOUND","ETIMEDOUT","UND_ERR_CONNECT_TIMEOUT","UND_ERR_SOCKET","ABORT_ERR"]);
       const errorName = allowedErrorNames.has(diagnostic?.errorName) ? diagnostic.errorName : null;
       const transportCode = allowedTransportCodes.has(diagnostic?.transportCode) ? diagnostic.transportCode : null;
+      const allowedOperations = new Set(["mission_plan","mission_generate","repository_analyze","task_claim","task_result","package_finalize","worker_health","agent_api"]);
+      const operation = allowedOperations.has(diagnostic?.operation) ? diagnostic.operation : null;
       const allowedDiagnosticCodes = new Set([
         "request_contract_invalid","ai_unavailable","budget_guard_unavailable","invalid_base_sha",
         "stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid",
@@ -151,13 +153,13 @@ function classifyFailureFingerprint(message) {
         invalid_analysis_structure: {id:"analysis_output_invalid",priority:"high",rootCause:"The repository analysis output did not match its required structure",recommendation:"Compare the analysis response against the bounded schema and add a negative fixture."}
       };
       if (code && codeFingerprints[code]) {
-        return {...codeFingerprints[code],errorName,transportCode,httpStatus:status};
+        return {...codeFingerprints[code],errorName,transportCode,httpStatus:status,operation};
       }
       if (diagnostic?.failureCode === "unclassified_executor_error") {
         return { id:"unclassified_executor_error", priority:"high",
           rootCause:"The executor failed but emitted only a generic safe failure code; the exact cause remains unproven",
           recommendation:"Use the recorded action, stage, phase, HTTP status, allowlisted error name, transport code, and diagnostic code to inspect the matching executor boundary; add only a bounded allowlisted classification, never raw error text.",
-          errorName, transportCode, httpStatus:status };
+          errorName, transportCode, httpStatus:status, operation };
       }
     } catch {}
   }
@@ -180,10 +182,11 @@ export function buildIntelligenceFailureFingerprints(rows=[]) {
     const fingerprint = classifyFailureFingerprint(message);
     const failureStage = classifyFailureStage(message);
     const actionType = ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(row?.action_type) ? row.action_type : "other";
-    const key = actionType + "|" + fingerprint.id + "|" + failureStage;
+    const operation = fingerprint.operation || null;
+    const key = actionType + "|" + fingerprint.id + "|" + failureStage + "|" + (operation || "");
     const prior = grouped.get(key);
     if (prior) prior.count += 1;
-    else grouped.set(key, { actionType, id:fingerprint.id, priority:fingerprint.priority, rootCause:fingerprint.rootCause, recommendation:fingerprint.recommendation, failureStage, errorName:fingerprint.errorName || null, transportCode:fingerprint.transportCode || null, httpStatus:fingerprint.httpStatus, count:1, confidence:["unclassified_failure","unclassified_executor_error"].includes(fingerprint.id) ? "insufficient_evidence" : "high" });
+    else grouped.set(key, { actionType, id:fingerprint.id, priority:fingerprint.priority, rootCause:fingerprint.rootCause, recommendation:fingerprint.recommendation, failureStage, operation, errorName:fingerprint.errorName || null, transportCode:fingerprint.transportCode || null, httpStatus:fingerprint.httpStatus, count:1, confidence:["unclassified_failure","unclassified_executor_error"].includes(fingerprint.id) ? "insufficient_evidence" : "high" });
   }
   return [...grouped.values()].sort((a,b) => (a.priority === "high" ? 0 : 1) - (b.priority === "high" ? 0 : 1) || b.count-a.count || a.id.localeCompare(b.id)).slice(0,30);
 }
