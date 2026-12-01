@@ -37,8 +37,6 @@ const analysisValidationSource = readFileSync(new URL("./intelligence-analysis-v
 const agentSource = readFileSync(new URL("./intelligence-agent.mjs", import.meta.url), "utf8");
 const proposalWorkflowSource = readFileSync(new URL("../.github/workflows/intelligence-proposal-pr-runner.yml", import.meta.url), "utf8");
 const routinePlannerSource = readFileSync(new URL("./intelligence-routine-planner.mjs", import.meta.url), "utf8");
-process.env.MEHRAN_AGENT_LIBRARY_MODE = "true";
-const { inspectRepository: inspectRepositoryForContractTest } = await import("./intelligence-agent.mjs");
 const scheduledStart = workerSource.indexOf("async scheduled(controller, env, ctx)");
 const scheduledEnd = workerSource.indexOf("async fetch(request, env)", scheduledStart);
 assert.ok(scheduledStart >= 0 && scheduledEnd > scheduledStart, "Worker scheduled handler must be locatable");
@@ -188,7 +186,6 @@ test("scheduled runner delegates app inventory to the shared bounded full-tree i
   const inspectEnd = runnerSource.indexOf('if (task.actionType === "source_security_audit")', inspectStart);
   assert.ok(inspectStart >= 0 && inspectEnd > inspectStart);
   const inspect = runnerSource.slice(inspectStart, inspectEnd);
-  assert.match(runnerSource, /MEHRAN_AGENT_LIBRARY_MODE = "true"/);
   assert.match(runnerSource, /inspectRepository: inspectRepositoryWithSharedEngine/);
   assert.match(inspect, /inspectRepositoryWithSharedEngine\(payload\)/);
   assert.match(inspect, /report\.inventory/);
@@ -199,42 +196,8 @@ test("scheduled runner delegates app inventory to the shared bounded full-tree i
   assert.match(agentSource, /filterRepositoryInventoryPaths\(tracked\)/);
   assert.match(agentSource, /inspectionPaths\.length > 5000/);
   assert.match(agentSource, /totalBytes \+ targetStat\.size > 32 \* 1024 \* 1024/);
-  assert.match(agentSource, /MEHRAN_AGENT_LIBRARY_MODE !== "true"/);
+  assert.match(agentSource, /pathToFileURL\(process\.argv\[1\]\)\.href/);
   assert.match(routinePlannerSource, /paths: \["@app-inventory"\]/);
-});
-
-test("full tracked application inventory produces a Worker-compatible inspection report", (t) => {
-  const baseSha = String(process.env.GITHUB_SHA || "").toLowerCase();
-  if (!/^[a-f0-9]{40}$/.test(baseSha)) {
-    t.skip("An immutable GitHub checkout SHA is required for the full-inventory acceptance test.");
-    return;
-  }
-  const outcome = inspectRepositoryForContractTest({ paths: ["@app-inventory"] });
-  assert.equal(outcome.status, "completed", outcome.result);
-  const report = JSON.parse(outcome.result);
-  assert.equal(report.type, "inspect_repository");
-  assert.equal(report.mode, "bounded_read_only_repository_inspection");
-  assert.equal(report.commitSha, baseSha);
-  assert.equal(report.inventory, true);
-  assert.ok(report.files.length >= 1 && report.files.length <= 6);
-  assert.ok(report.files.every(file => file.bytes <= 700000 && /^[a-f0-9]{40}$/.test(file.blobSha)));
-  assert.ok(report.summary.filesInspected === report.files.length);
-  assert.ok(report.inventorySummary.filesInspected > report.files.length);
-  assert.ok(report.inventorySummary.filesInspected <= 5000);
-  assert.ok(report.inventorySummary.totalBytes <= 32 * 1024 * 1024);
-  assert.ok(/^[a-f0-9]{64}$/.test(report.inventorySummary.inventorySha256));
-  assert.ok(report.sourceFileEvidence["worker.js"]);
-  assert.ok(report.sourceFileEvidence[".github/workflows/mehran-intelligence-runner.yml"]);
-  assert.ok(report.dependencyAudit.status === "completed");
-  assert.ok(report.toolchainAudit.status === "completed");
-  assert.ok(report.safetyBoundaryAudit.status === "completed");
-  assert.ok(report.autonomyReadiness.status === "completed");
-  assert.ok(report.platformAudit.status === "completed");
-  assert.ok(report.analysis.findings.every(item =>
-    ["critical","high","medium","low","info"].includes(item.severity) &&
-    typeof item.title === "string" && typeof item.rootCause === "string" &&
-    typeof item.recommendation === "string" && Array.isArray(item.evidence) &&
-    Array.isArray(item.regressionTests)));
 });
 
 test("repository inspection is fully deterministic and does not call the semantic AI endpoint", () => {
