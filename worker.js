@@ -8468,14 +8468,40 @@ export default {
         }
         if (path === "/agent/v1/patch-proposals/pending" && method === "GET") {
           await ensureIntelligencePatchProposalTable(env);
+          // Read ahead so malformed oldest rows cannot occupy the three-slot runner queue forever.
           const rows = await env.DB.prepare(
-            "SELECT proposal_id,base_sha,target_path,summary,artifact_path,artifact_sha256,diff_sha256,created_at,attempt_count FROM intelligence_patch_proposals WHERE status='stored' OR (status='claimed' AND claimed_at < datetime('now','-15 minutes')) ORDER BY created_at ASC LIMIT 3"
+            "SELECT proposal_id,base_sha,target_path,summary,artifact_path,artifact_sha256,diff_sha256,created_at,attempt_count,status FROM intelligence_patch_proposals WHERE status='stored' OR (status='claimed' AND claimed_at < datetime('now','-15 minutes')) ORDER BY created_at ASC LIMIT 12"
           ).all();
-          return json({success:true,proposals:(rows.results || []).map(row => ({
-            proposalId:row.proposal_id,baseSha:row.base_sha,targetPath:row.target_path,
-            summary:row.summary,path:row.artifact_path,artifactSha256:row.artifact_sha256,
-            diffSha256:row.diff_sha256,createdAt:row.created_at,attemptCount:Number(row.attempt_count)||0
-          }))});
+          const proposals = [];
+          let quarantinedCount = 0;
+          for (const row of rows.results || []) {
+            const proposalId = String(row.proposal_id || "");
+            const createdAt = typeof row.created_at === "string" ? row.created_at : "";
+            const createdDate = new Date(createdAt);
+            const artifactPath = "patch-proposals/" + createdAt.slice(0,4) + "/" + createdAt.slice(5,7) + "/" + proposalId + ".json";
+            const valid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(proposalId) &&
+              /^[a-f0-9]{40}$/.test(String(row.base_sha || "")) &&
+              isAllowedPatchPath(row.target_path) &&
+              typeof row.summary === "string" && row.summary.trim().length >= 12 && row.summary.length <= 500 &&
+              Number.isFinite(createdDate.getTime()) && createdDate.toISOString() === createdAt &&
+              row.artifact_path === artifactPath &&
+              /^[a-f0-9]{64}$/.test(String(row.artifact_sha256 || "")) &&
+              /^[a-f0-9]{64}$/.test(String(row.diff_sha256 || ""));
+            if (!valid) {
+              const quarantined = await env.DB.prepare(
+                "UPDATE intelligence_patch_proposals SET status='failed' WHERE proposal_id=? AND status=? AND (status!='claimed' OR claimed_at < datetime('now','-15 minutes'))"
+              ).bind(row.proposal_id,row.status).run();
+              if (quarantined.meta?.changes) quarantinedCount++;
+              continue;
+            }
+            proposals.push({
+              proposalId,baseSha:row.base_sha,targetPath:row.target_path,
+              summary:row.summary,path:row.artifact_path,artifactSha256:row.artifact_sha256,
+              diffSha256:row.diff_sha256,createdAt,attemptCount:Number(row.attempt_count)||0
+            });
+            if (proposals.length >= 3) break;
+          }
+          return json({success:true,proposals,quarantinedCount});
         }
         if (path === "/agent/v1/patch-proposals/claim" && method === "POST") {
           const body = await readBody(request);
