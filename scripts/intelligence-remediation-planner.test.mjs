@@ -221,3 +221,21 @@ test("runner failure categories normalize to actionable remediation groups", () 
   assert.ok(plan.items.some(item => item.id === "verify_module_resolution" && item.count === 1));
   assert.ok(plan.items.some(item => item.id === "validate_input_contract" && item.count === 1));
 });
+
+
+test("Agent API diagnostics preserve the actual allowlisted operation and group by route", () => {
+  const fingerprints = buildIntelligenceFailureFingerprints([
+    { action_type: "inspect_repository", result_text: 'Bounded runner failed: upstream_unavailable. Safe diagnostic: {"stage":"agent_api","phase":"execute","failureCode":"upstream_unavailable","operation":"repository_analyze","httpStatus":503}' },
+    { action_type: "inspect_repository", result_text: 'Bounded runner failed: upstream_unavailable. Safe diagnostic: {"stage":"agent_api","phase":"execute","failureCode":"upstream_unavailable","operation":"task_claim","httpStatus":503}' },
+    { action_type: "inspect_repository", result_text: 'Bounded runner failed: upstream_unavailable. Safe diagnostic: {"stage":"agent_api","phase":"execute","failureCode":"upstream_unavailable","operation":"private_secret_read","httpStatus":503}' }
+  ]);
+  const analyze = fingerprints.find(item => item.operation === "repository_analyze");
+  const claim = fingerprints.find(item => item.operation === "task_claim");
+  const rejected = fingerprints.find(item => item.operation === null);
+  assert.equal(analyze.failureStage, "agent_api");
+  assert.equal(analyze.httpStatus, 503);
+  assert.equal(claim.failureStage, "agent_api");
+  assert.equal(claim.httpStatus, 503);
+  assert.ok(rejected);
+  assert.equal(JSON.stringify(fingerprints).includes("private_secret_read"), false);
+});
