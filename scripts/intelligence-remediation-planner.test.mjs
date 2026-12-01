@@ -253,3 +253,25 @@ test("action-level executor stages remain visible in safe failure fingerprints",
   assert.ok(fingerprints.some(item => item.failureStage === "patch_proposal_execution"));
   assert.equal(JSON.stringify(fingerprints).includes("Safe diagnostic"), false);
 });
+
+
+test("request-boundary diagnostics distinguish route, phase, method, attempts, and latency without leaking trace or raw data", () => {
+  const fingerprints = buildIntelligenceFailureFingerprints([
+    { action_type:"inspect_repository", result_text:'Bounded runner failed: upstream_unavailable. Safe diagnostic: {"stage":"agent_api","phase":"execute","failureCode":"upstream_unavailable","operation":"repository_analyze","apiOperation":"repository_analyze","httpMethod":"POST","requestAttempt":3,"apiElapsedMs":4200,"traceId":"run-123-4","httpStatus":503}' },
+    { action_type:"inspect_repository", result_text:'Bounded runner failed: upstream_unavailable. Safe diagnostic: {"stage":"agent_api","phase":"task_claim","failureCode":"upstream_unavailable","operation":"task_claim","apiOperation":"task_claim","httpMethod":"GET","requestAttempt":2,"apiElapsedMs":900,"traceId":"run-123-5","httpStatus":503}' },
+    { action_type:"inspect_repository", result_text:'Bounded runner failed: upstream_unavailable. Safe diagnostic: {"stage":"agent_api","phase":"execute","failureCode":"upstream_unavailable","operation":"repository_analyze","apiOperation":"repository_analyze","httpMethod":"POST","requestAttempt":1,"apiElapsedMs":100,"traceId":"private-token-must-not-escape","httpStatus":503,"detail":"never-return-this"}' }
+  ]);
+  const analyze = fingerprints.find(item => item.apiOperation === "repository_analyze" && item.requestAttempt === 3);
+  const claim = fingerprints.find(item => item.apiOperation === "task_claim");
+  assert.ok(analyze && claim);
+  assert.equal(analyze.phase, "execute");
+  assert.equal(analyze.httpMethod, "POST");
+  assert.equal(analyze.apiElapsedMs, 4200);
+  assert.equal(claim.phase, "task_claim");
+  assert.equal(claim.httpMethod, "GET");
+  assert.equal(claim.requestAttempt, 2);
+  assert.equal(fingerprints.length, 3, "different safe boundary evidence must not be collapsed");
+  assert.equal(JSON.stringify(fingerprints).includes("private-token-must-not-escape"), false);
+  assert.equal(JSON.stringify(fingerprints).includes("never-return-this"), false);
+  assert.equal(JSON.stringify(fingerprints).includes("run-123-4"), false);
+});

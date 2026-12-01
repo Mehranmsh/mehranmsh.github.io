@@ -1655,6 +1655,16 @@ test("scheduled Intelligence runner is single-flight, secret-backed and restrict
   assert.match(failureStageSource, /"agent_api"/,
     "shared failure-stage resolver must continue to allow the safe Agent API stage");
   assert.match(runner, /const stage = resolveIntelligenceFailureStage/);
+  assert.match(runner, /\[request-failure\]/, "runner must emit sanitized API boundary failures for diagnostics artifacts");
+  assert.match(runner, /requestFailures,/, "diagnostics artifact must include bounded request failures");
+  assert.match(runner, /apiOperation: \["mission_plan"/, "diagnostics artifact must preserve the bounded API operation");
+  assert.match(runner, /apiOperation: timingRoute\(path\)/, "API failures must retain a bounded route identifier");
+  assert.match(runner, /requestAttempt: Math\.max\(1, Math\.min\(3, requestAttempts \|\| 1\)\)/, "API failures must retain bounded retry-attempt evidence");
+  assert.match(runner, /activeExecutorStage = "repository_inspection_source_fetch"/, "repository inspection must expose its exact source-fetch boundary");
+  assert.match(runner, /activeExecutorStage = "repository_tests_container"/, "repository tests must expose their isolated container boundary");
+  assert.match(runner, /activeExecutorStage = "source_security_audit_document_fetch"/, "security audit must expose its documentation-fetch boundary");
+  assert.match(runner, /apiElapsedMs: elapsedMs/, "API failures must retain bounded request latency");
+  assert.match(runner, /httpMethod: allowedMethods\.has\(method\) \? method : "OTHER"/, "API failures must retain an allowlisted HTTP method");
   assert.match(runner, /operation: stage === "agent_api" \? operation : null/, "runner must preserve only allowlisted Agent API operation names");
   assert.match(runner, /operation: \["mission_plan", "mission_generate", "repository_analyze"/, "sanitized diagnostics must preserve only allowlisted API operations");
   assert.match(runner, /failureStage: \/\^\[a-z0-9_\]\{1,48\}\$\//,

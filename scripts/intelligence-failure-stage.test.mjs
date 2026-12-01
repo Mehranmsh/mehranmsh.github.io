@@ -36,3 +36,16 @@ test("non-execution phases and unknown stages remain bounded", () => {
     actionType: "unknown_action"
   }), "execute");
 });
+
+
+test("explicit action sub-stages are retained for precise local failure diagnosis", () => {
+  for (const stage of [
+    "repository_inspection_source_fetch",
+    "repository_inspection_source_decode",
+    "repository_tests_container",
+    "patch_proposal_generation",
+    "source_security_audit_document_fetch"
+  ]) {
+    assert.equal(resolveIntelligenceFailureStage({ detailStage: stage, failurePhase: "execute" }), stage);
+  }
+});

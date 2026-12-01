@@ -87,7 +87,7 @@ const FAILURE_FINGERPRINTS = [
 
 function classifyFailureStage(message) {
   const explicit = /\bstage\s*=\s*([a-z0-9_]{1,48})/i.exec(message)?.[1]?.toLowerCase();
-  const allowed = new Set(["task_claim","load_claimed_task","record_claim_event","execute_task","execute","checkpoint","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run","safe_report_execution","agent_api","agent_api_request","patch_generation","patch_validation","patch_request_validation","generated_diff_validation","workers_ai_inference","model_response_extraction","budget_reservation","analysis_validation","input_validation","repository_inspection","repository_tests","source_security_audit","repository_quality_check","service_health_report","patch_proposal_execution"]);
+  const allowed = new Set(["task_claim","load_claimed_task","record_claim_event","execute_task","execute","checkpoint","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run","safe_report_execution","agent_api","agent_api_request","patch_generation","patch_validation","patch_request_validation","generated_diff_validation","workers_ai_inference","model_response_extraction","budget_reservation","analysis_validation","input_validation","repository_inspection","repository_tests","source_security_audit","repository_quality_check","service_health_report","patch_proposal_execution","repository_tests_input","repository_tests_ancestry","repository_tests_worktree","repository_tests_container","repository_tests_result_parse","patch_proposal_input","patch_proposal_base_lookup","patch_proposal_generation","patch_proposal_result_validation","service_health_validation","repository_quality_metadata_fetch","repository_quality_commit_fetch","repository_inspection_input","repository_inspection_commit_lookup","repository_inspection_source_fetch","repository_inspection_source_decode","repository_inspection_output_validation","source_security_audit_source_fetch","source_security_audit_document_fetch","source_security_audit_analysis"]);
   if (explicit && allowed.has(explicit)) return explicit;
   const safeDiagnosticText = /Safe diagnostic:\s*(\{[^\r\n]{1,2000}\})/i.exec(message)?.[1];
   if (safeDiagnosticText) {
@@ -107,6 +107,7 @@ function classifyFailureStage(message) {
 function classifyFailureFingerprint(message) {
   let status = Number(/\bHTTP\s*(\d{3})\b/i.exec(message)?.[1] || 0) || null;
   let operation = null;
+  let requestMetadata = { phase:null, apiOperation:null, httpMethod:null, requestAttempt:null, apiElapsedMs:null };
   const safeDiagnosticText = /Safe diagnostic:\s*(\{[^\r\n]{1,2000}\})/i.exec(message)?.[1];
   if (safeDiagnosticText) {
     try {
@@ -118,6 +119,15 @@ function classifyFailureFingerprint(message) {
       const transportCode = allowedTransportCodes.has(diagnostic?.transportCode) ? diagnostic.transportCode : null;
       const allowedOperations = new Set(["mission_plan","mission_generate","repository_analyze","task_claim","task_result","package_finalize","worker_health","agent_api"]);
       operation = allowedOperations.has(diagnostic?.operation) ? diagnostic.operation : null;
+      const allowedApiOperations = new Set(["mission_plan","mission_generate","repository_analyze","task_claim","task_result","package_finalize","worker_health","agent_api"]);
+      const apiOperation = allowedApiOperations.has(diagnostic?.apiOperation) ? diagnostic.apiOperation : null;
+      const allowedMethods = new Set(["GET","POST","PUT","PATCH","DELETE","OTHER"]);
+      const httpMethod = allowedMethods.has(diagnostic?.httpMethod) ? diagnostic.httpMethod : null;
+      const allowedPhases = new Set(["task_claim","load_claimed_task","record_claim_event","execute","checkpoint","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run"]);
+      const phase = allowedPhases.has(diagnostic?.phase) ? diagnostic.phase : null;
+      const requestAttempt = Number.isInteger(diagnostic?.requestAttempt) && diagnostic.requestAttempt >= 1 && diagnostic.requestAttempt <= 3 ? diagnostic.requestAttempt : null;
+      const apiElapsedMs = Number.isInteger(diagnostic?.apiElapsedMs) && diagnostic.apiElapsedMs >= 0 ? Math.min(diagnostic.apiElapsedMs, 600000) : null;
+      requestMetadata = { phase, apiOperation, httpMethod, requestAttempt, apiElapsedMs };
       const allowedDiagnosticCodes = new Set([
         "request_contract_invalid","ai_unavailable","budget_guard_unavailable","invalid_base_sha",
         "stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid",
@@ -154,27 +164,27 @@ function classifyFailureFingerprint(message) {
         invalid_analysis_structure: {id:"analysis_output_invalid",priority:"high",rootCause:"The repository analysis output did not match its required structure",recommendation:"Compare the analysis response against the bounded schema and add a negative fixture."}
       };
       if (code && codeFingerprints[code]) {
-        return {...codeFingerprints[code],errorName,transportCode,httpStatus:status,operation};
+        return {...codeFingerprints[code],errorName,transportCode,httpStatus:status,operation,...requestMetadata};
       }
       if (diagnostic?.failureCode === "unclassified_executor_error") {
         return { id:"unclassified_executor_error", priority:"high",
           rootCause:"The executor failed but emitted only a generic safe failure code; the exact cause remains unproven",
-          recommendation:"Use the recorded action, stage, phase, HTTP status, allowlisted error name, transport code, and diagnostic code to inspect the matching executor boundary; add only a bounded allowlisted classification, never raw error text.",
-          errorName, transportCode, httpStatus:status, operation };
+          recommendation:"Use the recorded action, stage, phase, HTTP status, API route, method, attempt count, elapsed time, allowlisted error name, transport code, and diagnostic code to inspect the matching boundary; add only a bounded allowlisted classification, never raw error text.",
+          errorName, transportCode, httpStatus:status, operation, ...requestMetadata };
       }
     } catch {}
   }
   const structuredCode = /failureCode\s*["']?\s*:\s*["']([a-z0-9_]+)["']/i.exec(message)?.[1];
   if (structuredCode) {
     const exact = FAILURE_FINGERPRINTS.find(item => item.id === structuredCode);
-    if (exact) return { ...exact, httpStatus: status, operation };
+    if (exact) return { ...exact, httpStatus: status, operation, ...requestMetadata };
   }
   const match = FAILURE_FINGERPRINTS.find(item => item.pattern.test(message));
-  if (match) return { ...match, httpStatus:status, operation };
+  if (match) return { ...match, httpStatus:status, operation, ...requestMetadata };
   const ids = {400:"http_400_bad_request",401:"http_401_unauthorized",403:"http_403_forbidden",404:"http_404_route_missing",409:"http_409_conflict",422:"http_422_unprocessable",429:"http_429_rate_limited"};
-  if (status && ids[status]) return {id:ids[status],priority:[401,403].includes(status)?"high":"medium",rootCause:"The HTTP request was rejected with a specific client status",recommendation:"Inspect the bounded route, request, or authorization contract without exposing response bodies or credentials.",httpStatus:status,operation};
-  if (status && status>=500) return {id:"http_5xx_server_error",priority:"high",rootCause:"The HTTP request failed at an upstream or server boundary",recommendation:"Identify the failing upstream boundary from safe status and timing evidence; use bounded retry only when explicitly retryable.",httpStatus:status,operation};
-  return {id:"unclassified_failure",priority:"high",rootCause:"Insufficient safe evidence to identify the failure mechanism",recommendation:"Capture a bounded allowlisted failure code at the executor boundary; do not infer a cause from unclassified text.",httpStatus:status,operation};
+  if (status && ids[status]) return {id:ids[status],priority:[401,403].includes(status)?"high":"medium",rootCause:"The HTTP request was rejected with a specific client status",recommendation:"Inspect the bounded route, request, or authorization contract without exposing response bodies or credentials.",httpStatus:status,operation,...requestMetadata};
+  if (status && status>=500) return {id:"http_5xx_server_error",priority:"high",rootCause:"The HTTP request failed at an upstream or server boundary",recommendation:"Identify the failing upstream boundary from safe status and timing evidence; use bounded retry only when explicitly retryable.",httpStatus:status,operation,...requestMetadata};
+  return {id:"unclassified_failure",priority:"high",rootCause:"Insufficient safe evidence to identify the failure mechanism",recommendation:"Capture a bounded allowlisted failure code at the executor boundary; do not infer a cause from unclassified text.",httpStatus:status,operation,...requestMetadata};
 }
 export function buildIntelligenceFailureFingerprints(rows=[]) {
   const grouped = new Map();
@@ -184,10 +194,13 @@ export function buildIntelligenceFailureFingerprints(rows=[]) {
     const failureStage = classifyFailureStage(message);
     const actionType = ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(row?.action_type) ? row.action_type : "other";
     const operation = fingerprint.operation || null;
-    const key = actionType + "|" + fingerprint.id + "|" + failureStage + "|" + (operation || "");
+    const phase = fingerprint.phase || null;
+    const apiOperation = fingerprint.apiOperation || null;
+    const httpMethod = fingerprint.httpMethod || null;
+    const key = actionType + "|" + fingerprint.id + "|" + failureStage + "|" + (phase || "") + "|" + (operation || "") + "|" + (apiOperation || "") + "|" + (httpMethod || "") + "|" + (fingerprint.requestAttempt || "");
     const prior = grouped.get(key);
     if (prior) prior.count += 1;
-    else grouped.set(key, { actionType, id:fingerprint.id, priority:fingerprint.priority, rootCause:fingerprint.rootCause, recommendation:fingerprint.recommendation, failureStage, operation, errorName:fingerprint.errorName || null, transportCode:fingerprint.transportCode || null, httpStatus:fingerprint.httpStatus, count:1, confidence:["unclassified_failure","unclassified_executor_error"].includes(fingerprint.id) ? "insufficient_evidence" : "high" });
+    else grouped.set(key, { actionType, id:fingerprint.id, priority:fingerprint.priority, rootCause:fingerprint.rootCause, recommendation:fingerprint.recommendation, failureStage, phase, operation, apiOperation, httpMethod, requestAttempt:fingerprint.requestAttempt || null, apiElapsedMs:fingerprint.apiElapsedMs ?? null, errorName:fingerprint.errorName || null, transportCode:fingerprint.transportCode || null, httpStatus:fingerprint.httpStatus, count:1, confidence:["unclassified_failure","unclassified_executor_error"].includes(fingerprint.id) ? "insufficient_evidence" : "high" });
   }
   return [...grouped.values()].sort((a,b) => (a.priority === "high" ? 0 : 1) - (b.priority === "high" ? 0 : 1) || b.count-a.count || a.id.localeCompare(b.id)).slice(0,30);
 }

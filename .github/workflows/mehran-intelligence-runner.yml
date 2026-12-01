@@ -121,6 +121,7 @@ jobs:
           // Track claimed work packages for bounded finalization after task processing.
           const packageIds = new Set();
           let requestSequence = 0;
+          let activeExecutorStage = null;
           const traceRunId = String(process.env.GITHUB_RUN_ID || "local").replace(/[^A-Za-z0-9._:-]/g, "").slice(0, 40);
           function buildPatchGenerationRequestId(taskId, baseSha) {
             return createHash("sha256")
@@ -157,9 +158,11 @@ jobs:
             const requestStartedAt = Date.now();
             const traceId = traceRunId + "-" + (++requestSequence);
             let responseStatus = 0;
+            let requestAttempts = 0;
             try {
               let lastError;
               for (let attempt = 0; attempt < 3; attempt++) {
+                requestAttempts = attempt + 1;
                 try {
                   const response = await fetch(base + path, {
                     ...options,
@@ -301,6 +304,28 @@ jobs:
                 }
               }
               throw lastError || new Error("Agent API request failed after retries.");
+            } catch (error) {
+              const elapsedMs = Math.max(0, Math.min(600000, Date.now() - requestStartedAt));
+              const allowedTransportCodes = new Set(["ECONNRESET","ECONNREFUSED","EPIPE","ENOTFOUND","ETIMEDOUT","UND_ERR_CONNECT_TIMEOUT","UND_ERR_SOCKET","ABORT_ERR"]);
+              const allowedErrorNames = new Set(["Error","TypeError","RangeError","SyntaxError","TimeoutError","AbortError"]);
+              const allowedMethods = new Set(["GET","POST","PUT","PATCH","DELETE"]);
+              const prior = error?.safeDiagnostic && typeof error.safeDiagnostic === "object" && !Array.isArray(error.safeDiagnostic) ? error.safeDiagnostic : {};
+              const method = String(options.method || "GET").toUpperCase();
+              error.safeDiagnostic = {
+                ...prior,
+                stage: typeof prior.stage === "string" ? prior.stage : "agent_api",
+                operation: typeof prior.operation === "string" ? prior.operation : timingRoute(path),
+                apiOperation: timingRoute(path),
+                traceId,
+                httpStatus: Number.isInteger(responseStatus) && responseStatus >= 100 && responseStatus <= 599 ? responseStatus : null,
+                httpMethod: allowedMethods.has(method) ? method : "OTHER",
+                requestAttempt: Math.max(1, Math.min(3, requestAttempts || 1)),
+                apiElapsedMs: elapsedMs,
+                errorName: allowedErrorNames.has(error?.name) ? error.name : "Error",
+                transportCode: allowedTransportCodes.has(error?.code) ? error.code : null
+              };
+              console.log("[request-failure] " + JSON.stringify(error.safeDiagnostic));
+              throw error;
             } finally {
               const elapsedMs = Date.now() - requestStartedAt;
               console.log(`[trace] ${traceId} ${timingRoute(path)} http=${responseStatus || "network_error"} elapsed_ms=${elapsedMs}`);
@@ -384,6 +409,7 @@ jobs:
           }
 
           function runFixedRepositoryTests(task) {
+            activeExecutorStage = "repository_tests_input";
             let payload = {};
             try {
               payload = typeof task.actionPayload === "string" ? JSON.parse(task.actionPayload) : (task.actionPayload || {});
@@ -394,10 +420,12 @@ jobs:
             if (!/^[a-f0-9]{40}$/.test(baseSha)) throw new Error("Test task requires one exact 40-character base SHA.");
             const currentSha = String(process.env.GITHUB_SHA || runHost("git", ["rev-parse", "HEAD"])).toLowerCase();
             if (!/^[a-f0-9]{40}$/.test(currentSha)) throw new Error("Runner checkout SHA is invalid.");
+            activeExecutorStage = "repository_tests_ancestry";
             runHost("git", ["merge-base", "--is-ancestor", baseSha, currentSha]);
             const tempRoot = mkdtempSync(join(tmpdir(), "mehran-intelligence-tests-"));
             const workspace = join(tempRoot, "repo");
             try {
+              activeExecutorStage = "repository_tests_worktree";
               runHost("git", ["worktree", "add", "--detach", workspace, baseSha]);
               const image = "node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a";
               const args = [
@@ -408,7 +436,9 @@ jobs:
                 "--workdir", "/workspace", image, "sh", "-c",
                 "node --check worker.js && node --check scripts/intelligence-capabilities.mjs && node --check scripts/intelligence-patch-policy.mjs && node --check scripts/intelligence-inbox-schema.mjs && node --test --test-reporter=tap scripts/intelligence-capabilities.test.mjs scripts/intelligence-inbox-schema.test.mjs scripts/intelligence-routine-planner.test.mjs"
               ];
+              activeExecutorStage = "repository_tests_container";
               const result = spawnSync("docker", args, { encoding: "utf8", timeout: 240000, maxBuffer: 1024 * 1024 });
+              activeExecutorStage = "repository_tests_result_parse";
               const output = [result.stdout || "", result.stderr || ""].join("\n").slice(-24000);
               const total = Number(output.match(/^# tests (\d+)$/m)?.[1] || 0);
               const passed = Number(output.match(/^# pass (\d+)$/m)?.[1] || 0);
@@ -442,6 +472,15 @@ jobs:
             if (!task || task.status !== "in_progress" || task.requiresApproval !== false || !["mehran_intelligence", "shared"].includes(task.assignedTo)) {
               throw new Error("Claimed task failed assignment, approval, or status validation.");
             }
+            const initialStages = {
+              run_repository_tests: "repository_tests_input",
+              propose_code_patch: "patch_proposal_input",
+              service_health_report: "service_health_validation",
+              repository_quality_check: "repository_quality_metadata_fetch",
+              inspect_repository: "repository_inspection_input",
+              source_security_audit: "source_security_audit_source_fetch"
+            };
+            activeExecutorStage = initialStages[task.actionType] || "execute";
             if (task.actionType === "run_repository_tests") {
               return runFixedRepositoryTests(task);
             }
@@ -459,6 +498,7 @@ jobs:
               if (objective.length < 12 || objective.length > 800 || !isAllowedPatchPath(targetPath)) {
                 throw new Error("Patch proposal task requires one bounded objective.");
               }
+              activeExecutorStage = "patch_proposal_base_lookup";
               let baseSha = String(checkpoint.baseSha || "").toLowerCase();
               if (!/^[a-f0-9]{40}$/.test(baseSha)) {
                 const headers = {
@@ -479,11 +519,13 @@ jobs:
                 });
                 if (!saved.checkpointSaved) throw new Error("Immutable patch base commit could not be checkpointed.");
               }
+              activeExecutorStage = "patch_proposal_generation";
               const patchRequestId = buildPatchGenerationRequestId(task.id, baseSha);
               const proposal = await request("/agent/v1/patch-proposals/generate", {
                 method: "POST",
                 body: JSON.stringify({ baseSha, objective, targetPath, requestId: patchRequestId })
               }, agentHeaders, 90000);
+              activeExecutorStage = "patch_proposal_result_validation";
               if (proposal.requestId !== patchRequestId || proposal.status !== "stored" || proposal.targetPath !== targetPath || proposal.validationMode !== "bounded_single_file_validate_only" ||
                   !/^[A-Za-z0-9_-]{43}$/.test(proposal.requestHash || "") ||
                   !/^[a-f0-9-]{36}$/.test(proposal.proposalId || "") ||
@@ -510,6 +552,7 @@ jobs:
             }
             if (task.actionType === "service_health_report") {
               const health = await request("/health", {}, { "Accept": "application/json" });
+              activeExecutorStage = "service_health_validation";
               if (health.status !== "online" || health.database !== true) {
                 throw new Error("Worker or D1 health check did not pass.");
               }
@@ -528,12 +571,14 @@ jobs:
                 "Authorization": `Bearer ${process.env.GITHUB_TOKEN || ""}`,
                 "User-Agent": "MEHRAN-MSH-INTELLIGENCE"
               };
+              activeExecutorStage = "repository_quality_metadata_fetch";
               const repoResponse = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io", {
                 headers, signal: AbortSignal.timeout(12000)
               });
               if (!repoResponse.ok) throw new Error(`GitHub repository metadata HTTP ${repoResponse.status}`);
               const metadata = await readJsonResponse(repoResponse, 65536);
               if (metadata.full_name !== "Mehranmsh/mehranmsh.github.io") throw new Error("Unexpected repository identity.");
+              activeExecutorStage = "repository_quality_commit_fetch";
               const commitResponse = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/commits?per_page=1", {
                 headers, signal: AbortSignal.timeout(12000)
               });
@@ -569,6 +614,7 @@ jobs:
                 return /\.(?:mjs|js|jsx|ts|tsx|html|css|json|py)$/i.test(path) ||
                   (path.startsWith("docs/") && /\.(?:md|txt)$/i.test(path));
               }
+              activeExecutorStage = "repository_inspection_input";
               let payload = {};
               try {
                 payload = typeof task.actionPayload === "string" ? JSON.parse(task.actionPayload) : (task.actionPayload || {});
@@ -618,6 +664,7 @@ jobs:
                 }
                 throw new Error("GitHub request failed after bounded retries.");
               }
+              activeExecutorStage = "repository_inspection_commit_lookup";
               const commitResponse = await fetchGitHubWithRetry(
                 `https://api.github.com/repos/${repository}/commits/main`,
                 "GitHub main commit lookup"
@@ -628,6 +675,7 @@ jobs:
               let totalBytes = 0;
               for (const path of paths) {
                 const apiPath = path.split("/").map(encodeURIComponent).join("/");
+                activeExecutorStage = "repository_inspection_source_fetch";
                 const response = await fetchGitHubWithRetry(
                   `https://api.github.com/repos/${repository}/contents/${apiPath}?ref=${commit.sha}`,
                   `GitHub source read failed for allowlisted path ${path}:`
@@ -638,6 +686,7 @@ jobs:
                     !Number.isInteger(file.size) || file.size < 0 || file.size > 700000) {
                   throw new Error(`GitHub returned an invalid or oversized source file for ${path}.`);
                 }
+                activeExecutorStage = "repository_inspection_source_decode";
                 const source = Buffer.from(file.content.replace(/\n/g, ""), "base64").toString("utf8");
                 const bytes = Buffer.byteLength(source, "utf8");
                 if (bytes !== file.size) throw new Error(`GitHub source size verification failed for ${path}.`);
@@ -660,6 +709,7 @@ jobs:
                   symbols: [...symbols].map(symbol => symbol.slice(0, 60))
                 });
               }
+              activeExecutorStage = "repository_inspection_output_validation";
               return {
                 type: task.actionType,
                 generatedAt: new Date().toISOString(),
@@ -708,6 +758,7 @@ jobs:
                 if (Buffer.byteLength(text, "utf8") !== file.size) throw new Error(`GitHub source size verification failed for ${path}`);
                 return { text, sha: file.sha, size: file.size };
               }
+              activeExecutorStage = "source_security_audit_source_fetch";
               const [workerSource, runnerSource, protocolSource] = await Promise.all([
                 readSource("worker.js"),
                 readSource(".github/workflows/mehran-intelligence-runner.yml"),
@@ -771,7 +822,9 @@ jobs:
                   return { label: source.label, url: source.url, status: "unavailable", reason: String(error?.name || "fetch_error").slice(0, 60) };
                 }
               }
+              activeExecutorStage = "source_security_audit_document_fetch";
               const researchSources = await Promise.all(officialGuidanceSources.map(readOfficialGuidance));
+              activeExecutorStage = "source_security_audit_analysis";
               const plannerStart = workerSource.text.indexOf("async function planIntelligenceMission");
               const plannerEnd = workerSource.text.indexOf("export function verifyIntelligenceReport", plannerStart);
               const validationStart = workerSource.text.indexOf("export function validateIntelligenceWorkPackage");
@@ -1103,7 +1156,9 @@ jobs:
             } catch (error) {
               status = "blocked";
               const errorMessage = String(error?.message || error || "").slice(0, 1200);
-              const detail = error?.safeDiagnostic && typeof error.safeDiagnostic === "object" ? error.safeDiagnostic : {};
+              const detail = error?.safeDiagnostic && typeof error.safeDiagnostic === "object"
+                ? error.safeDiagnostic
+                : activeExecutorStage ? { stage: activeExecutorStage } : {};
               const statusCandidate = error?.status ?? detail.httpStatus ?? detail.status;
               const httpStatusValue = Number(statusCandidate);
               const httpStatus = Number.isInteger(httpStatusValue) && httpStatusValue >= 100 && httpStatusValue <= 599
@@ -1184,6 +1239,11 @@ jobs:
                   ? Math.min(detail.responseLength, 24000) : null,
                 httpStatus,
                 httpStatusLabel: httpStatus ? "HTTP " + httpStatus : null,
+                apiOperation: ["mission_plan","mission_generate","repository_analyze","task_claim","task_result","package_finalize","worker_health","agent_api"].includes(detail.apiOperation) ? detail.apiOperation : null,
+                httpMethod: ["GET","POST","PUT","PATCH","DELETE","OTHER"].includes(detail.httpMethod) ? detail.httpMethod : null,
+                requestAttempt: Number.isInteger(detail.requestAttempt) && detail.requestAttempt >= 1 && detail.requestAttempt <= 3 ? detail.requestAttempt : null,
+                traceId: typeof detail.traceId === "string" && /^[A-Za-z0-9._:-]{1,100}$/.test(detail.traceId) ? detail.traceId : null,
+                apiElapsedMs: Number.isInteger(detail.apiElapsedMs) && detail.apiElapsedMs >= 0 ? Math.min(detail.apiElapsedMs, 600000) : null,
                 retryable,
                 dependencyState: Array.isArray(task.dependencies) && task.dependencies.length ? "has_dependencies" : "no_dependencies"
               };
@@ -1396,6 +1456,31 @@ jobs:
           }
           const data = await response.json();
           const { buildIntelligenceRemediationPlan } = await import("./scripts/intelligence-remediation-planner.mjs");
+          const runnerFs = await import("node:fs");
+          let runnerLog = "";
+          try { runnerLog = runnerFs.readFileSync(process.env.RUNNER_TEMP + "/intelligence-runner.log", "utf8"); } catch {}
+          const requestFailures = [...runnerLog.matchAll(/^\[request-failure\] (\{[^\r\n]{1,1600}\})$/gm)]
+            .slice(0, 30)
+            .flatMap(match => {
+              try {
+                const item = JSON.parse(match[1]);
+                const allowedOperations = ["mission_plan","mission_generate","repository_analyze","task_claim","task_result","package_finalize","worker_health","agent_api"];
+                const allowedNames = ["Error","TypeError","RangeError","SyntaxError","TimeoutError","AbortError"];
+                const allowedTransport = ["ECONNRESET","ECONNREFUSED","EPIPE","ENOTFOUND","ETIMEDOUT","UND_ERR_CONNECT_TIMEOUT","UND_ERR_SOCKET","ABORT_ERR"];
+                const allowedMethods = ["GET","POST","PUT","PATCH","DELETE","OTHER"];
+                if (!allowedOperations.includes(item.apiOperation) || !allowedMethods.includes(item.httpMethod)) return [];
+                return [{
+                  apiOperation: item.apiOperation,
+                  httpMethod: item.httpMethod,
+                  httpStatus: Number.isInteger(item.httpStatus) && item.httpStatus >= 100 && item.httpStatus <= 599 ? item.httpStatus : null,
+                  requestAttempt: Number.isInteger(item.requestAttempt) && item.requestAttempt >= 1 && item.requestAttempt <= 3 ? item.requestAttempt : null,
+                  apiElapsedMs: Number.isInteger(item.apiElapsedMs) && item.apiElapsedMs >= 0 ? Math.min(item.apiElapsedMs, 600000) : null,
+                  errorName: allowedNames.includes(item.errorName) ? item.errorName : null,
+                  transportCode: allowedTransport.includes(item.transportCode) ? item.transportCode : null,
+                  stage: /^[a-z0-9_]{1,48}$/.test(String(item.stage || "")) ? item.stage : "unknown_stage"
+                }];
+              } catch { return []; }
+            });
           const countRows = (rows, key, valueKey) => (Array.isArray(rows) ? rows : []).slice(0, 30).map(row => ({
             [key]: String(row?.[key] || "unknown").slice(0, 48),
             count: Math.max(0, Number(row?.[valueKey]) || 0)
@@ -1404,6 +1489,7 @@ jobs:
             schemaVersion: 1,
             runId: String(process.env.GITHUB_RUN_ID || ""),
             runAttempt: Math.max(1, Number(process.env.GITHUB_RUN_ATTEMPT) || 1),
+            requestFailures,
             readOnly: data.readOnly === true,
             packages: {
               total: Math.max(0, Number(data.packages?.total) || 0),
@@ -1436,7 +1522,12 @@ jobs:
                 count: Math.max(0, Number(row?.count) || 0),
                 confidence: row?.confidence === "high" ? "high" : "insufficient_evidence",
                 failureStage: /^[a-z0-9_]{1,48}$/.test(String(row?.failureStage || "")) ? String(row.failureStage) : "unknown_stage",
+                phase: ["task_claim","load_claimed_task","record_claim_event","execute","checkpoint","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run"].includes(row?.phase) ? row.phase : null,
                 operation: ["mission_plan", "mission_generate", "repository_analyze", "task_claim", "task_result", "package_finalize", "worker_health", "agent_api"].includes(row?.operation) ? row.operation : null,
+                apiOperation: ["mission_plan", "mission_generate", "repository_analyze", "task_claim", "task_result", "package_finalize", "worker_health", "agent_api"].includes(row?.apiOperation) ? row.apiOperation : null,
+                httpMethod: ["GET","POST","PUT","PATCH","DELETE","OTHER"].includes(row?.httpMethod) ? row.httpMethod : null,
+                requestAttempt: Number.isInteger(row?.requestAttempt) && row.requestAttempt >= 1 && row.requestAttempt <= 3 ? row.requestAttempt : null,
+                apiElapsedMs: Number.isInteger(row?.apiElapsedMs) && row.apiElapsedMs >= 0 ? Math.min(row.apiElapsedMs, 600000) : null,
                 httpStatus: Number.isInteger(row?.httpStatus) && row.httpStatus >= 100 && row.httpStatus <= 599 ? row.httpStatus : null,
                 errorName: ["Error", "TypeError", "RangeError", "SyntaxError", "TimeoutError", "AbortError"].includes(row?.errorName) ? row.errorName : null,
                 transportCode: ["ECONNRESET", "ECONNREFUSED", "EPIPE", "ENOTFOUND", "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET", "ABORT_ERR"].includes(row?.transportCode) ? row.transportCode : null
