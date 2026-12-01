@@ -239,3 +239,17 @@ test("Agent API diagnostics preserve the actual allowlisted operation and group 
   assert.ok(rejected);
   assert.equal(JSON.stringify(fingerprints).includes("private_secret_read"), false);
 });
+
+test("action-level executor stages remain visible in safe failure fingerprints", () => {
+  const fingerprints = buildIntelligenceFailureFingerprints([
+    { action_type: "inspect_repository", result_text: 'Safe diagnostic: {"stage":"repository_inspection","phase":"execute","failureCode":"unclassified_executor_error"}' },
+    { action_type: "run_repository_tests", result_text: 'Safe diagnostic: {"stage":"repository_tests","phase":"execute","failureCode":"unclassified_executor_error"}' },
+    { action_type: "source_security_audit", result_text: 'Safe diagnostic: {"stage":"source_security_audit","phase":"execute","failureCode":"unclassified_executor_error"}' },
+    { action_type: "propose_code_patch", result_text: 'Safe diagnostic: {"stage":"patch_proposal_execution","phase":"execute","failureCode":"unclassified_executor_error"}' }
+  ]);
+  assert.ok(fingerprints.some(item => item.failureStage === "repository_inspection"));
+  assert.ok(fingerprints.some(item => item.failureStage === "repository_tests"));
+  assert.ok(fingerprints.some(item => item.failureStage === "source_security_audit"));
+  assert.ok(fingerprints.some(item => item.failureStage === "patch_proposal_execution"));
+  assert.equal(JSON.stringify(fingerprints).includes("Safe diagnostic"), false);
+});

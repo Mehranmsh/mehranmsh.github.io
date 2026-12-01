@@ -94,6 +94,7 @@ jobs:
           import { areAutomaticIntelligenceAIPatchTasksEnabled } from "./scripts/intelligence-ai-policy.mjs";
           import { isAllowedPatchPath } from "./scripts/intelligence-patch-policy.mjs";
           import { readBoundedResponse } from "./scripts/intelligence-bounded-response.mjs";
+          import { resolveIntelligenceFailureStage } from "./scripts/intelligence-failure-stage.mjs";
           import { buildIntelligenceInspectionExcerpt } from "./scripts/intelligence-inspection-excerpts.mjs";
           const base = process.env.MEHRAN_AGENT_URL;
           const agentToken = process.env.MEHRAN_AGENT_TOKEN || "";
@@ -1138,8 +1139,11 @@ jobs:
                 error?.name === "TimeoutError" || error?.name === "AbortError" || transientTransportFailure ||
                 (task.actionType === "propose_code_patch" && upstreamHttpStatus === 409 && /already in progress|concurrently reserved/i.test(errorMessage))
               );
-              const allowedStages = new Set(["agent_api","generated_diff_validation","model_response_extraction","workers_ai_inference","analysis_validation","budget_reservation","patch_request_validation","patch_generation"]);
-              const stage = allowedStages.has(detail.stage) ? detail.stage : failurePhase;
+              const stage = resolveIntelligenceFailureStage({
+                detailStage: detail.stage,
+                failurePhase,
+                actionType: task.actionType
+              });
               const allowedOperations = new Set(["mission_plan","mission_generate","repository_analyze","task_claim","task_result","package_finalize","worker_health","agent_api"]);
               const operation = allowedOperations.has(detail.operation) ? detail.operation : null;
               const normalizedFailureCode = detail.stage === "patch_request_validation"

@@ -87,7 +87,7 @@ const FAILURE_FINGERPRINTS = [
 
 function classifyFailureStage(message) {
   const explicit = /\bstage\s*=\s*([a-z0-9_]{1,48})/i.exec(message)?.[1]?.toLowerCase();
-  const allowed = new Set(["task_claim","load_claimed_task","record_claim_event","execute_task","execute","checkpoint","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run","safe_report_execution","agent_api","agent_api_request","patch_generation","patch_validation","patch_request_validation","generated_diff_validation","workers_ai_inference","model_response_extraction","budget_reservation","analysis_validation","input_validation"]);
+  const allowed = new Set(["task_claim","load_claimed_task","record_claim_event","execute_task","execute","checkpoint","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run","safe_report_execution","agent_api","agent_api_request","patch_generation","patch_validation","patch_request_validation","generated_diff_validation","workers_ai_inference","model_response_extraction","budget_reservation","analysis_validation","input_validation","repository_inspection","repository_tests","source_security_audit","repository_quality_check","service_health_report","patch_proposal_execution"]);
   if (explicit && allowed.has(explicit)) return explicit;
   const safeDiagnosticText = /Safe diagnostic:\s*(\{[^\r\n]{1,2000}\})/i.exec(message)?.[1];
   if (safeDiagnosticText) {

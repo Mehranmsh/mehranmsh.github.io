@@ -1647,7 +1647,14 @@ test("scheduled Intelligence runner is single-flight, secret-backed and restrict
   assert.match(runner, /task\.assignedTo/);
   assert.match(runner, /secrets\.MEHRAN_AGENT_TOKEN/);
   assert.ok(runner.includes("secrets.MEHRAN_ORCHESTRATOR_TOKEN"));
-  assert.match(runner, /allowedStages = new Set\(\["agent_api"/, "runner must preserve the safe Agent API failure stage");
+  assert.match(runner, /import \{ resolveIntelligenceFailureStage \} from "\.\/scripts\/intelligence-failure-stage\.mjs"/,
+    "runner must use the shared bounded failure-stage resolver");
+  assert.match(runner, /detailStage: detail\.stage/,
+    "runner must preserve an explicit safe Agent API failure stage");
+  const failureStageSource = await readFile(new URL("./intelligence-failure-stage.mjs", import.meta.url), "utf8");
+  assert.match(failureStageSource, /"agent_api"/,
+    "shared failure-stage resolver must continue to allow the safe Agent API stage");
+  assert.match(runner, /const stage = resolveIntelligenceFailureStage/);
   assert.match(runner, /operation: stage === "agent_api" \? operation : null/, "runner must preserve only allowlisted Agent API operation names");
   assert.match(runner, /operation: \["mission_plan", "mission_generate", "repository_analyze"/, "sanitized diagnostics must preserve only allowlisted API operations");
   assert.match(runner, /failureStage: \/\^\[a-z0-9_\]\{1,48\}\$\//,
