@@ -6,7 +6,6 @@ import { createHash } from "node:crypto";
 import { isAllowedPatchPath, isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 import { filterRepositoryInventoryPaths, getRepositoryModuleKey } from "./intelligence-repository-inventory.mjs";
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
-import { selectDeterministicRepairRule } from "./intelligence-deterministic-repair.mjs";
 import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
 import { serializeExecutorFailure, extractSafeExecutorStage } from "./intelligence-executor-diagnostics.mjs";
 import { shouldRetryIntelligenceTaskResult } from "./intelligence-error-quarantine.mjs";
