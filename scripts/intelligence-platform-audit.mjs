@@ -30,7 +30,7 @@ export function auditHttpRouteSurface(files) {
 }
 
 /** Checks migration naming/order only; it never reads database contents or executes SQL. */
-export function auditMigrationInventory(files) {
+export function auditMigrationInventory(files, pathOnly = []) {
   const sources = normalizeInventory(files);
   if (!sources) return { status: "blocked", migrations: [], findings: [] };
   const migrations = [...sources.keys()].filter(path => /(?:^|\/)(?:migrations?|schema)\/.*\.(?:sql|js|mjs)$/i.test(path)).sort();
