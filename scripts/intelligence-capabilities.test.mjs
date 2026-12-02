@@ -1936,7 +1936,7 @@ test("bounded response reader rejects invalid limits and missing streams", async
 test("standalone agent claims deterministic tasks first and gates optional AI proposals behind both opt-ins", () => {
   assert.match(agentSource, /request\("\/agent\/v1\/tasks\/next\?mode=deterministic"\)/);
   assert.match(agentSource, /const retrySafe = method === "GET" && safeStage !== "task_claim"/);
-  assert.match(agentSource, /const maxAttempts = retrySafe \\? 3 : 1/);
+  assert.ok(agentSource.includes("const maxAttempts = retrySafe ? 3 : 1;"));
   assert.match(agentSource, /Only retry read-only GET requests/);
   assert.match(agentSource, /response.status >= 500 && response.status <= 599/);
   assert.match(agentSource, /retryableTransportCodes/);
