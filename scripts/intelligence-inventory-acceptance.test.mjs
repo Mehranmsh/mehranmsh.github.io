@@ -30,6 +30,13 @@ test("full tracked application inventory produces a Worker-compatible inspection
   assert.equal(report.toolchainAudit.status, "completed");
   assert.equal(report.safetyBoundaryAudit.status, "completed");
   assert.equal(report.autonomyReadiness.status, "completed");
+  assert.equal(report.autonomyReadiness.applicationModuleAudit.modules.social, true);
+  assert.equal(report.autonomyReadiness.applicationModuleAudit.modules.nexus, true);
+  assert.equal(report.autonomyReadiness.applicationModuleAudit.modules.ai, true);
+  assert.equal(report.autonomyReadiness.applicationModuleAudit.modules.music, true);
+  assert.ok(report.autonomyReadiness.applicationModuleAudit.details.every(module =>
+    Number.isInteger(module.sourceFileCount) && Number.isInteger(module.testFileCount) &&
+    Array.isArray(module.entrypoints) && typeof module.coverageAssessment === "string"));
   assert.equal(report.platformAudit.status, "completed");
   assert.ok(report.analysis.findings.every(item =>
     ["critical","high","medium","low","info"].includes(item.severity) &&
