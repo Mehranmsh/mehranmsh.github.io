@@ -26,6 +26,7 @@ const memoryRankingImport = 'import { selectMemoryContext } from "./scripts/inte
 const answerQualityImport = 'import { normalizeIntelligenceAnswer } from "./scripts/intelligence-answer-quality.mjs";';
 const retryPolicyImport = 'import { planIntelligenceRetry } from "./scripts/intelligence-retry-policy.mjs";';
 const quarantineImport = 'import { classifyIntelligenceFailure } from "./scripts/intelligence-error-quarantine.mjs";';
+const blockedRecoveryImport = 'import { planBlockedTransientTaskRecovery } from "./scripts/intelligence-blocked-task-recovery.mjs";';
 const schedulerDiagnosticsImport = 'import { classifyIntelligenceSchedulerError, classifyIntelligenceSchedulerStage } from "./scripts/intelligence-scheduler-diagnostics.mjs";';
 const feedbackReviewImport = 'import { buildIntelligenceFeedbackReview } from "./scripts/intelligence-feedback-review.mjs";';
 const planHistoryImport = 'import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-history.mjs";';
@@ -37,7 +38,7 @@ const aiBudgetPolicyImport = 'import { planIntelligenceAIBudget } from "./script
 const proposalQueuePolicyImport = 'import { validateQueuedPatchProposal } from "./scripts/intelligence-proposal-queue-policy.mjs";';
 if (!workerSource.includes(capabilityImport) || !workerSource.includes(patchStoreImport) || !workerSource.includes(patchPolicyImport) ||
     !workerSource.includes(patchGenerationImport) || !workerSource.includes(inboxSchemaImport) ||
-    !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport) || !workerSource.includes(aiBudgetPolicyImport) || !workerSource.includes(proposalQueuePolicyImport)) {
+    !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(blockedRecoveryImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport) || !workerSource.includes(aiBudgetPolicyImport) || !workerSource.includes(proposalQueuePolicyImport)) {
   throw new Error("Worker capability, patch storage, or private inbox schema imports were not found");
 }
 const policySource = await readFile(new URL("./intelligence-patch-policy.mjs", import.meta.url), "utf8");
@@ -62,6 +63,10 @@ const retryPolicySource = (await readFile(new URL("./intelligence-retry-policy.m
 const quarantineSource = (await readFile(new URL("./intelligence-error-quarantine.mjs", import.meta.url), "utf8"))
   .replace("export function classifyIntelligenceFailure", "function classifyIntelligenceFailure")
   .replace("export function isActiveIntelligenceQuarantine", "function isActiveIntelligenceQuarantine");
+const quarantineModuleUrl = moduleUrl(quarantineSource + "\nexport { classifyIntelligenceFailure };");
+const blockedRecoverySource = (await readFile(new URL("./intelligence-blocked-task-recovery.mjs", import.meta.url), "utf8"))
+  .replace('from "./intelligence-error-quarantine.mjs"', `from "${quarantineModuleUrl}"`)
+  .replace("export function planBlockedTransientTaskRecovery", "function planBlockedTransientTaskRecovery");
 const schedulerDiagnosticsSource = (await readFile(new URL("./intelligence-scheduler-diagnostics.mjs", import.meta.url), "utf8"))
   .replace("export function classifyIntelligenceSchedulerError", "function classifyIntelligenceSchedulerError")
   .replace("export function classifyIntelligenceSchedulerStage", "function classifyIntelligenceSchedulerStage");
@@ -148,6 +153,7 @@ const workerRest = workerSource.replace(capabilityImport, "")
   .replace(answerQualityImport, "")
   .replace(retryPolicyImport, "")
   .replace(quarantineImport, "")
+  .replace(blockedRecoveryImport, "")
   .replace(schedulerDiagnosticsImport, "")
   .replace(feedbackReviewImport, "")
    .replace(planHistoryImport, "")
@@ -158,7 +164,7 @@ const workerRest = workerSource.replace(capabilityImport, "")
   .replace(aiBudgetPolicyImport, "")
   .replace(proposalQueuePolicyImport, "");
 const objectiveVerificationUrl = moduleUrl(objectiveVerificationSource);
-const workerSourceForTest = knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + remediationPlannerSource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
+const workerSourceForTest = knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + blockedRecoverySource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + remediationPlannerSource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
 import { generatePatchArtifact } from "${patchGenerationTestUrl}";
 import { validatePrivateIntelligenceMission } from "${inboxSchemaUrl}";
 import { validateQueuedPatchProposal } from "${proposalQueuePolicyUrl}";
