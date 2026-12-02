@@ -13,21 +13,21 @@ const SAFE_ERROR_NAMES = new Set([
 const SAFE_ERROR_CODES = new Set([
   "ECONNRESET", "ECONNREFUSED", "EPIPE", "ENOTFOUND", "ETIMEDOUT",
   "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET", "ABORT_ERR",
-  "insufficient_quota", "invalid_api_key", "rate_limit_exceeded",
+  "QUOTA", "insufficient_quota", "invalid_api_key", "rate_limit_exceeded",
   "model_not_found", "permission_denied", "not_found", "bad_request",
   "server_error", "quota_exceeded", "unknown"
 ]);
 
 function safeMessage(value) {
   return String(value || "")
-    .replace(/Bearer\\s+[^\\s,;]+/gi, "Bearer [redacted]")
+    .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
     .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[redacted]")
     .replace(/sk-[A-Za-z0-9_-]{20,}/g, "[redacted]")
     .replace(/gh[pousr]_[A-Za-z0-9]{20,}/gi, "[redacted]")
     .replace(/github_pat_[A-Za-z0-9_]{20,}/gi, "[redacted]")
     .replace(/xox[baprs]-[A-Za-z0-9-]{20,}/gi, "[redacted]")
     .replace(/[A-Za-z0-9_=-]{32,}/g, "[redacted]")
-    .replace(/[\\r\\n\\t]+/g, " ")
+    .replace(/[\r\n\t]+/g, " ")
     .slice(0, 120);
 }
 
