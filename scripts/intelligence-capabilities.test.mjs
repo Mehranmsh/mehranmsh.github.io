@@ -1609,7 +1609,7 @@ test("Intelligence AI router is hard-limited to the capped Cloudflare provider",
   assert.ok(workerSource.includes('purpose: "patch_generation"'));
   assert.ok(workerSource.includes('purpose:"repository_analysis"'));
   assert.ok(workerSource.includes('purpose:"owner_chat"'));
-  assert.match(workerSource, /runIntelligenceAI\\(env/);
+  assert.ok(workerSource.includes("runIntelligenceAI(env"));
 });
 
 test("Intelligence mission planning and repository semantic analysis use the provider router", () => {
