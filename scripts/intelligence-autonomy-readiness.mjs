@@ -23,8 +23,8 @@ const APPLICATION_MODULES = Object.freeze([
   { id: "music", roots: ["music-studio/"], entrypoints: ["music-studio.html"] },
   { id: "studio", roots: ["studio/"], entrypoints: [] }
 ]);
-const TEST_FILE = /(?:^|\\/)[^/]+\\.(?:test|spec)\\.(?:mjs|cjs|js|ts)$/i;
-const SOURCE_FILE = /\\.(?:mjs|cjs|js|jsx|ts|tsx|html|css|py)$/i;
+const TEST_FILE = /(?:^|\/)[^/]+\.(?:test|spec)\.(?:mjs|cjs|js|ts)$/i;
+const SOURCE_FILE = /\.(?:mjs|cjs|js|jsx|ts|tsx|html|css|py)$/i;
 
 function sourceMap(sourceFiles) {
   if (!Array.isArray(sourceFiles) || sourceFiles.length > 5000) return null;
@@ -46,7 +46,7 @@ function inspectApplicationModules(sources) {
     const sourcePaths = modulePaths.filter((path) => SOURCE_FILE.test(path) && !TEST_FILE.test(path));
     const tests = modulePaths.filter((path) => TEST_FILE.test(path));
     const entrypoints = module.entrypoints.filter((path) => sources.has(path));
-    const htmlEntrypoints = modulePaths.filter((path) => /\\.html$/i.test(path));
+    const htmlEntrypoints = modulePaths.filter((path) => /\.html$/i.test(path));
     return {
       id: module.id,
       present: modulePaths.length > 0,
