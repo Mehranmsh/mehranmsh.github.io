@@ -224,6 +224,21 @@ test("repository inspection is fully deterministic and does not call the semanti
   assert.match(workerSource, /inspect_repository_schema/);
 });
 
+test("runner retries only explicitly allowlisted read-only GET requests after network failures", () => {
+  const requestStart = runnerSource.indexOf("async function request(path, options = {}, headers = agentHeaders");
+  const requestEnd = runnerSource.indexOf("const elapsedMs = Math.max", requestStart);
+  assert.ok(requestStart >= 0 && requestEnd > requestStart);
+  const request = runnerSource.slice(requestStart, requestEnd);
+  assert.match(request, /requestMethod === "GET" &&/);
+  assert.match(request, /path === "\\/health"/);
+  assert.match(request, /scope-diagnostics/);
+  assert.match(request, /pending-finalization/);
+  assert.match(request, /retrySafeRead/);
+  assert.match(request, /!retrySafeRead/);
+  assert.match(request, /tasks\\/next/);
+  assert.match(request, /POST mutations must never be replayed/);
+});
+
 test("runner resumes a durable completed result checkpoint without repeating execution", () => {
   assert.ok(runnerSource.includes('savedCheckpoint.phase === "result_ready"'));
   assert.ok(runnerSource.includes('savedCheckpoint.actionType === task.actionType'));
