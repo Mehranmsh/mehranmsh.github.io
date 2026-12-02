@@ -36,35 +36,62 @@ function requestFailureStage(path) {
 
 async function request(path, options = {}) {
   const safeStage = requestFailureStage(path);
-  let response;
-  try {
-    response = await fetch(new URL(path, WORKER), {
-      ...options,
-      signal: AbortSignal.timeout(15000),
-      headers: {
-        Authorization: `Bearer ${token}`,
-        ...(options.body ? { "Content-Type": "application/json" } : {}),
-        ...options.headers
+  const method = String(options.method || "GET").toUpperCase();
+  // Only retry read-only GET requests. POST mutations (claims, checkpoints,
+  // patch generation, and task results) are never replayed without an
+  // explicit idempotency contract.
+  const maxAttempts = method === "GET" ? 3 : 1;
+  const retryableTransportCodes = new Set([
+    "ECONNRESET", "ECONNREFUSED", "EPIPE", "ENOTFOUND",
+    "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET"
+  ]);
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const response = await fetch(new URL(path, WORKER), {
+        ...options,
+        signal: AbortSignal.timeout(15000),
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(options.body ? { "Content-Type": "application/json" } : {}),
+          ...options.headers
+        }
+      });
+      const text = await readBoundedResponse(response, 65536);
+      // Never propagate an upstream response body into task diagnostics. The
+      // HTTP status is sufficient for the allowlisted failure classifier.
+      if (!response.ok) {
+        const error = new Error(`HTTP ${response.status}`);
+        error.status = response.status;
+        error.safeStage = extractSafeExecutorStage(text, safeStage);
+        if (attempt < maxAttempts && (
+          response.status === 408 || response.status === 429 ||
+          (response.status >= 500 && response.status <= 599)
+        )) {
+          await new Promise(resolve => setTimeout(resolve, 250 * attempt));
+          continue;
+        }
+        throw error;
       }
-    });
-    const text = await readBoundedResponse(response, 65536);
-    // Never propagate an upstream response body into task diagnostics. The
-    // HTTP status is sufficient for the allowlisted failure classifier.
-    if (!response.ok) {
-      const error = new Error(`HTTP ${response.status}`);
-      error.safeStage = extractSafeExecutorStage(text, safeStage);
+      try { return text ? JSON.parse(text) : {}; }
+      catch {
+        const error = new Error(`Invalid JSON response from Worker (HTTP ${response.status}).`);
+        error.safeStage = safeStage;
+        throw error;
+      }
+    } catch (error) {
+      if (error && typeof error === "object" && !error.safeStage) error.safeStage = safeStage;
+      const transportRetryable = retryableTransportCodes.has(error?.cause?.code) ||
+        retryableTransportCodes.has(error?.code) ||
+        (error?.name === "TypeError" && /fetch failed|network error|socket hang up/i.test(String(error?.message || ""))) ||
+        error?.name === "TimeoutError";
+      if (attempt < maxAttempts && transportRetryable) {
+        await new Promise(resolve => setTimeout(resolve, 250 * attempt));
+        continue;
+      }
       throw error;
     }
-    try { return text ? JSON.parse(text) : {}; }
-    catch {
-      const error = new Error(`Invalid JSON response from Worker (HTTP ${response.status}).`);
-      error.safeStage = safeStage;
-      throw error;
-    }
-  } catch (error) {
-    if (error && typeof error === "object" && !error.safeStage) error.safeStage = safeStage;
-    throw error;
   }
+  throw new Error("Worker API request exhausted its bounded retry attempts.");
 }
 
 function readTaskPayload(task) {
