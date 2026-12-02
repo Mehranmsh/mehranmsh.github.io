@@ -11,6 +11,7 @@ import { buildIntelligenceFeedbackReview } from "./scripts/intelligence-feedback
 import { normalizeIntelligenceAnswer } from "./scripts/intelligence-answer-quality.mjs";
 import { planIntelligenceRetry } from "./scripts/intelligence-retry-policy.mjs";
 import { classifyIntelligenceFailure } from "./scripts/intelligence-error-quarantine.mjs";
+import { planBlockedTransientTaskRecovery } from "./scripts/intelligence-blocked-task-recovery.mjs";
 import { classifyIntelligenceSchedulerError, classifyIntelligenceSchedulerStage } from "./scripts/intelligence-scheduler-diagnostics.mjs";
 import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-history.mjs";
 import { learnFromIntelligencePlanOutcomes } from "./scripts/intelligence-plan-learning.mjs";
@@ -9134,6 +9135,28 @@ export default {
           await env.DB.prepare(
             "UPDATE intelligence_tasks SET status='blocked',agent_claimed_at=NULL,agent_claim_token_hash='',last_error_code='claim_expired_max_attempts',result_text='Agent claim expired and retry limit was reached.',updated_at=CURRENT_TIMESTAMP WHERE status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at) < datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND (work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type)) AND COALESCE(attempts,0)>=COALESCE(max_attempts,3)"
           ).run();
+          // Recover only previously blocked tasks with a canonical, sanitized transient-failure code.
+          // This is a one-time bridge for tasks blocked before transient retry classification was corrected.
+          diagnosticStage = "recover_legacy_transient_blockers";
+          const legacyBlocked = await env.DB.prepare(
+            "SELECT id,work_package_id,assigned_to,requires_approval,action_type,attempts,max_attempts,last_error_code,result_text FROM intelligence_tasks WHERE status='blocked' AND last_error_code='non_retryable_agent_error' AND COALESCE(attempts,0)<COALESCE(max_attempts,3) AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active') AND NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=intelligence_tasks.id AND p.status<>'completed') AND (work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type)) ORDER BY created_at ASC LIMIT 10"
+          ).all();
+          for (const legacy of legacyBlocked.results || []) {
+            const recovery = planBlockedTransientTaskRecovery(legacy);
+            if (!recovery) continue;
+            const restored = await env.DB.prepare(
+              "UPDATE intelligence_tasks SET status='retry_wait',next_attempt_at=?,last_error_code='retryable_agent_error',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='blocked' AND last_error_code='non_retryable_agent_error' AND COALESCE(attempts,0)=? AND COALESCE(max_attempts,3)=? AND result_text=? AND requires_approval=0 AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active')"
+            ).bind(recovery.nextAttemptAt,legacy.id,Number(legacy.attempts||0),Number(legacy.max_attempts||3),legacy.result_text).run();
+            if (!Number(restored?.meta?.changes || 0)) continue;
+            await env.DB.prepare(
+              "INSERT INTO intelligence_task_events(id,work_package_id,task_id,event_type,from_status,to_status,actor,details_json) VALUES(?,?,?,'task_retry_scheduled','blocked','retry_wait','mehran_intelligence',?)"
+            ).bind(crypto.randomUUID(),legacy.work_package_id || null,legacy.id,JSON.stringify({
+              recoveredLegacyTransientFailure:true,
+              failureCode:recovery.failureCode,
+              retryDelaySeconds:recovery.delaySeconds
+            })).run();
+            if (legacy.work_package_id) await refreshIntelligenceWorkPackageSnapshot(env,legacy.work_package_id);
+          }
           diagnosticStage = "recover_expired_retryable_claims";
           await env.DB.prepare(
             "UPDATE intelligence_tasks SET status='accepted',agent_claimed_at=NULL,agent_claim_token_hash='',last_error_code='claim_expired_retry',updated_at=CURRENT_TIMESTAMP WHERE status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at) < datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND COALESCE(attempts,0)<COALESCE(max_attempts,3) AND (work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type)) AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active')"
@@ -9164,7 +9187,7 @@ export default {
           } catch (err) {
             const safeStage = [
               "validate_claim_mode", "recover_expired_max_attempts",
-              "recover_expired_retryable_claims", "repair_stale_approval_labels",
+              "recover_expired_retryable_claims", "recover_legacy_transient_blockers", "repair_stale_approval_labels",
               "select_candidate", "generate_claim_token", "claim_candidate",
               "load_claimed_task", "record_claim_event"
             ].includes(diagnosticStage) ? diagnosticStage : "unknown";
