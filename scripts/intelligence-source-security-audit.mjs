@@ -16,9 +16,21 @@ export function summarizeSourceSecurityAudit(inspection) {
   const platform = report.platformAudit;
   const dependencies = report.dependencyAudit;
   const evidence = report.sourceFileEvidence || {};
-  if (!report.inventory || !report.commitSha ||
-      safety?.status !== "completed" || platform?.status !== "completed" ||
+  const requiredPlatformAudits = [
+    "routeSurface", "migrationInventory", "workflowSafety",
+    "frontendSurface", "ciIsolation", "outboundCalls"
+  ];
+  const platformAuditsComplete = platform?.status === "completed" &&
+    requiredPlatformAudits.every(name => platform[name]?.status === "completed") &&
+    Number.isInteger(platform.findingCount) && platform.findingCount >= 0;
+  if (!report.inventory || !/^[a-f0-9]{40}$/.test(report.commitSha) ||
+      safety?.status !== "completed" || !Number.isInteger(safety.findingCount) || safety.findingCount < 0 ||
+      !platformAuditsComplete ||
       dependencies?.status !== "completed" ||
+      !Number.isInteger(dependencies.unresolvedCount) || dependencies.unresolvedCount < 0 ||
+      !Number.isInteger(dependencies.cycleCount) || dependencies.cycleCount < 0 ||
+      report.toolchainAudit?.status !== "completed" ||
+      !Number.isInteger(report.toolchainAudit.findingCount) || report.toolchainAudit.findingCount < 0 ||
       !evidence["worker.js"] || !evidence[".github/workflows/mehran-intelligence-runner.yml"]) {
     return { status: "blocked", result: "Source security audit is missing one or more required read-only audit sections; no partial pass was reported." };
   }
