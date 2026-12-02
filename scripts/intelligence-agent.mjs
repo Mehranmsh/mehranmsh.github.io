@@ -164,15 +164,15 @@ export function inspectRepository(payload) {
       }).split("\0").filter(Boolean);
       inspectionPaths = filterRepositoryInventoryPaths(trackedPaths);
     } catch {
-      return { status: "blocked", result: "The tracked application source inventory could not be enumerated. No fallback path scan was attempted." };
+      return { status: "blocked", result: "REPOSITORY_INVENTORY_ENUMERATION_FAILED: The tracked application source inventory could not be enumerated. No fallback path scan was attempted." };
     }
   }
   if (!inspectionPaths.length || inspectionPaths.length > 5000) {
-    return { status: "blocked", result: "The application source inventory is empty or exceeds the 5,000-file safety bound." };
+    return { status: "blocked", result: "REPOSITORY_INVENTORY_OUT_OF_BOUNDS: The application source inventory is empty or exceeds the 5,000-file safety bound." };
   }
   const commitSha = String(process.env.GITHUB_SHA || "").toLowerCase();
   if (!/^[a-f0-9]{40}$/.test(commitSha)) {
-    return { status: "blocked", result: "The immutable runner commit identity is unavailable. No inventory was reported." };
+    return { status: "blocked", result: "REPOSITORY_COMMIT_IDENTITY_UNAVAILABLE: The immutable runner commit identity is unavailable. No inventory was reported." };
   }
   const files = [];
   let sampleBytes = 0;
@@ -207,7 +207,7 @@ export function inspectRepository(payload) {
         sampleBytes += bytes;
       }
     } catch {
-      return { status: "blocked", result: "An inventory source file could not be safely read within the configured bounds. No partial inventory was reported." };
+      return { status: "blocked", result: "REPOSITORY_INSPECTION_SOURCE_UNAVAILABLE: An inventory source file could not be safely read within the configured bounds. No partial inventory was reported." };
     }
   }
   if (inventoryMode) {
@@ -234,7 +234,7 @@ export function inspectRepository(payload) {
           inventoryHasher.update(controlPath + ":" + createHash("sha256").update(source, "utf8").digest("hex") + "\\n");
         }
       } catch {
-        return { status: "blocked", result: "A required allowlisted control-plane source could not be safely read. No partial autonomy audit was reported." };
+        return { status: "blocked", result: "REPOSITORY_CONTROL_PLANE_SOURCE_UNAVAILABLE: A required allowlisted control-plane source could not be safely read. No partial autonomy audit was reported." };
       }
     }
   }
@@ -251,7 +251,7 @@ export function inspectRepository(payload) {
   if (inventoryMode) {
     for (const requiredPath of ["worker.js", ".github/workflows/mehran-intelligence-runner.yml"]) {
       const evidence = dependencySources.find(item => item.path === requiredPath);
-      if (!evidence) return { status: "blocked", result: "A required source-security evidence file is missing from the bounded inventory." };
+      if (!evidence) return { status: "blocked", result: "REPOSITORY_SECURITY_EVIDENCE_MISSING: A required source-security evidence file is missing from the bounded inventory." };
       sourceFileEvidence[requiredPath] = {
         sha: createHash("sha256").update(evidence.source, "utf8").digest("hex"),
         bytes: Buffer.byteLength(evidence.source, "utf8")
@@ -259,7 +259,7 @@ export function inspectRepository(payload) {
     }
   }
   const sortedModules = Object.entries(moduleCounts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  if (sortedModules.length > 500) return { status: "blocked", result: "The application inventory exceeds the 500-module summary safety bound." };
+  if (sortedModules.length > 500) return { status: "blocked", result: "REPOSITORY_MODULE_SUMMARY_OUT_OF_BOUNDS: The application inventory exceeds the 500-module summary safety bound." };
   const compactModuleCounts = Object.fromEntries(sortedModules.slice(0, 24));
   return {
     status: "completed",
