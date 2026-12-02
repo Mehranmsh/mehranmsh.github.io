@@ -13,7 +13,6 @@ on:
       - "scripts/intelligence-platform-audit.mjs"
       - "scripts/intelligence-platform-audit.test.mjs"
       - "scripts/intelligence-agent.mjs"
-      - "scripts/intelligence-agent.mjs"
       - "scripts/intelligence-capabilities.mjs"
       - "scripts/intelligence-executor-diagnostics.mjs"
       - "scripts/intelligence-dependency-audit.mjs"
