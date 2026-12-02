@@ -9,6 +9,7 @@ import { filterRepositoryInventoryPaths, getRepositoryModuleKey } from "./intell
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
 import { serializeExecutorFailure, extractSafeExecutorStage } from "./intelligence-executor-diagnostics.mjs";
 import { shouldRetryIntelligenceTaskResult } from "./intelligence-error-quarantine.mjs";
+import { areAutomaticIntelligenceAIPatchTasksEnabled } from "./intelligence-ai-policy.mjs";
 import { auditRepositoryDependencies, auditRegressionCoverage, auditIntelligenceToolchain, auditIntelligenceSafetyBoundaries } from "./intelligence-dependency-audit.mjs";
 import { auditIntelligenceAutonomy } from "./intelligence-autonomy-readiness.mjs";
 import { auditPlatformSurface } from "./intelligence-platform-audit.mjs";
@@ -324,7 +325,11 @@ async function runServiceHealth() {
 
 async function main() {
   if (!token || token.length < 40) throw new Error("MEHRAN_AGENT_TOKEN is missing or too short.");
-  const claimed = await request("/agent/v1/tasks/next");
+  const deterministicClaim = await request("/agent/v1/tasks/next?mode=deterministic");
+  let claimed = deterministicClaim;
+  if (!claimed.task && areAutomaticIntelligenceAIPatchTasksEnabled(process.env)) {
+    claimed = await request("/agent/v1/tasks/next?mode=patch-proposals-only");
+  }
   const task = claimed.task;
   if (!task) {
     console.log("No approved Intelligence task is waiting.");
