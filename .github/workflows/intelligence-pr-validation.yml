@@ -16,6 +16,7 @@ on:
       - "scripts/intelligence-source-security-audit.test.mjs"
       - "scripts/intelligence-autonomy-readiness.mjs"
       - "scripts/intelligence-autonomy-readiness.test.mjs"
+      - "scripts/intelligence-inventory-acceptance.test.mjs"
       - "scripts/intelligence-agent.mjs"
       - "scripts/intelligence-capabilities.mjs"
       - "scripts/intelligence-executor-diagnostics.mjs"
