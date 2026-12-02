@@ -62,12 +62,30 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
         criteriaTotal: Math.max(0, Number(item?.criteriaTotal) || 0)
       }))
     : [];
-  const activePackageCount = (Array.isArray(data.packages?.byStatus) ? data.packages.byStatus : [])
-    .filter(item => ["queued", "in_progress", "waiting_retry", "running", "processing", "pending"].includes(String(item?.status || "")))
+  const activeStatuses = new Set(["queued", "in_progress", "waiting_retry", "running", "processing", "pending"]);
+  const activePackageRows = (Array.isArray(data.packages?.byStatus) ? data.packages.byStatus : [])
+    .filter(item => activeStatuses.has(String(item?.status || "")));
+  const rawActivePackageCount = activePackageRows
     .reduce((sum, item) => sum + Math.max(0, Number(item?.packageCount ?? item?.count) || 0), 0);
+  const activeTaskRows = (Array.isArray(data.taskLedger) ? data.taskLedger : [])
+    .filter(item => activeStatuses.has(String(item?.packageStatus || "")));
+  const terminalTaskStatuses = new Set(["completed", "blocked", "failed", "cancelled"]);
+  // A package can retain an active status after every task has reached a terminal
+  // state. Preserve the blocker unless the ledger explicitly accounts for its
+  // tasks and every task status is terminal; missing/unknown ledger data fails closed.
+  const activePackagesAreStale = rawActivePackageCount > 0 && activeTaskRows.length > 0 &&
+    activeTaskRows.every(item => terminalTaskStatuses.has(String(item?.taskStatus || "")));
+  const reconcilableBlockers = (Array.isArray(data.packages?.blockers) ? data.packages.blockers : [])
+    .slice(0, 10)
+    .filter(item => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(item?.id || "")) &&
+      activeStatuses.has(String(item?.status || "")) &&
+      item?.updatedAt && Number.isFinite(Date.parse(item.updatedAt)) &&
+      ["queued", "accepted", "inProgress", "retryWaiting", "awaitingApproval"].every(key => Number(item?.tasks?.[key] || 0) === 0))
+    .map(item => ({ id: String(item.id), status: String(item.status), updatedAt: String(item.updatedAt) }));
   return {
     attentionRequiredPackages: Math.max(0, Number(data.packages?.attentionRequiredCount) || 0),
-    activePackages: activePackageCount,
+    activePackages: activePackagesAreStale ? 0 : rawActivePackageCount,
+    reconcilableBlockers,
     generatorLockActive: data.generatorLock?.leaseActive === true,
     totalPackages: Math.max(0, Number(data.packages?.total) || 0),
     blockedTasks: blocked,
@@ -104,15 +122,48 @@ export async function runIntelligenceSelfRepair({
     signal: AbortSignal.timeout(15000)
   });
   if (!diagnosticsResponse.ok) throw new Error("Self-repair diagnostics HTTP " + diagnosticsResponse.status);
-  const diagnostics = await diagnosticsResponse.json();
-  const summary = summarizeIntelligenceDiagnostics(diagnostics);
-  if (summary.activePackages > 0 || summary.generatorLockActive) {
-    return {
-      skipped: true,
-      reason: "active_work_package_exists",
-      activePackages: summary.activePackages,
-      generatorLockActive: summary.generatorLockActive
-    };
+  let diagnostics = await diagnosticsResponse.json();
+  let summary = summarizeIntelligenceDiagnostics(diagnostics);
+  if (summary.generatorLockActive) {
+    return { skipped: true, reason: "active_work_package_exists", activePackages: summary.activePackages, generatorLockActive: true };
+  }
+  if (summary.activePackages > 0) {
+    const date = now instanceof Date ? now : new Date(now);
+    const staleBefore = date.getTime() - 120000;
+    const staleBlockers = summary.reconcilableBlockers.filter(item => Date.parse(item.updatedAt) <= staleBefore);
+    let reconciled = 0;
+    for (const blocker of staleBlockers) {
+      const packageResponse = await fetchImpl(baseUrl + "/agent/v1/work-packages/" + encodeURIComponent(blocker.id), {
+        headers,
+        signal: AbortSignal.timeout(15000)
+      });
+      if (!packageResponse.ok) {
+        return { skipped: true, reason: "active_work_package_exists", activePackages: summary.activePackages, generatorLockActive: false, reconciliationFailed: true };
+      }
+      const packageResult = await packageResponse.json().catch(() => ({}));
+      if (packageResult?.success !== true || !packageResult?.workPackage) {
+        return { skipped: true, reason: "active_work_package_exists", activePackages: summary.activePackages, generatorLockActive: false, reconciliationFailed: true };
+      }
+      reconciled++;
+    }
+    if (reconciled > 0) {
+      const refreshedResponse = await fetchImpl(baseUrl + "/agent/v1/work-packages/scope-diagnostics", {
+        headers,
+        signal: AbortSignal.timeout(15000)
+      });
+      if (!refreshedResponse.ok) throw new Error("Self-repair diagnostics refresh HTTP " + refreshedResponse.status);
+      diagnostics = await refreshedResponse.json();
+      summary = summarizeIntelligenceDiagnostics(diagnostics);
+    }
+    if (summary.activePackages > 0 || summary.generatorLockActive) {
+      return {
+        skipped: true,
+        reason: "active_work_package_exists",
+        activePackages: summary.activePackages,
+        generatorLockActive: summary.generatorLockActive,
+        reconciledStalePackages: reconciled
+      };
+    }
   }
   const actionable = summary.attentionRequiredPackages > 0 ||
     summary.blockedTasks.some(item => item.count > 0) ||
