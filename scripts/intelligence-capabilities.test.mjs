@@ -230,12 +230,12 @@ test("runner retries only explicitly allowlisted read-only GET requests after ne
   assert.ok(requestStart >= 0 && requestEnd > requestStart);
   const request = runnerSource.slice(requestStart, requestEnd);
   assert.match(request, /requestMethod === "GET" &&/);
-  assert.match(request, /path === "\\/health"/);
+  assert.ok(request.includes('path === "/health"'));
   assert.match(request, /scope-diagnostics/);
   assert.match(request, /pending-finalization/);
   assert.match(request, /retrySafeRead/);
   assert.match(request, /!retrySafeRead/);
-  assert.match(request, /tasks\\/next/);
+  assert.ok(request.includes('path === "/agent/v1/work-packages/pending-finalization"'));
   assert.match(request, /POST mutations must never be replayed/);
 });
 
