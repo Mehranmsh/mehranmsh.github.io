@@ -7,6 +7,7 @@ import { isAllowedPatchPath, isAllowedInspectionPath } from "./intelligence-patc
 import { filterRepositoryInventoryPaths, getRepositoryModuleKey } from "./intelligence-repository-inventory.mjs";
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
 import { selectDeterministicRepairRule } from "./intelligence-deterministic-repair.mjs";
+import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
 import { serializeExecutorFailure, extractSafeExecutorStage } from "./intelligence-executor-diagnostics.mjs";
 import { shouldRetryIntelligenceTaskResult } from "./intelligence-error-quarantine.mjs";
 
@@ -140,10 +141,13 @@ async function generatePatchProposal(taskId, payload) {
   // Otherwise route the same immutable, allowlisted source through the existing
   // quota-guarded AI proposal path for complex failures. Both paths remain
   // proposal-only: isolated tests and draft review are required before application.
-  const repairRuleId = selectDeterministicRepairRule({ baseSha: requestedSha, targetPath, source });
+  const repairRoute = planIntelligenceRepairRoute({ baseSha: requestedSha, targetPath, source });
+  if (!repairRoute.ok) {
+    return { status: "blocked", result: "Repair routing rejected the source before inference: " + bounded(repairRoute.reason, 100) };
+  }
   const requestId = taskId;
   const proposalPayload = { baseSha: requestedSha, objective, targetPath, requestId };
-  if (repairRuleId) proposalPayload.repairRuleId = repairRuleId;
+  if (repairRoute.repairRuleId) proposalPayload.repairRuleId = repairRoute.repairRuleId;
   const proposal = await request("/agent/v1/patch-proposals/generate", {
     method: "POST",
     body: JSON.stringify(proposalPayload)
