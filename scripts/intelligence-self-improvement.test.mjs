@@ -343,3 +343,40 @@ test("self-repair outcome is successful only for a submitted mission or explicit
   assert.equal(isSafeIntelligenceSelfRepairOutcome({ success: false, skipped: true, reason: "planner_error" }), false);
   assert.equal(isSafeIntelligenceSelfRepairOutcome({ success: false }), false);
 });
+
+test("self-repair mission stays read-only so the Worker selects deterministic routine planning", async () => {
+  const calls = [];
+  const fetchImpl = async (url, options = {}) => {
+    calls.push({ url, options });
+    if (url.endsWith("/scope-diagnostics")) return {
+      ok: true,
+      json: async () => ({
+        packages: { total: 4, attentionRequiredCount: 1 },
+        blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 2 }],
+        nonRetryableFailureDiagnostics: {
+          inspected: 2,
+          categories: [{ actionType: "inspect_repository", category: "schema_verification_failed", taskCount: 2 }]
+        }
+      })
+    };
+    return {
+      ok: true,
+      json: async () => ({ success: true, workPackageId: "deterministic-package", status: "queued", taskCount: 2, planner: "deterministic_routine" })
+    };
+  };
+  const result = await runIntelligenceSelfRepair({
+    baseUrl: "https://worker.example",
+    ownerToken: "x".repeat(48),
+    baseSha: "a".repeat(40),
+    eventName: "schedule",
+    now: new Date("2026-11-30T10:07:00.000Z"),
+    fetchImpl
+  });
+  assert.equal(result.success, true);
+  const submitted = JSON.parse(calls[1].options.body);
+  assert.equal(submitted.automatic, true);
+  assert.match(submitted.mission, /Inspect and inventory the repository, source code/);
+  assert.match(submitted.mission, /fixed isolated repository test suite/);
+  assert.doesNotMatch(submitted.mission, /\\b(fix|repair|change|modify|update|edit|implement|build|create|add|remove|delete|refactor|improve|enhance|optimize|deploy|merge|apply|write|resolve|remediate|harden|secure|upgrade|install|configure|migrate|rewrite|correct|address)\\b/i);
+  assert.doesNotMatch(submitted.mission, /\\b(secret|credential|wallet|transaction)\\s*[:=]/i);
+});
