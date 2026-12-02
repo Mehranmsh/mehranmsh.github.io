@@ -32,8 +32,16 @@ export function auditHttpRouteSurface(files) {
 /** Checks migration naming/order only; it never reads database contents or executes SQL. */
 export function auditMigrationInventory(files, pathOnly = []) {
   const sources = normalizeInventory(files);
-  if (!sources) return { status: "blocked", migrations: [], findings: [] };
-  const migrations = [...sources.keys()].filter(path => /(?:^|\/)(?:migrations?|schema)\/.*\.(?:sql|js|mjs)$/i.test(path)).sort();
+  const migrationPathPattern = /(?:^|\/)(?:migrations?|schema)\/.*\.(?:sql|js|mjs)$/i;
+  if (!sources || !Array.isArray(pathOnly) || pathOnly.length > MAX_FILES ||
+      pathOnly.some(path => typeof path !== "string" || path.startsWith("/") ||
+        path.split("/").includes("..") || !migrationPathPattern.test(path))) {
+    return { status: "blocked", migrations: [], findings: [] };
+  }
+  const migrations = [...new Set([
+    ...[...sources.keys()].filter(path => migrationPathPattern.test(path)),
+    ...pathOnly
+  ])].sort();
   const findings = [];
   const versions = new Map();
   for (const path of migrations) {
