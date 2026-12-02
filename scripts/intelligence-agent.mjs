@@ -126,12 +126,13 @@ async function generatePatchProposal(taskId, payload) {
     const expectedBlobSha = execFileSync("git", ["rev-parse", requestedSha + ":" + targetPath], {
       encoding: "utf8", timeout: 10000
     }).trim().toLowerCase();
-    const workingBlobSha = execFileSync("git", ["hash-object", "--", targetPath], {
-      encoding: "utf8", timeout: 10000
-    }).trim().toLowerCase();
-    if (!/^[a-f0-9]{40}$/.test(expectedBlobSha) || workingBlobSha !== expectedBlobSha) throw new Error("unverified_blob");
+    if (!/^[a-f0-9]{40}$/.test(expectedBlobSha)) throw new Error("unverified_blob");
     source = readFileSync(resolvedPath, "utf8");
     if (Buffer.byteLength(source, "utf8") !== stat.size) throw new Error("source_size_changed");
+    const workingBlobSha = execFileSync("git", ["hash-object", "--stdin"], {
+      input: source, encoding: "utf8", timeout: 10000, maxBuffer: 256 * 1024
+    }).trim().toLowerCase();
+    if (workingBlobSha !== expectedBlobSha) throw new Error("unverified_blob");
   } catch {
     return { status: "blocked", result: "The deterministic repair source could not be safely verified against the immutable checkout. No AI request was made." };
   }
