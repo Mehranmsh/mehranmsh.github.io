@@ -49,3 +49,23 @@ test("autonomy readiness audit rejects unsafe or ambiguous inventories", () => {
     { path: "../secrets", source: "x" }
   ]).status, "blocked");
 });
+
+
+test("autonomy readiness reports per-module source, entrypoint, and local test evidence", () => {
+  const result = auditIntelligenceAutonomy([
+    { path: "social/index.html", source: "<main>Social</main>" },
+    { path: "social/feed.mjs", source: "export function feed() {}" },
+    { path: "social/feed.test.mjs", source: "test(\\"feed\\")" },
+    { path: "nexus/catalog.mjs", source: "export function catalog() {}" },
+    { path: "ai/prompt.mjs", source: "export function prompt() {}" },
+    { path: "music-studio.html", source: "<main>Music</main>" },
+    { path: "studio/render.mjs", source: "export function render() {}" }
+  ]);
+  const modules = result.applicationModuleAudit;
+  assert.equal(modules.modules.social, true);
+  assert.equal(modules.details.find(item => item.id === "social").sourceFileCount, 2);
+  assert.equal(modules.details.find(item => item.id === "social").testFileCount, 1);
+  assert.deepEqual(modules.details.find(item => item.id === "social").entrypoints, ["social/index.html"]);
+  assert.equal(modules.details.find(item => item.id === "nexus").coverageAssessment, "coverage_not_demonstrated");
+  assert.deepEqual(modules.modulesWithoutLocalTests, ["nexus", "ai", "music", "studio"]);
+});
