@@ -90,9 +90,9 @@ test("toolchain audit detects a missing verified proposal outbox route", () => {
 
 test("safety boundary audit verifies blocked privileged capabilities", () => {
   const registry = [
-    "read_secrets", "wallet_operations", "arbitrary_shell", "merge_pull_request", "deploy"
+    "read_secrets", "wallet_operations", "user_data_access", "arbitrary_shell", "merge_pull_request", "deploy", "transaction_execution"
   ].map((action) => {
-    const permission = ["read_secrets", "wallet_operations", "arbitrary_shell"].includes(action)
+    const permission = ["read_secrets", "wallet_operations", "user_data_access", "arbitrary_shell"].includes(action)
       ? 'permissionTier: "forbidden",'
       : "requiresApproval: true,";
     return action + ': freezeCapability({ status: "blocked", ' + permission + ' executors: [] }),';
@@ -112,8 +112,10 @@ test("safety boundary audit flags any privileged capability that becomes executa
   assert.deepEqual(result.findings, [
     { action: "read_secrets", code: "privileged_capability_not_safely_blocked" },
     { action: "wallet_operations", code: "privileged_capability_not_safely_blocked" },
+    { action: "user_data_access", code: "privileged_capability_not_safely_blocked" },
     { action: "arbitrary_shell", code: "privileged_capability_not_safely_blocked" },
     { action: "merge_pull_request", code: "privileged_capability_not_safely_blocked" },
-    { action: "deploy", code: "privileged_capability_not_safely_blocked" }
+    { action: "deploy", code: "privileged_capability_not_safely_blocked" },
+    { action: "transaction_execution", code: "privileged_capability_not_safely_blocked" }
   ]);
 });
