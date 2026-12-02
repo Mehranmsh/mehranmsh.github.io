@@ -9,8 +9,12 @@
 function isSafeIntelligenceRetryOperation(method, path) {
   const verb = String(method || "GET").toUpperCase();
   const route = String(path);
-  const leaseClaimRequest = /^\/agent\/v1\/(?:tasks|notifications)\/next(?:\?|$)/.test(route);
-  return (verb === "GET" && !leaseClaimRequest) ||
+  const explicitlyReadOnlyGet = [
+    "/health",
+    "/agent/v1/work-packages/scope-diagnostics",
+    "/agent/v1/work-packages/pending-finalization"
+  ].includes(route);
+  return (verb === "GET" && explicitlyReadOnlyGet) ||
     (verb === "POST" && /^\/agent\/v1\/tasks\/[^/]+\/checkpoint$/.test(route));
 }
 
