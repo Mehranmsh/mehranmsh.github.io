@@ -3272,6 +3272,17 @@ test("MEHRAN INTELLIGENCE propagates terminal dependency failures and prevents z
   assert.match(workerSource, /await blockIntelligenceTasksWithTerminalDependencies\(env, packageId\);\s*const pkg = await env\.DB\.prepare\("SELECT id,title/);
 });
 
+test("agent claim route recovers only canonical legacy transient failures within the existing retry budget", () => {
+  assert.match(workerSource, /planBlockedTransientTaskRecovery\\(legacy\\)/);
+  assert.match(workerSource, /last_error_code='non_retryable_agent_error'/);
+  assert.match(workerSource, /NOT EXISTS \\(SELECT 1 FROM intelligence_task_quarantine/);
+  assert.match(workerSource, /NOT EXISTS \\(SELECT 1 FROM intelligence_task_dependencies/);
+  assert.match(workerSource, /COALESCE\\(attempts,0\\)<COALESCE\\(max_attempts,3\\)/);
+  assert.match(workerSource, /recoveredLegacyTransientFailure:true/);
+  assert.match(workerSource, /recovery\\.failureCode/);
+  assert.match(workerSource, /LIMIT 10/);
+});
+
 test("MEHRAN INTELLIGENCE scheduler executes only dependency-ready package tasks with bounded retries", () => {
   const start = workerSource.indexOf("async scheduled(controller, env, ctx)");
   const end = workerSource.indexOf("async fetch(request, env)", start);
