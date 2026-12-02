@@ -678,6 +678,145 @@ test("proposal queue is owner-authenticated and claims are bound to one runner",
   assert.match(routes, /"pull_request_created","failed","retry"/);
 });
 
+test("real Worker proposal queue quarantines malformed rows and fences legacy claim retry and completion", async () => {
+  const proposalId = "123e4567-e89b-42d3-a456-426614174000";
+  const createdAt = "2026-12-02T00:00:00.000Z";
+  const valid = {
+    proposal_id: proposalId,
+    base_sha: "a".repeat(40),
+    target_path: "scripts/intelligence-capabilities.test.mjs",
+    summary: "Add a bounded regression test for proposal lifecycle recovery",
+    artifact_path: "patch-proposals/2026/12/" + proposalId + ".json",
+    artifact_sha256: "b".repeat(64),
+    diff_sha256: "c".repeat(64),
+    created_at: createdAt,
+    attempt_count: 1,
+    status: "claimed",
+    runner_run_id: "old-run",
+    claimed_at: null
+  };
+  const malformed = {
+    ...valid,
+    proposal_id: "123e4567-e89b-42d3-a456-426614174001",
+    summary: "bad",
+    status: "stored",
+    attempt_count: 0,
+    runner_run_id: null
+  };
+  const rows = [malformed, valid];
+  const db = {
+    prepare(sql) {
+      let values = [];
+      return {
+        bind(...args) { values = args; return this; },
+        async run() {
+          if (/^\s*(CREATE TABLE|CREATE INDEX|ALTER TABLE)/i.test(sql)) return { meta: { changes: 0 } };
+          if (sql.includes("SET status='failed',failure_code=?")) {
+            const [code, id, expectedStatus] = values;
+            const row = rows.find(item => item.proposal_id === id && item.status === expectedStatus);
+            if (!row || (row.status === "claimed" && row.claimed_at !== null)) return { meta: { changes: 0 } };
+            row.status = "failed";
+            row.failure_code = code;
+            return { meta: { changes: 1 } };
+          }
+          if (sql.includes("SET status='claimed',runner_run_id=?")) {
+            const [runId, id] = values;
+            const row = rows.find(item => item.proposal_id === id);
+            if (!row || !(row.status === "stored" ||
+                (row.status === "claimed" && (row.claimed_at === null ||
+                  Date.parse(row.claimed_at) < Date.now() - 15 * 60 * 1000)))) {
+              return { meta: { changes: 0 } };
+            }
+            row.status = "claimed";
+            row.runner_run_id = runId;
+            row.claimed_at = new Date().toISOString();
+            row.attempt_count = Math.min(row.attempt_count + 1, 5);
+            return { meta: { changes: 1 } };
+          }
+          if (sql.includes("SET status=CASE WHEN ?='retry'")) {
+            const [requested, finalStatus, id, runId] = values;
+            const row = rows.find(item => item.proposal_id === id);
+            if (!row || row.status !== "claimed" || row.runner_run_id !== runId ||
+                (requested === "retry" && row.attempt_count >= 4)) return { meta: { changes: 0 } };
+            row.status = requested === "retry" ? "stored" : finalStatus;
+            return { meta: { changes: 1 } };
+          }
+          throw new Error("Unexpected proposal lifecycle run(): " + sql);
+        },
+        async all() {
+          if (!sql.includes("FROM intelligence_patch_proposals")) {
+            throw new Error("Unexpected proposal lifecycle all(): " + sql);
+          }
+          return { results: rows.filter(row => row.status === "stored" ||
+            (row.status === "claimed" && (row.claimed_at === null ||
+              Date.parse(row.claimed_at) < Date.now() - 15 * 60 * 1000))) };
+        },
+        async first() {
+          if (sql.includes("SELECT attempt_count FROM intelligence_patch_proposals")) {
+            const [id, runId] = values;
+            const row = rows.find(item => item.proposal_id === id &&
+              item.runner_run_id === runId && item.status === "claimed");
+            return row ? { attempt_count: row.attempt_count } : null;
+          }
+          throw new Error("Unexpected proposal lifecycle first(): " + sql);
+        }
+      };
+    }
+  };
+  const ownerToken = "test-owner-orchestrator-token-".padEnd(56, "x");
+  const env = { DB: db, MEHRAN_ORCHESTRATOR_TOKEN: ownerToken };
+  const headers = { Authorization: "Bearer " + ownerToken };
+
+  const pendingResponse = await request("/agent/v1/patch-proposals/pending", {
+    method: "GET", headers
+  }, env);
+  assert.equal(pendingResponse.status, 200);
+  const pending = await pendingResponse.json();
+  assert.equal(pending.quarantinedCount, 1);
+  assert.equal(malformed.status, "failed");
+  assert.equal(malformed.failure_code, "invalid_summary");
+  assert.equal(pending.proposals.length, 1);
+  assert.equal(pending.proposals[0].proposalId, proposalId);
+
+  const claimResponse = await request("/agent/v1/patch-proposals/claim", {
+    method: "POST", headers, body: { proposalId, runId: "new-run-1" }
+  }, env);
+  assert.equal(claimResponse.status, 200);
+  assert.equal((await claimResponse.json()).attemptCount, 2,
+    "a legacy claim without claimed_at must be recoverable and retain its attempt history");
+
+  const staleCompletion = await request("/agent/v1/patch-proposals/complete", {
+    method: "POST", headers,
+    body: { proposalId, runId: "old-run", status: "pull_request_created" }
+  }, env);
+  assert.equal(staleCompletion.status, 409, "a superseded runner cannot finalize another runner's claim");
+
+  const retryResponse = await request("/agent/v1/patch-proposals/complete", {
+    method: "POST", headers, body: { proposalId, runId: "new-run-1", status: "retry" }
+  }, env);
+  assert.equal(retryResponse.status, 200);
+  assert.equal(valid.status, "stored");
+
+  const secondClaim = await request("/agent/v1/patch-proposals/claim", {
+    method: "POST", headers, body: { proposalId, runId: "new-run-2" }
+  }, env);
+  assert.equal(secondClaim.status, 200);
+  assert.equal((await secondClaim.json()).attemptCount, 3);
+
+  const completed = await request("/agent/v1/patch-proposals/complete", {
+    method: "POST", headers,
+    body: { proposalId, runId: "new-run-2", status: "pull_request_created" }
+  }, env);
+  assert.equal(completed.status, 200);
+  assert.equal(valid.status, "pull_request_created");
+
+  const replay = await request("/agent/v1/patch-proposals/complete", {
+    method: "POST", headers,
+    body: { proposalId, runId: "new-run-2", status: "pull_request_created" }
+  }, env);
+  assert.equal(replay.status, 409, "a completed proposal cannot be finalized twice");
+});
+
 test("private patch retrieval is authenticated, rate-limited, digest-verified, and bound to D1 metadata", () => {
   const start = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/artifact" && method === "GET")');
   const end = workerSource.indexOf('if (path === "/agent/v1/repository/analyze" && method === "POST")', start);
