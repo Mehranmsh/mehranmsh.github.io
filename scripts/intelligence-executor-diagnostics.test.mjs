@@ -31,6 +31,22 @@ test("unknown failures fail closed and never serialize raw text", () => {
   assert.equal(output.includes("do-not-leak"),false);
 });
 
+test("repository inspection failures retain bounded, actionable classifications", () => {
+  const cases = [
+    ["REPOSITORY_INVENTORY_ENUMERATION_FAILED", "repository_inventory_enumeration_failed"],
+    ["REPOSITORY_INVENTORY_OUT_OF_BOUNDS", "repository_inventory_out_of_bounds"],
+    ["REPOSITORY_COMMIT_IDENTITY_UNAVAILABLE", "immutable_evidence_mismatch"],
+    ["REPOSITORY_INSPECTION_SOURCE_UNAVAILABLE", "repository_inspection_source_unavailable"],
+    ["REPOSITORY_CONTROL_PLANE_SOURCE_UNAVAILABLE", "repository_control_plane_source_unavailable"],
+    ["REPOSITORY_SECURITY_EVIDENCE_MISSING", "repository_security_evidence_missing"]
+  ];
+  for (const [message, code] of cases) {
+    const result = classifyExecutorFailure({actionType:"inspect_repository",stage:"input_validation",message});
+    assert.equal(result.failureCode, code);
+    assert.equal(result.actionType, "inspect_repository");
+  }
+});
+
 test("HTTP status-only diagnostics preserve the failing API boundary without response bodies", () => {
   for (const [status, code] of [
     [400, "http_400_bad_request"],

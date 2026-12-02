@@ -131,7 +131,7 @@ export const INTELLIGENCE_CAPABILITIES = Object.freeze({
     status: "active",
     permissionTier: "branch_scoped_write",
     executionMode: "verified_proposal_outbox",
-    executors: ["github_actions_runner"],
+    executors: ["github_actions_proposal_pr_runner"],
     requiresApproval: false,
     autonomous: true,
     description: "Create a draft review PR only from a verified private proposal after append-only validation and isolated tests; never merge or deploy.",
@@ -178,6 +178,24 @@ export const INTELLIGENCE_CAPABILITIES = Object.freeze({
     executors: [],
     requiresApproval: true,
     description: "The agent cannot access wallets, keys, or move assets.",
+    inputSchema: {}
+  }),
+  user_data_access: freezeCapability({
+    id: "user_data_access",
+    status: "blocked",
+    permissionTier: "forbidden",
+    executors: [],
+    requiresApproval: true,
+    description: "The agent cannot access private user profiles, personal records, or account data.",
+    inputSchema: {}
+  }),
+  transaction_execution: freezeCapability({
+    id: "transaction_execution",
+    status: "blocked",
+    permissionTier: "human_approval",
+    executors: [],
+    requiresApproval: true,
+    description: "Transactions are not executed by the autonomous agent; any future transaction flow must be separate, user-signed, and explicitly confirmed by the user for each transaction.",
     inputSchema: {}
   }),
   arbitrary_shell: freezeCapability({

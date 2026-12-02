@@ -3,11 +3,17 @@ import { promisify } from "node:util";
 import { readFileSync, lstatSync, realpathSync } from "node:fs";
 import { sep } from "node:path";
 import { createHash } from "node:crypto";
+import { pathToFileURL } from "node:url";
 import { isAllowedPatchPath, isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 import { filterRepositoryInventoryPaths, getRepositoryModuleKey } from "./intelligence-repository-inventory.mjs";
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
 import { serializeExecutorFailure, extractSafeExecutorStage } from "./intelligence-executor-diagnostics.mjs";
 import { shouldRetryIntelligenceTaskResult } from "./intelligence-error-quarantine.mjs";
+import { areAutomaticIntelligenceAIPatchTasksEnabled } from "./intelligence-ai-policy.mjs";
+import { auditRepositoryDependencies, auditRegressionCoverage, auditIntelligenceToolchain, auditIntelligenceSafetyBoundaries } from "./intelligence-dependency-audit.mjs";
+import { auditIntelligenceAutonomy } from "./intelligence-autonomy-readiness.mjs";
+import { auditPlatformSurface } from "./intelligence-platform-audit.mjs";
+import { summarizeSourceSecurityAudit } from "./intelligence-source-security-audit.mjs";
 
 const run = promisify(execFile);
 const WORKER = "https://mehran-msh-auth.mehran79mehran.workers.dev";
@@ -21,43 +27,72 @@ function bounded(value, max = 2500) {
 }
 
 function requestFailureStage(path) {
-  if (path === "/agent/v1/tasks/next") return "task_claim";
-  if (path === "/agent/v1/patch-proposals/generate") return "patch_generation";
-  if (path.startsWith("/agent/v1/tasks/") && path.endsWith("/result") && path.split("/").length === 6) return "commit_task_result";
+  const route = String(path).split("?")[0];
+  if (route === "/agent/v1/tasks/next") return "task_claim";
+  if (route === "/agent/v1/patch-proposals/generate") return "patch_generation";
+  if (route.startsWith("/agent/v1/tasks/") && route.endsWith("/result") && route.split("/").length === 6) return "commit_task_result";
   return "agent_api_request";
 }
 
 async function request(path, options = {}) {
   const safeStage = requestFailureStage(path);
-  let response;
-  try {
-    response = await fetch(new URL(path, WORKER), {
-      ...options,
-      signal: AbortSignal.timeout(15000),
-      headers: {
-        Authorization: `Bearer ${token}`,
-        ...(options.body ? { "Content-Type": "application/json" } : {}),
-        ...options.headers
+  const method = String(options.method || "GET").toUpperCase();
+  // Only retry read-only GET requests. POST mutations (claims, checkpoints,
+  // patch generation, and task results) are never replayed without an
+  // explicit idempotency contract.
+  const retrySafe = method === "GET" && safeStage !== "task_claim";
+  const maxAttempts = retrySafe ? 3 : 1;
+  const retryableTransportCodes = new Set([
+    "ECONNRESET", "ECONNREFUSED", "EPIPE", "ENOTFOUND",
+    "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET"
+  ]);
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const response = await fetch(new URL(path, WORKER), {
+        ...options,
+        signal: AbortSignal.timeout(15000),
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(options.body ? { "Content-Type": "application/json" } : {}),
+          ...options.headers
+        }
+      });
+      const text = await readBoundedResponse(response, 65536);
+      // Never propagate an upstream response body into task diagnostics. The
+      // HTTP status is sufficient for the allowlisted failure classifier.
+      if (!response.ok) {
+        const error = new Error(`HTTP ${response.status}`);
+        error.status = response.status;
+        error.safeStage = extractSafeExecutorStage(text, safeStage);
+        if (attempt < maxAttempts && (
+          response.status === 408 || response.status === 429 ||
+          (response.status >= 500 && response.status <= 599)
+        )) {
+          await new Promise(resolve => setTimeout(resolve, 250 * attempt));
+          continue;
+        }
+        throw error;
       }
-    });
-    const text = await readBoundedResponse(response, 65536);
-    // Never propagate an upstream response body into task diagnostics. The
-    // HTTP status is sufficient for the allowlisted failure classifier.
-    if (!response.ok) {
-      const error = new Error(`HTTP ${response.status}`);
-      error.safeStage = extractSafeExecutorStage(text, safeStage);
+      try { return text ? JSON.parse(text) : {}; }
+      catch {
+        const error = new Error(`Invalid JSON response from Worker (HTTP ${response.status}).`);
+        error.safeStage = safeStage;
+        throw error;
+      }
+    } catch (error) {
+      if (error && typeof error === "object" && !error.safeStage) error.safeStage = safeStage;
+      const transportRetryable = retryableTransportCodes.has(error?.cause?.code) ||
+        retryableTransportCodes.has(error?.code) ||
+        (error?.name === "TypeError" && /fetch failed|network error|socket hang up/i.test(String(error?.message || ""))) ||
+        error?.name === "TimeoutError";
+      if (attempt < maxAttempts && transportRetryable) {
+        await new Promise(resolve => setTimeout(resolve, 250 * attempt));
+        continue;
+      }
       throw error;
     }
-    try { return text ? JSON.parse(text) : {}; }
-    catch {
-      const error = new Error(`Invalid JSON response from Worker (HTTP ${response.status}).`);
-      error.safeStage = safeStage;
-      throw error;
-    }
-  } catch (error) {
-    if (error && typeof error === "object" && !error.safeStage) error.safeStage = safeStage;
-    throw error;
   }
+  throw new Error("Worker API request exhausted its bounded retry attempts.");
 }
 
 function readTaskPayload(task) {
@@ -140,7 +175,7 @@ async function generatePatchProposal(taskId, payload) {
   }
   return { status: "completed", result: JSON.stringify(safe) };
 }
-function inspectRepository(payload) {
+export function inspectRepository(payload) {
   const paths = payload.paths;
   if (!Array.isArray(paths) || paths.length < 1 || paths.length > 6 ||
       new Set(paths).size !== paths.length ||
@@ -149,28 +184,30 @@ function inspectRepository(payload) {
   }
   const inventoryMode = paths.length === 1 && INSPECTION_PATHS.includes(paths[0]);
   let inspectionPaths = paths;
+  let trackedPaths = [];
   if (inventoryMode) {
     try {
-      const tracked = execFileSync("git", ["ls-files", "-z"], {
+      trackedPaths = execFileSync("git", ["ls-files", "-z"], {
         encoding: "utf8", maxBuffer: 8 * 1024 * 1024, timeout: 15000
       }).split("\0").filter(Boolean);
-      inspectionPaths = filterRepositoryInventoryPaths(tracked);
+      inspectionPaths = filterRepositoryInventoryPaths(trackedPaths);
     } catch {
-      return { status: "blocked", result: "The tracked application source inventory could not be enumerated. No fallback path scan was attempted." };
+      return { status: "blocked", result: "REPOSITORY_INVENTORY_ENUMERATION_FAILED: The tracked application source inventory could not be enumerated. No fallback path scan was attempted." };
     }
   }
   if (!inspectionPaths.length || inspectionPaths.length > 5000) {
-    return { status: "blocked", result: "The application source inventory is empty or exceeds the 5,000-file safety bound." };
+    return { status: "blocked", result: "REPOSITORY_INVENTORY_OUT_OF_BOUNDS: The application source inventory is empty or exceeds the 5,000-file safety bound." };
   }
   const commitSha = String(process.env.GITHUB_SHA || "").toLowerCase();
   if (!/^[a-f0-9]{40}$/.test(commitSha)) {
-    return { status: "blocked", result: "The immutable runner commit identity is unavailable. No inventory was reported." };
+    return { status: "blocked", result: "REPOSITORY_COMMIT_IDENTITY_UNAVAILABLE: The immutable runner commit identity is unavailable. No inventory was reported." };
   }
   const files = [];
   let sampleBytes = 0;
   let totalBytes = 0;
   const moduleCounts = {};
   const inventoryHasher = createHash("sha256");
+  const dependencySources = [];
   for (const [index, path] of inspectionPaths.entries()) {
     try {
       const workspaceRoot = realpathSync(".");
@@ -181,41 +218,88 @@ function inspectRepository(payload) {
         throw new Error("Inspection target exceeded the regular-file or byte bound.");
       }
       const source = readFileSync(targetPath, "utf8");
+      dependencySources.push({ path, source });
       const bytes = Buffer.byteLength(source, "utf8");
       const sha256 = createHash("sha256").update(source, "utf8").digest("hex");
       totalBytes += bytes;
       const module = getRepositoryModuleKey(path);
       moduleCounts[module] = (moduleCounts[module] || 0) + 1;
       inventoryHasher.update(path + ":" + sha256 + "\n");
-      if (files.length < 6) {
+      const lineCount = source.split("\n").length - (source.endsWith("\n") ? 1 : 0);
+      if (files.length < 6 && bytes <= 700000 && lineCount <= 20000) {
         const blobSha = execFileSync("git", ["rev-parse", commitSha + ":" + path], {
           encoding: "utf8", timeout: 10000
         }).trim().toLowerCase();
         if (!/^[a-f0-9]{40}$/.test(blobSha)) throw new Error("A source blob identity was not verified.");
-        files.push({
-          path,
-          blobSha,
-          bytes,
-          lineCount: source.split("\n").length - (source.endsWith("\n") ? 1 : 0),
-          symbols: []
-        });
+        files.push({ path, blobSha, bytes, lineCount, symbols: [] });
         sampleBytes += bytes;
       }
     } catch {
-      return { status: "blocked", result: "An inventory source file could not be safely read within the configured bounds. No partial inventory was reported." };
+      return { status: "blocked", result: "REPOSITORY_INSPECTION_SOURCE_UNAVAILABLE: An inventory source file could not be safely read within the configured bounds. No partial inventory was reported." };
+    }
+  }
+  if (inventoryMode) {
+    for (const controlPath of [
+      ".github/workflows/mehran-intelligence-runner.yml",
+      ".github/workflows/intelligence-proposal-pr-runner.yml",
+      "scripts/intelligence-proposal-pr-runner.mjs",
+      "scripts/intelligence-recovery-supervisor.cjs"
+    ]) {
+      try {
+        const workspaceRoot = realpathSync(".");
+        const targetPath = realpathSync(controlPath);
+        const targetStat = lstatSync(controlPath);
+        if (!targetPath.startsWith(workspaceRoot + sep) || !targetStat.isFile() ||
+            targetStat.isSymbolicLink() || targetStat.size > 1024 * 1024 ||
+            totalBytes + targetStat.size > 32 * 1024 * 1024) {
+          throw new Error("Explicit control-plane source exceeded the bounded read policy.");
+        }
+        const source = readFileSync(targetPath, "utf8");
+        const bytes = Buffer.byteLength(source, "utf8");
+        if (!dependencySources.some(item => item.path === controlPath)) {
+          totalBytes += bytes;
+          dependencySources.push({ path: controlPath, source });
+          inventoryHasher.update(controlPath + ":" + createHash("sha256").update(source, "utf8").digest("hex") + "\\n");
+        }
+      } catch {
+        return { status: "blocked", result: "REPOSITORY_CONTROL_PLANE_SOURCE_UNAVAILABLE: A required allowlisted control-plane source could not be safely read. No partial autonomy audit was reported." };
+      }
+    }
+  }
+  const dependencyAudit = auditRepositoryDependencies(dependencySources);
+  const regressionCoverage = auditRegressionCoverage(dependencySources);
+  const toolchainAudit = auditIntelligenceToolchain(dependencySources);
+  const safetyBoundaryAudit = auditIntelligenceSafetyBoundaries(dependencySources);
+  const autonomyReadiness = auditIntelligenceAutonomy(dependencySources);
+  const migrationPaths = inventoryMode
+    ? trackedPaths.filter(path => /(?:^|\/)(?:migrations?|schema)\/.*\.(?:sql|js|mjs)$/i.test(path))
+    : [];
+  const platformAudit = auditPlatformSurface(dependencySources, migrationPaths);
+  const sourceFileEvidence = {};
+  if (inventoryMode) {
+    for (const requiredPath of ["worker.js", ".github/workflows/mehran-intelligence-runner.yml"]) {
+      const evidence = dependencySources.find(item => item.path === requiredPath);
+      if (!evidence) return { status: "blocked", result: "REPOSITORY_SECURITY_EVIDENCE_MISSING: A required source-security evidence file is missing from the bounded inventory." };
+      sourceFileEvidence[requiredPath] = {
+        sha: createHash("sha256").update(evidence.source, "utf8").digest("hex"),
+        bytes: Buffer.byteLength(evidence.source, "utf8")
+      };
     }
   }
   const sortedModules = Object.entries(moduleCounts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  if (sortedModules.length > 500) return { status: "blocked", result: "REPOSITORY_MODULE_SUMMARY_OUT_OF_BOUNDS: The application inventory exceeds the 500-module summary safety bound." };
   const compactModuleCounts = Object.fromEntries(sortedModules.slice(0, 24));
   return {
     status: "completed",
     result: JSON.stringify({
+      type: "inspect_repository",
       mode: "bounded_read_only_repository_inspection",
       repository: REPOSITORY,
       commitSha,
       files,
       summary: { filesInspected: files.length, totalBytes: sampleBytes },
       inventory: inventoryMode,
+      sourceFileEvidence,
       inventorySummary: {
         filesInspected: inspectionPaths.length,
         totalBytes,
@@ -223,9 +307,30 @@ function inspectRepository(payload) {
         moduleGroupCount: sortedModules.length,
         inventorySha256: inventoryHasher.digest("hex")
       },
+      dependencyAudit,
+      regressionCoverage,
+      toolchainAudit,
+      safetyBoundaryAudit,
+      autonomyReadiness,
+      platformAudit,
       analysis: {
-        summary: "A deterministic inventory of the tracked safe application source tree was completed.",
-        findings: [],
+        summary: "A deterministic inventory and local dependency audit of the tracked safe application source tree was completed.",
+        findings: [
+          ...(dependencyAudit.status === "completed" && dependencyAudit.unresolvedCount ? [{ severity: "medium", category: "unresolved_local_imports", count: dependencyAudit.unresolvedCount }] : []),
+          ...(dependencyAudit.status === "completed" && dependencyAudit.cycleCount ? [{ severity: "medium", category: "dependency_cycles", count: dependencyAudit.cycleCount }] : []),
+          ...(regressionCoverage.status === "completed" && regressionCoverage.candidateCount ? [{ severity: "low", category: "test_coverage_candidates", count: regressionCoverage.candidateCount }] : []),
+          ...(toolchainAudit.status === "completed" && toolchainAudit.findingCount ? [{ severity: "high", category: "intelligence_toolchain_contract_drift", count: toolchainAudit.findingCount }] : []),
+          ...(safetyBoundaryAudit.status === "completed" && safetyBoundaryAudit.findingCount ? [{ severity: "critical", category: "privileged_capability_boundary_drift", count: safetyBoundaryAudit.findingCount }] : []),
+          ...(autonomyReadiness.status === "completed" && autonomyReadiness.blockers.length ? [{ severity: "high", category: "autonomy_readiness_contract_gaps", count: autonomyReadiness.blockers.length }] : []),
+          ...(platformAudit.status === "completed" && platformAudit.findingCount ? [{ severity: "high", category: "platform_surface_findings", count: platformAudit.findingCount }] : [])
+        ].slice(0, 8).map(item => ({
+          severity: item.severity,
+          title: item.category,
+          rootCause: "Static repository audit identified " + item.count + " candidate issue(s) in " + item.category + ".",
+          recommendation: "Review the corresponding structured audit section before proposing any source change.",
+          evidence: [],
+          regressionTests: []
+        })),
         limitations: ["This task records source inventory only; semantic code review is a separate, quota-controlled mission."]
       }
     })
@@ -249,7 +354,11 @@ async function runServiceHealth() {
 
 async function main() {
   if (!token || token.length < 40) throw new Error("MEHRAN_AGENT_TOKEN is missing or too short.");
-  const claimed = await request("/agent/v1/tasks/next");
+  const deterministicClaim = await request("/agent/v1/tasks/next?mode=deterministic");
+  let claimed = deterministicClaim;
+  if (!claimed.task && areAutomaticIntelligenceAIPatchTasksEnabled(process.env)) {
+    claimed = await request("/agent/v1/tasks/next?mode=patch-proposals-only");
+  }
   const task = claimed.task;
   if (!task) {
     console.log("No approved Intelligence task is waiting.");
@@ -278,6 +387,9 @@ async function main() {
     } else if (task.actionType === "service_health_report") {
       failureStage = "execute_task";
       outcome = await runServiceHealth();
+    } else if (task.actionType === "source_security_audit") {
+      failureStage = "source_security_audit";
+      outcome = summarizeSourceSecurityAudit(inspectRepository({ paths: ["@app-inventory"] }));
     } else if (task.actionType === "inspect_repository") {
       failureStage = "input_validation";
       outcome = inspectRepository(payload);
@@ -314,7 +426,7 @@ async function main() {
   console.log(`Task ${bounded(taskId, 80)} finished with status: ${outcome.status}`);
 }
 
-main().catch(error => {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch(error => {
   console.error(bounded(error.message || error, 1000));
   process.exitCode = 1;
 });

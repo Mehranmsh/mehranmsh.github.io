@@ -1,4 +1,8 @@
 import test from "node:test";
+import "./intelligence-dependency-audit.test.mjs";
+import "./intelligence-autonomy-readiness.test.mjs";
+import "./intelligence-platform-audit.test.mjs";
+import "./intelligence-source-security-audit.test.mjs";
 import "./intelligence-scheduler-diagnostics.test.mjs";
 import "./intelligence-mission-generator-policy.test.mjs";
 import "./intelligence-mission-generator-d1.test.mjs";
@@ -93,10 +97,10 @@ test("upstream HTTP 5xx failures receive bounded retries while persistent Worker
   assert.match(runnerSource, /upstreamHttpStatus >= 500 && upstreamHttpStatus <= 599/);
   assert.match(runnerSource, /upstreamHttpStatus === 408 \|\| upstreamHttpStatus === 429/);
   assert.match(runnerSource, /transientHttpFailure/);
-  assert.match(runnerSource, /async function fetchGitHubWithRetry\(url, label\)/);
-  assert.match(runnerSource, /status >= 500 && status <= 599 && attempt < 2/);
-  assert.match(runnerSource, /failure\.status = status/);
-  assert.match(runnerSource, /error\?\.name === "TimeoutError" \|\| error\?\.name === "AbortError"/);
+  assert.match(runnerSource, /for \(let attempt = 0; attempt < 3; attempt\+\+\)/);
+  assert.match(runnerSource, /upstreamHttpStatus >= 500 && upstreamHttpStatus <= 599/);
+  assert.match(runnerSource, /responseStatus = response.status/);
+  assert.match(runnerSource, /TimeoutError/);
   assert.match(runnerSource, /detail\.httpStatus \?\? detail\.status/);
   assert.match(runnerSource, /network_transport/);
   assert.match(runnerSource, /transientTransportFailure/);
@@ -112,6 +116,12 @@ test("bounded inspection serialization preserves a schema-valid semantic analysi
   assert.match(serializer, /Semantic findings were compacted/);
   assert.match(serializer, /bounded\.length > maxChars/);
   assert.match(serializer, /item\?\.rootCause/);
+  assert.match(serializer, /inventory: value\?\.inventory === true \? true : undefined/);
+  assert.match(serializer, /inventorySummary: compactInventorySummary/);
+  assert.match(serializer, /inventorySummary: compact\.inventorySummary/);
+  assert.match(serializer, /auditSummary,/);
+  assert.match(serializer, /auditSummary: compact\.auditSummary/);
+  assert.match(serializer, /compactAuditSummary\(value\?\.dependencyAudit\)/);
 });
 
 test("semantic inspection selects deterministic path-aware source windows instead of file prefixes", () => {
@@ -139,12 +149,14 @@ test("deterministic task claims include inspection and fixed tests but exclude A
   const claimEnd = workerSource.indexOf("const checkpointMatch", claimStart);
   assert.ok(claimStart >= 0 && claimEnd > claimStart);
   const claim = workerSource.slice(claimStart, claimEnd);
-  assert.match(claim, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "all"/);
+  assert.match(claim, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "deterministic"/);
+  assert.match(claim, /claimMode !== "deterministic" && claimMode !== "patch-proposals-only"/);
   assert.match(claim, /claimMode === "deterministic"/);
-  assert.match(claim, /claimMode === "patch-proposals-only"/);
+  assert.match(claim, /claimMode === "patch-proposals-only" && !areAutomaticIntelligenceAIPatchTasksEnabled\(env\)/);
+  assert.match(claim, /reason:"ai_patch_tasks_disabled"/);
   assert.match(claim, /\? "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests'"/);
-  assert.match(claim, /: claimMode === "all"/);
-  assert.match(claim, /\? "'propose_code_patch'"/);
+  assert.match(claim, /: "'propose_code_patch'"/);
+  assert.doesNotMatch(claim, /claimMode === "all"/);
   assert.match(claim, /"SELECT t\.id,t\.status FROM intelligence_tasks[\s\S]*claimableActionTypes/);
 });
 
@@ -177,16 +189,22 @@ test("optional AI tasks are deferred without blocking required deterministic wor
   assert.match(packageRoute, /allRequiredCompleted && counts\.optionalQueued === 0 && objectiveVerification\.verified/);
 });
 
-test("symbolic app inventory requests resolve to a fixed six-file allowlisted slice", () => {
+test("scheduled runner delegates app inventory to the shared bounded full-tree inspection engine", () => {
   const inspectStart = runnerSource.indexOf('if (task.actionType === "inspect_repository")');
   const inspectEnd = runnerSource.indexOf('if (task.actionType === "source_security_audit")', inspectStart);
   assert.ok(inspectStart >= 0 && inspectEnd > inspectStart);
   const inspect = runnerSource.slice(inspectStart, inspectEnd);
-  assert.match(inspect, /requestedPaths\.includes\("@app-inventory"\)/);
-  assert.match(inspect, /requestedPaths\.length !== 1/);
-  assert.match(inspect, /"scripts\/intelligence-agent\.mjs"/);
-  assert.match(inspect, /"scripts\/intelligence-patch-policy\.mjs"/);
-  assert.match(inspect, /fixed six-file core slice/);
+  assert.match(runnerSource, /inspectRepository: inspectRepositoryWithSharedEngine/);
+  assert.match(inspect, /inspectRepositoryWithSharedEngine\(payload\)/);
+  assert.match(inspect, /report\.inventory/);
+  assert.match(inspect, /report\.dependencyAudit/);
+  assert.match(inspect, /report\.toolchainAudit/);
+  assert.doesNotMatch(inspect, /const paths = requestedPaths\.includes\("@app-inventory"\)/);
+  assert.match(agentSource, /export function inspectRepository\(payload\)/);
+  assert.match(agentSource, /filterRepositoryInventoryPaths\(trackedPaths\)/);
+  assert.match(agentSource, /inspectionPaths\.length > 5000/);
+  assert.match(agentSource, /totalBytes \+ targetStat\.size > 32 \* 1024 \* 1024/);
+  assert.match(agentSource, /pathToFileURL\(process\.argv\[1\]\)\.href/);
   assert.match(routinePlannerSource, /paths: \["@app-inventory"\]/);
 });
 
@@ -195,15 +213,38 @@ test("repository inspection is fully deterministic and does not call the semanti
   const inspectEnd = runnerSource.indexOf('if (task.actionType === "source_security_audit")', inspectStart);
   assert.ok(inspectStart >= 0 && inspectEnd > inspectStart);
   const inspect = runnerSource.slice(inspectStart, inspectEnd);
-  assert.ok(inspect.includes("bounded_read_only_repository_inspection"));
-  assert.ok(inspect.includes("blobSha: file.sha"));
-  assert.ok(inspect.includes("lineCount:"));
-  assert.ok(inspect.includes("symbols:"));
-  assert.ok(inspect.includes("Deterministic repository inventory completed"));
-  assert.ok(inspect.includes("No model inference or semantic review was used."));
+  assert.match(inspect, /inspectRepositoryWithSharedEngine\(payload\)/);
+  assert.match(agentSource, /blobSha = execFileSync\("git", \["rev-parse", commitSha \+ ":" \+ path\]/);
+  assert.match(agentSource, /const lineCount = source\.split\("\\n"\)\.length/);
+  assert.match(agentSource, /symbols: \[\]/);
+  assert.match(agentSource, /A deterministic inventory and local dependency audit/);
+  assert.match(agentSource, /semantic code review is a separate, quota-controlled mission/);
   assert.doesNotMatch(inspect, /orchestratorToken|repository\/analyze|ownerHeaders|request\(/);
   assert.match(workerSource, /inspect_repository_inventory_only/);
   assert.match(workerSource, /inspect_repository_schema/);
+});
+
+test("runner retries only explicitly allowlisted read-only GET requests after network failures", () => {
+  const requestStart = runnerSource.indexOf("async function request(path, options = {}, headers = agentHeaders");
+  const requestEnd = runnerSource.indexOf("const elapsedMs = Math.max", requestStart);
+  assert.ok(requestStart >= 0 && requestEnd > requestStart);
+  const request = runnerSource.slice(requestStart, requestEnd);
+  assert.match(request, /requestMethod === "GET" &&/);
+  assert.ok(request.includes('path === "/health"'));
+  assert.match(request, /scope-diagnostics/);
+  assert.match(request, /pending-finalization/);
+  assert.match(request, /retrySafeRead/);
+  assert.match(request, /!retrySafeRead/);
+  assert.ok(request.includes('path === "/agent/v1/work-packages/pending-finalization"'));
+  assert.ok(request.includes('"recover_legacy_transient_blockers"'));
+  assert.match(request, /POST mutations must never be replayed/);
+});
+
+test("checkpoint requests have a distinct safe diagnostic operation", () => {
+  assert.ok(runnerSource.includes('if (route.endsWith("/checkpoint")) return "task_checkpoint";'));
+  assert.ok(runnerSource.includes('"task_checkpoint"'));
+  assert.ok(runnerSource.includes('failurePhase = "checkpoint"'));
+  assert.ok(workerSource.includes('const checkpointMatch = path.match(/^\\/agent\\/v1\\/tasks\\/([^/]+)\\/checkpoint$/);'));
 });
 
 test("runner resumes a durable completed result checkpoint without repeating execution", () => {
@@ -377,19 +418,28 @@ test("pull request creation is active only through the dedicated verified propos
   assert.equal(capability.executionMode, "verified_proposal_outbox");
   assert.equal(capability.requiresApproval, false);
   assert.equal(capability.autonomous, true);
-  assert.deepEqual(capability.executors, ["github_actions_runner"]);
+  assert.deepEqual(capability.executors, ["github_actions_proposal_pr_runner"]);
   assert.equal(INTELLIGENCE_ACTION_TYPES.includes("create_pull_request"), false);
   assert.equal(PREAPPROVED_INTELLIGENCE_ACTION_TYPES.includes("create_pull_request"), false);
   assert.equal(validateIntelligenceCapabilityRequest("create_pull_request", {}).code, "missing_required_field");
 });
 
 test("merge, deployment, secrets, wallet and arbitrary shell capabilities remain blocked", () => {
-  for (const id of ["merge_pull_request", "deploy", "read_secrets", "wallet_operations", "arbitrary_shell"]) {
+  for (const id of ["merge_pull_request", "deploy", "read_secrets", "wallet_operations", "user_data_access", "transaction_execution", "arbitrary_shell"]) {
     assert.equal(getIntelligenceCapability(id).status, "blocked");
     assert.deepEqual(getIntelligenceCapability(id).executors, []);
     assert.equal(validateIntelligenceCapabilityRequest(id, {}).ok, false);
     assert.equal(validateIntelligenceCapabilityRequest(id, {}).code, "capability_blocked");
   }
+});
+
+test("owner mission scope explicitly forbids private user data and autonomous transaction execution", () => {
+  assert.match(workerSource, /"user_data_access"/);
+  assert.match(workerSource, /"transaction_execution"/);
+  assert.match(workerSource, /"wallet_data_access"/);
+  assert.match(workerSource, /"secret_access"/);
+  assert.equal(INTELLIGENCE_ACTION_TYPES.includes("user_data_access"), false);
+  assert.equal(INTELLIGENCE_ACTION_TYPES.includes("transaction_execution"), false);
 });
 
 test("unknown capabilities and malformed inputs fail closed", () => {
@@ -448,10 +498,12 @@ test("bounded patch proposals and verified draft PR creation are pre-authorized 
     title: "[INTELLIGENCE] Add bounded regression test",
     headSha: "a".repeat(40)
   }).ok, true);
-  for (const id of ["merge_pull_request", "deploy", "read_secrets", "wallet_operations", "arbitrary_shell"]) {
+  for (const id of ["merge_pull_request", "deploy", "read_secrets", "wallet_operations", "user_data_access", "transaction_execution", "arbitrary_shell"]) {
     assert.equal(getIntelligenceCapability(id).requiresApproval, true, id);
     assert.equal(getIntelligenceCapability(id).autonomous, undefined, id);
   }
+  assert.match(getIntelligenceCapability("user_data_access").description, /cannot access private user profiles, personal records, or account data/);
+  assert.match(getIntelligenceCapability("transaction_execution").description, /separate, user-signed, and explicitly confirmed/);
 });
 
 test("draft PR automation is isolated, main-only, test-gated, and never merges or deploys", () => {
@@ -474,6 +526,11 @@ test("draft PR automation is isolated, main-only, test-gated, and never merges o
   assert.match(proposalRunnerSource, /draft: true/);
   assert.match(proposalRunnerSource, /base: "main"/);
   assert.doesNotMatch(proposalRunnerSource, /wrangler deploy/i);
+});
+
+test("full source inventory explicitly includes the dedicated proposal executor and workflow", () => {
+  assert.ok(agentSource.includes(".github/workflows/intelligence-proposal-pr-runner.yml"));
+  assert.ok(agentSource.includes("scripts/intelligence-proposal-pr-runner.mjs"));
 });
 
 test("repository inspection is active, pre-authorized, exact-path allowlisted, and read-only", () => {
@@ -508,7 +565,9 @@ test("private runner processes queued work without automatically seeding baselin
     "deterministic tasks retain first priority before the reserved AI repair slot");
   assert.match(runnerSource, /permanently non-empty deterministic queue cannot starve the repair path/);
   assert.match(runnerSource, /mode=deterministic/);
-  assert.match(workerSource, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "all"/);
+  assert.match(workerSource, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "deterministic"/);
+  assert.match(workerSource, /claimMode === "patch-proposals-only" && !areAutomaticIntelligenceAIPatchTasksEnabled\(env\)/);
+  assert.doesNotMatch(workerSource, /claimMode === "all"/);
   assert.match(workerSource, /claimMode === "deterministic"/);
   assert.match(workerSource, /claimMode === "patch-proposals-only"/);
   assert.match(workerSource, /claimableActionTypes/);
@@ -1142,7 +1201,7 @@ test("Intelligence owner AI reservation is isolated from combined customer usage
 });
 
 test("scheduled Intelligence runner serializes ticks and bounds per-tick task execution", () => {
-  assert.ok(runnerSource.includes("group: mehran-intelligence-private-runner-${{ github.run_id }}"));
+  assert.ok(runnerSource.includes("group: mehran-intelligence-private-runner-main"));
   assert.ok(runnerSource.includes("cancel-in-progress: false"));
   assert.match(runnerSource, /for \(let count = 0; count < 5 && Date\.now\(\) < taskExecutionDeadline; count\+\+\)/);
   assert.match(runnerSource, /const taskExecutionDeadline = tickStartedAt \+ 7 \* 60 \* 1000/);
@@ -1552,7 +1611,7 @@ test("semantic repository analysis is owner-authenticated, bounded, and evidence
   const inspectEnd = runnerSource.indexOf('if (task.actionType === "source_security_audit")', inspectStart);
   assert.ok(inspectStart >= 0 && inspectEnd > inspectStart);
   const inspect = runnerSource.slice(inspectStart, inspectEnd);
-  assert.ok(inspect.includes("Deterministic repository inventory completed"));
+  assert.match(agentSource, /A deterministic inventory and local dependency audit/);
   assert.doesNotMatch(inspect, /repository\/analyze|ownerHeaders|semantic\.commitSha|analysisFiles|orchestratorToken/);
   assert.doesNotMatch(runnerSource, /request\("\/agent\/v1\/repository\/analyze"/);
   assert.ok(workerSource.includes("Do not call a named constant a magic number"));
@@ -1617,14 +1676,14 @@ test("Intelligence mission planning and repository semantic analysis use the pro
   assert.doesNotMatch(analysis, /await env\.AI\.run\(model/);
 });
 
-test("repository inspection and source audit accept worker.js while preserving strict byte and SHA bounds", () => {
-  assert.match(runnerSource, /file\.size > 700000/);
-  assert.match(runnerSource, /file\.bytes > 700000/);
-  assert.match(runnerSource, /totalBytes > 750000/);
-  assert.match(runnerSource, /totalBytes <= 750000/);
-  assert.match(runnerSource, /file\.path !== path/);
-  assert.match(runnerSource, /Buffer\.byteLength\(text, "utf8"\) !== file\.size/);
-  assert.match(runnerSource, /file\.sha !== "string"/);
+test("shared inspection engine enforces bounded local reads and immutable Git blob identity", () => {
+  assert.match(agentSource, /targetStat\.size > 1024 \* 1024/);
+  assert.match(agentSource, /totalBytes \+ targetStat\.size > 32 \* 1024 \* 1024/);
+  assert.match(agentSource, /inspectionPaths\.length > 5000/);
+  assert.match(agentSource, /targetStat\.isSymbolicLink\(\)/);
+  assert.match(agentSource, /git", \["rev-parse", commitSha \+ ":" \+ path\]/);
+  assert.match(workerSource, /file\.bytes > 700000/);
+  assert.match(workerSource, /totalBytes > 750000/);
 });
 
 
@@ -1812,8 +1871,8 @@ test("routine missions are routed through the deterministic planner before any A
 test("runner schedules bounded autonomous self-repair while keeping repository writes isolated", () => {
   assert.match(runnerSource, /runIntelligenceSelfRepair/);
   assert.match(runnerSource, /github\.event_name == 'schedule'/);
-  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: \$\{\{ vars\.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED \|\| 'true' \}\}/);
-  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \$\{\{ vars\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \|\| 'true' \}\}/);
+  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: \$\{\{ vars\.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED \|\| 'false' \}\}/);
+  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \$\{\{ vars\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \|\| 'false' \}\}/);
   assert.match(runnerSource, /contents: read/);
   assert.doesNotMatch(runnerSource, /contents: write|pull-requests: write/);
 });
@@ -1827,12 +1886,15 @@ test("repository architecture inventory remains deterministic through runner exe
   assert.ok(routinePlannerSource.includes("bounded INTELLIGENCE core source slice"));
   assert.ok(workerSource.includes("const deterministicPlan = buildDeterministicRoutinePlan(mission, { baseSha: input?.baseSha })"));
   assert.ok(workerSource.includes("aiInferenceUsed: false"));
-  assert.ok(runnerSource.includes("No model inference or semantic review was used."));
+  assert.match(agentSource, /semantic code review is a separate, quota-controlled mission/);
   assert.doesNotMatch(runnerSource.slice(runnerSource.indexOf('if (task.actionType === "inspect_repository")'), runnerSource.indexOf('if (task.actionType === "source_security_audit")')), /repository\/analyze/);
-  assert.match(workerSource, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "all"/);
-  assert.match(workerSource, /claimMode === "deterministic"[\s\S]*?claimMode === "patch-proposals-only"/);
-  assert.match(workerSource, /claimMode === "patch-proposals-only"[\s\S]*?"'propose_code_patch'"/);
-  assert.match(workerSource, /claimMode === "all"[\s\S]*?"'repository_quality_check'/);
+  assert.match(workerSource, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "deterministic"/);
+  assert.match(workerSource, /claimMode !== "deterministic" && claimMode !== "patch-proposals-only"/);
+  assert.match(workerSource, /claimableActionTypes = claimMode === "deterministic"/);
+  assert.match(workerSource, /: "'propose_code_patch'"/);
+  assert.match(workerSource, /claimMode === "patch-proposals-only" && !areAutomaticIntelligenceAIPatchTasksEnabled\(env\)/);
+  assert.match(workerSource, /: "'propose_code_patch'"/);
+  assert.doesNotMatch(workerSource, /claimMode === "all"/);
 });
 
 
@@ -1894,6 +1956,18 @@ test("bounded response reader rejects invalid limits and missing streams", async
 });
 
 
+test("standalone agent claims deterministic tasks first and gates optional AI proposals behind both opt-ins", () => {
+  assert.match(agentSource, /request\("\/agent\/v1\/tasks\/next\?mode=deterministic"\)/);
+  assert.match(agentSource, /const retrySafe = method === "GET" && safeStage !== "task_claim"/);
+  assert.ok(agentSource.includes("const maxAttempts = retrySafe ? 3 : 1;"));
+  assert.match(agentSource, /Only retry read-only GET requests/);
+  assert.match(agentSource, /response.status >= 500 && response.status <= 599/);
+  assert.match(agentSource, /retryableTransportCodes/);
+  assert.match(agentSource, /areAutomaticIntelligenceAIPatchTasksEnabled\(process\.env\)/);
+  assert.match(agentSource, /request\("\/agent\/v1\/tasks\/next\?mode=patch-proposals-only"\)/);
+  assert.doesNotMatch(agentSource, /request\("\/agent\/v1\/tasks\/next"\)/);
+});
+
 test("agent validates claimed task envelopes and returns the claim token", () => {
   assert.match(agentSource, /const taskId = typeof task\.id === "string" \? task\.id : ""/);
   assert.match(agentSource, /\^\[A-Za-z0-9\._:-\]\{1,160\}\$/);
@@ -1929,6 +2003,9 @@ test("agent executes repository inspection and fixed tests only within immutable
   assert.match(agentSource, /task\.actionType === "run_repository_tests"/);
   assert.match(agentSource, /createHash\("sha256"\)/);
   assert.doesNotMatch(agentSource, /execSync\(|spawn\(|shell:\s*true|process\.env\.[A-Z0-9_]*SECRET/);
+  assert.match(agentSource, /task\.actionType === "source_security_audit"/);
+  assert.match(agentSource, /summarizeSourceSecurityAudit\(inspectRepository\(\{ paths: \["@app-inventory"\] \}\)\)/);
+  assert.match(agentSource, /source_security_audit/);
 });
 
 test("private inbox bridge runner allowlists only the exact mission contract files and executes its regression suite", () => {

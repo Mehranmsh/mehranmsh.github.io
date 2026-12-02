@@ -1,5 +1,6 @@
 import { buildDeterministicRoutinePlan } from "./scripts/intelligence-routine-planner.mjs";
 import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";
+import { validateQueuedPatchProposal } from "./scripts/intelligence-proposal-queue-policy.mjs";
 import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";
 import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";
 import { isAllowedPatchPath, isAllowedInspectionPath } from "./scripts/intelligence-patch-policy.mjs";
@@ -10,6 +11,7 @@ import { buildIntelligenceFeedbackReview } from "./scripts/intelligence-feedback
 import { normalizeIntelligenceAnswer } from "./scripts/intelligence-answer-quality.mjs";
 import { planIntelligenceRetry } from "./scripts/intelligence-retry-policy.mjs";
 import { classifyIntelligenceFailure } from "./scripts/intelligence-error-quarantine.mjs";
+import { planBlockedTransientTaskRecovery } from "./scripts/intelligence-blocked-task-recovery.mjs";
 import { classifyIntelligenceSchedulerError, classifyIntelligenceSchedulerStage } from "./scripts/intelligence-scheduler-diagnostics.mjs";
 import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-history.mjs";
 import { learnFromIntelligencePlanOutcomes } from "./scripts/intelligence-plan-learning.mjs";
@@ -17,6 +19,7 @@ import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } f
 import { buildIntelligenceAcceptanceCriteria, getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";
 import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";
 import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";
+import { areAutomaticIntelligenceAIPatchTasksEnabled } from "./scripts/intelligence-ai-policy.mjs";
 
 function isAutomaticIntelligenceAIEnabled(env) {
   return env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
@@ -5828,12 +5831,16 @@ async function ensureIntelligencePatchProposalTable(env) {
       artifact_sha256 TEXT NOT NULL,
       diff_sha256 TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'stored',
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      attempt_count INTEGER NOT NULL DEFAULT 0,
+      failure_code TEXT NOT NULL DEFAULT ''
     )
   `).run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_intelligence_patch_proposals_created ON intelligence_patch_proposals(created_at DESC)").run();
   try { await env.DB.prepare("ALTER TABLE intelligence_patch_proposals ADD COLUMN runner_run_id TEXT").run(); } catch {}
   try { await env.DB.prepare("ALTER TABLE intelligence_patch_proposals ADD COLUMN claimed_at TEXT").run(); } catch {}
+  try { await env.DB.prepare("ALTER TABLE intelligence_patch_proposals ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0").run(); } catch {}
+  try { await env.DB.prepare("ALTER TABLE intelligence_patch_proposals ADD COLUMN failure_code TEXT NOT NULL DEFAULT ''").run(); } catch {}
 }
 
 async function persistIntelligenceNotification(env, row) {
@@ -7686,8 +7693,8 @@ async function ingestPrivateIntelligenceInbox(env) {
             ...(repairMode ? ["propose_code_patch"] : [])
           ],
           forbidden: repairMode
-            ? ["direct_source_writes","production_patch_application","unisolated_branch_creation","non_draft_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"]
-            : ["source_changes","patch_application","branch_creation","pull_request_creation","merge","deployment","secret_access","credential_output","wallet_operations","financial_operations","arbitrary_shell","production_state_changes"],
+            ? ["direct_source_writes","production_patch_application","unisolated_branch_creation","non_draft_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","user_data_access","wallet_data_access","wallet_operations","transaction_execution","financial_operations","arbitrary_shell","changes_to_production_state"]
+            : ["source_changes","patch_application","branch_creation","pull_request_creation","merge","deployment","secret_access","credential_output","user_data_access","wallet_operations","transaction_execution","financial_operations","arbitrary_shell","production_state_changes"],
           deliverables: Array.isArray(mission.deliverables) ? mission.deliverables.slice(0, 6).map(item => cleanText(item, 300)) : [],
           evidence
         },
@@ -7954,9 +7961,9 @@ export default {
         ).bind(runId,startedAt).run();
         runRecordCreated = true;
 
-        // The five-minute Worker trigger owns deterministic mission generation.
-        // This removes the GitHub runner's owner-token dependency for routine
-        // read-only intake; no token or secret is read or passed to the planner.
+        // The Worker owns deterministic mission generation. A newly persisted
+        // package wakes the bounded GitHub runner through the existing owner-only
+        // dispatch capability; the token is never passed to the planner or agent.
         const scheduledDate = new Date(Number(controller?.scheduledTime));
         if (controller?.cron === "*/5 * * * *" &&
             Number.isFinite(scheduledDate.getTime()) &&
@@ -7976,6 +7983,15 @@ export default {
               aiInferenceUsed: false,
               baseShaAvailable: generated.baseShaAvailable === true
             }));
+            if (generated.success === true && Boolean(generated.workPackageId) &&
+                generated.status !== "completed" && generated.skipped !== true) {
+              diagnosticStage = "dispatch_scheduled_runner";
+              const dispatched = await triggerIntelligenceRunner(env);
+              console.log("INTELLIGENCE_SCHEDULED_RUNNER_DISPATCH", JSON.stringify({
+                workPackageId: generated.workPackageId,
+                dispatched
+              }));
+            }
           } catch (generationError) {
             console.warn("INTELLIGENCE_SCHEDULED_MISSION_GENERATION_SKIPPED", String(generationError?.message || generationError).slice(0, 240));
           }
@@ -8466,14 +8482,25 @@ export default {
         }
         if (path === "/agent/v1/patch-proposals/pending" && method === "GET") {
           await ensureIntelligencePatchProposalTable(env);
+          // Read ahead so malformed oldest rows cannot occupy the three-slot runner queue forever.
           const rows = await env.DB.prepare(
-            "SELECT proposal_id,base_sha,target_path,summary,artifact_path,artifact_sha256,diff_sha256,created_at FROM intelligence_patch_proposals WHERE status='stored' OR (status='claimed' AND claimed_at < datetime('now','-15 minutes')) ORDER BY created_at ASC LIMIT 3"
+            "SELECT proposal_id,base_sha,target_path,summary,artifact_path,artifact_sha256,diff_sha256,created_at,attempt_count,status FROM intelligence_patch_proposals WHERE status='stored' OR (status='claimed' AND (claimed_at IS NULL OR claimed_at < datetime('now','-15 minutes'))) ORDER BY created_at ASC LIMIT 12"
           ).all();
-          return json({success:true,proposals:(rows.results || []).map(row => ({
-            proposalId:row.proposal_id,baseSha:row.base_sha,targetPath:row.target_path,
-            summary:row.summary,path:row.artifact_path,artifactSha256:row.artifact_sha256,
-            diffSha256:row.diff_sha256,createdAt:row.created_at
-          }))});
+          const proposals = [];
+          let quarantinedCount = 0;
+          for (const row of rows.results || []) {
+            const validation = validateQueuedPatchProposal(row);
+            if (!validation.ok) {
+              const quarantined = await env.DB.prepare(
+                "UPDATE intelligence_patch_proposals SET status='failed',failure_code=? WHERE proposal_id=? AND status=? AND (status!='claimed' OR claimed_at IS NULL OR claimed_at < datetime('now','-15 minutes'))"
+              ).bind(validation.code,row.proposal_id,row.status).run();
+              if (quarantined.meta?.changes) quarantinedCount++;
+              continue;
+            }
+            proposals.push(validation.proposal);
+            if (proposals.length >= 3) break;
+          }
+          return json({success:true,proposals,quarantinedCount});
         }
         if (path === "/agent/v1/patch-proposals/claim" && method === "POST") {
           const body = await readBody(request);
@@ -8484,23 +8511,25 @@ export default {
           }
           await ensureIntelligencePatchProposalTable(env);
           const claimed = await env.DB.prepare(
-            "UPDATE intelligence_patch_proposals SET status='claimed',runner_run_id=?,claimed_at=CURRENT_TIMESTAMP WHERE proposal_id=? AND (status='stored' OR (status='claimed' AND claimed_at < datetime('now','-15 minutes')))"
+            "UPDATE intelligence_patch_proposals SET status='claimed',runner_run_id=?,claimed_at=CURRENT_TIMESTAMP,attempt_count=MIN(attempt_count+1,5) WHERE proposal_id=? AND (status='stored' OR (status='claimed' AND (claimed_at IS NULL OR claimed_at < datetime('now','-15 minutes'))))"
           ).bind(body.runId,body.proposalId).run();
           if (!claimed.meta?.changes) return error("Proposal is not available for claiming.",409);
-          return json({success:true,claimed:true,proposalId:body.proposalId,runId:body.runId});
+          const record = await env.DB.prepare("SELECT attempt_count FROM intelligence_patch_proposals WHERE proposal_id=? AND runner_run_id=? AND status='claimed'").bind(body.proposalId,body.runId).first();
+          if (!record) return error("Claimed proposal attempt could not be verified.",409);
+          return json({success:true,claimed:true,proposalId:body.proposalId,runId:body.runId,attemptCount:Number(record.attempt_count)||0});
         }
         if (path === "/agent/v1/patch-proposals/complete" && method === "POST") {
           const body = await readBody(request);
           if (!body || Object.keys(body).sort().join(",") !== "proposalId,runId,status" ||
               typeof body.proposalId !== "string" || !/^[a-f0-9-]{36}$/.test(body.proposalId) ||
               typeof body.runId !== "string" || !/^[0-9]{1,24}$/.test(body.runId) ||
-              !["pull_request_created","failed"].includes(body.status)) {
+              !["pull_request_created","failed","retry"].includes(body.status)) {
             return error("A valid proposal completion record is required.",400);
           }
           await ensureIntelligencePatchProposalTable(env);
           const updated = await env.DB.prepare(
-            "UPDATE intelligence_patch_proposals SET status=? WHERE proposal_id=? AND status='claimed' AND runner_run_id=?"
-          ).bind(body.status,body.proposalId,body.runId).run();
+            "UPDATE intelligence_patch_proposals SET status=CASE WHEN ?='retry' THEN 'stored' ELSE ? END WHERE proposal_id=? AND status='claimed' AND runner_run_id=? AND (?!='retry' OR attempt_count<4)"
+          ).bind(body.status,body.status,body.proposalId,body.runId,body.status).run();
           if (!updated.meta?.changes) return error("Claimed proposal could not be finalized.",409);
           return json({success:true,proposalId:body.proposalId,status:body.status,runId:body.runId});
         }
@@ -9102,20 +9131,44 @@ export default {
         if (path === "/agent/v1/tasks/next" && method === "GET") {
           let diagnosticStage = "validate_claim_mode";
           try {
-          // Claim modes are explicit and fail closed: routine actions are deterministic; AI mode can claim only patch proposals.
-          const claimMode = url.searchParams.get("mode") || "all";
+          // Default to deterministic work. AI proposals require an explicit mode and both owner opt-in gates.
+          const claimMode = url.searchParams.get("mode") || "deterministic";
+          if (claimMode !== "deterministic" && claimMode !== "patch-proposals-only") {
+            return error("Unsupported task claim mode.",400);
+          }
+          if (claimMode === "patch-proposals-only" && !areAutomaticIntelligenceAIPatchTasksEnabled(env)) {
+            return json({success:true,task:null,reason:"ai_patch_tasks_disabled"});
+          }
           const claimableActionTypes = claimMode === "deterministic"
             ? "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests'"
-            : claimMode === "patch-proposals-only"
-              ? "'propose_code_patch'"
-              : claimMode === "all"
-                ? "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch'"
-                : "";
+            : "'propose_code_patch'";
           // Recover only claims made by this agent API; never reset manually managed in-progress tasks.
           diagnosticStage = "recover_expired_max_attempts";
           await env.DB.prepare(
             "UPDATE intelligence_tasks SET status='blocked',agent_claimed_at=NULL,agent_claim_token_hash='',last_error_code='claim_expired_max_attempts',result_text='Agent claim expired and retry limit was reached.',updated_at=CURRENT_TIMESTAMP WHERE status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at) < datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND (work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type)) AND COALESCE(attempts,0)>=COALESCE(max_attempts,3)"
           ).run();
+          // Recover only previously blocked tasks with a canonical, sanitized transient-failure code.
+          // This is a one-time bridge for tasks blocked before transient retry classification was corrected.
+          diagnosticStage = "recover_legacy_transient_blockers";
+          const legacyBlocked = await env.DB.prepare(
+            "SELECT id,status,work_package_id,assigned_to,requires_approval,action_type,attempts,max_attempts,last_error_code,result_text FROM intelligence_tasks WHERE status='blocked' AND last_error_code='non_retryable_agent_error' AND COALESCE(attempts,0)<COALESCE(max_attempts,3) AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests') AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active') AND NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=intelligence_tasks.id AND p.status<>'completed') AND (work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type)) ORDER BY created_at ASC LIMIT 10"
+          ).all();
+          for (const legacy of legacyBlocked.results || []) {
+            const recovery = planBlockedTransientTaskRecovery(legacy);
+            if (!recovery) continue;
+            const restored = await env.DB.prepare(
+              "UPDATE intelligence_tasks SET status='retry_wait',next_attempt_at=?,last_error_code='retryable_agent_error',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='blocked' AND last_error_code='non_retryable_agent_error' AND COALESCE(attempts,0)=? AND COALESCE(max_attempts,3)=? AND result_text=? AND assigned_to=? AND action_type=? AND work_package_id IS ? AND requires_approval=0 AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active') AND NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=intelligence_tasks.id AND p.status<>'completed') AND (work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type))"
+            ).bind(recovery.nextAttemptAt,legacy.id,Number(legacy.attempts||0),Number(legacy.max_attempts||3),legacy.result_text,legacy.assigned_to,legacy.action_type,legacy.work_package_id).run();
+            if (!Number(restored?.meta?.changes || 0)) continue;
+            await env.DB.prepare(
+              "INSERT INTO intelligence_task_events(id,work_package_id,task_id,event_type,from_status,to_status,actor,details_json) VALUES(?,?,?,'task_retry_scheduled','blocked','retry_wait','mehran_intelligence',?)"
+            ).bind(crypto.randomUUID(),legacy.work_package_id || null,legacy.id,JSON.stringify({
+              recoveredLegacyTransientFailure:true,
+              failureCode:recovery.failureCode,
+              retryDelaySeconds:recovery.delaySeconds
+            })).run();
+            if (legacy.work_package_id) await refreshIntelligenceWorkPackageSnapshot(env,legacy.work_package_id);
+          }
           diagnosticStage = "recover_expired_retryable_claims";
           await env.DB.prepare(
             "UPDATE intelligence_tasks SET status='accepted',agent_claimed_at=NULL,agent_claim_token_hash='',last_error_code='claim_expired_retry',updated_at=CURRENT_TIMESTAMP WHERE status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at) < datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND COALESCE(attempts,0)<COALESCE(max_attempts,3) AND (work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type)) AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active')"
@@ -9139,6 +9192,7 @@ export default {
           diagnosticStage = "load_claimed_task";
           const row = await env.DB.prepare("SELECT * FROM intelligence_tasks WHERE id=?").bind(candidate.id).first();
           if (row) {
+             diagnosticStage = "record_claim_event";
             await env.DB.prepare("INSERT INTO intelligence_task_events(id,work_package_id,task_id,event_type,from_status,to_status,actor,details_json) VALUES(?,?,?,'task_claimed',?,'in_progress','mehran_intelligence','{}')")
               .bind(crypto.randomUUID(),row.work_package_id || null,row.id,candidate.status || "queued").run();
           }
@@ -9146,7 +9200,7 @@ export default {
           } catch (err) {
             const safeStage = [
               "validate_claim_mode", "recover_expired_max_attempts",
-              "recover_expired_retryable_claims", "repair_stale_approval_labels",
+              "recover_expired_retryable_claims", "recover_legacy_transient_blockers", "repair_stale_approval_labels",
               "select_candidate", "generate_claim_token", "claim_candidate",
               "load_claimed_task", "record_claim_event"
             ].includes(diagnosticStage) ? diagnosticStage : "unknown";

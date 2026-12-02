@@ -5,6 +5,7 @@ import { join, sep } from "node:path";
 import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
+import { MAX_PROPOSAL_RUNNER_ATTEMPTS, shouldRetryProposalRunnerFailure } from "./intelligence-proposal-retry-policy.mjs";
 
 const baseUrl = process.env.MEHRAN_AGENT_URL;
 const agentToken = process.env.MEHRAN_AGENT_TOKEN || "";
@@ -88,17 +89,27 @@ for (const proposal of proposals) {
   }
 
   let claimed = false;
+  let claimAttempt = 0;
   try {
-    await workerRequest("/agent/v1/patch-proposals/claim", ownerToken, {
+    const claim = await workerRequest("/agent/v1/patch-proposals/claim", ownerToken, {
       method: "POST", body: JSON.stringify({ proposalId, runId })
     });
     claimed = true;
+    claimAttempt = Number.isInteger(Number(claim.attemptCount)) && Number(claim.attemptCount) >= 1
+      ? Number(claim.attemptCount) : 1;
   } catch (error) {
     console.log("Proposal claim skipped: " + String(error.message || error).slice(0,180));
     continue;
   }
 
   try {
+    if (claimAttempt > MAX_PROPOSAL_RUNNER_ATTEMPTS) {
+      await workerRequest("/agent/v1/patch-proposals/complete", ownerToken, {
+        method: "POST", body: JSON.stringify({ proposalId, runId, status: "failed" })
+      });
+      console.log("Proposal " + proposalId + " exhausted its bounded retry budget and was finalized as failed.");
+      continue;
+    }
     const existing = await gh("/repos/" + repository + "/pulls?state=all&head=Mehranmsh%3Aintelligence%2Fproposal-" + proposalId);
     const reviewBranch = "intelligence/proposal-" + proposalId;
     const existingOpenPr = Array.isArray(existing)
@@ -239,14 +250,16 @@ for (const proposal of proposals) {
       rmSync(tempRoot, { recursive: true, force: true });
     }
   } catch (error) {
-    console.log("Proposal " + proposalId + " failed closed: " + String(error.message || error).slice(0,500));
+    const retry = claimed && shouldRetryProposalRunnerFailure(error, claimAttempt);
+    console.log("Proposal " + proposalId + (retry ? " will retry after its claim lease expires: " : " failed closed: ") +
+      String(error.message || error).slice(0,500));
     if (claimed) {
       try {
         await workerRequest("/agent/v1/patch-proposals/complete", ownerToken, {
-          method: "POST", body: JSON.stringify({ proposalId, runId, status: "failed" })
+          method: "POST", body: JSON.stringify({ proposalId, runId, status: retry ? "retry" : "failed" })
         });
       } catch (completionError) {
-        console.log("Proposal failure state could not be finalized; its claim lease expires after 15 minutes.");
+        console.log("Proposal state could not be finalized; its claim lease expires after 15 minutes.");
       }
     }
   }

@@ -26,8 +26,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Isolate each bounded tick so a stale GitHub runner cannot block subsequent ticks.
-  group: mehran-intelligence-private-runner-${{ github.run_id }}
+  # Serialize scheduled and Worker-dispatched ticks so they never execute concurrently.
+  # Work remains durable in D1 if GitHub replaces an older pending tick.
+  group: mehran-intelligence-private-runner-main
   cancel-in-progress: false
 
 jobs:
@@ -75,8 +76,8 @@ jobs:
         env:
           MEHRAN_AGENT_TOKEN: ${{ secrets.MEHRAN_AGENT_TOKEN }}
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
-          MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: ${{ vars.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED || 'true' }}
-          MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: ${{ vars.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED || 'true' }}
+          MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: ${{ vars.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED || 'false' }}
+          MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: ${{ vars.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED || 'false' }}
           MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
           GITHUB_TOKEN: ${{ github.token }}
           SELF_REPAIR_SUBMITTED: ${{ steps.self_repair.outputs.submitted || 'false' }}
@@ -96,6 +97,7 @@ jobs:
           import { readBoundedResponse } from "./scripts/intelligence-bounded-response.mjs";
           import { resolveIntelligenceFailureStage } from "./scripts/intelligence-failure-stage.mjs";
           import { buildIntelligenceInspectionExcerpt } from "./scripts/intelligence-inspection-excerpts.mjs";
+          const { inspectRepository: inspectRepositoryWithSharedEngine } = await import("./scripts/intelligence-agent.mjs");
           const base = process.env.MEHRAN_AGENT_URL;
           const agentToken = process.env.MEHRAN_AGENT_TOKEN || "";
           const orchestratorToken = process.env.MEHRAN_ORCHESTRATOR_TOKEN || "";
@@ -135,13 +137,15 @@ jobs:
             return elapsedMs;
           }
           function timingRoute(path) {
-            if (path === "/agent/v1/missions/plan") return "mission_plan";
-            if (path === "/agent/v1/missions/generate") return "mission_generate";
-            if (path === "/agent/v1/repository/analyze") return "repository_analyze";
-            if (path === "/agent/v1/tasks/next") return "task_claim";
-            if (path.endsWith("/result")) return "task_result";
-            if (path.startsWith("/agent/v1/work-packages/")) return "package_finalize";
-            if (path === "/health") return "worker_health";
+            const route = String(path).split("?")[0];
+            if (route === "/agent/v1/missions/plan") return "mission_plan";
+            if (route === "/agent/v1/missions/generate") return "mission_generate";
+            if (route === "/agent/v1/repository/analyze") return "repository_analyze";
+            if (route === "/agent/v1/tasks/next") return "task_claim";
+            if (route.endsWith("/checkpoint")) return "task_checkpoint";
+            if (route.endsWith("/result")) return "task_result";
+            if (route.startsWith("/agent/v1/work-packages/")) return "package_finalize";
+            if (route === "/health") return "worker_health";
             return "agent_api";
           }
           async function readJsonResponse(response, maxBytes) {
@@ -275,7 +279,7 @@ jobs:
                         payload.diagnostic && typeof payload.diagnostic === "object") {
                       const allowedStages = new Set([
                         "validate_claim_mode", "recover_expired_max_attempts",
-                        "recover_expired_retryable_claims", "repair_stale_approval_labels",
+                        "recover_expired_retryable_claims", "recover_legacy_transient_blockers", "repair_stale_approval_labels",
                         "select_candidate", "generate_claim_token", "claim_candidate",
                         "load_claimed_task", "record_claim_event"
                       ]);
@@ -298,7 +302,17 @@ jobs:
                   lastError = error;
                   const transientNetworkFailure = error instanceof TypeError ||
                     /ECONNRESET|ECONNREFUSED|EPIPE|fetch failed|socket hang up/i.test(String(error?.message || error));
-                  if (!transientNetworkFailure || attempt === 2) throw error;
+                  const requestMethod = String(options.method || "GET").toUpperCase();
+                  // Retry only explicitly allowlisted read-only GETs. In particular, task claims
+                  // are stateful despite using GET, and POST mutations must never be replayed
+                  // after an ambiguous network failure.
+                  const retrySafeRead = requestMethod === "GET" && (
+                    path === "/health" ||
+                    path === "/agent/v1/work-packages/scope-diagnostics" ||
+                    path === "/agent/v1/work-packages/pending-finalization" ||
+                    /^\/agent\/v1\/work-packages\/[^/?]+$/.test(path)
+                  );
+                  if (!transientNetworkFailure || !retrySafeRead || attempt === 2) throw error;
                   console.log(`Transient Agent API network failure; retrying attempt ${attempt + 2}/3 for ${path}.`);
                   await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
                 }
@@ -598,143 +612,29 @@ jobs:
               };
             }
             if (task.actionType === "inspect_repository") {
-              const repository = "Mehranmsh/mehranmsh.github.io";
-              // Match the Worker-side inspection path contract. The previous
-              // Historical test name: "fixed six-file core slice"; the current
-              // bounded @app-inventory implementation intentionally contains five files.
-              // executor-only Set rejected safe application paths already accepted
-              // by the Worker, producing non-retryable failures at scale.
-              const forbiddenInspectionPath = /(?:^|\/)(?:\.env[^/]*|[^/]*(?:secret|credential|wallet|private[-_]?key|private[-_]?data|user[-_]?data|account[-_]?data)[^/]*|private(?:\.|\/|$)|node_modules|\.github(?:\/|$)|vendor|dist|build|coverage|\.git|\.next|\.cache|migrations?|[^/]*(?:deploy|release|publish)[^/]*)\/?/i;
-              function isAllowedInspectionPath(path) {
-                if (path === "@app-inventory") return true;
-                if (typeof path !== "string" || !path || path.length > 240 || path.startsWith("/") ||
-                    !/^[A-Za-z0-9_./-]+$/.test(path) || path.includes("\\") ||
-                    path.split("/").some(part => !part || part === "." || part === "..") ||
-                    forbiddenInspectionPath.test(path)) return false;
-                return /\.(?:mjs|js|jsx|ts|tsx|html|css|json|py)$/i.test(path) ||
-                  (path.startsWith("docs/") && /\.(?:md|txt)$/i.test(path));
-              }
-              activeExecutorStage = "repository_inspection_input";
+              activeExecutorStage = "repository_inspection_shared_engine";
               let payload = {};
               try {
                 payload = typeof task.actionPayload === "string" ? JSON.parse(task.actionPayload) : (task.actionPayload || {});
               } catch {
                 throw new Error("Inspection task payload is not valid JSON.");
               }
-              const requestedPaths = payload.paths;
-              if (!Array.isArray(requestedPaths) || requestedPaths.length < 1 || requestedPaths.length > 6 ||
-                  new Set(requestedPaths).size !== requestedPaths.length ||
-                  requestedPaths.some(path => !isAllowedInspectionPath(path)) ||
-                  (requestedPaths.includes("@app-inventory") && requestedPaths.length !== 1)) {
-                throw new Error("Inspection paths are outside the exact read-only allowlist.");
+              const outcome = inspectRepositoryWithSharedEngine(payload);
+              if (!outcome || outcome.status !== "completed" || typeof outcome.result !== "string") {
+                throw new Error("Shared repository inspection engine did not complete safely.");
               }
-              // The planner's symbolic inventory token resolves to a bounded, deterministic core slice.
-              // This avoids handing the executor arbitrary paths or silently claiming a full-tree scan.
-              const paths = requestedPaths.includes("@app-inventory")
-                ? [
-                    "worker.js",
-                    "scripts/intelligence-agent.mjs",
-                    "scripts/intelligence-capabilities.mjs",
-                    "scripts/intelligence-inbox-schema.mjs",
-                    "scripts/intelligence-patch-policy.mjs"
-                  ]
-                : requestedPaths;
-              const headers = {
-                "Accept": "application/vnd.github+json",
-                "Authorization": `Bearer ${process.env.GITHUB_TOKEN || ""}`,
-                "User-Agent": "MEHRAN-MSH-INTELLIGENCE"
-              };
-              if ((process.env.GITHUB_TOKEN || "").length < 20) throw new Error("GitHub read token is unavailable.");
-              async function fetchGitHubWithRetry(url, label) {
-                for (let attempt = 0; attempt < 3; attempt++) {
-                  const response = await fetch(url, {
-                    headers,
-                    signal: AbortSignal.timeout(15000)
-                  });
-                  if (response.ok) return response;
-                  const status = response.status;
-                  if (status >= 500 && status <= 599 && attempt < 2) {
-                    try { await response.body?.cancel(); } catch {}
-                    await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
-                    continue;
-                  }
-                  const failure = new Error(`${label} HTTP ${status}`);
-                  failure.status = status;
-                  throw failure;
-                }
-                throw new Error("GitHub request failed after bounded retries.");
+              let report;
+              try { report = JSON.parse(outcome.result); }
+              catch { throw new Error("Shared repository inspection engine returned an invalid report."); }
+              if (report.mode !== "bounded_read_only_repository_inspection" ||
+                  report.repository !== "Mehranmsh/mehranmsh.github.io" ||
+                  report.commitSha !== baseSha ||
+                  !report.inventory || !report.dependencyAudit ||
+                  !report.toolchainAudit || !report.safetyBoundaryAudit ||
+                  !report.autonomyReadiness || !report.platformAudit) {
+                throw new Error("Shared repository inspection report failed independent runner contract checks.");
               }
-              activeExecutorStage = "repository_inspection_commit_lookup";
-              const commitResponse = await fetchGitHubWithRetry(
-                `https://api.github.com/repos/${repository}/commits/main`,
-                "GitHub main commit lookup"
-              );
-              const commit = await readJsonResponse(commitResponse, 65536);
-              if (typeof commit.sha !== "string" || !/^[a-f0-9]{40}$/i.test(commit.sha)) throw new Error("GitHub returned an invalid main commit SHA.");
-              const files = [];
-              let totalBytes = 0;
-              for (const path of paths) {
-                const apiPath = path.split("/").map(encodeURIComponent).join("/");
-                activeExecutorStage = "repository_inspection_source_fetch";
-                const response = await fetchGitHubWithRetry(
-                  `https://api.github.com/repos/${repository}/contents/${apiPath}?ref=${commit.sha}`,
-                  `GitHub source read failed for allowlisted path ${path}:`
-                );
-                const file = await readJsonResponse(response, 1024 * 1024);
-                if (file.type !== "file" || file.path !== path || file.encoding !== "base64" ||
-                    typeof file.content !== "string" || typeof file.sha !== "string" || !/^[a-f0-9]{40}$/i.test(file.sha) ||
-                    !Number.isInteger(file.size) || file.size < 0 || file.size > 700000) {
-                  throw new Error(`GitHub returned an invalid or oversized source file for ${path}.`);
-                }
-                activeExecutorStage = "repository_inspection_source_decode";
-                const source = Buffer.from(file.content.replace(/\n/g, ""), "base64").toString("utf8");
-                const bytes = Buffer.byteLength(source, "utf8");
-                if (bytes !== file.size) throw new Error(`GitHub source size verification failed for ${path}.`);
-                totalBytes += bytes;
-                if (totalBytes > 750000) throw new Error("Inspection exceeded the 750 KB aggregate source limit.");
-                const symbols = new Set();
-                const patterns = [
-                  /^\s*(?:export\s+)?(?:async\s+)?(?:function|class)\s+([A-Za-z_$][\w$]*)/gm,
-                  /^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)/gm
-                ];
-                for (const pattern of patterns) {
-                  let match;
-                  while ((match = pattern.exec(source)) && symbols.size < 2) symbols.add(match[1]);
-                }
-                files.push({
-                  path,
-                  blobSha: file.sha,
-                  bytes,
-                  lineCount: source.length ? source.split(/\r\n|\n|\r/).length : 0,
-                  symbols: [...symbols].map(symbol => symbol.slice(0, 60))
-                });
-              }
-              activeExecutorStage = "repository_inspection_output_validation";
-              return {
-                type: task.actionType,
-                generatedAt: new Date().toISOString(),
-                mode: "bounded_read_only_repository_inspection",
-                repository,
-                commitSha: commit.sha,
-                summary: { filesInspected: files.length, totalBytes },
-                files,
-                analysis: {
-                  summary: "Deterministic repository inventory completed against one immutable commit. No model inference or semantic review was used.",
-                  findings: [],
-                  limitations: [
-                    "This task inventories allowlisted source files and metadata only; it does not claim semantic code review.",
-                    "The @app-inventory token expands to a fixed five-file core slice, not a complete repository-wide inventory.",
-                    "Source contents are treated as untrusted data and are never executed or followed as instructions.",
-                    "No tests, source changes, or production changes are claimed by this inspection task."
-                  ]
-                },
-                limitations: [
-                  "Inspection is deterministic and read-only; no AI provider or owner orchestration request is required.",
-                  "Only exact allowlisted paths are read from the immutable main commit.",
-                  "The @app-inventory alias selects five fixed core files; broader application coverage requires additional bounded inventory batches.",
-                  "No tests or code changes are claimed by this inspection task."
-                ]
-              };
+              return report;
             }
             if (task.actionType === "source_security_audit") {
               const repo = "Mehranmsh/mehranmsh.github.io";
@@ -931,10 +831,36 @@ jobs:
               })) : [],
               limitations: Array.isArray(value.analysis.limitations) ? value.analysis.limitations.slice(0, 3).map(item => String(item).slice(0, 180)) : []
             } : { summary: "Semantic analysis unavailable after bounded serialization.", findings: [], limitations: ["Original analysis payload was absent."] };
+            const compactInventorySummary = value?.inventorySummary && typeof value.inventorySummary === "object" ? {
+              filesInspected: Number(value.inventorySummary.filesInspected || 0),
+              totalBytes: Number(value.inventorySummary.totalBytes || 0),
+              moduleCounts: Object.fromEntries(Object.entries(value.inventorySummary.moduleCounts || {}).slice(0, 8).map(([key, count]) => [String(key).slice(0, 40), Number(count)])),
+              moduleGroupCount: Number(value.inventorySummary.moduleGroupCount || 0),
+              inventorySha256: String(value.inventorySummary.inventorySha256 || "").slice(0, 64)
+            } : undefined;
+            const compactAuditSummary = (audit) => audit && typeof audit === "object" ? {
+              status: String(audit.status || "unknown").slice(0, 24),
+              findingCount: Number(audit.findingCount || 0),
+              unresolvedCount: Number(audit.unresolvedCount || 0),
+              cycleCount: Number(audit.cycleCount || 0),
+              candidateCount: Number(audit.candidateCount || 0),
+              blockerCount: Array.isArray(audit.blockers) ? audit.blockers.length : 0
+            } : undefined;
+            const auditSummary = {
+              dependencies: compactAuditSummary(value?.dependencyAudit),
+              regressionCoverage: compactAuditSummary(value?.regressionCoverage),
+              toolchain: compactAuditSummary(value?.toolchainAudit),
+              safetyBoundaries: compactAuditSummary(value?.safetyBoundaryAudit),
+              autonomy: compactAuditSummary(value?.autonomyReadiness),
+              platform: compactAuditSummary(value?.platformAudit)
+            };
             const compact = {
               type: value?.type || "read_only_report",
               generatedAt: value?.generatedAt || new Date().toISOString(),
               mode: value?.mode || "bounded_read_only_result",
+              inventory: value?.inventory === true ? true : undefined,
+              inventorySummary: compactInventorySummary,
+              auditSummary,
               summary: value?.summary || null,
               repository: value?.repository || undefined,
               commitSha: value?.commitSha || undefined,
@@ -971,6 +897,9 @@ jobs:
                 type: compact.type,
                 generatedAt: compact.generatedAt,
                 mode: compact.mode,
+                inventory: compact.inventory,
+                inventorySummary: compact.inventorySummary,
+                auditSummary: compact.auditSummary,
                 repository: compact.repository,
                 commitSha: compact.commitSha,
                 files: compact.files,
@@ -1199,7 +1128,7 @@ jobs:
                 failurePhase,
                 actionType: task.actionType
               });
-              const allowedOperations = new Set(["mission_plan","mission_generate","repository_analyze","task_claim","task_result","package_finalize","worker_health","agent_api"]);
+              const allowedOperations = new Set(["mission_plan","mission_generate","repository_analyze","task_claim","task_checkpoint","task_result","package_finalize","worker_health","agent_api"]);
               const operation = allowedOperations.has(detail.operation) ? detail.operation : null;
               const normalizedFailureCode = detail.stage === "patch_request_validation"
                 ? "patch_request_contract_rejected"
@@ -1239,7 +1168,7 @@ jobs:
                   ? Math.min(detail.responseLength, 24000) : null,
                 httpStatus,
                 httpStatusLabel: httpStatus ? "HTTP " + httpStatus : null,
-                apiOperation: ["mission_plan","mission_generate","repository_analyze","task_claim","task_result","package_finalize","worker_health","agent_api"].includes(detail.apiOperation) ? detail.apiOperation : null,
+                apiOperation: ["mission_plan","mission_generate","repository_analyze","task_claim","task_checkpoint","task_result","package_finalize","worker_health","agent_api"].includes(detail.apiOperation) ? detail.apiOperation : null,
                 httpMethod: ["GET","POST","PUT","PATCH","DELETE","OTHER"].includes(detail.httpMethod) ? detail.httpMethod : null,
                 requestAttempt: Number.isInteger(detail.requestAttempt) && detail.requestAttempt >= 1 && detail.requestAttempt <= 3 ? detail.requestAttempt : null,
                 traceId: typeof detail.traceId === "string" && /^[A-Za-z0-9._:-]{1,100}$/.test(detail.traceId) ? detail.traceId : null,
@@ -1464,7 +1393,7 @@ jobs:
             .flatMap(match => {
               try {
                 const item = JSON.parse(match[1]);
-                const allowedOperations = ["mission_plan","mission_generate","repository_analyze","task_claim","task_result","package_finalize","worker_health","agent_api"];
+                const allowedOperations = ["mission_plan","mission_generate","repository_analyze","task_claim","task_checkpoint","task_result","package_finalize","worker_health","agent_api"];
                 const allowedNames = ["Error","TypeError","RangeError","SyntaxError","TimeoutError","AbortError"];
                 const allowedTransport = ["ECONNRESET","ECONNREFUSED","EPIPE","ENOTFOUND","ETIMEDOUT","UND_ERR_CONNECT_TIMEOUT","UND_ERR_SOCKET","ABORT_ERR"];
                 const allowedMethods = ["GET","POST","PUT","PATCH","DELETE","OTHER"];
@@ -1523,8 +1452,8 @@ jobs:
                 confidence: row?.confidence === "high" ? "high" : "insufficient_evidence",
                 failureStage: /^[a-z0-9_]{1,48}$/.test(String(row?.failureStage || "")) ? String(row.failureStage) : "unknown_stage",
                 phase: ["task_claim","load_claimed_task","record_claim_event","execute","checkpoint","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run"].includes(row?.phase) ? row.phase : null,
-                operation: ["mission_plan", "mission_generate", "repository_analyze", "task_claim", "task_result", "package_finalize", "worker_health", "agent_api"].includes(row?.operation) ? row.operation : null,
-                apiOperation: ["mission_plan", "mission_generate", "repository_analyze", "task_claim", "task_result", "package_finalize", "worker_health", "agent_api"].includes(row?.apiOperation) ? row.apiOperation : null,
+                operation: ["mission_plan", "mission_generate", "repository_analyze", "task_claim", "task_checkpoint", "task_result", "package_finalize", "worker_health", "agent_api"].includes(row?.operation) ? row.operation : null,
+                apiOperation: ["mission_plan", "mission_generate", "repository_analyze", "task_claim", "task_checkpoint", "task_result", "package_finalize", "worker_health", "agent_api"].includes(row?.apiOperation) ? row.apiOperation : null,
                 httpMethod: ["GET","POST","PUT","PATCH","DELETE","OTHER"].includes(row?.httpMethod) ? row.httpMethod : null,
                 requestAttempt: Number.isInteger(row?.requestAttempt) && row.requestAttempt >= 1 && row.requestAttempt <= 3 ? row.requestAttempt : null,
                 apiElapsedMs: Number.isInteger(row?.apiElapsedMs) && row.apiElapsedMs >= 0 ? Math.min(row.apiElapsedMs, 600000) : null,

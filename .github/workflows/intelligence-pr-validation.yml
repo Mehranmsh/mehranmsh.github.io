@@ -1,0 +1,114 @@
+name: MEHRAN INTELLIGENCE pull request validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "worker.js"
+      - "scripts/worker-smoke.test.mjs"
+      - "scripts/intelligence-proposal-pr-runner.mjs"
+      - "scripts/intelligence-proposal-retry-policy.mjs"
+      - "scripts/intelligence-proposal-queue-policy.mjs"
+      - "scripts/intelligence-proposal-queue-policy.test.mjs"
+      - "scripts/intelligence-platform-audit.mjs"
+      - "scripts/intelligence-platform-audit.test.mjs"
+      - "scripts/intelligence-source-security-audit.mjs"
+      - "scripts/intelligence-source-security-audit.test.mjs"
+      - "scripts/intelligence-autonomy-readiness.mjs"
+      - "scripts/intelligence-autonomy-readiness.test.mjs"
+      - "scripts/intelligence-application-surface-audit.mjs"
+      - "scripts/intelligence-application-surface-audit.test.mjs"
+      - "scripts/intelligence-inventory-acceptance.test.mjs"
+      - "scripts/intelligence-agent.mjs"
+      - "scripts/intelligence-capabilities.mjs"
+      - "scripts/intelligence-executor-diagnostics.mjs"
+      - "scripts/intelligence-dependency-audit.mjs"
+      - "scripts/intelligence-dependency-audit.test.mjs"
+      - "scripts/intelligence-capabilities.test.mjs"
+      - ".github/workflows/intelligence-pr-validation.yml"
+  push:
+    branches: ["intelligence/**"]
+    paths:
+      - "scripts/intelligence-proposal-queue-policy.mjs"
+      - "scripts/intelligence-proposal-queue-policy.test.mjs"
+      - "worker.js"
+      - "scripts/worker-smoke.test.mjs"
+      - "scripts/intelligence-proposal-pr-runner.mjs"
+      - "scripts/intelligence-proposal-retry-policy.mjs"
+      - "scripts/intelligence-agent.mjs"
+      - "scripts/intelligence-capabilities.mjs"
+      - "scripts/intelligence-executor-diagnostics.mjs"
+      - "scripts/intelligence-dependency-audit.mjs"
+      - "scripts/intelligence-dependency-audit.test.mjs"
+      - "scripts/intelligence-platform-audit.mjs"
+      - "scripts/intelligence-platform-audit.test.mjs"
+      - "scripts/intelligence-source-security-audit.mjs"
+      - "scripts/intelligence-source-security-audit.test.mjs"
+      - "scripts/intelligence-autonomy-readiness.mjs"
+      - "scripts/intelligence-autonomy-readiness.test.mjs"
+      - "scripts/intelligence-capabilities.test.mjs"
+      - ".github/workflows/intelligence-pr-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: intelligence-pr-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  isolated-intelligence-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out the exact triggering revision without persisted credentials
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Run bounded deterministic tests in a network-isolated container
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a"
+          docker run --rm \
+            -e GITHUB_SHA="$GITHUB_SHA" \
+            --network none \
+            --read-only \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --pids-limit 64 \
+            --memory 768m \
+            --cpus 1 \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+            --mount "type=bind,src=$PWD,dst=/workspace,readonly" \
+            --workdir /workspace \
+            "$image" sh -euc '
+              node --check scripts/intelligence-agent.mjs
+              node --check worker.js
+              node --check scripts/intelligence-proposal-pr-runner.mjs
+              node --check scripts/intelligence-dependency-audit.mjs
+              node --check scripts/intelligence-dependency-audit.test.mjs
+              node --check scripts/intelligence-platform-audit.mjs
+              node --check scripts/intelligence-platform-audit.test.mjs
+              node --check scripts/intelligence-source-security-audit.mjs
+              node --check scripts/intelligence-source-security-audit.test.mjs
+              node --check scripts/intelligence-autonomy-readiness.mjs
+              node --check scripts/intelligence-autonomy-readiness.test.mjs
+              node --check scripts/intelligence-application-surface-audit.mjs
+              node --check scripts/intelligence-application-surface-audit.test.mjs
+              node --test --test-reporter=tap \
+                scripts/intelligence-capabilities.test.mjs \
+                scripts/intelligence-inbox-schema.test.mjs \
+                scripts/intelligence-routine-planner.test.mjs \
+                scripts/intelligence-platform-audit.test.mjs \
+                scripts/intelligence-source-security-audit.test.mjs \
+                scripts/intelligence-autonomy-readiness.test.mjs \
+                scripts/intelligence-application-surface-audit.test.mjs \
+                scripts/intelligence-proposal-queue-policy.test.mjs
+            '
+      - name: Verify the shared full-tree inventory contract on the runner checkout
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+        run: node --test scripts/intelligence-inventory-acceptance.test.mjs
+
