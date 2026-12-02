@@ -9,8 +9,8 @@
 export function shouldRetryIntelligenceHttpResponse({ method = "GET", path = "", status, attempt = 1 } = {}) {
   const verb = String(method || "GET").toUpperCase();
   const transientStatus = [502, 503, 504].includes(Number(status));
-  const taskClaimRequest = /^\/agent\/v1\/tasks\/next(?:\?|$)/.test(String(path));
-  const safeOperation = (verb === "GET" && !taskClaimRequest) ||
+  const leaseClaimRequest = /^\/agent\/v1\/(?:tasks|notifications)\/next(?:\?|$)/.test(String(path));
+  const safeOperation = (verb === "GET" && !leaseClaimRequest) ||
     (verb === "POST" && /^\/agent\/v1\/tasks\/[^/]+\/checkpoint$/.test(String(path)));
   return Number.isInteger(attempt) && attempt >= 1 && attempt < 3 &&
     transientStatus && safeOperation;
