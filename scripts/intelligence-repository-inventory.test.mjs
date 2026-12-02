@@ -14,7 +14,7 @@ test("dynamic inventory includes application modules and root entry points", () 
   ]);
 });
 
-test("dynamic inventory excludes secrets, private data, workflows, dependencies and generated output", () => {
+test("dynamic inventory excludes secrets and generated output while including safe workflow definitions", () => {
   const paths = filterRepositoryInventoryPaths([
     "src/app.js", ".env.production", "config/api-secret.json", "wallet/private-key.js",
     "users/user-data.json", "node_modules/pkg/index.js", "dist/app.js",
@@ -34,3 +34,4 @@ test("inventory marker is accepted while private and sensitive paths remain bloc
   assert.equal(isAllowedInspectionPath("config/api-secret.json"), false);
   assert.equal(isAllowedInspectionPath(".github/workflows/runner.yml"), false);
 });
+\n\ntest("workflow inventory allowlist is limited to direct workflow YAML files", () => {\n  const paths = filterRepositoryInventoryPaths([\n    ".github/workflows/check.yml",\n    ".github/workflows/nested/check.yml",\n    ".github/config.yml",\n    ".github/workflows/private-wallet.yml"\n  ]);\n  assert.deepEqual(paths, [".github/workflows/check.yml"]);\n});\n
