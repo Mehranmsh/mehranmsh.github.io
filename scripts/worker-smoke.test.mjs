@@ -77,8 +77,11 @@ const analysisValidationSource = (await readFile(new URL("./intelligence-analysi
 const objectiveVerificationSource = await readFile(new URL("./intelligence-objective-verification.mjs", import.meta.url), "utf8");
 const aiBudgetPolicySource = (await readFile(new URL("./intelligence-ai-budget-policy.mjs", import.meta.url), "utf8"))
   .replace("export function planIntelligenceAIBudget", "function planIntelligenceAIBudget");
+const providerDiagnosticsSource = (await readFile(new URL("./intelligence-safe-provider-diagnostics.mjs", import.meta.url), "utf8"))
+  .replace("export function sanitizeIntelligenceProviderAttempts", "function sanitizeIntelligenceProviderAttempts");
 const remediationPlannerSource = (await readFile(new URL("./intelligence-remediation-planner.mjs", import.meta.url), "utf8"))
-   .replace("export function buildIntelligenceFailureFingerprints", "function buildIntelligenceFailureFingerprints")
+  .replace('import { sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provider-diagnostics.mjs";', "")
+  .replace("export function buildIntelligenceFailureFingerprints", "function buildIntelligenceFailureFingerprints")
   .replace("export function buildIntelligenceRemediationPlan", "function buildIntelligenceRemediationPlan");
 const feedbackReviewSource = (await readFile(new URL("./intelligence-feedback-review.mjs", import.meta.url), "utf8"))
   .replace('from "./intelligence-feedback-learning.mjs"', 'from "' + feedbackLearningUrl + '"')
@@ -152,7 +155,7 @@ const workerRest = workerSource.replace(capabilityImport, "")
   .replace(remediationPlannerImport, "")
   .replace(aiBudgetPolicyImport, "");
 const objectiveVerificationUrl = moduleUrl(objectiveVerificationSource);
-const workerSourceForTest = knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + remediationPlannerSource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
+const workerSourceForTest = knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + providerDiagnosticsSource + "\n" + remediationPlannerSource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
 import { generatePatchArtifact } from "${patchGenerationTestUrl}";
 import { validatePrivateIntelligenceMission } from "${inboxSchemaUrl}";
 const INTELLIGENCE_ACTION_TYPES = ${JSON.stringify(INTELLIGENCE_ACTION_TYPES)};
