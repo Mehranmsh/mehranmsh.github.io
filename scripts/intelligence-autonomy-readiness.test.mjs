@@ -55,7 +55,7 @@ test("autonomy readiness reports per-module source, entrypoint, and local test e
   const result = auditIntelligenceAutonomy([
     { path: "social/index.html", source: "<main>Social</main>" },
     { path: "social/feed.mjs", source: "export function feed() {}" },
-    { path: "social/feed.test.mjs", source: "test(\\"feed\\")" },
+    { path: "social/feed.test.mjs", source: "test feed fixture" },
     { path: "nexus/catalog.mjs", source: "export function catalog() {}" },
     { path: "ai/prompt.mjs", source: "export function prompt() {}" },
     { path: "music-studio.html", source: "<main>Music</main>" },
