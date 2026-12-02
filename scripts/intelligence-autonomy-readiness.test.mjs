@@ -5,6 +5,7 @@ import { auditIntelligenceAutonomy } from "./intelligence-autonomy-readiness.mjs
 
 const requiredPaths = [
   "scripts/intelligence-agent.mjs",
+  "worker.js",
   "scripts/intelligence-capabilities.mjs",
   "scripts/intelligence-executor-diagnostics.mjs",
   "scripts/intelligence-remediation-planner.mjs",
@@ -94,4 +95,15 @@ test("autonomy readiness requires explicit user-data, wallet, and transaction ca
   assert.equal(policy.passed, false);
   assert.deepEqual(policy.missingMarkers, ["transaction_execution"]);
   assert.ok(result.blockers.some(item => item.component === "capability_policy"));
+});
+
+test("autonomy readiness requires the Worker to default to deterministic claims and gate AI claims", () => {
+  const result = auditIntelligenceAutonomy([
+    { path: "worker.js", source: 'url.searchParams.get("mode") || "deterministic" areAutomaticIntelligenceAIPatchTasksEnabled(env)' }
+  ]);
+  const workerPolicy = result.checks.find(item => item.id === "worker_task_claim_policy");
+  assert.ok(workerPolicy);
+  assert.equal(workerPolicy.passed, false);
+  assert.deepEqual(workerPolicy.missingMarkers, ["ai_patch_tasks_disabled"]);
+  assert.ok(result.blockers.some(item => item.component === "worker_task_claim_policy"));
 });
