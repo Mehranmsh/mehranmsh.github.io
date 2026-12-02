@@ -696,7 +696,7 @@ test("real Worker proposal queue quarantines malformed rows and fences legacy cl
     created_at: createdAt,
     attempt_count: 1,
     status: "claimed",
-    runner_run_id: "old-run",
+    runner_run_id: "100",
     claimed_at: null
   };
   const malformed = {
@@ -783,7 +783,7 @@ test("real Worker proposal queue quarantines malformed rows and fences legacy cl
   assert.equal(pending.proposals[0].proposalId, proposalId);
 
   const claimResponse = await request("/agent/v1/patch-proposals/claim", {
-    method: "POST", headers, body: { proposalId, runId: "new-run-1" }
+    method: "POST", headers, body: { proposalId, runId: "101" }
   }, env);
   assert.equal(claimResponse.status, 200);
   assert.equal((await claimResponse.json()).attemptCount, 2,
@@ -791,32 +791,32 @@ test("real Worker proposal queue quarantines malformed rows and fences legacy cl
 
   const staleCompletion = await request("/agent/v1/patch-proposals/complete", {
     method: "POST", headers,
-    body: { proposalId, runId: "old-run", status: "pull_request_created" }
+    body: { proposalId, runId: "100", status: "pull_request_created" }
   }, env);
   assert.equal(staleCompletion.status, 409, "a superseded runner cannot finalize another runner's claim");
 
   const retryResponse = await request("/agent/v1/patch-proposals/complete", {
-    method: "POST", headers, body: { proposalId, runId: "new-run-1", status: "retry" }
+    method: "POST", headers, body: { proposalId, runId: "101", status: "retry" }
   }, env);
   assert.equal(retryResponse.status, 200);
   assert.equal(valid.status, "stored");
 
   const secondClaim = await request("/agent/v1/patch-proposals/claim", {
-    method: "POST", headers, body: { proposalId, runId: "new-run-2" }
+    method: "POST", headers, body: { proposalId, runId: "102" }
   }, env);
   assert.equal(secondClaim.status, 200);
   assert.equal((await secondClaim.json()).attemptCount, 3);
 
   const completed = await request("/agent/v1/patch-proposals/complete", {
     method: "POST", headers,
-    body: { proposalId, runId: "new-run-2", status: "pull_request_created" }
+    body: { proposalId, runId: "102", status: "pull_request_created" }
   }, env);
   assert.equal(completed.status, 200);
   assert.equal(valid.status, "pull_request_created");
 
   const replay = await request("/agent/v1/patch-proposals/complete", {
     method: "POST", headers,
-    body: { proposalId, runId: "new-run-2", status: "pull_request_created" }
+    body: { proposalId, runId: "102", status: "pull_request_created" }
   }, env);
   assert.equal(replay.status, 409, "a completed proposal cannot be finalized twice");
 });
