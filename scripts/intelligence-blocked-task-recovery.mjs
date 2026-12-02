@@ -6,7 +6,6 @@ const ALLOWED_ACTIONS = new Set([
   "source_security_audit",
   "inspect_repository",
   "run_repository_tests",
-  "propose_code_patch"
 ]);
 const SAFE_DIAGNOSTIC_KEYS = ["actionType", "diagnostic", "failureCode", "stage"];
 
