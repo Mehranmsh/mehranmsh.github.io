@@ -299,7 +299,7 @@ jobs:
                   const transientNetworkFailure = error instanceof TypeError ||
                     /ECONNRESET|ECONNREFUSED|EPIPE|fetch failed|socket hang up/i.test(String(error?.message || error));
                   if (!transientNetworkFailure || attempt === 2) throw error;
-                  console.log(`Transient Agent API network failure; retrying attempt ${attempt + 2}/3 for ${path}.`);
+                  console.log(`Transient Agent API network failure; retrying attempt ${attempt + 2}/3 for ${timingRoute(path)}.`);
                   await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
                 }
               }
