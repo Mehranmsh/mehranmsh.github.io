@@ -264,7 +264,7 @@ for (const proposal of proposals) {
       });
       if (retry.retry) {
         try {
-          const generated = await workerRequest("/agent/v1/patch-proposals/generate", ownerToken, {
+          const generated = await workerRequest("/agent/v1/patch-proposals/generate", agentToken, {
             method: "POST",
             body: JSON.stringify({
               baseSha: retry.baseSha,
