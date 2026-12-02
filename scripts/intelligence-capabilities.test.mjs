@@ -542,7 +542,9 @@ test("private runner processes queued work without automatically seeding baselin
     "deterministic tasks retain first priority before the reserved AI repair slot");
   assert.match(runnerSource, /permanently non-empty deterministic queue cannot starve the repair path/);
   assert.match(runnerSource, /mode=deterministic/);
-  assert.match(workerSource, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "all"/);
+  assert.match(workerSource, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "deterministic"/);
+  assert.match(workerSource, /claimMode === "patch-proposals-only" && !areAutomaticIntelligenceAIPatchTasksEnabled\(env\)/);
+  assert.doesNotMatch(workerSource, /claimMode === "all"/);
   assert.match(workerSource, /claimMode === "deterministic"/);
   assert.match(workerSource, /claimMode === "patch-proposals-only"/);
   assert.match(workerSource, /claimableActionTypes/);
