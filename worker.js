@@ -7401,19 +7401,18 @@ async function ensureIntelligenceAIProviderDiagnostics(env) {
 async function recordIntelligenceAIProviderDiagnostics(env, traceId, attempts, model = "") {
   if (!env?.DB || !Array.isArray(attempts) || !attempts.length) return false;
   try {
+    const safeAttempts = sanitizeIntelligenceProviderAttempts(attempts);
+    if (!safeAttempts.length) return false;
     await ensureIntelligenceAIProviderDiagnostics(env);
     const now = new Date().toISOString();
-    const statements = attempts.map(item => env.DB.prepare(`
+    const statements = safeAttempts.map(item => env.DB.prepare(`
       INSERT INTO intelligence_ai_provider_diagnostics(
         trace_id,attempted_at,provider,reason,model,error_name,error_code,http_status,error_message,cause_name,cause_message,error_stack
       ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
     `).bind(
-      String(traceId || "").slice(0,100),now,String(item?.provider || "unknown").slice(0,40),
-      String(item?.reason || "unknown").slice(0,60),String(item?.model || model || "").slice(0,120),
-      String(item?.errorName || "").slice(0,100),String(item?.errorCode || "").slice(0,100),
-      Number.isInteger(item?.status) ? item.status : null,String(item?.errorMessage || "").slice(0,220),
-      String(item?.causeName || "").slice(0,100),String(item?.causeMessage || "").slice(0,220),
-      String(item?.errorStack || "").slice(0,1200)
+      String(traceId || "").slice(0,100),now,item.provider,item.reason,
+      String(model || "").slice(0,120),item.errorName,item.errorCode,
+      item.status,item.errorMessage,item.causeName,item.causeMessage,""
     ));
     await env.DB.batch(statements);
     await env.DB.prepare("DELETE FROM intelligence_ai_provider_diagnostics WHERE id NOT IN (SELECT id FROM intelligence_ai_provider_diagnostics ORDER BY id DESC LIMIT 50)").run();
