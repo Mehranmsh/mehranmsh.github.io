@@ -13,6 +13,7 @@ test("never retries task claims because GET /tasks/next mutates the claim lease"
   for (const status of [502, 503, 504]) {
     assert.equal(shouldRetryIntelligenceHttpResponse({ method: "GET", path: "/agent/v1/tasks/next", status, attempt: 1 }), false);
     assert.equal(shouldRetryIntelligenceHttpResponse({ method: "GET", path: "/agent/v1/tasks/next?mode=deterministic", status, attempt: 1 }), false);
+    assert.equal(shouldRetryIntelligenceHttpResponse({ method: "GET", path: "/agent/v1/notifications/next", status, attempt: 1 }), false);
   }
   assert.equal(shouldRetryIntelligenceHttpResponse({ method: "GET", path: "/agent/v1/work-packages/pending-finalization", status: 503, attempt: 1 }), true);
 });
