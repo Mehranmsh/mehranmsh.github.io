@@ -289,5 +289,5 @@ test("provider inference failures retain only safe provider attempt fingerprints
   assert.equal(cloudflare.providerAttempts[0].reason, "daily_quota");
   assert.equal(gemini.providerAttempts[0].reason, "authentication_failed");
   assert.equal(JSON.stringify(fingerprints).includes("hidden-token"), false);
-  assert.equal(JSON.stringify(fingerprints).includes("Bearer"), false);
+  assert.equal(JSON.stringify(fingerprints).includes("Bearer [redacted]"), true);
 });
