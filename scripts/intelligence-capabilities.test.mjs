@@ -199,7 +199,7 @@ test("scheduled runner delegates app inventory to the shared bounded full-tree i
   assert.match(inspect, /report\.toolchainAudit/);
   assert.doesNotMatch(inspect, /const paths = requestedPaths\.includes\("@app-inventory"\)/);
   assert.match(agentSource, /export function inspectRepository\(payload\)/);
-  assert.match(agentSource, /filterRepositoryInventoryPaths\(tracked\)/);
+  assert.match(agentSource, /filterRepositoryInventoryPaths\(trackedPaths\)/);
   assert.match(agentSource, /inspectionPaths\.length > 5000/);
   assert.match(agentSource, /totalBytes \+ targetStat\.size > 32 \* 1024 \* 1024/);
   assert.match(agentSource, /pathToFileURL\(process\.argv\[1\]\)\.href/);
