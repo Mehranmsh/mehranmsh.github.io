@@ -240,6 +240,13 @@ test("runner retries only explicitly allowlisted read-only GET requests after ne
   assert.match(request, /POST mutations must never be replayed/);
 });
 
+test("checkpoint requests have a distinct safe diagnostic operation", () => {
+  assert.ok(runnerSource.includes('if (route.endsWith("/checkpoint")) return "task_checkpoint";'));
+  assert.ok(runnerSource.includes('"task_checkpoint"'));
+  assert.ok(runnerSource.includes('failurePhase = "checkpoint"'));
+  assert.ok(workerSource.includes('const checkpointMatch = path.match(/^\\/agent\\/v1\\/tasks\\/([^/]+)\\/checkpoint$/);'));
+});
+
 test("runner resumes a durable completed result checkpoint without repeating execution", () => {
   assert.ok(runnerSource.includes('savedCheckpoint.phase === "result_ready"'));
   assert.ok(runnerSource.includes('savedCheckpoint.actionType === task.actionType'));
