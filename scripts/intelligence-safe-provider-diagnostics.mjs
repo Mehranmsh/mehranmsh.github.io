@@ -1,19 +1,19 @@
 const PROVIDERS = new Set(["cloudflare", "groq", "gemini", "openrouter", "policy"]);
 const REASONS = new Set([
-  "not_configured", "daily_quota_circuit_open", "budget_reservation_error",
+  "not_configured", "input_budget_exceeded", "automatic_ai_disabled", "daily_quota_circuit_open", "budget_reservation_error",
   "daily_quota", "quota_or_rate_limit", "authentication_failed",
   "provider_error", "non_free_model_blocked"
 ]);
 const STAGES = new Set(["inference", "budget_reservation", "provider_request"]);
 const SAFE_ERROR_NAMES = new Set([
   "Error", "TypeError", "RangeError", "SyntaxError", "TimeoutError", "AbortError",
-  "ProviderError", "APIError", "AuthenticationError", "RateLimitError",
+  "AiError", "ProviderError", "APIError", "AuthenticationError", "RateLimitError",
   "QuotaExceededError", "InternalServerError", "BadRequestError", "NotFoundError"
 ]);
 const SAFE_ERROR_CODES = new Set([
   "ECONNRESET", "ECONNREFUSED", "EPIPE", "ENOTFOUND", "ETIMEDOUT",
   "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET", "ABORT_ERR",
-  "QUOTA", "insufficient_quota", "invalid_api_key", "rate_limit_exceeded",
+  "QUOTA", "4006", "insufficient_quota", "invalid_api_key", "rate_limit_exceeded",
   "model_not_found", "permission_denied", "not_found", "bad_request",
   "server_error", "quota_exceeded", "unknown"
 ]);
