@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { isAllowedPatchPath, isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 import { filterRepositoryInventoryPaths, getRepositoryModuleKey } from "./intelligence-repository-inventory.mjs";
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
+import { selectDeterministicRepairRule } from "./intelligence-deterministic-repair.mjs";
 import { serializeExecutorFailure, extractSafeExecutorStage } from "./intelligence-executor-diagnostics.mjs";
 import { shouldRetryIntelligenceTaskResult } from "./intelligence-error-quarantine.mjs";
 
@@ -113,10 +114,32 @@ async function generatePatchProposal(taskId, payload) {
       !/^[a-f0-9]{40}$/.test(checkedOutSha) || requestedSha !== checkedOutSha) {
     return { status: "blocked", result: "Patch generation requires a bounded objective and an exact immutable baseSha matching this runner checkout. No AI request was made." };
   }
+  // Read only an allowlisted regular file inside this immutable checkout.
+  // Refuse symlinks, path escapes, oversized files, and blobs not belonging to baseSha.
+  let source;
+  try {
+    const workspaceRoot = realpathSync(".");
+    const resolvedPath = realpathSync(targetPath);
+    const stat = lstatSync(targetPath);
+    if (!resolvedPath.startsWith(workspaceRoot + sep) || !stat.isFile() || stat.isSymbolicLink() ||
+        stat.size < 1 || stat.size > 128 * 1024) throw new Error("unsafe_source");
+    const blobSha = execFileSync("git", ["rev-parse", requestedSha + ":" + targetPath], {
+      encoding: "utf8", timeout: 10000
+    }).trim().toLowerCase();
+    if (!/^[a-f0-9]{40}$/.test(blobSha)) throw new Error("unverified_blob");
+    source = readFileSync(resolvedPath, "utf8");
+    if (Buffer.byteLength(source, "utf8") !== stat.size) throw new Error("source_size_changed");
+  } catch {
+    return { status: "blocked", result: "The deterministic repair source could not be safely verified against the immutable checkout. No AI request was made." };
+  }
+  const repairRuleId = selectDeterministicRepairRule({ baseSha: requestedSha, targetPath, source });
+  if (!repairRuleId) {
+    return { status: "blocked", result: "No unique allowlisted deterministic repair rule matched this source. No AI request or budget reservation was made." };
+  }
   const requestId = taskId;
   const proposal = await request("/agent/v1/patch-proposals/generate", {
     method: "POST",
-    body: JSON.stringify({ baseSha: requestedSha, objective, targetPath, requestId })
+    body: JSON.stringify({ baseSha: requestedSha, objective, targetPath, requestId, repairRuleId })
   });
   const safe = {
     type: "propose_code_patch",
