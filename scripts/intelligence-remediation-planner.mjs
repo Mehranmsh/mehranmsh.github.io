@@ -3,6 +3,8 @@
  * Emits safe next-step plans only; it never mutates tasks, retries work, invokes AI,
  * accesses credentials, or reads user/wallet data.
  */
+import { sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provider-diagnostics.mjs";
+
 const FAILURE_CATEGORIES = new Set(["acceptance_verification_failed","schema_verification_failed","unsupported_action","invalid_input","immutable_evidence_mismatch","authorization_blocker","http_client_error","http_400_bad_request","http_401_unauthorized","http_403_forbidden","http_404_route_missing","http_409_conflict","http_422_unprocessable","http_429_rate_limited","http_5xx_server_error","timeout","network_transport_error","module_resolution_error","other_non_retryable"]);
 const FAILURE_CATEGORY_ALIASES = new Map([
  ["http_authorization","authorization_blocker"], ["http_input_rejected","invalid_input"],
@@ -108,10 +110,12 @@ function classifyFailureFingerprint(message) {
   let status = Number(/\bHTTP\s*(\d{3})\b/i.exec(message)?.[1] || 0) || null;
   let operation = null;
   let requestMetadata = { phase:null, apiOperation:null, httpMethod:null, requestAttempt:null, apiElapsedMs:null };
+  let providerAttempts = [];
   const safeDiagnosticText = /Safe diagnostic:\s*(\{[^\r\n]{1,2000}\})/i.exec(message)?.[1];
   if (safeDiagnosticText) {
     try {
       const diagnostic = JSON.parse(safeDiagnosticText);
+      providerAttempts = sanitizeIntelligenceProviderAttempts(diagnostic?.providerAttempts);
       if (Number.isInteger(diagnostic?.httpStatus) && diagnostic.httpStatus >= 100 && diagnostic.httpStatus <= 599) status = diagnostic.httpStatus;
       const allowedErrorNames = new Set(["Error","TypeError","RangeError","SyntaxError","TimeoutError","AbortError"]);
       const allowedTransportCodes = new Set(["ECONNRESET","ECONNREFUSED","EPIPE","ENOTFOUND","ETIMEDOUT","UND_ERR_CONNECT_TIMEOUT","UND_ERR_SOCKET","ABORT_ERR"]);
@@ -164,26 +168,26 @@ function classifyFailureFingerprint(message) {
         invalid_analysis_structure: {id:"analysis_output_invalid",priority:"high",rootCause:"The repository analysis output did not match its required structure",recommendation:"Compare the analysis response against the bounded schema and add a negative fixture."}
       };
       if (code && codeFingerprints[code]) {
-        return {...codeFingerprints[code],errorName,transportCode,httpStatus:status,operation,...requestMetadata};
+        return {...codeFingerprints[code],errorName,transportCode,httpStatus:status,operation,...requestMetadata,...(providerAttempts.length ? { providerAttempts } : {})};
       }
       if (diagnostic?.failureCode === "unclassified_executor_error") {
         return { id:"unclassified_executor_error", priority:"high",
           rootCause:"The executor failed but emitted only a generic safe failure code; the exact cause remains unproven",
           recommendation:"Use the recorded action, stage, phase, HTTP status, API route, method, attempt count, elapsed time, allowlisted error name, transport code, and diagnostic code to inspect the matching boundary; add only a bounded allowlisted classification, never raw error text.",
-          errorName, transportCode, httpStatus:status, operation, ...requestMetadata };
+          errorName, transportCode, httpStatus:status, operation, ...requestMetadata, ...(providerAttempts.length ? { providerAttempts } : {}) };
       }
     } catch {}
   }
   const structuredCode = /failureCode\s*["']?\s*:\s*["']([a-z0-9_]+)["']/i.exec(message)?.[1];
   if (structuredCode) {
     const exact = FAILURE_FINGERPRINTS.find(item => item.id === structuredCode);
-    if (exact) return { ...exact, httpStatus: status, operation, ...requestMetadata };
+    if (exact) return { ...exact, httpStatus: status, operation, ...requestMetadata, ...(providerAttempts.length ? { providerAttempts } : {}) };
   }
   const match = FAILURE_FINGERPRINTS.find(item => item.pattern.test(message));
-  if (match) return { ...match, httpStatus:status, operation, ...requestMetadata };
+  if (match) return { ...match, httpStatus:status, operation, ...requestMetadata, ...(providerAttempts.length ? { providerAttempts } : {}) };
   const ids = {400:"http_400_bad_request",401:"http_401_unauthorized",403:"http_403_forbidden",404:"http_404_route_missing",409:"http_409_conflict",422:"http_422_unprocessable",429:"http_429_rate_limited"};
-  if (status && ids[status]) return {id:ids[status],priority:[401,403].includes(status)?"high":"medium",rootCause:"The HTTP request was rejected with a specific client status",recommendation:"Inspect the bounded route, request, or authorization contract without exposing response bodies or credentials.",httpStatus:status,operation,...requestMetadata};
-  if (status && status>=500) return {id:"http_5xx_server_error",priority:"high",rootCause:"The HTTP request failed at an upstream or server boundary",recommendation:"Identify the failing upstream boundary from safe status and timing evidence; use bounded retry only when explicitly retryable.",httpStatus:status,operation,...requestMetadata};
+  if (status && ids[status]) return {id:ids[status],priority:[401,403].includes(status)?"high":"medium",rootCause:"The HTTP request was rejected with a specific client status",recommendation:"Inspect the bounded route, request, or authorization contract without exposing response bodies or credentials.",httpStatus:status,operation,...requestMetadata,...(providerAttempts.length ? { providerAttempts } : {})};
+  if (status && status>=500) return {id:"http_5xx_server_error",priority:"high",rootCause:"The HTTP request failed at an upstream or server boundary",recommendation:"Identify the failing upstream boundary from safe status and timing evidence; use bounded retry only when explicitly retryable.",httpStatus:status,operation,...requestMetadata,...(providerAttempts.length ? { providerAttempts } : {})};
   return {id:"unclassified_failure",priority:"high",rootCause:"Insufficient safe evidence to identify the failure mechanism",recommendation:"Capture a bounded allowlisted failure code at the executor boundary; do not infer a cause from unclassified text.",httpStatus:status,operation,...requestMetadata};
 }
 export function buildIntelligenceFailureFingerprints(rows=[]) {
@@ -197,10 +201,10 @@ export function buildIntelligenceFailureFingerprints(rows=[]) {
     const phase = fingerprint.phase || null;
     const apiOperation = fingerprint.apiOperation || null;
     const httpMethod = fingerprint.httpMethod || null;
-    const key = actionType + "|" + fingerprint.id + "|" + failureStage + "|" + (phase || "") + "|" + (operation || "") + "|" + (apiOperation || "") + "|" + (httpMethod || "") + "|" + (fingerprint.requestAttempt || "");
+    const key = actionType + "|" + fingerprint.id + "|" + failureStage + "|" + (phase || "") + "|" + (operation || "") + "|" + (apiOperation || "") + "|" + (httpMethod || "") + "|" + (fingerprint.requestAttempt || ""); + "|" + JSON.stringify(fingerprint.providerAttempts || []);
     const prior = grouped.get(key);
     if (prior) prior.count += 1;
-    else grouped.set(key, { actionType, id:fingerprint.id, priority:fingerprint.priority, rootCause:fingerprint.rootCause, recommendation:fingerprint.recommendation, failureStage, phase, operation, apiOperation, httpMethod, requestAttempt:fingerprint.requestAttempt || null, apiElapsedMs:fingerprint.apiElapsedMs ?? null, errorName:fingerprint.errorName || null, transportCode:fingerprint.transportCode || null, httpStatus:fingerprint.httpStatus, count:1, confidence:["unclassified_failure","unclassified_executor_error"].includes(fingerprint.id) ? "insufficient_evidence" : "high" });
+    else grouped.set(key, { actionType, id:fingerprint.id, priority:fingerprint.priority, rootCause:fingerprint.rootCause, recommendation:fingerprint.recommendation, failureStage, phase, operation, apiOperation, httpMethod, requestAttempt:fingerprint.requestAttempt || null, apiElapsedMs:fingerprint.apiElapsedMs ?? null, errorName:fingerprint.errorName || null, transportCode:fingerprint.transportCode || null, httpStatus:fingerprint.httpStatus, ...(fingerprint.providerAttempts?.length ? { providerAttempts:fingerprint.providerAttempts } : {}), count:1, confidence:["unclassified_failure","unclassified_executor_error"].includes(fingerprint.id) ? "insufficient_evidence" : "high" });
   }
   return [...grouped.values()].sort((a,b) => (a.priority === "high" ? 0 : 1) - (b.priority === "high" ? 0 : 1) || b.count-a.count || a.id.localeCompare(b.id)).slice(0,30);
 }
