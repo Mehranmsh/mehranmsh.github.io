@@ -256,7 +256,7 @@ for (const proposal of proposals) {
         console.log("Proposal failure state could not be finalized; its claim lease expires after 15 minutes.");
       }
     }
-    if (isolatedFailureEvidence && requestId && !/\\.retry[0-9]+$/i.test(requestId)) {
+    if (isolatedFailureEvidence && requestId && !/\.retry[0-9]+$/i.test(requestId)) {
       const retry = planBoundedProposalRetry({
         proposalId, baseSha, targetPath,
         stdout: isolatedFailureEvidence.stdout,
