@@ -3,7 +3,7 @@ import { isAllowedPatchPath, validatePatchProposal } from "./intelligence-patch-
 const RULES = Object.freeze({
   "remove-standalone-debugger-v1": Object.freeze({
     summary: "Remove a confirmed standalone debugger statement",
-    match: line => /^[\\t ]*debugger;[\\t ]*$/.test(line),
+    match: line => /^[\t ]*debugger;[\t ]*$/.test(line),
     replacement: ""
   })
 });
@@ -54,4 +54,14 @@ export function buildDeterministicRepairPatch({ ruleId, baseSha, targetPath, sou
     validation: validated,
     mode: "deterministic_no_ai"
   };
+}
+
+export function selectDeterministicRepairRule({ baseSha, targetPath, source } = {}) {
+  const candidate = buildDeterministicRepairPatch({
+    ruleId: "remove-standalone-debugger-v1",
+    baseSha,
+    targetPath,
+    source
+  });
+  return candidate.ok ? candidate.ruleId : null;
 }
