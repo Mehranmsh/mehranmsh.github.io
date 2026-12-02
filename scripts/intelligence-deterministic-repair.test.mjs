@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildDeterministicRepairPatch, listDeterministicRepairRules } from "./intelligence-deterministic-repair.mjs";
+
+const baseSha = "a".repeat(40);
+const targetPath = "src/app.js";
+
+test("deterministic rule catalog is explicit and bounded", () => {
+  assert.deepEqual(listDeterministicRepairRules(), ["remove-standalone-debugger-v1"]);
+});
+
+test("removes exactly one standalone debugger statement with a validated patch", () => {
+  const result = buildDeterministicRepairPatch({
+    ruleId: "remove-standalone-debugger-v1",
+    baseSha,
+    targetPath,
+    source: "function run() {\n  debugger;\n  return true;\n}\n"
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.mode, "deterministic_no_ai");
+  assert.match(result.diff, /@@ -2,1 \+2,0 @@/);
+  assert.match(result.diff, /^--- a\/src\/app\.js/m);
+  assert.equal(result.validation.deletions, 1);
+});
+
+test("unknown rule, absent match, and ambiguous match fail closed", () => {
+  assert.equal(buildDeterministicRepairPatch({ ruleId: "invented", baseSha, targetPath, source: "debugger;\n" }).code, "unknown_deterministic_rule");
+  assert.equal(buildDeterministicRepairPatch({ ruleId: "remove-standalone-debugger-v1", baseSha, targetPath, source: "return true;\n" }).code, "deterministic_pattern_not_found");
+  assert.equal(buildDeterministicRepairPatch({ ruleId: "remove-standalone-debugger-v1", baseSha, targetPath, source: "debugger;\ndebugger;\n" }).code, "deterministic_pattern_ambiguous");
+});
+
+test("unsafe paths and malformed source are rejected", () => {
+  assert.equal(buildDeterministicRepairPatch({ ruleId: "remove-standalone-debugger-v1", baseSha, targetPath: "worker.js", source: "debugger;\n" }).code, "path_not_allowed");
+  assert.equal(buildDeterministicRepairPatch({ ruleId: "remove-standalone-debugger-v1", baseSha, targetPath, source: "debugger;\r\n" }).code, "unsupported_source_encoding");
+});
