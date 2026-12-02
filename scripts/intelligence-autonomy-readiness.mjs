@@ -48,7 +48,7 @@ function inspectApplicationModules(sources) {
     const tests = modulePaths.filter((path) => TEST_FILE.test(path));
     const relatedTests = paths.filter((path) => TEST_FILE.test(path) && !modulePaths.includes(path) &&
       (module.roots.some((root) => sources.get(path).includes(root)) ||
-       (module.pageMarker && sources.get(path).includes(module.pageMarker)) ||
+       (module.pageMarker && sources.get(path).includes(module.pageMarker.match(/page-[a-z0-9-]+/i)?.[0] || module.pageMarker)) ||
        module.entrypoints.some((entrypoint) => sources.get(path).includes(entrypoint))));
     const entrypoints = module.entrypoints.filter((path) => sources.has(path));
     if (module.pageMarker && modulePaths.includes("index.html")) entrypoints.push("index.html#" + module.pageMarker.match(/page-[a-z0-9-]+/i)?.[0]);
