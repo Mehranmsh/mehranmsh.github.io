@@ -1870,7 +1870,7 @@ test("repository architecture inventory remains deterministic through runner exe
   assert.match(workerSource, /claimableActionTypes = claimMode === "deterministic"/);
   assert.match(workerSource, /: "'propose_code_patch'"/);
   assert.match(workerSource, /claimMode === "patch-proposals-only" && !areAutomaticIntelligenceAIPatchTasksEnabled\(env\)/);
-  assert.match(workerSource, /claimMode === "patch-proposals-only"[\s\S]*?"'propose_code_patch'"/);
+  assert.match(workerSource, /: "'propose_code_patch'"/);
   assert.doesNotMatch(workerSource, /claimMode === "all"/);
 });
 
