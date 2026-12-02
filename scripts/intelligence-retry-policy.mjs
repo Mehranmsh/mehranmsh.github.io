@@ -25,10 +25,12 @@ export function planIntelligenceRetry({
     errorText = "";
   }
   const retryableError = TRANSIENT_ERROR_PATTERN.test(errorText);
+  const retryAfterMatch = errorText.match(/retry after ([0-9]{1,7}) seconds/i);
+  const hintedDelay = retryAfterMatch ? boundedInteger(retryAfterMatch[1], delayBase, 1, delayCap) : 0;
   const retryable = retryableError && used < limit;
   const exponent = Math.min(20, Math.max(0, used - 1));
   const delaySeconds = retryable
-    ? Math.min(delayCap, delayBase * (2 ** exponent))
+    ? Math.min(delayCap, Math.max(delayBase * (2 ** exponent), hintedDelay))
     : 0;
 
   const timestamp = Number(now);

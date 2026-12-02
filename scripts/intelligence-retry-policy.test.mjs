@@ -98,3 +98,26 @@ test("unprintable error values do not break retry planning", () => {
   assert.equal(result.retryable, false);
   assert.equal(result.errorCode, "execution_blocked");
 });
+
+test("GitHub Retry-After hints override shorter exponential delays within the cap", () => {
+  const result = planIntelligenceRetry({
+    attempts: 1,
+    maxAttempts: 3,
+    error: "GitHub API rate limit; retry after 125 seconds",
+    now: 1000
+  });
+  assert.equal(result.retryable, true);
+  assert.equal(result.delaySeconds, 125);
+  assert.equal(result.nextAttemptAt, new Date(126000).toISOString());
+});
+
+test("GitHub Retry-After hints are capped by the retry policy", () => {
+  const result = planIntelligenceRetry({
+    attempts: 1,
+    maxAttempts: 3,
+    error: "GitHub API rate limit; retry after 9000 seconds",
+    now: 1000,
+    maxDelaySeconds: 300
+  });
+  assert.equal(result.delaySeconds, 300);
+});
