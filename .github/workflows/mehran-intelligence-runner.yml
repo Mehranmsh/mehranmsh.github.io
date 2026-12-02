@@ -69,8 +69,21 @@ jobs:
           console.log("[self-repair] " + JSON.stringify(result));
           if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,
             "submitted=" + (result.success === true && Boolean(result.workPackageId) ? "true" : "false") + "\n" +
-            "active_package_exists=" + (result.reason === "active_work_package_exists" ? "true" : "false") + "\n");
+            "active_package_exists=" + (result.reason === "active_work_package_exists" ? "true" : "false") + "\n" +
+            "skipped=" + (result.skipped === true ? "true" : "false") + "\n");
+          // A planner rejection is not a successful self-repair. Keep this step
+          // non-blocking so the deterministic task runner still executes, then
+          // let the final workflow gate report the failed autonomous cycle.
+          if (result.skipped !== true && result.success !== true) {
+            throw new Error("Self-repair planner did not submit or safely skip the mission.");
+          }
           NODE
+      - name: Report self-repair failure after safe task execution
+        if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') && steps.self_repair.outcome == 'failure'
+        run: |
+          echo "::error::MEHRAN INTELLIGENCE self-repair failed. The bounded task runner was allowed to finish, but this cycle is not successful."
+          exit 1
+
       - name: Bootstrap bounded work packages and execute approved tasks
         id: execute_runner
         timeout-minutes: 7
