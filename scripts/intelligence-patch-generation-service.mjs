@@ -219,7 +219,7 @@ export async function generatePatchArtifact({
   if (!deterministicMode && !env) return fail("ai_unavailable");
   if (!deterministicMode && !runAI && (!env.AI || typeof env.AI.run !== "function")) return fail("ai_unavailable");
   if (!isAllowedPatchPath(targetPath)) return fail("path_not_allowed");
-  if (!runAI && typeof reserveBudget !== "function") return fail("budget_guard_unavailable");
+  if (!deterministicMode && !runAI && typeof reserveBudget !== "function") return fail("budget_guard_unavailable");
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) return fail("invalid_base_sha");
 
   const mainCommit = await fetchCurrentMainCommit(fetchImpl);
