@@ -17,6 +17,7 @@ import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } f
 import { buildIntelligenceAcceptanceCriteria, getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";
 import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";
 import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";
+import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";
 
 function isAutomaticIntelligenceAIEnabled(env) {
   return env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
@@ -8616,17 +8617,7 @@ export default {
             const diagnostic = safeWorkersAIErrorDetails(err);
             const providerAttempts = Array.isArray(err?.providerAttempts) ? err.providerAttempts : [];
             await recordIntelligenceAIProviderDiagnostics(env, traceId, providerAttempts, model);
-            const safeAttempts = providerAttempts.slice(0, 4).map(item => ({
-              provider:String(item?.provider || "unknown").slice(0,40),
-              reason:String(item?.reason || "unknown").slice(0,60),
-              stage:String(item?.stage || "provider_request").slice(0,40),
-              status:Number.isInteger(item?.status) ? item.status : null,
-              errorName:String(item?.errorName || "").slice(0,100),
-              errorCode:String(item?.errorCode || "").slice(0,100),
-              errorMessage:String(item?.errorMessage || "").slice(0,180),
-              causeName:String(item?.causeName || "").slice(0,100),
-              causeMessage:String(item?.causeMessage || "").slice(0,180)
-            }));
+            const safeAttempts = sanitizeIntelligenceProviderAttempts(providerAttempts);
             console.error("INTELLIGENCE_CODE_ANALYSIS_FAILURE",JSON.stringify({traceId,elapsedMs,providerAttempts:safeAttempts,...diagnostic}));
             return json({
               success:false,
