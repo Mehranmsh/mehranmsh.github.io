@@ -70,7 +70,8 @@ test("diagnostic summary recognizes stale active package status only when its ta
     packages: { total: 5, attentionRequiredCount: 2, byStatus: [{ status: "in_progress", packageCount: 1 }] },
     taskLedger: [{ packageStatus: "in_progress", taskStatus: "completed", taskCount: 4 }]
   });
-  assert.equal(stale.activePackages, 0);
+  assert.equal(stale.activePackages, 1);
+  assert.equal(stale.activePackagesAreStale, true);
 
   const live = summarizeIntelligenceDiagnostics({
     packages: { total: 5, attentionRequiredCount: 2, byStatus: [{ status: "in_progress", packageCount: 1 }] },
@@ -80,11 +81,13 @@ test("diagnostic summary recognizes stale active package status only when its ta
     ]
   });
   assert.equal(live.activePackages, 1);
+  assert.equal(live.activePackagesAreStale, false);
 
   const unknown = summarizeIntelligenceDiagnostics({
     packages: { total: 5, attentionRequiredCount: 2, byStatus: [{ status: "in_progress", packageCount: 1 }] }
   });
   assert.equal(unknown.activePackages, 1, "missing task-ledger evidence must fail closed");
+  assert.equal(unknown.activePackagesAreStale, false);
 });
 
 test("self-repair reconciles an old active package whose task ledger is entirely terminal", async () => {
