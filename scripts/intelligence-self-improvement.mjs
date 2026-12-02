@@ -1,3 +1,11 @@
+export function isSafeIntelligenceSelfRepairOutcome(result = {}) {
+  if (result?.success === true && typeof result.workPackageId === "string" && result.workPackageId.length > 0) {
+    return true;
+  }
+  return result?.skipped === true &&
+    ["active_work_package_exists", "no_actionable_failures"].includes(result.reason);
+}
+
 export function shouldRunIntelligenceSelfRepair({ eventName, now = new Date() } = {}) {
   const date = now instanceof Date ? now : new Date(now);
   if (!Number.isFinite(date.getTime())) return false;
