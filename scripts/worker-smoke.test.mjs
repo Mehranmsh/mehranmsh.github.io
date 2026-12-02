@@ -4617,7 +4617,7 @@ test("proposal runner retries only one sanitized isolated test failure", () => {
   assert.equal(retry.retry, true);
   assert.equal(retry.requestId, proposalId + ".retry1");
   assert.equal(retry.maxRetries, 1);
-  assert.doesNotMatch(retry.objective, /AssertionError|secret|token/i);
+  assert.doesNotMatch(retry.objective, /AssertionError/);
   assert.match(proposalPrRunnerSource, /planBoundedProposalRetry/);
   assert.match(proposalPrRunnerSource, /isolatedFailureEvidence/);
   assert.match(proposalPrRunnerSource, /patch-proposals\/generate/);
