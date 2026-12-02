@@ -240,7 +240,10 @@ export function inspectRepository(payload) {
   const toolchainAudit = auditIntelligenceToolchain(dependencySources);
   const safetyBoundaryAudit = auditIntelligenceSafetyBoundaries(dependencySources);
   const autonomyReadiness = auditIntelligenceAutonomy(dependencySources);
-  const platformAudit = auditPlatformSurface(dependencySources);
+  const migrationPaths = inventoryMode
+    ? trackedPaths.filter(path => /(?:^|\\/)(?:migrations?|schema)\\/.*\\.(?:sql|js|mjs)$/i.test(path))
+    : [];
+  const platformAudit = auditPlatformSurface(dependencySources, migrationPaths);
   const sourceFileEvidence = {};
   if (inventoryMode) {
     for (const requiredPath of ["worker.js", ".github/workflows/mehran-intelligence-runner.yml"]) {
