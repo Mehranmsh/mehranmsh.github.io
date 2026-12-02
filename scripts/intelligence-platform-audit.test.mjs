@@ -59,3 +59,16 @@ test("migration path-only input rejects unsafe paths", () => {
   const result = auditMigrationInventory([{ path: "worker.js", source: "" }], ["../secrets/001_dump.sql"]);
   assert.equal(result.status, "blocked");
 });
+
+test("platform audit fails closed when path-only migration inventory exceeds its bound", () => {
+  const paths = Array.from({ length: 5001 }, (_, index) => `db/migrations/${String(index + 1).padStart(4, "0")}_change.sql`);
+  const result = auditPlatformSurface([{ path: "worker.js", source: "" }], paths);
+  assert.equal(result.status, "blocked");
+  assert.deepEqual(result.incompleteAudits, ["migrationInventory"]);
+});
+
+test("platform audit fails closed when a required sub-audit is blocked", () => {
+  const result = auditPlatformSurface([{ path: "../unsafe.js", source: "" }]);
+  assert.equal(result.status, "blocked");
+  assert.equal(result.reason, "invalid_source_inventory");
+});
