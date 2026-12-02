@@ -7961,9 +7961,9 @@ export default {
         ).bind(runId,startedAt).run();
         runRecordCreated = true;
 
-        // The five-minute Worker trigger owns deterministic mission generation.
-        // This removes the GitHub runner's owner-token dependency for routine
-        // read-only intake; no token or secret is read or passed to the planner.
+        // The Worker owns deterministic mission generation. A newly persisted
+        // package wakes the bounded GitHub runner through the existing owner-only
+        // dispatch capability; the token is never passed to the planner or agent.
         const scheduledDate = new Date(Number(controller?.scheduledTime));
         if (controller?.cron === "*/5 * * * *" &&
             Number.isFinite(scheduledDate.getTime()) &&
@@ -7983,6 +7983,15 @@ export default {
               aiInferenceUsed: false,
               baseShaAvailable: generated.baseShaAvailable === true
             }));
+            if (generated.success === true && Boolean(generated.workPackageId) &&
+                generated.duplicate !== true && generated.skipped !== true) {
+              diagnosticStage = "dispatch_scheduled_runner";
+              const dispatched = await triggerIntelligenceRunner(env);
+              console.log("INTELLIGENCE_SCHEDULED_RUNNER_DISPATCH", JSON.stringify({
+                workPackageId: generated.workPackageId,
+                dispatched
+              }));
+            }
           } catch (generationError) {
             console.warn("INTELLIGENCE_SCHEDULED_MISSION_GENERATION_SKIPPED", String(generationError?.message || generationError).slice(0, 240));
           }
