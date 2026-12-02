@@ -14,6 +14,8 @@ on:
       - "scripts/intelligence-routine-planner.mjs"
       - "scripts/intelligence-self-improvement.mjs"
       - "scripts/intelligence-self-improvement.test.mjs"
+      - "scripts/intelligence-safe-provider-diagnostics.mjs"
+      - "scripts/intelligence-safe-provider-diagnostics.test.mjs"
       - "scripts/intelligence-capabilities.test.mjs"
       - "wrangler.jsonc"
       - "worker.js"
@@ -97,6 +99,7 @@ jobs:
           import { resolveIntelligenceFailureStage } from "./scripts/intelligence-failure-stage.mjs";
           import { buildIntelligenceInspectionExcerpt } from "./scripts/intelligence-inspection-excerpts.mjs";
           import { shouldRetryIntelligenceHttpResponse, shouldRetryIntelligenceNetworkFailure, intelligenceHttpRetryDelayMs } from "./scripts/intelligence-request-retry.mjs";
+          import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";
           const base = process.env.MEHRAN_AGENT_URL;
           const agentToken = process.env.MEHRAN_AGENT_TOKEN || "";
           const orchestratorToken = process.env.MEHRAN_ORCHESTRATOR_TOKEN || "";
@@ -1275,6 +1278,7 @@ jobs:
                 traceId: typeof detail.traceId === "string" && /^[A-Za-z0-9._:-]{1,100}$/.test(detail.traceId) ? detail.traceId : null,
                 apiElapsedMs: Number.isInteger(detail.apiElapsedMs) && detail.apiElapsedMs >= 0 ? Math.min(detail.apiElapsedMs, 600000) : null,
                 retryable,
+                ...(isWorkersAIInferenceFailure ? { providerAttempts: sanitizeIntelligenceProviderAttempts(detail.providerAttempts) } : {}),
                 dependencyState: Array.isArray(task.dependencies) && task.dependencies.length ? "has_dependencies" : "no_dependencies"
               };
               if (isWorkersAIInferenceFailure) {
