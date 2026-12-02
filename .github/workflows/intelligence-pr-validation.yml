@@ -17,8 +17,6 @@ on:
       - "scripts/intelligence-executor-diagnostics.mjs"
       - "scripts/intelligence-dependency-audit.mjs"
       - "scripts/intelligence-dependency-audit.test.mjs"
-      - "scripts/intelligence-platform-audit.mjs"
-      - "scripts/intelligence-platform-audit.test.mjs"
       - "scripts/intelligence-capabilities.test.mjs"
       - ".github/workflows/intelligence-pr-validation.yml"
   push:
@@ -35,6 +33,8 @@ on:
       - "scripts/intelligence-executor-diagnostics.mjs"
       - "scripts/intelligence-dependency-audit.mjs"
       - "scripts/intelligence-dependency-audit.test.mjs"
+      - "scripts/intelligence-platform-audit.mjs"
+      - "scripts/intelligence-platform-audit.test.mjs"
       - "scripts/intelligence-capabilities.test.mjs"
       - ".github/workflows/intelligence-pr-validation.yml"
 
