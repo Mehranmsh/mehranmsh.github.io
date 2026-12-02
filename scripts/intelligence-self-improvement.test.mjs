@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { buildDeterministicRoutinePlan } from "./intelligence-routine-planner.mjs";
 import {
   shouldRunIntelligenceSelfRepair,
   isSafeIntelligenceSelfRepairOutcome,
@@ -219,7 +220,7 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.equal(submitted.idempotencyKey, "intelligence-self-repair:20261130T0800");
   assert.match(submitted.mission, /non_retryable_agent_error/);
   assert.match(submitted.mission, /input_contract/);
-  assert.match(submitted.mission, /Never bypass terminal prerequisites/);
+  assert.match(submitted.mission, /dependency eligibility/);
 });
 
 
