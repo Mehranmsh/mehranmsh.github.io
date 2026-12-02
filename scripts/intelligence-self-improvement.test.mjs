@@ -100,7 +100,15 @@ test("diagnostic summary recognizes stale active package status only when its ta
   assert.equal(live.activePackagesAreStale, false);
 
   const unknown = summarizeIntelligenceDiagnostics({
-    packages: { total: 5, attentionRequiredCount: 2, byStatus: [{ status: "in_progress", packageCount: 1 }] }
+    packages: {
+      total: 5, attentionRequiredCount: 2,
+      byStatus: [{ status: "in_progress", packageCount: 1 }],
+      blockers: [{
+        id: "42e834b8-5167-4dc6-9eb8-fc7b89d2da86",
+        status: "in_progress", updatedAt: "2026-11-30T08:00:00.000Z"
+        // Missing task counts are unknown, never interpreted as an empty package.
+      }]
+    }
   });
   assert.equal(unknown.activePackages, 1, "missing task-ledger evidence must fail closed");
   assert.equal(unknown.activePackagesAreStale, false);
