@@ -52,7 +52,7 @@ function inspectApplicationModules(sources) {
        module.entrypoints.some((entrypoint) => sources.get(path).includes(entrypoint))));
     const entrypoints = module.entrypoints.filter((path) => sources.has(path));
     if (module.pageMarker && modulePaths.includes("index.html")) entrypoints.push("index.html#" + module.pageMarker.match(/page-[a-z0-9-]+/i)?.[0]);
-    const htmlEntrypoints = modulePaths.filter((path) => /\\.html$/i.test(path) && !(path === "index.html" && module.pageMarker));
+    const htmlEntrypoints = modulePaths.filter((path) => /\.html$/i.test(path) && !(path === "index.html" && module.pageMarker));
     return {
       id: module.id,
       present: modulePaths.length > 0,
