@@ -154,12 +154,13 @@ export function inspectRepository(payload) {
   }
   const inventoryMode = paths.length === 1 && INSPECTION_PATHS.includes(paths[0]);
   let inspectionPaths = paths;
+  let trackedPaths = [];
   if (inventoryMode) {
     try {
-      const tracked = execFileSync("git", ["ls-files", "-z"], {
+      trackedPaths = execFileSync("git", ["ls-files", "-z"], {
         encoding: "utf8", maxBuffer: 8 * 1024 * 1024, timeout: 15000
       }).split("\0").filter(Boolean);
-      inspectionPaths = filterRepositoryInventoryPaths(tracked);
+      inspectionPaths = filterRepositoryInventoryPaths(trackedPaths);
     } catch {
       return { status: "blocked", result: "The tracked application source inventory could not be enumerated. No fallback path scan was attempted." };
     }
