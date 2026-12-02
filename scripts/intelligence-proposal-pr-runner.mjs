@@ -5,6 +5,7 @@ import { join, sep } from "node:path";
 import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
+import { planBoundedProposalRetry } from "./intelligence-proposal-retry.mjs";
 
 const baseUrl = process.env.MEHRAN_AGENT_URL;
 const agentToken = process.env.MEHRAN_AGENT_TOKEN || "";
@@ -88,6 +89,7 @@ for (const proposal of proposals) {
   }
 
   let claimed = false;
+  let isolatedFailureEvidence = null;
   try {
     await workerRequest("/agent/v1/patch-proposals/claim", ownerToken, {
       method: "POST", body: JSON.stringify({ proposalId, runId })
@@ -173,8 +175,12 @@ for (const proposal of proposals) {
       ];
       const test = spawnSync("docker", dockerArgs, { encoding: "utf8", timeout: 180000, maxBuffer: 2 * 1024 * 1024 });
       if (test.error || test.status !== 0) {
-        throw new Error("Isolated repository test suite rejected the proposal: " +
-          String(test.error?.message || test.stderr || test.stdout || "unknown").slice(-700));
+        isolatedFailureEvidence = {
+          stdout: String(test.stdout || "").slice(-12000),
+          stderr: String(test.stderr || test.error?.message || "").slice(-12000),
+          exitCode: Number.isInteger(test.status) ? test.status : 1
+        };
+        throw new Error("Isolated repository test suite rejected the proposal.");
       }
       const output = String(test.stdout || "");
       const passMatch = output.match(/# pass (\d+)/);
@@ -247,6 +253,33 @@ for (const proposal of proposals) {
         });
       } catch (completionError) {
         console.log("Proposal failure state could not be finalized; its claim lease expires after 15 minutes.");
+      }
+    }
+    if (isolatedFailureEvidence) {
+      const retry = planBoundedProposalRetry({
+        proposalId, baseSha, targetPath,
+        stdout: isolatedFailureEvidence.stdout,
+        stderr: isolatedFailureEvidence.stderr,
+        exitCode: isolatedFailureEvidence.exitCode
+      });
+      if (retry.retry) {
+        try {
+          const generated = await workerRequest("/agent/v1/patch-proposals/generate", ownerToken, {
+            method: "POST",
+            body: JSON.stringify({
+              baseSha: retry.baseSha,
+              targetPath: retry.targetPath,
+              requestId: retry.requestId,
+              objective: retry.objective
+            })
+          });
+          console.log("Bounded evidence-based retry " + String(generated.status || "pending") +
+            "; retry request " + retry.requestId + "; AI usage remains subject to Worker quota guards.");
+        } catch (retryError) {
+          console.log("Bounded retry was not created: " + String(retryError.message || retryError).slice(0,180));
+        }
+      } else {
+        console.log("Automatic retry stopped: " + retry.reason);
       }
     }
   }
