@@ -8319,6 +8319,7 @@ export default {
             baseSha:body.baseSha,
             objective:body.objective.trim(),
             targetPath:body.targetPath,
+            deterministicRuleId:body.repairRuleId,
             // Retain the reservation hook for deterministic Worker test hooks and legacy callers.
             // Production inference uses runIntelligenceAI, which owns its own reservation lifecycle.
             reserveBudget:credits => reserveSocialWorkersAIBudget(env,credits,"intelligence"),
