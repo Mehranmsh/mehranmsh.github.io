@@ -669,10 +669,13 @@ test("proposal queue is owner-authenticated and claims are bound to one runner",
   const end = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/artifact" && method === "GET")', start);
   assert.ok(start >= 0 && end > start);
   const routes = workerSource.slice(start, end);
-  assert.match(routes, /WHERE status='stored'.*LIMIT 3/);
+  assert.match(routes, /WHERE status='stored'.*LIMIT 12/);
+  assert.match(routes, /claimed_at IS NULL OR claimed_at < datetime\('now','-15 minutes'\)/);
+  assert.match(routes, /SET status='failed',failure_code=\?/);
+  assert.match(routes, /validateQueuedPatchProposal\(row\)/);
   assert.match(routes, /SET status='claimed',runner_run_id=\?/);
   assert.match(routes, /status='claimed' AND runner_run_id=\?/);
-  assert.match(routes, /"pull_request_created","failed"/);
+  assert.match(routes, /"pull_request_created","failed","retry"/);
 });
 
 test("private patch retrieval is authenticated, rate-limited, digest-verified, and bound to D1 metadata", () => {
