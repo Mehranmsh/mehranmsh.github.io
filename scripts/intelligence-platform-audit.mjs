@@ -105,12 +105,12 @@ export function auditOutboundCallSurface(files) {
   return { status: "completed", callSiteCount: callSites.length, callSites: callSites.slice(0, 250), truncated: callSites.length > 250 };
 }
 
-export function auditPlatformSurface(files) {
+export function auditPlatformSurface(files, migrationPaths = []) {
   const sources = normalizeInventory(files);
   if (!sources) return { status: "blocked", reason: "invalid_source_inventory" };
   const inventory = [...sources].map(([path, source]) => ({ path, source }));
   const routeSurface = auditHttpRouteSurface(inventory);
-  const migrationInventory = auditMigrationInventory(inventory);
+  const migrationInventory = auditMigrationInventory(inventory, migrationPaths);
   const workflowSafety = auditWorkflowSafety(inventory);
   const frontendSurface = auditFrontendModuleSurface(inventory);
   const ciIsolation = auditCiIsolation(inventory);
