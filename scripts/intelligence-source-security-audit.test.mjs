@@ -18,7 +18,15 @@ test("source security audit emits the exact Worker-accepted deterministic report
       ".github/workflows/mehran-intelligence-runner.yml": { sha: "d".repeat(64), bytes: 400 }
     },
     safetyBoundaryAudit: { status: "completed", findingCount: 0 },
-    platformAudit: { status: "completed", findingCount: 1 },
+    platformAudit: {
+      status: "completed", findingCount: 1,
+      routeSurface: { status: "completed" },
+      migrationInventory: { status: "completed" },
+      workflowSafety: { status: "completed" },
+      frontendSurface: { status: "completed" },
+      ciIsolation: { status: "completed" },
+      outboundCalls: { status: "completed" }
+    },
     toolchainAudit: { status: "completed", findingCount: 0 },
     dependencyAudit: { status: "completed", unresolvedCount: 0, cycleCount: 0 }
   };
