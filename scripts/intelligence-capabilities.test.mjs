@@ -1963,6 +1963,13 @@ test("isolated test report schema matches all four suites executed by the runner
   assert.ok(workerSource.includes('report.testSuite !== "scripts/intelligence-capabilities.test.mjs + scripts/intelligence-inbox-schema.test.mjs + scripts/intelligence-routine-planner.test.mjs + scripts/intelligence-request-retry.test.mjs"'));
 });
 
+test("transient HTTP retries happen before response-body parsing", () => {
+  const retryIndex = runnerSource.indexOf("if (!response.ok && shouldRetryIntelligenceHttpResponse({");
+  const bodyIndex = runnerSource.indexOf("const raw = await readBoundedResponse(response, 65536);");
+  assert.ok(retryIndex >= 0 && bodyIndex > retryIndex);
+  assert.ok(runnerSource.includes("await response.body?.cancel()"));
+});
+
 
 test("deferred optional AI retries do not block deterministic package finalization", () => {
   assert.match(workerSource, /const optionalPendingTasks = tasks\.filter\(task => optionalActions\.includes\(task\.action_type\) && \["queued","accepted","retry_wait"\]\.includes\(task\.status\)\)/);
