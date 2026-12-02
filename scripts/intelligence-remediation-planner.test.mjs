@@ -135,6 +135,12 @@ test("legacy failures retain only their known action boundary, never unsafe stag
   assert.equal(fingerprints.find(x => x.actionType === "inspect_repository").httpStatus, 404);
   assert.equal(fingerprints.find(x => x.actionType === "run_repository_tests").failureStage, "repository_tests");
   assert.equal(fingerprints.find(x => x.actionType === "source_security_audit").failureStage, "source_security_audit");
+  const genericApi = buildIntelligenceFailureFingerprints([
+    { action_type: "inspect_repository", result_text: 'Safe diagnostic: {"stage":"agent_api","phase":"execute","httpStatus":503}' },
+    { action_type: "propose_code_patch", result_text: 'Safe diagnostic: {"stage":"agent_api_request","phase":"execute","httpStatus":502}' }
+  ]);
+  assert.equal(genericApi.find(x => x.actionType === "inspect_repository").failureStage, "repository_inspection");
+  assert.equal(genericApi.find(x => x.actionType === "propose_code_patch").failureStage, "patch_proposal_execution");
   assert.equal(JSON.stringify(fingerprints).includes("never-return-this-value"), false);
   assert.equal(JSON.stringify(fingerprints).includes("read_secret_value"), false);
 });
