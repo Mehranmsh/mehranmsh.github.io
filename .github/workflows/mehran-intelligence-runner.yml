@@ -136,13 +136,14 @@ jobs:
             return elapsedMs;
           }
           function timingRoute(path) {
-            if (path === "/agent/v1/missions/plan") return "mission_plan";
-            if (path === "/agent/v1/missions/generate") return "mission_generate";
-            if (path === "/agent/v1/repository/analyze") return "repository_analyze";
-            if (path === "/agent/v1/tasks/next") return "task_claim";
-            if (path.endsWith("/result")) return "task_result";
-            if (path.startsWith("/agent/v1/work-packages/")) return "package_finalize";
-            if (path === "/health") return "worker_health";
+            const route = String(path).split("?")[0];
+            if (route === "/agent/v1/missions/plan") return "mission_plan";
+            if (route === "/agent/v1/missions/generate") return "mission_generate";
+            if (route === "/agent/v1/repository/analyze") return "repository_analyze";
+            if (route === "/agent/v1/tasks/next") return "task_claim";
+            if (route.endsWith("/result")) return "task_result";
+            if (route.startsWith("/agent/v1/work-packages/")) return "package_finalize";
+            if (route === "/health") return "worker_health";
             return "agent_api";
           }
           async function readJsonResponse(response, maxBytes) {
