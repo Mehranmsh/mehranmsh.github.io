@@ -63,9 +63,9 @@ test("autonomy readiness reports per-module source, entrypoint, and local test e
   ]);
   const modules = result.applicationModuleAudit;
   assert.equal(modules.modules.social, true);
-  assert.equal(modules.details.find(item => item.id === "social").sourceFileCount, 3);
+  assert.equal(modules.details.find(item => item.id === "social").sourceFileCount, 2);
   assert.equal(modules.details.find(item => item.id === "social").testFileCount, 1);
-  assert.deepEqual(modules.details.find(item => item.id === "social").entrypoints, ["index.html#page-social", "social/index.html"]);
+  assert.deepEqual(modules.details.find(item => item.id === "social").entrypoints, ["index.html#page-social"]);
   assert.equal(modules.details.find(item => item.id === "nexus").coverageAssessment, "coverage_not_demonstrated");
   assert.deepEqual(modules.modulesWithoutLocalTests, ["nexus", "ai", "music", "studio"]);
 });
