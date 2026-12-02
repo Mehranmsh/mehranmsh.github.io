@@ -7984,7 +7984,7 @@ export default {
               baseShaAvailable: generated.baseShaAvailable === true
             }));
             if (generated.success === true && Boolean(generated.workPackageId) &&
-                generated.duplicate !== true && generated.skipped !== true) {
+                generated.status !== "completed" && generated.skipped !== true) {
               diagnosticStage = "dispatch_scheduled_runner";
               const dispatched = await triggerIntelligenceRunner(env);
               console.log("INTELLIGENCE_SCHEDULED_RUNNER_DISPATCH", JSON.stringify({
