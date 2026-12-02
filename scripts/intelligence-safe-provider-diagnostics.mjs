@@ -5,21 +5,40 @@ const REASONS = new Set([
   "provider_error", "non_free_model_blocked"
 ]);
 const STAGES = new Set(["inference", "budget_reservation", "provider_request"]);
-const SAFE_NAME = /^[A-Za-z0-9_.-]{1,60}$/;
+const SAFE_ERROR_NAMES = new Set([
+  "Error", "TypeError", "RangeError", "SyntaxError", "TimeoutError", "AbortError",
+  "ProviderError", "APIError", "AuthenticationError", "RateLimitError",
+  "QuotaExceededError", "InternalServerError", "BadRequestError", "NotFoundError"
+]);
+const SAFE_ERROR_CODES = new Set([
+  "ECONNRESET", "ECONNREFUSED", "EPIPE", "ENOTFOUND", "ETIMEDOUT",
+  "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET", "ABORT_ERR",
+  "insufficient_quota", "invalid_api_key", "rate_limit_exceeded",
+  "model_not_found", "permission_denied", "not_found", "bad_request",
+  "server_error", "quota_exceeded", "unknown"
+]);
 
 function safeMessage(value) {
   return String(value || "")
-    .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
+    .replace(/Bearer\\s+[^\\s,;]+/gi, "Bearer [redacted]")
     .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[redacted]")
     .replace(/sk-[A-Za-z0-9_-]{20,}/g, "[redacted]")
-    .replace(/[A-Za-z0-9_=-]{48,}/g, "[redacted]")
-    .replace(/[\r\n\t]+/g, " ")
+    .replace(/gh[pousr]_[A-Za-z0-9]{20,}/gi, "[redacted]")
+    .replace(/github_pat_[A-Za-z0-9_]{20,}/gi, "[redacted]")
+    .replace(/xox[baprs]-[A-Za-z0-9-]{20,}/gi, "[redacted]")
+    .replace(/[A-Za-z0-9_=-]{32,}/g, "[redacted]")
+    .replace(/[\\r\\n\\t]+/g, " ")
     .slice(0, 120);
 }
 
-function safeName(value) {
+function safeErrorName(value) {
   const name = String(value || "");
-  return SAFE_NAME.test(name) ? name : "";
+  return SAFE_ERROR_NAMES.has(name) ? name : "";
+}
+
+function safeErrorCode(value) {
+  const code = String(value || "");
+  return SAFE_ERROR_CODES.has(code) ? code : "";
 }
 
 export function sanitizeIntelligenceProviderAttempts(value) {
@@ -32,10 +51,10 @@ export function sanitizeIntelligenceProviderAttempts(value) {
       stage: STAGES.has(attempt.stage) ? attempt.stage : "unknown",
       status: Number.isInteger(attempt.status) && attempt.status >= 100 && attempt.status <= 599
         ? attempt.status : null,
-      errorName: safeName(attempt.errorName),
-      errorCode: safeName(attempt.errorCode),
+      errorName: safeErrorName(attempt.errorName),
+      errorCode: safeErrorCode(attempt.errorCode),
       errorMessage: safeMessage(attempt.errorMessage),
-      causeName: safeName(attempt.causeName),
+      causeName: safeErrorName(attempt.causeName),
       causeMessage: safeMessage(attempt.causeMessage)
     };
   });
