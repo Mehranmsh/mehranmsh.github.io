@@ -4393,6 +4393,16 @@ test("deterministic fallback missions define their own acceptance criteria", () 
 });
 
 
+test("Workers AI error summaries redact common credential formats", () => {
+  const start = workerSource.indexOf("function safeWorkersAIErrorDetails(err) {");
+  const end = workerSource.indexOf("\n}\n", start);
+  assert.ok(start >= 0 && end > start);
+  const helper = workerSource.slice(start, end);
+  for (const marker of ["AIza", "sk-", "gh[pousr]_", "github_pat_", "xox[baprs]-", "[A-Za-z0-9_=-]{32,}"]) {
+    assert.ok(helper.includes(marker), "Worker error sanitizer must redact " + marker);
+  }
+});
+
 test("repository analysis provider failures are sanitized before leaving the Worker", () => {
   const routeStart = workerSource.indexOf('if (path === "/agent/v1/repository/analyze" && method === "POST")');
   const routeEnd = workerSource.indexOf('if (path === "/agent/v1/missions/generate"', routeStart);
