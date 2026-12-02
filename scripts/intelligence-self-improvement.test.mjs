@@ -377,6 +377,10 @@ test("self-repair mission stays read-only so the Worker selects deterministic ro
   assert.equal(submitted.automatic, true);
   assert.match(submitted.mission, /Inspect and inventory the repository, source code/);
   assert.match(submitted.mission, /fixed isolated repository test suite/);
-  assert.doesNotMatch(submitted.mission, /\\b(fix|repair|change|modify|update|edit|implement|build|create|add|remove|delete|refactor|improve|enhance|optimize|deploy|merge|apply|write|resolve|remediate|harden|secure|upgrade|install|configure|migrate|rewrite|correct|address)\\b/i);
-  assert.doesNotMatch(submitted.mission, /\\b(secret|credential|wallet|transaction)\\s*[:=]/i);
+  const deterministicPlan = buildDeterministicRoutinePlan(submitted.mission, { baseSha: "a".repeat(40) });
+  assert.ok(deterministicPlan, "self-repair diagnostics must be accepted by the deterministic planner");
+  assert.ok(deterministicPlan.tasks.some(task => task.actionType === "inspect_repository"));
+  assert.ok(deterministicPlan.tasks.some(task => task.actionType === "run_repository_tests"));
+  assert.doesNotMatch(submitted.mission, /\b(fix|repair|change|modify|update|edit|implement|build|create|add|remove|delete|refactor|improve|enhance|optimize|deploy|merge|apply|write|resolve|remediate|harden|secure|upgrade|install|configure|migrate|rewrite|correct|address)\b/i);
+  assert.doesNotMatch(submitted.mission, /\b(secret|credential|wallet|transaction)\s*[:=]/i);
 });
