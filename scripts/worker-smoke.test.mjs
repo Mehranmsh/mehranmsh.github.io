@@ -682,7 +682,7 @@ test("proposal queue is owner-authenticated and claims are bound to one runner",
   const end = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/artifact" && method === "GET")', start);
   assert.ok(start >= 0 && end > start);
   const routes = workerSource.slice(start, end);
-  assert.match(routes, /WHERE status='stored'.*LIMIT 3/);
+  assert.match(routes, /WHERE p\.status='stored'.*LIMIT 3/);
   assert.match(routes, /SET status='claimed',runner_run_id=\?/);
   assert.match(routes, /status='claimed' AND runner_run_id=\?/);
   assert.match(routes, /"pull_request_created","failed"/);
