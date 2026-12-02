@@ -60,7 +60,12 @@ test("Workers AI inference failures expose only bounded sanitized diagnostics to
   assert.match(workerSource, /noProviderConfigured \? "ai_binding_unavailable"/);
   assert.match(workerSource, /onlyQuotaBlocked \? "daily_ai_budget_unavailable"/);
   assert.match(runnerSource, /payload\.diagnostic\.stage === "workers_ai_inference"/);
-  assert.match(runnerSource, /causeMessage: String\(diagnostic\.causeMessage \|\| ""\)\.slice\(0, 180\)/);
+  assert.ok(runnerSource.includes('causeMessage: String(diagnostic.causeMessage || "").replace('));
+  assert.match(runnerSource, /providerAttempts: \(Array\.isArray\(diagnostic\.providerAttempts\) \? diagnostic\.providerAttempts : \[\]\)\.slice\(0, 4\)\.map/);
+  assert.match(runnerSource, /const providers = new Set\(\["cloudflare", "groq", "gemini", "openrouter", "policy"\]\)/);
+  assert.match(runnerSource, /const reasons = new Set\(\["not_configured", "daily_quota_circuit_open", "budget_reservation_error", "daily_quota", "quota_or_rate_limit", "authentication_failed", "provider_error", "non_free_model_blocked"\]\)/);
+  assert.match(runnerSource, /errorMessage: safeMessage\(item\?\.errorMessage\)/);
+  assert.match(runnerSource, /causeMessage: safeMessage\(item\?\.causeMessage\)/);
   assert.match(runnerSource, /Bounded safe diagnostic:/);
   assert.doesNotMatch(runnerSource, /console\.log\([^\n]*payload\.diagnostic[^\n]*requestBody/);
 });
@@ -1958,9 +1963,16 @@ test("private inbox inspection checkpoints retain the exact mission contract all
   }
 });
 
-test("isolated test report schema matches all three suites executed by the runner", () => {
-  assert.ok(runnerSource.includes('testSuite: "scripts/intelligence-capabilities.test.mjs + scripts/intelligence-inbox-schema.test.mjs + scripts/intelligence-routine-planner.test.mjs"'));
-  assert.ok(workerSource.includes('report.testSuite !== "scripts/intelligence-capabilities.test.mjs + scripts/intelligence-inbox-schema.test.mjs + scripts/intelligence-routine-planner.test.mjs"'));
+test("isolated test report schema matches all four suites executed by the runner", () => {
+  assert.ok(runnerSource.includes('testSuite: "scripts/intelligence-capabilities.test.mjs + scripts/intelligence-inbox-schema.test.mjs + scripts/intelligence-routine-planner.test.mjs + scripts/intelligence-request-retry.test.mjs"'));
+  assert.ok(workerSource.includes('report.testSuite !== "scripts/intelligence-capabilities.test.mjs + scripts/intelligence-inbox-schema.test.mjs + scripts/intelligence-routine-planner.test.mjs + scripts/intelligence-request-retry.test.mjs"'));
+});
+
+test("transient HTTP retries happen before response-body parsing", () => {
+  const retryIndex = runnerSource.indexOf("if (!response.ok && shouldRetryIntelligenceHttpResponse({");
+  const bodyIndex = runnerSource.indexOf("const raw = await readBoundedResponse(response, 65536);");
+  assert.ok(retryIndex >= 0 && bodyIndex > retryIndex);
+  assert.ok(runnerSource.includes("await response.body?.cancel()"));
 });
 
 
