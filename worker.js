@@ -8473,7 +8473,7 @@ export default {
           await ensureIntelligencePatchProposalTable(env);
           // Read ahead so malformed oldest rows cannot occupy the three-slot runner queue forever.
           const rows = await env.DB.prepare(
-            "SELECT proposal_id,base_sha,target_path,summary,artifact_path,artifact_sha256,diff_sha256,created_at,attempt_count,status FROM intelligence_patch_proposals WHERE status='stored' OR (status='claimed' AND claimed_at < datetime('now','-15 minutes')) ORDER BY created_at ASC LIMIT 12"
+            "SELECT proposal_id,base_sha,target_path,summary,artifact_path,artifact_sha256,diff_sha256,created_at,attempt_count,status FROM intelligence_patch_proposals WHERE status='stored' OR (status='claimed' AND (claimed_at IS NULL OR claimed_at < datetime('now','-15 minutes'))) ORDER BY created_at ASC LIMIT 12"
           ).all();
           const proposals = [];
           let quarantinedCount = 0;
@@ -8481,7 +8481,7 @@ export default {
             const validation = validateQueuedPatchProposal(row);
             if (!validation.ok) {
               const quarantined = await env.DB.prepare(
-                "UPDATE intelligence_patch_proposals SET status='failed',failure_code=? WHERE proposal_id=? AND status=? AND (status!='claimed' OR claimed_at < datetime('now','-15 minutes'))"
+                "UPDATE intelligence_patch_proposals SET status='failed',failure_code=? WHERE proposal_id=? AND status=? AND (status!='claimed' OR claimed_at IS NULL OR claimed_at < datetime('now','-15 minutes'))"
               ).bind(validation.code,row.proposal_id,row.status).run();
               if (quarantined.meta?.changes) quarantinedCount++;
               continue;
@@ -8500,7 +8500,7 @@ export default {
           }
           await ensureIntelligencePatchProposalTable(env);
           const claimed = await env.DB.prepare(
-            "UPDATE intelligence_patch_proposals SET status='claimed',runner_run_id=?,claimed_at=CURRENT_TIMESTAMP,attempt_count=MIN(attempt_count+1,5) WHERE proposal_id=? AND (status='stored' OR (status='claimed' AND claimed_at < datetime('now','-15 minutes')))"
+            "UPDATE intelligence_patch_proposals SET status='claimed',runner_run_id=?,claimed_at=CURRENT_TIMESTAMP,attempt_count=MIN(attempt_count+1,5) WHERE proposal_id=? AND (status='stored' OR (status='claimed' AND (claimed_at IS NULL OR claimed_at < datetime('now','-15 minutes'))))"
           ).bind(body.runId,body.proposalId).run();
           if (!claimed.meta?.changes) return error("Proposal is not available for claiming.",409);
           const record = await env.DB.prepare("SELECT attempt_count FROM intelligence_patch_proposals WHERE proposal_id=? AND runner_run_id=? AND status='claimed'").bind(body.proposalId,body.runId).first();
