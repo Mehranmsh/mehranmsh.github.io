@@ -8,6 +8,15 @@ test("retries bounded transient GET responses", () => {
   }
 });
 
+
+test("never retries task claims because GET /tasks/next mutates the claim lease", () => {
+  for (const status of [502, 503, 504]) {
+    assert.equal(shouldRetryIntelligenceHttpResponse({ method: "GET", path: "/agent/v1/tasks/next", status, attempt: 1 }), false);
+    assert.equal(shouldRetryIntelligenceHttpResponse({ method: "GET", path: "/agent/v1/tasks/next?mode=deterministic", status, attempt: 1 }), false);
+  }
+  assert.equal(shouldRetryIntelligenceHttpResponse({ method: "GET", path: "/agent/v1/work-packages/pending-finalization", status: 503, attempt: 1 }), true);
+});
+
 test("retries every transient status for the idempotent checkpoint endpoint only", () => {
   for (const status of [502, 503, 504]) {
     assert.equal(shouldRetryIntelligenceHttpResponse({ method: "POST", path: "/agent/v1/tasks/task-1/checkpoint", status, attempt: 1 }), true);
