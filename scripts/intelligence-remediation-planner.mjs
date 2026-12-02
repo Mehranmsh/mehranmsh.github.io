@@ -203,8 +203,9 @@ export function buildIntelligenceFailureFingerprints(rows=[]) {
       service_health_report: "service_health_report",
       propose_code_patch: "patch_proposal_execution"
     };
-    const hasGenericApiStage = parsedFailureStage === "agent_api" || parsedFailureStage === "agent_api_request";
-    const failureStage = parsedFailureStage === "unknown_stage" || hasGenericApiStage
+    // Generic Agent API stages are meaningful request-boundary evidence.
+    // Fall back only when no safe stage was recorded at all.
+    const failureStage = parsedFailureStage === "unknown_stage"
       ? (actionStageFallback[actionType] || parsedFailureStage)
       : parsedFailureStage;
     const operation = fingerprint.operation || null;
