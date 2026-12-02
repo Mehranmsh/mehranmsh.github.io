@@ -51,6 +51,7 @@ test("does not recover tasks requiring approval, quarantined tasks, or unsupport
   assert.equal(planBlockedTransientTaskRecovery(row({ requires_approval: 1 }), 1000), null);
   assert.equal(planBlockedTransientTaskRecovery(row({ quarantined: true }), 1000), null);
   assert.equal(planBlockedTransientTaskRecovery(row({ action_type: "wallet_transfer" }), 1000), null);
+  assert.equal(planBlockedTransientTaskRecovery(row({ action_type: "propose_code_patch" }), 1000), null);
   assert.equal(planBlockedTransientTaskRecovery(row({ assigned_to: "customer" }), 1000), null);
 });
 
