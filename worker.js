@@ -8235,7 +8235,7 @@ export default {
           if (!body || !["baseSha,objective,requestId,targetPath","baseSha,objective,repairRuleId,requestId,targetPath"].includes(Object.keys(body).sort().join(",")) ||
               typeof body.baseSha !== "string" || !/^[a-f0-9]{40}$/.test(body.baseSha) ||
               typeof body.objective !== "string" || body.objective.trim().length < 12 ||
-              body.objective.length > 800 || !isAllowedPatchPath(body.targetPath) || typeof body.requestId !== "string" ||
+              body.objective.length > 800 || !isAllowedPatchPath(body.targetPath) ||\n              (body.repairRuleId !== undefined && !listDeterministicRepairRules().includes(body.repairRuleId)) || typeof body.requestId !== "string" ||
               !/^[A-Za-z0-9._:-]{8,160}$/.test(body.requestId)) {
             return json({ success: false, error: "A current base SHA, bounded objective, and stable request ID are required.", diagnostic: { stage: "patch_request_validation", code: "request_contract_invalid" } },400);
           }
