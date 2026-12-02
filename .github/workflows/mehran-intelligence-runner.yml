@@ -278,7 +278,7 @@ jobs:
                         payload.diagnostic && typeof payload.diagnostic === "object") {
                       const allowedStages = new Set([
                         "validate_claim_mode", "recover_expired_max_attempts",
-                        "recover_expired_retryable_claims", "repair_stale_approval_labels",
+                        "recover_expired_retryable_claims", "recover_legacy_transient_blockers", "repair_stale_approval_labels",
                         "select_candidate", "generate_claim_token", "claim_candidate",
                         "load_claimed_task", "record_claim_event"
                       ]);
