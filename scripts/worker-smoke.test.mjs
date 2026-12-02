@@ -4400,6 +4400,13 @@ test("repository analysis provider failures are sanitized before leaving the Wor
   const route = workerSource.slice(routeStart, routeEnd);
   assert.match(route, /sanitizeIntelligenceProviderAttempts\(providerAttempts\)/);
   assert.doesNotMatch(route, /errorMessage:String\(item\?\.errorMessage/);
+  const persistenceStart = workerSource.indexOf("async function recordIntelligenceAIProviderDiagnostics");
+  const persistenceEnd = workerSource.indexOf("\\nasync function archiveLatestIntelligenceAIProviderDiagnostics", persistenceStart);
+  assert.ok(persistenceStart >= 0 && persistenceEnd > persistenceStart);
+  const persistence = workerSource.slice(persistenceStart, persistenceEnd);
+  assert.match(persistence, /sanitizeIntelligenceProviderAttempts\\(attempts\\)/);
+  assert.match(persistence, /item\\.errorMessage/);
+  assert.doesNotMatch(persistence, /item\\.errorStack/);
 });
 
 test("repository analysis prompt states every enforced response field limit", () => {
