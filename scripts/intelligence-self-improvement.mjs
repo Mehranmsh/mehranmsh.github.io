@@ -67,14 +67,10 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
     .filter(item => activeStatuses.has(String(item?.status || "")));
   const rawActivePackageCount = activePackageRows
     .reduce((sum, item) => sum + Math.max(0, Number(item?.packageCount ?? item?.count) || 0), 0);
-  const activeTaskRows = (Array.isArray(data.taskLedger) ? data.taskLedger : [])
-    .filter(item => activeStatuses.has(String(item?.packageStatus || "")));
-  const terminalTaskStatuses = new Set(["completed", "blocked", "failed", "cancelled"]);
-  // A package can retain an active status after every task has reached a terminal
-  // state. Preserve the blocker unless the ledger explicitly accounts for its
-  // tasks and every task status is terminal; missing/unknown ledger data fails closed.
-  const activePackagesAreStale = rawActivePackageCount > 0 && activeTaskRows.length > 0 &&
-    activeTaskRows.every(item => terminalTaskStatuses.has(String(item?.taskStatus || "")));
+  // Reconcile only when every active package is represented by an owner-only
+  // blocker row and has no queued, accepted, running, retry-waiting, or approval
+  // work. This also catches orphan packages with zero task rows, which the task
+  // ledger cannot represent and which otherwise block self-repair forever.
   const reconcilableBlockers = (Array.isArray(data.packages?.blockers) ? data.packages.blockers : [])
     .slice(0, 10)
     .filter(item => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(item?.id || "")) &&
@@ -82,6 +78,10 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
       item?.updatedAt && Number.isFinite(Date.parse(item.updatedAt)) &&
       ["queued", "accepted", "inProgress", "retryWaiting", "awaitingApproval"].every(key => Number(item?.tasks?.[key] || 0) === 0))
     .map(item => ({ id: String(item.id), status: String(item.status), updatedAt: String(item.updatedAt) }));
+  // The diagnostics endpoint caps blocker details at ten. Fail closed if it did
+  // not return one safe, quiescent row for every active package.
+  const activePackagesAreStale = rawActivePackageCount > 0 &&
+    reconcilableBlockers.length === rawActivePackageCount;
   return {
     attentionRequiredPackages: Math.max(0, Number(data.packages?.attentionRequiredCount) || 0),
     activePackages: rawActivePackageCount,
