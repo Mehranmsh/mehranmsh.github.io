@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   shouldRunIntelligenceSelfRepair,
+  isSafeIntelligenceSelfRepairOutcome,
   summarizeIntelligenceDiagnostics,
   runIntelligenceSelfRepair
 } from "./intelligence-self-improvement.mjs";
@@ -229,4 +230,14 @@ test("diagnostic summary accepts the deployed aggregate-count schema", () => {
   assert.deepEqual(summary.failureCategories, [{
     actionType: "propose_code_patch", category: "http_400_bad_request", count: 11
   }]);
+});
+
+test("self-repair outcome is successful only for a submitted mission or explicit safe skip", () => {
+  assert.equal(isSafeIntelligenceSelfRepairOutcome({ success: true, workPackageId: "pkg-1" }), true);
+  assert.equal(isSafeIntelligenceSelfRepairOutcome({ success: true, workPackageId: "" }), false);
+  assert.equal(isSafeIntelligenceSelfRepairOutcome({ skipped: true, reason: "active_work_package_exists" }), true);
+  assert.equal(isSafeIntelligenceSelfRepairOutcome({ skipped: true, reason: "no_actionable_failures" }), true);
+  assert.equal(isSafeIntelligenceSelfRepairOutcome({ skipped: true, reason: "owner_or_repository_identity_unavailable" }), false);
+  assert.equal(isSafeIntelligenceSelfRepairOutcome({ success: false, skipped: true, reason: "planner_error" }), false);
+  assert.equal(isSafeIntelligenceSelfRepairOutcome({ success: false }), false);
 });
