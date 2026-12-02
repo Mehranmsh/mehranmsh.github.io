@@ -236,6 +236,7 @@ test("runner retries only explicitly allowlisted read-only GET requests after ne
   assert.match(request, /retrySafeRead/);
   assert.match(request, /!retrySafeRead/);
   assert.ok(request.includes('path === "/agent/v1/work-packages/pending-finalization"'));
+  assert.ok(request.includes('"recover_legacy_transient_blockers"'));
   assert.match(request, /POST mutations must never be replayed/);
 });
 
