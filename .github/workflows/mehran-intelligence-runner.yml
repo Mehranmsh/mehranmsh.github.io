@@ -58,7 +58,7 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import { appendFileSync } from "node:fs";
-          import { runIntelligenceSelfRepair } from "./scripts/intelligence-self-improvement.mjs";
+          import { runIntelligenceSelfRepair, isSafeIntelligenceSelfRepairOutcome } from "./scripts/intelligence-self-improvement.mjs";
           const result = await runIntelligenceSelfRepair({
             baseUrl: process.env.MEHRAN_AGENT_URL,
             ownerToken: process.env.MEHRAN_ORCHESTRATOR_TOKEN,
@@ -74,9 +74,7 @@ jobs:
           // A planner rejection is not a successful self-repair. Keep this step
           // non-blocking so the deterministic task runner still executes, then
           // let the final workflow gate report the failed autonomous cycle.
-          const safeSkip = result.skipped === true &&
-            ["active_work_package_exists", "no_actionable_failures"].includes(result.reason);
-          if (!safeSkip && result.success !== true) {
+          if (!isSafeIntelligenceSelfRepairOutcome(result)) {
             throw new Error("Self-repair planner did not submit a mission or return an explicitly safe skip.");
           }
           NODE
