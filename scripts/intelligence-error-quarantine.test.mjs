@@ -8,6 +8,21 @@ test("transient infrastructure failures remain eligible for bounded retry", () =
   assert.equal(result.quarantine, false);
 });
 
+test("repository inventory and source-bound failures are known blockers, not unknown quarantines", () => {
+  for (const failureCode of [
+    "repository_inventory_enumeration_failed",
+    "repository_inventory_out_of_bounds",
+    "immutable_evidence_mismatch",
+    "repository_inspection_source_unavailable",
+    "repository_control_plane_source_unavailable",
+    "repository_security_evidence_missing"
+  ]) {
+    const result = classifyIntelligenceFailure(JSON.stringify({failureCode}));
+    assert.equal(result.kind, "known_permanent", failureCode);
+    assert.equal(result.quarantine, false, failureCode);
+  }
+});
+
 test("known validation blockers are blocked without unknown-error quarantine", () => {
   const result = classifyIntelligenceFailure("Task result failed independent schema verification");
   assert.equal(result.kind, "known_permanent");
