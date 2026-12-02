@@ -9,11 +9,11 @@ const SAFE_NAME = /^[A-Za-z0-9_.-]{1,80}$/;
 
 function safeMessage(value) {
   return String(value || "")
-    .replace(/Bearer\\s+[^\\s,;]+/gi, "Bearer [redacted]")
+    .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
     .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[redacted]")
     .replace(/sk-[A-Za-z0-9_-]{20,}/g, "[redacted]")
     .replace(/[A-Za-z0-9_=-]{48,}/g, "[redacted]")
-    .replace(/[\\r\\n\\t]+/g, " ")
+    .replace(/[\r\n\t]+/g, " ")
     .slice(0, 180);
 }
 
