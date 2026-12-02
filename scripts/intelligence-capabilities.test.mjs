@@ -1926,6 +1926,13 @@ test("bounded response reader rejects invalid limits and missing streams", async
 });
 
 
+test("standalone agent claims deterministic tasks first and gates optional AI proposals behind both opt-ins", () => {
+  assert.match(agentSource, /request\("\/agent\/v1\/tasks\/next\?mode=deterministic"\)/);
+  assert.match(agentSource, /areAutomaticIntelligenceAIPatchTasksEnabled\(process\.env\)/);
+  assert.match(agentSource, /request\("\/agent\/v1\/tasks\/next\?mode=patch-proposals-only"\)/);
+  assert.doesNotMatch(agentSource, /request\("\/agent\/v1\/tasks\/next"\)/);
+});
+
 test("agent validates claimed task envelopes and returns the claim token", () => {
   assert.match(agentSource, /const taskId = typeof task\.id === "string" \? task\.id : ""/);
   assert.match(agentSource, /\^\[A-Za-z0-9\._:-\]\{1,160\}\$/);
