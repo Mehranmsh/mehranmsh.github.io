@@ -1383,6 +1383,12 @@ jobs:
           }
           console.log(`[performance] tick_total: ${tickTotalMs}ms; measured_stages=${timingSamples.length}`);
           NODE
+      - name: Report self-repair failure after safe task execution
+        if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') && steps.self_repair.outcome == 'failure'
+        run: |
+          echo "::error::MEHRAN INTELLIGENCE self-repair failed. The bounded task runner was allowed to finish, but this cycle is not successful."
+          exit 1
+
       - name: Publish safe runner execution summary
         if: always()
         env:
@@ -1616,10 +1622,4 @@ jobs:
             ${{ runner.temp }}/intelligence-diagnostics.json
           if-no-files-found: warn
           retention-days: 7
-
-      - name: Report self-repair failure after safe task execution
-        if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') && steps.self_repair.outcome == 'failure'
-        run: |
-          echo "::error::MEHRAN INTELLIGENCE self-repair failed. The bounded task runner was allowed to finish, but this cycle is not successful."
-          exit 1
 
