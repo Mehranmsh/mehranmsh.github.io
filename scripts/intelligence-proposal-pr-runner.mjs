@@ -77,6 +77,7 @@ for (const proposal of proposals) {
   const artifactPath = String(proposal.path || "");
   const targetPath = String(proposal.targetPath || "");
   const artifactSha256 = String(proposal.artifactSha256 || "");
+  const requestId = typeof proposal.requestId === "string" ? proposal.requestId : "";
   const createdAt = typeof proposal.createdAt === "string" ? proposal.createdAt : "";
   const proposalDate = new Date(createdAt);
   if (!UUID_V4.test(proposalId) || !/^[a-f0-9]{40}$/.test(baseSha) ||
@@ -255,7 +256,7 @@ for (const proposal of proposals) {
         console.log("Proposal failure state could not be finalized; its claim lease expires after 15 minutes.");
       }
     }
-    if (isolatedFailureEvidence) {
+    if (isolatedFailureEvidence && requestId && !/\\.retry[0-9]+$/i.test(requestId)) {
       const retry = planBoundedProposalRetry({
         proposalId, baseSha, targetPath,
         stdout: isolatedFailureEvidence.stdout,
@@ -281,6 +282,8 @@ for (const proposal of proposals) {
       } else {
         console.log("Automatic retry stopped: " + retry.reason);
       }
+    } else if (isolatedFailureEvidence) {
+      console.log("Automatic retry stopped: proposal lineage is missing or retry limit was already used.");
     }
   }
 }
