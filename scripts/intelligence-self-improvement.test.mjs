@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   shouldRunIntelligenceSelfRepair,
+  isSafeIntelligenceSelfRepairOutcome,
   summarizeIntelligenceDiagnostics,
   runIntelligenceSelfRepair
 } from "./intelligence-self-improvement.mjs";
@@ -62,6 +63,108 @@ test("diagnostic summary detects active packages and generator reservations", ()
   });
   assert.equal(summary.activePackages, 6);
   assert.equal(summary.generatorLockActive, true);
+});
+
+test("diagnostic summary recognizes stale active package status only when its task ledger is terminal", () => {
+  const stale = summarizeIntelligenceDiagnostics({
+    packages: {
+      total: 5, attentionRequiredCount: 2,
+      byStatus: [{ status: "in_progress", packageCount: 1 }],
+      blockers: [{
+        id: "42e834b8-5167-4dc6-9eb8-fc7b89d2da86",
+        status: "in_progress", updatedAt: "2026-11-30T08:00:00.000Z",
+        tasks: { queued: 0, accepted: 0, inProgress: 0, retryWaiting: 0, awaitingApproval: 0 }
+      }]
+    },
+    taskLedger: [{ packageStatus: "in_progress", taskStatus: "completed", taskCount: 4 }]
+  });
+  assert.equal(stale.activePackages, 1);
+  assert.equal(stale.activePackagesAreStale, true);
+
+  const live = summarizeIntelligenceDiagnostics({
+    packages: {
+      total: 5, attentionRequiredCount: 2,
+      byStatus: [{ status: "in_progress", packageCount: 1 }],
+      blockers: [{
+        id: "42e834b8-5167-4dc6-9eb8-fc7b89d2da86",
+        status: "in_progress", updatedAt: "2026-11-30T08:00:00.000Z",
+        tasks: { queued: 0, accepted: 0, inProgress: 1, retryWaiting: 0, awaitingApproval: 0 }
+      }]
+    },
+    taskLedger: [
+      { packageStatus: "in_progress", taskStatus: "completed", taskCount: 3 },
+      { packageStatus: "in_progress", taskStatus: "in_progress", taskCount: 1 }
+    ]
+  });
+  assert.equal(live.activePackages, 1);
+  assert.equal(live.activePackagesAreStale, false);
+
+  const unknown = summarizeIntelligenceDiagnostics({
+    packages: {
+      total: 5, attentionRequiredCount: 2,
+      byStatus: [{ status: "in_progress", packageCount: 1 }],
+      blockers: [{
+        id: "42e834b8-5167-4dc6-9eb8-fc7b89d2da86",
+        status: "in_progress", updatedAt: "2026-11-30T08:00:00.000Z"
+        // Missing task counts are unknown, never interpreted as an empty package.
+      }]
+    }
+  });
+  assert.equal(unknown.activePackages, 1, "missing task-ledger evidence must fail closed");
+  assert.equal(unknown.activePackagesAreStale, false);
+});
+
+test("self-repair reconciles a stale empty active package that has no task-ledger rows", async () => {
+  const calls = [];
+  let diagnosticsRead = 0;
+  const packageId = "42e834b8-5167-4dc6-9eb8-fc7b89d2da86";
+  const fetchImpl = async (url, options = {}) => {
+    calls.push({ url, options });
+    if (url.endsWith("/scope-diagnostics")) {
+      diagnosticsRead++;
+      if (diagnosticsRead === 1) return {
+        ok: true,
+        json: async () => ({
+          packages: {
+            total: 10, attentionRequiredCount: 2,
+            byStatus: [{ status: "in_progress", packageCount: 1 }],
+            blockers: [{
+              id: packageId, status: "in_progress", updatedAt: "2026-11-30T08:00:00.000Z",
+              tasks: { queued: 0, accepted: 0, inProgress: 0, retryWaiting: 0, awaitingApproval: 0, terminalProblem: 0 }
+            }]
+          },
+          // Empty orphan packages have no task-ledger rows at all.
+          taskLedger: [],
+          blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 2 }]
+        })
+      };
+      return {
+        ok: true,
+        json: async () => ({
+          packages: { total: 10, attentionRequiredCount: 3, byStatus: [{ status: "attention_required", packageCount: 3 }] },
+          blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 2 }]
+        })
+      };
+    }
+    if (url.endsWith("/work-packages/" + packageId)) {
+      return { ok: true, json: async () => ({ success: true, workPackage: { id: packageId, status: "attention_required" } }) };
+    }
+    return { ok: true, json: async () => ({ success: true, workPackageId: "fresh-package", status: "queued", taskCount: 2 }) };
+  };
+
+  const result = await runIntelligenceSelfRepair({
+    baseUrl: "https://worker.example",
+    ownerToken: "x".repeat(48),
+    baseSha: "a".repeat(40),
+    eventName: "schedule",
+    now: new Date("2026-11-30T09:22:00.000Z"),
+    fetchImpl
+  });
+  assert.equal(result.success, true);
+  assert.equal(result.workPackageId, "fresh-package");
+  assert.equal(diagnosticsRead, 2);
+  assert.equal(calls[1].url, "https://worker.example/agent/v1/work-packages/" + packageId);
+  assert.equal(calls[2].url, "https://worker.example/agent/v1/work-packages/scope-diagnostics");
 });
 
 test("self-repair submits one idempotent owner-scoped mission from sanitized diagnostics", async () => {
@@ -229,4 +332,14 @@ test("diagnostic summary accepts the deployed aggregate-count schema", () => {
   assert.deepEqual(summary.failureCategories, [{
     actionType: "propose_code_patch", category: "http_400_bad_request", count: 11
   }]);
+});
+
+test("self-repair outcome is successful only for a submitted mission or explicit safe skip", () => {
+  assert.equal(isSafeIntelligenceSelfRepairOutcome({ success: true, workPackageId: "pkg-1" }), true);
+  assert.equal(isSafeIntelligenceSelfRepairOutcome({ success: true, workPackageId: "" }), false);
+  assert.equal(isSafeIntelligenceSelfRepairOutcome({ skipped: true, reason: "active_work_package_exists" }), true);
+  assert.equal(isSafeIntelligenceSelfRepairOutcome({ skipped: true, reason: "no_actionable_failures" }), true);
+  assert.equal(isSafeIntelligenceSelfRepairOutcome({ skipped: true, reason: "owner_or_repository_identity_unavailable" }), false);
+  assert.equal(isSafeIntelligenceSelfRepairOutcome({ success: false, skipped: true, reason: "planner_error" }), false);
+  assert.equal(isSafeIntelligenceSelfRepairOutcome({ success: false }), false);
 });

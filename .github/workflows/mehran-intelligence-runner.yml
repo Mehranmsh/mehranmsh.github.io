@@ -58,7 +58,7 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import { appendFileSync } from "node:fs";
-          import { runIntelligenceSelfRepair } from "./scripts/intelligence-self-improvement.mjs";
+          import { runIntelligenceSelfRepair, isSafeIntelligenceSelfRepairOutcome } from "./scripts/intelligence-self-improvement.mjs";
           const result = await runIntelligenceSelfRepair({
             baseUrl: process.env.MEHRAN_AGENT_URL,
             ownerToken: process.env.MEHRAN_ORCHESTRATOR_TOKEN,
@@ -69,7 +69,14 @@ jobs:
           console.log("[self-repair] " + JSON.stringify(result));
           if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,
             "submitted=" + (result.success === true && Boolean(result.workPackageId) ? "true" : "false") + "\n" +
-            "active_package_exists=" + (result.reason === "active_work_package_exists" ? "true" : "false") + "\n");
+            "active_package_exists=" + (result.reason === "active_work_package_exists" ? "true" : "false") + "\n" +
+            "skipped=" + (result.skipped === true ? "true" : "false") + "\n");
+          // A planner rejection is not a successful self-repair. Keep this step
+          // non-blocking so the deterministic task runner still executes, then
+          // let the final workflow gate report the failed autonomous cycle.
+          if (!isSafeIntelligenceSelfRepairOutcome(result)) {
+            throw new Error("Self-repair planner did not submit a mission or return an explicitly safe skip.");
+          }
           NODE
       - name: Bootstrap bounded work packages and execute approved tasks
         id: execute_runner
@@ -1376,6 +1383,12 @@ jobs:
           }
           console.log(`[performance] tick_total: ${tickTotalMs}ms; measured_stages=${timingSamples.length}`);
           NODE
+      - name: Report self-repair failure after safe task execution
+        if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') && steps.self_repair.outcome == 'failure'
+        run: |
+          echo "::error::MEHRAN INTELLIGENCE self-repair failed. The bounded task runner was allowed to finish, but this cycle is not successful."
+          exit 1
+
       - name: Publish safe runner execution summary
         if: always()
         env:
@@ -1609,3 +1622,4 @@ jobs:
             ${{ runner.temp }}/intelligence-diagnostics.json
           if-no-files-found: warn
           retention-days: 7
+

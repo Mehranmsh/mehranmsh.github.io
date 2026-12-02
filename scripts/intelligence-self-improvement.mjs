@@ -1,3 +1,11 @@
+export function isSafeIntelligenceSelfRepairOutcome(result = {}) {
+  if (result?.success === true && typeof result.workPackageId === "string" && result.workPackageId.length > 0) {
+    return true;
+  }
+  return result?.skipped === true &&
+    ["active_work_package_exists", "no_actionable_failures"].includes(result.reason);
+}
+
 export function shouldRunIntelligenceSelfRepair({ eventName, now = new Date() } = {}) {
   const date = now instanceof Date ? now : new Date(now);
   if (!Number.isFinite(date.getTime())) return false;
@@ -54,12 +62,33 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
         criteriaTotal: Math.max(0, Number(item?.criteriaTotal) || 0)
       }))
     : [];
-  const activePackageCount = (Array.isArray(data.packages?.byStatus) ? data.packages.byStatus : [])
-    .filter(item => ["queued", "in_progress", "waiting_retry", "running", "processing", "pending"].includes(String(item?.status || "")))
+  const activeStatuses = new Set(["queued", "in_progress", "waiting_retry", "running", "processing", "pending"]);
+  const activePackageRows = (Array.isArray(data.packages?.byStatus) ? data.packages.byStatus : [])
+    .filter(item => activeStatuses.has(String(item?.status || "")));
+  const rawActivePackageCount = activePackageRows
     .reduce((sum, item) => sum + Math.max(0, Number(item?.packageCount ?? item?.count) || 0), 0);
+  // Reconcile only when every active package is represented by an owner-only
+  // blocker row and has no queued, accepted, running, retry-waiting, or approval
+  // work. This also catches orphan packages with zero task rows, which the task
+  // ledger cannot represent and which otherwise block self-repair forever.
+  const reconcilableBlockers = (Array.isArray(data.packages?.blockers) ? data.packages.blockers : [])
+    .slice(0, 10)
+    .filter(item => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(item?.id || "")) &&
+      activeStatuses.has(String(item?.status || "")) &&
+      item?.updatedAt && Number.isFinite(Date.parse(item.updatedAt)) &&
+      item.tasks && typeof item.tasks === "object" && !Array.isArray(item.tasks) &&
+      ["queued", "accepted", "inProgress", "retryWaiting", "awaitingApproval"].every(key =>
+        Number.isSafeInteger(item.tasks[key]) && item.tasks[key] === 0))
+    .map(item => ({ id: String(item.id), status: String(item.status), updatedAt: String(item.updatedAt) }));
+  // The diagnostics endpoint caps blocker details at ten. Fail closed if it did
+  // not return one safe, quiescent row for every active package.
+  const activePackagesAreStale = rawActivePackageCount > 0 &&
+    reconcilableBlockers.length === rawActivePackageCount;
   return {
     attentionRequiredPackages: Math.max(0, Number(data.packages?.attentionRequiredCount) || 0),
-    activePackages: activePackageCount,
+    activePackages: rawActivePackageCount,
+    activePackagesAreStale,
+    reconcilableBlockers,
     generatorLockActive: data.generatorLock?.leaseActive === true,
     totalPackages: Math.max(0, Number(data.packages?.total) || 0),
     blockedTasks: blocked,
@@ -96,15 +125,52 @@ export async function runIntelligenceSelfRepair({
     signal: AbortSignal.timeout(15000)
   });
   if (!diagnosticsResponse.ok) throw new Error("Self-repair diagnostics HTTP " + diagnosticsResponse.status);
-  const diagnostics = await diagnosticsResponse.json();
-  const summary = summarizeIntelligenceDiagnostics(diagnostics);
-  if (summary.activePackages > 0 || summary.generatorLockActive) {
-    return {
-      skipped: true,
-      reason: "active_work_package_exists",
-      activePackages: summary.activePackages,
-      generatorLockActive: summary.generatorLockActive
-    };
+  let diagnostics = await diagnosticsResponse.json();
+  let summary = summarizeIntelligenceDiagnostics(diagnostics);
+  if (summary.generatorLockActive) {
+    return { skipped: true, reason: "active_work_package_exists", activePackages: summary.activePackages, generatorLockActive: true };
+  }
+  let reconciledStalePackages = 0;
+  if (summary.activePackages > 0) {
+    const date = now instanceof Date ? now : new Date(now);
+    const staleBefore = date.getTime() - 120000;
+    const staleBlockers = summary.activePackagesAreStale
+      ? summary.reconcilableBlockers.filter(item => Date.parse(item.updatedAt) <= staleBefore)
+      : [];
+    let reconciled = 0;
+    for (const blocker of staleBlockers) {
+      const packageResponse = await fetchImpl(baseUrl + "/agent/v1/work-packages/" + encodeURIComponent(blocker.id), {
+        headers,
+        signal: AbortSignal.timeout(15000)
+      });
+      if (!packageResponse.ok) {
+        return { skipped: true, reason: "active_work_package_exists", activePackages: summary.activePackages, generatorLockActive: false, reconciliationFailed: true };
+      }
+      const packageResult = await packageResponse.json().catch(() => ({}));
+      if (packageResult?.success !== true || packageResult?.workPackage?.id !== blocker.id) {
+        return { skipped: true, reason: "active_work_package_exists", activePackages: summary.activePackages, generatorLockActive: false, reconciliationFailed: true };
+      }
+      reconciled++;
+    }
+    reconciledStalePackages = reconciled;
+    if (reconciled > 0) {
+      const refreshedResponse = await fetchImpl(baseUrl + "/agent/v1/work-packages/scope-diagnostics", {
+        headers,
+        signal: AbortSignal.timeout(15000)
+      });
+      if (!refreshedResponse.ok) throw new Error("Self-repair diagnostics refresh HTTP " + refreshedResponse.status);
+      diagnostics = await refreshedResponse.json();
+      summary = summarizeIntelligenceDiagnostics(diagnostics);
+    }
+    if (summary.activePackages > 0 || summary.generatorLockActive) {
+      return {
+        skipped: true,
+        reason: "active_work_package_exists",
+        activePackages: summary.activePackages,
+        generatorLockActive: summary.generatorLockActive,
+        reconciledStalePackages
+      };
+    }
   }
   const actionable = summary.attentionRequiredPackages > 0 ||
     summary.blockedTasks.some(item => item.count > 0) ||
@@ -191,6 +257,7 @@ export async function runIntelligenceSelfRepair({
     plannerValidationCode,
     diagnostic,
     cycleKey,
-    idempotencyKey: "intelligence-self-repair:" + missionKey
+    idempotencyKey: "intelligence-self-repair:" + missionKey,
+    reconciledStalePackages
   };
 }
