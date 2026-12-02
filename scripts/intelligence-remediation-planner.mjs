@@ -191,8 +191,23 @@ export function buildIntelligenceFailureFingerprints(rows=[]) {
   for (const row of (Array.isArray(rows) ? rows : []).slice(0,250)) {
     const message = String(row?.result_text || "").slice(0,3000);
     const fingerprint = classifyFailureFingerprint(message);
-    const failureStage = classifyFailureStage(message);
     const actionType = ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(row?.action_type) ? row.action_type : "other";
+    const parsedFailureStage = classifyFailureStage(message);
+    // Older task results may predate structured stage diagnostics. Preserve the
+    // known action boundary without guessing a deeper stage or root cause.
+    const actionStageFallback = {
+      inspect_repository: "repository_inspection",
+      run_repository_tests: "repository_tests",
+      source_security_audit: "source_security_audit",
+      repository_quality_check: "repository_quality_check",
+      service_health_report: "service_health_report",
+      propose_code_patch: "patch_proposal_execution"
+    };
+    // Generic Agent API stages are meaningful request-boundary evidence.
+    // Fall back only when no safe stage was recorded at all.
+    const failureStage = parsedFailureStage === "unknown_stage"
+      ? (actionStageFallback[actionType] || parsedFailureStage)
+      : parsedFailureStage;
     const operation = fingerprint.operation || null;
     const phase = fingerprint.phase || null;
     const apiOperation = fingerprint.apiOperation || null;
