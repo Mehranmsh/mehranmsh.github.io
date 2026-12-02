@@ -815,7 +815,7 @@ test("AI patch generation endpoint has a strict bounded request and storage-only
   assert.ok(start >= 0 && end > start);
   const route = workerSource.slice(start, end);
   assert.match(route, /baseSha,objective,repairRuleId,requestId,targetPath/);
-  assert.match(route, /listDeterministicRepairRules\\(\\)\\.includes\\(body\\.repairRuleId\\)/);
+  assert.match(route, /listDeterministicRepairRules\(\)\.includes\(body\.repairRuleId\)/);
   assert.match(route, /deterministicRuleId:body\\.repairRuleId/);
   assert.match(route, /body\\.repairRuleId \\|\\| "ai"/);
   assert.match(route, /checkRateLimit\(env,request,"intelligence-patch-generation",3,86400,86400\)/);
