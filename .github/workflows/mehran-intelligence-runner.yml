@@ -443,7 +443,7 @@ jobs:
                 "--cpus", "1", "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=64m",
                 "--mount", `type=bind,src=${workspace},dst=/workspace,readonly`,
                 "--workdir", "/workspace", image, "sh", "-c",
-                "node --check worker.js && node --check scripts/intelligence-capabilities.mjs && node --check scripts/intelligence-patch-policy.mjs && node --check scripts/intelligence-inbox-schema.mjs && node --test --test-reporter=tap scripts/intelligence-capabilities.test.mjs scripts/intelligence-inbox-schema.test.mjs scripts/intelligence-routine-planner.test.mjs"
+                "node --check worker.js && node --check scripts/intelligence-capabilities.mjs && node --check scripts/intelligence-patch-policy.mjs && node --check scripts/intelligence-inbox-schema.mjs && node --test --test-reporter=tap scripts/intelligence-capabilities.test.mjs scripts/intelligence-inbox-schema.test.mjs scripts/intelligence-routine-planner.test.mjs scripts/intelligence-request-retry.test.mjs"
               ];
               activeExecutorStage = "repository_tests_container";
               const result = spawnSync("docker", args, { encoding: "utf8", timeout: 240000, maxBuffer: 1024 * 1024 });
@@ -461,7 +461,7 @@ jobs:
                 baseSha,
                 workflowRunId: String(process.env.GITHUB_RUN_ID || ""),
                 workflowAttempt: Number(process.env.GITHUB_RUN_ATTEMPT || 0),
-                testSuite: "scripts/intelligence-capabilities.test.mjs + scripts/intelligence-inbox-schema.test.mjs + scripts/intelligence-routine-planner.test.mjs",
+                testSuite: "scripts/intelligence-capabilities.test.mjs + scripts/intelligence-inbox-schema.test.mjs + scripts/intelligence-routine-planner.test.mjs + scripts/intelligence-request-retry.test.mjs",
                 tests: { total, passed, failed },
                 exitCode,
                 outputSha256: createHash("sha256").update(output).digest("hex"),
