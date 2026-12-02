@@ -175,7 +175,7 @@ jobs:
                   if (!response.ok && shouldRetryIntelligenceHttpResponse({
                     method: requestMethod, path, status: response.status, attempt: requestAttempts
                   })) {
-                    console.log(`Transient Agent API HTTP ${response.status}; safely retrying ${requestMethod} ${path} (attempt ${requestAttempts + 1}/3).`);
+                    console.log(`Transient Agent API HTTP ${response.status}; safely retrying ${requestMethod} ${timingRoute(path)} (attempt ${requestAttempts + 1}/3).`);
                     try { await response.body?.cancel(); } catch {}
                     await new Promise(resolve => setTimeout(resolve, intelligenceHttpRetryDelayMs(requestAttempts)));
                     continue;
