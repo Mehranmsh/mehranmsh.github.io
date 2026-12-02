@@ -10,7 +10,7 @@ import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import { normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./intelligence-objective-verification.mjs";
 import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } from "./intelligence-analysis-validation.mjs";
 import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
-import { planBoundedProposalRetry } from "./intelligence-proposal-retry.mjs";
+import { planBoundedProposalRetry, canRetryProposalRequest } from "./intelligence-proposal-retry.mjs";
 
 const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 const indexSource = await readFile(new URL("../index.html", import.meta.url), "utf8");
@@ -4634,6 +4634,14 @@ test("proposal queue returns persisted request lineage and runner caps retry dep
   assert.match(pendingRoute, /LEFT JOIN intelligence_patch_generation_requests/);
   assert.match(pendingRoute, /requestId:row\.request_id/);
   assert.match(proposalPrRunnerSource, /proposal\.requestId/);
-  assert.match(proposalPrRunnerSource, /retry\[0-9\]\+\$\/i\.test\(requestId\)/);
+  assert.match(proposalPrRunnerSource, /canRetryProposalRequest\(requestId\)/);
   assert.match(proposalPrRunnerSource, /retry limit was already used/);
+});
+
+test("retry lineage permits one retry and rejects retry proposals", () => {
+  const initialRequestId = "123e4567-e89b-42d3-a456-426614174000";
+  assert.equal(canRetryProposalRequest(initialRequestId), true);
+  assert.equal(canRetryProposalRequest(initialRequestId + ".retry1"), false);
+  assert.equal(canRetryProposalRequest(""), false);
+  assert.equal(canRetryProposalRequest("short"), false);
 });
