@@ -28,8 +28,22 @@ test("redacts credentials and bounds diagnostic messages", () => {
     provider: "gemini", reason: "provider_error", stage: "provider_request",
     errorMessage: "Bearer abc123 AIza123456789012345678901234 sk-123456789012345678901234 " + "x".repeat(60)
   }]);
-  assert.doesNotMatch(result.errorMessage, /abc123|AIza|sk-|x{48}/);
+  assert.doesNotMatch(result.errorMessage, /abc123|AIza|sk-|x{32}/);
   assert.ok(result.errorMessage.length <= 120);
+});
+
+test("rejects token-like names and unrecognized error codes", () => {
+  const [result] = sanitizeIntelligenceProviderAttempts([{
+    provider: "cloudflare", reason: "provider_error", stage: "provider_request",
+    errorName: "ghp_" + "a".repeat(36),
+    errorCode: "github_pat_" + "b".repeat(36),
+    causeName: "randomcredentialvalue123456789012",
+    errorMessage: "GitHub token ghp_" + "c".repeat(36) + " and opaque " + "d".repeat(40)
+  }]);
+  assert.equal(result.errorName, "");
+  assert.equal(result.errorCode, "");
+  assert.equal(result.causeName, "");
+  assert.doesNotMatch(result.errorMessage, /ghp_|github_pat_|c{20}|d{32}/);
 });
 
 test("caps provider attempts at four and rejects non-arrays", () => {
