@@ -4623,3 +4623,17 @@ test("proposal runner retries only one sanitized isolated test failure", () => {
   assert.match(proposalPrRunnerSource, /patch-proposals\/generate/);
   assert.match(proposalPrRunnerSource, /AI usage remains subject to Worker quota guards/);
 });
+
+
+test("proposal queue returns persisted request lineage and runner caps retry depth", () => {
+  const pendingStart = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/pending" && method === "GET")');
+  const pendingEnd = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/claim" && method === "POST")', pendingStart);
+  assert.ok(pendingStart >= 0 && pendingEnd > pendingStart);
+  const pendingRoute = workerSource.slice(pendingStart, pendingEnd);
+  assert.match(pendingRoute, /ensureIntelligencePatchGenerationRequestsTable\(env\)/);
+  assert.match(pendingRoute, /LEFT JOIN intelligence_patch_generation_requests/);
+  assert.match(pendingRoute, /requestId:row\.request_id/);
+  assert.match(proposalPrRunnerSource, /proposal\.requestId/);
+  assert.match(proposalPrRunnerSource, /!\/\\.retry\[0-9\]\+\$\/i\.test\(requestId\)/);
+  assert.match(proposalPrRunnerSource, /retry limit was already used/);
+});
