@@ -29,7 +29,7 @@ test("redacts credentials and bounds diagnostic messages", () => {
     errorMessage: "Bearer abc123 AIza123456789012345678901234 sk-123456789012345678901234 " + "x".repeat(60)
   }]);
   assert.doesNotMatch(result.errorMessage, /abc123|AIza|sk-|x{48}/);
-  assert.ok(result.errorMessage.length <= 180);
+  assert.ok(result.errorMessage.length <= 120);
 });
 
 test("caps provider attempts at four and rejects non-arrays", () => {
