@@ -3807,6 +3807,7 @@ test("Agent task claim tokens fence checkpoint and result commits to the current
   assert.match(claimRoute, /WHERE id=\? AND status IN \('queued','accepted','retry_wait'\)/);
   assert.match(claimRoute, /if \(!Number\(claimed\?\.meta\?\.changes \|\| 0\)\) return json\(\{success:true,task:null,retry:true\}\)/);
   assert.match(claimRoute, /formatIntelligenceTask\(row\),claimToken/);
+  assert.match(claimRoute, /diagnosticStage = "record_claim_event"/, "claim-event persistence failures must retain their exact diagnostic stage");
   const resultStart = workerSource.indexOf('const agentResultMatch', checkpointStart);
   const resultEnd = workerSource.indexOf('return error("Not found",404);', resultStart);
   const checkpointRoute = workerSource.slice(checkpointStart, resultStart);
