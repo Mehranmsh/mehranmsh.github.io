@@ -710,7 +710,7 @@ test("real Worker proposal queue quarantines malformed rows and fences legacy cl
       return {
         bind(...args) { values = args; return this; },
         async run() {
-          if (/^\s*(CREATE TABLE|CREATE INDEX|ALTER TABLE)/i.test(sql)) return { meta: { changes: 0 } };
+          if (/^\s*(CREATE|ALTER|DROP|PRAGMA)\b/i.test(sql)) return { meta: { changes: 0 } };
           if (sql.includes("SET status='failed',failure_code=?")) {
             const [code, id, expectedStatus] = values;
             const row = rows.find(item => item.proposal_id === id && item.status === expectedStatus);
