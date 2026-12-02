@@ -1,5 +1,6 @@
 const CONTRACTS = Object.freeze([
   ["task_claim_and_result", "scripts/intelligence-agent.mjs", ["/agent/v1/tasks/next", "/result"]],
+  ["worker_task_claim_policy", "worker.js", ['url.searchParams.get("mode") || "deterministic"', "areAutomaticIntelligenceAIPatchTasksEnabled(env)", "ai_patch_tasks_disabled"]],
   ["capability_policy", "scripts/intelligence-capabilities.mjs", ["INTELLIGENCE_CAPABILITIES", "validateIntelligenceCapabilityRequest", "user_data_access", "transaction_execution", "read_secrets", "wallet_operations"]],
   ["failure_diagnostics", "scripts/intelligence-executor-diagnostics.mjs", ["serializeExecutorFailure", "extractSafeExecutorStage"]],
   ["root_cause_planning", "scripts/intelligence-remediation-planner.mjs", ["FAILURE_CATEGORIES", "read-only remediation planner"]],
