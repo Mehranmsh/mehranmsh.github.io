@@ -7692,8 +7692,8 @@ async function ingestPrivateIntelligenceInbox(env) {
             ...(repairMode ? ["propose_code_patch"] : [])
           ],
           forbidden: repairMode
-            ? ["direct_source_writes","production_patch_application","unisolated_branch_creation","non_draft_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"]
-            : ["source_changes","patch_application","branch_creation","pull_request_creation","merge","deployment","secret_access","credential_output","wallet_operations","financial_operations","arbitrary_shell","production_state_changes"],
+            ? ["direct_source_writes","production_patch_application","unisolated_branch_creation","non_draft_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","user_data_access","wallet_data_access","wallet_operations","transaction_execution","financial_operations","arbitrary_shell","changes_to_production_state"]
+            : ["source_changes","patch_application","branch_creation","pull_request_creation","merge","deployment","secret_access","credential_output","user_data_access","wallet_operations","transaction_execution","financial_operations","arbitrary_shell","production_state_changes"],
           deliverables: Array.isArray(mission.deliverables) ? mission.deliverables.slice(0, 6).map(item => cleanText(item, 300)) : [],
           evidence
         },
