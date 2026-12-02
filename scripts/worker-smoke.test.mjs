@@ -4595,9 +4595,10 @@ test("verified proposal PR runner preserves GitHub list responses for idempotent
 });
 
 test("unmatched deterministic repairs fall through to the guarded AI proposal path", () => {
-  assert.match(intelligenceAgentSource, /const repairRuleId = selectDeterministicRepairRule/);
+  assert.match(intelligenceAgentSource, /planIntelligenceRepairRoute\(\{ baseSha: requestedSha, targetPath, source \}\)/);
   assert.match(intelligenceAgentSource, /const proposalPayload = \{ baseSha: requestedSha, objective, targetPath, requestId \}/);
-  assert.match(intelligenceAgentSource, /if \(repairRuleId\) proposalPayload\.repairRuleId = repairRuleId/);
+  assert.match(intelligenceAgentSource, /if \(repairRoute\.repairRuleId\) proposalPayload\.repairRuleId = repairRoute\.repairRuleId/);
+  assert.match(intelligenceAgentSource, /if \(!repairRoute\.ok\)/);
   assert.match(intelligenceAgentSource, /request\("\/agent\/v1\/patch-proposals\/generate"/);
   assert.doesNotMatch(intelligenceAgentSource, /No unique allowlisted deterministic repair rule matched/);
   assert.match(intelligenceAgentSource, /isolated tests and draft review are required before application/);
