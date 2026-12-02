@@ -53,7 +53,7 @@ test("autonomy readiness audit rejects unsafe or ambiguous inventories", () => {
 
 test("autonomy readiness reports per-module source, entrypoint, and local test evidence", () => {
   const result = auditIntelligenceAutonomy([
-    { path: "social/index.html", source: "<main>Social</main>" },
+    { path: "index.html", source: '<main id="page-social"></main><main id="page-nexus"></main><main id="page-ai"></main>' },
     { path: "social/feed.mjs", source: "export function feed() {}" },
     { path: "social/feed.test.mjs", source: "test feed fixture" },
     { path: "nexus/catalog.mjs", source: "export function catalog() {}" },
@@ -63,9 +63,9 @@ test("autonomy readiness reports per-module source, entrypoint, and local test e
   ]);
   const modules = result.applicationModuleAudit;
   assert.equal(modules.modules.social, true);
-  assert.equal(modules.details.find(item => item.id === "social").sourceFileCount, 2);
+  assert.equal(modules.details.find(item => item.id === "social").sourceFileCount, 3);
   assert.equal(modules.details.find(item => item.id === "social").testFileCount, 1);
-  assert.deepEqual(modules.details.find(item => item.id === "social").entrypoints, ["social/index.html"]);
+  assert.deepEqual(modules.details.find(item => item.id === "social").entrypoints, ["index.html#page-social", "social/index.html"]);
   assert.equal(modules.details.find(item => item.id === "nexus").coverageAssessment, "coverage_not_demonstrated");
   assert.deepEqual(modules.modulesWithoutLocalTests, ["nexus", "ai", "music", "studio"]);
 });
