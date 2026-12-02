@@ -67,14 +67,30 @@ test("diagnostic summary detects active packages and generator reservations", ()
 
 test("diagnostic summary recognizes stale active package status only when its task ledger is terminal", () => {
   const stale = summarizeIntelligenceDiagnostics({
-    packages: { total: 5, attentionRequiredCount: 2, byStatus: [{ status: "in_progress", packageCount: 1 }] },
+    packages: {
+      total: 5, attentionRequiredCount: 2,
+      byStatus: [{ status: "in_progress", packageCount: 1 }],
+      blockers: [{
+        id: "42e834b8-5167-4dc6-9eb8-fc7b89d2da86",
+        status: "in_progress", updatedAt: "2026-11-30T08:00:00.000Z",
+        tasks: { queued: 0, accepted: 0, inProgress: 0, retryWaiting: 0, awaitingApproval: 0 }
+      }]
+    },
     taskLedger: [{ packageStatus: "in_progress", taskStatus: "completed", taskCount: 4 }]
   });
   assert.equal(stale.activePackages, 1);
   assert.equal(stale.activePackagesAreStale, true);
 
   const live = summarizeIntelligenceDiagnostics({
-    packages: { total: 5, attentionRequiredCount: 2, byStatus: [{ status: "in_progress", packageCount: 1 }] },
+    packages: {
+      total: 5, attentionRequiredCount: 2,
+      byStatus: [{ status: "in_progress", packageCount: 1 }],
+      blockers: [{
+        id: "42e834b8-5167-4dc6-9eb8-fc7b89d2da86",
+        status: "in_progress", updatedAt: "2026-11-30T08:00:00.000Z",
+        tasks: { queued: 0, accepted: 0, inProgress: 1, retryWaiting: 0, awaitingApproval: 0 }
+      }]
+    },
     taskLedger: [
       { packageStatus: "in_progress", taskStatus: "completed", taskCount: 3 },
       { packageStatus: "in_progress", taskStatus: "in_progress", taskCount: 1 }
@@ -90,7 +106,7 @@ test("diagnostic summary recognizes stale active package status only when its ta
   assert.equal(unknown.activePackagesAreStale, false);
 });
 
-test("self-repair reconciles an old active package whose task ledger is entirely terminal", async () => {
+test("self-repair reconciles a stale empty active package that has no task-ledger rows", async () => {
   const calls = [];
   let diagnosticsRead = 0;
   const packageId = "42e834b8-5167-4dc6-9eb8-fc7b89d2da86";
@@ -109,7 +125,8 @@ test("self-repair reconciles an old active package whose task ledger is entirely
               tasks: { queued: 0, accepted: 0, inProgress: 0, retryWaiting: 0, awaitingApproval: 0, terminalProblem: 0 }
             }]
           },
-          taskLedger: [{ packageStatus: "in_progress", taskStatus: "completed", taskCount: 4 }],
+          // Empty orphan packages have no task-ledger rows at all.
+          taskLedger: [],
           blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 2 }]
         })
       };
