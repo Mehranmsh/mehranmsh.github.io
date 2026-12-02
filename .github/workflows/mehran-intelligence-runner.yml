@@ -96,6 +96,7 @@ jobs:
           import { readBoundedResponse } from "./scripts/intelligence-bounded-response.mjs";
           import { resolveIntelligenceFailureStage } from "./scripts/intelligence-failure-stage.mjs";
           import { buildIntelligenceInspectionExcerpt } from "./scripts/intelligence-inspection-excerpts.mjs";
+          import { shouldRetryIntelligenceHttpResponse, intelligenceHttpRetryDelayMs } from "./scripts/intelligence-request-retry.mjs";
           const base = process.env.MEHRAN_AGENT_URL;
           const agentToken = process.env.MEHRAN_AGENT_TOKEN || "";
           const orchestratorToken = process.env.MEHRAN_ORCHESTRATOR_TOKEN || "";
@@ -175,6 +176,14 @@ jobs:
                   try { payload = raw ? JSON.parse(raw) : {}; }
                   catch { throw new Error(`Agent API returned non-JSON HTTP ${response.status}`); }
                   if (!response.ok) {
+                    const requestMethod = String(options.method || "GET").toUpperCase();
+                    if (shouldRetryIntelligenceHttpResponse({
+                      method: requestMethod, path, status: response.status, attempt: requestAttempts
+                    })) {
+                      console.log(`Transient Agent API HTTP ${response.status}; safely retrying ${requestMethod} ${path} (attempt ${requestAttempts + 1}/3).`);
+                      await new Promise(resolve => setTimeout(resolve, intelligenceHttpRetryDelayMs(requestAttempts)));
+                      continue;
+                    }
                     const failure = new Error(`Agent API HTTP ${response.status}: ${String(payload.error || "request failed").slice(0,180)}`);
                     failure.status = response.status;
                     if (payload.diagnostic && typeof payload.diagnostic === "object" && !Array.isArray(payload.diagnostic)) {
