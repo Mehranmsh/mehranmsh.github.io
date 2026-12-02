@@ -297,8 +297,14 @@ async function checkRateLimit(env, request, scope, maxAttempts, windowSeconds, b
 
 // Preserve actionable Workers AI diagnostics without logging prompts, credentials, or request bodies.
 function safeWorkersAIErrorDetails(err) {
-  const clean = (value, max = 220) => String(value ?? "").replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
-    .replace(/[A-Za-z0-9_=-]{48,}/g, "[redacted]")
+  const clean = (value, max = 220) => String(value ?? "")
+    .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[redacted]")
+    .replace(/sk-[A-Za-z0-9_-]{20,}/g, "[redacted]")
+    .replace(/gh[pousr]_[A-Za-z0-9]{20,}/gi, "[redacted]")
+    .replace(/github_pat_[A-Za-z0-9_]{20,}/gi, "[redacted]")
+    .replace(/xox[baprs]-[A-Za-z0-9-]{20,}/gi, "[redacted]")
+    .replace(/[A-Za-z0-9_=-]{32,}/g, "[redacted]")
     .replace(/[\r\n\t]+/g, " ").slice(0, max);
   const cause = err && typeof err.cause === "object" ? err.cause : null;
   return {
