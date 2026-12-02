@@ -35,6 +35,9 @@ test("never retries client errors, unsupported methods, or after the bounded att
 
 test("network retries share the same safe-operation allowlist", () => {
   assert.equal(shouldRetryIntelligenceNetworkFailure({ method: "GET", path: "/agent/v1/work-packages/scope-diagnostics", attempt: 1 }), true);
+  assert.equal(shouldRetryIntelligenceNetworkFailure({ method: "GET", path: "/agent/v1/work-packages/pending-finalization", attempt: 1 }), true);
+  assert.equal(shouldRetryIntelligenceNetworkFailure({ method: "GET", path: "/health", attempt: 1 }), true);
+  assert.equal(shouldRetryIntelligenceNetworkFailure({ method: "GET", path: "/agent/v1/work-packages/package-1", attempt: 1 }), false);
   assert.equal(shouldRetryIntelligenceNetworkFailure({ method: "GET", path: "/agent/v1/tasks/next", attempt: 1 }), false);
   assert.equal(shouldRetryIntelligenceNetworkFailure({ method: "GET", path: "/agent/v1/notifications/next", attempt: 1 }), false);
   assert.equal(shouldRetryIntelligenceNetworkFailure({ method: "POST", path: "/agent/v1/tasks/task-1/checkpoint", attempt: 1 }), true);
