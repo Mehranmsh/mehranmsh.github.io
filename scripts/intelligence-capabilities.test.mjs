@@ -1848,8 +1848,8 @@ test("routine missions are routed through the deterministic planner before any A
 test("runner schedules bounded autonomous self-repair while keeping repository writes isolated", () => {
   assert.match(runnerSource, /runIntelligenceSelfRepair/);
   assert.match(runnerSource, /github\.event_name == 'schedule'/);
-  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: \$\{\{ vars\.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED \|\| 'true' \}\}/);
-  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \$\{\{ vars\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \|\| 'true' \}\}/);
+  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: \$\{\{ vars\.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED \|\| 'false' \}\}/);
+  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \$\{\{ vars\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \|\| 'false' \}\}/);
   assert.match(runnerSource, /contents: read/);
   assert.doesNotMatch(runnerSource, /contents: write|pull-requests: write/);
 });
