@@ -16,6 +16,16 @@ const CONTRACTS = Object.freeze([
   ["scheduled_runner", ".github/workflows/mehran-intelligence-runner.yml", ["runIntelligenceSelfRepair", "source_security_audit", "inspect_repository", "run_repository_tests", "propose_code_patch"]]
 ]);
 
+const APPLICATION_MODULES = Object.freeze([
+  { id: "social", roots: ["social/"], entrypoints: ["social.html"] },
+  { id: "nexus", roots: ["nexus/"], entrypoints: ["nexus.html"] },
+  { id: "ai", roots: ["ai/"], entrypoints: ["ai.html"] },
+  { id: "music", roots: ["music-studio/"], entrypoints: ["music-studio.html"] },
+  { id: "studio", roots: ["studio/"], entrypoints: [] }
+]);
+const TEST_FILE = /(?:^|\\/)[^/]+\\.(?:test|spec)\\.(?:mjs|cjs|js|ts)$/i;
+const SOURCE_FILE = /\\.(?:mjs|cjs|js|jsx|ts|tsx|html|css|py)$/i;
+
 function sourceMap(sourceFiles) {
   if (!Array.isArray(sourceFiles) || sourceFiles.length > 5000) return null;
   const map = new Map();
@@ -25,6 +35,35 @@ function sourceMap(sourceFiles) {
     map.set(item.path, item.source);
   }
   return map;
+}
+
+function inspectApplicationModules(sources) {
+  const paths = [...sources.keys()];
+  const details = APPLICATION_MODULES.map((module) => {
+    const modulePaths = paths.filter((path) =>
+      module.roots.some((root) => path.startsWith(root)) || module.entrypoints.includes(path)
+    );
+    const sourcePaths = modulePaths.filter((path) => SOURCE_FILE.test(path) && !TEST_FILE.test(path));
+    const tests = modulePaths.filter((path) => TEST_FILE.test(path));
+    const entrypoints = module.entrypoints.filter((path) => sources.has(path));
+    const htmlEntrypoints = modulePaths.filter((path) => /\\.html$/i.test(path));
+    return {
+      id: module.id,
+      present: modulePaths.length > 0,
+      sourceFileCount: sourcePaths.length,
+      testFileCount: tests.length,
+      entrypoints: [...new Set([...entrypoints, ...htmlEntrypoints])].sort(),
+      testEvidence: tests.length > 0 ? "module_local_tests_found" : "no_module_local_test_evidence",
+      coverageAssessment: tests.length > 0 ? "test_files_present_review_required" : "coverage_not_demonstrated"
+    };
+  });
+  return {
+    modules: Object.fromEntries(details.map((item) => [item.id, item.present])),
+    details,
+    presentCount: details.filter((item) => item.present).length,
+    moduleCount: details.length,
+    modulesWithoutLocalTests: details.filter((item) => item.present && item.testFileCount === 0).map((item) => item.id)
+  };
 }
 
 /**
@@ -47,14 +86,8 @@ export function auditIntelligenceAutonomy(sourceFiles) {
       missingMarkers
     };
   });
-  const applicationModules = {
-    social: sources.has("social.html") || [...sources.keys()].some((path) => path.startsWith("social/")),
-    nexus: sources.has("nexus.html") || [...sources.keys()].some((path) => path.startsWith("nexus/")),
-    ai: sources.has("ai.html") || [...sources.keys()].some((path) => path.startsWith("ai/")),
-    music: sources.has("music-studio.html") || [...sources.keys()].some((path) => path.startsWith("music-studio/")),
-    studio: [...sources.keys()].some((path) => path.startsWith("studio/"))
-  };
-  const testFiles = [...sources.keys()].filter((path) => /(?:^|\/)[^/]+\.(?:test|spec)\.(?:mjs|cjs|js|ts)$/.test(path));
+  const applicationModuleAudit = inspectApplicationModules(sources);
+  const testFiles = [...sources.keys()].filter((path) => TEST_FILE.test(path));
   const blockers = checks.filter((check) => !check.passed).map((check) => ({
     code: check.present ? "contract_marker_missing" : "required_component_missing",
     component: check.id,
@@ -69,11 +102,13 @@ export function auditIntelligenceAutonomy(sourceFiles) {
     passedContracts: checks.filter((check) => check.passed).length,
     blockers,
     checks,
-    applicationModules,
+    applicationModules: applicationModuleAudit.modules,
+    applicationModuleAudit,
     testFileCount: testFiles.length,
     testFiles: testFiles.slice(0, 100),
     limitations: [
       "Static source markers do not prove runtime execution or service health.",
+      "Module-local test files are evidence of test presence only; they do not prove test quality or passing results.",
       "A passing readiness audit does not replace CI, end-to-end tests, or production verification.",
       "Secrets, user data, wallet data, and transaction execution are outside this audit."
     ]
