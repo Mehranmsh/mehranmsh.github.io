@@ -16,6 +16,7 @@ test("never retries task claims because GET /tasks/next mutates the claim lease"
     assert.equal(shouldRetryIntelligenceHttpResponse({ method: "GET", path: "/agent/v1/notifications/next", status, attempt: 1 }), false);
   }
   assert.equal(shouldRetryIntelligenceHttpResponse({ method: "GET", path: "/agent/v1/work-packages/pending-finalization", status: 503, attempt: 1 }), true);
+  assert.equal(shouldRetryIntelligenceHttpResponse({ method: "GET", path: "/agent/v1/work-packages/package-1", status: 503, attempt: 1 }), false);
 });
 
 test("retries every transient status for the idempotent checkpoint endpoint only", () => {
