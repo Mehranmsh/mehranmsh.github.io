@@ -3875,6 +3875,10 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
       let args = [];
       return {
         bind(...values) { args = values; return this; },
+        async all() {
+          if (sql.includes("last_error_code='non_retryable_agent_error'")) return { results: [] };
+          throw new Error("Unexpected claim lifecycle all(): " + sql);
+        },
         async first() {
           if (sql.includes("SELECT t.id,t.status FROM intelligence_tasks t")) {
             if (state.releaseCandidates) {
