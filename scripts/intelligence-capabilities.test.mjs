@@ -60,7 +60,7 @@ test("Workers AI inference failures expose only bounded sanitized diagnostics to
   assert.match(workerSource, /noProviderConfigured \? "ai_binding_unavailable"/);
   assert.match(workerSource, /onlyQuotaBlocked \? "daily_ai_budget_unavailable"/);
   assert.match(runnerSource, /payload\.diagnostic\.stage === "workers_ai_inference"/);
-  assert.match(runnerSource, /causeMessage: String\(diagnostic\.causeMessage \|\| ""\)\.slice\(0, 180\)/);
+  assert.ok(runnerSource.includes('causeMessage: String(diagnostic.causeMessage || "").replace('));
   assert.match(runnerSource, /providerAttempts: \(Array\.isArray\(diagnostic\.providerAttempts\) \? diagnostic\.providerAttempts : \[\]\)\.slice\(0, 4\)\.map/);
   assert.match(runnerSource, /const providers = new Set\(\["cloudflare", "groq", "gemini", "openrouter", "policy"\]\)/);
   assert.match(runnerSource, /const reasons = new Set\(\["not_configured", "daily_quota_circuit_open", "budget_reservation_error", "daily_quota", "quota_or_rate_limit", "authentication_failed", "provider_error", "non_free_model_blocked"\]\)/);
