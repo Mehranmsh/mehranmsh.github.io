@@ -242,7 +242,7 @@ export function inspectRepository(payload) {
   const safetyBoundaryAudit = auditIntelligenceSafetyBoundaries(dependencySources);
   const autonomyReadiness = auditIntelligenceAutonomy(dependencySources);
   const migrationPaths = inventoryMode
-    ? trackedPaths.filter(path => /(?:^|\\/)(?:migrations?|schema)\\/.*\\.(?:sql|js|mjs)$/i.test(path))
+    ? trackedPaths.filter(path => /(?:^|\/)(?:migrations?|schema)\/.*\.(?:sql|js|mjs)$/i.test(path))
     : [];
   const platformAudit = auditPlatformSurface(dependencySources, migrationPaths);
   const sourceFileEvidence = {};
