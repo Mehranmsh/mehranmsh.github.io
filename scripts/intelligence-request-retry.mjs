@@ -1,6 +1,6 @@
 /**
  * Retry only transient HTTP failures at operations whose repetition is safe.
- * Allowlisted GETs are read-only, except task-claim GET which mutates a lease.
+ * GET retries use a strict read-only route allowlist; unknown GET routes are denied.
  * The task checkpoint endpoint is an idempotent upsert
  * guarded by the same live claim token and identical request body.
  * Terminal task-result POSTs are deliberately excluded because they consume
