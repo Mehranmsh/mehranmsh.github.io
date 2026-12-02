@@ -180,6 +180,24 @@ export const INTELLIGENCE_CAPABILITIES = Object.freeze({
     description: "The agent cannot access wallets, keys, or move assets.",
     inputSchema: {}
   }),
+  user_data_access: freezeCapability({
+    id: "user_data_access",
+    status: "blocked",
+    permissionTier: "forbidden",
+    executors: [],
+    requiresApproval: true,
+    description: "The agent cannot access private user profiles, personal records, or account data.",
+    inputSchema: {}
+  }),
+  transaction_execution: freezeCapability({
+    id: "transaction_execution",
+    status: "blocked",
+    permissionTier: "human_approval",
+    executors: [],
+    requiresApproval: true,
+    description: "Transactions are not executed by the autonomous agent; any future transaction flow must be separate, user-signed, and explicitly confirmed by the user for each transaction.",
+    inputSchema: {}
+  }),
   arbitrary_shell: freezeCapability({
     id: "arbitrary_shell",
     status: "blocked",
