@@ -23,7 +23,7 @@ test("dynamic inventory excludes secrets and generated output while including sa
     "coverage/report.json", "docs/readme.md"
   ]);
   assert.deepEqual(paths, [
-    ".github/workflows/deploy.yml", ".github/workflows/intelligence-checks.yaml", "src/app.js"
+    "src/app.js", ".github/workflows/deploy.yml", ".github/workflows/intelligence-checks.yaml"
   ]);
 });
 
