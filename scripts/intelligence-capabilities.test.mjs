@@ -149,12 +149,14 @@ test("deterministic task claims include inspection and fixed tests but exclude A
   const claimEnd = workerSource.indexOf("const checkpointMatch", claimStart);
   assert.ok(claimStart >= 0 && claimEnd > claimStart);
   const claim = workerSource.slice(claimStart, claimEnd);
-  assert.match(claim, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "all"/);
+  assert.match(claim, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "deterministic"/);
+  assert.match(claim, /claimMode !== "deterministic" && claimMode !== "patch-proposals-only"/);
   assert.match(claim, /claimMode === "deterministic"/);
-  assert.match(claim, /claimMode === "patch-proposals-only"/);
+  assert.match(claim, /claimMode === "patch-proposals-only" && !areAutomaticIntelligenceAIPatchTasksEnabled\(env\)/);
+  assert.match(claim, /reason:"ai_patch_tasks_disabled"/);
   assert.match(claim, /\? "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests'"/);
-  assert.match(claim, /: claimMode === "all"/);
-  assert.match(claim, /\? "'propose_code_patch'"/);
+  assert.match(claim, /: "'propose_code_patch'"/);
+  assert.doesNotMatch(claim, /claimMode === "all"/);
   assert.match(claim, /"SELECT t\.id,t\.status FROM intelligence_tasks[\s\S]*claimableActionTypes/);
 });
 
