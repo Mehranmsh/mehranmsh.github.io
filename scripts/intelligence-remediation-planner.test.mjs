@@ -275,3 +275,19 @@ test("request-boundary diagnostics distinguish route, phase, method, attempts, a
   assert.equal(JSON.stringify(fingerprints).includes("never-return-this"), false);
   assert.equal(JSON.stringify(fingerprints).includes("run-123-4"), false);
 });
+
+
+test("provider inference failures retain only safe provider attempt fingerprints", () => {
+  const fingerprints = buildIntelligenceFailureFingerprints([
+    { action_type: "inspect_repository", result_text: 'Bounded runner failed: upstream_unavailable. Safe diagnostic: {"stage":"workers_ai_inference","phase":"execute","failureCode":"upstream_unavailable","httpStatus":503,"providerAttempts":[{"provider":"cloudflare","reason":"daily_quota","stage":"inference","status":429,"errorName":"Error","errorCode":"QUOTA","errorMessage":"quota exhausted"},{"provider":"openrouter","reason":"provider_error","stage":"provider_request","status":503,"errorMessage":"Bearer hidden-token"}]}' },
+    { action_type: "inspect_repository", result_text: 'Bounded runner failed: upstream_unavailable. Safe diagnostic: {"stage":"workers_ai_inference","phase":"execute","failureCode":"upstream_unavailable","httpStatus":503,"providerAttempts":[{"provider":"gemini","reason":"authentication_failed","stage":"provider_request","status":401}]}' }
+  ]);
+  assert.equal(fingerprints.length, 2, "different provider outcomes must remain separately diagnosable");
+  const cloudflare = fingerprints.find(item => item.providerAttempts?.some(attempt => attempt.provider === "cloudflare"));
+  const gemini = fingerprints.find(item => item.providerAttempts?.some(attempt => attempt.provider === "gemini"));
+  assert.equal(cloudflare.httpStatus, 503);
+  assert.equal(cloudflare.providerAttempts[0].reason, "daily_quota");
+  assert.equal(gemini.providerAttempts[0].reason, "authentication_failed");
+  assert.equal(JSON.stringify(fingerprints).includes("hidden-token"), false);
+  assert.equal(JSON.stringify(fingerprints).includes("Bearer"), false);
+});
