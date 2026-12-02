@@ -14,6 +14,7 @@ const workerSource = await readFile(new URL("../worker.js", import.meta.url), "u
 const indexSource = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const runnerSource = await readFile(new URL("../.github/workflows/mehran-intelligence-runner.yml", import.meta.url), "utf8");
 const proposalPrRunnerSource = await readFile(new URL("./intelligence-proposal-pr-runner.mjs", import.meta.url), "utf8");
+const intelligenceAgentSource = await readFile(new URL("./intelligence-agent.mjs", import.meta.url), "utf8");
 const musicStudioSource = await readFile(new URL("../music-studio.html", import.meta.url), "utf8");
 const capabilityImport = 'import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";';
 const patchStoreImport = 'import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";';
@@ -4592,3 +4593,13 @@ test("verified proposal PR runner preserves GitHub list responses for idempotent
   assert.match(proposalPrRunnerSource, /existingCommit\.tree\?\.sha !== tree\.sha/);
   assert.match(proposalPrRunnerSource, /existingCommit\.parents\?\.\[0\]\?\.sha !== baseSha/);
 });
+
+test("unmatched deterministic repairs fall through to the guarded AI proposal path", () => {
+  assert.match(intelligenceAgentSource, /const repairRuleId = selectDeterministicRepairRule/);
+  assert.match(intelligenceAgentSource, /const proposalPayload = \{ baseSha: requestedSha, objective, targetPath, requestId \}/);
+  assert.match(intelligenceAgentSource, /if \(repairRuleId\) proposalPayload\.repairRuleId = repairRuleId/);
+  assert.match(intelligenceAgentSource, /request\("\/agent\/v1\/patch-proposals\/generate"/);
+  assert.doesNotMatch(intelligenceAgentSource, /No unique allowlisted deterministic repair rule matched/);
+  assert.match(intelligenceAgentSource, /isolated tests and draft review are required before application/);
+});
+
