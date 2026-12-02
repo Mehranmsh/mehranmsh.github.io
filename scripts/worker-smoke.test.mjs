@@ -280,6 +280,12 @@ test("scheduled scheduler declares its own diagnostic stage before recovery bran
   assert.match(scheduled, /let diagnosticStage = "prepare_task_table"/);
   assert.match(scheduled, /diagnosticStage = "record_claim_event"/);
   assert.ok(scheduled.includes('const storedDiagnostic = "stage=" + diagnosticStage'));
+  assert.match(scheduled, /generated\.success === true && Boolean\(generated\.workPackageId\)/,
+    "a newly created deterministic package must be eligible to wake the runner");
+  assert.match(scheduled, /generated\.duplicate !== true && generated\.skipped !== true/,
+    "duplicate or skipped routine packages must not create redundant runner dispatches");
+  assert.match(scheduled, /await triggerIntelligenceRunner\(env\)/,
+    "the scheduler must dispatch the runner after persisting a new deterministic package");
   assert.ok(workerSource.includes("classifyIntelligenceSchedulerStage(latest.error_text)"));
 });
 
@@ -1781,6 +1787,8 @@ test("scheduled Intelligence runner is single-flight and delegates read-only ins
   assert.match(runner, /schedule:/);
   assert.match(runner, /cron: "7,22,37,52 \* \* \* \*"/, "scheduled runner must use four staggered 15-minute ticks per hour");
   assert.match(runner, /concurrency:/);
+  assert.match(runner, /group:\s*mehran-intelligence-private-runner-main/,
+    "scheduled and Worker-dispatched ticks must share one concurrency group");
   assert.match(runner, /cancel-in-progress:\s*false/,
     "an active runner must not be cancelled by a later scheduled tick");
   const timeoutMatch = runner.match(/timeout-minutes:\s*(\d+)/);
