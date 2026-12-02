@@ -125,12 +125,16 @@ test("HTTP failure fingerprints retain exact status, task action, and bounded ex
   assert.equal(JSON.stringify(fingerprints).includes("rejected input"), false);
 });
 
-test("failure fingerprint classification never leaks raw errors or unapproved stage labels", () => {
+test("legacy failures retain only their known action boundary, never unsafe stage text", () => {
   const fingerprints = buildIntelligenceFailureFingerprints([
-    { action_type: "inspect_repository", result_text: "stage=read_secret_value; token=never-return-this-value HTTP 404" }
+    { action_type: "inspect_repository", result_text: "stage=read_secret_value; token=never-return-this-value HTTP 404" },
+    { action_type: "run_repository_tests", result_text: "opaque test failure with no structured stage" },
+    { action_type: "source_security_audit", result_text: "opaque audit failure with no structured stage" }
   ]);
-  assert.equal(fingerprints[0].failureStage, "unknown_stage");
-  assert.equal(fingerprints[0].httpStatus, 404);
+  assert.equal(fingerprints.find(x => x.actionType === "inspect_repository").failureStage, "repository_inspection");
+  assert.equal(fingerprints.find(x => x.actionType === "inspect_repository").httpStatus, 404);
+  assert.equal(fingerprints.find(x => x.actionType === "run_repository_tests").failureStage, "repository_tests");
+  assert.equal(fingerprints.find(x => x.actionType === "source_security_audit").failureStage, "source_security_audit");
   assert.equal(JSON.stringify(fingerprints).includes("never-return-this-value"), false);
   assert.equal(JSON.stringify(fingerprints).includes("read_secret_value"), false);
 });
