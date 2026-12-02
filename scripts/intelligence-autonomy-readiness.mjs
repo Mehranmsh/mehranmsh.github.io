@@ -46,17 +46,23 @@ function inspectApplicationModules(sources) {
     );
     const sourcePaths = modulePaths.filter((path) => SOURCE_FILE.test(path) && !TEST_FILE.test(path));
     const tests = modulePaths.filter((path) => TEST_FILE.test(path));
+    const relatedTests = paths.filter((path) => TEST_FILE.test(path) && !modulePaths.includes(path) &&
+      (module.roots.some((root) => sources.get(path).includes(root)) ||
+       (module.pageMarker && sources.get(path).includes(module.pageMarker)) ||
+       module.entrypoints.some((entrypoint) => sources.get(path).includes(entrypoint))));
     const entrypoints = module.entrypoints.filter((path) => sources.has(path));
     if (module.pageMarker && modulePaths.includes("index.html")) entrypoints.push("index.html#" + module.pageMarker.match(/page-[a-z0-9-]+/i)?.[0]);
-    const htmlEntrypoints = modulePaths.filter((path) => /\.html$/i.test(path) && !(path === "index.html" && module.pageMarker));
+    const htmlEntrypoints = modulePaths.filter((path) => /\\.html$/i.test(path) && !(path === "index.html" && module.pageMarker));
     return {
       id: module.id,
       present: modulePaths.length > 0,
       sourceFileCount: sourcePaths.length,
       testFileCount: tests.length,
+      relatedTestFileCount: relatedTests.length,
+      relatedTestFiles: relatedTests.slice(0, 20),
       entrypoints: [...new Set([...entrypoints, ...htmlEntrypoints])].sort(),
-      testEvidence: tests.length > 0 ? "module_local_tests_found" : "no_module_local_test_evidence",
-      coverageAssessment: tests.length > 0 ? "test_files_present_review_required" : "coverage_not_demonstrated"
+      testEvidence: tests.length > 0 ? "module_local_tests_found" : relatedTests.length > 0 ? "cross_module_test_references_found" : "no_module_test_evidence",
+      coverageAssessment: tests.length > 0 || relatedTests.length > 0 ? "test_files_present_review_required" : "coverage_not_demonstrated"
     };
   });
   return {
