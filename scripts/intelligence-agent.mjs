@@ -40,7 +40,8 @@ async function request(path, options = {}) {
   // Only retry read-only GET requests. POST mutations (claims, checkpoints,
   // patch generation, and task results) are never replayed without an
   // explicit idempotency contract.
-  const maxAttempts = method === "GET" ? 3 : 1;
+  const retrySafe = method === "GET" && safeStage !== "task_claim";
+  const maxAttempts = retrySafe ? 3 : 1;
   const retryableTransportCodes = new Set([
     "ECONNRESET", "ECONNREFUSED", "EPIPE", "ENOTFOUND",
     "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET"
