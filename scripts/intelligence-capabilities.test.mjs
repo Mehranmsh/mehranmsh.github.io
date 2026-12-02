@@ -400,7 +400,7 @@ test("pull request creation is active only through the dedicated verified propos
 });
 
 test("merge, deployment, secrets, wallet and arbitrary shell capabilities remain blocked", () => {
-  for (const id of ["merge_pull_request", "deploy", "read_secrets", "wallet_operations", "arbitrary_shell"]) {
+  for (const id of ["merge_pull_request", "deploy", "read_secrets", "wallet_operations", "user_data_access", "transaction_execution", "arbitrary_shell"]) {
     assert.equal(getIntelligenceCapability(id).status, "blocked");
     assert.deepEqual(getIntelligenceCapability(id).executors, []);
     assert.equal(validateIntelligenceCapabilityRequest(id, {}).ok, false);
@@ -464,10 +464,12 @@ test("bounded patch proposals and verified draft PR creation are pre-authorized 
     title: "[INTELLIGENCE] Add bounded regression test",
     headSha: "a".repeat(40)
   }).ok, true);
-  for (const id of ["merge_pull_request", "deploy", "read_secrets", "wallet_operations", "arbitrary_shell"]) {
+  for (const id of ["merge_pull_request", "deploy", "read_secrets", "wallet_operations", "user_data_access", "transaction_execution", "arbitrary_shell"]) {
     assert.equal(getIntelligenceCapability(id).requiresApproval, true, id);
     assert.equal(getIntelligenceCapability(id).autonomous, undefined, id);
   }
+  assert.match(getIntelligenceCapability("user_data_access").description, /cannot access private user profiles, personal records, or account data/);
+  assert.match(getIntelligenceCapability("transaction_execution").description, /separate, user-signed, and explicitly confirmed/);
 });
 
 test("draft PR automation is isolated, main-only, test-gated, and never merges or deploys", () => {
