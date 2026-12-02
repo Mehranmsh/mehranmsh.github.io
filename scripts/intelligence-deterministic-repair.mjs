@@ -1,0 +1,57 @@
+import { isAllowedPatchPath, validatePatchProposal } from "./intelligence-patch-policy.mjs";
+
+const RULES = Object.freeze({
+  "remove-standalone-debugger-v1": Object.freeze({
+    summary: "Remove a confirmed standalone debugger statement",
+    match: line => /^[\\t ]*debugger;[\\t ]*$/.test(line),
+    replacement: ""
+  })
+});
+
+function fail(code) { return { ok: false, code }; }
+
+export function listDeterministicRepairRules() {
+  return Object.keys(RULES);
+}
+
+export function buildDeterministicRepairPatch({ ruleId, baseSha, targetPath, source } = {}) {
+  if (typeof ruleId !== "string" || !Object.hasOwn(RULES, ruleId)) return fail("unknown_deterministic_rule");
+  if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) return fail("invalid_base_sha");
+  if (!isAllowedPatchPath(targetPath)) return fail("path_not_allowed");
+  if (typeof source !== "string" || !source.length || new TextEncoder().encode(source).byteLength > 128 * 1024) return fail("invalid_source");
+  if (source.includes("\r")) return fail("unsupported_source_encoding");
+
+  const lines = source.endsWith("\n") ? source.slice(0, -1).split("\n") : source.split("\n");
+  const rule = RULES[ruleId];
+  const matches = [];
+  for (let index = 0; index < lines.length; index++) if (rule.match(lines[index])) matches.push(index);
+  if (matches.length === 0) return fail("deterministic_pattern_not_found");
+  if (matches.length !== 1) return fail("deterministic_pattern_ambiguous");
+
+  const index = matches[0];
+  const lineNumber = index + 1;
+  const diff = [
+    "--- a/" + targetPath,
+    "+++ b/" + targetPath,
+    "@@ -" + lineNumber + ",1 +" + lineNumber + ",0 @@",
+    "-" + lines[index],
+    ""
+  ].join("\n");
+  const validated = validatePatchProposal({
+    baseSha,
+    targetPaths: [targetPath],
+    summary: rule.summary,
+    diff
+  });
+  if (!validated.ok) return validated;
+  return {
+    ok: true,
+    ruleId,
+    baseSha,
+    targetPath,
+    summary: rule.summary,
+    diff,
+    validation: validated,
+    mode: "deterministic_no_ai"
+  };
+}
