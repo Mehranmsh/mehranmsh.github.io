@@ -4634,6 +4634,6 @@ test("proposal queue returns persisted request lineage and runner caps retry dep
   assert.match(pendingRoute, /LEFT JOIN intelligence_patch_generation_requests/);
   assert.match(pendingRoute, /requestId:row\.request_id/);
   assert.match(proposalPrRunnerSource, /proposal\.requestId/);
-  assert.match(proposalPrRunnerSource, /!\/\\.retry\[0-9\]\+\$\/i\.test\(requestId\)/);
+  assert.match(proposalPrRunnerSource, /!\/\\\.retry\[0-9\]\+\$\/i\.test\(requestId\)/);
   assert.match(proposalPrRunnerSource, /retry limit was already used/);
 });
