@@ -44,3 +44,18 @@ test("all platform audits reject unsafe inventories", () => {
   assert.equal(auditFrontendModuleSurface(null).status, "blocked");
   assert.equal(auditOutboundCallSurface(null).status, "blocked");
 });
+
+test("migration audit includes path-only tracked migrations without reading their contents", () => {
+  const result = auditPlatformSurface(
+    [{ path: "worker.js", source: "" }],
+    ["db/migrations/001_init.sql", "db/migrations/001_duplicate.sql", "schema/002_views.mjs"]
+  );
+  assert.equal(result.status, "completed");
+  assert.equal(result.migrationInventory.migrationCount, 3);
+  assert.ok(result.migrationInventory.findings.some(item => item.code === "duplicate_migration_version"));
+});
+
+test("migration path-only input rejects unsafe paths", () => {
+  const result = auditMigrationInventory([{ path: "worker.js", source: "" }], ["../secrets/001_dump.sql"]);
+  assert.equal(result.status, "blocked");
+});
