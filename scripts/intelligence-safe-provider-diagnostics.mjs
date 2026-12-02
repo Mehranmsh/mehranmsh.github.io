@@ -5,7 +5,7 @@ const REASONS = new Set([
   "provider_error", "non_free_model_blocked"
 ]);
 const STAGES = new Set(["inference", "budget_reservation", "provider_request"]);
-const SAFE_NAME = /^[A-Za-z0-9_.-]{1,80}$/;
+const SAFE_NAME = /^[A-Za-z0-9_.-]{1,60}$/;
 
 function safeMessage(value) {
   return String(value || "")
@@ -14,7 +14,7 @@ function safeMessage(value) {
     .replace(/sk-[A-Za-z0-9_-]{20,}/g, "[redacted]")
     .replace(/[A-Za-z0-9_=-]{48,}/g, "[redacted]")
     .replace(/[\r\n\t]+/g, " ")
-    .slice(0, 180);
+    .slice(0, 120);
 }
 
 function safeName(value) {
