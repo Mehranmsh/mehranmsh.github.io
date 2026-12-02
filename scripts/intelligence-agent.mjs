@@ -123,10 +123,13 @@ async function generatePatchProposal(taskId, payload) {
     const stat = lstatSync(targetPath);
     if (!resolvedPath.startsWith(workspaceRoot + sep) || !stat.isFile() || stat.isSymbolicLink() ||
         stat.size < 1 || stat.size > 128 * 1024) throw new Error("unsafe_source");
-    const blobSha = execFileSync("git", ["rev-parse", requestedSha + ":" + targetPath], {
+    const expectedBlobSha = execFileSync("git", ["rev-parse", requestedSha + ":" + targetPath], {
       encoding: "utf8", timeout: 10000
     }).trim().toLowerCase();
-    if (!/^[a-f0-9]{40}$/.test(blobSha)) throw new Error("unverified_blob");
+    const workingBlobSha = execFileSync("git", ["hash-object", "--", targetPath], {
+      encoding: "utf8", timeout: 10000
+    }).trim().toLowerCase();
+    if (!/^[a-f0-9]{40}$/.test(expectedBlobSha) || workingBlobSha !== expectedBlobSha) throw new Error("unverified_blob");
     source = readFileSync(resolvedPath, "utf8");
     if (Buffer.byteLength(source, "utf8") !== stat.size) throw new Error("source_size_changed");
   } catch {
