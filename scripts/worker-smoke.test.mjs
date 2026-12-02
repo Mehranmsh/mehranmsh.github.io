@@ -282,8 +282,8 @@ test("scheduled scheduler declares its own diagnostic stage before recovery bran
   assert.ok(scheduled.includes('const storedDiagnostic = "stage=" + diagnosticStage'));
   assert.match(scheduled, /generated\.success === true && Boolean\(generated\.workPackageId\)/,
     "a newly created deterministic package must be eligible to wake the runner");
-  assert.match(scheduled, /generated\.duplicate !== true && generated\.skipped !== true/,
-    "duplicate or skipped routine packages must not create redundant runner dispatches");
+  assert.match(scheduled, /generated\.status !== "completed" && generated\.skipped !== true/,
+    "existing unfinished packages must remain eligible for a runner wake-up while completed packages are skipped");
   assert.match(scheduled, /await triggerIntelligenceRunner\(env\)/,
     "the scheduler must dispatch the runner after persisting a new deterministic package");
   assert.ok(workerSource.includes("classifyIntelligenceSchedulerStage(latest.error_text)"));
