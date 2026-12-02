@@ -1,6 +1,12 @@
 const STAGES = new Set(["task_claim","validate_claim_mode","recover_expired_max_attempts","recover_expired_retryable_claims","repair_stale_approval_labels","select_candidate","generate_claim_token","claim_candidate","load_claimed_task","record_claim_event","execute_task","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run","safe_report_execution","agent_api_request","patch_request_validation","patch_generation","worker_response_extraction","patch_validation","analysis_validation","input_validation"]);
 const ACTIONS = new Set(["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"]);
 const RULES = [
+  ["repository_inventory_enumeration_failed", /REPOSITORY_INVENTORY_ENUMERATION_FAILED/],
+  ["repository_inventory_out_of_bounds", /REPOSITORY_INVENTORY_OUT_OF_BOUNDS|REPOSITORY_MODULE_SUMMARY_OUT_OF_BOUNDS/],
+  ["immutable_evidence_mismatch", /REPOSITORY_COMMIT_IDENTITY_UNAVAILABLE/],
+  ["repository_inspection_source_unavailable", /REPOSITORY_INSPECTION_SOURCE_UNAVAILABLE/],
+  ["repository_control_plane_source_unavailable", /REPOSITORY_CONTROL_PLANE_SOURCE_UNAVAILABLE/],
+  ["repository_security_evidence_missing", /REPOSITORY_SECURITY_EVIDENCE_MISSING/],
   ["http_429_rate_limited", /HTTP\s*429\b|rate.?limit|quota exceeded/i],
   ["http_401_unauthorized", /HTTP\s*401\b|unauthorized/i],
   ["http_403_forbidden", /HTTP\s*403\b|forbidden|not authorized/i],
