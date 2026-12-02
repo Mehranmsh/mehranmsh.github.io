@@ -8,9 +8,12 @@ test("retries bounded transient GET responses", () => {
   }
 });
 
-test("retries the idempotent task checkpoint POST only", () => {
-  assert.equal(shouldRetryIntelligenceHttpResponse({ method: "POST", path: "/agent/v1/tasks/task-1/checkpoint", status: 503, attempt: 1 }), true);
+test("retries every transient status for the idempotent checkpoint endpoint only", () => {
+  for (const status of [502, 503, 504]) {
+    assert.equal(shouldRetryIntelligenceHttpResponse({ method: "POST", path: "/agent/v1/tasks/task-1/checkpoint", status, attempt: 1 }), true);
+  }
   assert.equal(shouldRetryIntelligenceHttpResponse({ method: "POST", path: "/agent/v1/tasks/task-1/result", status: 503, attempt: 1 }), false);
+  assert.equal(shouldRetryIntelligenceHttpResponse({ method: "POST", path: "/agent/v1/tasks/task-1/checkpoint/extra", status: 503, attempt: 1 }), false);
 });
 
 test("never retries client errors, unsupported methods, or after the bounded attempt count", () => {
