@@ -8476,13 +8476,14 @@ export default {
         }
         if (path === "/agent/v1/patch-proposals/pending" && method === "GET") {
           await ensureIntelligencePatchProposalTable(env);
+          await ensureIntelligencePatchGenerationRequestsTable(env);
           const rows = await env.DB.prepare(
-            "SELECT proposal_id,base_sha,target_path,summary,artifact_path,artifact_sha256,diff_sha256,created_at FROM intelligence_patch_proposals WHERE status='stored' OR (status='claimed' AND claimed_at < datetime('now','-15 minutes')) ORDER BY created_at ASC LIMIT 3"
+            "SELECT p.proposal_id,p.base_sha,p.target_path,p.summary,p.artifact_path,p.artifact_sha256,p.diff_sha256,p.created_at,COALESCE(g.request_id,'') AS request_id FROM intelligence_patch_proposals p LEFT JOIN intelligence_patch_generation_requests g ON g.proposal_id=p.proposal_id WHERE p.status='stored' OR (p.status='claimed' AND p.claimed_at < datetime('now','-15 minutes')) ORDER BY p.created_at ASC LIMIT 3"
           ).all();
           return json({success:true,proposals:(rows.results || []).map(row => ({
             proposalId:row.proposal_id,baseSha:row.base_sha,targetPath:row.target_path,
             summary:row.summary,path:row.artifact_path,artifactSha256:row.artifact_sha256,
-            diffSha256:row.diff_sha256,createdAt:row.created_at
+            diffSha256:row.diff_sha256,createdAt:row.created_at,requestId:row.request_id
           }))});
         }
         if (path === "/agent/v1/patch-proposals/claim" && method === "POST") {
