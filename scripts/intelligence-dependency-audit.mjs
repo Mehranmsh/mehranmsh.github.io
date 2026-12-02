@@ -245,8 +245,8 @@ export function auditIntelligenceSafetyBoundaries(sourceFiles) {
   }
   const source = entry.source;
   const marker = ": freezeCapability({";
-  const forbidden = ["read_secrets", "wallet_operations", "arbitrary_shell"];
-  const approvalGated = ["merge_pull_request", "deploy"];
+  const forbidden = ["read_secrets", "wallet_operations", "user_data_access", "arbitrary_shell"];
+  const approvalGated = ["merge_pull_request", "deploy", "transaction_execution"];
   const findings = [];
   for (const action of forbidden.concat(approvalGated)) {
     const start = source.indexOf(action + marker);
@@ -266,6 +266,6 @@ export function auditIntelligenceSafetyBoundaries(sourceFiles) {
     findings,
     summary: findings.length
       ? "One or more privileged capability boundaries are not explicitly blocked."
-      : "Secrets, wallet operations, arbitrary shell, merge, and deployment remain blocked or approval-gated."
+      : "Secrets, private user data, wallet operations, arbitrary shell, merge, deployment, and transactions remain blocked or approval-gated."
   };
 }
