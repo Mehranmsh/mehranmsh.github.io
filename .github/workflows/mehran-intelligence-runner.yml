@@ -301,7 +301,17 @@ jobs:
                   lastError = error;
                   const transientNetworkFailure = error instanceof TypeError ||
                     /ECONNRESET|ECONNREFUSED|EPIPE|fetch failed|socket hang up/i.test(String(error?.message || error));
-                  if (!transientNetworkFailure || attempt === 2) throw error;
+                  const requestMethod = String(options.method || "GET").toUpperCase();
+                  // Retry only explicitly allowlisted read-only GETs. In particular, task claims
+                  // are stateful despite using GET, and POST mutations must never be replayed
+                  // after an ambiguous network failure.
+                  const retrySafeRead = requestMethod === "GET" && (
+                    path === "/health" ||
+                    path === "/agent/v1/work-packages/scope-diagnostics" ||
+                    path === "/agent/v1/work-packages/pending-finalization" ||
+                    /^\\/agent\\/v1\\/work-packages\\/[^/?]+$/.test(path)
+                  );
+                  if (!transientNetworkFailure || !retrySafeRead || attempt === 2) throw error;
                   console.log(`Transient Agent API network failure; retrying attempt ${attempt + 2}/3 for ${path}.`);
                   await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
                 }
