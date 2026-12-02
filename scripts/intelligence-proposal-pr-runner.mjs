@@ -5,7 +5,7 @@ import { join, sep } from "node:path";
 import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
-import { planBoundedProposalRetry } from "./intelligence-proposal-retry.mjs";
+import { planBoundedProposalRetry, canRetryProposalRequest } from "./intelligence-proposal-retry.mjs";
 
 const baseUrl = process.env.MEHRAN_AGENT_URL;
 const agentToken = process.env.MEHRAN_AGENT_TOKEN || "";
@@ -256,7 +256,7 @@ for (const proposal of proposals) {
         console.log("Proposal failure state could not be finalized; its claim lease expires after 15 minutes.");
       }
     }
-    if (isolatedFailureEvidence && requestId && !/\.retry[0-9]+$/i.test(requestId)) {
+    if (isolatedFailureEvidence && canRetryProposalRequest(requestId)) {
       const retry = planBoundedProposalRetry({
         proposalId, baseSha, targetPath,
         stdout: isolatedFailureEvidence.stdout,
