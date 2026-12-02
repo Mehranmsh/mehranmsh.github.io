@@ -128,6 +128,7 @@ export async function runIntelligenceSelfRepair({
   if (summary.generatorLockActive) {
     return { skipped: true, reason: "active_work_package_exists", activePackages: summary.activePackages, generatorLockActive: true };
   }
+  let reconciledStalePackages = 0;
   if (summary.activePackages > 0) {
     const date = now instanceof Date ? now : new Date(now);
     const staleBefore = date.getTime() - 120000;
@@ -144,11 +145,12 @@ export async function runIntelligenceSelfRepair({
         return { skipped: true, reason: "active_work_package_exists", activePackages: summary.activePackages, generatorLockActive: false, reconciliationFailed: true };
       }
       const packageResult = await packageResponse.json().catch(() => ({}));
-      if (packageResult?.success !== true || !packageResult?.workPackage) {
+      if (packageResult?.success !== true || packageResult?.workPackage?.id !== blocker.id) {
         return { skipped: true, reason: "active_work_package_exists", activePackages: summary.activePackages, generatorLockActive: false, reconciliationFailed: true };
       }
       reconciled++;
     }
+    reconciledStalePackages = reconciled;
     if (reconciled > 0) {
       const refreshedResponse = await fetchImpl(baseUrl + "/agent/v1/work-packages/scope-diagnostics", {
         headers,
@@ -164,7 +166,7 @@ export async function runIntelligenceSelfRepair({
         reason: "active_work_package_exists",
         activePackages: summary.activePackages,
         generatorLockActive: summary.generatorLockActive,
-        reconciledStalePackages: reconciled
+        reconciledStalePackages
       };
     }
   }
@@ -253,6 +255,7 @@ export async function runIntelligenceSelfRepair({
     plannerValidationCode,
     diagnostic,
     cycleKey,
-    idempotencyKey: "intelligence-self-repair:" + missionKey
+    idempotencyKey: "intelligence-self-repair:" + missionKey,
+    reconciledStalePackages
   };
 }
