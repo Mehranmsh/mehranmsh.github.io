@@ -12,6 +12,8 @@ on:
       - "scripts/intelligence-proposal-queue-policy.test.mjs"
       - "scripts/intelligence-platform-audit.mjs"
       - "scripts/intelligence-platform-audit.test.mjs"
+      - "scripts/intelligence-source-security-audit.mjs"
+      - "scripts/intelligence-source-security-audit.test.mjs"
       - "scripts/intelligence-agent.mjs"
       - "scripts/intelligence-capabilities.mjs"
       - "scripts/intelligence-executor-diagnostics.mjs"
@@ -80,11 +82,14 @@ jobs:
               node --check scripts/intelligence-dependency-audit.test.mjs
               node --check scripts/intelligence-platform-audit.mjs
               node --check scripts/intelligence-platform-audit.test.mjs
+              node --check scripts/intelligence-source-security-audit.mjs
+              node --check scripts/intelligence-source-security-audit.test.mjs
               node --test --test-reporter=tap \
                 scripts/intelligence-capabilities.test.mjs \
                 scripts/intelligence-inbox-schema.test.mjs \
                 scripts/intelligence-routine-planner.test.mjs \
                 scripts/intelligence-platform-audit.test.mjs \
+                scripts/intelligence-source-security-audit.test.mjs \
                 scripts/intelligence-proposal-queue-policy.test.mjs
             '
       - name: Verify the shared full-tree inventory contract on the runner checkout
