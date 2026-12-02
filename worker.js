@@ -8,7 +8,7 @@ import { selectMemoryContext } from "./scripts/intelligence-memory-ranking.mjs";
 // Shared owner-scoped feedback analysis; Worker persists proposals but never applies them.
 import { buildIntelligenceFeedbackReview } from "./scripts/intelligence-feedback-review.mjs";
 import { normalizeIntelligenceAnswer } from "./scripts/intelligence-answer-quality.mjs";
-import { planIntelligenceRetry } from "./scripts/intelligence-retry-policy.mjs";
+import { planIntelligenceRetry } from "./scripts/intelligence-retry-policy.mjs";\nimport { classifyGitHubApiFailure } from "./scripts/intelligence-github-api-errors.mjs";
 import { classifyIntelligenceFailure } from "./scripts/intelligence-error-quarantine.mjs";
 import { classifyIntelligenceSchedulerError, classifyIntelligenceSchedulerStage } from "./scripts/intelligence-scheduler-diagnostics.mjs";
 import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-history.mjs";
@@ -8057,11 +8057,11 @@ export default {
               try {
                 const headers = { "Accept":"application/vnd.github+json", "User-Agent":"MEHRAN-MSH-INTELLIGENCE" };
                 const response = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io", { headers, signal:controller.signal });
-                if (!response.ok) { const limited = response.status === 429 || (response.status === 403 && (response.headers.get("x-ratelimit-remaining") === "0" || response.headers.has("retry-after"))); throw new Error("GitHub repository metadata returned HTTP " + response.status + (limited ? " (GitHub API rate limit or temporary access restriction)" : "")); }
+                if (!response.ok) { const failureBody = await response.clone().text().catch(() => ""); const failure = classifyGitHubApiFailure({ status:response.status, headers:response.headers, body:failureBody, resource:"repository metadata" }); throw new Error(failure.message); }
                 const metadata = await response.json();
                 if (metadata.full_name !== "Mehranmsh/mehranmsh.github.io") throw new Error("Unexpected repository identity.");
                 const commitsResponse = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/commits?per_page=1", { headers, signal:controller.signal });
-                if (!commitsResponse.ok) { const limited = commitsResponse.status === 429 || (commitsResponse.status === 403 && (commitsResponse.headers.get("x-ratelimit-remaining") === "0" || commitsResponse.headers.has("retry-after"))); throw new Error("GitHub latest commit lookup returned HTTP " + commitsResponse.status + (limited ? " (GitHub API rate limit or temporary access restriction)" : "")); }
+                if (!commitsResponse.ok) { const failureBody = await commitsResponse.clone().text().catch(() => ""); const failure = classifyGitHubApiFailure({ status:commitsResponse.status, headers:commitsResponse.headers, body:failureBody, resource:"latest commit lookup" }); throw new Error(failure.message); }
                 const commits = await commitsResponse.json();
                 const latest = Array.isArray(commits) ? commits[0] : null;
                 report = {
