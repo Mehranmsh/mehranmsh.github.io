@@ -43,3 +43,9 @@ export function planBoundedProposalRetry({ proposalId, baseSha, targetPath, stdo
     maxRetries: 1
   };
 }
+
+export function canRetryProposalRequest(requestId) {
+  return typeof requestId === "string" &&
+    /^[A-Za-z0-9._:-]{8,160}$/.test(requestId) &&
+    !/\.retry[0-9]+$/i.test(requestId);
+}
