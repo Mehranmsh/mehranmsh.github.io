@@ -19,6 +19,7 @@ import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } f
 import { buildIntelligenceAcceptanceCriteria, getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";
 import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";
 import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";
+import { areAutomaticIntelligenceAIPatchTasksEnabled } from "./scripts/intelligence-ai-policy.mjs";
 
 function isAutomaticIntelligenceAIEnabled(env) {
   return env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
@@ -9121,15 +9122,17 @@ export default {
         if (path === "/agent/v1/tasks/next" && method === "GET") {
           let diagnosticStage = "validate_claim_mode";
           try {
-          // Claim modes are explicit and fail closed: routine actions are deterministic; AI mode can claim only patch proposals.
-          const claimMode = url.searchParams.get("mode") || "all";
+          // Default to deterministic work. AI proposals require an explicit mode and both owner opt-in gates.
+          const claimMode = url.searchParams.get("mode") || "deterministic";
+          if (claimMode !== "deterministic" && claimMode !== "patch-proposals-only") {
+            return error("Unsupported task claim mode.",400);
+          }
+          if (claimMode === "patch-proposals-only" && !areAutomaticIntelligenceAIPatchTasksEnabled(env)) {
+            return json({success:true,task:null,reason:"ai_patch_tasks_disabled"});
+          }
           const claimableActionTypes = claimMode === "deterministic"
             ? "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests'"
-            : claimMode === "patch-proposals-only"
-              ? "'propose_code_patch'"
-              : claimMode === "all"
-                ? "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch'"
-                : "";
+            : "'propose_code_patch'";
           // Recover only claims made by this agent API; never reset manually managed in-progress tasks.
           diagnosticStage = "recover_expired_max_attempts";
           await env.DB.prepare(
