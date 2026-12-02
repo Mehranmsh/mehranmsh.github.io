@@ -1,3 +1,4 @@
+# CI trigger refresh: validate the exact provider-diagnostics branch head on push.
 name: MEHRAN INTELLIGENCE isolated repository tests
 
 run-name: "MEHRAN INTELLIGENCE isolated tests @ ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.base_sha || github.sha }}"
