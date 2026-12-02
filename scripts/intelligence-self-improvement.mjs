@@ -76,7 +76,9 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
     .filter(item => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(item?.id || "")) &&
       activeStatuses.has(String(item?.status || "")) &&
       item?.updatedAt && Number.isFinite(Date.parse(item.updatedAt)) &&
-      ["queued", "accepted", "inProgress", "retryWaiting", "awaitingApproval"].every(key => Number(item?.tasks?.[key] || 0) === 0))
+      item.tasks && typeof item.tasks === "object" && !Array.isArray(item.tasks) &&
+      ["queued", "accepted", "inProgress", "retryWaiting", "awaitingApproval"].every(key =>
+        Number.isSafeInteger(item.tasks[key]) && item.tasks[key] === 0))
     .map(item => ({ id: String(item.id), status: String(item.status), updatedAt: String(item.updatedAt) }));
   // The diagnostics endpoint caps blocker details at ten. Fail closed if it did
   // not return one safe, quiescent row for every active package.
