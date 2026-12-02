@@ -26,8 +26,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Isolate each bounded tick so a stale GitHub runner cannot block subsequent ticks.
-  group: mehran-intelligence-private-runner-${{ github.run_id }}
+  # Serialize scheduled and Worker-dispatched ticks so they never execute concurrently.
+  # Work remains durable in D1 if GitHub replaces an older pending tick.
+  group: mehran-intelligence-private-runner-main
   cancel-in-progress: false
 
 jobs:
