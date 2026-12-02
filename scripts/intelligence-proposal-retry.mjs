@@ -1,10 +1,11 @@
+import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
+
 const BLOCKED_FAILURE = /secret|token|credential|auth(?:entication|orization)?|wallet|transaction|permission|security|network|timeout|quota|rate.?limit|docker.*(?:missing|unavailable)|container.*(?:missing|unavailable)/i;
 
 export function planBoundedProposalRetry({ proposalId, baseSha, targetPath, stdout = "", stderr = "", exitCode } = {}) {
   if (!/^[a-f0-9]{8}-[a-f0-9-]{27,35}$/i.test(String(proposalId || "")) ||
       !/^[a-f0-9]{40}$/.test(String(baseSha || "")) ||
-      typeof targetPath !== "string" ||
-      !/^scripts\/[a-z0-9._/-]+\.mjs$/i.test(targetPath) ||
+      !isAllowedPatchPath(targetPath) ||
       !Number.isInteger(exitCode) || exitCode === 0) {
     return { retry: false, reason: "invalid_retry_evidence" };
   }
