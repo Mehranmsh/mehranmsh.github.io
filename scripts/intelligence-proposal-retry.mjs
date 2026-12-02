@@ -4,16 +4,16 @@ export function planBoundedProposalRetry({ proposalId, baseSha, targetPath, stdo
   if (!/^[a-f0-9]{8}-[a-f0-9-]{27,35}$/i.test(String(proposalId || "")) ||
       !/^[a-f0-9]{40}$/.test(String(baseSha || "")) ||
       typeof targetPath !== "string" ||
-      !/^scripts\\/[a-z0-9._/-]+\\.mjs$/i.test(targetPath) ||
+      !/^scripts\/[a-z0-9._/-]+\.mjs$/i.test(targetPath) ||
       !Number.isInteger(exitCode) || exitCode === 0) {
     return { retry: false, reason: "invalid_retry_evidence" };
   }
-  const combined = (String(stdout).slice(-12000) + "\\n" + String(stderr).slice(-12000)).slice(-24000);
+  const combined = (String(stdout).slice(-12000) + "\n" + String(stderr).slice(-12000)).slice(-24000);
   if (!combined || BLOCKED_FAILURE.test(combined)) {
     return { retry: false, reason: "unsafe_or_non_test_failure" };
   }
-  const pass = combined.match(/# pass (\\d+)/);
-  const fail = combined.match(/# fail (\\d+)/);
+  const pass = combined.match(/# pass (\d+)/);
+  const fail = combined.match(/# fail (\d+)/);
   if (!fail || Number(fail[1]) < 1) {
     return { retry: false, reason: "test_failure_not_confirmed" };
   }
