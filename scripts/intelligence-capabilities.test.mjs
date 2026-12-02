@@ -408,6 +408,15 @@ test("merge, deployment, secrets, wallet and arbitrary shell capabilities remain
   }
 });
 
+test("owner mission scope explicitly forbids private user data and autonomous transaction execution", () => {
+  assert.match(workerSource, /"user_data_access"/);
+  assert.match(workerSource, /"transaction_execution"/);
+  assert.match(workerSource, /"wallet_data_access"/);
+  assert.match(workerSource, /"secret_access"/);
+  assert.equal(INTELLIGENCE_ACTION_TYPES.includes("user_data_access"), false);
+  assert.equal(INTELLIGENCE_ACTION_TYPES.includes("transaction_execution"), false);
+});
+
 test("unknown capabilities and malformed inputs fail closed", () => {
   assert.equal(validateIntelligenceCapabilityRequest("unknown", {}).code, "unknown_capability");
   assert.equal(validateIntelligenceCapabilityRequest("project_status_report", null).code, "invalid_input");
