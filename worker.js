@@ -17,6 +17,7 @@ import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } f
 import { buildIntelligenceAcceptanceCriteria, getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";
 import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";
 import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";
+import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";
 
 function isAutomaticIntelligenceAIEnabled(env) {
   return env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
@@ -296,8 +297,14 @@ async function checkRateLimit(env, request, scope, maxAttempts, windowSeconds, b
 
 // Preserve actionable Workers AI diagnostics without logging prompts, credentials, or request bodies.
 function safeWorkersAIErrorDetails(err) {
-  const clean = (value, max = 220) => String(value ?? "").replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
-    .replace(/[A-Za-z0-9_=-]{48,}/g, "[redacted]")
+  const clean = (value, max = 220) => String(value ?? "")
+    .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[redacted]")
+    .replace(/sk-[A-Za-z0-9_-]{20,}/g, "[redacted]")
+    .replace(/gh[pousr]_[A-Za-z0-9]{20,}/gi, "[redacted]")
+    .replace(/github_pat_[A-Za-z0-9_]{20,}/gi, "[redacted]")
+    .replace(/xox[baprs]-[A-Za-z0-9-]{20,}/gi, "[redacted]")
+    .replace(/[A-Za-z0-9_=-]{32,}/g, "[redacted]")
     .replace(/[\r\n\t]+/g, " ").slice(0, max);
   const cause = err && typeof err.cause === "object" ? err.cause : null;
   return {
@@ -7400,19 +7407,18 @@ async function ensureIntelligenceAIProviderDiagnostics(env) {
 async function recordIntelligenceAIProviderDiagnostics(env, traceId, attempts, model = "") {
   if (!env?.DB || !Array.isArray(attempts) || !attempts.length) return false;
   try {
+    const safeAttempts = sanitizeIntelligenceProviderAttempts(attempts);
+    if (!safeAttempts.length) return false;
     await ensureIntelligenceAIProviderDiagnostics(env);
     const now = new Date().toISOString();
-    const statements = attempts.map(item => env.DB.prepare(`
+    const statements = safeAttempts.map(item => env.DB.prepare(`
       INSERT INTO intelligence_ai_provider_diagnostics(
         trace_id,attempted_at,provider,reason,model,error_name,error_code,http_status,error_message,cause_name,cause_message,error_stack
       ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
     `).bind(
-      String(traceId || "").slice(0,100),now,String(item?.provider || "unknown").slice(0,40),
-      String(item?.reason || "unknown").slice(0,60),String(item?.model || model || "").slice(0,120),
-      String(item?.errorName || "").slice(0,100),String(item?.errorCode || "").slice(0,100),
-      Number.isInteger(item?.status) ? item.status : null,String(item?.errorMessage || "").slice(0,220),
-      String(item?.causeName || "").slice(0,100),String(item?.causeMessage || "").slice(0,220),
-      String(item?.errorStack || "").slice(0,1200)
+      String(traceId || "").slice(0,100),now,item.provider,item.reason,
+      String(model || "").slice(0,120),item.errorName,item.errorCode,
+      item.status,item.errorMessage,item.causeName,item.causeMessage,""
     ));
     await env.DB.batch(statements);
     await env.DB.prepare("DELETE FROM intelligence_ai_provider_diagnostics WHERE id NOT IN (SELECT id FROM intelligence_ai_provider_diagnostics ORDER BY id DESC LIMIT 50)").run();
@@ -8616,17 +8622,7 @@ export default {
             const diagnostic = safeWorkersAIErrorDetails(err);
             const providerAttempts = Array.isArray(err?.providerAttempts) ? err.providerAttempts : [];
             await recordIntelligenceAIProviderDiagnostics(env, traceId, providerAttempts, model);
-            const safeAttempts = providerAttempts.slice(0, 4).map(item => ({
-              provider:String(item?.provider || "unknown").slice(0,40),
-              reason:String(item?.reason || "unknown").slice(0,60),
-              stage:String(item?.stage || "provider_request").slice(0,40),
-              status:Number.isInteger(item?.status) ? item.status : null,
-              errorName:String(item?.errorName || "").slice(0,100),
-              errorCode:String(item?.errorCode || "").slice(0,100),
-              errorMessage:String(item?.errorMessage || "").slice(0,180),
-              causeName:String(item?.causeName || "").slice(0,100),
-              causeMessage:String(item?.causeMessage || "").slice(0,180)
-            }));
+            const safeAttempts = sanitizeIntelligenceProviderAttempts(providerAttempts);
             console.error("INTELLIGENCE_CODE_ANALYSIS_FAILURE",JSON.stringify({traceId,elapsedMs,providerAttempts:safeAttempts,...diagnostic}));
             return json({
               success:false,

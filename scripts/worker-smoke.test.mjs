@@ -33,9 +33,10 @@ const analysisValidationImport = 'import { discardFindingsWithUnknownEvidencePat
 const objectiveVerificationImport = 'import { buildIntelligenceAcceptanceCriteria, getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";';
 const remediationPlannerImport = 'import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";';
 const aiBudgetPolicyImport = 'import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";';
+const providerDiagnosticsImport = 'import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";';
 if (!workerSource.includes(capabilityImport) || !workerSource.includes(patchStoreImport) || !workerSource.includes(patchPolicyImport) ||
     !workerSource.includes(patchGenerationImport) || !workerSource.includes(inboxSchemaImport) ||
-    !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport) || !workerSource.includes(aiBudgetPolicyImport)) {
+    !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport) || !workerSource.includes(aiBudgetPolicyImport) || !workerSource.includes(providerDiagnosticsImport)) {
   throw new Error("Worker capability, patch storage, or private inbox schema imports were not found");
 }
 const policySource = await readFile(new URL("./intelligence-patch-policy.mjs", import.meta.url), "utf8");
@@ -77,8 +78,11 @@ const analysisValidationSource = (await readFile(new URL("./intelligence-analysi
 const objectiveVerificationSource = await readFile(new URL("./intelligence-objective-verification.mjs", import.meta.url), "utf8");
 const aiBudgetPolicySource = (await readFile(new URL("./intelligence-ai-budget-policy.mjs", import.meta.url), "utf8"))
   .replace("export function planIntelligenceAIBudget", "function planIntelligenceAIBudget");
+const providerDiagnosticsSource = (await readFile(new URL("./intelligence-safe-provider-diagnostics.mjs", import.meta.url), "utf8"))
+  .replace("export function sanitizeIntelligenceProviderAttempts", "function sanitizeIntelligenceProviderAttempts");
 const remediationPlannerSource = (await readFile(new URL("./intelligence-remediation-planner.mjs", import.meta.url), "utf8"))
-   .replace("export function buildIntelligenceFailureFingerprints", "function buildIntelligenceFailureFingerprints")
+  .replace('import { sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provider-diagnostics.mjs";', "")
+  .replace("export function buildIntelligenceFailureFingerprints", "function buildIntelligenceFailureFingerprints")
   .replace("export function buildIntelligenceRemediationPlan", "function buildIntelligenceRemediationPlan");
 const feedbackReviewSource = (await readFile(new URL("./intelligence-feedback-review.mjs", import.meta.url), "utf8"))
   .replace('from "./intelligence-feedback-learning.mjs"', 'from "' + feedbackLearningUrl + '"')
@@ -150,9 +154,10 @@ const workerRest = workerSource.replace(capabilityImport, "")
   .replace(analysisValidationImport, "")
   .replace(objectiveVerificationImport, "")
   .replace(remediationPlannerImport, "")
-  .replace(aiBudgetPolicyImport, "");
+  .replace(aiBudgetPolicyImport, "")
+  .replace(providerDiagnosticsImport, "");
 const objectiveVerificationUrl = moduleUrl(objectiveVerificationSource);
-const workerSourceForTest = knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + remediationPlannerSource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
+const workerSourceForTest = knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + providerDiagnosticsSource + "\n" + remediationPlannerSource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
 import { generatePatchArtifact } from "${patchGenerationTestUrl}";
 import { validatePrivateIntelligenceMission } from "${inboxSchemaUrl}";
 const INTELLIGENCE_ACTION_TYPES = ${JSON.stringify(INTELLIGENCE_ACTION_TYPES)};
@@ -4387,6 +4392,32 @@ test("deterministic fallback missions define their own acceptance criteria", () 
   assert.doesNotMatch(fallback, /plan\.acceptanceCriteria|normalizedTasks|return fallback\(/);
 });
 
+
+test("Workers AI error summaries redact common credential formats", () => {
+  const start = workerSource.indexOf("function safeWorkersAIErrorDetails(err) {");
+  const end = workerSource.indexOf("\n}\n", start);
+  assert.ok(start >= 0 && end > start);
+  const helper = workerSource.slice(start, end);
+  for (const marker of ["AIza", "sk-", "gh[pousr]_", "github_pat_", "xox[baprs]-", "[A-Za-z0-9_=-]{32,}"]) {
+    assert.ok(helper.includes(marker), "Worker error sanitizer must redact " + marker);
+  }
+});
+
+test("repository analysis provider failures are sanitized before leaving the Worker", () => {
+  const routeStart = workerSource.indexOf('if (path === "/agent/v1/repository/analyze" && method === "POST")');
+  const routeEnd = workerSource.indexOf('if (path === "/agent/v1/missions/generate"', routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart);
+  const route = workerSource.slice(routeStart, routeEnd);
+  assert.match(route, /sanitizeIntelligenceProviderAttempts\(providerAttempts\)/);
+  assert.doesNotMatch(route, /errorMessage:String\(item\?\.errorMessage/);
+  const persistenceStart = workerSource.indexOf("async function recordIntelligenceAIProviderDiagnostics");
+  const persistenceEnd = workerSource.indexOf("\nasync function archiveLatestIntelligenceAIProviderDiagnostics", persistenceStart);
+  assert.ok(persistenceStart >= 0 && persistenceEnd > persistenceStart);
+  const persistence = workerSource.slice(persistenceStart, persistenceEnd);
+  assert.match(persistence, /sanitizeIntelligenceProviderAttempts\(attempts\)/);
+  assert.match(persistence, /item\.errorMessage/);
+  assert.doesNotMatch(persistence, /item\.errorStack/);
+});
 
 test("repository analysis prompt states every enforced response field limit", () => {
   const routeStart = workerSource.indexOf('if (path === "/agent/v1/repository/analyze" && method === "POST")');
