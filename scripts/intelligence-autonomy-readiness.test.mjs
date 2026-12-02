@@ -69,3 +69,18 @@ test("autonomy readiness reports per-module source, entrypoint, and local test e
   assert.equal(modules.details.find(item => item.id === "nexus").coverageAssessment, "coverage_not_demonstrated");
   assert.deepEqual(modules.modulesWithoutLocalTests, ["nexus", "ai", "music", "studio"]);
 });
+
+
+test("autonomy readiness attributes cross-module integration tests without overstating local coverage", () => {
+  const result = auditIntelligenceAutonomy([
+    { path: "index.html", source: '<main id="page-social"></main><main id="page-nexus"></main><main id="page-ai"></main>' },
+    { path: "nexus/catalog.mjs", source: "export function catalog() {}" },
+    { path: "scripts/nexus-integration.test.mjs", source: 'assert(document.querySelector("#page-nexus")); import "../index.html";' }
+  ]);
+  const nexus = result.applicationModuleAudit.details.find(item => item.id === "nexus");
+  assert.equal(nexus.testFileCount, 0);
+  assert.equal(nexus.relatedTestFileCount, 1);
+  assert.equal(nexus.testEvidence, "cross_module_test_references_found");
+  assert.equal(nexus.coverageAssessment, "test_files_present_review_required");
+  assert.deepEqual(nexus.relatedTestFiles, ["scripts/nexus-integration.test.mjs"]);
+});
