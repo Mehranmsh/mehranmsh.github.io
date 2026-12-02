@@ -1713,10 +1713,13 @@ test("MEHRAN Intelligence Agent API is enabled only behind its dedicated bearer 
   assert.match(route, /status='awaiting_approval' AND requires_approval=0/);
   assert.match(route, /agent_claimed_at=CURRENT_TIMESTAMP/);
   assert.ok(route.includes('action_type IN (" + claimableActionTypes + ")'), "claim update must use the same action filter as candidate selection");
-  assert.match(route, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "all"/);
-  assert.match(route, /claimMode === "deterministic"[\s\S]*?claimMode === "patch-proposals-only"/);
-  assert.match(route, /claimMode === "patch-proposals-only"[\s\S]*?"'propose_code_patch'"/);
-  assert.match(route, /claimMode === "all"[\s\S]*?"'repository_quality_check'/);
+  assert.match(route, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "deterministic"/);
+  assert.match(route, /claimMode !== "deterministic" && claimMode !== "patch-proposals-only"/);
+  assert.match(route, /claimMode === "patch-proposals-only" && !areAutomaticIntelligenceAIPatchTasksEnabled\(env\)/);
+  assert.match(route, /reason:"ai_patch_tasks_disabled"/);
+  assert.match(route, /claimableActionTypes = claimMode === "deterministic"/);
+  assert.match(route, /: "'propose_code_patch'"/);
+  assert.doesNotMatch(route, /claimMode === "all"/);
   assert.match(route, /agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\) < datetime\('now','-15 minutes'\)/);
   assert.match(route, /agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\)>=datetime\('now','-15 minutes'\)/);
   assert.doesNotMatch(route, /work_package_id IS NULL AND agent_claimed_at IS NOT NULL/,
