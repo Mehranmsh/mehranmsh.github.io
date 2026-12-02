@@ -16,7 +16,10 @@ export function filterRepositoryInventoryPaths(paths) {
     SOURCE_EXTENSION.test(path) &&
     !path.split("/").some(segment => EXCLUDED_SEGMENT.test(segment)) &&
     (isAllowedInspectionPath(path) || isAllowedWorkflowInspectionPath(path))
-  ))].sort();
+  ))].sort((left, right) =>
+    Number(isAllowedWorkflowInspectionPath(left)) - Number(isAllowedWorkflowInspectionPath(right)) ||
+    left.localeCompare(right)
+  );
 }
 
 export function getRepositoryModuleKey(path) {
