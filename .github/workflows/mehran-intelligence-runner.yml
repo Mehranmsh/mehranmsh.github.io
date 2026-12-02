@@ -309,7 +309,7 @@ jobs:
                     path === "/health" ||
                     path === "/agent/v1/work-packages/scope-diagnostics" ||
                     path === "/agent/v1/work-packages/pending-finalization" ||
-                    /^\\/agent\\/v1\\/work-packages\\/[^/?]+$/.test(path)
+                    /^\/agent\/v1\/work-packages\/[^/?]+$/.test(path)
                   );
                   if (!transientNetworkFailure || !retrySafeRead || attempt === 2) throw error;
                   console.log(`Transient Agent API network failure; retrying attempt ${attempt + 2}/3 for ${path}.`);
