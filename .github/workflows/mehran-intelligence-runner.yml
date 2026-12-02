@@ -142,6 +142,7 @@ jobs:
             if (route === "/agent/v1/missions/generate") return "mission_generate";
             if (route === "/agent/v1/repository/analyze") return "repository_analyze";
             if (route === "/agent/v1/tasks/next") return "task_claim";
+            if (route.endsWith("/checkpoint")) return "task_checkpoint";
             if (route.endsWith("/result")) return "task_result";
             if (route.startsWith("/agent/v1/work-packages/")) return "package_finalize";
             if (route === "/health") return "worker_health";
@@ -1127,7 +1128,7 @@ jobs:
                 failurePhase,
                 actionType: task.actionType
               });
-              const allowedOperations = new Set(["mission_plan","mission_generate","repository_analyze","task_claim","task_result","package_finalize","worker_health","agent_api"]);
+              const allowedOperations = new Set(["mission_plan","mission_generate","repository_analyze","task_claim","task_checkpoint","task_result","package_finalize","worker_health","agent_api"]);
               const operation = allowedOperations.has(detail.operation) ? detail.operation : null;
               const normalizedFailureCode = detail.stage === "patch_request_validation"
                 ? "patch_request_contract_rejected"
@@ -1167,7 +1168,7 @@ jobs:
                   ? Math.min(detail.responseLength, 24000) : null,
                 httpStatus,
                 httpStatusLabel: httpStatus ? "HTTP " + httpStatus : null,
-                apiOperation: ["mission_plan","mission_generate","repository_analyze","task_claim","task_result","package_finalize","worker_health","agent_api"].includes(detail.apiOperation) ? detail.apiOperation : null,
+                apiOperation: ["mission_plan","mission_generate","repository_analyze","task_claim","task_checkpoint","task_result","package_finalize","worker_health","agent_api"].includes(detail.apiOperation) ? detail.apiOperation : null,
                 httpMethod: ["GET","POST","PUT","PATCH","DELETE","OTHER"].includes(detail.httpMethod) ? detail.httpMethod : null,
                 requestAttempt: Number.isInteger(detail.requestAttempt) && detail.requestAttempt >= 1 && detail.requestAttempt <= 3 ? detail.requestAttempt : null,
                 traceId: typeof detail.traceId === "string" && /^[A-Za-z0-9._:-]{1,100}$/.test(detail.traceId) ? detail.traceId : null,
@@ -1392,7 +1393,7 @@ jobs:
             .flatMap(match => {
               try {
                 const item = JSON.parse(match[1]);
-                const allowedOperations = ["mission_plan","mission_generate","repository_analyze","task_claim","task_result","package_finalize","worker_health","agent_api"];
+                const allowedOperations = ["mission_plan","mission_generate","repository_analyze","task_claim","task_checkpoint","task_result","package_finalize","worker_health","agent_api"];
                 const allowedNames = ["Error","TypeError","RangeError","SyntaxError","TimeoutError","AbortError"];
                 const allowedTransport = ["ECONNRESET","ECONNREFUSED","EPIPE","ENOTFOUND","ETIMEDOUT","UND_ERR_CONNECT_TIMEOUT","UND_ERR_SOCKET","ABORT_ERR"];
                 const allowedMethods = ["GET","POST","PUT","PATCH","DELETE","OTHER"];
@@ -1451,8 +1452,8 @@ jobs:
                 confidence: row?.confidence === "high" ? "high" : "insufficient_evidence",
                 failureStage: /^[a-z0-9_]{1,48}$/.test(String(row?.failureStage || "")) ? String(row.failureStage) : "unknown_stage",
                 phase: ["task_claim","load_claimed_task","record_claim_event","execute","checkpoint","verify_report","commit_task_result","record_task_failure","refresh_package_snapshot","finalize_run"].includes(row?.phase) ? row.phase : null,
-                operation: ["mission_plan", "mission_generate", "repository_analyze", "task_claim", "task_result", "package_finalize", "worker_health", "agent_api"].includes(row?.operation) ? row.operation : null,
-                apiOperation: ["mission_plan", "mission_generate", "repository_analyze", "task_claim", "task_result", "package_finalize", "worker_health", "agent_api"].includes(row?.apiOperation) ? row.apiOperation : null,
+                operation: ["mission_plan", "mission_generate", "repository_analyze", "task_claim", "task_checkpoint", "task_result", "package_finalize", "worker_health", "agent_api"].includes(row?.operation) ? row.operation : null,
+                apiOperation: ["mission_plan", "mission_generate", "repository_analyze", "task_claim", "task_checkpoint", "task_result", "package_finalize", "worker_health", "agent_api"].includes(row?.apiOperation) ? row.apiOperation : null,
                 httpMethod: ["GET","POST","PUT","PATCH","DELETE","OTHER"].includes(row?.httpMethod) ? row.httpMethod : null,
                 requestAttempt: Number.isInteger(row?.requestAttempt) && row.requestAttempt >= 1 && row.requestAttempt <= 3 ? row.requestAttempt : null,
                 apiElapsedMs: Number.isInteger(row?.apiElapsedMs) && row.apiElapsedMs >= 0 ? Math.min(row.apiElapsedMs, 600000) : null,
