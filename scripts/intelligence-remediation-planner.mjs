@@ -203,8 +203,9 @@ export function buildIntelligenceFailureFingerprints(rows=[]) {
       service_health_report: "service_health_report",
       propose_code_patch: "patch_proposal_execution"
     };
-    const failureStage = parsedFailureStage === "unknown_stage"
-      ? (actionStageFallback[actionType] || "unknown_stage")
+    const hasGenericApiStage = parsedFailureStage === "agent_api" || parsedFailureStage === "agent_api_request";
+    const failureStage = parsedFailureStage === "unknown_stage" || hasGenericApiStage
+      ? (actionStageFallback[actionType] || parsedFailureStage)
       : parsedFailureStage;
     const operation = fingerprint.operation || null;
     const phase = fingerprint.phase || null;
