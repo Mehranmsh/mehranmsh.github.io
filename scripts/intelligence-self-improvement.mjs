@@ -84,7 +84,8 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
     .map(item => ({ id: String(item.id), status: String(item.status), updatedAt: String(item.updatedAt) }));
   return {
     attentionRequiredPackages: Math.max(0, Number(data.packages?.attentionRequiredCount) || 0),
-    activePackages: activePackagesAreStale ? 0 : rawActivePackageCount,
+    activePackages: rawActivePackageCount,
+    activePackagesAreStale,
     reconcilableBlockers,
     generatorLockActive: data.generatorLock?.leaseActive === true,
     totalPackages: Math.max(0, Number(data.packages?.total) || 0),
@@ -130,7 +131,9 @@ export async function runIntelligenceSelfRepair({
   if (summary.activePackages > 0) {
     const date = now instanceof Date ? now : new Date(now);
     const staleBefore = date.getTime() - 120000;
-    const staleBlockers = summary.reconcilableBlockers.filter(item => Date.parse(item.updatedAt) <= staleBefore);
+    const staleBlockers = summary.activePackagesAreStale
+      ? summary.reconcilableBlockers.filter(item => Date.parse(item.updatedAt) <= staleBefore)
+      : [];
     let reconciled = 0;
     for (const blocker of staleBlockers) {
       const packageResponse = await fetchImpl(baseUrl + "/agent/v1/work-packages/" + encodeURIComponent(blocker.id), {
