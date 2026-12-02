@@ -63,9 +63,8 @@ const retryPolicySource = (await readFile(new URL("./intelligence-retry-policy.m
 const quarantineSource = (await readFile(new URL("./intelligence-error-quarantine.mjs", import.meta.url), "utf8"))
   .replace("export function classifyIntelligenceFailure", "function classifyIntelligenceFailure")
   .replace("export function isActiveIntelligenceQuarantine", "function isActiveIntelligenceQuarantine");
-const quarantineModuleUrl = moduleUrl(quarantineSource + "\nexport { classifyIntelligenceFailure };");
 const blockedRecoverySource = (await readFile(new URL("./intelligence-blocked-task-recovery.mjs", import.meta.url), "utf8"))
-  .replace('from "./intelligence-error-quarantine.mjs"', `from "${quarantineModuleUrl}"`)
+  .replace('import { classifyIntelligenceFailure } from "./intelligence-error-quarantine.mjs";', "")
   .replace("export function planBlockedTransientTaskRecovery", "function planBlockedTransientTaskRecovery");
 const schedulerDiagnosticsSource = (await readFile(new URL("./intelligence-scheduler-diagnostics.mjs", import.meta.url), "utf8"))
   .replace("export function classifyIntelligenceSchedulerError", "function classifyIntelligenceSchedulerError")
