@@ -35,8 +35,8 @@ test("unsafe paths and malformed source are rejected", () => {
 });
 
 test("automatic selection requires exactly one safe deterministic match", () => {
-  assert.equal(selectDeterministicRepairRule({ baseSha, targetPath, source: "function run() {\\n\\tdebugger;\\n}\\n" }), "remove-standalone-debugger-v1");
-  assert.equal(selectDeterministicRepairRule({ baseSha, targetPath, source: "return true;\\n" }), null);
-  assert.equal(selectDeterministicRepairRule({ baseSha, targetPath, source: "debugger;\\ndebugger;\\n" }), null);
-  assert.equal(selectDeterministicRepairRule({ baseSha, targetPath: "worker.js", source: "debugger;\\n" }), null);
+  assert.equal(selectDeterministicRepairRule({ baseSha, targetPath, source: "function run() {\n\tdebugger;\n}\n" }), "remove-standalone-debugger-v1");
+  assert.equal(selectDeterministicRepairRule({ baseSha, targetPath, source: "return true;\n" }), null);
+  assert.equal(selectDeterministicRepairRule({ baseSha, targetPath, source: "debugger;\ndebugger;\n" }), null);
+  assert.equal(selectDeterministicRepairRule({ baseSha, targetPath: "worker.js", source: "debugger;\n" }), null);
 });
