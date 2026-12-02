@@ -6982,7 +6982,7 @@ export function verifyIntelligenceReport(actionType, report) {
         typeof report.baseSha !== "string" || !/^[a-f0-9]{40}$/.test(report.baseSha) ||
         typeof report.workflowRunId !== "string" || !/^\d{1,20}$/.test(report.workflowRunId) ||
         !integer(report.workflowAttempt) || report.workflowAttempt < 1 ||
-        report.testSuite !== "scripts/intelligence-capabilities.test.mjs + scripts/intelligence-inbox-schema.test.mjs + scripts/intelligence-routine-planner.test.mjs" ||
+        report.testSuite !== "scripts/intelligence-capabilities.test.mjs + scripts/intelligence-inbox-schema.test.mjs + scripts/intelligence-routine-planner.test.mjs + scripts/intelligence-request-retry.test.mjs" ||
         report.exitCode !== 0 || report.passed !== true ||
         !integer(tests.total) || tests.total < 1 ||
         tests.passed !== tests.total || tests.failed !== 0 ||
