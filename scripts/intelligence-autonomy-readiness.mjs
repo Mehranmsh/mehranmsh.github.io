@@ -17,9 +17,9 @@ const CONTRACTS = Object.freeze([
 ]);
 
 const APPLICATION_MODULES = Object.freeze([
-  { id: "social", roots: ["social/"], entrypoints: ["social.html"] },
-  { id: "nexus", roots: ["nexus/"], entrypoints: ["nexus.html"] },
-  { id: "ai", roots: ["ai/"], entrypoints: ["ai.html"] },
+  { id: "social", roots: ["social/"], entrypoints: [], pageMarker: 'id="page-social"' },
+  { id: "nexus", roots: ["nexus/"], entrypoints: [], pageMarker: 'id="page-nexus"' },
+  { id: "ai", roots: ["ai/"], entrypoints: [], pageMarker: 'id="page-ai"' },
   { id: "music", roots: ["music-studio/"], entrypoints: ["music-studio.html"] },
   { id: "studio", roots: ["studio/"], entrypoints: [] }
 ]);
@@ -41,11 +41,13 @@ function inspectApplicationModules(sources) {
   const paths = [...sources.keys()];
   const details = APPLICATION_MODULES.map((module) => {
     const modulePaths = paths.filter((path) =>
-      module.roots.some((root) => path.startsWith(root)) || module.entrypoints.includes(path)
+      module.roots.some((root) => path.startsWith(root)) || module.entrypoints.includes(path) ||
+      (path === "index.html" && module.pageMarker && sources.get(path).includes(module.pageMarker))
     );
     const sourcePaths = modulePaths.filter((path) => SOURCE_FILE.test(path) && !TEST_FILE.test(path));
     const tests = modulePaths.filter((path) => TEST_FILE.test(path));
     const entrypoints = module.entrypoints.filter((path) => sources.has(path));
+    if (module.pageMarker && modulePaths.includes("index.html")) entrypoints.push("index.html#" + module.pageMarker.match(/page-[a-z0-9-]+/i)?.[0]);
     const htmlEntrypoints = modulePaths.filter((path) => /\.html$/i.test(path));
     return {
       id: module.id,
