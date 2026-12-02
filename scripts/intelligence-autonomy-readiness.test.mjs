@@ -84,3 +84,14 @@ test("autonomy readiness attributes cross-module integration tests without overs
   assert.equal(nexus.coverageAssessment, "test_files_present_review_required");
   assert.deepEqual(nexus.relatedTestFiles, ["scripts/nexus-integration.test.mjs"]);
 });
+
+test("autonomy readiness requires explicit user-data, wallet, and transaction capability boundaries", () => {
+  const result = auditIntelligenceAutonomy([
+    { path: "scripts/intelligence-capabilities.mjs", source: "INTELLIGENCE_CAPABILITIES validateIntelligenceCapabilityRequest user_data_access read_secrets wallet_operations" }
+  ]);
+  const policy = result.checks.find(item => item.id === "capability_policy");
+  assert.ok(policy);
+  assert.equal(policy.passed, false);
+  assert.deepEqual(policy.missingMarkers, ["transaction_execution"]);
+  assert.ok(result.blockers.some(item => item.component === "capability_policy"));
+});
