@@ -136,14 +136,17 @@ async function generatePatchProposal(taskId, payload) {
   } catch {
     return { status: "blocked", result: "The deterministic repair source could not be safely verified against the immutable checkout. No AI request was made." };
   }
+  // Prefer a deterministic repair when exactly one bounded rule matches.
+  // Otherwise route the same immutable, allowlisted source through the existing
+  // quota-guarded AI proposal path for complex failures. Both paths remain
+  // proposal-only: isolated tests and draft review are required before application.
   const repairRuleId = selectDeterministicRepairRule({ baseSha: requestedSha, targetPath, source });
-  if (!repairRuleId) {
-    return { status: "blocked", result: "No unique allowlisted deterministic repair rule matched this source. No AI request or budget reservation was made." };
-  }
   const requestId = taskId;
+  const proposalPayload = { baseSha: requestedSha, objective, targetPath, requestId };
+  if (repairRuleId) proposalPayload.repairRuleId = repairRuleId;
   const proposal = await request("/agent/v1/patch-proposals/generate", {
     method: "POST",
-    body: JSON.stringify({ baseSha: requestedSha, objective, targetPath, requestId, repairRuleId })
+    body: JSON.stringify(proposalPayload)
   });
   const safe = {
     type: "propose_code_patch",
