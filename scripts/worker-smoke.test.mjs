@@ -4612,7 +4612,7 @@ test("proposal runner retries only one sanitized isolated test failure", () => {
   const proposalId = "123e4567-e89b-42d3-a456-426614174000";
   const retry = planBoundedProposalRetry({
     proposalId, baseSha: "a".repeat(40), targetPath: "scripts/example.mjs",
-    exitCode: 1, stdout: "# pass 3\\n# fail 1\\nAssertionError: expected true"
+    exitCode: 1, stdout: "# pass 3\n# fail 1\nAssertionError: expected true"
   });
   assert.equal(retry.retry, true);
   assert.equal(retry.requestId, proposalId + ".retry1");
@@ -4620,6 +4620,6 @@ test("proposal runner retries only one sanitized isolated test failure", () => {
   assert.doesNotMatch(retry.objective, /AssertionError|secret|token/i);
   assert.match(proposalPrRunnerSource, /planBoundedProposalRetry/);
   assert.match(proposalPrRunnerSource, /isolatedFailureEvidence/);
-  assert.match(proposalPrRunnerSource, /patch-proposals\\/generate/);
+  assert.match(proposalPrRunnerSource, /patch-proposals\/generate/);
   assert.match(proposalPrRunnerSource, /AI usage remains subject to Worker quota guards/);
 });
