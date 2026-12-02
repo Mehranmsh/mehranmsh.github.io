@@ -123,6 +123,23 @@ export function auditPlatformSurface(files, migrationPaths = []) {
   const frontendSurface = auditFrontendModuleSurface(inventory);
   const ciIsolation = auditCiIsolation(inventory);
   const outboundCalls = auditOutboundCallSurface(inventory);
+  const subAudits = {
+    routeSurface, migrationInventory, workflowSafety,
+    frontendSurface, ciIsolation, outboundCalls
+  };
+  const incompleteAudits = Object.entries(subAudits)
+    .filter(([, audit]) => audit?.status !== "completed")
+    .map(([name]) => name);
+  if (incompleteAudits.length) {
+    return {
+      status: "blocked",
+      reason: "sub_audit_incomplete",
+      incompleteAudits,
+      subAuditStatuses: Object.fromEntries(
+        Object.entries(subAudits).map(([name, audit]) => [name, audit?.status || "missing"])
+      )
+    };
+  }
   const findings = [
     ...migrationInventory.findings,
     ...workflowSafety.findings,
