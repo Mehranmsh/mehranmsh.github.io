@@ -102,3 +102,14 @@ test("does not trim trailing whitespace when the objective forbids it", () => {
   assert.equal(route.mode, "quota_guarded_ai_fallback");
   assert.equal(route.reason, "objective_not_matched");
 });
+
+test("does not choose one deterministic repair when the objective requests two different repairs", () => {
+  const route = planIntelligenceRepairRoute({
+    baseSha, targetPath,
+    objective: "Remove the debugger statement and trim trailing whitespace",
+    source: "debugger;\\nconst ready = true;   \\n"
+  });
+  assert.equal(route.mode, "quota_guarded_ai_fallback");
+  assert.equal(route.repairRuleId, null);
+  assert.equal(route.reason, "objective_not_matched");
+});
