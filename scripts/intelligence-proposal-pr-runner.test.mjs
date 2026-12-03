@@ -22,8 +22,8 @@ test("proposal validation runs in a network-disabled, read-only, resource-bounde
 
 
 test("draft PR reports the verified TAP count captured by the isolated test summary", () => {
-  assert.match(source, /const passedTestCount = testEvidence\\.summary\\.passed/);
-  assert.match(source, /"- Test result: " \\+ passedTestCount \\+ " passed, 0 failed"/);
+  assert.ok(source.includes("const passedTestCount = testEvidence.summary.passed;"));
+  assert.ok(source.includes('"- Test result: " + passedTestCount + " passed, 0 failed"'));
   assert.doesNotMatch(source, /passMatch/);
 });
 
