@@ -85,7 +85,7 @@ test("a runner crash after durable result checkpoint is reclaimed and resumed wi
     };
     insertTask(db, "crash-after-checkpoint", 1, checkpoint);
 
-    const recoverExpiredClaimsSql = sqlLiteralAfter("UPDATE intelligence_tasks SET status='accepted',agent_claimed_at=NULL");
+    const recoverExpiredClaimsSql = sqlLiteralAfter("last_error_code='claim_expired_retry'");
     db.prepare(recoverExpiredClaimsSql).run();
 
     const recovered = db.prepare("SELECT status,attempts,agent_claim_token_hash,checkpoint_json FROM intelligence_tasks WHERE id=?")
@@ -137,7 +137,7 @@ test("expired claims at the attempt limit are blocked instead of being reclaimed
   try {
     insertPackage(db);
     insertTask(db, "exhausted-claim", 3, { phase: "working" });
-    const recoverExhaustedSql = sqlLiteralAfter("UPDATE intelligence_tasks SET status='blocked',agent_claimed_at=NULL");
+    const recoverExhaustedSql = sqlLiteralAfter("last_error_code='claim_expired_max_attempts'");
     db.prepare(recoverExhaustedSql).run();
     const row = db.prepare("SELECT status,attempts,last_error_code,agent_claim_token_hash FROM intelligence_tasks WHERE id=?")
       .get("exhausted-claim");
