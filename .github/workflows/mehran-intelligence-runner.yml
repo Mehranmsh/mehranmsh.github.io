@@ -116,6 +116,7 @@ jobs:
           import { createHash } from "node:crypto";
           import { verifyIntelligenceResultCheckpoint } from "./scripts/intelligence-checkpoint.mjs";
           import { summarizeIntelligenceWorkPackage } from "./scripts/intelligence-package-evidence-summary.mjs";
+          import { getActiveIntelligencePackageIds } from "./scripts/intelligence-active-package-discovery.mjs";
           import { fetchGitHubReadWithRetry } from "./scripts/intelligence-github-api-retry.mjs";
           import { isAllowedIntelligenceInspectionCheckpointPath } from "./scripts/intelligence-inspection-policy.mjs";
           import { areAutomaticIntelligenceAIPatchTasksEnabled } from "./scripts/intelligence-ai-policy.mjs";
@@ -1359,6 +1360,18 @@ jobs:
 
           if (Date.now() >= taskExecutionDeadline) {
             console.log("Task execution budget reached; remaining eligible tasks stay queued for the next scheduled tick.");
+          }
+
+          // Include active packages in bounded evidence finalization, even when no task is currently eligible.
+          if (orchestratorToken.length >= 40 && orchestratorToken.length <= 200) {
+            try {
+              const snapshot = await request("/agent/v1/work-packages/scope-diagnostics", {}, ownerHeaders, 15000);
+              const activePackageIds = getActiveIntelligencePackageIds(snapshot);
+              for (const id of activePackageIds) packageIds.add(id);
+              console.log("[active-package-discovery] " + JSON.stringify({ inspected: activePackageIds.length }));
+            } catch (error) {
+              console.log("Active package evidence discovery deferred: " + String(error?.message || error).slice(0,160));
+            }
           }
 
           // Re-discover terminal packages on every tick so a crash after task-result
