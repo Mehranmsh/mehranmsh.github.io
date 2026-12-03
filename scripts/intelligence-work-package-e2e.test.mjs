@@ -170,3 +170,137 @@ test("idempotency keys and notification event channels reject duplicate side eff
     db.close();
   }
 });
+
+
+test("persisted new work-package tasks start without results and verify only after their own execution", async () => {
+  const { buildIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } =
+    await import("./intelligence-objective-verification.mjs");
+  const marker = "INSERT INTO intelligence_tasks(id,title,description,assigned_to,priority,status,requires_approval,result_text,created_by,action_type,action_payload,work_package_id,max_attempts)";
+  const markerIndex = workerSource.indexOf(marker);
+  assert.notEqual(markerIndex, -1, "Worker package creation must persist a fresh task row.");
+  const sqlStart = workerSource.lastIndexOf('"', markerIndex);
+  const insertSql = quotedStringAt(workerSource, sqlStart);
+
+  const db = createDatabase();
+  try {
+    insertPackage(db, "pkg-objective", "objective-idempotency-001");
+    db.prepare(insertSql).run(
+      "pkg-objective:health",
+      "Verify Worker health",
+      "Read the Worker health endpoint",
+      "normal",
+      "service_health_report",
+      JSON.stringify({ sourceTaskId: "health" }),
+      "pkg-objective"
+    );
+
+    const fresh = db.prepare("SELECT * FROM intelligence_tasks WHERE id=?").get("pkg-objective:health");
+    assert.equal(fresh.status, "queued");
+    assert.equal(fresh.result_text, "");
+    assert.equal(JSON.parse(fresh.action_payload).sourceTaskId, "health");
+
+    const planned = [{ taskId: "health", actionType: "service_health_report" }];
+    const criteria = buildIntelligenceAcceptanceCriteria(planned);
+    assert.equal(criteria.valid, true);
+    assert.equal(verifyIntelligenceObjective(criteria.criteria, [fresh]).verified, false);
+
+    const report = {
+      type: "service_health_report",
+      generatedAt: "2026-12-03T00:00:00.000Z",
+      worker: "online",
+      database: true
+    };
+    db.prepare("UPDATE intelligence_tasks SET status='completed',result_text=? WHERE id=?")
+      .run(JSON.stringify(report), fresh.id);
+    const completed = db.prepare("SELECT * FROM intelligence_tasks WHERE id=?").get(fresh.id);
+    const verified = verifyIntelligenceObjective(criteria.criteria, [completed]);
+    assert.equal(verified.verified, true);
+    assert.equal(verified.reason, "all_acceptance_criteria_verified");
+    assert.equal(verified.passed, 1);
+    assert.equal(verified.total, 1);
+  } finally {
+    db.close();
+  }
+});
+
+
+test("package finalization stays fail-closed until scoped task evidence verifies the objective", async () => {
+  const { buildIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } =
+    await import("./intelligence-objective-verification.mjs");
+  const marker = "async function refreshIntelligenceWorkPackageSnapshot(env, packageId)";
+  const start = workerSource.indexOf(marker);
+  assert.notEqual(start, -1, "Worker package snapshot finalizer must exist.");
+  const bodyStart = workerSource.indexOf("{", start);
+  let depth = 0;
+  let end = -1;
+  let inString = "";
+  let escaped = false;
+  for (let index = bodyStart; index < workerSource.length; index++) {
+    const char = workerSource[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === "\\\\") escaped = true;
+      else if (char === inString) inString = "";
+      continue;
+    }
+    if (char === '"' || char === "'" || char === "`") {
+      inString = char;
+      continue;
+    }
+    if (char === "{") depth++;
+    else if (char === "}" && --depth === 0) {
+      end = index + 1;
+      break;
+    }
+  }
+  assert.ok(end > bodyStart, "Worker package finalizer body must be extractable.");
+  const finalizer = workerSource.slice(bodyStart, end);
+  assert.match(finalizer, /WHERE work_package_id=\?/);
+  assert.match(finalizer, /verifyIntelligenceObjective\(packageScope\.acceptanceCriteria, tasks\)/);
+  assert.match(finalizer, /objectiveComplete = allRequiredCompleted && optionalPendingTasks\.length === 0 && objectiveVerification\.verified/);
+  assert.match(finalizer, /const status = objectiveComplete \? "completed"/);
+  assert.match(finalizer, /persistIntelligencePackageReport\(env, packageId, report\)/);
+
+  const planned = [{ taskId: "health", actionType: "service_health_report" }];
+  const criteria = buildIntelligenceAcceptanceCriteria(planned);
+  assert.equal(criteria.valid, true);
+  const taskQueryMarker = 'const taskResult = await env.DB.prepare("SELECT id,status,action_type,action_payload,result_text FROM intelligence_tasks WHERE work_package_id=? ORDER BY created_at ASC,id ASC")';
+  const taskQueryIndex = workerSource.indexOf(taskQueryMarker, start);
+  assert.notEqual(taskQueryIndex, -1, "finalizer must load evidence only from the current package");
+  const taskSqlStart = workerSource.indexOf('"', taskQueryIndex + 'const taskResult = await env.DB.prepare('.length);
+  const taskSql = quotedStringAt(workerSource, taskSqlStart);
+
+  const db = createDatabase();
+  try {
+    insertPackage(db, "current-package", "current-package-key");
+    insertPackage(db, "another-package", "another-package-key");
+    const insertMarker = "INSERT INTO intelligence_tasks(id,title,description,assigned_to,priority,status,requires_approval,result_text,created_by,action_type,action_payload,work_package_id,max_attempts)";
+    const insertIndex = workerSource.indexOf(insertMarker);
+    const insertStart = workerSource.lastIndexOf('"', insertIndex);
+    const insertSql = quotedStringAt(workerSource, insertStart);
+    const report = JSON.stringify({ type: "service_health_report", worker: "online", database: true });
+    for (const [packageId, status, resultText] of [
+      ["current-package", "queued", ""],
+      ["another-package", "completed", report]
+    ]) {
+      db.prepare(insertSql).run(
+        packageId + ":health", "Verify Worker health", "Read Worker health",
+        "normal", "service_health_report",
+        JSON.stringify({ sourceTaskId: "health" }), packageId
+      );
+      db.prepare("UPDATE intelligence_tasks SET status=?,result_text=? WHERE id=?")
+        .run(status, resultText, packageId + ":health");
+    }
+    const scopedTasks = db.prepare(taskSql).all("current-package");
+    assert.equal(scopedTasks.length, 1);
+    assert.equal(scopedTasks[0].id, "current-package:health");
+    assert.equal(verifyIntelligenceObjective(criteria.criteria, scopedTasks).verified, false,
+      "a completed task from another package must not enter this package's evidence set");
+
+    db.prepare("UPDATE intelligence_tasks SET status='completed',result_text=? WHERE id='current-package:health'").run(report);
+    const ownEvidence = db.prepare(taskSql).all("current-package");
+    assert.equal(verifyIntelligenceObjective(criteria.criteria, ownEvidence).verified, true);
+  } finally {
+    db.close();
+  }
+});

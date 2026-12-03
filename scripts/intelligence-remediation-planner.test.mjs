@@ -291,3 +291,71 @@ test("provider inference failures retain only safe provider attempt fingerprints
   assert.equal(JSON.stringify(fingerprints).includes("hidden-token"), false);
   assert.equal(JSON.stringify(fingerprints).includes("Bearer [redacted]"), true);
 });
+
+
+test("objective-verification planner rejects fractional and unsafe package counts", () => {
+  const plan = buildIntelligenceRemediationPlan({
+    objectiveVerification: [
+      { reason: "fractional", packages: 1.5 },
+      { reason: "unsafe", packages: Number.MAX_SAFE_INTEGER + 1 },
+      { reason: "bounded", packages: 999 }
+    ]
+  });
+  assert.equal(plan.items.some(row => row.category === "fractional"), false);
+  assert.equal(plan.items.some(row => row.category === "unsafe"), false);
+  const bounded = plan.items.find(row => row.category === "bounded");
+  assert.ok(bounded);
+  assert.equal(bounded.count, 250);
+  assert.equal(bounded.automaticExecution, false);
+  assert.equal(bounded.requiresReview, true);
+});
+
+test("objective-verification blockers become high-priority review-only remediation items", () => {
+  const plan = buildIntelligenceRemediationPlan({
+    objectiveVerification: [{
+      reason: "acceptance_criteria_unproven",
+      packages: 2,
+      criteriaPassed: 1,
+      criteriaTotal: 3
+    }]
+  });
+  const item = plan.items.find(row => row.id === "verify_objective_acceptance_criteria_unproven");
+  assert.ok(item);
+  assert.equal(item.priority, "high");
+  assert.equal(item.source, "objective_verification");
+  assert.equal(item.count, 2);
+  assert.equal(item.criteriaPassed, 1);
+  assert.equal(item.criteriaTotal, 3);
+  assert.match(item.plan, /Do not mark the package complete/);
+  assert.equal(item.automaticExecution, false);
+  assert.equal(item.requiresReview, true);
+  assert.equal(plan.safety.taskMutation, false);
+  assert.equal(plan.safety.automaticRetry, false);
+});
+
+
+test("objective-verification planner rejects zero-after-floor counts and inconsistent criteria", () => {
+  const plan = buildIntelligenceRemediationPlan({
+    objectiveVerification: [
+      { reason: "fractional_package_count", packages: 0.5, criteriaPassed: 0, criteriaTotal: 1 },
+      { reason: "inconsistent_criteria", packages: 3, criteriaPassed: 4, criteriaTotal: 2 },
+      { reason: "bounded_counts", packages: 999999, criteriaPassed: 1000001, criteriaTotal: 1000002 },
+      { reason: "unsafe_reason_injection", packages: 1, reason: "private_secret_read;token" }
+    ]
+  });
+  assert.equal(plan.items.some(item => item.id === "verify_objective_fractional_package_count"), false);
+  const inconsistent = plan.items.find(item => item.id === "verify_objective_inconsistent_criteria");
+  assert.ok(inconsistent);
+  assert.equal(inconsistent.count, 3);
+  assert.equal(inconsistent.criteriaPassed, null);
+  assert.equal(inconsistent.criteriaTotal, null);
+  const bounded = plan.items.find(item => item.id === "verify_objective_bounded_counts");
+  assert.equal(bounded.count, 250);
+  assert.equal(bounded.criteriaPassed, 1000000);
+  assert.equal(bounded.criteriaTotal, 1000000);
+  const unsafe = plan.items.find(item => item.id === "verify_objective_unclassified_objective_verification");
+  assert.ok(unsafe);
+  assert.equal(JSON.stringify(plan.items).includes("private_secret_read"), false);
+  assert.equal(JSON.stringify(plan.items).includes("token"), false);
+  assert.ok(plan.items.every(item => item.automaticExecution === false && item.requiresReview === true));
+});

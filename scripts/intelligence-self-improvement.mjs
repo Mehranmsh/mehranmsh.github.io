@@ -57,12 +57,28 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
       }))
     : [];
   const objectiveVerification = Array.isArray(data.attentionRequiredDiagnostics?.objectiveVerification)
-    ? data.attentionRequiredDiagnostics.objectiveVerification.slice(0, 6).map(item => ({
-        reason: String(item?.reason || item?.verificationStatus || "unknown").slice(0, 64),
-        packages: Math.max(0, Number(item?.packageCount ?? item?.count) || 0),
-        criteriaPassed: Math.max(0, Number(item?.criteriaPassed) || 0),
-        criteriaTotal: Math.max(0, Number(item?.criteriaTotal) || 0)
-      }))
+    ? data.attentionRequiredDiagnostics.objectiveVerification.slice(0, 6).flatMap(item => {
+        const rawPackages = Number(item?.packageCount ?? item?.count);
+        if (!Number.isSafeInteger(rawPackages) || rawPackages <= 0) return [];
+        const rawReason = String(item?.reason || item?.verificationStatus || "unknown");
+        const reason = /^[a-z0-9_]{1,64}$/.test(rawReason)
+          ? rawReason
+          : "unclassified_objective_verification";
+        let criteriaPassed = Number.isSafeInteger(item?.criteriaPassed) && item.criteriaPassed >= 0
+          ? Math.min(1000000, item.criteriaPassed) : null;
+        let criteriaTotal = Number.isSafeInteger(item?.criteriaTotal) && item.criteriaTotal >= 0
+          ? Math.min(1000000, item.criteriaTotal) : null;
+        if (criteriaPassed !== null && criteriaTotal !== null && criteriaPassed > criteriaTotal) {
+          criteriaPassed = null;
+          criteriaTotal = null;
+        }
+        return [{
+          reason,
+          packages: Math.min(250, rawPackages),
+          criteriaPassed,
+          criteriaTotal
+        }];
+      })
     : [];
   const activeStatuses = new Set(["queued", "in_progress", "waiting_retry", "running", "processing", "pending"]);
   const activePackageRows = (Array.isArray(data.packages?.byStatus) ? data.packages.byStatus : [])
@@ -175,6 +191,7 @@ export async function runIntelligenceSelfRepair({
     }
   }
   const actionable = summary.attentionRequiredPackages > 0 ||
+    summary.objectiveVerification.some(item => item.packages > 0) ||
     summary.blockedTasks.some(item => item.count > 0) ||
     summary.failureCategories.some(item => item.count > 0) ||
     summary.failureFingerprints.some(item => item.count > 0);
@@ -195,6 +212,7 @@ export async function runIntelligenceSelfRepair({
     nonRetryableFailureDiagnostics: { categories: summary.failureCategories },
     blockedTaskCauses: summary.blockedTasks,
     taskEligibility: summary.taskEligibility,
+    objectiveVerification: summary.objectiveVerification,
     failureFingerprints: summary.failureFingerprints
   });
   const mission = [

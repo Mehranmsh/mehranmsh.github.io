@@ -236,6 +236,36 @@ export function buildIntelligenceRemediationPlan(input={}){
   const d=blockedDefinitions[cause];if(!d||!count)continue;
   items.push({id:d[1],priority:d[0],source:"blocked_task_cause",category:cause,count,plan:d[2],automaticExecution:false,requiresReview:true});
  }
+ for (const row of (Array.isArray(input.objectiveVerification) ? input.objectiveVerification : []).slice(0,10)) {
+  const reason = typeof row?.reason === "string" && /^[a-z0-9_]{1,64}$/.test(row.reason)
+    ? row.reason
+    : "unclassified_objective_verification";
+  const rawCount = Number(row?.packages ?? row?.count);
+  if (!Number.isSafeInteger(rawCount) || rawCount <= 0) continue;
+  const count = Math.min(250, rawCount);
+  if (count < 1) continue;
+  let criteriaPassed = Number.isInteger(row?.criteriaPassed) && row.criteriaPassed >= 0
+    ? Math.min(1000000, row.criteriaPassed) : null;
+  let criteriaTotal = Number.isInteger(row?.criteriaTotal) && row.criteriaTotal >= 0
+    ? Math.min(1000000, row.criteriaTotal) : null;
+  if (criteriaPassed !== null && criteriaTotal !== null && criteriaPassed > criteriaTotal) {
+    criteriaPassed = null;
+    criteriaTotal = null;
+  }
+  items.push({
+   id:"verify_objective_" + reason,
+   priority:"high",
+   source:"objective_verification",
+   category:reason,
+   count,
+   criteriaPassed,
+   criteriaTotal,
+   plan:"Inspect the objective-verification evidence for reason " + reason +
+    "; compare the immutable task objective with its acceptance criteria and recorded proof. Add a deterministic regression test for the missing or rejected evidence. Do not mark the package complete or bypass its acceptance gate.",
+   automaticExecution:false,
+   requiresReview:true
+  });
+ }
  const pending=eligibility.get("dependency_pending")||0;
  if(pending>0)items.push({id:"inspect_pending_dependencies",priority:"medium",source:"task_eligibility",category:"dependency_pending",count:pending,plan:"Wait for the prerequisite task to complete and verify its evidence before claiming dependent work.",automaticExecution:false,requiresReview:true});
  const rank={high:0,medium:1,low:2};

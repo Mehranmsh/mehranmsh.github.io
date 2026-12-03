@@ -23,7 +23,14 @@ function assessTaskOutcome(run, outcome, diagnostics) {
       !Array.isArray(diagnostics.blockedTaskCauses) ||
       !diagnostics.blockedTaskCauses.every(item => typeof item?.cause === "string" && Number.isInteger(item?.count) && item.count >= 0) ||
       !Array.isArray(diagnostics.taskLedger) ||
-      !diagnostics.taskLedger.every(item => typeof item?.taskStatus === "string" && Number.isInteger(item?.count) && item.count >= 0)) {
+      !diagnostics.taskLedger.every(item => typeof item?.taskStatus === "string" && Number.isInteger(item?.count) && item.count >= 0) ||
+      (diagnostics.attentionRequiredDiagnostics !== undefined && (!Array.isArray(diagnostics.attentionRequiredDiagnostics.objectiveVerification) ||
+        !diagnostics.attentionRequiredDiagnostics.objectiveVerification.every(item =>
+          typeof item?.verificationStatus === "string" && Number.isInteger(item?.count) && item.count >= 0 &&
+          (item.criteriaPassed === null || (Number.isInteger(item.criteriaPassed) && item.criteriaPassed >= 0)) &&
+          (item.criteriaTotal === null || (Number.isInteger(item.criteriaTotal) && item.criteriaTotal >= 0)) &&
+          (item.criteriaPassed === null || item.criteriaTotal === null || item.criteriaPassed <= item.criteriaTotal)))) ||
+      (Number(diagnostics.packages?.attentionRequired) > 0 && diagnostics.attentionRequiredDiagnostics?.objectiveVerification === undefined)) {
     return { healthy: false, reason: "task_level_evidence_missing_or_invalid" };
   }
 
@@ -38,6 +45,10 @@ function assessTaskOutcome(run, outcome, diagnostics) {
   const activePackages = diagnostics.packages.byStatus
     .filter(item => ["queued", "in_progress", "waiting_retry", "pending", "running", "processing"].includes(item.status))
     .reduce((sum, item) => sum + item.count, 0);
+  const objectiveVerificationPackages = (diagnostics.attentionRequiredDiagnostics?.objectiveVerification || [])
+    .filter(item => item.criteriaPassed === null || item.criteriaTotal === null ||
+      item.criteriaPassed < item.criteriaTotal || item.verificationStatus !== "all_acceptance_criteria_verified")
+    .reduce((sum, item) => sum + item.count, 0);
   const ledgerBlocked = (Array.isArray(diagnostics.taskLedger) ? diagnostics.taskLedger : [])
     .filter(item => ["blocked", "failed", "cancelled"].includes(item?.taskStatus))
     .reduce((sum, item) => sum + Math.max(0, Number(item?.count) || 0), 0);
@@ -48,6 +59,7 @@ function assessTaskOutcome(run, outcome, diagnostics) {
     blockedTasks === 0 &&
     ledgerBlocked === 0 &&
     attentionPackages === 0 &&
+    objectiveVerificationPackages === 0 &&
     activePackages === 0;
 
   return {
@@ -58,13 +70,15 @@ function assessTaskOutcome(run, outcome, diagnostics) {
       !selfRepairHealthy ? "self_repair_planning_failed" :
       activePackages > 0 ? "active_work_packages_remain" :
       attentionPackages > 0 ? "attention_required_packages_remain" :
+      objectiveVerificationPackages > 0 ? "objective_verification_unproven" :
       blockedTasks > 0 || ledgerBlocked > 0 ? "blocked_tasks_remain" :
       "aggregate_diagnostics_still_contain_blockers",
     taskFailures: taskFailures.length,
     packageFailures: packageFailures.length,
     blockedTasks: Math.max(blockedTasks, ledgerBlocked),
     activePackages,
-    attentionPackages
+    attentionPackages,
+    objectiveVerificationPackages
   };
 }
 
@@ -116,6 +130,7 @@ module.exports = async function superviseRunner({
         "- Blocked tasks in aggregate diagnostics: " + (assessment.blockedTasks ?? "unverified"),
         "- Active or retrying packages: " + (assessment.activePackages ?? "unverified"),
         "- Attention-required packages: " + (assessment.attentionPackages ?? "unverified"),
+        "- Packages with unproven acceptance evidence: " + (assessment.objectiveVerificationPackages ?? "unverified"),
         "",
         "The runner's green process status is not accepted as proof of completed work.",
         "No automatic retry is issued for non-retryable task blockers. The next scheduled self-repair cycle must use fresh evidence.",

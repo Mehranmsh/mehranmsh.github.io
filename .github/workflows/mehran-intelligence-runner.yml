@@ -1653,7 +1653,14 @@ jobs:
             },
             attentionRequiredDiagnostics: {
               taskBreakdown: countRows(data.attentionRequiredDiagnostics?.taskBreakdown, "taskStatus", "taskCount"),
-              objectiveVerification: countRows(data.attentionRequiredDiagnostics?.objectiveVerification, "verificationStatus", "taskCount")
+              objectiveVerification: (Array.isArray(data.attentionRequiredDiagnostics?.objectiveVerification) ? data.attentionRequiredDiagnostics.objectiveVerification : []).slice(0, 30).map(row => ({
+                // Worker emits reason/packageCount for objective-verification aggregates.
+                // Preserve the actual blocker instead of silently converting it to unknown/zero.
+                verificationStatus: String(row?.reason || "unknown").slice(0, 48),
+                count: Math.max(0, Number(row?.packageCount) || 0),
+                criteriaPassed: Number.isInteger(row?.criteriaPassed) && row.criteriaPassed >= 0 ? row.criteriaPassed : null,
+                criteriaTotal: Number.isInteger(row?.criteriaTotal) && row.criteriaTotal >= 0 ? row.criteriaTotal : null
+              }))
             },
             taskEligibility: (Array.isArray(data.taskEligibility) ? data.taskEligibility : []).slice(0, 20).map(row => ({
               eligibility: String(row?.eligibility || "unknown").slice(0, 48),
@@ -1672,7 +1679,13 @@ jobs:
             },
             failureFingerprints: safe.nonRetryableFailureDiagnostics.failureFingerprints,
             blockedTaskCauses: safe.blockedTaskCauses,
-            taskEligibility: safe.taskEligibility
+            taskEligibility: safe.taskEligibility,
+            objectiveVerification: safe.attentionRequiredDiagnostics.objectiveVerification.map(row => ({
+              reason: row.verificationStatus,
+              packages: row.count,
+              criteriaPassed: row.criteriaPassed,
+              criteriaTotal: row.criteriaTotal
+            }))
           });
           const output = JSON.stringify(safe, null, 2);
           console.log("Sanitized read-only failure diagnostics:\n" + output);

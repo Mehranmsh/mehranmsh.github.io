@@ -51,6 +51,26 @@ test("diagnostic summary keeps only bounded aggregate failure evidence", () => {
   assert.equal("rawPayload" in summary.failureFingerprints[0], false);
 });
 
+
+
+test("objective-verification summary rejects fractional counts and sanitizes inconsistent evidence", () => {
+  const summary = summarizeIntelligenceDiagnostics({
+    attentionRequiredDiagnostics: {
+      objectiveVerification: [
+        { reason: "fractional_count", packageCount: 0.5, criteriaPassed: 0, criteriaTotal: 1 },
+        { reason: "criteria_mismatch", packageCount: 3, criteriaPassed: 4, criteriaTotal: 2 },
+        { reason: "private_secret_read;token", packageCount: 999, criteriaPassed: 1, criteriaTotal: 2 }
+      ]
+    }
+  });
+  assert.deepEqual(summary.objectiveVerification, [
+    { reason: "criteria_mismatch", packages: 3, criteriaPassed: null, criteriaTotal: null },
+    { reason: "unclassified_objective_verification", packages: 250, criteriaPassed: 1, criteriaTotal: 2 }
+  ]);
+  assert.equal(JSON.stringify(summary.objectiveVerification).includes("private_secret_read"), false);
+  assert.equal(summary.objectiveVerification.some(item => item.packages === 0.5), false);
+});
+
 test("diagnostic summary detects active packages and generator reservations", () => {
   const summary = summarizeIntelligenceDiagnostics({
     packages: { total: 9, attentionRequiredCount: 2, byStatus: [
@@ -174,6 +194,7 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
     if (url.endsWith("/scope-diagnostics")) {
       return { ok: true, json: async () => ({
         packages: { total: 20, attentionRequiredCount: 4 },
+        attentionRequiredDiagnostics: { objectiveVerification: [{ reason: "acceptance_criteria_unproven", packageCount: 2, criteriaPassed: 1, criteriaTotal: 3 }] },
         blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 3 }],
         nonRetryableFailureDiagnostics: { inspected: 3, categories: [{ actionType: "inspect_repository", category: "http_400_bad_request", taskCount: 3 }], failureFingerprints: [{ actionType: "inspect_repository", id: "root_cause_http_400_bad_request", priority: "high", rootCause: "The receiver rejected the request shape", recommendation: "Compare producer and consumer schemas", count: 3 }] }
       }) };
@@ -221,6 +242,9 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.match(submitted.mission, /http_400_bad_request/);
   assert.match(submitted.mission, /root_cause_http_400_bad_request/);
   assert.match(submitted.mission, /deterministic remediation plan/i);
+  assert.match(submitted.mission, /"source":"objective_verification"/);
+  assert.match(submitted.mission, /verify_objective_acceptance_criteria_unproven/);
+  assert.match(submitted.mission, /"criteriaPassed":1/);
   assert.match(submitted.mission, /"automaticExecution":false/);
   assert.match(submitted.mission, /Never bypass terminal prerequisites/);
 });
@@ -330,7 +354,7 @@ test("diagnostic summary accepts the deployed aggregate-count schema", () => {
     taskStatus: "blocked", category: "other", cause: "unknown", count: 137
   }]);
   assert.deepEqual(summary.objectiveVerification, [{
-    reason: "acceptance_criteria_unproven", packages: 4, criteriaPassed: 0, criteriaTotal: 0
+    reason: "acceptance_criteria_unproven", packages: 4, criteriaPassed: null, criteriaTotal: null
   }]);
   assert.deepEqual(summary.failureCategories, [{
     actionType: "propose_code_patch", category: "http_400_bad_request", count: 11
