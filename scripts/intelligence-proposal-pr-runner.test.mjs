@@ -45,6 +45,32 @@ test("worker reconciles lost claim and completion responses idempotently", () =>
   assert.ok(workerSource.includes("alreadyCompleted:true"));
 });
 
+test("claim acquisition is one conditional database write and cannot be won by two runner IDs", () => {
+  const start = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/claim" && method === "POST")');
+  const end = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/complete" && method === "POST")', start);
+  assert.ok(start >= 0 && end > start);
+  const route = workerSource.slice(start, end);
+  const updateAt = route.indexOf('UPDATE intelligence_patch_proposals SET status=\'claimed\'');
+  const fallbackAt = route.indexOf('SELECT status,runner_run_id,attempts,max_attempts');
+  assert.ok(updateAt >= 0 && fallbackAt > updateAt, "claim must be acquired atomically before any recovery read");
+  assert.match(route, /WHERE proposal_id=\? AND attempts<max_attempts AND \(status='stored'/);
+  assert.match(route, /status='claimed' AND claimed_at < datetime\('now','-15 minutes'\)/);
+  assert.match(route, /isSameIntelligenceProposalClaim\(existingClaim,body\.runId\)/);
+  assert.match(route, /runner_run_id=\?/);
+});
+
+test("completion recovery is bound to the exact runner and cannot finalize another runner's claim", () => {
+  const start = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/complete" && method === "POST")');
+  const end = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/artifact" && method === "GET")', start);
+  assert.ok(start >= 0 && end > start);
+  const route = workerSource.slice(start, end);
+  assert.match(route, /WHERE proposal_id=\? AND status='claimed' AND runner_run_id=\?/);
+  assert.match(route, /isIntelligenceProposalCompletionAlreadyApplied\(/);
+  assert.match(route, /existingCompletion,body\.runId,body\.status/);
+  assert.match(route, /alreadyCompleted:true/);
+  assert.match(route, /attempts<max_attempts/);
+});
+
 test("proposal lifecycle keeps owner claims and runner-bound artifact completion isolated", () => {
   assert.ok(workerSource.includes('const configuredToken = ownerOrchestrationRoute'));
   assert.ok(workerSource.includes('(typeof env.MEHRAN_ORCHESTRATOR_TOKEN === "string" ? env.MEHRAN_ORCHESTRATOR_TOKEN : "")'));
