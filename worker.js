@@ -22,6 +22,27 @@ import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-polic
 import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";
 import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";
 
+export function isSameIntelligenceProposalClaim(record, runId) {
+  return !!record &&
+    record.status === "claimed" &&
+    typeof runId === "string" &&
+    record.runner_run_id === runId &&
+    Number.isSafeInteger(Number(record.attempts)) &&
+    Number.isSafeInteger(Number(record.max_attempts));
+}
+
+export function isIntelligenceProposalCompletionAlreadyApplied(record, runId, status, errorCode = "") {
+  if (!record || typeof runId !== "string" || record.runner_run_id !== runId ||
+      record.status !== status) return false;
+  if (status === "retry_wait") {
+    return typeof errorCode === "string" &&
+      record.last_error_code === errorCode &&
+      typeof record.next_attempt_at === "string" &&
+      record.next_attempt_at.length > 0;
+  }
+  return status === "pull_request_created" || status === "failed";
+}
+
 function isAutomaticIntelligenceAIEnabled(env) {
   return env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
 }
@@ -8519,7 +8540,18 @@ export default {
           const claimed = await env.DB.prepare(
             "UPDATE intelligence_patch_proposals SET status='claimed',runner_run_id=?,claimed_at=CURRENT_TIMESTAMP,attempts=attempts+1,next_attempt_at=NULL WHERE proposal_id=? AND attempts<max_attempts AND (status='stored' OR (status='retry_wait' AND next_attempt_at IS NOT NULL AND datetime(next_attempt_at)<=datetime('now')) OR (status='claimed' AND claimed_at < datetime('now','-15 minutes')))"
           ).bind(body.runId,body.proposalId).run();
-          if (!claimed.meta?.changes) return error("Proposal is not available for claiming.",409);
+          if (!claimed.meta?.changes) {
+            // The first claim may have committed even if its HTTP response was lost.
+            // Treat a retry from the same workflow run as a read, not another attempt.
+            const existingClaim = await env.DB.prepare(
+              "SELECT status,runner_run_id,attempts,max_attempts FROM intelligence_patch_proposals WHERE proposal_id=?"
+            ).bind(body.proposalId).first();
+            if (!isSameIntelligenceProposalClaim(existingClaim,body.runId)) {
+              return error("Proposal is not available for claiming.",409);
+            }
+            return json({success:true,claimed:true,alreadyClaimed:true,proposalId:body.proposalId,runId:body.runId,
+              attempts:existingClaim.attempts,maxAttempts:existingClaim.max_attempts});
+          }
           const claimRecord = await env.DB.prepare(
             "SELECT attempts,max_attempts FROM intelligence_patch_proposals WHERE proposal_id=? AND status='claimed' AND runner_run_id=?"
           ).bind(body.proposalId,body.runId).first();
@@ -8547,7 +8579,19 @@ export default {
             "UPDATE intelligence_patch_proposals SET status=?,next_attempt_at=CASE WHEN ?='retry_wait' THEN datetime('now','+'||?||' seconds') ELSE NULL END,last_error_code=? WHERE proposal_id=? AND status='claimed' AND runner_run_id=? AND (?<>'retry_wait' OR attempts<max_attempts)"
           ).bind(body.status,body.status,retryCompletion ? body.retryAfterSeconds : 0,
             retryCompletion ? body.errorCode : "",body.proposalId,body.runId,body.status).run();
-          if (!updated.meta?.changes) return error("Claimed proposal could not be finalized.",409);
+          if (!updated.meta?.changes) {
+            // Completion can commit while its response is lost. Confirm the exact
+            // same run/status instead of turning a successful operation into a 409.
+            const existingCompletion = await env.DB.prepare(
+              "SELECT status,runner_run_id,last_error_code,next_attempt_at FROM intelligence_patch_proposals WHERE proposal_id=?"
+            ).bind(body.proposalId).first();
+            if (!isIntelligenceProposalCompletionAlreadyApplied(
+              existingCompletion,body.runId,body.status,retryCompletion ? body.errorCode : ""
+            )) {
+              return error("Claimed proposal could not be finalized.",409);
+            }
+            return json({success:true,alreadyCompleted:true,proposalId:body.proposalId,status:body.status,runId:body.runId});
+          }
           return json({success:true,proposalId:body.proposalId,status:body.status,runId:body.runId});
         }
         // Expose proposal diffs only to the authenticated runner after private storage and D1 metadata agree.
