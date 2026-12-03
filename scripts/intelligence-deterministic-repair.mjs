@@ -3,13 +3,23 @@ import { isAllowedPatchPath, validatePatchProposal } from "./intelligence-patch-
 const RULES = Object.freeze({
   "remove-standalone-debugger-v1": Object.freeze({
     summary: "Remove a confirmed standalone debugger statement",
-    match: line => /^[\t ]*debugger;[\t ]*$/.test(line),
+    match: line => /^[\\t ]*debugger;[\\t ]*$/.test(line),
     replacement: ""
   }),
   "trim-single-line-trailing-whitespace-v1": Object.freeze({
     summary: "Remove trailing whitespace from one confirmed source line",
-    match: line => /[^\t ][\t ]+$/.test(line),
-    replacement: line => line.replace(/[\t ]+$/, "")
+    match: line => /[^\\t ][\\t ]+$/.test(line),
+    replacement: line => line.replace(/[\\t ]+$/, "")
+  }),
+  "remove-standalone-console-debug-v1": Object.freeze({
+    summary: "Remove one explicit standalone console.debug statement",
+    match: line => /^[\\t ]*console\\.debug\\([^()\\r\\n]*\\);?[\\t ]*$/.test(line),
+    replacement: ""
+  }),
+  "remove-standalone-console-log-v1": Object.freeze({
+    summary: "Remove one explicit standalone console.log statement",
+    match: line => /^[\\t ]*console\\.log\\([^()\\r\\n]*\\);?[\\t ]*$/.test(line),
+    replacement: ""
   })
 });
 
@@ -24,9 +34,9 @@ export function buildDeterministicRepairPatch({ ruleId, baseSha, targetPath, sou
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) return fail("invalid_base_sha");
   if (!isAllowedPatchPath(targetPath)) return fail("path_not_allowed");
   if (typeof source !== "string" || !source.length || new TextEncoder().encode(source).byteLength > 128 * 1024) return fail("invalid_source");
-  if (source.includes("\r")) return fail("unsupported_source_encoding");
+  if (source.includes("\\r")) return fail("unsupported_source_encoding");
 
-  const lines = source.endsWith("\n") ? source.slice(0, -1).split("\n") : source.split("\n");
+  const lines = source.endsWith("\\n") ? source.slice(0, -1).split("\\n") : source.split("\\n");
   const rule = RULES[ruleId];
   const matches = [];
   for (let index = 0; index < lines.length; index++) if (rule.match(lines[index])) matches.push(index);
@@ -44,7 +54,7 @@ export function buildDeterministicRepairPatch({ ruleId, baseSha, targetPath, sou
   ];
   if (replacement) diffLines.push("+" + replacement);
   diffLines.push("");
-  const diff = diffLines.join("\n");
+  const diff = diffLines.join("\\n");
   const validated = validatePatchProposal({
     baseSha,
     targetPaths: [targetPath],
