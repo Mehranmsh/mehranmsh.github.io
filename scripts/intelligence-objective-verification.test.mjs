@@ -158,6 +158,8 @@ test("deterministic acceptance criteria fail closed for unsupported required act
 
 
 test("persisted objective report shapes are classified without conflating missing and invalid evidence", () => {
+  assert.equal(classifyIntelligenceObjectiveReportShape(null), "report_missing");
+  assert.equal(classifyIntelligenceObjectiveReportShape("   "), "report_missing");
   assert.equal(classifyIntelligenceObjectiveReportShape("{"), "invalid_report_json");
   assert.equal(classifyIntelligenceObjectiveReportShape("{}"), "objective_verification_missing");
   assert.equal(classifyIntelligenceObjectiveReportShape(JSON.stringify({ objectiveVerification: null })), "objective_verification_invalid");
