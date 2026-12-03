@@ -2,7 +2,6 @@ name: MEHRAN INTELLIGENCE bounded patch tests
 
 on:
   pull_request:
-    branches: [main]
     paths:
       - "scripts/intelligence-patch-*.mjs"
       - "scripts/intelligence-proposal-pr-runner.mjs"
