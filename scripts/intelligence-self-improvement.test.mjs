@@ -19,6 +19,13 @@ test("self-repair planning runs on schedule, manual dispatch, and relevant main 
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "push", now: "2026-11-30T08:07:00.000Z" }), true);
 });
 
+test("diagnostic summary accepts the deployed attentionRequired field as well as the legacy count field", () => {
+  const summary = summarizeIntelligenceDiagnostics({
+    packages: { total: 395, attentionRequired: 147 }
+  });
+  assert.equal(summary.attentionRequiredPackages, 147);
+});
+
 test("diagnostic summary keeps only bounded aggregate failure evidence", () => {
   const summary = summarizeIntelligenceDiagnostics({
     packages: { total: 20, attentionRequiredCount: 4 },
