@@ -141,6 +141,8 @@ jobs:
 
       - name: Run deterministic repair routing tests
         run: node --check scripts/intelligence-repair-routing.mjs && node --test scripts/intelligence-repair-routing.test.mjs
+      - name: Run deterministic repair catalog tests
+        run: node --check scripts/intelligence-deterministic-repair.mjs && node --test scripts/intelligence-deterministic-repair.test.mjs
 
       - name: Run Intelligence patch generation service retry tests
         run: node --test scripts/intelligence-patch-generation-service.test.mjs
