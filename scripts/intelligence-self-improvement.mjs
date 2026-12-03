@@ -175,6 +175,7 @@ export async function runIntelligenceSelfRepair({
     }
   }
   const actionable = summary.attentionRequiredPackages > 0 ||
+    summary.objectiveVerification.some(item => item.packages > 0) ||
     summary.blockedTasks.some(item => item.count > 0) ||
     summary.failureCategories.some(item => item.count > 0) ||
     summary.failureFingerprints.some(item => item.count > 0);
@@ -195,6 +196,7 @@ export async function runIntelligenceSelfRepair({
     nonRetryableFailureDiagnostics: { categories: summary.failureCategories },
     blockedTaskCauses: summary.blockedTasks,
     taskEligibility: summary.taskEligibility,
+    objectiveVerification: summary.objectiveVerification,
     failureFingerprints: summary.failureFingerprints
   });
   const mission = [
