@@ -370,7 +370,12 @@ test("AI mission planner uses JSON mode and extracts one complete balanced objec
   const plannerEnd = workerSource.indexOf("export function verifyIntelligenceReport", plannerStart);
   assert.ok(start >= 0 && plannerStart > start && plannerEnd > plannerStart);
   const planner = workerSource.slice(plannerStart, plannerEnd);
-  assert.match(planner, /jsonMode: true, temperature: 0, maxTokens: 1000/);
+  assert.match(planner, /jsonMode: true, temperature: 0, maxTokens: 1200/);
+  assert.match(planner, /INTELLIGENCE_MISSION_PLANNER_JSON_REJECTED/);
+  assert.match(planner, /failureKind: "complete_object_not_found"/);
+  assert.match(planner, /failureKind: "json_syntax_error"/);
+  assert.match(planner, /responseChars: modelResponse.length/);
+  assert.match(planner, /parsePosition: positionMatch \? Number\(positionMatch\[1\]\) : null/);
   assert.match(planner, /runIntelligenceAI\(env/);
   assert.match(planner, /extractIntelligenceJsonObject\(modelResponse\)/);
   assert.match(planner, /repositoryBaseSha/);
