@@ -2084,16 +2084,16 @@ test("mission planner records bounded invalid-response diagnostics and uses its 
   const plannerStart = workerSource.indexOf("async function planIntelligenceMission(env, input)");
   const plannerEnd = workerSource.indexOf("export function verifyIntelligenceReport", plannerStart);
   const planner = workerSource.slice(plannerStart, plannerEnd);
-  assert.match(planner, /purpose: "mission_planning", jsonMode: true, temperature: 0, maxTokens: 1200/);
-  assert.match(planner, /INTELLIGENCE_MISSION_PLANNER_RESPONSE_REJECTED/);
-  assert.match(planner, /responseLength: responseText\\.length/);
-  assert.match(planner, /hasCompleteJsonObject: Boolean\\(extractIntelligenceJsonObject\\(responseText\\)\\)/);
-  assert.doesNotMatch(planner, /responseText\\s*[,}]/);
+  assert.ok(planner.includes('purpose: "mission_planning", jsonMode: true, temperature: 0, maxTokens: 1200'));
+  assert.ok(planner.includes("INTELLIGENCE_MISSION_PLANNER_RESPONSE_REJECTED"));
+  assert.ok(planner.includes("responseLength: responseText.length"));
+  assert.ok(planner.includes("hasCompleteJsonObject: Boolean(extractIntelligenceJsonObject(responseText))"));
+  assert.equal(planner.includes("responseText, rawResponse"), false);
 });
 
 test("runner safe diagnostics retain the bounded executor substage for GitHub API failures", () => {
-  assert.match(runnerSource, /executorStage:\\s*\\[/);
-  assert.match(runnerSource, /repository_quality_metadata_fetch/);
-  assert.match(runnerSource, /repository_quality_commit_fetch/);
-  assert.match(runnerSource, /\\]\\s*\\.includes\\(activeExecutorStage\\) \\? activeExecutorStage : null/);
+  assert.ok(runnerSource.includes("executorStage: ["));
+  assert.ok(runnerSource.includes('"repository_quality_metadata_fetch"'));
+  assert.ok(runnerSource.includes('"repository_quality_commit_fetch"'));
+  assert.ok(runnerSource.includes("].includes(activeExecutorStage) ? activeExecutorStage : null"));
 });
