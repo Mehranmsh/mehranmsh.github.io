@@ -167,7 +167,7 @@ test("optional AI tasks are deferred without blocking required deterministic wor
   assert.match(snapshot, /optionalActions\.includes\(task\.action_type\)/);
   assert.match(snapshot, /areRequiredIntelligenceTasksComplete\(\{ total: counts\.total, completed: counts\.completed, optionalPendingCount: optionalPendingTasks\.length \}\)/);
   assert.match(snapshot, /counts\.queued - counts\.optionalQueued > counts\.blockedDependencies/);
-  assert.match(snapshot, /allRequiredCompleted && counts\.optionalQueued === 0 && objectiveVerification\.verified/);
+  assert.match(snapshot, /allRequiredCompleted && optionalPendingTasks\.length === 0 && objectiveVerification\.verified/);
   assert.match(snapshot, /deferredOptionalActions/);
 
   const planner = workerSource.slice(workerSource.indexOf("scope.acceptanceCriteria = objectiveCriteria.criteria"));
@@ -180,7 +180,7 @@ test("optional AI tasks are deferred without blocking required deterministic wor
   assert.match(packageRoute, /const optionalPendingTasks = rows\.filter/);
   assert.match(packageRoute, /counts\.optionalQueued = optionalPendingTasks\.filter/);
   assert.match(packageRoute, /areRequiredIntelligenceTasksComplete\(\{ total: counts\.total, completed: counts\.completed, optionalPendingCount: optionalPendingTasks\.length \}\)/);
-  assert.match(packageRoute, /allRequiredCompleted && counts\.optionalQueued === 0 && objectiveVerification\.verified/);
+  assert.match(packageRoute, /allRequiredCompleted && optionalPendingTasks\.length === 0 && objectiveVerification\.verified/);
 });
 
 test("symbolic app inventory requests resolve to a fixed six-file allowlisted slice", () => {
