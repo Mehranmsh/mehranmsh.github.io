@@ -4612,7 +4612,7 @@ test("proposal runner retries only one sanitized isolated test failure", () => {
   const proposalId = "123e4567-e89b-42d3-a456-426614174000";
   const retry = planBoundedProposalRetry({
     proposalId, baseSha: "a".repeat(40), targetPath: "scripts/example.mjs",
-    exitCode: 1, stdout: "# tests 4\n# pass 3\n# fail 1\n# cancelled 0\nAssertionError: expected true"
+    exitCode: 1, stdout: "AssertionError: expected true\n# tests 4\n# suites 0\n# pass 3\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 12.5"
   });
   assert.equal(retry.retry, true);
   assert.equal(retry.requestId, proposalId + ".retry1");
