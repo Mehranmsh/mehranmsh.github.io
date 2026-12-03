@@ -291,3 +291,27 @@ test("provider inference failures retain only safe provider attempt fingerprints
   assert.equal(JSON.stringify(fingerprints).includes("hidden-token"), false);
   assert.equal(JSON.stringify(fingerprints).includes("Bearer [redacted]"), true);
 });
+
+
+test("objective-verification blockers become high-priority review-only remediation items", () => {
+  const plan = buildIntelligenceRemediationPlan({
+    objectiveVerification: [{
+      reason: "acceptance_criteria_unproven",
+      packages: 2,
+      criteriaPassed: 1,
+      criteriaTotal: 3
+    }]
+  });
+  const item = plan.items.find(row => row.id === "verify_objective_acceptance_criteria_unproven");
+  assert.ok(item);
+  assert.equal(item.priority, "high");
+  assert.equal(item.source, "objective_verification");
+  assert.equal(item.count, 2);
+  assert.equal(item.criteriaPassed, 1);
+  assert.equal(item.criteriaTotal, 3);
+  assert.match(item.plan, /Do not mark the package complete/);
+  assert.equal(item.automaticExecution, false);
+  assert.equal(item.requiresReview, true);
+  assert.equal(plan.safety.taskMutation, false);
+  assert.equal(plan.safety.automaticRetry, false);
+});
