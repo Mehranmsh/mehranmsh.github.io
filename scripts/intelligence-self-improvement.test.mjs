@@ -354,7 +354,7 @@ test("diagnostic summary accepts the deployed aggregate-count schema", () => {
     taskStatus: "blocked", category: "other", cause: "unknown", count: 137
   }]);
   assert.deepEqual(summary.objectiveVerification, [{
-    reason: "acceptance_criteria_unproven", packages: 4, criteriaPassed: 0, criteriaTotal: 0
+    reason: "acceptance_criteria_unproven", packages: 4, criteriaPassed: null, criteriaTotal: null
   }]);
   assert.deepEqual(summary.failureCategories, [{
     actionType: "propose_code_patch", category: "http_400_bad_request", count: 11
