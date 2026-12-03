@@ -359,3 +359,29 @@ test("objective-verification planner rejects zero-after-floor counts and inconsi
   assert.equal(JSON.stringify(plan.items).includes("token"), false);
   assert.ok(plan.items.every(item => item.automaticExecution === false && item.requiresReview === true));
 });
+
+test("patch-analysis diagnostic codes produce specific safe root causes", () => {
+  const codes = [
+    ["invalid_finding_shape", "analysis_finding_shape_invalid"],
+    ["invalid_severity", "analysis_severity_invalid"],
+    ["field_limit_exceeded", "analysis_field_limit_exceeded"],
+    ["invalid_evidence_array", "analysis_evidence_invalid"],
+    ["invalid_evidence_shape", "analysis_evidence_invalid"],
+    ["unknown_evidence_path", "analysis_evidence_path_unknown"],
+    ["quote_mismatch", "analysis_evidence_quote_mismatch"],
+    ["invalid_regression_tests", "analysis_regression_tests_invalid"]
+  ];
+  const rows = codes.map(([diagnosticCode]) => ({
+    action_type: "propose_code_patch",
+    result_text: `Bounded runner failed: patch_generation_rejected. Safe diagnostic: ${JSON.stringify({
+      stage: "patch_generation", phase: "execute", failureCode: "patch_generation_rejected", diagnosticCode,
+      detail: "must-not-escape"
+    })}`
+  }));
+  const fingerprints = buildIntelligenceFailureFingerprints(rows);
+  for (const [, expectedId] of codes) {
+    assert.ok(fingerprints.some(item => item.id === expectedId), `missing safe classification: ${expectedId}`);
+  }
+  assert.equal(fingerprints.some(item => item.id === "unclassified_failure"), false);
+  assert.equal(JSON.stringify(fingerprints).includes("must-not-escape"), false);
+});
