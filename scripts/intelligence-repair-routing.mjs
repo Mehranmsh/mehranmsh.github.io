@@ -6,7 +6,7 @@ const FALLBACK_CODES = new Set([
   "objective_not_matched"
 ]);
 const DEBUGGER_INTENT = /\b(?:remove|delete|strip|eliminate)\b[\s\S]{0,80}\bdebugger\b|\bdebugger\b[\s\S]{0,80}\b(?:remove|delete|strip|eliminate)\b/i;
-const NEGATED_DEBUGGER_INTENT = /\b(?:do not|don't|never|avoid|keep|preserve)\b[\s\S]{0,80}\bdebugger\b/i;
+const NEGATED_DEBUGGER_INTENT = /\b(?:not|never|avoid|keep|preserve|retain)\b[\s\S]{0,80}\bdebugger\b|\b(?:mustn't|shouldn't)\b[\s\S]{0,80}\bdebugger\b/i;
 
 /**
  * Choose a repair path only when the deterministic rule matches both the
