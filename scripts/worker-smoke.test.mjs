@@ -673,6 +673,7 @@ test("proposal-only work-package tasks require a bounded objective", () => {
   });
   assert.equal(deterministicOnly.ok, true);
   assert.equal(deterministicOnly.tasks[0].deterministicOnly, true);
+  assert.match(workerSource, /item\\.deterministicOnly === true \\? \\{ deterministicOnly: true \\} : \\{\\}/,\n    "work-package persistence must carry deterministic-only routing into action_payload");
   assert.equal(validateIntelligenceWorkPackage({
     ...base, tasks: [{ ...base.tasks[0], deterministicOnly: "yes" }]
   }).ok, false);
