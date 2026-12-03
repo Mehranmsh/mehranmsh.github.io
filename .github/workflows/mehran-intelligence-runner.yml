@@ -1605,7 +1605,7 @@ jobs:
             readOnly: data.readOnly === true,
             packages: {
               total: Math.max(0, Number(data.packages?.total) || 0),
-              attentionRequired: Math.max(0, Number(data.packages?.attentionRequiredCount) || 0),
+              attentionRequired: Math.max(0, Number(data.packages?.attentionRequiredCount ?? data.packages?.attentionRequired) || 0),
               byStatus: countRows(data.packages?.byStatus, "status", "packageCount")
             },
             taskLedger: (Array.isArray(data.taskLedger) ? data.taskLedger : []).slice(0, 30).map(row => ({
