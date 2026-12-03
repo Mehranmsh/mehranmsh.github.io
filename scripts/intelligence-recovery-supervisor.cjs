@@ -3,6 +3,62 @@ const RUNNER_WORKFLOW_PATH = ".github/workflows/mehran-intelligence-runner.yml";
 const TEST_WORKFLOW_PATH = ".github/workflows/intelligence-recovery-e2e-harness.yml";
 const ALERT_TITLE = "[MEHRAN ALERT] Independent recovery required";
 
+function summarizeFailureFingerprints(diagnostics = {}) {
+  const rows = diagnostics?.nonRetryableFailureDiagnostics?.failureFingerprints;
+  if (!Array.isArray(rows)) return [];
+  const allowedActions = new Set([
+    "repository_quality_check", "service_health_report", "source_security_audit",
+    "inspect_repository", "run_repository_tests", "propose_code_patch"
+  ]);
+  const allowedOperations = new Set([
+    "mission_plan", "mission_generate", "repository_analyze", "task_claim",
+    "task_result", "package_finalize", "worker_health", "agent_api"
+  ]);
+  const allowedMethods = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "OTHER"]);
+  const allowedNames = new Set([
+    "http_400_bad_request", "http_401_unauthorized", "http_403_forbidden",
+    "http_404_route_missing", "http_409_conflict", "http_422_unprocessable",
+    "http_429_rate_limited", "http_5xx_server_error", "http_authorization",
+    "http_input_rejected", "http_route_missing", "http_conflict_or_stale_claim",
+    "http_conflict_retryable", "rate_limited", "upstream_unavailable", "timeout",
+    "network_transport", "module_resolution", "json_parse", "invalid_json",
+    "test_assertion", "schema_mismatch", "executor_precondition_failed",
+    "unsupported_action", "invalid_input", "immutable_evidence_mismatch",
+    "acceptance_or_schema_verification", "patch_request_contract_rejected",
+    "patch_generation_rejected", "unclassified_executor_error", "unclassified_failure"
+  ]);
+  const safeText = value => String(value || "")
+    .replace(/Bearer\\s+[^\\s,;]+/gi, "Bearer [redacted]")
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[redacted]")
+    .replace(/sk-[A-Za-z0-9_-]{20,}/g, "[redacted]")
+    .replace(/[A-Za-z0-9_=-]{48,}/g, "[redacted]")
+    .replace(/[\\r\\n\\t]+/g, " ")
+    .slice(0, 180);
+  return rows.slice(0, 8).flatMap(row => {
+    const id = String(row?.id || "");
+    const actionType = String(row?.actionType || "");
+    const failureStage = String(row?.failureStage || "");
+    const count = Number(row?.count);
+    if (!allowedNames.has(id) || !allowedActions.has(actionType) ||
+        !/^[a-z0-9_]{1,48}$/.test(failureStage) ||
+        !Number.isSafeInteger(count) || count < 0) return [];
+    return [{
+      id,
+      actionType,
+      failureStage,
+      count,
+      httpStatus: Number.isInteger(row?.httpStatus) && row.httpStatus >= 100 && row.httpStatus <= 599 ? row.httpStatus : null,
+      apiOperation: allowedOperations.has(row?.apiOperation) ? row.apiOperation : null,
+      httpMethod: allowedMethods.has(row?.httpMethod) ? row.httpMethod : null,
+      requestAttempt: Number.isInteger(row?.requestAttempt) && row.requestAttempt >= 1 && row.requestAttempt <= 3 ? row.requestAttempt : null,
+      apiElapsedMs: Number.isInteger(row?.apiElapsedMs) && row.apiElapsedMs >= 0 ? Math.min(row.apiElapsedMs, 600000) : null,
+      confidence: row?.confidence === "high" ? "high" : "insufficient_evidence",
+      rootCause: safeText(row?.rootCause),
+      recommendation: safeText(row?.recommendation)
+    }];
+  });
+}
+
 function assessTaskOutcome(run, outcome, diagnostics) {
   if (!outcome || outcome.schemaVersion !== 1 ||
       String(outcome.runId || "") !== String(run.id) ||
@@ -107,7 +163,8 @@ function assessTaskOutcome(run, outcome, diagnostics) {
     attentionPackages,
     objectiveVerificationPackages,
     objectiveVerificationBreakdown,
-    objectiveReportShapeBreakdown
+    objectiveReportShapeBreakdown,
+    failureFingerprints: summarizeFailureFingerprints(diagnostics)
   };
 }
 
@@ -167,6 +224,14 @@ module.exports = async function superviseRunner({
         ...(assessment.objectiveReportShapeBreakdown || []).map(item =>
           "- Objective report shape " + item.shape + ": " + item.count
         ),
+        ...(assessment.failureFingerprints || []).flatMap(item => [
+          "- Failure fingerprint " + item.id + " (" + item.actionType + ", " + item.failureStage + "): " + item.count +
+            "; HTTP " + (item.httpStatus ?? "n/a") + "; API " + (item.apiOperation || "n/a") +
+            " " + (item.httpMethod || "n/a") + "; attempt " + (item.requestAttempt ?? "n/a") +
+            "; " + item.confidence,
+          ...(item.rootCause ? ["  - Cause: " + item.rootCause] : []),
+          ...(item.recommendation ? ["  - Next step: " + item.recommendation] : [])
+        ]),
         "",
         "The runner's green process status is not accepted as proof of completed work.",
         "No automatic retry is issued for non-retryable task blockers. The next scheduled self-repair cycle must use fresh evidence.",
