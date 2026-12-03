@@ -387,7 +387,7 @@ test("self-repair outcome is successful only for a submitted mission or explicit
   assert.equal(isSafeIntelligenceSelfRepairOutcome({ success: false }), false);
 });
 
-test("self-repair diagnostics stay read-only and route through deterministic planning", async () => {
+test("self-repair diagnostics request evidence-gated proposals without granting source-write authority", async () => {
   const calls = [];
   const fetchImpl = async (url, options = {}) => {
     calls.push({ url, options });
@@ -428,11 +428,11 @@ test("self-repair diagnostics stay read-only and route through deterministic pla
   const submitted = JSON.parse(calls[1].options.body);
   assert.equal(submitted.automatic, true);
   const deterministicPlan = buildDeterministicRoutinePlan(submitted.mission, { baseSha: "a".repeat(40) });
-  assert.ok(deterministicPlan, "diagnostic mission must not fall through to AI planning");
-  assert.ok(deterministicPlan.tasks.some(task => task.actionType === "inspect_repository"));
-  assert.ok(deterministicPlan.tasks.some(task => task.actionType === "run_repository_tests"));
+  assert.equal(deterministicPlan, null, "proposal intent must route through the evidence-aware AI planner");
   assert.match(submitted.mission, /analysis_output_invalid/);
+  assert.match(submitted.mission, /propose one bounded, review-only code improvement/);
+  assert.match(submitted.mission, /preserve insufficient_evidence/);
+  assert.match(submitted.mission, /Never write source directly, apply patches, create branches or pull requests, merge, deploy/);
   assert.doesNotMatch(submitted.mission, /Create a deterministic regression test/);
-  assert.doesNotMatch(submitted.mission, /\b(fix|repair|change|modify|update|edit|implement|build|create|add|remove|delete|refactor|improve|enhance|optimize|deploy|merge|apply|write|resolve|remediate|harden|secure|upgrade|install|configure|migrate|rewrite|correct|address)\b/i);
   assert.doesNotMatch(submitted.mission, /\b(secret|credential|wallet|transaction)\s*[:=]/i);
 });
