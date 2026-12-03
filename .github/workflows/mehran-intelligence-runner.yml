@@ -1365,7 +1365,7 @@ jobs:
             claimedTaskCount++;
           }
 
-          const continuationCandidate = !taskQueueDrained && claimedTaskCount > 0 &&
+          const continuationCandidate = !taskQueueDrained &&
             (claimedTaskCount >= 5 || Date.now() >= taskExecutionDeadline);
           if (process.env.GITHUB_OUTPUT) {
             const fs = await import("node:fs");
