@@ -8,6 +8,15 @@ on:
       - "scripts/intelligence-recovery-supervisor.cjs"
       - "scripts/intelligence-recovery-supervisor.test.cjs"
       - "scripts/intelligence-autonomy-e2e.test.cjs"
+      - "scripts/intelligence-continuation-dispatch.test.mjs"
+      - "scripts/intelligence-runner-crash-recovery.test.mjs"
+      - "scripts/intelligence-runner-process-restart-e2e.test.mjs"
+      - "scripts/intelligence-scheduler-claim-sql.test.mjs"
+      - "scripts/intelligence-checkpoint.mjs"
+      - "scripts/intelligence-work-package-e2e.test.mjs"
+      - "scripts/intelligence-objective-verification.mjs"
+      - "worker.js"
+      - ".github/workflows/mehran-intelligence-runner.yml"
       - "scripts/intelligence-error-quarantine.mjs"
       - "scripts/intelligence-retry-policy.mjs"
   workflow_dispatch:
@@ -33,5 +42,20 @@ jobs:
       - name: Simulate bounded retry and escalation with mocked GitHub API
         run: node --test scripts/intelligence-recovery-supervisor.test.cjs
 
-      - name: Run the isolated Stage 6 end-to-end autonomy cycle
+      - name: Run the isolated Stage 6 recovery policy cycle
         run: node --test scripts/intelligence-autonomy-e2e.test.cjs
+
+      - name: Verify the real continuation dispatch script in isolation
+        run: node --test scripts/intelligence-continuation-dispatch.test.mjs
+
+      - name: Exercise durable task checkpoint recovery after a simulated runner crash
+        run: node --test scripts/intelligence-runner-crash-recovery.test.mjs
+
+      - name: Verify durable work-package state and objective evidence
+        run: node --test scripts/intelligence-work-package-e2e.test.mjs
+
+      - name: Run the production runner through a real process crash and restart with an isolated Worker
+        run: node --test scripts/intelligence-runner-process-restart-e2e.test.mjs
+
+      - name: Validate the production scheduled runner claim SQL against SQLite
+        run: node --test scripts/intelligence-scheduler-claim-sql.test.mjs
