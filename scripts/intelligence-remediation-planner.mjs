@@ -241,8 +241,8 @@ export function buildIntelligenceRemediationPlan(input={}){
     ? row.reason
     : "unclassified_objective_verification";
   const rawCount = Number(row?.packages ?? row?.count);
-  if (!Number.isFinite(rawCount) || rawCount <= 0) continue;
-  const count = Math.min(250, Math.floor(rawCount));
+  if (!Number.isSafeInteger(rawCount) || rawCount <= 0) continue;
+  const count = Math.min(250, rawCount);
   if (count < 1) continue;
   let criteriaPassed = Number.isInteger(row?.criteriaPassed) && row.criteriaPassed >= 0
     ? Math.min(1000000, row.criteriaPassed) : null;
