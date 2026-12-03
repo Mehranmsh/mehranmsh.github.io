@@ -6,6 +6,7 @@ const FALLBACK_CODES = new Set([
   "objective_not_matched"
 ]);
 const DEBUGGER_INTENT = /\b(?:remove|delete|strip|eliminate)\b[\s\S]{0,80}\bdebugger\b|\bdebugger\b[\s\S]{0,80}\b(?:remove|delete|strip|eliminate)\b/i;
+const NEGATED_DEBUGGER_INTENT = /\b(?:do not|don't|never|avoid|keep|preserve)\b[\s\S]{0,80}\bdebugger\b/i;
 
 /**
  * Choose a repair path only when the deterministic rule matches both the
@@ -19,7 +20,12 @@ export function planIntelligenceRepairRoute({ baseSha, targetPath, source, objec
     targetPath,
     source
   });
-  if (deterministic.ok && DEBUGGER_INTENT.test(String(objective || "")) &&\n      !NEGATED_DEBUGGER_INTENT.test(String(objective || ""))) {
+  const taskObjective = String(objective || "");
+  if (
+    deterministic.ok &&
+    DEBUGGER_INTENT.test(taskObjective) &&
+    !NEGATED_DEBUGGER_INTENT.test(taskObjective)
+  ) {
     return {
       ok: true,
       mode: "deterministic_no_ai",
