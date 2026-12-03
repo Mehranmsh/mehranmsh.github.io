@@ -8,6 +8,8 @@ on:
       - "scripts/intelligence-recovery-supervisor.cjs"
       - "scripts/intelligence-recovery-supervisor.test.cjs"
       - "scripts/intelligence-autonomy-e2e.test.cjs"
+      - "scripts/intelligence-continuation-dispatch.test.mjs"
+      - ".github/workflows/mehran-intelligence-runner.yml"
       - "scripts/intelligence-error-quarantine.mjs"
       - "scripts/intelligence-retry-policy.mjs"
   workflow_dispatch:
@@ -33,5 +35,8 @@ jobs:
       - name: Simulate bounded retry and escalation with mocked GitHub API
         run: node --test scripts/intelligence-recovery-supervisor.test.cjs
 
-      - name: Run the isolated Stage 6 end-to-end autonomy cycle
+      - name: Run the isolated Stage 6 recovery policy cycle
         run: node --test scripts/intelligence-autonomy-e2e.test.cjs
+
+      - name: Verify the real continuation dispatch script in isolation
+        run: node --test scripts/intelligence-continuation-dispatch.test.mjs
