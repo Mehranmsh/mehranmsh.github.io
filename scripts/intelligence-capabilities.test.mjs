@@ -28,6 +28,7 @@ import "./intelligence-remediation-planner.test.mjs";
 const workerSource = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
 const indexSource = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const runnerSource = readFileSync(new URL("../.github/workflows/mehran-intelligence-runner.yml", import.meta.url), "utf8");
+const inspectionPolicySource = readFileSync(new URL("./intelligence-inspection-policy.mjs", import.meta.url), "utf8");
 const proposalRunnerSource = readFileSync(new URL("./intelligence-proposal-pr-runner.mjs", import.meta.url), "utf8");
 const analysisValidationSource = readFileSync(new URL("./intelligence-analysis-validation.mjs", import.meta.url), "utf8");
 const agentSource = readFileSync(new URL("./intelligence-agent.mjs", import.meta.url), "utf8");
@@ -1937,30 +1938,30 @@ test("agent executes repository inspection and fixed tests only within immutable
   assert.doesNotMatch(agentSource, /execSync\(|spawn\(|shell:\s*true|process\.env\.[A-Z0-9_]*SECRET/);
 });
 
-test("private inbox bridge runner allowlists only the exact mission contract files and executes its regression suite", () => {
+test("private inbox bridge runner delegates exact mission contract paths to the inspection policy", () => {
+  assert.ok(runnerSource.includes("isAllowedIntelligenceInspectionCheckpointPath"));
   for (const path of [
     "scripts/intelligence-inbox-schema.mjs",
     "scripts/intelligence-inbox-schema.test.mjs",
     "scripts/intelligence-patch-policy.mjs"
   ]) {
-    assert.ok(runnerSource.includes('"'+path+'"'), `runner must explicitly allowlist ${path}`);
+    assert.ok(inspectionPolicySource.includes('"'+path+'"'), `inspection policy must explicitly allowlist ${path}`);
   }
-  assert.ok(runnerSource.includes("scripts/intelligence-inbox-schema.test.mjs"));
-  assert.ok(runnerSource.includes("scripts/intelligence-patch-policy.mjs"));
 });
 
 
-test("private inbox inspection checkpoints retain the exact mission contract allowlist", () => {
+test("private inbox inspection checkpoints use the centralized exact mission contract allowlist", () => {
   const checkpointStart = runnerSource.indexOf('if (savedCheckpoint.phase === "result_ready" && task.actionType === "inspect_repository")');
   const checkpointEnd = runnerSource.indexOf('if (savedCheckpoint.phase === "result_ready" && task.actionType === "source_security_audit")', checkpointStart);
   assert.ok(checkpointStart >= 0 && checkpointEnd > checkpointStart, "inspection checkpoint validation must exist");
   const checkpointSource = runnerSource.slice(checkpointStart, checkpointEnd);
+  assert.match(checkpointSource, /isAllowedIntelligenceInspectionCheckpointPath\(file\.path\)/);
   for (const path of [
     "scripts/intelligence-inbox-schema.mjs",
     "scripts/intelligence-inbox-schema.test.mjs",
     "scripts/intelligence-patch-policy.mjs"
   ]) {
-    assert.ok(checkpointSource.includes('"'+path+'"'), `checkpoint allowlist must retain ${path}`);
+    assert.ok(inspectionPolicySource.includes('"'+path+'"'), `checkpoint policy must retain ${path}`);
   }
 });
 
