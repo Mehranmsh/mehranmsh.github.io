@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   isSameIntelligenceProposalClaim,
   isIntelligenceProposalCompletionAlreadyApplied
-} from "./intelligence-proposal-lifecycle.mjs";
+} from "../worker.js";
 
 test("a repeated claim from the same runner is idempotently recognized", () => {
   const claim = {status:"claimed",runner_run_id:"12345",attempts:1,max_attempts:3};
