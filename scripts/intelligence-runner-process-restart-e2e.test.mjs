@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
 const root = resolve(".");
 const workflow = readFileSync(join(root, ".github/workflows/mehran-intelligence-runner.yml"), "utf8");
-const command = '          node --input-type=module <<\\'NODE\\' | tee "$RUNNER_TEMP/intelligence-runner.log"';
+const command = "          node --input-type=module <<'NODE' | tee \"$RUNNER_TEMP/intelligence-runner.log\"";
 const commandStart = workflow.indexOf(command);
 assert.notEqual(commandStart, -1, "production execute_runner heredoc must exist");
 const scriptStart = workflow.indexOf("\n", commandStart) + 1;
@@ -18,6 +18,67 @@ const runnerScript = workflow.slice(scriptStart, scriptEnd)
   .map(line => line.startsWith("          ") ? line.slice(10) : line)
   .join("\n");
 
+function installMockWorker() {
+  const statePath = process.env.MOCK_STATE_PATH;
+  const phase = process.env.MOCK_PHASE;
+  const readState = () => JSON.parse(readFileSync(statePath, "utf8"));
+  const saveState = value => writeFileSync(statePath, JSON.stringify(value));
+  let claimsThisProcess = 0;
+  const json = (value, status = 200) => new Response(JSON.stringify(value), {
+    status, headers: { "content-type": "application/json" }
+  });
+  globalThis.fetch = async (input, options = {}) => {
+    const parsed = new URL(String(input));
+    const route = parsed.pathname + parsed.search;
+    const method = String(options.method || "GET").toUpperCase();
+    if (parsed.hostname !== "mock.worker.invalid") throw new Error("E2E guard blocked unexpected network access: " + parsed.hostname);
+    if (route === "/agent/v1/runner/heartbeat") return json({ ok: true });
+    if (route === "/health") {
+      const state = readState();
+      state.healthCalls++;
+      saveState(state);
+      return json({ status: "online", database: true, scheduler: "test" });
+    }
+    if (route.startsWith("/agent/v1/tasks/next?")) {
+      claimsThisProcess++;
+      if (claimsThisProcess > 1) return json({ task: null });
+      const state = readState();
+      return json({ task: {
+        id: "task-process-restart-e2e", status: "in_progress",
+        requiresApproval: false, assignedTo: "mehran_intelligence",
+        actionType: "service_health_report", actionPayload: {},
+        checkpoint: state.checkpoint || {}, claimToken: "isolated-claim-" + phase,
+        workPackageId: "pkg-process-restart-e2e", dependencies: []
+      } });
+    }
+    if (route === "/agent/v1/tasks/task-process-restart-e2e/checkpoint" && method === "POST") {
+      const state = readState();
+      const body = JSON.parse(options.body || "{}");
+      state.checkpoint = body.checkpoint;
+      state.checkpointWrites++;
+      saveState(state);
+      if (phase === "crash-after-checkpoint") process.exit(77);
+      return json({ checkpointSaved: true });
+    }
+    if (route === "/agent/v1/tasks/task-process-restart-e2e/result" && method === "POST") {
+      const state = readState();
+      const body = JSON.parse(options.body || "{}");
+      state.resultWrites++;
+      state.finalStatus = body.status;
+      state.finalResult = body.result;
+      saveState(state);
+      return json({ saved: true });
+    }
+    if (route === "/agent/v1/work-packages/pending-finalization") return json({ workPackageIds: ["pkg-process-restart-e2e"] });
+    if (route === "/agent/v1/work-packages/pkg-process-restart-e2e") {
+      return json({ workPackage: { id: "pkg-process-restart-e2e", status: "completed" }, reportStorage: { stored: true, path: "private/e2e-report.json" } });
+    }
+    if (route === "/agent/v1/notifications/next") return json({ notification: null });
+    if (route === "/agent/v1/ai-diagnostics/archive" && method === "POST") return json({ stored: false, reason: "isolated_test" });
+    throw new Error("E2E mock has no route for " + method + " " + route);
+  };
+}
+
 test("the production runner process restarts after a durable checkpoint and completes without repeating the action", () => {
   const temp = mkdtempSync(join(tmpdir(), "mehran-runner-process-e2e-"));
   const runnerPath = join(root, ".intelligence-runner-e2e-" + process.pid + ".mjs");
@@ -25,75 +86,17 @@ test("the production runner process restarts after a durable checkpoint and comp
   const statePath = join(temp, "durable-worker-state.json");
   const outputPath = join(temp, "github-output.txt");
   const runnerTemp = join(temp, "runner-temp");
+  mkdirSync(runnerTemp);
   writeFileSync(statePath, JSON.stringify({
     checkpoint: null, checkpointWrites: 0, healthCalls: 0,
     resultWrites: 0, finalStatus: null, finalResult: null
   }));
   writeFileSync(runnerPath, runnerScript);
   writeFileSync(outputPath, "");
-  const preload = String.raw\`
-import { readFileSync, writeFileSync } from "node:fs";
-const statePath = process.env.MOCK_STATE_PATH;
-const phase = process.env.MOCK_PHASE;
-const readState = () => JSON.parse(readFileSync(statePath, "utf8"));
-const saveState = value => writeFileSync(statePath, JSON.stringify(value));
-let claimsThisProcess = 0;
-const json = (value, status = 200) => new Response(JSON.stringify(value), {
-  status, headers: { "content-type": "application/json" }
-});
-globalThis.fetch = async (input, options = {}) => {
-  const url = String(input);
-  const parsed = new URL(url);
-  const route = parsed.pathname + parsed.search;
-  const method = String(options.method || "GET").toUpperCase();
-  if (parsed.hostname !== "mock.worker.invalid") throw new Error("E2E guard blocked unexpected network access: " + parsed.hostname);
-  if (route === "/agent/v1/runner/heartbeat") return json({ ok: true });
-  if (route === "/health") {
-    const state = readState();
-    state.healthCalls++;
-    saveState(state);
-    return json({ status: "online", database: true, scheduler: "test" });
-  }
-  if (route.startsWith("/agent/v1/tasks/next?")) {
-    claimsThisProcess++;
-    if (claimsThisProcess > 1) return json({ task: null });
-    const state = readState();
-    return json({ task: {
-      id: "task-process-restart-e2e", status: "in_progress",
-      requiresApproval: false, assignedTo: "mehran_intelligence",
-      actionType: "service_health_report", actionPayload: {},
-      checkpoint: state.checkpoint || {}, claimToken: "isolated-claim-" + phase,
-      workPackageId: "pkg-process-restart-e2e", dependencies: []
-    } });
-  }
-  if (route === "/agent/v1/tasks/task-process-restart-e2e/checkpoint" && method === "POST") {
-    const state = readState();
-    const body = JSON.parse(options.body || "{}");
-    state.checkpoint = body.checkpoint;
-    state.checkpointWrites++;
-    saveState(state);
-    if (phase === "crash-after-checkpoint") process.exit(77);
-    return json({ checkpointSaved: true });
-  }
-  if (route === "/agent/v1/tasks/task-process-restart-e2e/result" && method === "POST") {
-    const state = readState();
-    const body = JSON.parse(options.body || "{}");
-    state.resultWrites++;
-    state.finalStatus = body.status;
-    state.finalResult = body.result;
-    saveState(state);
-    return json({ saved: true });
-  }
-  if (route === "/agent/v1/work-packages/pending-finalization") return json({ workPackageIds: ["pkg-process-restart-e2e"] });
-  if (route === "/agent/v1/work-packages/pkg-process-restart-e2e") {
-    return json({ workPackage: { id: "pkg-process-restart-e2e", status: "completed" }, reportStorage: { stored: true, path: "private/e2e-report.json" } });
-  }
-  if (route === "/agent/v1/notifications/next") return json({ notification: null });
-  if (route === "/agent/v1/ai-diagnostics/archive" && method === "POST") return json({ stored: false, reason: "isolated_test" });
-  throw new Error("E2E mock has no route for " + method + " " + route);
-};
-\`;
-  writeFileSync(preloadPath, preload);
+  writeFileSync(preloadPath,
+    'import { readFileSync, writeFileSync } from "node:fs";\n(' +
+    installMockWorker.toString() + ')();\n'
+  );
   const commonEnv = {
     ...process.env,
     MEHRAN_AGENT_URL: "https://mock.worker.invalid",
