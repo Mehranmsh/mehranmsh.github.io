@@ -324,6 +324,67 @@ test("diagnostics from an earlier rerun attempt are rejected independently of ru
   assert.match(h.calls.created[0].body, /task_level_evidence_missing_or_invalid/);
 });
 
+test("unhealthy alert includes bounded safe failure fingerprints for root-cause triage", async () => {
+  const h = harness();
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success" }, repository, ...h,
+    outcome: cleanOutcome,
+    diagnostics: {
+      ...cleanDiagnostics,
+      packages: {
+        attentionRequired: 1,
+        byStatus: [{ status: "attention_required", count: 1 }]
+      },
+      attentionRequiredDiagnostics: {
+        objectiveVerification: [{
+          verificationStatus: "not_recorded", count: 1,
+          criteriaPassed: null, criteriaTotal: null
+        }]
+      },
+      nonRetryableFailureDiagnostics: {
+        failureFingerprints: [{
+          actionType: "inspect_repository",
+          id: "http_5xx_server_error",
+          failureStage: "agent_api_request",
+          httpStatus: 503,
+          apiOperation: "repository_analyze",
+          httpMethod: "GET",
+          requestAttempt: 3,
+          apiElapsedMs: 1200,
+          confidence: "high",
+          count: 42,
+          rootCause: "The HTTP request failed at an upstream or server boundary",
+          recommendation: "Identify the failing upstream boundary from safe status and timing evidence."
+        }, {
+          actionType: "inspect_repository",
+          id: "unclassified_failure",
+          failureStage: "repository_inspection",
+          httpStatus: null,
+          apiOperation: null,
+          httpMethod: null,
+          requestAttempt: null,
+          apiElapsedMs: null,
+          confidence: "insufficient_evidence",
+          count: 21,
+          rootCause: "Insufficient safe evidence to identify the failure mechanism",
+          recommendation: "Capture a bounded allowlisted failure code."
+        }, {
+          actionType: "other",
+          id: "private_secret_read",
+          failureStage: "secret_dump",
+          count: 999
+        }]
+      }
+    }
+  });
+  assert.equal(result, "task-outcome-unhealthy");
+  const body = h.calls.created[0].body;
+  assert.match(body, /Failure fingerprint http_5xx_server_error \(inspect_repository, agent_api_request\): 42; HTTP 503; API repository_analyze GET; attempt 3; high/);
+  assert.match(body, /Failure fingerprint unclassified_failure \(inspect_repository, repository_inspection\): 21/);
+  assert.match(body, /Cause: The HTTP request failed at an upstream or server boundary/);
+  assert.doesNotMatch(body, /private_secret_read|secret_dump/);
+});
+
 test("failed self-repair planning does not stop task execution but cannot be reported healthy", async () => {
   const h = harness();
   const result = await superviseRunner({
