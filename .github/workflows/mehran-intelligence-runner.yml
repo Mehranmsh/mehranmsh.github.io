@@ -1083,17 +1083,6 @@ jobs:
           let aiProposalClaimed = false;
           let claimedTaskCount = 0;
           let taskQueueDrained = false;
-          // Include active packages in bounded evidence finalization, even when no task is currently eligible.
-          if (orchestratorToken.length >= 40 && orchestratorToken.length <= 200) {
-            try {
-              const snapshot = await request("/agent/v1/work-packages/scope-diagnostics", {}, ownerHeaders, 15000);
-              const activePackageIds = getActiveIntelligencePackageIds(snapshot);
-              for (const id of activePackageIds) packageIds.add(id);
-              console.log("[active-package-discovery] " + JSON.stringify({ inspected: activePackageIds.length }));
-            } catch (error) {
-              console.log("Active package evidence discovery deferred: " + String(error?.message || error).slice(0,160));
-            }
-          }
           for (let count = 0; count < 5 && Date.now() < taskExecutionDeadline; count++) {
             // Reserve the fifth execution slot so a permanently non-empty deterministic queue cannot starve the repair path.
             const reservedAiProposalSlot = allowAiTasks && !aiProposalClaimed && count === 4;
@@ -1371,6 +1360,18 @@ jobs:
 
           if (Date.now() >= taskExecutionDeadline) {
             console.log("Task execution budget reached; remaining eligible tasks stay queued for the next scheduled tick.");
+          }
+
+          // Include active packages in bounded evidence finalization, even when no task is currently eligible.
+          if (orchestratorToken.length >= 40 && orchestratorToken.length <= 200) {
+            try {
+              const snapshot = await request("/agent/v1/work-packages/scope-diagnostics", {}, ownerHeaders, 15000);
+              const activePackageIds = getActiveIntelligencePackageIds(snapshot);
+              for (const id of activePackageIds) packageIds.add(id);
+              console.log("[active-package-discovery] " + JSON.stringify({ inspected: activePackageIds.length }));
+            } catch (error) {
+              console.log("Active package evidence discovery deferred: " + String(error?.message || error).slice(0,160));
+            }
           }
 
           // Re-discover terminal packages on every tick so a crash after task-result
