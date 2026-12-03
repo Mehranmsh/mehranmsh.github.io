@@ -1743,7 +1743,29 @@ jobs:
           if (!snapshotResponse.ok) {
             throw new Error("Read-only task eligibility snapshot failed with HTTP " + snapshotResponse.status + ".");
           }
-          const snapshot = await snapshotResponse.json();
+          async function readBoundedJson(response, maxBytes = 65536) {
+            const reader = response.body?.getReader();
+            if (!reader) throw new Error("Read-only diagnostics response body is unavailable.");
+            const chunks = [];
+            let total = 0;
+            while (true) {
+              const part = await reader.read();
+              if (part.done) break;
+              total += part.value.byteLength;
+              if (total > maxBytes) {
+                await reader.cancel();
+                throw new Error("Read-only diagnostics response exceeded its 64 KiB limit.");
+              }
+              chunks.push(part.value);
+            }
+            const bytes = new Uint8Array(total);
+            let offset = 0;
+            for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+            const value = JSON.parse(new TextDecoder().decode(bytes));
+            if (!value || typeof value !== "object") throw new Error("Read-only diagnostics response JSON is invalid.");
+            return value;
+          }
+          const snapshot = await readBoundedJson(snapshotResponse);
           if (snapshot?.readOnly !== true || !Array.isArray(snapshot.taskEligibility)) {
             throw new Error("Task eligibility snapshot failed its read-only response contract.");
           }
@@ -1772,11 +1794,7 @@ jobs:
             signal: AbortSignal.timeout(15000)
           });
           if (!response.ok) {
-            const payload = await response.json().catch(() => ({}));
-            const detail = typeof payload.message === "string"
-              ? payload.message.replace(/\s+/g, " ").slice(0, 160)
-              : "GitHub returned no safe error message";
-            throw new Error("Immediate continuation dispatch failed (HTTP " + response.status + "): " + detail);
+            throw new Error("Immediate continuation dispatch failed (HTTP " + response.status + ").");
           }
           await summary("Immediate continuation dispatched. Eligible tasks observed: " + eligibleCount +
             ". Chain depth: " + (depth + 1) + "/" + maxDepth + ".");
