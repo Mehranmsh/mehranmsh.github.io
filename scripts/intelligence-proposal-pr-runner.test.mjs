@@ -52,3 +52,27 @@ test("proposal lifecycle keeps owner claims and runner-bound artifact completion
   assert.ok(source.includes("retryAfterSeconds: 900"));
   assert.ok(source.includes('status: "retry_wait"'));
 });
+
+test("proposal runner can resume after branch creation or a lost draft-PR response", () => {
+  const branchLookup = source.indexOf('gh(refPath)');
+  const branchValidation = source.indexOf('Existing proposal branch does not match the verified base and patch tree.');
+  const prLookup = source.indexOf('const existing = await gh("/repos/" + repository + "/pulls?state=all&head=');
+  const prVerification = source.indexOf('isVerifiedExistingProposalReview({');
+  const finalizeExisting = source.indexOf('status: "pull_request_created"');
+  const createPr = source.indexOf('gh("/repos/" + repository + "/pulls", "POST"');
+  assert.ok(prLookup >= 0 && branchLookup > prLookup);
+  assert.ok(branchValidation > branchLookup);
+  assert.ok(prVerification > branchLookup && finalizeExisting > prVerification);
+  assert.ok(createPr > finalizeExisting);
+  assert.match(source, /existingOpenPr \|\| existingClosedPr/);
+  assert.match(source, /branchCommit\.tree\?\.sha !== tree\.sha/);
+  assert.match(source, /branchCommit\.parents\?\.\[0\]\?\.sha !== baseSha/);
+  assert.doesNotMatch(source, /git\\s+push\\s+--force|DELETE.*refs\/heads|git.*branch.*-D/i);
+});
+
+test("stale runner claims are recoverable only after lease expiry and within the attempt cap", () => {
+  assert.match(workerSource, /claimed_at < datetime\\('now','-15 minutes'\\) AND attempts<max_attempts/);
+  assert.match(workerSource, /claimed_at < datetime\\('now','-15 minutes'\\) AND attempts>=max_attempts/);
+  assert.match(workerSource, /attempts=attempts\\+1,next_attempt_at=NULL WHERE proposal_id=\\? AND attempts<max_attempts/);
+  assert.match(workerSource, /status='retry_wait' AND next_attempt_at IS NOT NULL AND datetime\\(next_attempt_at\\)<=datetime\\('now'\\)/);
+});
