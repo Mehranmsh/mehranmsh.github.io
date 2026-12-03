@@ -45,7 +45,7 @@ export async function fetchGitHubReadWithRetry({
       });
     } catch (error) {
       lastError = error;
-      if (attempt === maxAttempts || error?.name === "AbortError" || error?.name === "TimeoutError") throw error;
+      if (attempt === maxAttempts) throw error;
       await sleepImpl(Math.min(4000, 500 * (2 ** (attempt - 1))));
       continue;
     }
