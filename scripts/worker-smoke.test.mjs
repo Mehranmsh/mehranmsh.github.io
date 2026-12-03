@@ -668,6 +668,18 @@ test("proposal-only work-package tasks require a bounded objective", () => {
   const valid = validateIntelligenceWorkPackage(base);
   assert.equal(valid.ok, true);
   assert.equal(valid.tasks[0].objective, base.tasks[0].objective);
+  const deterministicOnly = validateIntelligenceWorkPackage({
+    ...base, tasks: [{ ...base.tasks[0], deterministicOnly: true }]
+  });
+  assert.equal(deterministicOnly.ok, true);
+  assert.equal(deterministicOnly.tasks[0].deterministicOnly, true);
+  assert.equal(validateIntelligenceWorkPackage({
+    ...base, tasks: [{ ...base.tasks[0], deterministicOnly: "yes" }]
+  }).ok, false);
+  assert.equal(validateIntelligenceWorkPackage({
+    ...base, scope: { ...base.scope, allowedActions: ["service_health_report"] },
+    tasks: [{ taskId: "health", title: "Check health", actionType: "service_health_report", deterministicOnly: true }]
+  }).ok, false);
   assert.equal(validateIntelligenceWorkPackage({ ...base, tasks: [{ ...base.tasks[0], objective: "short" }] }).ok, false);
   assert.equal(validateIntelligenceWorkPackage({ ...base, tasks: [{ ...base.tasks[0], objective: undefined }] }).ok, false);
   assert.equal(validateIntelligenceWorkPackage({ ...base, tasks: [{ ...base.tasks[0], actionType: "service_health_report" }] }).ok, false);
