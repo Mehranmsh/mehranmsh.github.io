@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("./intelligence-proposal-pr-runner.mjs", import.meta.url), "utf8");
+const workerSource = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
 
 test("proposal runner requires a unique verified TAP success before creating a review PR", () => {
   assert.match(source, /summarizeIntelligenceTestOutput/);
@@ -34,4 +35,14 @@ test("a failed isolated run can request only one evidence-based retry and never 
   assert.match(source, /draft: true/);
   assert.match(source, /never merged or deployed automatically/);
   assert.doesNotMatch(source, /pulls\/[^"]+\/merge/);
+});
+
+
+test("proposal lifecycle keeps owner claims and runner-bound artifact completion isolated", () => {
+  assert.ok(workerSource.includes('const configuredToken = ownerOrchestrationRoute'));
+  assert.ok(workerSource.includes('(typeof env.MEHRAN_ORCHESTRATOR_TOKEN === "string" ? env.MEHRAN_ORCHESTRATOR_TOKEN : "")'));
+  assert.ok(workerSource.includes("UPDATE intelligence_patch_proposals SET status='claimed',runner_run_id=?,claimed_at=CURRENT_TIMESTAMP WHERE proposal_id=? AND (status='stored' OR (status='claimed' AND claimed_at < datetime('now','-15 minutes')))"));
+  assert.ok(workerSource.includes("UPDATE intelligence_patch_proposals SET status=? WHERE proposal_id=? AND status='claimed' AND runner_run_id=?"));
+  assert.ok(workerSource.includes("stored.status !== \"claimed\" || stored.runner_run_id !== runId"));
+  assert.ok(workerSource.includes('!["pull_request_created","failed"].includes(body.status)'));
 });
