@@ -6789,7 +6789,7 @@ async function planIntelligenceMission(env, input) {
   try {
     const routed = await runIntelligenceAI(env, {
       messages: [{ role: "system", content: system }, { role: "user", content: userPrompt }],
-      purpose: "mission_planning", jsonMode: true, temperature: 0, maxTokens: 1000, cloudflareReservation: 25,
+      purpose: "mission_planning", jsonMode: true, temperature: 0, maxTokens: 1200, cloudflareReservation: 25,
       automatic: input?.automatic === true, operation: "mission_plan"
     });
     modelResult = routed.result;
@@ -6845,9 +6845,25 @@ async function planIntelligenceMission(env, input) {
       if (!jsonText) throw new Error("Complete JSON object not found");
       plan = JSON.parse(jsonText);
     } catch {
+      const responseText = modelResponse.trim();
+      console.warn("INTELLIGENCE_MISSION_PLANNER_RESPONSE_REJECTED", JSON.stringify({
+        traceId,
+        reason: "invalid_json",
+        responseLength: responseText.length,
+        startsWithCodeFence: /^```/.test(responseText),
+        hasOpeningBrace: responseText.includes("{"),
+        hasClosingBrace: responseText.includes("}"),
+        hasCompleteJsonObject: Boolean(extractIntelligenceJsonObject(responseText))
+      }));
       return fallback("ai_response_invalid_json");
     }
   } else {
+    console.warn("INTELLIGENCE_MISSION_PLANNER_RESPONSE_REJECTED", JSON.stringify({
+      traceId,
+      reason: "empty_or_oversized_or_unsupported_type",
+      responseType: modelResponse === null ? "null" : Array.isArray(modelResponse) ? "array" : typeof modelResponse,
+      responseLength: typeof modelResponse === "string" ? modelResponse.length : null
+    }));
     return fallback("ai_response_empty_or_oversized");
   }
   if (!Array.isArray(plan.tasks) || plan.tasks.length < 1 || plan.tasks.length > 5) {
