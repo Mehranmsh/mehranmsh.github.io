@@ -2062,3 +2062,20 @@ test("patch proposal result validation uses the same deterministic request ID as
   assert.equal(expected.length, 64);
   assert.notEqual(expected, "");
 });
+
+test("AI mission planner and work-package validator share the full read-only task contract and expose exact rejection codes", () => {
+  const plannerStart = workerSource.indexOf("async function planIntelligenceMission");
+  const plannerEnd = workerSource.indexOf("export function verifyIntelligenceReport", plannerStart);
+  const plannerSource = workerSource.slice(plannerStart, plannerEnd);
+  assert.match(plannerSource, /run_repository_tests/);
+  assert.match(plannerSource, /allowedActions: \["service_health_report", "repository_quality_check", "source_security_audit", "inspect_repository", "run_repository_tests", "propose_code_patch"\]/);
+  assert.match(workerSource, /validationCode = created\.validationCode \|\| validationCodes\.get\(created\.error\)/);
+  for (const code of [
+    "task_identity_invalid", "task_action_invalid", "task_action_not_authorized",
+    "dependency_shape_invalid", "inspection_paths_invalid", "test_base_sha_invalid",
+    "patch_objective_invalid", "patch_base_sha_invalid", "patch_target_path_invalid",
+    "task_optional_field_invalid", "task_action_fields_invalid", "dependency_invalid"
+  ]) {
+    assert.ok(workerSource.includes('"' + code + '"'), "validator must expose " + code);
+  }
+});

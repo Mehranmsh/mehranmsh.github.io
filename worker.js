@@ -6285,7 +6285,7 @@ async function ensureIntelligenceSchedulerRunsTable(env) {
 const INTELLIGENCE_INSPECT_ALLOWED_PATHS = Object.freeze(["@app-inventory"]);
 
 export function validateIntelligenceWorkPackage(input) {
-  const fail = message => ({ ok: false, error: message });
+  const fail = (message, validationCode = "work_package_invalid") => ({ ok: false, error: message, validationCode });
   if (!input || typeof input !== "object" || Array.isArray(input)) return fail("A work package object is required.");
   const idempotencyKey = cleanText(input.idempotencyKey, 120);
   const title = cleanText(input.title, 160);
@@ -6335,13 +6335,34 @@ export function validateIntelligenceWorkPackage(input) {
     const deterministicOnly = actionType === "propose_code_patch" ? item?.deterministicOnly : undefined;
     const validDeterministicOnly = actionType !== "propose_code_patch" ||
       deterministicOnly === undefined || typeof deterministicOnly === "boolean";
-    if (!taskId || !/^[A-Za-z0-9._:-]{1,80}$/.test(taskId) || known.has(taskId) || !taskTitle ||
-        !globalAllowedActions.includes(actionType) || (scopedActionsDeclared && !scopedActions.includes(actionType)) || !validDependencies || !validInspectPaths || !validTestBaseSha || !validPatchObjective || !validPatchBaseSha || !validPatchTargetPath || !validDeterministicOnly || (actionType !== "propose_code_patch" && Object.hasOwn(item || {}, "deterministicOnly")) || (actionType !== "inspect_repository" && Object.hasOwn(item || {}, "paths")) || (actionType !== "run_repository_tests" && actionType !== "propose_code_patch" && Object.hasOwn(item || {}, "baseSha")) || (actionType !== "propose_code_patch" && (Object.hasOwn(item || {}, "objective") || Object.hasOwn(item || {}, "targetPath"))) || dependencies.length > 10) {
-      return fail("Invalid task definition or action outside the bounded capability allowlist.");
+    if (!taskId || !/^[A-Za-z0-9._:-]{1,80}$/.test(taskId) || known.has(taskId) || !taskTitle) {
+      return fail("Task identity or title is invalid or duplicated.", "task_identity_invalid");
+    }
+    if (!globalAllowedActions.includes(actionType)) {
+      return fail("Task action is outside the bounded capability allowlist.", "task_action_invalid");
+    }
+    if (!scopedActions.includes(actionType)) {
+      return fail("Task action is not authorized by scope.allowedActions.", "task_action_not_authorized");
+    }
+    if (!validDependencies || dependencies.length > 10) {
+      return fail("Task dependencies must be an array containing at most 10 entries.", "dependency_shape_invalid");
+    }
+    if (!validInspectPaths) return fail("Repository inspection paths are invalid or outside the allowlist.", "inspection_paths_invalid");
+    if (!validTestBaseSha) return fail("Repository test task requires an exact 40-character base SHA.", "test_base_sha_invalid");
+    if (!validPatchObjective) return fail("Patch proposal objective is missing or outside its length bounds.", "patch_objective_invalid");
+    if (!validPatchBaseSha) return fail("Patch proposal requires an exact 40-character base SHA.", "patch_base_sha_invalid");
+    if (!validPatchTargetPath) return fail("Patch proposal target path is outside the allowlist.", "patch_target_path_invalid");
+    if (!validDeterministicOnly || (actionType !== "propose_code_patch" && Object.hasOwn(item || {}, "deterministicOnly"))) {
+      return fail("deterministicOnly is valid only as a boolean on a patch proposal.", "task_optional_field_invalid");
+    }
+    if ((actionType !== "inspect_repository" && Object.hasOwn(item || {}, "paths")) ||
+        (actionType !== "run_repository_tests" && actionType !== "propose_code_patch" && Object.hasOwn(item || {}, "baseSha")) ||
+        (actionType !== "propose_code_patch" && (Object.hasOwn(item || {}, "objective") || Object.hasOwn(item || {}, "targetPath")))) {
+      return fail("Task contains fields that are not valid for its action type.", "task_action_fields_invalid");
     }
     if (new Set(dependencies).size !== dependencies.length ||
         dependencies.some(dep => typeof dep !== "string" || !known.has(dep))) {
-      return fail("Dependencies must be unique and reference earlier tasks in this package; cycles and forward references are rejected.");
+      return fail("Dependencies must be unique and reference earlier tasks in this package; cycles and forward references are rejected.", "dependency_invalid");
     }
     if (!optionalActions.includes(actionType) &&
         dependencies.some(dep => normalized.some(parent => parent.taskId === dep && optionalActions.includes(parent.actionType)))) {
@@ -6733,7 +6754,7 @@ async function planIntelligenceMission(env, input) {
     "Use the durable owner-confirmed project memory included in the mission context. Preserve project continuity and honor the newest owner decisions; never ask the owner to repeat facts already recorded.",
     "Convert the owner's mission into a small, evidence-oriented work package.",
     "You are a planner, not an executor. Never claim an action has already happened.",
-    "Only create tasks using exactly these action types: service_health_report, repository_quality_check, source_security_audit, inspect_repository, propose_code_patch.",
+    "Only create tasks using exactly these action types: service_health_report, repository_quality_check, source_security_audit, inspect_repository, run_repository_tests, propose_code_patch.",
     "propose_code_patch generates one bounded proposal for one allowlisted application source file; it remains isolated until tests pass and a draft PR is created. Every such task must include exact repositoryBaseSha, objective, and targetPath.",
     "Never request secrets, credentials, wallet keys, or personal data.",
     "Never execute or request direct source writes, patch application, branch or pull-request creation, deployment, account changes, financial actions, or external user actions.",
@@ -6838,7 +6859,7 @@ async function planIntelligenceMission(env, input) {
     model,
     mission,
     planSummary: cleanText(plan.planSummary, 1200),
-    allowedActions: ["service_health_report", "repository_quality_check", "source_security_audit", "inspect_repository", "propose_code_patch"],
+    allowedActions: ["service_health_report", "repository_quality_check", "source_security_audit", "inspect_repository", "run_repository_tests", "propose_code_patch"],
     forbidden: ["source_changes", "patch_application", "branch_creation", "pull_request_creation", "merge", "deployment", "secret_changes", "account_mutations", "financial_actions", "external_user_actions"]
   };
   // Workers AI JSON-schema output may include optional properties declared by the
@@ -6894,7 +6915,7 @@ async function planIntelligenceMission(env, input) {
         ["Invalid task definition or action outside the bounded capability allowlist.", "task_definition_invalid"],
         ["Dependencies must be unique and reference earlier tasks in this package; cycles and forward references are rejected.", "dependency_invalid"]
       ]);
-      const validationCode = validationCodes.get(created.error) || "other_validation_error";
+      const validationCode = created.validationCode || validationCodes.get(created.error) || "other_validation_error";
       console.error("INTELLIGENCE_PLAN_VALIDATION_REJECTED", JSON.stringify({
         traceId,
         validationCode,
