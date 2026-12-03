@@ -54,3 +54,22 @@ test("proposal validation uses isolated tests and permits at most one evidence-b
   assert.match(retryPolicy, /const requestId = String\(proposalId\)\.toLowerCase\(\) \+ "\.retry1"/);
   assert.match(retryPolicy, /!\/\\\.retry\[0-9\]\+\$\/i\.test\(requestId\)/);
 });
+
+test("eligible queued work immediately chains another bounded runner without unbounded recursion", () => {
+  assert.match(runner, /workflow_dispatch:\\s*\\n\\s*inputs:\\s*\\n\\s*continuation_depth:/);
+  assert.match(runner, /let claimedTaskCount = 0/);
+  assert.match(runner, /let taskQueueDrained = false/);
+  assert.match(runner, /const continuationCandidate = !taskQueueDrained && claimedTaskCount > 0/);
+  assert.match(runner, /continuation_candidate=.*continuationCandidate/);
+  assert.match(runner, /outputs:\\s*\\n\\s*continuation_candidate: \\$\\{\\{ steps\\.execute_runner\\.outputs\\.continuation_candidate \\}\\}/);
+  assert.match(runner, /continue-mission:\\s*\\n\\s*needs: execute-safe-reports/);
+  assert.match(runner, /permissions:\\s*\\n\\s*actions: write\\s*\\n\\s*contents: read/);
+  assert.match(runner, /scope-diagnostics/);
+  assert.match(runner, /snapshot\\?\\.readOnly !== true/);
+  assert.match(runner, /eligibleCount/);
+  assert.match(runner, /const maxDepth = 5/);
+  assert.match(runner, /depth >= maxDepth/);
+  assert.match(runner, /continuation_depth: String\\(depth \\+ 1\\)/);
+  assert.match(runner, /runner_outcome == 'success'/);
+  assert.match(runner, /remaining eligible tasks stay queued for the next scheduled owner tick/);
+});
