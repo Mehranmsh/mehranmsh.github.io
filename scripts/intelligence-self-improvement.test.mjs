@@ -174,6 +174,7 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
     if (url.endsWith("/scope-diagnostics")) {
       return { ok: true, json: async () => ({
         packages: { total: 20, attentionRequiredCount: 4 },
+        attentionRequiredDiagnostics: { objectiveVerification: [{ reason: "acceptance_criteria_unproven", packageCount: 2, criteriaPassed: 1, criteriaTotal: 3 }] },
         blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 3 }],
         nonRetryableFailureDiagnostics: { inspected: 3, categories: [{ actionType: "inspect_repository", category: "http_400_bad_request", taskCount: 3 }], failureFingerprints: [{ actionType: "inspect_repository", id: "root_cause_http_400_bad_request", priority: "high", rootCause: "The receiver rejected the request shape", recommendation: "Compare producer and consumer schemas", count: 3 }] }
       }) };
@@ -221,6 +222,9 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.match(submitted.mission, /http_400_bad_request/);
   assert.match(submitted.mission, /root_cause_http_400_bad_request/);
   assert.match(submitted.mission, /deterministic remediation plan/i);
+  assert.match(submitted.mission, /"source":"objective_verification"/);
+  assert.match(submitted.mission, /verify_objective_acceptance_criteria_unproven/);
+  assert.match(submitted.mission, /"criteriaPassed":1/);
   assert.match(submitted.mission, /"automaticExecution":false/);
   assert.match(submitted.mission, /Never bypass terminal prerequisites/);
 });
