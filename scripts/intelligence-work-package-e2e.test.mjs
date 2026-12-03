@@ -222,3 +222,64 @@ test("persisted new work-package tasks start without results and verify only aft
     db.close();
   }
 });
+
+
+test("package finalization stays fail-closed until scoped task evidence verifies the objective", async () => {
+  const { buildIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } =
+    await import("./intelligence-objective-verification.mjs");
+  const marker = "async function refreshIntelligenceWorkPackageSnapshot(env, packageId)";
+  const start = workerSource.indexOf(marker);
+  assert.notEqual(start, -1, "Worker package snapshot finalizer must exist.");
+  const bodyStart = workerSource.indexOf("{", start);
+  let depth = 0;
+  let end = -1;
+  let inString = "";
+  let escaped = false;
+  for (let index = bodyStart; index < workerSource.length; index++) {
+    const char = workerSource[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === "\\\\") escaped = true;
+      else if (char === inString) inString = "";
+      continue;
+    }
+    if (char === '"' || char === "'" || char === "`") {
+      inString = char;
+      continue;
+    }
+    if (char === "{") depth++;
+    else if (char === "}" && --depth === 0) {
+      end = index + 1;
+      break;
+    }
+  }
+  assert.ok(end > bodyStart, "Worker package finalizer body must be extractable.");
+  const finalizer = workerSource.slice(bodyStart, end);
+  assert.match(finalizer, /WHERE work_package_id=\?/);
+  assert.match(finalizer, /verifyIntelligenceObjective\(packageScope\.acceptanceCriteria, tasks\)/);
+  assert.match(finalizer, /objectiveComplete = allRequiredCompleted && optionalPendingTasks\.length === 0 && objectiveVerification\.verified/);
+  assert.match(finalizer, /const status = objectiveComplete \? "completed"/);
+  assert.match(finalizer, /persistIntelligencePackageReport\(env, packageId, report\)/);
+
+  const planned = [{ taskId: "health", actionType: "service_health_report" }];
+  const criteria = buildIntelligenceAcceptanceCriteria(planned);
+  assert.equal(criteria.valid, true);
+  const staleEvidence = [{
+    id: "another-package:health",
+    action_type: "service_health_report",
+    action_payload: JSON.stringify({ sourceTaskId: "health" }),
+    status: "completed",
+    result_text: JSON.stringify({ type: "service_health_report", worker: "online", database: true })
+  }];
+  assert.equal(verifyIntelligenceObjective(criteria.criteria, staleEvidence).verified, false,
+    "a completed task with a different persisted task ID cannot prove this package objective");
+
+  const ownEvidence = [{
+    id: "current-package:health",
+    action_type: "service_health_report",
+    action_payload: JSON.stringify({ sourceTaskId: "health" }),
+    status: "completed",
+    result_text: JSON.stringify({ type: "service_health_report", worker: "online", database: true })
+  }];
+  assert.equal(verifyIntelligenceObjective(criteria.criteria, ownEvidence).verified, true);
+});
