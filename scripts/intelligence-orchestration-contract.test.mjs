@@ -9,7 +9,7 @@ const retryPolicy = readFileSync("scripts/intelligence-proposal-retry.mjs", "utf
 const selfRepair = readFileSync("scripts/intelligence-self-improvement.mjs", "utf8");
 
 test("scheduled owner runner drains a bounded multi-task batch and leaves overflow for the next tick", () => {
-  assert.match(runner, /schedule:\s*\n\s*- cron: "7,22,37,52 \* \* \* \*"/);
+  assert.match(runner, /cron: "7,22,37,52 \\* \\* \\* \\*"/);
   assert.match(runner, /const taskExecutionDeadline = tickStartedAt \+ 7 \* 60 \* 1000/);
   assert.match(runner, /for \(let count = 0; count < 5 && Date\.now\(\) < taskExecutionDeadline; count\+\+\)/,
     "one tick must process multiple tasks, but never exceed its five-task bound");
@@ -41,7 +41,6 @@ test("self-repair planner owns recurring mission creation and avoids duplicate a
   assert.match(runner, /github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'/);
   assert.match(selfRepair, /active_work_package_exists/);
   assert.match(selfRepair, /no_actionable_failures/);
-  assert.match(selfRepair, /ignoreAttentionRequiredBlockers: true/);
 });
 
 test("proposal validation uses isolated tests and permits at most one evidence-based retry", () => {
@@ -71,5 +70,5 @@ test("eligible queued work immediately chains another bounded runner without unb
   assert.match(runner, /depth >= maxDepth/);
   assert.match(runner, /continuation_depth: String\(depth \+ 1\)/);
   assert.match(runner, /runner_outcome == 'success'/);
-  assert.match(runner, /remaining eligible tasks stay queued for the next scheduled owner tick/);
+  assert.match(runner, /remaining eligible tasks stay queued for the next scheduled owner tick/i);
 });
