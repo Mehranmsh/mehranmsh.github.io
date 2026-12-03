@@ -6,6 +6,7 @@ import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
 import { planBoundedProposalRetry, canRetryProposalRequest } from "./intelligence-proposal-retry.mjs";
+import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 import { isVerifiedExistingProposalReview } from "./intelligence-proposal-pr-integrity.mjs";
 
 const baseUrl = process.env.MEHRAN_AGENT_URL;
@@ -162,20 +163,22 @@ for (const proposal of proposals) {
         "node --check worker.js && node --test --test-reporter=tap"
       ];
       const test = spawnSync("docker", dockerArgs, { encoding: "utf8", timeout: 180000, maxBuffer: 2 * 1024 * 1024 });
-      if (test.error || test.status !== 0) {
+      const testExitCode = Number.isInteger(test.status) ? test.status : 1;
+      const testOutput = String(test.stdout || "");
+      const testEvidence = summarizeIntelligenceTestOutput({
+        stdout: testOutput,
+        stderr: String(test.stderr || test.error?.message || ""),
+        exitCode: testExitCode
+      });
+      if (!testEvidence.valid || !testEvidence.passed) {
         isolatedFailureEvidence = {
-          stdout: String(test.stdout || "").slice(-12000),
+          stdout: testOutput.slice(-12000),
           stderr: String(test.stderr || test.error?.message || "").slice(-12000),
-          exitCode: Number.isInteger(test.status) ? test.status : 1
+          exitCode: testExitCode
         };
-        throw new Error("Isolated repository test suite rejected the proposal.");
+        throw new Error("Isolated repository test suite did not produce a verified zero-failure TAP result.");
       }
-      const output = String(test.stdout || "");
-      const passMatch = output.match(/# pass (\d+)/);
-      const failMatch = output.match(/# fail (\d+)/);
-      if (!passMatch || Number(failMatch?.[1] || 0) !== 0) {
-        throw new Error("Isolated test output did not confirm a zero-failure result.");
-      }
+      const passedTestCount = testEvidence.summary.passed;
 
       const commitInfo = await gh("/repos/" + repository + "/git/commits/" + baseSha);
       const blob = await gh("/repos/" + repository + "/git/blobs", "POST", {
