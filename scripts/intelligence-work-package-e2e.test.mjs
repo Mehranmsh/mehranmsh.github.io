@@ -170,3 +170,55 @@ test("idempotency keys and notification event channels reject duplicate side eff
     db.close();
   }
 });
+
+
+test("persisted new work-package tasks start without results and verify only after their own execution", async () => {
+  const { buildIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } =
+    await import("./intelligence-objective-verification.mjs");
+  const marker = "INSERT INTO intelligence_tasks(id,title,description,assigned_to,priority,status,requires_approval,result_text,created_by,action_type,action_payload,work_package_id,max_attempts)";
+  const markerIndex = workerSource.indexOf(marker);
+  assert.notEqual(markerIndex, -1, "Worker package creation must persist a fresh task row.");
+  const sqlStart = workerSource.lastIndexOf('"', markerIndex);
+  const insertSql = quotedStringAt(workerSource, sqlStart);
+
+  const db = createDatabase();
+  try {
+    insertPackage(db, "pkg-objective", "objective-idempotency-001");
+    db.prepare(insertSql).run(
+      "pkg-objective:health",
+      "Verify Worker health",
+      "Read the Worker health endpoint",
+      "normal",
+      "service_health_report",
+      JSON.stringify({ sourceTaskId: "health" }),
+      "pkg-objective"
+    );
+
+    const fresh = db.prepare("SELECT * FROM intelligence_tasks WHERE id=?").get("pkg-objective:health");
+    assert.equal(fresh.status, "queued");
+    assert.equal(fresh.result_text, "");
+    assert.equal(JSON.parse(fresh.action_payload).sourceTaskId, "health");
+
+    const planned = [{ taskId: "health", actionType: "service_health_report" }];
+    const criteria = buildIntelligenceAcceptanceCriteria(planned);
+    assert.equal(criteria.valid, true);
+    assert.equal(verifyIntelligenceObjective(criteria.criteria, [fresh]).verified, false);
+
+    const report = {
+      type: "service_health_report",
+      generatedAt: "2026-12-03T00:00:00.000Z",
+      worker: "online",
+      database: true
+    };
+    db.prepare("UPDATE intelligence_tasks SET status='completed',result_text=? WHERE id=?")
+      .run(JSON.stringify(report), fresh.id);
+    const completed = db.prepare("SELECT * FROM intelligence_tasks WHERE id=?").get(fresh.id);
+    const verified = verifyIntelligenceObjective(criteria.criteria, [completed]);
+    assert.equal(verified.verified, true);
+    assert.equal(verified.reason, "all_acceptance_criteria_verified");
+    assert.equal(verified.passed, 1);
+    assert.equal(verified.total, 1);
+  } finally {
+    db.close();
+  }
+});
