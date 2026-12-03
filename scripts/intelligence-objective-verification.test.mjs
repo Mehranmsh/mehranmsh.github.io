@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildIntelligenceAcceptanceCriteria, getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./intelligence-objective-verification.mjs";
+import { buildIntelligenceAcceptanceCriteria, classifyIntelligenceObjectiveReportShape, getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./intelligence-objective-verification.mjs";
 
 test("planner evidence contract is exported from the same allowlist used by validation", () => {
   const contract = getIntelligenceAcceptanceEvidenceContract();
@@ -154,4 +154,14 @@ test("deterministic acceptance criteria fail closed for unsupported required act
   ]);
   assert.equal(result.valid, false);
   assert.equal(result.reason, "acceptance_action_unsupported");
+});
+
+
+test("persisted objective report shapes are classified without conflating missing and invalid evidence", () => {
+  assert.equal(classifyIntelligenceObjectiveReportShape("{"), "invalid_report_json");
+  assert.equal(classifyIntelligenceObjectiveReportShape("{}"), "objective_verification_missing");
+  assert.equal(classifyIntelligenceObjectiveReportShape(JSON.stringify({ objectiveVerification: null })), "objective_verification_invalid");
+  assert.equal(classifyIntelligenceObjectiveReportShape(JSON.stringify({ objectiveVerification: {} })), "reason_missing");
+  assert.equal(classifyIntelligenceObjectiveReportShape(JSON.stringify({ objectiveVerification: { reason: "not_recorded" } })), "reason_explicit_not_recorded");
+  assert.equal(classifyIntelligenceObjectiveReportShape(JSON.stringify({ objectiveVerification: { reason: "acceptance_criteria_unproven" } })), "reason_present");
 });
