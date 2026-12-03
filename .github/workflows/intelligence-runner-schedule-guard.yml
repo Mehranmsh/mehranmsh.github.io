@@ -48,12 +48,10 @@ jobs:
             throw new Error(`Could not inspect runner history (HTTP ${response.status}).`);
           }
           const data = await response.json();
-          // Only scheduled/manual runs count as self-repair ticks.
-          const ownerTicks = (data.workflow_runs || [])
-            .filter(run => run.event === "schedule" || run.event === "workflow_dispatch");
-          // Never dispatch a duplicate while an owner tick is queued or running,
-          // even if an unusually long run has exceeded the normal heartbeat window.
-          const active = ownerTicks
+          const recentRuns = data.workflow_runs || [];
+          // Any runner execution, including a push-triggered verification run,
+          // holds the single-runner slot and must prevent a concurrent dispatch.
+          const active = recentRuns
             .filter(run => ["queued", "in_progress", "waiting", "pending", "requested"].includes(run.status))
             .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
           if (active) {
@@ -63,6 +61,8 @@ jobs:
                 `Active self-repair runner tick: #${active.run_number} (${active.status}). No duplicate dispatch.\\n`));
             process.exit(0);
           }
+          // Only scheduled/manual runs count toward the heartbeat age.
+          const ownerTicks = recentRuns.filter(run => run.event === "schedule" || run.event === "workflow_dispatch");
           const latest = ownerTicks
             .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
           const ageMinutes = latest
