@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, mkdtempSync, readFileSync as readText, rmSync } from "node:fs";
+import { readFileSync, mkdtempSync, readFileSync as readText, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -53,7 +53,7 @@ async function runContinuation({ depth = "0", snapshot, repository = "Mehranmsh/
     return {
       calls,
       error,
-      summary: readText(summaryPath, "utf8")
+      summary: existsSync(summaryPath) ? readText(summaryPath, "utf8") : ""
     };
   } finally {
     rmSync(directory, { recursive: true, force: true });
