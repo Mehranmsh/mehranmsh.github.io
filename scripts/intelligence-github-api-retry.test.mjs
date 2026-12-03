@@ -44,6 +44,14 @@ test("does not retry forbidden responses", async () => {
   assert.equal(calls, 1);
 });
 
+test("allows the exact repository metadata endpoint", async () => {
+  const result = await fetchGitHubReadWithRetry({
+    url: "https://api.github.com/repos/Mehranmsh/mehranmsh.github.io",
+    fetchImpl: async () => response(200)
+  });
+  assert.equal(result.status, 200);
+});
+
 test("rejects hosts and repositories outside the fixed read allowlist", async () => {
   await assert.rejects(() => fetchGitHubReadWithRetry({
     url: "https://api.github.com/repos/another-owner/another-repo/contents/a.js"
