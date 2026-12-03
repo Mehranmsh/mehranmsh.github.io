@@ -25,6 +25,9 @@ const own = (value, key) => value && typeof value === "object" && !Array.isArray
 // Classifies persisted report shape without treating missing fields as proof of failure.
 // This is diagnostic only: it never creates criteria or changes package state.
 export function classifyIntelligenceObjectiveReportShape(reportJson) {
+  if (reportJson == null || (typeof reportJson === "string" && !reportJson.trim())) {
+    return "report_missing";
+  }
   let report;
   try {
     report = typeof reportJson === "string" ? JSON.parse(reportJson) : reportJson;
