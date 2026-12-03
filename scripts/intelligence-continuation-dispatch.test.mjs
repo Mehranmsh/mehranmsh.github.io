@@ -43,7 +43,7 @@ async function runContinuation({ depth = "0", snapshot, repository = "Mehranmsh/
     if (String(url).endsWith("/work-packages/scope-diagnostics")) {
       return new Response(JSON.stringify(snapshot), { status: 200, headers: { "content-type": "application/json" } });
     }
-    return new Response("", { status: 204 });
+    return new Response(null, { status: 204 });
   };
   try {
     const execute = new Function("process", "fetch", "return (async () => {\n" + script + "\n})()");
