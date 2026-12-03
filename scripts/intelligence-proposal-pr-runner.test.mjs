@@ -41,8 +41,14 @@ test("a failed isolated run can request only one evidence-based retry and never 
 test("proposal lifecycle keeps owner claims and runner-bound artifact completion isolated", () => {
   assert.ok(workerSource.includes('const configuredToken = ownerOrchestrationRoute'));
   assert.ok(workerSource.includes('(typeof env.MEHRAN_ORCHESTRATOR_TOKEN === "string" ? env.MEHRAN_ORCHESTRATOR_TOKEN : "")'));
-  assert.ok(workerSource.includes("UPDATE intelligence_patch_proposals SET status='claimed',runner_run_id=?,claimed_at=CURRENT_TIMESTAMP WHERE proposal_id=? AND (status='stored' OR (status='claimed' AND claimed_at < datetime('now','-15 minutes')))"));
-  assert.ok(workerSource.includes("UPDATE intelligence_patch_proposals SET status=? WHERE proposal_id=? AND status='claimed' AND runner_run_id=?"));
+  assert.ok(workerSource.includes("attempts=attempts+1,next_attempt_at=NULL WHERE proposal_id=? AND attempts<max_attempts"));
+  assert.ok(workerSource.includes("SET status=?,next_attempt_at=CASE WHEN ?='retry_wait' THEN datetime('now','+'||?||' seconds') ELSE NULL END,last_error_code=?"));
   assert.ok(workerSource.includes("stored.status !== \"claimed\" || stored.runner_run_id !== runId"));
-  assert.ok(workerSource.includes('!["pull_request_created","failed"].includes(body.status)'));
+  assert.ok(workerSource.includes('!["pull_request_created","failed","retry_wait"].includes(body.status)'));
+  assert.ok(workerSource.includes("attempts>=max_attempts"));
+  assert.ok(workerSource.includes("datetime(p.next_attempt_at)<=datetime('now')"));
+  assert.ok(source.includes("classifyProposalRunnerFailure(error)"));
+  assert.ok(source.includes("claimAttempts < maxAttempts"));
+  assert.ok(source.includes("retryAfterSeconds: 900"));
+  assert.ok(source.includes('status: "retry_wait"'));
 });

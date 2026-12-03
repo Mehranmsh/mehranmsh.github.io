@@ -8,6 +8,7 @@ import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
 import { planBoundedProposalRetry, canRetryProposalRequest } from "./intelligence-proposal-retry.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 import { isVerifiedExistingProposalReview } from "./intelligence-proposal-pr-integrity.mjs";
+import { classifyProposalRunnerFailure } from "./intelligence-proposal-failure-policy.mjs";
 
 const baseUrl = process.env.MEHRAN_AGENT_URL;
 const agentToken = process.env.MEHRAN_AGENT_TOKEN || "";
@@ -40,7 +41,11 @@ const workerRequest = async (path, token, options = {}) => {
     signal: AbortSignal.timeout(30000)
   });
   const payload = await readJsonResponse(response, 65536);
-  if (!response.ok) throw new Error("Worker proposal API HTTP " + response.status + ": " + String(payload.error || "request failed").slice(0,160));
+  if (!response.ok) {
+    const failure = new Error("Worker proposal API HTTP " + response.status + ": " + String(payload.error || "request failed").slice(0,160));
+    failure.status = response.status;
+    throw failure;
+  }
   return payload;
 };
 const gh = async (path, method = "GET", body = undefined) => {
@@ -92,12 +97,16 @@ for (const proposal of proposals) {
   }
 
   let claimed = false;
+  let claimAttempts = 0;
+  let maxAttempts = Number.isSafeInteger(proposal.maxAttempts) ? Math.min(3, proposal.maxAttempts) : 3;
   let isolatedFailureEvidence = null;
   try {
-    await workerRequest("/agent/v1/patch-proposals/claim", ownerToken, {
+    const claim = await workerRequest("/agent/v1/patch-proposals/claim", ownerToken, {
       method: "POST", body: JSON.stringify({ proposalId, runId })
     });
     claimed = true;
+    claimAttempts = Number.isSafeInteger(claim.attempts) ? claim.attempts : 1;
+    maxAttempts = Number.isSafeInteger(claim.maxAttempts) ? Math.min(3, claim.maxAttempts) : maxAttempts;
   } catch (error) {
     console.log("Proposal claim skipped: " + String(error.message || error).slice(0,180));
     continue;
@@ -258,10 +267,18 @@ for (const proposal of proposals) {
   } catch (error) {
     console.log("Proposal " + proposalId + " failed closed: " + String(error.message || error).slice(0,500));
     if (claimed) {
+      const failurePolicy = classifyProposalRunnerFailure(error);
+      const shouldRetry = failurePolicy.retryable && claimAttempts < maxAttempts;
+      const completion = shouldRetry
+        ? { proposalId, runId, status: "retry_wait", retryAfterSeconds: 900, errorCode: failurePolicy.code }
+        : { proposalId, runId, status: "failed" };
       try {
         await workerRequest("/agent/v1/patch-proposals/complete", ownerToken, {
-          method: "POST", body: JSON.stringify({ proposalId, runId, status: "failed" })
+          method: "POST", body: JSON.stringify(completion)
         });
+        console.log(shouldRetry
+          ? "Transient failure recorded for one bounded retry after 15 minutes (" + failurePolicy.code + ")."
+          : "Proposal marked failed without retry (" + failurePolicy.code + ").");
       } catch (completionError) {
         console.log("Proposal failure state could not be finalized; its claim lease expires after 15 minutes.");
       }
