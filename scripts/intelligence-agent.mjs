@@ -140,7 +140,7 @@ async function generatePatchProposal(taskId, payload) {
   // Otherwise route the same immutable, allowlisted source through the existing
   // quota-guarded AI proposal path for complex failures. Both paths remain
   // proposal-only: isolated tests and draft review are required before application.
-  const repairRoute = planIntelligenceRepairRoute({ baseSha: requestedSha, targetPath, source });
+  const repairRoute = planIntelligenceRepairRoute({ baseSha: requestedSha, targetPath, source, objective });
   if (!repairRoute.ok) {
     return { status: "blocked", result: "Repair routing rejected the source before inference: " + bounded(repairRoute.reason, 100) };
   }
