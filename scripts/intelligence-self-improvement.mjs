@@ -103,7 +103,7 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
   const activePackagesAreStale = rawActivePackageCount > 0 &&
     reconcilableBlockers.length === rawActivePackageCount;
   return {
-    attentionRequiredPackages: Math.max(0, Number(data.packages?.attentionRequiredCount) || 0),
+    attentionRequiredPackages: Math.max(0, Number(data.packages?.attentionRequiredCount ?? data.packages?.attentionRequired) || 0),
     activePackages: rawActivePackageCount,
     activePackagesAreStale,
     reconcilableBlockers,
