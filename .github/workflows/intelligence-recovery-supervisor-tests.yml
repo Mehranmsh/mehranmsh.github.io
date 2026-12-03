@@ -11,6 +11,7 @@ on:
       - "scripts/intelligence-continuation-dispatch.test.mjs"
       - "scripts/intelligence-runner-crash-recovery.test.mjs"
       - "scripts/intelligence-runner-process-restart-e2e.test.mjs"
+      - "scripts/intelligence-scheduler-claim-sql.test.mjs"
       - "scripts/intelligence-checkpoint.mjs"
       - "scripts/intelligence-work-package-e2e.test.mjs"
       - "scripts/intelligence-objective-verification.mjs"
@@ -55,3 +56,6 @@ jobs:
 
       - name: Run the production runner through a real process crash and restart with an isolated Worker
         run: node --test scripts/intelligence-runner-process-restart-e2e.test.mjs
+
+      - name: Validate the production scheduled runner claim SQL against SQLite
+        run: node --test scripts/intelligence-scheduler-claim-sql.test.mjs
