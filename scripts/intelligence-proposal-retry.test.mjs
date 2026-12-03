@@ -9,7 +9,7 @@ const path = "scripts/example.mjs";
 test("plans one deterministic-id retry from confirmed isolated assertion failure", () => {
   const result = planBoundedProposalRetry({
     proposalId, baseSha: base, targetPath: path, exitCode: 1,
-    stdout: "# pass 12\n# fail 1\nAssertionError: expected true"
+    stdout: "# tests 13\n# pass 12\n# fail 1\n# cancelled 0\nAssertionError: expected true"
   });
   assert.equal(result.retry, true);
   assert.equal(result.reason, "test_assertion_failure");
@@ -23,7 +23,7 @@ test("blocks auth, quota, secret, and infrastructure failures", () => {
   for (const evidence of ["HTTP 401 unauthorized", "Workers AI quota exceeded", "secret token leaked", "Docker unavailable"]) {
     const result = planBoundedProposalRetry({
       proposalId, baseSha: base, targetPath: path, exitCode: 1,
-      stdout: "# fail 1\n" + evidence
+      stdout: "# tests 1\n# pass 0\n# fail 1\n# cancelled 0\n" + evidence
     });
     assert.equal(result.retry, false, evidence);
   }
@@ -36,4 +36,21 @@ test("blocks missing test evidence and malformed proposal identity", () => {
   assert.equal(planBoundedProposalRetry({
     proposalId: "bad", baseSha: base, targetPath: path, exitCode: 1, stdout: "# fail 1"
   }).retry, false);
+});
+
+
+test("requires a structurally consistent Node TAP summary", () => {
+  const valid = "# tests 3\\n# pass 2\\n# fail 1\\n# cancelled 0\\nAssertionError";
+  assert.equal(planBoundedProposalRetry({
+    proposalId, baseSha: base, targetPath: path, exitCode: 1, stdout: valid
+  }).retry, true);
+  for (const stdout of [
+    "fixture printed # fail 1",
+    "# tests 3\\n# pass 3\\n# fail 1\\n# cancelled 0",
+    "# tests 3\\n# pass 2\\n# fail 1"
+  ]) {
+    assert.equal(planBoundedProposalRetry({
+      proposalId, baseSha: base, targetPath: path, exitCode: 1, stdout
+    }).retry, false, stdout);
+  }
 });
