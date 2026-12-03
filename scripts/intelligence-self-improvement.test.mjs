@@ -262,9 +262,7 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.match(submitted.mission, /"automaticExecution":false/);
   assert.match(submitted.mission, /"requiresReview":true/);
   const routinePlan = buildDeterministicRoutinePlan(submitted.mission, { baseSha: "a".repeat(40) });
-  assert.ok(routinePlan, "sanitized diagnostics must remain eligible for deterministic planning");
-  assert.ok(routinePlan.tasks.some(task => task.actionType === "inspect_repository"));
-  assert.ok(routinePlan.tasks.some(task => task.actionType === "run_repository_tests"));
+  assert.equal(routinePlan, null, "proposal-intent missions must not silently downgrade to read-only checks");
 });
 
 
