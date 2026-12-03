@@ -1,6 +1,10 @@
 name: MEHRAN INTELLIGENCE verified draft PR runner
 
 on:
+  workflow_run:
+    workflows:
+      - "MEHRAN INTELLIGENCE private work-package runner"
+    types: [completed]
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
