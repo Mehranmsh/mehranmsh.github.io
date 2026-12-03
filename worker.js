@@ -20,6 +20,7 @@ import { buildIntelligenceAcceptanceCriteria, getIntelligenceAcceptanceEvidenceC
 import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";
 import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";
 import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";
+import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";
 
 function isAutomaticIntelligenceAIEnabled(env) {
   return env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
@@ -6203,7 +6204,7 @@ async function refreshIntelligenceWorkPackageSnapshot(env, packageId) {
   counts.optionalQueued = optionalPendingTasks.filter(task => ["queued","accepted"].includes(task.status)).length;
   counts.retryWaiting -= optionalPendingTasks.filter(task => task.status === "retry_wait").length;
   const objectiveVerification = verifyIntelligenceObjective(packageScope.acceptanceCriteria, tasks);
-  const allRequiredCompleted = counts.total > 0 && counts.completed + counts.optionalQueued === counts.total;
+  const allRequiredCompleted = areRequiredIntelligenceTasksComplete({ total: counts.total, completed: counts.completed, optionalPendingCount: optionalPendingTasks.length });
   const objectiveComplete = allRequiredCompleted && counts.optionalQueued === 0 && objectiveVerification.verified;
   const hasRunnableQueued = counts.queued - counts.optionalQueued > counts.blockedDependencies;
   // Optional AI work may be deferred, but it never counts as completion or blocks required deterministic work.
@@ -9055,7 +9056,7 @@ export default {
           counts.retryWaiting -= optionalPendingTasks.filter(task => task.status === "retry_wait").length;
           const reportIsQuiescent = isIntelligenceReportQuiescent(counts);
           const objectiveVerification = verifyIntelligenceObjective(packageScope.acceptanceCriteria, rows);
-          const allRequiredCompleted = counts.completed + counts.optionalQueued === counts.total;
+          const allRequiredCompleted = areRequiredIntelligenceTasksComplete({ total: counts.total, completed: counts.completed, optionalPendingCount: optionalPendingTasks.length });
           const hasRunnableQueued = counts.queued - counts.optionalQueued > counts.blockedDependencies;
           const status = allRequiredCompleted && counts.optionalQueued === 0 && objectiveVerification.verified ? "completed"
             : allRequiredCompleted ? "attention_required"
