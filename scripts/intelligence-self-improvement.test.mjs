@@ -246,8 +246,7 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.match(submitted.mission, /verify_objective_acceptance_criteria_unproven/);
   assert.match(submitted.mission, /"criteriaPassed":1/);
   assert.match(submitted.mission, /"automaticExecution":false/);
-  assert.match(submitted.mission, /current runner only stores a review-only proposal/);
-  assert.match(submitted.mission, /does not apply the patch, run tests against that proposal, create a draft PR, merge, or deploy/);
+  assert.match(submitted.mission, /isolated proposal runner test it and open a draft review PR/);
   assert.match(submitted.mission, /Never bypass terminal prerequisites/);
 });
 
