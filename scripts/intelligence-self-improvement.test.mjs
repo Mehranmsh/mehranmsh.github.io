@@ -51,6 +51,26 @@ test("diagnostic summary keeps only bounded aggregate failure evidence", () => {
   assert.equal("rawPayload" in summary.failureFingerprints[0], false);
 });
 
+
+
+test("objective-verification summary rejects fractional counts and sanitizes inconsistent evidence", () => {
+  const summary = summarizeIntelligenceDiagnostics({
+    attentionRequiredDiagnostics: {
+      objectiveVerification: [
+        { reason: "fractional_count", packageCount: 0.5, criteriaPassed: 0, criteriaTotal: 1 },
+        { reason: "criteria_mismatch", packageCount: 3, criteriaPassed: 4, criteriaTotal: 2 },
+        { reason: "private_secret_read;token", packageCount: 999, criteriaPassed: 1, criteriaTotal: 2 }
+      ]
+    }
+  });
+  assert.deepEqual(summary.objectiveVerification, [
+    { reason: "criteria_mismatch", packages: 3, criteriaPassed: null, criteriaTotal: null },
+    { reason: "unclassified_objective_verification", packages: 250, criteriaPassed: 1, criteriaTotal: 2 }
+  ]);
+  assert.equal(JSON.stringify(summary.objectiveVerification).includes("private_secret_read"), false);
+  assert.equal(summary.objectiveVerification.some(item => item.packages === 0.5), false);
+});
+
 test("diagnostic summary detects active packages and generator reservations", () => {
   const summary = summarizeIntelligenceDiagnostics({
     packages: { total: 9, attentionRequiredCount: 2, byStatus: [
