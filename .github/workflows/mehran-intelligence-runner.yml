@@ -1679,7 +1679,13 @@ jobs:
             },
             failureFingerprints: safe.nonRetryableFailureDiagnostics.failureFingerprints,
             blockedTaskCauses: safe.blockedTaskCauses,
-            taskEligibility: safe.taskEligibility
+            taskEligibility: safe.taskEligibility,
+            objectiveVerification: safe.attentionRequiredDiagnostics.objectiveVerification.map(row => ({
+              reason: row.verificationStatus,
+              packages: row.count,
+              criteriaPassed: row.criteriaPassed,
+              criteriaTotal: row.criteriaTotal
+            }))
           });
           const output = JSON.stringify(safe, null, 2);
           console.log("Sanitized read-only failure diagnostics:\n" + output);
