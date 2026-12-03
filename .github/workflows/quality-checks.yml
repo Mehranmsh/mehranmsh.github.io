@@ -85,8 +85,10 @@ jobs:
           import assert from "node:assert/strict";
 
           const source = readFileSync(".github/workflows/intelligence-runner-schedule-guard.yml", "utf8");
-          assert.match(source, /\.filter\(run => run\.event === "schedule" \|\| run\.event === "workflow_dispatch"\)/,
-            "push-triggered runner executions must not satisfy the self-repair heartbeat");
+          assert.match(source, /const active = recentRuns[\\s\\S]*?\.filter\\(run => \\["queued", "in_progress", "waiting", "pending", "requested"\\]\\.includes\\(run.status\\)\\)/,
+            "any active runner event must prevent a duplicate dispatch");
+          assert.match(source, /const ownerTicks = recentRuns\\.filter\\(run => run.event === "schedule" \\|\\| run.event === "workflow_dispatch"\\)/,
+            "only scheduled/manual runs may satisfy the self-repair heartbeat");
           assert.match(source, /per_page=50/,
             "the guard must inspect enough recent runs to find the latest qualifying tick");
           assert.match(source, /actions\/workflows\/\$\{workflowId\}\/dispatches/,
