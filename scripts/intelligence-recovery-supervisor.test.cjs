@@ -152,6 +152,28 @@ test("empty runner evidence without an explicit idle marker is not healthy", asy
   assert.equal(h.calls.created.length, 1);
 });
 
+test("objective-verification reason and packageCount remain actionable in sanitized diagnostics", async () => {
+  const h = harness();
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success" }, repository, ...h,
+    outcome: cleanOutcome,
+    diagnostics: {
+      ...cleanDiagnostics,
+      attentionRequiredDiagnostics: {
+        objectiveVerification: [{
+          verificationStatus: "acceptance_criteria_unproven",
+          count: 2,
+          criteriaPassed: 1,
+          criteriaTotal: 3
+        }]
+      }
+    }
+  });
+  assert.equal(result, "task-outcome-unhealthy");
+  assert.equal(h.calls.created.length, 1);
+  assert.match(h.calls.created[0].body, /Packages with unproven acceptance evidence: 2/);
+});
+
 test("clean task and aggregate evidence is required before closing an alert", async () => {
   const h = harness({ alert: { pull_request: undefined } });
   const result = await superviseRunner({
