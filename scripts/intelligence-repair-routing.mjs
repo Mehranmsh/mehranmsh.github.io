@@ -5,10 +5,10 @@ const FALLBACK_CODES = new Set([
   "deterministic_pattern_ambiguous",
   "objective_not_matched"
 ]);
-const DEBUGGER_INTENT = /\\b(?:remove|delete|strip|eliminate)\\b[\\s\\S]{0,80}\\bdebugger\\b|\\bdebugger\\b[\\s\\S]{0,80}\\b(?:remove|delete|strip|eliminate)\\b/i;
-const NEGATED_DEBUGGER_INTENT = /\\b(?:not|never|avoid|keep|preserve|retain)\\b[\\s\\S]{0,80}\\bdebugger\\b|\\b(?:mustn't|shouldn't)\\b[\\s\\S]{0,80}\\bdebugger\\b/i;
-const PERSIAN_DEBUGGER_INTENT = /(?:حذف|پاک|بردار)[\\s\\S]{0,80}(?:debugger|دیباگر)|(?:debugger|دیباگر)[\\s\\S]{0,80}(?:حذف|پاک|بردار)/i;
-const PERSIAN_NEGATED_DEBUGGER_INTENT = /(?:حذف\\s*نکن|پاک\\s*نکن|حذف\\s*نشود|حذف\\s*نشه|نگه\\s*دار|حفظ\\s*کن|دست\\s*نزن)[\\s\\S]{0,80}(?:debugger|دیباگر)|(?:debugger|دیباگر)[\\s\\S]{0,80}(?:حذف\\s*نکن|پاک\\s*نکن|حذف\\s*نشود|حذف\\s*نشه|نگه\\s*دار|حفظ\\s*کن|دست\\s*نزن)/i;
+const DEBUGGER_INTENT = /\b(?:remove|delete|strip|eliminate)\b[\s\S]{0,80}\bdebugger\b|\bdebugger\b[\s\S]{0,80}\b(?:remove|delete|strip|eliminate)\b/i;
+const NEGATED_DEBUGGER_INTENT = /\b(?:not|never|avoid|keep|preserve|retain)\b[\s\S]{0,80}\bdebugger\b|\b(?:mustn't|shouldn't)\b[\s\S]{0,80}\bdebugger\b/i;
+const PERSIAN_DEBUGGER_INTENT = /(?:حذف|پاک|بردار)[\s\S]{0,80}(?:debugger|دیباگر)|(?:debugger|دیباگر)[\s\S]{0,80}(?:حذف|پاک|بردار)/i;
+const PERSIAN_NEGATED_DEBUGGER_INTENT = /(?:حذف\s*نکن|پاک\s*نکن|حذف\s*نشود|حذف\s*نشه|نگه\s*دار|حفظ\s*کن|دست\s*نزن)[\s\S]{0,80}(?:debugger|دیباگر)|(?:debugger|دیباگر)[\s\S]{0,80}(?:حذف\s*نکن|پاک\s*نکن|حذف\s*نشود|حذف\s*نشه|نگه\s*دار|حفظ\s*کن|دست\s*نزن)/i;
 
 /**
  * Choose a repair path only when the deterministic rule matches both the
