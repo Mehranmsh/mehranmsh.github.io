@@ -27,7 +27,7 @@ export async function fetchGitHubReadWithRetry({
 } = {}) {
   const parsed = new URL(String(url || ""));
   if (parsed.protocol !== "https:" || parsed.hostname !== "api.github.com" ||
-      !parsed.pathname.startsWith("/repos/Mehranmsh/mehranmsh.github.io/")) {
+      !(parsed.pathname === "/repos/Mehranmsh/mehranmsh.github.io" || parsed.pathname.startsWith("/repos/Mehranmsh/mehranmsh.github.io/"))) {
     throw new Error("GitHub read retry rejected a URL outside the fixed repository allowlist.");
   }
   if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 5) {
