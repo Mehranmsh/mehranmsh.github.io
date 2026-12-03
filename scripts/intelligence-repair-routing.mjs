@@ -10,9 +10,9 @@ const NEGATED_DEBUGGER_INTENT = /\b(?:not|never|avoid|keep|preserve|retain)\b[\s
 const PERSIAN_DEBUGGER_INTENT = /(?:حذف|پاک|بردار)[\s\S]{0,80}(?:debugger|دیباگر)|(?:debugger|دیباگر)[\s\S]{0,80}(?:حذف|پاک|بردار)/i;
 const PERSIAN_NEGATED_DEBUGGER_INTENT = /(?:حذف\s*نکن|پاک\s*نکن|حذف\s*نشود|حذف\s*نشه|نگه\s*دار|حفظ\s*کن|دست\s*نزن)[\s\S]{0,80}(?:debugger|دیباگر)|(?:debugger|دیباگر)[\s\S]{0,80}(?:حذف\s*نکن|پاک\s*نکن|حذف\s*نشود|حذف\s*نشه|نگه\s*دار|حفظ\s*کن|دست\s*نزن)/i;
 const TRAILING_SPACE_INTENT = /\b(?:remove|trim|strip|clean)\b[\s\S]{0,60}\btrailing\s+whitespace\b|\btrailing\s+whitespace\b[\s\S]{0,60}\b(?:remove|trim|strip|clean)\b/i;
-const PERSIAN_TRAILING_SPACE_INTENT = /(?:فاصله(?:های)?\s+اضافی|فاصله(?:های)?\s+انتهای\s+خط)[\s\S]{0,60}(?:حذف|پاک|اصلاح|تمیز)|(?:حذف|پاک|اصلاح|تمیز)[\s\S]{0,60}(?:فاصله(?:های)?\s+اضافی|فاصله(?:های)?\s+انتهای\s+خط)/i;
+const PERSIAN_TRAILING_SPACE_INTENT = /(?:فاصله(?:‌?های)?\s+اضافی|فاصله(?:‌?های)?\s+انتهای\s+خط)[\s\S]{0,60}(?:حذف|پاک|اصلاح|تمیز)|(?:حذف|پاک|اصلاح|تمیز)[\s\S]{0,60}(?:فاصله(?:‌?های)?\s+اضافی|فاصله(?:‌?های)?\s+انتهای\s+خط)/i;
 const NEGATED_TRAILING_SPACE_INTENT = /\b(?:do not|don't|must not|should not|never|avoid|preserve|keep)\b[\s\S]{0,80}\btrailing\s+whitespace\b|\btrailing\s+whitespace\b[\s\S]{0,80}\b(?:do not|don't|must not|should not|never|avoid|preserve|keep)\b/i;
-const PERSIAN_NEGATED_TRAILING_SPACE_INTENT = /(?:حذف\s*نکن|پاک\s*نکن|دست\s*نزن|نگه\s*دار|حفظ\s*کن)[\s\S]{0,80}(?:فاصله(?:های)?\s+اضافی|فاصله(?:های)?\s+انتهای\s+خط)|(?:فاصله(?:های)?\s+اضافی|فاصله(?:های)?\s+انتهای\s+خط)[\s\S]{0,80}(?:حذف\s*نکن|پاک\s*نکن|دست\s*نزن|نگه\s*دار|حفظ\s*کن)/i;
+const PERSIAN_NEGATED_TRAILING_SPACE_INTENT = /(?:حذف\s*نکن|پاک\s*نکن|دست\s*نزن|نگه\s*دار|حفظ\s*کن)[\s\S]{0,80}(?:فاصله(?:‌?های)?\s+اضافی|فاصله(?:‌?های)?\s+انتهای\s+خط)|(?:فاصله(?:‌?های)?\s+اضافی|فاصله(?:‌?های)?\s+انتهای\s+خط)[\s\S]{0,80}(?:حذف\s*نکن|پاک\s*نکن|دست\s*نزن|نگه\s*دار|حفظ\s*کن)/i;
 
 /**
  * Choose a repair path only when the deterministic rule matches both the
