@@ -71,8 +71,8 @@ test("proposal runner can resume after branch creation or a lost draft-PR respon
 });
 
 test("stale runner claims are recoverable only after lease expiry and within the attempt cap", () => {
-  assert.match(workerSource, /claimed_at < datetime\\('now','-15 minutes'\\) AND attempts<max_attempts/);
-  assert.match(workerSource, /claimed_at < datetime\\('now','-15 minutes'\\) AND attempts>=max_attempts/);
-  assert.match(workerSource, /attempts=attempts\\+1,next_attempt_at=NULL WHERE proposal_id=\\? AND attempts<max_attempts/);
-  assert.match(workerSource, /status='retry_wait' AND next_attempt_at IS NOT NULL AND datetime\\(next_attempt_at\\)<=datetime\\('now'\\)/);
+  assert.ok(workerSource.includes("p.status='claimed' AND p.claimed_at < datetime('now','-15 minutes') AND p.attempts<p.max_attempts"));
+  assert.ok(workerSource.includes("status='claimed' AND claimed_at < datetime('now','-15 minutes') AND attempts>=max_attempts"));
+  assert.ok(workerSource.includes("attempts=attempts+1,next_attempt_at=NULL WHERE proposal_id=? AND attempts<max_attempts AND"));
+  assert.ok(workerSource.includes("status='retry_wait' AND next_attempt_at IS NOT NULL AND datetime(next_attempt_at)<=datetime('now')"));
 });
