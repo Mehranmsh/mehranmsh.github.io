@@ -10,6 +10,7 @@ on:
       - "scripts/intelligence-autonomy-e2e.test.cjs"
       - "scripts/intelligence-continuation-dispatch.test.mjs"
       - "scripts/intelligence-runner-crash-recovery.test.mjs"
+      - "scripts/intelligence-runner-process-restart-e2e.test.mjs"
       - "scripts/intelligence-checkpoint.mjs"
       - "scripts/intelligence-work-package-e2e.test.mjs"
       - "scripts/intelligence-objective-verification.mjs"
