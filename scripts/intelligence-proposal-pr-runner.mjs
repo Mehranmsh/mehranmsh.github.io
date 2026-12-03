@@ -242,7 +242,7 @@ for (const proposal of proposals) {
           "- Changed path: `" + targetPath + "`",
           "- Patch policy: one allowlisted application source file; one bounded hunk; no secrets, workflows, wallet data, or deployment changes",
           "- Validation: isolated, network-disabled Node test container",
-          "- Test result: " + Number(passMatch[1]) + " passed, 0 failed",
+          "- Test result: " + passedTestCount + " passed, 0 failed",
           "",
           "This is a draft for owner review. It is never merged or deployed automatically."
         ].join("\n")
