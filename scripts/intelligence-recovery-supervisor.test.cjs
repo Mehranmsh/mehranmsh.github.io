@@ -165,13 +165,20 @@ test("objective-verification reason and packageCount remain actionable in saniti
           count: 2,
           criteriaPassed: 1,
           criteriaTotal: 3
-        }]
+        }],
+        objectiveReportShapes: [
+          { shape: "objective_verification_missing", count: 2 },
+          { shape: "untrusted_private_value", count: 99 }
+        ]
       }
     }
   });
   assert.equal(result, "task-outcome-unhealthy");
   assert.equal(h.calls.created.length, 1);
   assert.match(h.calls.created[0].body, /Packages with unproven acceptance evidence: 2/);
+  assert.match(h.calls.created[0].body, /Objective verification acceptance_criteria_unproven: 2 \(1\/3 criteria\)/);
+  assert.match(h.calls.created[0].body, /Objective report shape objective_verification_missing: 2/);
+  assert.match(h.calls.created[0].body, /Objective report shape unknown: 99/);
 });
 
 test("verified objective evidence uses the Worker reason contract, not a package status label", () => {

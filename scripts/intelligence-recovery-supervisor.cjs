@@ -24,12 +24,18 @@ function assessTaskOutcome(run, outcome, diagnostics) {
       !diagnostics.blockedTaskCauses.every(item => typeof item?.cause === "string" && Number.isInteger(item?.count) && item.count >= 0) ||
       !Array.isArray(diagnostics.taskLedger) ||
       !diagnostics.taskLedger.every(item => typeof item?.taskStatus === "string" && Number.isInteger(item?.count) && item.count >= 0) ||
-      (diagnostics.attentionRequiredDiagnostics !== undefined && (!Array.isArray(diagnostics.attentionRequiredDiagnostics.objectiveVerification) ||
+      (diagnostics.attentionRequiredDiagnostics !== undefined && (
+        !Array.isArray(diagnostics.attentionRequiredDiagnostics.objectiveVerification) ||
         !diagnostics.attentionRequiredDiagnostics.objectiveVerification.every(item =>
           typeof item?.verificationStatus === "string" && Number.isInteger(item?.count) && item.count >= 0 &&
           (item.criteriaPassed === null || (Number.isInteger(item.criteriaPassed) && item.criteriaPassed >= 0)) &&
           (item.criteriaTotal === null || (Number.isInteger(item.criteriaTotal) && item.criteriaTotal >= 0)) &&
-          (item.criteriaPassed === null || item.criteriaTotal === null || item.criteriaPassed <= item.criteriaTotal)))) ||
+          (item.criteriaPassed === null || item.criteriaTotal === null || item.criteriaPassed <= item.criteriaTotal)) ||
+        (diagnostics.attentionRequiredDiagnostics.objectiveReportShapes !== undefined &&
+          (!Array.isArray(diagnostics.attentionRequiredDiagnostics.objectiveReportShapes) ||
+           !diagnostics.attentionRequiredDiagnostics.objectiveReportShapes.every(item =>
+             typeof item?.shape === "string" && Number.isInteger(item?.count) && item.count >= 0)))
+      )) ||
       (Number(diagnostics.packages?.attentionRequired) > 0 && diagnostics.attentionRequiredDiagnostics?.objectiveVerification === undefined)) {
     return { healthy: false, reason: "task_level_evidence_missing_or_invalid" };
   }
@@ -52,6 +58,27 @@ function assessTaskOutcome(run, outcome, diagnostics) {
   const ledgerBlocked = (Array.isArray(diagnostics.taskLedger) ? diagnostics.taskLedger : [])
     .filter(item => ["blocked", "failed", "cancelled"].includes(item?.taskStatus))
     .reduce((sum, item) => sum + Math.max(0, Number(item?.count) || 0), 0);
+  const knownVerificationReasons = new Set([
+    "not_recorded", "acceptance_criteria_unproven",
+    "acceptance_criteria_required", "all_acceptance_criteria_verified"
+  ]);
+  const objectiveVerificationBreakdown = (diagnostics.attentionRequiredDiagnostics?.objectiveVerification || [])
+    .map(item => ({
+      reason: knownVerificationReasons.has(item.verificationStatus) ? item.verificationStatus : "other",
+      count: item.count,
+      criteriaPassed: item.criteriaPassed,
+      criteriaTotal: item.criteriaTotal
+    }));
+  const knownReportShapes = new Set([
+    "report_missing", "invalid_report_json", "objective_verification_missing",
+    "objective_verification_invalid", "reason_missing", "reason_explicit_not_recorded",
+    "reason_invalid", "reason_present", "unknown"
+  ]);
+  const objectiveReportShapeBreakdown = (diagnostics.attentionRequiredDiagnostics?.objectiveReportShapes || [])
+    .map(item => ({
+      shape: knownReportShapes.has(item.shape) ? item.shape : "unknown",
+      count: item.count
+    }));
 
   const selfRepairHealthy = outcome.selfRepairStepOutcome === "success";
   const healthy = selfRepairHealthy && taskFailures.length === 0 &&
@@ -78,7 +105,9 @@ function assessTaskOutcome(run, outcome, diagnostics) {
     blockedTasks: Math.max(blockedTasks, ledgerBlocked),
     activePackages,
     attentionPackages,
-    objectiveVerificationPackages
+    objectiveVerificationPackages,
+    objectiveVerificationBreakdown,
+    objectiveReportShapeBreakdown
   };
 }
 
@@ -131,6 +160,13 @@ module.exports = async function superviseRunner({
         "- Active or retrying packages: " + (assessment.activePackages ?? "unverified"),
         "- Attention-required packages: " + (assessment.attentionPackages ?? "unverified"),
         "- Packages with unproven acceptance evidence: " + (assessment.objectiveVerificationPackages ?? "unverified"),
+        ...(assessment.objectiveVerificationBreakdown || []).map(item =>
+          "- Objective verification " + item.reason + ": " + item.count +
+          (item.criteriaPassed === null || item.criteriaTotal === null ? "" : " (" + item.criteriaPassed + "/" + item.criteriaTotal + " criteria)")
+        ),
+        ...(assessment.objectiveReportShapeBreakdown || []).map(item =>
+          "- Objective report shape " + item.shape + ": " + item.count
+        ),
         "",
         "The runner's green process status is not accepted as proof of completed work.",
         "No automatic retry is issued for non-retryable task blockers. The next scheduled self-repair cycle must use fresh evidence.",
