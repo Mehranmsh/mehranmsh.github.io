@@ -66,6 +66,10 @@ test("eligible queued work immediately chains another bounded runner without unb
   assert.match(runner, /scope-diagnostics/);
   assert.match(runner, /snapshot\?\.readOnly !== true/);
   assert.match(runner, /eligibleCount/);
+  assert.ok(runner.includes("Number.isSafeInteger(row?.taskCount) ? row.taskCount : row?.count"),
+    "continuation must recognize both taskCount and count fields from diagnostics");
+  assert.ok(runner.includes("sum <= Number.MAX_SAFE_INTEGER - count"),
+    "eligibility aggregation must not overflow");
   assert.match(runner, /const maxDepth = 5/);
   assert.match(runner, /depth >= maxDepth/);
   assert.match(runner, /continuation_depth: String\(depth \+ 1\)/);
