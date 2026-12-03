@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildIntelligenceAcceptanceCriteria, classifyIntelligenceObjectiveReportShape, getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./intelligence-objective-verification.mjs";
+import { assessLegacyObjectiveBackfillCandidate, buildIntelligenceAcceptanceCriteria, classifyIntelligenceObjectiveReportShape, getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./intelligence-objective-verification.mjs";
 
 test("planner evidence contract is exported from the same allowlist used by validation", () => {
   const contract = getIntelligenceAcceptanceEvidenceContract();
@@ -166,4 +166,35 @@ test("persisted objective report shapes are classified without conflating missin
   assert.equal(classifyIntelligenceObjectiveReportShape(JSON.stringify({ objectiveVerification: {} })), "reason_missing");
   assert.equal(classifyIntelligenceObjectiveReportShape(JSON.stringify({ objectiveVerification: { reason: "not_recorded" } })), "reason_explicit_not_recorded");
   assert.equal(classifyIntelligenceObjectiveReportShape(JSON.stringify({ objectiveVerification: { reason: "acceptance_criteria_unproven" } })), "reason_present");
+});
+
+
+test("legacy objective backfill candidate is eligible only when deterministic persisted evidence already passes", async () => {
+  const { assessLegacyObjectiveBackfillCandidate } = await import("./intelligence-objective-verification.mjs");
+  const persisted = [
+    { id: "pkg:health", action_type: "service_health_report", action_payload: JSON.stringify({ sourceTaskId: "health" }), status: "completed", result_text: JSON.stringify({ worker: "online", database: true }) },
+    { id: "pkg:quality", action_type: "repository_quality_check", action_payload: JSON.stringify({ sourceTaskId: "quality" }), status: "completed", result_text: JSON.stringify({ repository: "Mehranmsh/mehranmsh.github.io", latestCommit: "a".repeat(12) }) }
+  ];
+  const result = assessLegacyObjectiveBackfillCandidate(persisted);
+  assert.equal(result.eligible, true);
+  assert.equal(result.reason, "all_acceptance_criteria_verified");
+  assert.equal(result.passed, 2);
+  assert.equal(result.total, 2);
+});
+
+test("legacy objective backfill candidate rejects incomplete or mismatched task evidence", async () => {
+  const { assessLegacyObjectiveBackfillCandidate } = await import("./intelligence-objective-verification.mjs");
+  const persisted = [
+    { id: "pkg:health", action_type: "service_health_report", action_payload: JSON.stringify({ sourceTaskId: "health" }), status: "completed", result_text: JSON.stringify({ worker: "online", database: false }) }
+  ];
+  const result = assessLegacyObjectiveBackfillCandidate(persisted);
+  assert.equal(result.eligible, false);
+  assert.equal(result.reason, "acceptance_criteria_unproven");
+});
+
+test("legacy objective backfill candidate rejects unsupported required actions", async () => {
+  const { assessLegacyObjectiveBackfillCandidate } = await import("./intelligence-objective-verification.mjs");
+  const result = assessLegacyObjectiveBackfillCandidate([{ id: "x", action_type: "unsupported_action", status: "completed", result_text: "{}" }]);
+  assert.equal(result.eligible, false);
+  assert.equal(result.reason, "acceptance_action_unsupported");
 });
