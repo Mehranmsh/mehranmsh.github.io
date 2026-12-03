@@ -21,7 +21,27 @@ import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan 
 import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";
 import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";
 import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";
-import { isSameIntelligenceProposalClaim, isIntelligenceProposalCompletionAlreadyApplied } from "./scripts/intelligence-proposal-lifecycle.mjs";
+
+export function isSameIntelligenceProposalClaim(record, runId) {
+  return !!record &&
+    record.status === "claimed" &&
+    typeof runId === "string" &&
+    record.runner_run_id === runId &&
+    Number.isSafeInteger(Number(record.attempts)) &&
+    Number.isSafeInteger(Number(record.max_attempts));
+}
+
+export function isIntelligenceProposalCompletionAlreadyApplied(record, runId, status, errorCode = "") {
+  if (!record || typeof runId !== "string" || record.runner_run_id !== runId ||
+      record.status !== status) return false;
+  if (status === "retry_wait") {
+    return typeof errorCode === "string" &&
+      record.last_error_code === errorCode &&
+      typeof record.next_attempt_at === "string" &&
+      record.next_attempt_at.length > 0;
+  }
+  return status === "pull_request_created" || status === "failed";
+}
 
 function isAutomaticIntelligenceAIEnabled(env) {
   return env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
