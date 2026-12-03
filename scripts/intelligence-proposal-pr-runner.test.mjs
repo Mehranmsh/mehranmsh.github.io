@@ -38,6 +38,13 @@ test("a failed isolated run can request only one evidence-based retry and never 
 });
 
 
+test("worker reconciles lost claim and completion responses idempotently", () => {
+  assert.ok(workerSource.includes("isSameIntelligenceProposalClaim(existingClaim,body.runId)"));
+  assert.ok(workerSource.includes("isIntelligenceProposalCompletionAlreadyApplied("));
+  assert.ok(workerSource.includes("alreadyClaimed:true"));
+  assert.ok(workerSource.includes("alreadyCompleted:true"));
+});
+
 test("proposal lifecycle keeps owner claims and runner-bound artifact completion isolated", () => {
   assert.ok(workerSource.includes('const configuredToken = ownerOrchestrationRoute'));
   assert.ok(workerSource.includes('(typeof env.MEHRAN_ORCHESTRATOR_TOKEN === "string" ? env.MEHRAN_ORCHESTRATOR_TOKEN : "")'));
