@@ -422,6 +422,6 @@ test("self-repair diagnostics stay read-only and route through deterministic pla
   assert.ok(deterministicPlan.tasks.some(task => task.actionType === "run_repository_tests"));
   assert.match(submitted.mission, /analysis_output_invalid/);
   assert.doesNotMatch(submitted.mission, /Create a deterministic regression test/);
-  assert.doesNotMatch(submitted.mission, /\\b(fix|repair|change|modify|update|edit|implement|build|create|add|remove|delete|refactor|improve|enhance|optimize|deploy|merge|apply|write|resolve|remediate|harden|secure|upgrade|install|configure|migrate|rewrite|correct|address)\\b/i);
-  assert.doesNotMatch(submitted.mission, /\\b(secret|credential|wallet|transaction)\\s*[:=]/i);
+  assert.doesNotMatch(submitted.mission, /\b(fix|repair|change|modify|update|edit|implement|build|create|add|remove|delete|refactor|improve|enhance|optimize|deploy|merge|apply|write|resolve|remediate|harden|secure|upgrade|install|configure|migrate|rewrite|correct|address)\b/i);
+  assert.doesNotMatch(submitted.mission, /\b(secret|credential|wallet|transaction)\s*[:=]/i);
 });
