@@ -40,5 +40,5 @@ test("audit rejects missing, empty, and oversized source snapshots", () => {
 test("audit output makes its limited static scope explicit", () => {
   const result = buildIntelligenceStaticSecurityAudit({ workerSource, runnerSource, protocolSource });
   assert.match(result.report.limitations.join(" "), /not a penetration test/);
-  assert.match(result.report.limitations.join(" "), /does not prove runtime security/);
+  assert.match(result.report.limitations.join(" "), /do not prove runtime security/);
 });
