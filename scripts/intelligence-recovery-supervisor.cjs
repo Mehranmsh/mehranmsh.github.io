@@ -105,7 +105,9 @@ function assessTaskOutcome(run, outcome, diagnostics) {
     blockedTasks: Math.max(blockedTasks, ledgerBlocked),
     activePackages,
     attentionPackages,
-    objectiveVerificationPackages
+    objectiveVerificationPackages,
+    objectiveVerificationBreakdown,
+    objectiveReportShapeBreakdown
   };
 }
 
@@ -158,11 +160,11 @@ module.exports = async function superviseRunner({
         "- Active or retrying packages: " + (assessment.activePackages ?? "unverified"),
         "- Attention-required packages: " + (assessment.attentionPackages ?? "unverified"),
         "- Packages with unproven acceptance evidence: " + (assessment.objectiveVerificationPackages ?? "unverified"),
-        ...objectiveVerificationBreakdown.map(item =>
+        ...(assessment.objectiveVerificationBreakdown || []).map(item =>
           "- Objective verification " + item.reason + ": " + item.count +
           (item.criteriaPassed === null || item.criteriaTotal === null ? "" : " (" + item.criteriaPassed + "/" + item.criteriaTotal + " criteria)")
         ),
-        ...objectiveReportShapeBreakdown.map(item =>
+        ...(assessment.objectiveReportShapeBreakdown || []).map(item =>
           "- Objective report shape " + item.shape + ": " + item.count
         ),
         "",
