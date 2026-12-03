@@ -1654,8 +1654,10 @@ jobs:
             attentionRequiredDiagnostics: {
               taskBreakdown: countRows(data.attentionRequiredDiagnostics?.taskBreakdown, "taskStatus", "taskCount"),
               objectiveVerification: (Array.isArray(data.attentionRequiredDiagnostics?.objectiveVerification) ? data.attentionRequiredDiagnostics.objectiveVerification : []).slice(0, 30).map(row => ({
-                verificationStatus: String(row?.verificationStatus || "unknown").slice(0, 48),
-                count: Math.max(0, Number(row?.taskCount) || 0),
+                // Worker emits reason/packageCount for objective-verification aggregates.
+                // Preserve the actual blocker instead of silently converting it to unknown/zero.
+                verificationStatus: String(row?.reason || "unknown").slice(0, 48),
+                count: Math.max(0, Number(row?.packageCount) || 0),
                 criteriaPassed: Number.isInteger(row?.criteriaPassed) && row.criteriaPassed >= 0 ? row.criteriaPassed : null,
                 criteriaTotal: Number.isInteger(row?.criteriaTotal) && row.criteriaTotal >= 0 ? row.criteriaTotal : null
               }))
