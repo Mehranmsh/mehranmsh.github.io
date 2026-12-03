@@ -246,6 +246,34 @@ test("deterministic repair creates a proposal without AI or budget reservation",
   assert.match(result.artifact.diff, /-  debugger;/);
 });
 
+test("deterministic repair service rejects a direct rule request that contradicts its objective", async () => {
+  let aiCalls = 0;
+  let budgetCalls = 0;
+  const result = await generatePatchArtifact({
+    env: null,
+    baseSha,
+    targetPath: "src/app.js",
+    deterministicRuleId: "remove-standalone-debugger-v1",
+    objective: "Don't remove the debugger statement",
+    runAI: async () => { aiCalls++; throw new Error("AI must not run"); },
+    reserveBudget: async () => { budgetCalls++; throw new Error("budget must not be reserved"); },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`,
+        { status: 200 }
+      );
+      if (value.includes("/src/app.js")) return new Response("function run() {\\n  debugger;\\n  return true;\\n}\\n", { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.deepEqual(result, { ok: false, code: "deterministic_objective_mismatch" });
+  assert.equal(aiCalls, 0);
+  assert.equal(budgetCalls, 0);
+});
+
 test("deterministic repair rejects unknown rules without invoking AI or budget", async () => {
   let aiCalls = 0;
   let budgetCalls = 0;
