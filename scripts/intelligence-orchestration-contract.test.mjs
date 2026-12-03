@@ -9,7 +9,7 @@ const retryPolicy = readFileSync("scripts/intelligence-proposal-retry.mjs", "utf
 const selfRepair = readFileSync("scripts/intelligence-self-improvement.mjs", "utf8");
 
 test("scheduled owner runner drains a bounded multi-task batch and leaves overflow for the next tick", () => {
-  assert.match(runner, /cron: "7,22,37,52 \\* \\* \\* \\*"/);
+  assert.match(runner, /cron: "7,22,37,52 \* \* \* \*"/);
   assert.match(runner, /const taskExecutionDeadline = tickStartedAt \+ 7 \* 60 \* 1000/);
   assert.match(runner, /for \(let count = 0; count < 5 && Date\.now\(\) < taskExecutionDeadline; count\+\+\)/,
     "one tick must process multiple tasks, but never exceed its five-task bound");
