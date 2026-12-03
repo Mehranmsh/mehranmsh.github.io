@@ -21,6 +21,7 @@ test("summarizes retry-waiting package tasks without exposing IDs, payloads, or 
   assert.equal(summary.counts.total, 3);
   assert.equal(summary.objectiveVerification.reason, "acceptance_criteria_unproven");
   assert.equal(summary.tasks[2].retryDue, false);
+  assert.equal(summary.tasks[2].retryAt, "1970-01-01T00:00:02.000Z");
   assert.equal(summary.tasks[2].lastErrorCode, "http_503");
   assert.equal(summary.tasks[0].hasResult, true);
   assert.equal(summary.reportStored, false);

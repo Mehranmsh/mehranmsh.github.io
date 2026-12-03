@@ -51,6 +51,7 @@ export function summarizeIntelligenceWorkPackage(finalState = {}, now = Date.now
         attempts: boundedInteger(task?.attempts, 1000),
         maxAttempts: boundedInteger(task?.max_attempts, 1000),
         retryDue: Number.isFinite(nextAttempt) ? nextAttempt <= Number(now) : null,
+        retryAt: Number.isFinite(nextAttempt) ? new Date(nextAttempt).toISOString() : null,
         requiresApproval: task?.requiresApproval === true,
         hasResult: typeof task?.result_text === "string" && task.result_text.length > 0,
         lastErrorCode
