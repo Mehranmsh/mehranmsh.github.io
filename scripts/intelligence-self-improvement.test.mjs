@@ -250,6 +250,12 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.match(submitted.mission, /http_400_bad_request/);
   assert.match(submitted.mission, /root_cause_http_400_bad_request/);
   assert.match(submitted.mission, /bounded diagnostic codes and counters/);
+  assert.match(submitted.mission, /self-repair cycle/i);
+  assert.match(submitted.mission, /propose one bounded, review-only code improvement/);
+  assert.match(submitted.mission, /Never write source directly, apply patches, create branches or pull requests, merge, deploy/);
+  assert.match(submitted.mission, /preserve insufficient_evidence/);
+  assert.equal(buildDeterministicRoutinePlan(submitted.mission, { baseSha: "a".repeat(40) }), null,
+    "proposal intent must route through the AI planner instead of the read-only routine planner");
   assert.match(submitted.mission, /"id":"verify_objective_acceptance_criteria_unproven"/);
   assert.match(submitted.mission, /verify_objective_acceptance_criteria_unproven/);
   assert.match(submitted.mission, /"criteriaPassed":1/);
