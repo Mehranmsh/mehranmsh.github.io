@@ -94,14 +94,15 @@ jobs:
         run: |
           set -o pipefail
           node --input-type=module <<'NODE' | tee "$RUNNER_TEMP/intelligence-runner.log"
-          import { spawnSync } from "node:child_process";
-          import { mkdtempSync, rmSync } from "node:fs";
+          import { spawnSync, execFileSync } from "node:child_process";
+          import { mkdtempSync, rmSync, readFileSync, lstatSync, realpathSync } from "node:fs";
           import { tmpdir } from "node:os";
-          import { join } from "node:path";
+          import { join, sep } from "node:path";
           import { createHash } from "node:crypto";
           import { verifyIntelligenceResultCheckpoint } from "./scripts/intelligence-checkpoint.mjs";
           import { areAutomaticIntelligenceAIPatchTasksEnabled } from "./scripts/intelligence-ai-policy.mjs";
           import { isAllowedPatchPath } from "./scripts/intelligence-patch-policy.mjs";
+          import { planIntelligenceRepairRoute } from "./scripts/intelligence-repair-routing.mjs";
           import { readBoundedResponse } from "./scripts/intelligence-bounded-response.mjs";
           import { resolveIntelligenceFailureStage } from "./scripts/intelligence-failure-stage.mjs";
           import { buildIntelligenceInspectionExcerpt } from "./scripts/intelligence-inspection-excerpts.mjs";
@@ -559,11 +560,46 @@ jobs:
                 });
                 if (!saved.checkpointSaved) throw new Error("Immutable patch base commit could not be checkpointed.");
               }
+              activeExecutorStage = "patch_proposal_source_verification";
+              let source;
+              try {
+                const workspaceRoot = realpathSync(".");
+                const resolvedPath = realpathSync(targetPath);
+                const stat = lstatSync(targetPath);
+                if (!resolvedPath.startsWith(workspaceRoot + sep) || !stat.isFile() ||
+                    stat.isSymbolicLink() || stat.size < 1 || stat.size > 128 * 1024) {
+                  throw new Error("unsafe_source");
+                }
+                source = readFileSync(resolvedPath, "utf8");
+                if (Buffer.byteLength(source, "utf8") !== stat.size) throw new Error("source_size_changed");
+                const expectedBlob = execFileSync("git", ["rev-parse", baseSha + ":" + targetPath], {
+                  encoding: "utf8", timeout: 10000
+                }).trim().toLowerCase();
+                const actualBlob = execFileSync("git", ["hash-object", "--stdin"], {
+                  input: source, encoding: "utf8", timeout: 10000, maxBuffer: 256 * 1024
+                }).trim().toLowerCase();
+                if (!/^[a-f0-9]{40}$/.test(expectedBlob) || actualBlob !== expectedBlob) {
+                  throw new Error("unverified_source_blob");
+                }
+              } catch {
+                throw new Error("Patch proposal source could not be verified against the immutable main checkout.");
+              }
+              const repairRoute = planIntelligenceRepairRoute({ baseSha, targetPath, source, objective });
+              if (!repairRoute.ok) {
+                throw new Error("Repair routing rejected the proposal before inference: " + String(repairRoute.reason || "unknown").slice(0,100));
+              }
+              if (payload.deterministicOnly === true && repairRoute.mode !== "deterministic_no_ai") {
+                throw new Error("Deterministic-only proposal did not match one safe repair rule; no AI request was made.");
+              }
               activeExecutorStage = "patch_proposal_generation";
               const patchRequestId = buildPatchGenerationRequestId(task.id, baseSha);
+              const generationPayload = {
+                baseSha, objective, targetPath, requestId: patchRequestId,
+                ...(repairRoute.mode === "deterministic_no_ai" ? { repairRuleId: repairRoute.repairRuleId } : {})
+              };
               const proposal = await request("/agent/v1/patch-proposals/generate", {
                 method: "POST",
-                body: JSON.stringify({ baseSha, objective, targetPath, requestId: patchRequestId })
+                body: JSON.stringify(generationPayload)
               }, agentHeaders, 90000);
               activeExecutorStage = "patch_proposal_result_validation";
               if (proposal.requestId !== patchRequestId || proposal.status !== "stored" || proposal.targetPath !== targetPath || proposal.validationMode !== "bounded_single_file_validate_only" ||
@@ -942,6 +978,7 @@ jobs:
           const allowAiTasks = areAutomaticIntelligenceAIPatchTasksEnabled(process.env);
           // Always drain required deterministic work first. Optional AI proposals are a fallback only.
           const deterministicTaskClaimPath = "/agent/v1/tasks/next?mode=deterministic";
+          const deterministicProposalClaimPath = "/agent/v1/tasks/next?mode=deterministic-repair-proposals";
           const optionalAiTaskClaimPath = "/agent/v1/tasks/next?mode=patch-proposals-only";
           console.log("[runner-policy] AI patch proposals " + (allowAiTasks ? "explicitly enabled; all other actions remain deterministic" : "held in queue; deterministic-only mode"));
 
@@ -1036,9 +1073,11 @@ jobs:
             let claim;
             if (reservedAiProposalSlot) {
               claim = await request(optionalAiTaskClaimPath);
+              if (!claim.task) claim = await request(deterministicProposalClaimPath);
               if (!claim.task) claim = await request(deterministicTaskClaimPath);
             } else {
               claim = await request(deterministicTaskClaimPath);
+              if (!claim.task) claim = await request(deterministicProposalClaimPath);
               if (!claim.task && allowAiTasks && !aiProposalClaimed) {
                 claim = await request(optionalAiTaskClaimPath);
               }
