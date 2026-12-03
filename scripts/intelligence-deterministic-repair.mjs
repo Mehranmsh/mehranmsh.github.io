@@ -65,11 +65,9 @@ export function buildDeterministicRepairPatch({ ruleId, baseSha, targetPath, sou
 }
 
 export function selectDeterministicRepairRule({ baseSha, targetPath, source } = {}) {
-  const candidate = buildDeterministicRepairPatch({
-    ruleId: "remove-standalone-debugger-v1",
-    baseSha,
-    targetPath,
-    source
-  });
-  return candidate.ok ? candidate.ruleId : null;
+  for (const ruleId of listDeterministicRepairRules()) {
+    const candidate = buildDeterministicRepairPatch({ ruleId, baseSha, targetPath, source });
+    if (candidate.ok) return candidate.ruleId;
+  }
+  return null;
 }
