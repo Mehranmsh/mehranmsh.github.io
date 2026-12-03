@@ -293,6 +293,23 @@ test("provider inference failures retain only safe provider attempt fingerprints
 });
 
 
+test("objective-verification planner rejects fractional and unsafe package counts", () => {
+  const plan = buildIntelligenceRemediationPlan({
+    objectiveVerification: [
+      { reason: "fractional", packages: 1.5 },
+      { reason: "unsafe", packages: Number.MAX_SAFE_INTEGER + 1 },
+      { reason: "bounded", packages: 999 }
+    ]
+  });
+  assert.equal(plan.items.some(row => row.category === "fractional"), false);
+  assert.equal(plan.items.some(row => row.category === "unsafe"), false);
+  const bounded = plan.items.find(row => row.category === "bounded");
+  assert.ok(bounded);
+  assert.equal(bounded.count, 250);
+  assert.equal(bounded.automaticExecution, false);
+  assert.equal(bounded.requiresReview, true);
+});
+
 test("objective-verification blockers become high-priority review-only remediation items", () => {
   const plan = buildIntelligenceRemediationPlan({
     objectiveVerification: [{
