@@ -1167,7 +1167,7 @@ test("Intelligence owner AI reservation is isolated from combined customer usage
   assert.match(workerSource, /intelligence: \{ column: "intelligence_reserved", cap: WORKERS_AI_INTELLIGENCE_DAILY_RESERVATION_CREDITS \}/);
   assert.match(workerSource, /WORKERS_AI_GLOBAL_DAILY_RESERVATION_CREDITS = 9000/);
   assert.match(workerSource, /cloudflareReservation: 25/);
-  assert.match(workerSource, /maxTokens: 1000/);
+  assert.match(workerSource, /maxTokens: 1200/);
 });
 
 test("scheduled Intelligence runner serializes ticks and bounds per-tick task execution", () => {
@@ -1771,7 +1771,7 @@ test("Cloudflare AI diagnostics distinguish budget reservation failures from inf
   assert.ok(workerSource.includes("const model = options.jsonMode ? DEFAULT_INTELLIGENCE_MODEL : (configuredModel || DEFAULT_INTELLIGENCE_MODEL)"));
   assert.match(workerSource, /LIMIT 12"\)\.bind\("mehran_intelligence"\)/);
   assert.match(workerSource, /content:String\(item\.content\|\|""\)\.slice\(0,450\)/);
-  assert.match(workerSource, /jsonMode: true, temperature: 0, maxTokens: 1000, cloudflareReservation: 25/);
+  assert.match(workerSource, /jsonMode: true, temperature: 0, maxTokens: 1200, cloudflareReservation: 25/);
   assert.match(workerSource, /jsonMode:true,temperature:0,maxTokens:1500,cloudflareReservation:500/);
 
   const cloudflareStart = workerSource.indexOf('if (provider === "cloudflare")');
