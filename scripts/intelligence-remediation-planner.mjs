@@ -240,18 +240,24 @@ export function buildIntelligenceRemediationPlan(input={}){
   const reason = typeof row?.reason === "string" && /^[a-z0-9_]{1,64}$/.test(row.reason)
     ? row.reason
     : "unclassified_objective_verification";
-  const count = Number(row?.packages ?? row?.count);
-  if (!Number.isFinite(count) || count <= 0) continue;
-  const criteriaPassed = Number.isInteger(row?.criteriaPassed) && row.criteriaPassed >= 0
+  const rawCount = Number(row?.packages ?? row?.count);
+  if (!Number.isFinite(rawCount) || rawCount <= 0) continue;
+  const count = Math.min(250, Math.floor(rawCount));
+  if (count < 1) continue;
+  let criteriaPassed = Number.isInteger(row?.criteriaPassed) && row.criteriaPassed >= 0
     ? Math.min(1000000, row.criteriaPassed) : null;
-  const criteriaTotal = Number.isInteger(row?.criteriaTotal) && row.criteriaTotal >= 0
+  let criteriaTotal = Number.isInteger(row?.criteriaTotal) && row.criteriaTotal >= 0
     ? Math.min(1000000, row.criteriaTotal) : null;
+  if (criteriaPassed !== null && criteriaTotal !== null && criteriaPassed > criteriaTotal) {
+    criteriaPassed = null;
+    criteriaTotal = null;
+  }
   items.push({
    id:"verify_objective_" + reason,
    priority:"high",
    source:"objective_verification",
    category:reason,
-   count:Math.min(250,Math.floor(count)),
+   count,
    criteriaPassed,
    criteriaTotal,
    plan:"Inspect the objective-verification evidence for reason " + reason +
