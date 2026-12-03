@@ -47,7 +47,7 @@ function assessTaskOutcome(run, outcome, diagnostics) {
     .reduce((sum, item) => sum + item.count, 0);
   const objectiveVerificationPackages = (diagnostics.attentionRequiredDiagnostics?.objectiveVerification || [])
     .filter(item => item.criteriaPassed === null || item.criteriaTotal === null ||
-      item.criteriaPassed < item.criteriaTotal || item.verificationStatus !== "completed")
+      item.criteriaPassed < item.criteriaTotal || item.verificationStatus !== "all_acceptance_criteria_verified")
     .reduce((sum, item) => sum + item.count, 0);
   const ledgerBlocked = (Array.isArray(diagnostics.taskLedger) ? diagnostics.taskLedger : [])
     .filter(item => ["blocked", "failed", "cancelled"].includes(item?.taskStatus))
