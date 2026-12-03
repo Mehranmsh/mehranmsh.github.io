@@ -246,6 +246,34 @@ test("deterministic repair creates a proposal without AI or budget reservation",
   assert.match(result.artifact.diff, /-  debugger;/);
 });
 
+test("deterministic repair service rejects a direct rule request that contradicts its objective", async () => {
+  let aiCalls = 0;
+  let budgetCalls = 0;
+  const result = await generatePatchArtifact({
+    env: null,
+    baseSha,
+    targetPath: "src/app.js",
+    deterministicRuleId: "remove-standalone-debugger-v1",
+    objective: "Don't remove the debugger statement",
+    runAI: async () => { aiCalls++; throw new Error("AI must not run"); },
+    reserveBudget: async () => { budgetCalls++; throw new Error("budget must not be reserved"); },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`,
+        { status: 200 }
+      );
+      if (value.includes("/src/app.js")) return new Response("function run() {\\n  debugger;\\n  return true;\\n}\\n", { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.deepEqual(result, { ok: false, code: "deterministic_objective_mismatch" });
+  assert.equal(aiCalls, 0);
+  assert.equal(budgetCalls, 0);
+});
+
 test("deterministic repair rejects unknown rules without invoking AI or budget", async () => {
   let aiCalls = 0;
   let budgetCalls = 0;
@@ -269,6 +297,63 @@ test("deterministic repair rejects unknown rules without invoking AI or budget",
     }
   });
   assert.deepEqual(result, { ok: false, code: "unknown_deterministic_rule" });
+  assert.equal(aiCalls, 0);
+  assert.equal(budgetCalls, 0);
+});
+
+
+test("all added deterministic rules create review-only artifacts without AI or budget use", async () => {
+  const cases = [
+    {
+      ruleId: "trim-single-line-trailing-whitespace-v1",
+      objective: "فاصله‌های اضافی انتهای خط را حذف کن",
+      source: "const ready = true;   \nreturn ready;\n",
+      expected: /-const ready = true;   \n\+const ready = true;/
+    },
+    {
+      ruleId: "remove-standalone-console-debug-v1",
+      objective: "Remove the standalone console.debug statement",
+      source: 'console.debug("temporary trace");\n',
+      expected: /-console\.debug/
+    },
+    {
+      ruleId: "remove-standalone-console-log-v1",
+      objective: "Remove the standalone console.log statement",
+      source: 'console.log("temporary trace");\n',
+      expected: /-console\.log/
+    }
+  ];
+  let aiCalls = 0;
+  let budgetCalls = 0;
+  for (const [index, item] of cases.entries()) {
+    const result = await generatePatchArtifact({
+      env: null,
+      baseSha,
+      targetPath: "src/app.js",
+      deterministicRuleId: item.ruleId,
+      objective: item.objective,
+      runAI: async () => { aiCalls++; throw new Error("AI must not run"); },
+      reserveBudget: async () => { budgetCalls++; throw new Error("budget must not be reserved"); },
+      now: () => "2026-12-03T12:00:00.000Z",
+      proposalId: () => "123e4567-e89b-42d3-a456-42661417400" + index,
+      fetchImpl: async url => {
+        const value = String(url);
+        if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+        if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+        if (value.includes("commits/main.atom")) return new Response(
+          "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+          { status: 200 }
+        );
+        if (value.includes("/src/app.js")) return new Response(item.source, { status: 200 });
+        return new Response("not found", { status: 404 });
+      }
+    });
+    assert.equal(result.ok, true, item.ruleId);
+    assert.equal(result.mode, "deterministic_no_ai", item.ruleId);
+    assert.equal(result.provider, "none", item.ruleId);
+    assert.equal(result.validation?.ok, true, item.ruleId);
+    assert.match(result.artifact.diff, item.expected, item.ruleId);
+  }
   assert.equal(aiCalls, 0);
   assert.equal(budgetCalls, 0);
 });

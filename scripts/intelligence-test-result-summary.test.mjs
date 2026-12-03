@@ -1,0 +1,12 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
+const success=["TAP version 13","1..2","ok 1 - first test","ok 2 - second test","# tests 2","# suites 0","# pass 2","# fail 0","# cancelled 0","# skipped 0","# todo 0","# duration_ms 12.5",""].join("\n");
+const failed=["TAP version 13","1..2","ok 1 - first test","not ok 2 - rejects invalid input","  error: AssertionError: expected true","# tests 2","# suites 0","# pass 1","# fail 1","# cancelled 0","# skipped 0","# todo 0","# duration_ms 12.5",""].join("\n");
+test("summarizes a complete successful TAP run",()=>{const r=summarizeIntelligenceTestOutput({stdout:success,exitCode:0});assert.equal(r.valid,true);assert.equal(r.passed,true);assert.equal(r.summary.total,2);assert.deepEqual(r.failedTests,[]);assert.equal(r.failureClass,"none");});
+test("returns bounded failed test names and a safe failure class",()=>{const r=summarizeIntelligenceTestOutput({stdout:failed,exitCode:1});assert.equal(r.valid,true);assert.equal(r.passed,false);assert.equal(r.failureClass,"assertion");assert.deepEqual(r.failedTests,["rejects invalid input"]);});
+test("rejects missing or inconsistent TAP summaries",()=>{assert.equal(summarizeIntelligenceTestOutput({stdout:"not TAP",exitCode:1}).valid,false);assert.equal(summarizeIntelligenceTestOutput({stdout:success.replace("# pass 2","# pass 1"),exitCode:0}).valid,false);});
+test("redacts suspicious failure labels and caps name count and length",()=>{const output=["not ok 1 - safe test","not ok 2 - token leaked","not ok 3 - "+"x".repeat(300),"# tests 3","# suites 0","# pass 0","# fail 3","# cancelled 0","# skipped 0","# todo 0","# duration_ms 1",""].join("\n");const r=summarizeIntelligenceTestOutput({stdout:output,exitCode:1});assert.deepEqual(r.failedTests,["safe test","x".repeat(180)]);assert.equal(r.failedTestsTruncated,1);});
+test("rejects invalid exit codes",()=>assert.equal(summarizeIntelligenceTestOutput({stdout:success,exitCode:-1}).code,"invalid_exit_code"));
+
+test("rejects duplicated or trailing fake TAP summaries",()=>{const duplicate=success+"\n"+success;const trailing=success+"late fake output";assert.equal(summarizeIntelligenceTestOutput({stdout:duplicate,exitCode:0}).valid,false);assert.equal(summarizeIntelligenceTestOutput({stdout:trailing,exitCode:0}).valid,false);});

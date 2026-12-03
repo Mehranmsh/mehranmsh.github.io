@@ -668,6 +668,20 @@ test("proposal-only work-package tasks require a bounded objective", () => {
   const valid = validateIntelligenceWorkPackage(base);
   assert.equal(valid.ok, true);
   assert.equal(valid.tasks[0].objective, base.tasks[0].objective);
+  const deterministicOnly = validateIntelligenceWorkPackage({
+    ...base, tasks: [{ ...base.tasks[0], deterministicOnly: true }]
+  });
+  assert.equal(deterministicOnly.ok, true);
+  assert.equal(deterministicOnly.tasks[0].deterministicOnly, true);
+  assert.ok(workerSource.includes("...(item.deterministicOnly === true ? { deterministicOnly: true } : {})"),
+    "work-package persistence must carry deterministic-only routing into action_payload");
+  assert.equal(validateIntelligenceWorkPackage({
+    ...base, tasks: [{ ...base.tasks[0], deterministicOnly: "yes" }]
+  }).ok, false);
+  assert.equal(validateIntelligenceWorkPackage({
+    ...base, scope: { ...base.scope, allowedActions: ["service_health_report"] },
+    tasks: [{ taskId: "health", title: "Check health", actionType: "service_health_report", deterministicOnly: true }]
+  }).ok, false);
   assert.equal(validateIntelligenceWorkPackage({ ...base, tasks: [{ ...base.tasks[0], objective: "short" }] }).ok, false);
   assert.equal(validateIntelligenceWorkPackage({ ...base, tasks: [{ ...base.tasks[0], objective: undefined }] }).ok, false);
   assert.equal(validateIntelligenceWorkPackage({ ...base, tasks: [{ ...base.tasks[0], actionType: "service_health_report" }] }).ok, false);
@@ -1575,8 +1589,11 @@ test("MEHRAN Intelligence Agent API is enabled only behind its dedicated bearer 
   assert.match(route, /agent_claimed_at=CURRENT_TIMESTAMP/);
   assert.ok(route.includes('action_type IN (" + claimableActionTypes + ")'), "claim update must use the same action filter as candidate selection");
   assert.match(route, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "all"/);
-  assert.match(route, /claimMode === "deterministic"[\s\S]*?claimMode === "patch-proposals-only"/);
+  assert.match(route, /claimMode === "deterministic-repair-proposals"/);
+  assert.match(route, /claimMode === "deterministic"/);
   assert.match(route, /claimMode === "patch-proposals-only"[\s\S]*?"'propose_code_patch'"/);
+  assert.match(route, /deterministicProposalMode[\s\S]*?json_valid\(t\.action_payload\)[\s\S]*?json_extract\(t\.action_payload,'\$\.deterministicOnly'\)=1/);
+  assert.match(route, /json_valid\(action_payload\) AND json_extract\(action_payload,'\$\.deterministicOnly'\)=1/);
   assert.match(route, /claimMode === "all"[\s\S]*?"'repository_quality_check'/);
   assert.match(route, /agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\) < datetime\('now','-15 minutes'\)/);
   assert.match(route, /agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\)>=datetime\('now','-15 minutes'\)/);
@@ -4589,15 +4606,16 @@ test("verified proposal PR runner preserves GitHub list responses for idempotent
   assert.match(proposalPrRunnerSource, /pulls\?state=all&head=/);
   assert.match(proposalPrRunnerSource, /existingOpenPr/);
   assert.match(proposalPrRunnerSource, /existingClosedPr/);
-  assert.match(proposalPrRunnerSource, /automatic reopening is disabled/);
+  assert.match(proposalPrRunnerSource, /isVerifiedExistingProposalReview/);
   assert.match(proposalPrRunnerSource, /failure\.status = response\.status/);
   assert.match(proposalPrRunnerSource, /git\/ref\/heads\//);
-  assert.match(proposalPrRunnerSource, /existingCommit\.tree\?\.sha !== tree\.sha/);
-  assert.match(proposalPrRunnerSource, /existingCommit\.parents\?\.\[0\]\?\.sha !== baseSha/);
+  assert.match(proposalPrRunnerSource, /branchCommit\.tree\?\.sha !== tree\.sha/);
+  assert.match(proposalPrRunnerSource, /branchCommit\.parents\?\.\[0\]\?\.sha !== baseSha/);
+  assert.match(proposalPrRunnerSource, /Verified closed review PR/);
 });
 
 test("unmatched deterministic repairs fall through to the guarded AI proposal path", () => {
-  assert.match(intelligenceAgentSource, /planIntelligenceRepairRoute\(\{ baseSha: requestedSha, targetPath, source \}\)/);
+  assert.match(intelligenceAgentSource, /planIntelligenceRepairRoute\(\{ baseSha: requestedSha, targetPath, source, objective \}\)/);
   assert.match(intelligenceAgentSource, /const proposalPayload = \{ baseSha: requestedSha, objective, targetPath, requestId \}/);
   assert.match(intelligenceAgentSource, /if \(repairRoute\.repairRuleId\) proposalPayload\.repairRuleId = repairRoute\.repairRuleId/);
   assert.match(intelligenceAgentSource, /if \(!repairRoute\.ok\)/);
@@ -4644,4 +4662,15 @@ test("retry lineage permits one retry and rejects retry proposals", () => {
   assert.equal(canRetryProposalRequest(initialRequestId + ".retry1"), false);
   assert.equal(canRetryProposalRequest(""), false);
   assert.equal(canRetryProposalRequest("short"), false);
+});
+
+
+test("main scheduled runner routes deterministic repairs from an immutable source before any inference", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/mehran-intelligence-runner.yml", import.meta.url), "utf8");
+  assert.match(workflow, /planIntelligenceRepairRoute/);
+  assert.match(workflow, /git", \["rev-parse", baseSha \+ ":" \+ targetPath\]/);
+  assert.match(workflow, /git", \["hash-object", "--stdin"\]/);
+  assert.match(workflow, /payload\.deterministicOnly === true && repairRoute\.mode !== "deterministic_no_ai"/);
+  assert.match(workflow, /repairRuleId: repairRoute\.repairRuleId/);
+  assert.match(workflow, /mode=deterministic-repair-proposals/);
 });

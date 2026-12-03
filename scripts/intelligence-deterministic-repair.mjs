@@ -5,6 +5,21 @@ const RULES = Object.freeze({
     summary: "Remove a confirmed standalone debugger statement",
     match: line => /^[\t ]*debugger;[\t ]*$/.test(line),
     replacement: ""
+  }),
+  "trim-single-line-trailing-whitespace-v1": Object.freeze({
+    summary: "Remove trailing whitespace from one confirmed source line",
+    match: line => /[^\t ][\t ]+$/.test(line),
+    replacement: line => line.replace(/[\t ]+$/, "")
+  }),
+  "remove-standalone-console-debug-v1": Object.freeze({
+    summary: "Remove one explicit standalone console.debug statement",
+    match: line => /^[\t ]*console\.debug\([^()\r\n]*\);?[\t ]*$/.test(line),
+    replacement: ""
+  }),
+  "remove-standalone-console-log-v1": Object.freeze({
+    summary: "Remove one explicit standalone console.log statement",
+    match: line => /^[\t ]*console\.log\([^()\r\n]*\);?[\t ]*$/.test(line),
+    replacement: ""
   })
 });
 
@@ -30,13 +45,16 @@ export function buildDeterministicRepairPatch({ ruleId, baseSha, targetPath, sou
 
   const index = matches[0];
   const lineNumber = index + 1;
-  const diff = [
+  const replacement = typeof rule.replacement === "function" ? rule.replacement(lines[index]) : rule.replacement;
+  const diffLines = [
     "--- a/" + targetPath,
     "+++ b/" + targetPath,
-    "@@ -" + lineNumber + ",1 +" + lineNumber + ",0 @@",
-    "-" + lines[index],
-    ""
-  ].join("\n");
+    "@@ -" + lineNumber + ",1 +" + lineNumber + "," + (replacement ? "1" : "0") + " @@",
+    "-" + lines[index]
+  ];
+  if (replacement) diffLines.push("+" + replacement);
+  diffLines.push("");
+  const diff = diffLines.join("\n");
   const validated = validatePatchProposal({
     baseSha,
     targetPaths: [targetPath],
@@ -57,11 +75,9 @@ export function buildDeterministicRepairPatch({ ruleId, baseSha, targetPath, sou
 }
 
 export function selectDeterministicRepairRule({ baseSha, targetPath, source } = {}) {
-  const candidate = buildDeterministicRepairPatch({
-    ruleId: "remove-standalone-debugger-v1",
-    baseSha,
-    targetPath,
-    source
-  });
-  return candidate.ok ? candidate.ruleId : null;
+  for (const ruleId of listDeterministicRepairRules()) {
+    const candidate = buildDeterministicRepairPatch({ ruleId, baseSha, targetPath, source });
+    if (candidate.ok) return candidate.ruleId;
+  }
+  return null;
 }

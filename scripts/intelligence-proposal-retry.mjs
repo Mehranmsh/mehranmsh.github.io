@@ -7,6 +7,7 @@ function readFinalTapSummary(output) {
   // Node's TAP reporter emits one ordered summary block at the very end.
   // Requiring the suffix prevents arbitrary test output from impersonating
   // a TAP failure summary.
+  if ((text.match(/(?:^|\n)# tests [0-9]+\n/g) || []).length !== 1) return null;
   const match = text.match(/(?:^|\n)# tests ([0-9]+)\n(?:# suites ([0-9]+)\n)?# pass ([0-9]+)\n# fail ([0-9]+)\n# cancelled ([0-9]+)\n(?:# skipped ([0-9]+)\n)?(?:# todo ([0-9]+)\n)?(?:# duration_ms ([0-9]+(?:\.[0-9]+)?)\n?)?$/);
   if (!match) return null;
   return {
