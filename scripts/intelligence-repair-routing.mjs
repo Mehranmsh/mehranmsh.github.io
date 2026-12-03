@@ -19,7 +19,7 @@ export function planIntelligenceRepairRoute({ baseSha, targetPath, source, objec
     targetPath,
     source
   });
-  if (deterministic.ok && DEBUGGER_INTENT.test(String(objective || ""))) {
+  if (deterministic.ok && DEBUGGER_INTENT.test(String(objective || "")) &&\n      !NEGATED_DEBUGGER_INTENT.test(String(objective || ""))) {
     return {
       ok: true,
       mode: "deterministic_no_ai",
