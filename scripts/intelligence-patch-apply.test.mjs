@@ -57,9 +57,9 @@ test("applies a validated deletion and rejects a patch targeting another file", 
   });
   assert.equal(deleted.ok, true);
   assert.equal(deleted.content, "\n");
-  const wrongPath = diff.replaceAll(targetPath, "scripts/other.test.mjs");
+  const wrongPath = diff.replaceAll(targetPath, "worker.js");
   assert.equal(applyValidatedPatchInMemory({
-    baseSha, expectedBaseSha: baseSha, source, targetPath: "scripts/other.test.mjs",
+    baseSha, expectedBaseSha: baseSha, source, targetPath: "worker.js",
     summary: "Append a focused regression test", diff: wrongPath
   }).code, "path_not_allowed");
 });
