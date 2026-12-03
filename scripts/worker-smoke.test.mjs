@@ -3681,6 +3681,8 @@ test("Agent task claim tokens fence checkpoint and result commits to the current
   const schedulerClaim = workerSource.slice(schedulerClaimStart, schedulerClaimEnd);
   assert.ok(schedulerClaim.includes("json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions')"),
     "scheduled claim must atomically enforce the package action scope");
+  assert.ok(schedulerClaim.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=intelligence_tasks.id AND p.status<>'completed')"),
+    "scheduled claim must atomically re-check dependency completion after candidate selection");
   assert.ok(claimRoute.includes("work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions')"),
     "agent claim and stale-retry recovery must reject package tasks without explicit action authorization");
   assert.ok(workerSource.includes("json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions')"),
@@ -4566,6 +4568,7 @@ test("active quarantine records are excluded from task selection and the atomic 
   assert.ok(atomicClaimStart >= 0 && atomicClaimEnd > atomicClaimStart, "atomic claim UPDATE must be present");
   const atomicClaimSql = claimRoute.slice(atomicClaimStart, atomicClaimEnd);
   assert.ok(atomicClaimSql.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active')"), "atomic claim UPDATE must exclude active quarantine");
+  assert.ok(atomicClaimSql.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=intelligence_tasks.id AND p.status<>'completed')"), "atomic claim UPDATE must re-check dependency completion after candidate selection");
 });
 
 
