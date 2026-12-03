@@ -20,6 +20,13 @@ test("proposal validation runs in a network-disabled, read-only, resource-bounde
   assert.match(source, /node --check worker\.js && node --test --test-reporter=tap/);
 });
 
+
+test("draft PR reports the verified TAP count captured by the isolated test summary", () => {
+  assert.match(source, /const passedTestCount = testEvidence\\.summary\\.passed/);
+  assert.match(source, /"- Test result: " \\+ passedTestCount \\+ " passed, 0 failed"/);
+  assert.doesNotMatch(source, /passMatch/);
+});
+
 test("a failed isolated run can request only one evidence-based retry and never auto-merge", () => {
   assert.match(source, /planBoundedProposalRetry/);
   assert.match(source, /canRetryProposalRequest\(requestId\)/);
