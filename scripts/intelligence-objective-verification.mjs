@@ -22,6 +22,31 @@ export function getIntelligenceAcceptanceEvidenceContract() {
 }
 const own = (value, key) => value && typeof value === "object" && !Array.isArray(value) && Object.hasOwn(value, key);
 
+// Classifies persisted report shape without treating missing fields as proof of failure.
+// This is diagnostic only: it never creates criteria or changes package state.
+export function classifyIntelligenceObjectiveReportShape(reportJson) {
+  if (reportJson == null || (typeof reportJson === "string" && !reportJson.trim())) {
+    return "report_missing";
+  }
+  let report;
+  try {
+    report = typeof reportJson === "string" ? JSON.parse(reportJson) : reportJson;
+  } catch {
+    return "invalid_report_json";
+  }
+  if (!report || typeof report !== "object" || Array.isArray(report)) return "invalid_report_json";
+  if (!own(report, "objectiveVerification")) return "objective_verification_missing";
+  const verification = report.objectiveVerification;
+  if (!verification || typeof verification !== "object" || Array.isArray(verification)) {
+    return "objective_verification_invalid";
+  }
+  if (!own(verification, "reason")) return "reason_missing";
+  if (verification.reason === "not_recorded") return "reason_explicit_not_recorded";
+  if (typeof verification.reason !== "string" || !verification.reason.trim()) return "reason_invalid";
+  return "reason_present";
+}
+
+
 function readPath(value, path) {
   let current = value;
   for (const part of path.split(".")) {
