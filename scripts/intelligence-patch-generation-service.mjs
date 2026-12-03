@@ -1,7 +1,7 @@
 import { buildPatchGenerationPrompt, validateGeneratedPatch } from "./intelligence-patch-generation.mjs";
 import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
 import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
-import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
+import { buildDeterministicRepairPatch, listDeterministicRepairRules } from "./intelligence-deterministic-repair.mjs";
 import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
 
 const REPOSITORY = "Mehranmsh/mehranmsh.github.io";
@@ -241,14 +241,17 @@ export async function generatePatchArtifact({
   if (source === null || !source.trim()) return fail("source_size_invalid");
 
   if (deterministicMode) {
-    const deterministic = buildDeterministicRepairPatch({ ruleId: deterministicRuleId, baseSha, targetPath, source });
-    if (!deterministic.ok) return deterministic;
-    // Defense in depth: callers cannot bypass objective binding by submitting
-    // a deterministic rule ID directly to the patch-generation service.
+    if (!listDeterministicRepairRules().includes(deterministicRuleId)) {
+      return fail("unknown_deterministic_rule");
+    }
+    // Defense in depth: reject a contradictory objective before inspecting
+    // the source pattern or constructing any deterministic patch.
     const route = planIntelligenceRepairRoute({ baseSha, targetPath, source, objective });
     if (route.mode !== "deterministic_no_ai" || route.repairRuleId !== deterministicRuleId) {
       return fail("deterministic_objective_mismatch");
     }
+    const deterministic = buildDeterministicRepairPatch({ ruleId: deterministicRuleId, baseSha, targetPath, source });
+    if (!deterministic.ok) return deterministic;
     const finalMainCommit = await fetchCurrentMainCommit(fetchImpl);
     if (!finalMainCommit.ok) return fail("main_commit_recheck_failed");
     if (finalMainCommit.sha !== baseSha) return fail("stale_base_sha");
