@@ -165,6 +165,9 @@ jobs:
       - name: Run sanitized package task evidence summary tests
         run: node --check scripts/intelligence-package-evidence-summary.mjs && node --test scripts/intelligence-package-evidence-summary.test.mjs
 
+      - name: Run active package discovery tests
+        run: node --check scripts/intelligence-active-package-discovery.mjs && node --test scripts/intelligence-active-package-discovery.test.mjs
+
       - name: Run bounded GitHub API read retry tests
         run: node --check scripts/intelligence-github-api-retry.mjs && node --test scripts/intelligence-github-api-retry.test.mjs
 
