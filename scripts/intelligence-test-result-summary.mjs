@@ -6,7 +6,9 @@ function boundedText(value, max) {
 }
 function parseTapSummary(output) {
   const text = String(output || "").replace(/\r\n/g, "\n").trimEnd();
-  const matches = [...text.matchAll(/(?:^|\n)# tests ([0-9]+)\n(?:# suites ([0-9]+)\n)?# pass ([0-9]+)\n# fail ([0-9]+)\n# cancelled ([0-9]+)\n(?:# skipped ([0-9]+)\n)?(?:# todo ([0-9]+)\n)?(?:# duration_ms ([0-9]+(?:\.[0-9]+)?)\n?)?/g)];
+  const markerCount = (text.match(/(?:^|\n)# tests [0-9]+\n/g) || []).length;
+  if (markerCount !== 1) return null;
+  const matches = [...text.matchAll(/(?:^|\n)# tests ([0-9]+)\n(?:# suites ([0-9]+)\n)?# pass ([0-9]+)\n# fail ([0-9]+)\n# cancelled ([0-9]+)\n(?:# skipped ([0-9]+)\n)?(?:# todo ([0-9]+)\n)?(?:# duration_ms ([0-9]+(?:\.[0-9]+)?)\n?)?$/g)];
   if (matches.length !== 1) return null;
   const m = matches[0];
   const summary = { total:Number(m[1]), suites:Number(m[2]||0), passed:Number(m[3]), failed:Number(m[4]), cancelled:Number(m[5]), skipped:Number(m[6]||0), todo:Number(m[7]||0) };
