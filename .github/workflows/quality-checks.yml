@@ -167,7 +167,7 @@ jobs:
         run: node --check scripts/intelligence-checkpoint.mjs && node --test scripts/intelligence-checkpoint.test.mjs
 
       - name: Run Intelligence multi-task orchestration contract tests
-        run: node --test scripts/intelligence-orchestration-contract.test.mjs
+        run: node --check scripts/intelligence-package-completion.mjs && node --test scripts/intelligence-package-completion.test.mjs scripts/intelligence-orchestration-contract.test.mjs
 
       - name: Run Intelligence answer quality gate tests
         run: node --check scripts/intelligence-answer-quality.mjs && node --test scripts/intelligence-answer-quality.test.mjs
