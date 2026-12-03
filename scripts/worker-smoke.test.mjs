@@ -39,6 +39,7 @@ const objectiveVerificationImport = 'import { buildIntelligenceAcceptanceCriteri
 const remediationPlannerImport = 'import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";';
 const aiBudgetPolicyImport = 'import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";';
 const providerDiagnosticsImport = 'import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";';
+const packageCompletionImport = 'import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";';
 if (!workerSource.includes(capabilityImport) || !workerSource.includes(patchStoreImport) || !workerSource.includes(patchPolicyImport) ||
     !workerSource.includes(patchGenerationImport) || !workerSource.includes(deterministicRepairImport) || !workerSource.includes(inboxSchemaImport) ||
     !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(githubApiErrorsImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport) || !workerSource.includes(aiBudgetPolicyImport) || !workerSource.includes(providerDiagnosticsImport)) {
@@ -87,6 +88,8 @@ const aiBudgetPolicySource = (await readFile(new URL("./intelligence-ai-budget-p
   .replace("export function planIntelligenceAIBudget", "function planIntelligenceAIBudget");
 const providerDiagnosticsSource = (await readFile(new URL("./intelligence-safe-provider-diagnostics.mjs", import.meta.url), "utf8"))
   .replace("export function sanitizeIntelligenceProviderAttempts", "function sanitizeIntelligenceProviderAttempts");
+const packageCompletionSource = (await readFile(new URL("./intelligence-package-completion.mjs", import.meta.url), "utf8"))
+  .replace("export function areRequiredIntelligenceTasksComplete", "function areRequiredIntelligenceTasksComplete");
 const remediationPlannerSource = (await readFile(new URL("./intelligence-remediation-planner.mjs", import.meta.url), "utf8"))
   .replace('import { sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provider-diagnostics.mjs";', "")
   .replace("export function buildIntelligenceFailureFingerprints", "function buildIntelligenceFailureFingerprints")
@@ -167,6 +170,7 @@ const workerRest = workerSource.replace(capabilityImport, "")
   .replace(remediationPlannerImport, "")
   .replace(aiBudgetPolicyImport, "")
   .replace(providerDiagnosticsImport, "")
+  .replace(packageCompletionImport, packageCompletionSource)
   .replace(githubApiErrorsImport, `import { classifyGitHubApiFailure } from "${githubApiErrorsUrl}";`);
 const objectiveVerificationUrl = moduleUrl(objectiveVerificationSource);
 const workerSourceForTest = `function listDeterministicRepairRules() { return ["remove-standalone-debugger-v1"]; }\n` + knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + providerDiagnosticsSource + "\n" + remediationPlannerSource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
