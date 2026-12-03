@@ -41,3 +41,4 @@ jobs:
           scripts/intelligence-patch-policy.test.mjs
           scripts/intelligence-private-patch-store.test.mjs
           scripts/intelligence-proposal-retry.test.mjs
+          scripts/intelligence-proposal-pr-integrity.test.mjs
