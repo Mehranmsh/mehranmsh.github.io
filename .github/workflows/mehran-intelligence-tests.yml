@@ -10,7 +10,6 @@ on:
       - "worker.js"
       - "scripts/**"
       - ".github/workflows/mehran-intelligence-runner.yml"
-      - ".github/workflows/mehran-intelligence-tests.yml"
       - "docs/INTELLIGENCE_EXECUTION_PROTOCOL.md"
   pull_request:
     branches: [main]
