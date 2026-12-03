@@ -2,40 +2,46 @@ import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repa
 
 const FALLBACK_CODES = new Set([
   "deterministic_pattern_not_found",
-  "deterministic_pattern_ambiguous"
+  "deterministic_pattern_ambiguous",
+  "objective_not_matched"
 ]);
+const DEBUGGER_INTENT = /\b(?:remove|delete|strip|eliminate)\b[\s\S]{0,80}\bdebugger\b|\bdebugger\b[\s\S]{0,80}\b(?:remove|delete|strip|eliminate)\b/i;
 
 /**
- * Choose the safest repair generation path for an already verified immutable source.
- * Only a valid source with no unique deterministic match may reach the quota-guarded AI path.
+ * Choose a repair path only when the deterministic rule matches both the
+ * immutable source and the stated objective. A source match alone is not
+ * evidence that deleting the statement addresses the requested failure.
  */
-export function planIntelligenceRepairRoute({ baseSha, targetPath, source } = {}) {
+export function planIntelligenceRepairRoute({ baseSha, targetPath, source, objective } = {}) {
   const deterministic = buildDeterministicRepairPatch({
     ruleId: "remove-standalone-debugger-v1",
     baseSha,
     targetPath,
     source
   });
-  if (deterministic.ok) {
+  if (deterministic.ok && DEBUGGER_INTENT.test(String(objective || ""))) {
     return {
       ok: true,
       mode: "deterministic_no_ai",
       repairRuleId: deterministic.ruleId,
-      reason: "unique_deterministic_match"
+      reason: "unique_objective_matched_deterministic_rule"
     };
   }
-  if (FALLBACK_CODES.has(deterministic.code)) {
+  const fallbackCode = deterministic.ok
+    ? "objective_not_matched"
+    : deterministic.code;
+  if (FALLBACK_CODES.has(fallbackCode)) {
     return {
       ok: true,
       mode: "quota_guarded_ai_fallback",
       repairRuleId: null,
-      reason: deterministic.code
+      reason: fallbackCode
     };
   }
   return {
     ok: false,
     mode: "blocked",
     repairRuleId: null,
-    reason: deterministic.code || "deterministic_route_rejected"
+    reason: fallbackCode || "deterministic_route_rejected"
   };
 }
