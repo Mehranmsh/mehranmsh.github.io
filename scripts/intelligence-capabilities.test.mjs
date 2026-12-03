@@ -71,6 +71,19 @@ test("Workers AI inference failures expose only bounded sanitized diagnostics to
   assert.doesNotMatch(runnerSource, /console\.log\([^\n]*payload\.diagnostic[^\n]*requestBody/);
 });
 
+test("objective report-shape diagnostics are preserved in sanitized runner evidence", () => {
+  assert.ok(runnerSource.includes("objectiveReportShapes: Object.entries("));
+  for (const shape of [
+    "report_missing", "invalid_report_json", "objective_verification_missing",
+    "objective_verification_invalid", "reason_missing", "reason_explicit_not_recorded",
+    "reason_invalid", "reason_present"
+  ]) {
+    assert.ok(runnerSource.includes('"'+shape+'"'), "runner must preserve the "+shape+" aggregate");
+  }
+  assert.ok(runnerSource.includes("Number.isSafeInteger(count) && count >= 0 ? count : 0"));
+  assert.ok(runnerSource.includes("!Array.isArray(data.attentionRequiredDiagnostics.objectiveReportShapes)"));
+});
+
 test("semantic analysis validation diagnostics are allowlisted and persisted into private task results", () => {
   assert.ok(runnerSource.includes('payload.diagnostic.stage === "analysis_validation"'));
   assert.ok(runnerSource.includes('"quote_mismatch"'));
