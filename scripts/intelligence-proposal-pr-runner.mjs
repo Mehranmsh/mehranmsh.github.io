@@ -6,6 +6,7 @@ import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
 import { planBoundedProposalRetry, canRetryProposalRequest } from "./intelligence-proposal-retry.mjs";
+import { isVerifiedExistingProposalReview } from "./intelligence-proposal-pr-integrity.mjs";
 
 const baseUrl = process.env.MEHRAN_AGENT_URL;
 const agentToken = process.env.MEHRAN_AGENT_TOKEN || "";
@@ -109,25 +110,11 @@ for (const proposal of proposals) {
           item?.base?.ref === "main" && item?.head?.ref === reviewBranch &&
           item?.head?.repo?.full_name === repository)
       : null;
-    if (existingOpenPr) {
-      await workerRequest("/agent/v1/patch-proposals/complete", ownerToken, {
-        method: "POST", body: JSON.stringify({ proposalId, runId, status: "pull_request_created" })
-      });
-      console.log("Existing verified draft PR confirmed for proposal " + proposalId + ": " + existingOpenPr.html_url);
-      continue;
-    }
     const existingClosedPr = Array.isArray(existing)
       ? existing.find(item => item?.state === "closed" && item?.base?.ref === "main" &&
           item?.head?.ref === reviewBranch && item?.head?.repo?.full_name === repository)
       : null;
-    if (existingClosedPr) {
-      await workerRequest("/agent/v1/patch-proposals/complete", ownerToken, {
-        method: "POST", body: JSON.stringify({ proposalId, runId, status: "pull_request_created" })
-      });
-      console.log("Closed review PR already exists for proposal " + proposalId + ": " + existingClosedPr.html_url + "; automatic reopening is disabled.");
-      continue;
-    }
-    if (Array.isArray(existing) && existing.length) {
+    if (Array.isArray(existing) && existing.length && !existingOpenPr && !existingClosedPr) {
       throw new Error("Existing PR for this proposal does not match the verified draft review contract.");
     }
 
@@ -205,19 +192,39 @@ for (const proposal of proposals) {
       } catch (error) {
         if (error?.status !== 404) throw error;
       }
+      let branchCommit;
       if (existingRef) {
-        const existingCommit = await gh("/repos/" + repository + "/git/commits/" + String(existingRef.object?.sha || ""));
-        if (existingCommit.tree?.sha !== tree.sha || existingCommit.parents?.[0]?.sha !== baseSha) {
+        branchCommit = await gh("/repos/" + repository + "/git/commits/" + String(existingRef.object?.sha || ""));
+        if (branchCommit.tree?.sha !== tree.sha || branchCommit.parents?.[0]?.sha !== baseSha) {
           throw new Error("Existing proposal branch does not match the verified base and patch tree.");
         }
       } else {
-        const commit = await gh("/repos/" + repository + "/git/commits", "POST", {
+        branchCommit = await gh("/repos/" + repository + "/git/commits", "POST", {
           message: "INTELLIGENCE: " + String(artifact.summary).slice(0,120),
           tree: tree.sha, parents: [baseSha]
         });
         await gh("/repos/" + repository + "/git/refs", "POST", {
-          ref: "refs/heads/" + reviewBranch, sha: commit.sha
+          ref: "refs/heads/" + reviewBranch, sha: branchCommit.sha
         });
+      }
+      const existingReviewPr = existingOpenPr || existingClosedPr;
+      if (existingReviewPr) {
+        if (!isVerifiedExistingProposalReview({
+          pullRequest: existingReviewPr,
+          branchCommit,
+          expectedTreeSha: tree.sha,
+          expectedBaseSha: baseSha,
+          reviewBranch,
+          repository
+        })) {
+          throw new Error("Existing proposal PR head does not match the verified patch tree and immutable base.");
+        }
+        await workerRequest("/agent/v1/patch-proposals/complete", ownerToken, {
+          method: "POST", body: JSON.stringify({ proposalId, runId, status: "pull_request_created" })
+        });
+        console.log((existingOpenPr ? "Verified existing draft PR " : "Verified closed review PR ") +
+          "for proposal " + proposalId + ": " + existingReviewPr.html_url);
+        continue;
       }
       const pr = await gh("/repos/" + repository + "/pulls", "POST", {
         title: "[INTELLIGENCE] " + String(artifact.summary).slice(0,130),
