@@ -1072,8 +1072,8 @@ jobs:
             const reservedAiProposalSlot = allowAiTasks && !aiProposalClaimed && count === 4;
             let claim;
             if (reservedAiProposalSlot) {
-              claim = await request(optionalAiTaskClaimPath);
-              if (!claim.task) claim = await request(deterministicProposalClaimPath);
+              claim = await request(deterministicProposalClaimPath);
+              if (!claim.task) claim = await request(optionalAiTaskClaimPath);
               if (!claim.task) claim = await request(deterministicTaskClaimPath);
             } else {
               claim = await request(deterministicTaskClaimPath);
