@@ -13,6 +13,8 @@ on:
       - "scripts/intelligence-proposal-retry.mjs"
       - "scripts/intelligence-proposal-retry.test.mjs"
       - "scripts/intelligence-proposal-pr-runner.test.mjs"
+      - "scripts/intelligence-proposal-lifecycle.mjs"
+      - "scripts/intelligence-proposal-lifecycle.test.mjs"
       - "scripts/intelligence-test-result-summary.mjs"
       - "scripts/intelligence-test-result-summary.test.mjs"
       - "scripts/intelligence-capabilities.test.mjs"
@@ -51,3 +53,4 @@ jobs:
           scripts/intelligence-proposal-failure-policy.test.mjs
           scripts/intelligence-test-result-summary.test.mjs
           scripts/intelligence-proposal-pr-integrity.test.mjs
+          scripts/intelligence-proposal-lifecycle.test.mjs
