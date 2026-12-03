@@ -49,7 +49,7 @@ test("does not apply a matching source rule when the objective explicitly forbid
 test("does not treat contracted English negation as a removal request", () => {
   const route = planIntelligenceRepairRoute({
     baseSha, targetPath, objective: "Don't remove the debugger statement",
-    source: "const ready = true;\\ndebugger;\\n"
+    source: "const ready = true;\ndebugger;\n"
   });
   assert.equal(route.mode, "quota_guarded_ai_fallback");
   assert.equal(route.reason, "objective_not_matched");
