@@ -22,7 +22,7 @@ test("routes a unique safe deterministic match only when the objective explicitl
 test("routes a Persian objective that explicitly requests debugger removal without AI", () => {
   const route = planIntelligenceRepairRoute({
     baseSha, targetPath, objective: "دستور debugger را حذف کن",
-    source: "const ready = true;\\ndebugger;\\n"
+    source: "const ready = true;\ndebugger;\n"
   });
   assert.equal(route.mode, "deterministic_no_ai");
   assert.equal(route.repairRuleId, "remove-standalone-debugger-v1");
@@ -31,7 +31,7 @@ test("routes a Persian objective that explicitly requests debugger removal witho
 test("does not remove debugger when the Persian objective forbids removal", () => {
   const route = planIntelligenceRepairRoute({
     baseSha, targetPath, objective: "debugger را حذف نکن و حفظش کن",
-    source: "const ready = true;\\ndebugger;\\n"
+    source: "const ready = true;\ndebugger;\n"
   });
   assert.equal(route.mode, "quota_guarded_ai_fallback");
   assert.equal(route.reason, "objective_not_matched");
