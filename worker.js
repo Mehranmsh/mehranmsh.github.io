@@ -5838,12 +5838,27 @@ async function ensureIntelligencePatchProposalTable(env) {
       artifact_sha256 TEXT NOT NULL,
       diff_sha256 TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'stored',
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      max_attempts INTEGER NOT NULL DEFAULT 3,
+      next_attempt_at TEXT,
+      last_error_code TEXT NOT NULL DEFAULT ''
     )
   `).run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_intelligence_patch_proposals_created ON intelligence_patch_proposals(created_at DESC)").run();
-  try { await env.DB.prepare("ALTER TABLE intelligence_patch_proposals ADD COLUMN runner_run_id TEXT").run(); } catch {}
-  try { await env.DB.prepare("ALTER TABLE intelligence_patch_proposals ADD COLUMN claimed_at TEXT").run(); } catch {}
+  for (const [column, definition] of [
+    ["runner_run_id", "TEXT"],
+    ["claimed_at", "TEXT"],
+    ["attempts", "INTEGER NOT NULL DEFAULT 0"],
+    ["max_attempts", "INTEGER NOT NULL DEFAULT 3"],
+    ["next_attempt_at", "TEXT"],
+    ["last_error_code", "TEXT NOT NULL DEFAULT ''"]
+  ]) {
+    try { await env.DB.prepare("ALTER TABLE intelligence_patch_proposals ADD COLUMN " + column + " " + definition).run(); }
+    catch (migrationError) {
+      if (!/duplicate column name/i.test(String(migrationError?.message || migrationError))) throw migrationError;
+    }
+  }
 }
 
 async function persistIntelligenceNotification(env, row) {
@@ -8481,13 +8496,17 @@ export default {
         if (path === "/agent/v1/patch-proposals/pending" && method === "GET") {
           await ensureIntelligencePatchProposalTable(env);
           await ensureIntelligencePatchGenerationRequestsTable(env);
+          await env.DB.prepare(
+            "UPDATE intelligence_patch_proposals SET status='failed',last_error_code='claim_lease_exhausted',next_attempt_at=NULL WHERE status='claimed' AND claimed_at < datetime('now','-15 minutes') AND attempts>=max_attempts"
+          ).run();
           const rows = await env.DB.prepare(
-            "SELECT p.proposal_id,p.base_sha,p.target_path,p.summary,p.artifact_path,p.artifact_sha256,p.diff_sha256,p.created_at,COALESCE(g.request_id,'') AS request_id FROM intelligence_patch_proposals p LEFT JOIN intelligence_patch_generation_requests g ON g.proposal_id=p.proposal_id WHERE p.status='stored' OR (p.status='claimed' AND p.claimed_at < datetime('now','-15 minutes')) ORDER BY p.created_at ASC LIMIT 3"
+            "SELECT p.proposal_id,p.base_sha,p.target_path,p.summary,p.artifact_path,p.artifact_sha256,p.diff_sha256,p.created_at,p.attempts,p.max_attempts,p.next_attempt_at,COALESCE(g.request_id,'') AS request_id FROM intelligence_patch_proposals p LEFT JOIN intelligence_patch_generation_requests g ON g.proposal_id=p.proposal_id WHERE p.status='stored' OR (p.status='retry_wait' AND p.next_attempt_at IS NOT NULL AND datetime(p.next_attempt_at)<=datetime('now')) OR (p.status='claimed' AND p.claimed_at < datetime('now','-15 minutes') AND p.attempts<p.max_attempts) ORDER BY p.created_at ASC LIMIT 3"
           ).all();
           return json({success:true,proposals:(rows.results || []).map(row => ({
             proposalId:row.proposal_id,baseSha:row.base_sha,targetPath:row.target_path,
             summary:row.summary,path:row.artifact_path,artifactSha256:row.artifact_sha256,
-            diffSha256:row.diff_sha256,createdAt:row.created_at,requestId:row.request_id
+            diffSha256:row.diff_sha256,createdAt:row.created_at,requestId:row.request_id,
+            attempts:row.attempts,maxAttempts:row.max_attempts,nextAttemptAt:row.next_attempt_at
           }))});
         }
         if (path === "/agent/v1/patch-proposals/claim" && method === "POST") {
@@ -8499,23 +8518,36 @@ export default {
           }
           await ensureIntelligencePatchProposalTable(env);
           const claimed = await env.DB.prepare(
-            "UPDATE intelligence_patch_proposals SET status='claimed',runner_run_id=?,claimed_at=CURRENT_TIMESTAMP WHERE proposal_id=? AND (status='stored' OR (status='claimed' AND claimed_at < datetime('now','-15 minutes')))"
+            "UPDATE intelligence_patch_proposals SET status='claimed',runner_run_id=?,claimed_at=CURRENT_TIMESTAMP,attempts=attempts+1,next_attempt_at=NULL WHERE proposal_id=? AND attempts<max_attempts AND (status='stored' OR (status='retry_wait' AND next_attempt_at IS NOT NULL AND datetime(next_attempt_at)<=datetime('now')) OR (status='claimed' AND claimed_at < datetime('now','-15 minutes')))"
           ).bind(body.runId,body.proposalId).run();
           if (!claimed.meta?.changes) return error("Proposal is not available for claiming.",409);
-          return json({success:true,claimed:true,proposalId:body.proposalId,runId:body.runId});
+          const claimRecord = await env.DB.prepare(
+            "SELECT attempts,max_attempts FROM intelligence_patch_proposals WHERE proposal_id=? AND status='claimed' AND runner_run_id=?"
+          ).bind(body.proposalId,body.runId).first();
+          if (!claimRecord) return error("Proposal claim could not be confirmed.",409);
+          return json({success:true,claimed:true,proposalId:body.proposalId,runId:body.runId,
+            attempts:claimRecord.attempts,maxAttempts:claimRecord.max_attempts});
         }
         if (path === "/agent/v1/patch-proposals/complete" && method === "POST") {
           const body = await readBody(request);
-          if (!body || Object.keys(body).sort().join(",") !== "proposalId,runId,status" ||
+          const retryCompletion = body?.status === "retry_wait";
+          const expectedKeys = retryCompletion
+            ? "errorCode,proposalId,retryAfterSeconds,runId,status"
+            : "proposalId,runId,status";
+          if (!body || Object.keys(body).sort().join(",") !== expectedKeys ||
               typeof body.proposalId !== "string" || !/^[a-f0-9-]{36}$/.test(body.proposalId) ||
               typeof body.runId !== "string" || !/^[0-9]{1,24}$/.test(body.runId) ||
-              !["pull_request_created","failed"].includes(body.status)) {
+              !["pull_request_created","failed","retry_wait"].includes(body.status) ||
+              (retryCompletion && (!Number.isInteger(body.retryAfterSeconds) || body.retryAfterSeconds < 60 ||
+                body.retryAfterSeconds > 3600 || typeof body.errorCode !== "string" ||
+                !/^[a-z0-9_]{1,48}$/.test(body.errorCode)))) {
             return error("A valid proposal completion record is required.",400);
           }
           await ensureIntelligencePatchProposalTable(env);
           const updated = await env.DB.prepare(
-            "UPDATE intelligence_patch_proposals SET status=? WHERE proposal_id=? AND status='claimed' AND runner_run_id=?"
-          ).bind(body.status,body.proposalId,body.runId).run();
+            "UPDATE intelligence_patch_proposals SET status=?,next_attempt_at=CASE WHEN ?='retry_wait' THEN datetime('now','+'||?||' seconds') ELSE NULL END,last_error_code=? WHERE proposal_id=? AND status='claimed' AND runner_run_id=? AND (?<>'retry_wait' OR attempts<max_attempts)"
+          ).bind(body.status,body.status,retryCompletion ? body.retryAfterSeconds : 0,
+            retryCompletion ? body.errorCode : "",body.proposalId,body.runId,body.status).run();
           if (!updated.meta?.changes) return error("Claimed proposal could not be finalized.",409);
           return json({success:true,proposalId:body.proposalId,status:body.status,runId:body.runId});
         }
