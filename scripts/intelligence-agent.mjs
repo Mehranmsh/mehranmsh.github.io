@@ -7,6 +7,7 @@ import { isAllowedPatchPath, isAllowedInspectionPath } from "./intelligence-patc
 import { filterRepositoryInventoryPaths, getRepositoryModuleKey } from "./intelligence-repository-inventory.mjs";
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
 import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
+import { buildIntelligenceStaticSecurityAudit } from "./intelligence-static-security-audit.mjs";
 import { serializeExecutorFailure, extractSafeExecutorStage } from "./intelligence-executor-diagnostics.mjs";
 import { shouldRetryIntelligenceTaskResult } from "./intelligence-error-quarantine.mjs";
 
@@ -311,6 +312,34 @@ async function main() {
     } else if (task.actionType === "service_health_report") {
       failureStage = "execute_task";
       outcome = await runServiceHealth();
+    } else if (task.actionType === "source_security_audit") {
+      failureStage = "source_security_audit";
+      const baseSha = String(process.env.GITHUB_SHA || "").toLowerCase();
+      if (!/^[a-f0-9]{40}$/.test(baseSha)) {
+        outcome = { status: "blocked", result: "Static security audit requires an immutable runner commit. No source was read." };
+      } else {
+        const paths = ["worker.js", ".github/workflows/mehran-intelligence-runner.yml", "docs/INTELLIGENCE_EXECUTION_PROTOCOL.md"];
+        const snapshots = {};
+        try {
+          for (const path of paths) {
+            const blobSha = execFileSync("git", ["rev-parse", baseSha + ":" + path], { encoding: "utf8", timeout: 10000 }).trim().toLowerCase();
+            if (!/^[a-f0-9]{40}$/.test(blobSha)) throw new Error("unverified_source_blob");
+            const source = execFileSync("git", ["show", baseSha + ":" + path], { encoding: "utf8", timeout: 15000, maxBuffer: 1024 * 1024 });
+            if (!source.length || Buffer.byteLength(source, "utf8") > 1024 * 1024) throw new Error("source_size_invalid");
+            snapshots[path] = source;
+          }
+          const audit = buildIntelligenceStaticSecurityAudit({
+            workerSource: snapshots["worker.js"],
+            runnerSource: snapshots[".github/workflows/mehran-intelligence-runner.yml"],
+            protocolSource: snapshots["docs/INTELLIGENCE_EXECUTION_PROTOCOL.md"]
+          });
+          outcome = audit.ok
+            ? { status: "completed", result: JSON.stringify({ ...audit.report, generatedAt: new Date().toISOString(), baseSha }) }
+            : { status: "blocked", result: "Static security audit rejected its source snapshots: " + bounded(audit.code, 100) };
+        } catch {
+          outcome = { status: "blocked", result: "Static security audit could not verify all three allowlisted source snapshots. No partial audit was reported." };
+        }
+      }
     } else if (task.actionType === "inspect_repository") {
       failureStage = "input_validation";
       outcome = inspectRepository(payload);
