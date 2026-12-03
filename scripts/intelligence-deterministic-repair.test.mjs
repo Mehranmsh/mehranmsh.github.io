@@ -19,31 +19,31 @@ test("removes exactly one standalone debugger statement with a validated patch",
     ruleId: "remove-standalone-debugger-v1",
     baseSha,
     targetPath,
-    source: "function run() {\\n  debugger;\\n  return true;\\n}\\n"
+    source: "function run() {\n  debugger;\n  return true;\n}\n"
   });
   assert.equal(result.ok, true);
   assert.equal(result.mode, "deterministic_no_ai");
-  assert.match(result.diff, /@@ -2,1 \\+2,0 @@/);
-  assert.match(result.diff, /^--- a\\/src\\/app\\.js/m);
+  assert.match(result.diff, /@@ -2,1 \+2,0 @@/);
+  assert.match(result.diff, /^--- a\/src\/app\.js/m);
   assert.equal(result.validation.deletions, 1);
 });
 
 test("unknown rule, absent match, and ambiguous match fail closed", () => {
-  assert.equal(buildDeterministicRepairPatch({ ruleId: "invented", baseSha, targetPath, source: "debugger;\\n" }).code, "unknown_deterministic_rule");
-  assert.equal(buildDeterministicRepairPatch({ ruleId: "remove-standalone-debugger-v1", baseSha, targetPath, source: "return true;\\n" }).code, "deterministic_pattern_not_found");
-  assert.equal(buildDeterministicRepairPatch({ ruleId: "remove-standalone-debugger-v1", baseSha, targetPath, source: "debugger;\\ndebugger;\\n" }).code, "deterministic_pattern_ambiguous");
+  assert.equal(buildDeterministicRepairPatch({ ruleId: "invented", baseSha, targetPath, source: "debugger;\n" }).code, "unknown_deterministic_rule");
+  assert.equal(buildDeterministicRepairPatch({ ruleId: "remove-standalone-debugger-v1", baseSha, targetPath, source: "return true;\n" }).code, "deterministic_pattern_not_found");
+  assert.equal(buildDeterministicRepairPatch({ ruleId: "remove-standalone-debugger-v1", baseSha, targetPath, source: "debugger;\ndebugger;\n" }).code, "deterministic_pattern_ambiguous");
 });
 
 test("unsafe paths and malformed source are rejected", () => {
-  assert.equal(buildDeterministicRepairPatch({ ruleId: "remove-standalone-debugger-v1", baseSha, targetPath: "worker.js", source: "debugger;\\n" }).code, "path_not_allowed");
-  assert.equal(buildDeterministicRepairPatch({ ruleId: "remove-standalone-debugger-v1", baseSha, targetPath, source: "debugger;\\r\\n" }).code, "unsupported_source_encoding");
+  assert.equal(buildDeterministicRepairPatch({ ruleId: "remove-standalone-debugger-v1", baseSha, targetPath: "worker.js", source: "debugger;\n" }).code, "path_not_allowed");
+  assert.equal(buildDeterministicRepairPatch({ ruleId: "remove-standalone-debugger-v1", baseSha, targetPath, source: "debugger;\r\n" }).code, "unsupported_source_encoding");
 });
 
 test("automatic selection requires exactly one safe deterministic match", () => {
-  assert.equal(selectDeterministicRepairRule({ baseSha, targetPath, source: "function run() {\\n\\tdebugger;\\n}\\n" }), "remove-standalone-debugger-v1");
-  assert.equal(selectDeterministicRepairRule({ baseSha, targetPath, source: "return true;\\n" }), null);
-  assert.equal(selectDeterministicRepairRule({ baseSha, targetPath, source: "debugger;\\ndebugger;\\n" }), null);
-  assert.equal(selectDeterministicRepairRule({ baseSha, targetPath: "worker.js", source: "debugger;\\n" }), null);
+  assert.equal(selectDeterministicRepairRule({ baseSha, targetPath, source: "function run() {\n\tdebugger;\n}\n" }), "remove-standalone-debugger-v1");
+  assert.equal(selectDeterministicRepairRule({ baseSha, targetPath, source: "return true;\n" }), null);
+  assert.equal(selectDeterministicRepairRule({ baseSha, targetPath, source: "debugger;\ndebugger;\n" }), null);
+  assert.equal(selectDeterministicRepairRule({ baseSha, targetPath: "worker.js", source: "debugger;\n" }), null);
 });
 
 test("trims trailing whitespace on exactly one line with a validated replacement patch", () => {
@@ -51,12 +51,12 @@ test("trims trailing whitespace on exactly one line with a validated replacement
     ruleId: "trim-single-line-trailing-whitespace-v1",
     baseSha,
     targetPath,
-    source: "const ready = true;   \\nreturn ready;\\n"
+    source: "const ready = true;   \nreturn ready;\n"
   });
   assert.equal(result.ok, true);
   assert.equal(result.validation.additions, 1);
   assert.equal(result.validation.deletions, 1);
-  assert.match(result.diff, /-const ready = true;   \\n\\+const ready = true;/);
+  assert.match(result.diff, /-const ready = true;   \n\+const ready = true;/);
 });
 
 test("whitespace repair rejects multiple matching lines as ambiguous", () => {
@@ -64,7 +64,7 @@ test("whitespace repair rejects multiple matching lines as ambiguous", () => {
     ruleId: "trim-single-line-trailing-whitespace-v1",
     baseSha,
     targetPath,
-    source: "const a = 1;  \\nconst b = 2;  \\n"
+    source: "const a = 1;  \nconst b = 2;  \n"
   });
   assert.equal(result.code, "deterministic_pattern_ambiguous");
 });
@@ -73,7 +73,7 @@ test("removes exactly one simple standalone console.debug statement", () => {
   const result = buildDeterministicRepairPatch({
     ruleId: "remove-standalone-console-debug-v1",
     baseSha, targetPath,
-    source: 'function run() {\\n  console.debug("temporary trace");\\n  return true;\\n}\\n'
+    source: 'function run() {\n  console.debug("temporary trace");\n  return true;\n}\n'
   });
   assert.equal(result.ok, true);
   assert.equal(result.validation.deletions, 1);
@@ -84,7 +84,7 @@ test("removes exactly one simple standalone console.log statement", () => {
   const result = buildDeterministicRepairPatch({
     ruleId: "remove-standalone-console-log-v1",
     baseSha, targetPath,
-    source: 'function run() {\\n  console.log("temporary trace");\\n  return true;\\n}\\n'
+    source: 'function run() {\n  console.log("temporary trace");\n  return true;\n}\n'
   });
   assert.equal(result.ok, true);
   assert.equal(result.validation.deletions, 1);
@@ -95,13 +95,13 @@ test("console cleanup rejects nested calls and multiple matching lines", () => {
   const nested = buildDeterministicRepairPatch({
     ruleId: "remove-standalone-console-log-v1",
     baseSha, targetPath,
-    source: "console.log(format(value));\\n"
+    source: "console.log(format(value));\n"
   });
   assert.equal(nested.code, "deterministic_pattern_not_found");
   const multiple = buildDeterministicRepairPatch({
     ruleId: "remove-standalone-console-debug-v1",
     baseSha, targetPath,
-    source: 'console.debug("one");\\nconsole.debug("two");\\n'
+    source: 'console.debug("one");\nconsole.debug("two");\n'
   });
   assert.equal(multiple.code, "deterministic_pattern_ambiguous");
 });
