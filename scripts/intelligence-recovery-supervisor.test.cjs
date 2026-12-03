@@ -174,6 +174,31 @@ test("objective-verification reason and packageCount remain actionable in saniti
   assert.match(h.calls.created[0].body, /Packages with unproven acceptance evidence: 2/);
 });
 
+test("verified objective evidence uses the Worker reason contract, not a package status label", () => {
+  const assessment = superviseRunner.assessTaskOutcome(
+    { ...baseRun, conclusion: "success" },
+    cleanOutcome,
+    {
+      ...cleanDiagnostics,
+      packages: {
+        attentionRequired: 1,
+        byStatus: [{ status: "attention_required", count: 1 }]
+      },
+      attentionRequiredDiagnostics: {
+        objectiveVerification: [{
+          verificationStatus: "all_acceptance_criteria_verified",
+          count: 1,
+          criteriaPassed: 2,
+          criteriaTotal: 2
+        }]
+      }
+    }
+  );
+  assert.equal(assessment.objectiveVerificationPackages, 0);
+  assert.equal(assessment.attentionPackages, 1);
+  assert.equal(assessment.reason, "attention_required_packages_remain");
+});
+
 test("clean task and aggregate evidence is required before closing an alert", async () => {
   const h = harness({ alert: { pull_request: undefined } });
   const result = await superviseRunner({
