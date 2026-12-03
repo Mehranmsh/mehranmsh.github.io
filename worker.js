@@ -6205,7 +6205,7 @@ async function refreshIntelligenceWorkPackageSnapshot(env, packageId) {
   counts.retryWaiting -= optionalPendingTasks.filter(task => task.status === "retry_wait").length;
   const objectiveVerification = verifyIntelligenceObjective(packageScope.acceptanceCriteria, tasks);
   const allRequiredCompleted = areRequiredIntelligenceTasksComplete({ total: counts.total, completed: counts.completed, optionalPendingCount: optionalPendingTasks.length });
-  const objectiveComplete = allRequiredCompleted && counts.optionalQueued === 0 && objectiveVerification.verified;
+  const objectiveComplete = allRequiredCompleted && optionalPendingTasks.length === 0 && objectiveVerification.verified;
   const hasRunnableQueued = counts.queued - counts.optionalQueued > counts.blockedDependencies;
   // Optional AI work may be deferred, but it never counts as completion or blocks required deterministic work.
   const status = objectiveComplete ? "completed"
@@ -9058,7 +9058,7 @@ export default {
           const objectiveVerification = verifyIntelligenceObjective(packageScope.acceptanceCriteria, rows);
           const allRequiredCompleted = areRequiredIntelligenceTasksComplete({ total: counts.total, completed: counts.completed, optionalPendingCount: optionalPendingTasks.length });
           const hasRunnableQueued = counts.queued - counts.optionalQueued > counts.blockedDependencies;
-          const status = allRequiredCompleted && counts.optionalQueued === 0 && objectiveVerification.verified ? "completed"
+          const status = allRequiredCompleted && optionalPendingTasks.length === 0 && objectiveVerification.verified ? "completed"
             : allRequiredCompleted ? "attention_required"
             : counts.inProgress ? "in_progress"
             : counts.retryWaiting && !hasRunnableQueued ? "waiting_retry"
