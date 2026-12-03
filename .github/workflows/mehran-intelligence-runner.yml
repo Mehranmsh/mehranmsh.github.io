@@ -1770,8 +1770,13 @@ jobs:
             throw new Error("Task eligibility snapshot failed its read-only response contract.");
           }
           const eligibleCount = snapshot.taskEligibility
-            .filter(row => row?.eligibility === "eligible" && Number.isInteger(row?.taskCount) && row.taskCount > 0)
-            .reduce((sum, row) => sum + row.taskCount, 0);
+            .filter(row => row?.eligibility === "eligible")
+            .reduce((sum, row) => {
+              const count = Number.isSafeInteger(row?.taskCount) ? row.taskCount : row?.count;
+              return Number.isSafeInteger(count) && count > 0 && sum <= Number.MAX_SAFE_INTEGER - count
+                ? sum + count
+                : sum;
+            }, 0);
           if (eligibleCount === 0) {
             await summary("No immediately eligible tasks remain. The runner chain is complete.");
             console.log("No eligible tasks remain; no continuation dispatched.");
