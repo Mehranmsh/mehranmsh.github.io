@@ -5,6 +5,8 @@ on:
     paths:
       - "scripts/intelligence-patch-*.mjs"
       - "scripts/intelligence-proposal-pr-runner.mjs"
+      - "scripts/intelligence-proposal-pr-integrity.mjs"
+      - "scripts/intelligence-proposal-pr-integrity.test.mjs"
       - "scripts/intelligence-proposal-retry.mjs"
       - "scripts/intelligence-proposal-retry.test.mjs"
       - "scripts/intelligence-capabilities.test.mjs"
