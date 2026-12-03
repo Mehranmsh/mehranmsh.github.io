@@ -52,12 +52,17 @@ export async function fetchGitHubReadWithRetry({
 
     if (response.ok) return response;
     const status = Number(response.status);
-    if (!RETRYABLE_STATUS.has(status) || attempt === maxAttempts) {
+    const nowMs = now();
+    const hintedDelay = parseRetryAfter(response.headers, nowMs);
+    // GitHub can signal an exhausted REST API quota with 403 as well as 429.
+    // Retry 403 only when explicit rate-limit/Retry-After headers prove it is transient;
+    // ordinary permission-denied 403 responses remain immediate failures.
+    const rateLimited403 = status === 403 && hintedDelay !== null;
+    if ((!RETRYABLE_STATUS.has(status) && !rateLimited403) || attempt === maxAttempts) {
       const error = new Error(`${label} HTTP ${status}`);
       error.status = status;
       throw error;
     }
-    const hintedDelay = parseRetryAfter(response.headers, now());
     try { await response.body?.cancel(); } catch {}
     await sleepImpl(hintedDelay ?? Math.min(4000, 500 * (2 ** (attempt - 1))));
   }
