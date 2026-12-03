@@ -1653,7 +1653,12 @@ jobs:
             },
             attentionRequiredDiagnostics: {
               taskBreakdown: countRows(data.attentionRequiredDiagnostics?.taskBreakdown, "taskStatus", "taskCount"),
-              objectiveVerification: countRows(data.attentionRequiredDiagnostics?.objectiveVerification, "verificationStatus", "taskCount")
+              objectiveVerification: (Array.isArray(data.attentionRequiredDiagnostics?.objectiveVerification) ? data.attentionRequiredDiagnostics.objectiveVerification : []).slice(0, 30).map(row => ({
+                verificationStatus: String(row?.verificationStatus || "unknown").slice(0, 48),
+                count: Math.max(0, Number(row?.taskCount) || 0),
+                criteriaPassed: Number.isInteger(row?.criteriaPassed) && row.criteriaPassed >= 0 ? row.criteriaPassed : null,
+                criteriaTotal: Number.isInteger(row?.criteriaTotal) && row.criteriaTotal >= 0 ? row.criteriaTotal : null
+              }))
             },
             taskEligibility: (Array.isArray(data.taskEligibility) ? data.taskEligibility : []).slice(0, 20).map(row => ({
               eligibility: String(row?.eligibility || "unknown").slice(0, 48),
