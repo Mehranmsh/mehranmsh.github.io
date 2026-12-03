@@ -5,6 +5,9 @@ import { join, sep } from "node:path";
 import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
+import { planBoundedProposalRetry, canRetryProposalRequest } from "./intelligence-proposal-retry.mjs";
+import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
+import { isVerifiedExistingProposalReview } from "./intelligence-proposal-pr-integrity.mjs";
 
 const baseUrl = process.env.MEHRAN_AGENT_URL;
 const agentToken = process.env.MEHRAN_AGENT_TOKEN || "";
@@ -76,6 +79,7 @@ for (const proposal of proposals) {
   const artifactPath = String(proposal.path || "");
   const targetPath = String(proposal.targetPath || "");
   const artifactSha256 = String(proposal.artifactSha256 || "");
+  const requestId = typeof proposal.requestId === "string" ? proposal.requestId : "";
   const createdAt = typeof proposal.createdAt === "string" ? proposal.createdAt : "";
   const proposalDate = new Date(createdAt);
   if (!UUID_V4.test(proposalId) || !/^[a-f0-9]{40}$/.test(baseSha) ||
@@ -88,6 +92,7 @@ for (const proposal of proposals) {
   }
 
   let claimed = false;
+  let isolatedFailureEvidence = null;
   try {
     await workerRequest("/agent/v1/patch-proposals/claim", ownerToken, {
       method: "POST", body: JSON.stringify({ proposalId, runId })
@@ -106,25 +111,11 @@ for (const proposal of proposals) {
           item?.base?.ref === "main" && item?.head?.ref === reviewBranch &&
           item?.head?.repo?.full_name === repository)
       : null;
-    if (existingOpenPr) {
-      await workerRequest("/agent/v1/patch-proposals/complete", ownerToken, {
-        method: "POST", body: JSON.stringify({ proposalId, runId, status: "pull_request_created" })
-      });
-      console.log("Existing verified draft PR confirmed for proposal " + proposalId + ": " + existingOpenPr.html_url);
-      continue;
-    }
     const existingClosedPr = Array.isArray(existing)
       ? existing.find(item => item?.state === "closed" && item?.base?.ref === "main" &&
           item?.head?.ref === reviewBranch && item?.head?.repo?.full_name === repository)
       : null;
-    if (existingClosedPr) {
-      await workerRequest("/agent/v1/patch-proposals/complete", ownerToken, {
-        method: "POST", body: JSON.stringify({ proposalId, runId, status: "pull_request_created" })
-      });
-      console.log("Closed review PR already exists for proposal " + proposalId + ": " + existingClosedPr.html_url + "; automatic reopening is disabled.");
-      continue;
-    }
-    if (Array.isArray(existing) && existing.length) {
+    if (Array.isArray(existing) && existing.length && !existingOpenPr && !existingClosedPr) {
       throw new Error("Existing PR for this proposal does not match the verified draft review contract.");
     }
 
@@ -172,16 +163,22 @@ for (const proposal of proposals) {
         "node --check worker.js && node --test --test-reporter=tap"
       ];
       const test = spawnSync("docker", dockerArgs, { encoding: "utf8", timeout: 180000, maxBuffer: 2 * 1024 * 1024 });
-      if (test.error || test.status !== 0) {
-        throw new Error("Isolated repository test suite rejected the proposal: " +
-          String(test.error?.message || test.stderr || test.stdout || "unknown").slice(-700));
+      const testExitCode = Number.isInteger(test.status) ? test.status : 1;
+      const testOutput = String(test.stdout || "");
+      const testEvidence = summarizeIntelligenceTestOutput({
+        stdout: testOutput,
+        stderr: String(test.stderr || test.error?.message || ""),
+        exitCode: testExitCode
+      });
+      if (!testEvidence.valid || !testEvidence.passed) {
+        isolatedFailureEvidence = {
+          stdout: testOutput.slice(-12000),
+          stderr: String(test.stderr || test.error?.message || "").slice(-12000),
+          exitCode: testExitCode
+        };
+        throw new Error("Isolated repository test suite did not produce a verified zero-failure TAP result.");
       }
-      const output = String(test.stdout || "");
-      const passMatch = output.match(/# pass (\d+)/);
-      const failMatch = output.match(/# fail (\d+)/);
-      if (!passMatch || Number(failMatch?.[1] || 0) !== 0) {
-        throw new Error("Isolated test output did not confirm a zero-failure result.");
-      }
+      const passedTestCount = testEvidence.summary.passed;
 
       const commitInfo = await gh("/repos/" + repository + "/git/commits/" + baseSha);
       const blob = await gh("/repos/" + repository + "/git/blobs", "POST", {
@@ -198,19 +195,39 @@ for (const proposal of proposals) {
       } catch (error) {
         if (error?.status !== 404) throw error;
       }
+      let branchCommit;
       if (existingRef) {
-        const existingCommit = await gh("/repos/" + repository + "/git/commits/" + String(existingRef.object?.sha || ""));
-        if (existingCommit.tree?.sha !== tree.sha || existingCommit.parents?.[0]?.sha !== baseSha) {
+        branchCommit = await gh("/repos/" + repository + "/git/commits/" + String(existingRef.object?.sha || ""));
+        if (branchCommit.tree?.sha !== tree.sha || branchCommit.parents?.[0]?.sha !== baseSha) {
           throw new Error("Existing proposal branch does not match the verified base and patch tree.");
         }
       } else {
-        const commit = await gh("/repos/" + repository + "/git/commits", "POST", {
+        branchCommit = await gh("/repos/" + repository + "/git/commits", "POST", {
           message: "INTELLIGENCE: " + String(artifact.summary).slice(0,120),
           tree: tree.sha, parents: [baseSha]
         });
         await gh("/repos/" + repository + "/git/refs", "POST", {
-          ref: "refs/heads/" + reviewBranch, sha: commit.sha
+          ref: "refs/heads/" + reviewBranch, sha: branchCommit.sha
         });
+      }
+      const existingReviewPr = existingOpenPr || existingClosedPr;
+      if (existingReviewPr) {
+        if (!isVerifiedExistingProposalReview({
+          pullRequest: existingReviewPr,
+          branchCommit,
+          expectedTreeSha: tree.sha,
+          expectedBaseSha: baseSha,
+          reviewBranch,
+          repository
+        })) {
+          throw new Error("Existing proposal PR head does not match the verified patch tree and immutable base.");
+        }
+        await workerRequest("/agent/v1/patch-proposals/complete", ownerToken, {
+          method: "POST", body: JSON.stringify({ proposalId, runId, status: "pull_request_created" })
+        });
+        console.log((existingOpenPr ? "Verified existing draft PR " : "Verified closed review PR ") +
+          "for proposal " + proposalId + ": " + existingReviewPr.html_url);
+        continue;
       }
       const pr = await gh("/repos/" + repository + "/pulls", "POST", {
         title: "[INTELLIGENCE] " + String(artifact.summary).slice(0,130),
@@ -248,6 +265,35 @@ for (const proposal of proposals) {
       } catch (completionError) {
         console.log("Proposal failure state could not be finalized; its claim lease expires after 15 minutes.");
       }
+    }
+    if (isolatedFailureEvidence && canRetryProposalRequest(requestId)) {
+      const retry = planBoundedProposalRetry({
+        proposalId, baseSha, targetPath,
+        stdout: isolatedFailureEvidence.stdout,
+        stderr: isolatedFailureEvidence.stderr,
+        exitCode: isolatedFailureEvidence.exitCode
+      });
+      if (retry.retry) {
+        try {
+          const generated = await workerRequest("/agent/v1/patch-proposals/generate", agentToken, {
+            method: "POST",
+            body: JSON.stringify({
+              baseSha: retry.baseSha,
+              targetPath: retry.targetPath,
+              requestId: retry.requestId,
+              objective: retry.objective
+            })
+          });
+          console.log("Bounded evidence-based retry " + String(generated.status || "pending") +
+            "; retry request " + retry.requestId + "; AI usage remains subject to Worker quota guards.");
+        } catch (retryError) {
+          console.log("Bounded retry was not created: " + String(retryError.message || retryError).slice(0,180));
+        }
+      } else {
+        console.log("Automatic retry stopped: " + retry.reason);
+      }
+    } else if (isolatedFailureEvidence) {
+      console.log("Automatic retry stopped: proposal lineage is missing or retry limit was already used.");
     }
   }
 }

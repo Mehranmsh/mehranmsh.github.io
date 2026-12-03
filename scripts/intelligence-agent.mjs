@@ -6,6 +6,8 @@ import { createHash } from "node:crypto";
 import { isAllowedPatchPath, isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 import { filterRepositoryInventoryPaths, getRepositoryModuleKey } from "./intelligence-repository-inventory.mjs";
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
+import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
+import { buildIntelligenceStaticSecurityAudit } from "./intelligence-static-security-audit.mjs";
 import { serializeExecutorFailure, extractSafeExecutorStage } from "./intelligence-executor-diagnostics.mjs";
 import { shouldRetryIntelligenceTaskResult } from "./intelligence-error-quarantine.mjs";
 
@@ -113,10 +115,42 @@ async function generatePatchProposal(taskId, payload) {
       !/^[a-f0-9]{40}$/.test(checkedOutSha) || requestedSha !== checkedOutSha) {
     return { status: "blocked", result: "Patch generation requires a bounded objective and an exact immutable baseSha matching this runner checkout. No AI request was made." };
   }
+  // Read only an allowlisted regular file inside this immutable checkout.
+  // Refuse symlinks, path escapes, oversized files, and blobs not belonging to baseSha.
+  let source;
+  try {
+    const workspaceRoot = realpathSync(".");
+    const resolvedPath = realpathSync(targetPath);
+    const stat = lstatSync(targetPath);
+    if (!resolvedPath.startsWith(workspaceRoot + sep) || !stat.isFile() || stat.isSymbolicLink() ||
+        stat.size < 1 || stat.size > 128 * 1024) throw new Error("unsafe_source");
+    const expectedBlobSha = execFileSync("git", ["rev-parse", requestedSha + ":" + targetPath], {
+      encoding: "utf8", timeout: 10000
+    }).trim().toLowerCase();
+    if (!/^[a-f0-9]{40}$/.test(expectedBlobSha)) throw new Error("unverified_blob");
+    source = readFileSync(resolvedPath, "utf8");
+    if (Buffer.byteLength(source, "utf8") !== stat.size) throw new Error("source_size_changed");
+    const workingBlobSha = execFileSync("git", ["hash-object", "--stdin"], {
+      input: source, encoding: "utf8", timeout: 10000, maxBuffer: 256 * 1024
+    }).trim().toLowerCase();
+    if (workingBlobSha !== expectedBlobSha) throw new Error("unverified_blob");
+  } catch {
+    return { status: "blocked", result: "The deterministic repair source could not be safely verified against the immutable checkout. No AI request was made." };
+  }
+  // Prefer a deterministic repair when exactly one bounded rule matches.
+  // Otherwise route the same immutable, allowlisted source through the existing
+  // quota-guarded AI proposal path for complex failures. Both paths remain
+  // proposal-only: isolated tests and draft review are required before application.
+  const repairRoute = planIntelligenceRepairRoute({ baseSha: requestedSha, targetPath, source, objective });
+  if (!repairRoute.ok) {
+    return { status: "blocked", result: "Repair routing rejected the source before inference: " + bounded(repairRoute.reason, 100) };
+  }
   const requestId = taskId;
+  const proposalPayload = { baseSha: requestedSha, objective, targetPath, requestId };
+  if (repairRoute.repairRuleId) proposalPayload.repairRuleId = repairRoute.repairRuleId;
   const proposal = await request("/agent/v1/patch-proposals/generate", {
     method: "POST",
-    body: JSON.stringify({ baseSha: requestedSha, objective, targetPath, requestId })
+    body: JSON.stringify(proposalPayload)
   });
   const safe = {
     type: "propose_code_patch",
@@ -278,6 +312,34 @@ async function main() {
     } else if (task.actionType === "service_health_report") {
       failureStage = "execute_task";
       outcome = await runServiceHealth();
+    } else if (task.actionType === "source_security_audit") {
+      failureStage = "source_security_audit";
+      const baseSha = String(process.env.GITHUB_SHA || "").toLowerCase();
+      if (!/^[a-f0-9]{40}$/.test(baseSha)) {
+        outcome = { status: "blocked", result: "Static security audit requires an immutable runner commit. No source was read." };
+      } else {
+        const paths = ["worker.js", ".github/workflows/mehran-intelligence-runner.yml", "docs/INTELLIGENCE_EXECUTION_PROTOCOL.md"];
+        const snapshots = {};
+        try {
+          for (const path of paths) {
+            const blobSha = execFileSync("git", ["rev-parse", baseSha + ":" + path], { encoding: "utf8", timeout: 10000 }).trim().toLowerCase();
+            if (!/^[a-f0-9]{40}$/.test(blobSha)) throw new Error("unverified_source_blob");
+            const source = execFileSync("git", ["show", baseSha + ":" + path], { encoding: "utf8", timeout: 15000, maxBuffer: 1024 * 1024 });
+            if (!source.length || Buffer.byteLength(source, "utf8") > 1024 * 1024) throw new Error("source_size_invalid");
+            snapshots[path] = source;
+          }
+          const audit = buildIntelligenceStaticSecurityAudit({
+            workerSource: snapshots["worker.js"],
+            runnerSource: snapshots[".github/workflows/mehran-intelligence-runner.yml"],
+            protocolSource: snapshots["docs/INTELLIGENCE_EXECUTION_PROTOCOL.md"]
+          });
+          outcome = audit.ok
+            ? { status: "completed", result: JSON.stringify({ ...audit.report, generatedAt: new Date().toISOString(), baseSha }) }
+            : { status: "blocked", result: "Static security audit rejected its source snapshots: " + bounded(audit.code, 100) };
+        } catch {
+          outcome = { status: "blocked", result: "Static security audit could not verify all three allowlisted source snapshots. No partial audit was reported." };
+        }
+      }
     } else if (task.actionType === "inspect_repository") {
       failureStage = "input_validation";
       outcome = inspectRepository(payload);

@@ -4,7 +4,7 @@ export function applyValidatedPatchInMemory(input={}){
  if(!input||typeof input!=="object"||Array.isArray(input))return {ok:false,code:"invalid_input"};
  const {baseSha,expectedBaseSha,source,targetPath,summary,diff}=input;
  if(typeof expectedBaseSha!=="string"||!/^[a-f0-9]{40}$/.test(expectedBaseSha)||baseSha!==expectedBaseSha)return {ok:false,code:"stale_base_sha"};
- if(typeof source!=="string"||!source.endsWith("\n")||new TextEncoder().encode(source).byteLength>128*1024)return {ok:false,code:"invalid_source"};
+ if(typeof source!=="string"||!source.endsWith("\n")||new TextEncoder().encode(source).byteLength>128*1024||source.split("\n").length-1>20000)return {ok:false,code:"invalid_source"};
  const checked=validatePatchProposal({baseSha,targetPaths:[targetPath],summary,diff});if(!checked.ok)return checked;
  const patch=diff.slice(0,-1).split("\n"), src=source.slice(0,-1).split("\n");
  const h=/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(patch[2]);

@@ -9,16 +9,20 @@ import {
 import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import { normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./intelligence-objective-verification.mjs";
 import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } from "./intelligence-analysis-validation.mjs";
+import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
+import { planBoundedProposalRetry, canRetryProposalRequest } from "./intelligence-proposal-retry.mjs";
 
 const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 const indexSource = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const runnerSource = await readFile(new URL("../.github/workflows/mehran-intelligence-runner.yml", import.meta.url), "utf8");
 const proposalPrRunnerSource = await readFile(new URL("./intelligence-proposal-pr-runner.mjs", import.meta.url), "utf8");
+const intelligenceAgentSource = await readFile(new URL("./intelligence-agent.mjs", import.meta.url), "utf8");
 const musicStudioSource = await readFile(new URL("../music-studio.html", import.meta.url), "utf8");
 const capabilityImport = 'import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";';
 const patchStoreImport = 'import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";';
 const patchPolicyImport = 'import { isAllowedPatchPath, isAllowedInspectionPath } from "./scripts/intelligence-patch-policy.mjs";';
 const patchGenerationImport = 'import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";';
+const deterministicRepairImport = 'import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";';
 const inboxSchemaImport = 'import { validatePrivateIntelligenceMission, classifyPrivateIntelligenceMission, resolvePrivateIntelligenceInspectionPaths } from "./scripts/intelligence-inbox-schema.mjs";';
 const routinePlannerImport = 'import { buildDeterministicRoutinePlan } from "./scripts/intelligence-routine-planner.mjs";';
 const memoryRankingImport = 'import { selectMemoryContext } from "./scripts/intelligence-memory-ranking.mjs";';
@@ -35,9 +39,10 @@ const objectiveVerificationImport = 'import { buildIntelligenceAcceptanceCriteri
 const remediationPlannerImport = 'import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";';
 const aiBudgetPolicyImport = 'import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";';
 const providerDiagnosticsImport = 'import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";';
+const packageCompletionImport = 'import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";';
 if (!workerSource.includes(capabilityImport) || !workerSource.includes(patchStoreImport) || !workerSource.includes(patchPolicyImport) ||
-    !workerSource.includes(patchGenerationImport) || !workerSource.includes(inboxSchemaImport) ||
-    !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(githubApiErrorsImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport) || !workerSource.includes(aiBudgetPolicyImport) || !workerSource.includes(providerDiagnosticsImport)) {
+    !workerSource.includes(patchGenerationImport) || !workerSource.includes(deterministicRepairImport) || !workerSource.includes(inboxSchemaImport) ||
+    !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(githubApiErrorsImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport) || !workerSource.includes(aiBudgetPolicyImport) || !workerSource.includes(providerDiagnosticsImport) || !workerSource.includes(packageCompletionImport)) {
   throw new Error("Worker capability, patch storage, or private inbox schema imports were not found");
 }
 const policySource = await readFile(new URL("./intelligence-patch-policy.mjs", import.meta.url), "utf8");
@@ -45,6 +50,7 @@ const artifactSource = await readFile(new URL("./intelligence-patch-artifact.mjs
 const patchStoreSource = await readFile(new URL("./intelligence-private-patch-store.mjs", import.meta.url), "utf8");
 const patchGenerationPromptSource = await readFile(new URL("./intelligence-patch-generation.mjs", import.meta.url), "utf8");
 const patchGenerationServiceSource = await readFile(new URL("./intelligence-patch-generation-service.mjs", import.meta.url), "utf8");
+const deterministicRepairSource = await readFile(new URL("./intelligence-deterministic-repair.mjs", import.meta.url), "utf8");
 const inboxSchemaSource = await readFile(new URL("./intelligence-inbox-schema.mjs", import.meta.url), "utf8");
 const knowledgeGraphSource = (await readFile(new URL("./intelligence-knowledge-graph.mjs", import.meta.url), "utf8"))
   .replace('export function buildIntelligenceKnowledgeGraph', 'function buildIntelligenceKnowledgeGraph');
@@ -82,6 +88,8 @@ const aiBudgetPolicySource = (await readFile(new URL("./intelligence-ai-budget-p
   .replace("export function planIntelligenceAIBudget", "function planIntelligenceAIBudget");
 const providerDiagnosticsSource = (await readFile(new URL("./intelligence-safe-provider-diagnostics.mjs", import.meta.url), "utf8"))
   .replace("export function sanitizeIntelligenceProviderAttempts", "function sanitizeIntelligenceProviderAttempts");
+const packageCompletionSource = (await readFile(new URL("./intelligence-package-completion.mjs", import.meta.url), "utf8"))
+  .replace("export function areRequiredIntelligenceTasksComplete", "function areRequiredIntelligenceTasksComplete");
 const remediationPlannerSource = (await readFile(new URL("./intelligence-remediation-planner.mjs", import.meta.url), "utf8"))
   .replace('import { sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provider-diagnostics.mjs";', "")
   .replace("export function buildIntelligenceFailureFingerprints", "function buildIntelligenceFailureFingerprints")
@@ -109,10 +117,12 @@ const patchGenerationPromptUrl = moduleUrl(patchGenerationPromptSource.replace(
   'from "./intelligence-patch-policy.mjs"',
   `from "${policyUrl}"`
 ));
+const deterministicRepairUrl = moduleUrl(deterministicRepairSource.replace('from "./intelligence-patch-policy.mjs"', `from "${policyUrl}"`));
 const patchGenerationServiceUrl = moduleUrl(patchGenerationServiceSource
   .replace('from "./intelligence-patch-generation.mjs"', `from "${patchGenerationPromptUrl}"`)
   .replace('from "./intelligence-patch-artifact.mjs"', `from "${artifactUrl}"`)
   .replace('from "./intelligence-patch-policy.mjs"', `from "${policyUrl}"`)
+  .replace('from "./intelligence-deterministic-repair.mjs"', `from "${deterministicRepairUrl}"`)
 );
 const patchStoreTestUrl = moduleUrl(`
 import { getPrivatePatchArtifactPath } from "${patchStoreUrl}";
@@ -144,6 +154,7 @@ const workerRest = workerSource.replace(capabilityImport, "")
   .replace(patchStoreImport, "")
   .replace(patchPolicyImport, "")
   .replace(patchGenerationImport, "")
+  .replace(deterministicRepairImport, "")
   .replace(inboxSchemaImport, "")
   .replace(routinePlannerImport, "")
   .replace(memoryRankingImport, "")
@@ -159,9 +170,10 @@ const workerRest = workerSource.replace(capabilityImport, "")
   .replace(remediationPlannerImport, "")
   .replace(aiBudgetPolicyImport, "")
   .replace(providerDiagnosticsImport, "")
+  .replace(packageCompletionImport, packageCompletionSource)
   .replace(githubApiErrorsImport, `import { classifyGitHubApiFailure } from "${githubApiErrorsUrl}";`);
 const objectiveVerificationUrl = moduleUrl(objectiveVerificationSource);
-const workerSourceForTest = knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + providerDiagnosticsSource + "\n" + remediationPlannerSource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
+const workerSourceForTest = `function listDeterministicRepairRules() { return ["remove-standalone-debugger-v1"]; }\n` + knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + providerDiagnosticsSource + "\n" + remediationPlannerSource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
 import { generatePatchArtifact } from "${patchGenerationTestUrl}";
 import { validatePrivateIntelligenceMission } from "${inboxSchemaUrl}";
 const INTELLIGENCE_ACTION_TYPES = ${JSON.stringify(INTELLIGENCE_ACTION_TYPES)};
@@ -660,6 +672,20 @@ test("proposal-only work-package tasks require a bounded objective", () => {
   const valid = validateIntelligenceWorkPackage(base);
   assert.equal(valid.ok, true);
   assert.equal(valid.tasks[0].objective, base.tasks[0].objective);
+  const deterministicOnly = validateIntelligenceWorkPackage({
+    ...base, tasks: [{ ...base.tasks[0], deterministicOnly: true }]
+  });
+  assert.equal(deterministicOnly.ok, true);
+  assert.equal(deterministicOnly.tasks[0].deterministicOnly, true);
+  assert.ok(workerSource.includes("...(item.deterministicOnly === true ? { deterministicOnly: true } : {})"),
+    "work-package persistence must carry deterministic-only routing into action_payload");
+  assert.equal(validateIntelligenceWorkPackage({
+    ...base, tasks: [{ ...base.tasks[0], deterministicOnly: "yes" }]
+  }).ok, false);
+  assert.equal(validateIntelligenceWorkPackage({
+    ...base, scope: { ...base.scope, allowedActions: ["service_health_report"] },
+    tasks: [{ taskId: "health", title: "Check health", actionType: "service_health_report", deterministicOnly: true }]
+  }).ok, false);
   assert.equal(validateIntelligenceWorkPackage({ ...base, tasks: [{ ...base.tasks[0], objective: "short" }] }).ok, false);
   assert.equal(validateIntelligenceWorkPackage({ ...base, tasks: [{ ...base.tasks[0], objective: undefined }] }).ok, false);
   assert.equal(validateIntelligenceWorkPackage({ ...base, tasks: [{ ...base.tasks[0], actionType: "service_health_report" }] }).ok, false);
@@ -674,7 +700,7 @@ test("proposal queue is owner-authenticated and claims are bound to one runner",
   const end = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/artifact" && method === "GET")', start);
   assert.ok(start >= 0 && end > start);
   const routes = workerSource.slice(start, end);
-  assert.match(routes, /WHERE status='stored'.*LIMIT 3/);
+  assert.match(routes, /WHERE p\.status='stored'.*LIMIT 3/);
   assert.match(routes, /SET status='claimed',runner_run_id=\?/);
   assert.match(routes, /status='claimed' AND runner_run_id=\?/);
   assert.match(routes, /"pull_request_created","failed"/);
@@ -809,7 +835,10 @@ test("AI patch generation endpoint has a strict bounded request and storage-only
   const end = workerSource.indexOf('if (path === "/agent/v1/patch-proposals" && method === "POST")', start);
   assert.ok(start >= 0 && end > start);
   const route = workerSource.slice(start, end);
-  assert.match(route, /Object\.keys\(body\)\.sort\(\)\.join\(","\) !== "baseSha,objective,requestId,targetPath"/);
+  assert.match(route, /baseSha,objective,repairRuleId,requestId,targetPath/);
+  assert.match(route, /listDeterministicRepairRules\(\)\.includes\(body\.repairRuleId\)/);
+  assert.match(route, /deterministicRuleId:body\.repairRuleId/);
+  assert.match(route, /body\.repairRuleId \|\| "ai"/);
   assert.match(route, /checkRateLimit\(env,request,"intelligence-patch-generation",3,86400,86400\)/);
   assert.match(route, /if \(!retryingExistingRequest && !await checkRateLimit\(env,request,"intelligence-patch-generation",3,86400,86400\)\)/,
     "same-request model retries must not consume a new-request IP rate-limit slot");
@@ -1564,8 +1593,11 @@ test("MEHRAN Intelligence Agent API is enabled only behind its dedicated bearer 
   assert.match(route, /agent_claimed_at=CURRENT_TIMESTAMP/);
   assert.ok(route.includes('action_type IN (" + claimableActionTypes + ")'), "claim update must use the same action filter as candidate selection");
   assert.match(route, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "all"/);
-  assert.match(route, /claimMode === "deterministic"[\s\S]*?claimMode === "patch-proposals-only"/);
+  assert.match(route, /claimMode === "deterministic-repair-proposals"/);
+  assert.match(route, /claimMode === "deterministic"/);
   assert.match(route, /claimMode === "patch-proposals-only"[\s\S]*?"'propose_code_patch'"/);
+  assert.match(route, /deterministicProposalMode[\s\S]*?json_valid\(t\.action_payload\)[\s\S]*?json_extract\(t\.action_payload,'\$\.deterministicOnly'\)=1/);
+  assert.match(route, /json_valid\(action_payload\) AND json_extract\(action_payload,'\$\.deterministicOnly'\)=1/);
   assert.match(route, /claimMode === "all"[\s\S]*?"'repository_quality_check'/);
   assert.match(route, /agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\) < datetime\('now','-15 minutes'\)/);
   assert.match(route, /agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\)>=datetime\('now','-15 minutes'\)/);
@@ -3649,6 +3681,8 @@ test("Agent task claim tokens fence checkpoint and result commits to the current
   const schedulerClaim = workerSource.slice(schedulerClaimStart, schedulerClaimEnd);
   assert.ok(schedulerClaim.includes("json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions')"),
     "scheduled claim must atomically enforce the package action scope");
+  assert.ok(schedulerClaim.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=intelligence_tasks.id AND p.status<>'completed')"),
+    "scheduled claim must atomically re-check dependency completion after candidate selection");
   assert.ok(claimRoute.includes("work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions')"),
     "agent claim and stale-retry recovery must reject package tasks without explicit action authorization");
   assert.ok(workerSource.includes("json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions')"),
@@ -4534,6 +4568,7 @@ test("active quarantine records are excluded from task selection and the atomic 
   assert.ok(atomicClaimStart >= 0 && atomicClaimEnd > atomicClaimStart, "atomic claim UPDATE must be present");
   const atomicClaimSql = claimRoute.slice(atomicClaimStart, atomicClaimEnd);
   assert.ok(atomicClaimSql.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active')"), "atomic claim UPDATE must exclude active quarantine");
+  assert.ok(atomicClaimSql.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=intelligence_tasks.id AND p.status<>'completed')"), "atomic claim UPDATE must re-check dependency completion after candidate selection");
 });
 
 
@@ -4578,9 +4613,71 @@ test("verified proposal PR runner preserves GitHub list responses for idempotent
   assert.match(proposalPrRunnerSource, /pulls\?state=all&head=/);
   assert.match(proposalPrRunnerSource, /existingOpenPr/);
   assert.match(proposalPrRunnerSource, /existingClosedPr/);
-  assert.match(proposalPrRunnerSource, /automatic reopening is disabled/);
+  assert.match(proposalPrRunnerSource, /isVerifiedExistingProposalReview/);
   assert.match(proposalPrRunnerSource, /failure\.status = response\.status/);
   assert.match(proposalPrRunnerSource, /git\/ref\/heads\//);
-  assert.match(proposalPrRunnerSource, /existingCommit\.tree\?\.sha !== tree\.sha/);
-  assert.match(proposalPrRunnerSource, /existingCommit\.parents\?\.\[0\]\?\.sha !== baseSha/);
+  assert.match(proposalPrRunnerSource, /branchCommit\.tree\?\.sha !== tree\.sha/);
+  assert.match(proposalPrRunnerSource, /branchCommit\.parents\?\.\[0\]\?\.sha !== baseSha/);
+  assert.match(proposalPrRunnerSource, /Verified closed review PR/);
+});
+
+test("unmatched deterministic repairs fall through to the guarded AI proposal path", () => {
+  assert.match(intelligenceAgentSource, /planIntelligenceRepairRoute\(\{ baseSha: requestedSha, targetPath, source, objective \}\)/);
+  assert.match(intelligenceAgentSource, /const proposalPayload = \{ baseSha: requestedSha, objective, targetPath, requestId \}/);
+  assert.match(intelligenceAgentSource, /if \(repairRoute\.repairRuleId\) proposalPayload\.repairRuleId = repairRoute\.repairRuleId/);
+  assert.match(intelligenceAgentSource, /if \(!repairRoute\.ok\)/);
+  assert.match(intelligenceAgentSource, /request\("\/agent\/v1\/patch-proposals\/generate"/);
+  assert.doesNotMatch(intelligenceAgentSource, /No unique allowlisted deterministic repair rule matched/);
+  assert.match(intelligenceAgentSource, /isolated tests and draft review are required before application/);
+});
+
+
+
+test("proposal runner retries only one sanitized isolated test failure", () => {
+  const proposalId = "123e4567-e89b-42d3-a456-426614174000";
+  const retry = planBoundedProposalRetry({
+    proposalId, baseSha: "a".repeat(40), targetPath: "scripts/example.mjs",
+    exitCode: 1, stdout: "AssertionError: expected true\n# tests 4\n# suites 0\n# pass 3\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 12.5"
+  });
+  assert.equal(retry.retry, true);
+  assert.equal(retry.requestId, proposalId + ".retry1");
+  assert.equal(retry.maxRetries, 1);
+  assert.doesNotMatch(retry.objective, /AssertionError/);
+  assert.match(proposalPrRunnerSource, /planBoundedProposalRetry/);
+  assert.match(proposalPrRunnerSource, /isolatedFailureEvidence/);
+  assert.match(proposalPrRunnerSource, /patch-proposals\/generate/);
+  assert.match(proposalPrRunnerSource, /AI usage remains subject to Worker quota guards/);
+});
+
+
+test("proposal queue returns persisted request lineage and runner caps retry depth", () => {
+  const pendingStart = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/pending" && method === "GET")');
+  const pendingEnd = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/claim" && method === "POST")', pendingStart);
+  assert.ok(pendingStart >= 0 && pendingEnd > pendingStart);
+  const pendingRoute = workerSource.slice(pendingStart, pendingEnd);
+  assert.match(pendingRoute, /ensureIntelligencePatchGenerationRequestsTable\(env\)/);
+  assert.match(pendingRoute, /LEFT JOIN intelligence_patch_generation_requests/);
+  assert.match(pendingRoute, /requestId:row\.request_id/);
+  assert.match(proposalPrRunnerSource, /proposal\.requestId/);
+  assert.match(proposalPrRunnerSource, /canRetryProposalRequest\(requestId\)/);
+  assert.match(proposalPrRunnerSource, /retry limit was already used/);
+});
+
+test("retry lineage permits one retry and rejects retry proposals", () => {
+  const initialRequestId = "123e4567-e89b-42d3-a456-426614174000";
+  assert.equal(canRetryProposalRequest(initialRequestId), true);
+  assert.equal(canRetryProposalRequest(initialRequestId + ".retry1"), false);
+  assert.equal(canRetryProposalRequest(""), false);
+  assert.equal(canRetryProposalRequest("short"), false);
+});
+
+
+test("main scheduled runner routes deterministic repairs from an immutable source before any inference", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/mehran-intelligence-runner.yml", import.meta.url), "utf8");
+  assert.match(workflow, /planIntelligenceRepairRoute/);
+  assert.match(workflow, /git", \["rev-parse", baseSha \+ ":" \+ targetPath\]/);
+  assert.match(workflow, /git", \["hash-object", "--stdin"\]/);
+  assert.match(workflow, /payload\.deterministicOnly === true && repairRoute\.mode !== "deterministic_no_ai"/);
+  assert.match(workflow, /repairRuleId: repairRoute\.repairRuleId/);
+  assert.match(workflow, /mode=deterministic-repair-proposals/);
 });

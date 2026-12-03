@@ -139,6 +139,11 @@ jobs:
       - name: Run Worker smoke tests
         run: node --test scripts/worker-smoke.test.mjs
 
+      - name: Run deterministic repair routing tests
+        run: node --check scripts/intelligence-repair-routing.mjs && node --test scripts/intelligence-repair-routing.test.mjs
+      - name: Run deterministic repair catalog tests
+        run: node --check scripts/intelligence-deterministic-repair.mjs && node --test scripts/intelligence-deterministic-repair.test.mjs
+
       - name: Run Intelligence patch generation service retry tests
         run: node --test scripts/intelligence-patch-generation-service.test.mjs
 
@@ -160,6 +165,9 @@ jobs:
 
       - name: Run Intelligence checkpoint integrity tests
         run: node --check scripts/intelligence-checkpoint.mjs && node --test scripts/intelligence-checkpoint.test.mjs
+
+      - name: Run Intelligence multi-task orchestration contract tests
+        run: node --check scripts/intelligence-package-completion.mjs && node --test scripts/intelligence-package-completion.test.mjs scripts/intelligence-orchestration-contract.test.mjs
 
       - name: Run Intelligence answer quality gate tests
         run: node --check scripts/intelligence-answer-quality.mjs && node --test scripts/intelligence-answer-quality.test.mjs
@@ -200,6 +208,10 @@ jobs:
 
       - name: Run Intelligence security audit pattern regression tests
         run: node --test scripts/intelligence-security-audit-patterns.test.mjs
+      - name: Run deterministic static security audit executor tests
+        run: node --check scripts/intelligence-static-security-audit.mjs && node --test scripts/intelligence-static-security-audit.test.mjs
+      - name: Run bounded Intelligence test-result summary tests
+        run: node --check scripts/intelligence-test-result-summary.mjs && node --test scripts/intelligence-test-result-summary.test.mjs
 
       - name: Run local Music Studio control-plane tests
         run: python -m unittest discover -s engine -p 'test_*.py' -v

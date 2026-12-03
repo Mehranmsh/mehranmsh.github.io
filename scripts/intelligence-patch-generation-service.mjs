@@ -1,6 +1,8 @@
 import { buildPatchGenerationPrompt, validateGeneratedPatch } from "./intelligence-patch-generation.mjs";
 import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
 import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
+import { buildDeterministicRepairPatch, listDeterministicRepairRules } from "./intelligence-deterministic-repair.mjs";
+import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
 
 const REPOSITORY = "Mehranmsh/mehranmsh.github.io";
 
@@ -211,11 +213,14 @@ export async function generatePatchArtifact({
   runAI,
   fetchImpl = fetch,
   now = () => new Date().toISOString(),
-  proposalId = () => crypto.randomUUID()
+  proposalId = () => crypto.randomUUID(),
+  deterministicRuleId
 } = {}) {
-  if (!env || (!runAI && (!env.AI || typeof env.AI.run !== "function"))) return fail("ai_unavailable");
+  const deterministicMode = typeof deterministicRuleId === "string" && deterministicRuleId.length > 0;
+  if (!deterministicMode && !env) return fail("ai_unavailable");
+  if (!deterministicMode && !runAI && (!env.AI || typeof env.AI.run !== "function")) return fail("ai_unavailable");
   if (!isAllowedPatchPath(targetPath)) return fail("path_not_allowed");
-  if (!runAI && typeof reserveBudget !== "function") return fail("budget_guard_unavailable");
+  if (!deterministicMode && !runAI && typeof reserveBudget !== "function") return fail("budget_guard_unavailable");
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) return fail("invalid_base_sha");
 
   const mainCommit = await fetchCurrentMainCommit(fetchImpl);
@@ -234,6 +239,46 @@ export async function generatePatchArtifact({
   if (!sourceResponse.ok) return fail("source_fetch_failed");
   const source = await readBoundedText(sourceResponse, MAX_SOURCE_BYTES);
   if (source === null || !source.trim()) return fail("source_size_invalid");
+
+  if (deterministicMode) {
+    if (!listDeterministicRepairRules().includes(deterministicRuleId)) {
+      return fail("unknown_deterministic_rule");
+    }
+    // Defense in depth: reject a contradictory objective before inspecting
+    // the source pattern or constructing any deterministic patch.
+    const route = planIntelligenceRepairRoute({ baseSha, targetPath, source, objective });
+    if (route.mode !== "deterministic_no_ai" || route.repairRuleId !== deterministicRuleId) {
+      return fail("deterministic_objective_mismatch");
+    }
+    const deterministic = buildDeterministicRepairPatch({ ruleId: deterministicRuleId, baseSha, targetPath, source });
+    if (!deterministic.ok) return deterministic;
+    const finalMainCommit = await fetchCurrentMainCommit(fetchImpl);
+    if (!finalMainCommit.ok) return fail("main_commit_recheck_failed");
+    if (finalMainCommit.sha !== baseSha) return fail("stale_base_sha");
+    let artifact;
+    try {
+      artifact = await createPatchArtifactRecord({
+        proposalId: proposalId(),
+        createdAt: now(),
+        baseSha,
+        targetPaths: [targetPath],
+        summary: deterministic.summary,
+        diff: deterministic.diff
+      });
+    } catch {
+      return fail("artifact_creation_failed");
+    }
+    if (!artifact?.ok) return artifact;
+    return {
+      ok: true,
+      artifact: artifact.artifact,
+      artifactSha256: artifact.artifactSha256,
+      validation: deterministic.validation,
+      model: null,
+      provider: "none",
+      mode: "deterministic_no_ai"
+    };
+  }
 
   const prompt = buildPatchGenerationPrompt({ baseSha, objective, source, targetPath });
   if (!prompt.ok) return prompt;

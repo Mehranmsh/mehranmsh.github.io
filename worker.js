@@ -2,6 +2,7 @@ import { buildDeterministicRoutinePlan } from "./scripts/intelligence-routine-pl
 import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";
 import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";
 import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";
+import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";
 import { isAllowedPatchPath, isAllowedInspectionPath } from "./scripts/intelligence-patch-policy.mjs";
 import { validatePrivateIntelligenceMission, classifyPrivateIntelligenceMission, resolvePrivateIntelligenceInspectionPaths } from "./scripts/intelligence-inbox-schema.mjs";
 import { selectMemoryContext } from "./scripts/intelligence-memory-ranking.mjs";
@@ -19,6 +20,7 @@ import { buildIntelligenceAcceptanceCriteria, getIntelligenceAcceptanceEvidenceC
 import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";
 import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";
 import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";
+import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";
 
 function isAutomaticIntelligenceAIEnabled(env) {
   return env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
@@ -6202,8 +6204,8 @@ async function refreshIntelligenceWorkPackageSnapshot(env, packageId) {
   counts.optionalQueued = optionalPendingTasks.filter(task => ["queued","accepted"].includes(task.status)).length;
   counts.retryWaiting -= optionalPendingTasks.filter(task => task.status === "retry_wait").length;
   const objectiveVerification = verifyIntelligenceObjective(packageScope.acceptanceCriteria, tasks);
-  const allRequiredCompleted = counts.total > 0 && counts.completed + counts.optionalQueued === counts.total;
-  const objectiveComplete = allRequiredCompleted && counts.optionalQueued === 0 && objectiveVerification.verified;
+  const allRequiredCompleted = areRequiredIntelligenceTasksComplete({ total: counts.total, completed: counts.completed, optionalPendingCount: optionalPendingTasks.length });
+  const objectiveComplete = allRequiredCompleted && optionalPendingTasks.length === 0 && objectiveVerification.verified;
   const hasRunnableQueued = counts.queued - counts.optionalQueued > counts.blockedDependencies;
   // Optional AI work may be deferred, but it never counts as completion or blocks required deterministic work.
   const status = objectiveComplete ? "completed"
@@ -6317,8 +6319,11 @@ export function validateIntelligenceWorkPackage(input) {
     const validPatchObjective = actionType !== "propose_code_patch" || (typeof patchObjective === "string" && patchObjective.trim().length >= 12 && patchObjective.length <= 800);
     const patchBaseSha = actionType === "propose_code_patch" ? item?.baseSha : undefined;
     const validPatchBaseSha = actionType !== "propose_code_patch" || (typeof patchBaseSha === "string" && /^[a-f0-9]{40}$/.test(patchBaseSha));
+    const deterministicOnly = actionType === "propose_code_patch" ? item?.deterministicOnly : undefined;
+    const validDeterministicOnly = actionType !== "propose_code_patch" ||
+      deterministicOnly === undefined || typeof deterministicOnly === "boolean";
     if (!taskId || !/^[A-Za-z0-9._:-]{1,80}$/.test(taskId) || known.has(taskId) || !taskTitle ||
-        !globalAllowedActions.includes(actionType) || (scopedActionsDeclared && !scopedActions.includes(actionType)) || !validDependencies || !validInspectPaths || !validTestBaseSha || !validPatchObjective || !validPatchBaseSha || !validPatchTargetPath || (actionType !== "inspect_repository" && Object.hasOwn(item || {}, "paths")) || (actionType !== "run_repository_tests" && actionType !== "propose_code_patch" && Object.hasOwn(item || {}, "baseSha")) || (actionType !== "propose_code_patch" && (Object.hasOwn(item || {}, "objective") || Object.hasOwn(item || {}, "targetPath"))) || dependencies.length > 10) {
+        !globalAllowedActions.includes(actionType) || (scopedActionsDeclared && !scopedActions.includes(actionType)) || !validDependencies || !validInspectPaths || !validTestBaseSha || !validPatchObjective || !validPatchBaseSha || !validPatchTargetPath || !validDeterministicOnly || (actionType !== "propose_code_patch" && Object.hasOwn(item || {}, "deterministicOnly")) || (actionType !== "inspect_repository" && Object.hasOwn(item || {}, "paths")) || (actionType !== "run_repository_tests" && actionType !== "propose_code_patch" && Object.hasOwn(item || {}, "baseSha")) || (actionType !== "propose_code_patch" && (Object.hasOwn(item || {}, "objective") || Object.hasOwn(item || {}, "targetPath"))) || dependencies.length > 10) {
       return fail("Invalid task definition or action outside the bounded capability allowlist.");
     }
     if (new Set(dependencies).size !== dependencies.length ||
@@ -6330,7 +6335,7 @@ export function validateIntelligenceWorkPackage(input) {
       return fail("Required tasks cannot depend on deferred optional AI tasks.");
     }
     known.add(taskId);
-    normalized.push({ taskId, title: taskTitle, description, actionType, dependencies, ...(paths ? { paths } : {}), ...(baseSha ? { baseSha } : {}), ...(patchBaseSha ? { baseSha: patchBaseSha } : {}), ...(patchObjective ? { objective: patchObjective.trim() } : {}), ...(patchTargetPath ? { targetPath: patchTargetPath } : {}) });
+    normalized.push({ taskId, title: taskTitle, description, actionType, dependencies, ...(paths ? { paths } : {}), ...(baseSha ? { baseSha } : {}), ...(patchBaseSha ? { baseSha: patchBaseSha } : {}), ...(patchObjective ? { objective: patchObjective.trim() } : {}), ...(patchTargetPath ? { targetPath: patchTargetPath } : {}), ...(typeof deterministicOnly === "boolean" ? { deterministicOnly } : {}) });
   }
   return { ok: true, idempotencyKey, title, objective, priority, scope, scopeJson, tasks: normalized };
 }
@@ -6465,7 +6470,7 @@ async function createIntelligenceWorkPackage(env, input) {
   ];
   for (const item of tasks) {
     statements.push(env.DB.prepare("INSERT INTO intelligence_tasks(id,title,description,assigned_to,priority,status,requires_approval,result_text,created_by,action_type,action_payload,work_package_id,max_attempts) VALUES(?,?,?,'mehran_intelligence',?,'queued',0,'','mehran_intelligence',?,?,?,3)")
-      .bind(packageId + ":" + item.taskId, item.title, item.description, priority, item.actionType, JSON.stringify({ sourceTaskId: item.taskId, ...(item.paths ? { paths: item.paths } : {}), ...(item.baseSha ? { baseSha: item.baseSha } : {}), ...(item.objective ? { objective: item.objective } : {}), ...(item.targetPath ? { targetPath: item.targetPath } : {}) }), packageId));
+      .bind(packageId + ":" + item.taskId, item.title, item.description, priority, item.actionType, JSON.stringify({ sourceTaskId: item.taskId, ...(item.paths ? { paths: item.paths } : {}), ...(item.baseSha ? { baseSha: item.baseSha } : {}), ...(item.objective ? { objective: item.objective } : {}), ...(item.targetPath ? { targetPath: item.targetPath } : {}), ...(item.deterministicOnly === true ? { deterministicOnly: true } : {}) }), packageId));
     for (const dependency of item.dependencies) {
       statements.push(env.DB.prepare("INSERT INTO intelligence_task_dependencies(task_id,depends_on_task_id) VALUES(?,?)")
         .bind(packageId + ":" + item.taskId, packageId + ":" + dependency));
@@ -8026,7 +8031,7 @@ export default {
           const claimTokenHash = await sha256(crypto.randomUUID());
           diagnosticStage = "claim_candidate";
           const claimed = await env.DB.prepare(
-            "UPDATE intelligence_tasks SET status='in_progress',attempts=CASE WHEN work_package_id IS NOT NULL THEN COALESCE(attempts,0)+1 ELSE attempts END,agent_claimed_at=CURRENT_TIMESTAMP,agent_claim_token_hash=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status=? AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND (action_type IN ('project_status_report','social_metrics_report') OR (work_package_id IS NOT NULL AND action_type IN ('service_health_report','repository_quality_check') AND EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type)))"
+            "UPDATE intelligence_tasks SET status='in_progress',attempts=CASE WHEN work_package_id IS NOT NULL THEN COALESCE(attempts,0)+1 ELSE attempts END,agent_claimed_at=CURRENT_TIMESTAMP,agent_claim_token_hash=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status=? AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND (action_type IN ('project_status_report','social_metrics_report') OR (work_package_id IS NOT NULL AND action_type IN ('service_health_report','repository_quality_check') AND EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type AND NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=intelligence_tasks.id AND p.status<>'completed')))"
           ).bind(claimTokenHash,candidate.id,candidate.status).run();
           if (!Number(claimed?.meta?.changes || 0)) continue;
           processed++;
@@ -8231,16 +8236,17 @@ export default {
         }
         if (path === "/agent/v1/patch-proposals/generate" && method === "POST") {
           const body = await readBody(request);
-          if (!body || Object.keys(body).sort().join(",") !== "baseSha,objective,requestId,targetPath" ||
+          if (!body || !["baseSha,objective,requestId,targetPath","baseSha,objective,repairRuleId,requestId,targetPath"].includes(Object.keys(body).sort().join(",")) ||
               typeof body.baseSha !== "string" || !/^[a-f0-9]{40}$/.test(body.baseSha) ||
               typeof body.objective !== "string" || body.objective.trim().length < 12 ||
-              body.objective.length > 800 || !isAllowedPatchPath(body.targetPath) || typeof body.requestId !== "string" ||
+              body.objective.length > 800 || !isAllowedPatchPath(body.targetPath) ||
+              (body.repairRuleId !== undefined && !listDeterministicRepairRules().includes(body.repairRuleId)) || typeof body.requestId !== "string" ||
               !/^[A-Za-z0-9._:-]{8,160}$/.test(body.requestId)) {
             return json({ success: false, error: "A current base SHA, bounded objective, and stable request ID are required.", diagnostic: { stage: "patch_request_validation", code: "request_contract_invalid" } },400);
           }
           await ensureIntelligencePatchProposalTable(env);
           await ensureIntelligencePatchGenerationRequestsTable(env);
-          const requestHash = await sha256(body.baseSha + "\n" + body.objective.trim() + "\n" + body.targetPath);
+          const requestHash = await sha256(body.baseSha + "\n" + body.objective.trim() + "\n" + body.targetPath + "\n" + (body.repairRuleId || "ai"));
           const readRequest = () => env.DB.prepare(
             "SELECT request_id,request_hash,base_sha,status,proposal_id,target_path,summary,artifact_path,artifact_sha256,diff_sha256,validation_mode,failure_code,created_at,updated_at FROM intelligence_patch_generation_requests WHERE request_id=?"
           ).bind(body.requestId).first();
@@ -8318,6 +8324,7 @@ export default {
             baseSha:body.baseSha,
             objective:body.objective.trim(),
             targetPath:body.targetPath,
+            deterministicRuleId:body.repairRuleId,
             // Retain the reservation hook for deterministic Worker test hooks and legacy callers.
             // Production inference uses runIntelligenceAI, which owns its own reservation lifecycle.
             reserveBudget:credits => reserveSocialWorkersAIBudget(env,credits,"intelligence"),
@@ -8473,13 +8480,14 @@ export default {
         }
         if (path === "/agent/v1/patch-proposals/pending" && method === "GET") {
           await ensureIntelligencePatchProposalTable(env);
+          await ensureIntelligencePatchGenerationRequestsTable(env);
           const rows = await env.DB.prepare(
-            "SELECT proposal_id,base_sha,target_path,summary,artifact_path,artifact_sha256,diff_sha256,created_at FROM intelligence_patch_proposals WHERE status='stored' OR (status='claimed' AND claimed_at < datetime('now','-15 minutes')) ORDER BY created_at ASC LIMIT 3"
+            "SELECT p.proposal_id,p.base_sha,p.target_path,p.summary,p.artifact_path,p.artifact_sha256,p.diff_sha256,p.created_at,COALESCE(g.request_id,'') AS request_id FROM intelligence_patch_proposals p LEFT JOIN intelligence_patch_generation_requests g ON g.proposal_id=p.proposal_id WHERE p.status='stored' OR (p.status='claimed' AND p.claimed_at < datetime('now','-15 minutes')) ORDER BY p.created_at ASC LIMIT 3"
           ).all();
           return json({success:true,proposals:(rows.results || []).map(row => ({
             proposalId:row.proposal_id,baseSha:row.base_sha,targetPath:row.target_path,
             summary:row.summary,path:row.artifact_path,artifactSha256:row.artifact_sha256,
-            diffSha256:row.diff_sha256,createdAt:row.created_at
+            diffSha256:row.diff_sha256,createdAt:row.created_at,requestId:row.request_id
           }))});
         }
         if (path === "/agent/v1/patch-proposals/claim" && method === "POST") {
@@ -9048,9 +9056,9 @@ export default {
           counts.retryWaiting -= optionalPendingTasks.filter(task => task.status === "retry_wait").length;
           const reportIsQuiescent = isIntelligenceReportQuiescent(counts);
           const objectiveVerification = verifyIntelligenceObjective(packageScope.acceptanceCriteria, rows);
-          const allRequiredCompleted = counts.completed + counts.optionalQueued === counts.total;
+          const allRequiredCompleted = areRequiredIntelligenceTasksComplete({ total: counts.total, completed: counts.completed, optionalPendingCount: optionalPendingTasks.length });
           const hasRunnableQueued = counts.queued - counts.optionalQueued > counts.blockedDependencies;
-          const status = allRequiredCompleted && counts.optionalQueued === 0 && objectiveVerification.verified ? "completed"
+          const status = allRequiredCompleted && optionalPendingTasks.length === 0 && objectiveVerification.verified ? "completed"
             : allRequiredCompleted ? "attention_required"
             : counts.inProgress ? "in_progress"
             : counts.retryWaiting && !hasRunnableQueued ? "waiting_retry"
@@ -9101,13 +9109,20 @@ export default {
           try {
           // Claim modes are explicit and fail closed: routine actions are deterministic; AI mode can claim only patch proposals.
           const claimMode = url.searchParams.get("mode") || "all";
+          const deterministicProposalMode = claimMode === "deterministic-repair-proposals";
           const claimableActionTypes = claimMode === "deterministic"
             ? "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests'"
-            : claimMode === "patch-proposals-only"
+            : claimMode === "patch-proposals-only" || deterministicProposalMode
               ? "'propose_code_patch'"
               : claimMode === "all"
                 ? "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch'"
                 : "";
+          const candidatePayloadFilter = deterministicProposalMode
+            ? " AND json_valid(t.action_payload) AND json_extract(t.action_payload,'$.deterministicOnly')=1"
+            : "";
+          const updatePayloadFilter = deterministicProposalMode
+            ? " AND json_valid(action_payload) AND json_extract(action_payload,'$.deterministicOnly')=1"
+            : "";
           // Recover only claims made by this agent API; never reset manually managed in-progress tasks.
           diagnosticStage = "recover_expired_max_attempts";
           await env.DB.prepare(
@@ -9123,14 +9138,14 @@ export default {
             "UPDATE intelligence_tasks SET status='queued',updated_at=CURRENT_TIMESTAMP WHERE status='awaiting_approval' AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND (work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type))"
           ).run();
           const candidate = await env.DB.prepare(
-            "SELECT t.id,t.status FROM intelligence_tasks t WHERE t.assigned_to IN ('mehran_intelligence','shared') AND t.status IN ('queued','accepted','retry_wait') AND t.requires_approval=0 AND t.action_type IN (" + claimableActionTypes + ") AND (t.work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=t.work_package_id AND scoped.value=t.action_type)) AND COALESCE(t.attempts,0)<COALESCE(t.max_attempts,3) AND (t.next_attempt_at IS NULL OR datetime(t.next_attempt_at)<=datetime('now')) AND NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=t.id AND p.status<>'completed') AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=t.id AND q.status='active') ORDER BY CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,CASE WHEN t.work_package_id IS NOT NULL AND EXISTS (SELECT 1 FROM intelligence_tasks prior WHERE prior.work_package_id=t.work_package_id AND prior.status='completed') THEN 0 ELSE 1 END,t.created_at ASC LIMIT 1"
+            "SELECT t.id,t.status FROM intelligence_tasks t WHERE t.assigned_to IN ('mehran_intelligence','shared') AND t.status IN ('queued','accepted','retry_wait') AND t.requires_approval=0 AND t.action_type IN (" + claimableActionTypes + ")" + candidatePayloadFilter + " AND (t.work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=t.work_package_id AND scoped.value=t.action_type)) AND COALESCE(t.attempts,0)<COALESCE(t.max_attempts,3) AND (t.next_attempt_at IS NULL OR datetime(t.next_attempt_at)<=datetime('now')) AND NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=t.id AND p.status<>'completed') AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=t.id AND q.status='active') ORDER BY CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,CASE WHEN t.work_package_id IS NOT NULL AND EXISTS (SELECT 1 FROM intelligence_tasks prior WHERE prior.work_package_id=t.work_package_id AND prior.status='completed') THEN 0 ELSE 1 END,t.created_at ASC LIMIT 1"
           ).first();
           if (!candidate) return json({success:true,task:null});
           diagnosticStage = "generate_claim_token";
           const claimToken = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
           const claimTokenHash = await sha256(claimToken);
           const claimed = await env.DB.prepare(
-            "UPDATE intelligence_tasks SET status='in_progress',attempts=COALESCE(attempts,0)+1,agent_claimed_at=CURRENT_TIMESTAMP,agent_claim_token_hash=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('queued','accepted','retry_wait') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN (" + claimableActionTypes + ") AND (work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type)) AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active')"
+            "UPDATE intelligence_tasks SET status='in_progress',attempts=COALESCE(attempts,0)+1,agent_claimed_at=CURRENT_TIMESTAMP,agent_claim_token_hash=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('queued','accepted','retry_wait') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN (" + claimableActionTypes + ")" + updatePayloadFilter + " AND (work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type)) AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active') AND NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=intelligence_tasks.id AND p.status<>'completed')"
           ).bind(claimTokenHash,candidate.id).run();
           if (!Number(claimed?.meta?.changes || 0)) return json({success:true,task:null,retry:true});
           diagnosticStage = "load_claimed_task";
