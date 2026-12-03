@@ -9,6 +9,9 @@ on:
       - "scripts/intelligence-proposal-pr-integrity.test.mjs"
       - "scripts/intelligence-proposal-retry.mjs"
       - "scripts/intelligence-proposal-retry.test.mjs"
+      - "scripts/intelligence-proposal-pr-runner.test.mjs"
+      - "scripts/intelligence-test-result-summary.mjs"
+      - "scripts/intelligence-test-result-summary.test.mjs"
       - "scripts/intelligence-capabilities.test.mjs"
       - ".github/workflows/intelligence-patch-tests.yml"
 
@@ -41,4 +44,6 @@ jobs:
           scripts/intelligence-patch-policy.test.mjs
           scripts/intelligence-private-patch-store.test.mjs
           scripts/intelligence-proposal-retry.test.mjs
+          scripts/intelligence-proposal-pr-runner.test.mjs
+          scripts/intelligence-test-result-summary.test.mjs
           scripts/intelligence-proposal-pr-integrity.test.mjs
