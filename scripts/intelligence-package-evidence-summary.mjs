@@ -3,6 +3,7 @@ const ACTIONS = new Set([
   "inspect_repository", "run_repository_tests", "propose_code_patch"
 ]);
 const STATUSES = new Set([
+  "waiting_retry", "attention_required",
   "queued", "accepted", "in_progress", "retry_wait", "completed",
   "blocked", "failed", "cancelled", "awaiting_approval"
 ]);
