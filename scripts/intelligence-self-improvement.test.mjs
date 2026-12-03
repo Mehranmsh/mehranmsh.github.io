@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { buildDeterministicRoutinePlan } from "./intelligence-routine-planner.mjs";
 import {
   shouldRunIntelligenceSelfRepair,
   isSafeIntelligenceSelfRepairOutcome,
@@ -241,13 +242,16 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.match(submitted.mission, /non_retryable_agent_error/);
   assert.match(submitted.mission, /http_400_bad_request/);
   assert.match(submitted.mission, /root_cause_http_400_bad_request/);
-  assert.match(submitted.mission, /deterministic remediation plan/i);
+  assert.match(submitted.mission, /bounded diagnostic codes and counters/);
   assert.match(submitted.mission, /"source":"objective_verification"/);
   assert.match(submitted.mission, /verify_objective_acceptance_criteria_unproven/);
   assert.match(submitted.mission, /"criteriaPassed":1/);
   assert.match(submitted.mission, /"automaticExecution":false/);
-  assert.match(submitted.mission, /isolated proposal runner test it and open a draft review PR/);
-  assert.match(submitted.mission, /Never bypass terminal prerequisites/);
+  assert.match(submitted.mission, /"requiresReview":true/);
+  const routinePlan = buildDeterministicRoutinePlan(submitted.mission, { baseSha: "a".repeat(40) });
+  assert.ok(routinePlan, "sanitized diagnostics must remain eligible for deterministic planning");
+  assert.ok(routinePlan.tasks.some(task => task.actionType === "inspect_repository"));
+  assert.ok(routinePlan.tasks.some(task => task.actionType === "run_repository_tests"));
 });
 
 
@@ -370,4 +374,54 @@ test("self-repair outcome is successful only for a submitted mission or explicit
   assert.equal(isSafeIntelligenceSelfRepairOutcome({ skipped: true, reason: "owner_or_repository_identity_unavailable" }), false);
   assert.equal(isSafeIntelligenceSelfRepairOutcome({ success: false, skipped: true, reason: "planner_error" }), false);
   assert.equal(isSafeIntelligenceSelfRepairOutcome({ success: false }), false);
+});
+
+test("self-repair diagnostics stay read-only and route through deterministic planning", async () => {
+  const calls = [];
+  const fetchImpl = async (url, options = {}) => {
+    calls.push({ url, options });
+    if (url.endsWith("/scope-diagnostics")) return {
+      ok: true,
+      json: async () => ({
+        packages: { total: 4, attentionRequiredCount: 1 },
+        blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 2 }],
+        taskEligibility: [{ eligibility: "dependency_terminal", taskCount: 1 }],
+        attentionRequiredDiagnostics: {
+          objectiveVerification: [{ reason: "acceptance_criteria_unproven", packageCount: 1, criteriaPassed: 2, criteriaTotal: 3 }]
+        },
+        nonRetryableFailureDiagnostics: {
+          inspected: 2,
+          categories: [{ actionType: "propose_code_patch", category: "http_400_bad_request", taskCount: 1 }],
+          failureFingerprints: [{
+            actionType: "propose_code_patch", id: "analysis_output_invalid", priority: "high", count: 1,
+            rootCause: "Analysis output failed validation",
+            recommendation: "Create a deterministic regression test and update the producer contract."
+          }]
+        }
+      })
+    };
+    return {
+      ok: true,
+      json: async () => ({ success: true, workPackageId: "deterministic-package", status: "queued", taskCount: 2, planner: "deterministic_routine" })
+    };
+  };
+  const result = await runIntelligenceSelfRepair({
+    baseUrl: "https://worker.example",
+    ownerToken: "x".repeat(48),
+    baseSha: "a".repeat(40),
+    eventName: "schedule",
+    now: new Date("2026-11-30T10:07:00.000Z"),
+    fetchImpl
+  });
+  assert.equal(result.success, true);
+  const submitted = JSON.parse(calls[1].options.body);
+  assert.equal(submitted.automatic, true);
+  const deterministicPlan = buildDeterministicRoutinePlan(submitted.mission, { baseSha: "a".repeat(40) });
+  assert.ok(deterministicPlan, "diagnostic mission must not fall through to AI planning");
+  assert.ok(deterministicPlan.tasks.some(task => task.actionType === "inspect_repository"));
+  assert.ok(deterministicPlan.tasks.some(task => task.actionType === "run_repository_tests"));
+  assert.match(submitted.mission, /analysis_output_invalid/);
+  assert.doesNotMatch(submitted.mission, /Create a deterministic regression test/);
+  assert.doesNotMatch(submitted.mission, /\\b(fix|repair|change|modify|update|edit|implement|build|create|add|remove|delete|refactor|improve|enhance|optimize|deploy|merge|apply|write|resolve|remediate|harden|secure|upgrade|install|configure|migrate|rewrite|correct|address)\\b/i);
+  assert.doesNotMatch(submitted.mission, /\\b(secret|credential|wallet|transaction)\\s*[:=]/i);
 });
