@@ -28,11 +28,11 @@ function summarizeFailureFingerprints(diagnostics = {}) {
     "patch_generation_rejected", "unclassified_executor_error", "unclassified_failure"
   ]);
   const safeText = value => String(value || "")
-    .replace(/Bearer\\s+[^\\s,;]+/gi, "Bearer [redacted]")
+    .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
     .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[redacted]")
     .replace(/sk-[A-Za-z0-9_-]{20,}/g, "[redacted]")
     .replace(/[A-Za-z0-9_=-]{48,}/g, "[redacted]")
-    .replace(/[\\r\\n\\t]+/g, " ")
+    .replace(/[\r\n\t]+/g, " ")
     .slice(0, 180);
   return rows.slice(0, 8).flatMap(row => {
     const id = String(row?.id || "");
