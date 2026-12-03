@@ -103,9 +103,19 @@ test("proposal runner can resume after branch creation or a lost draft-PR respon
   assert.doesNotMatch(source, /git\\s+push\\s+--force|DELETE.*refs\/heads|git.*branch.*-D/i);
 });
 
-test("stale runner claims are recoverable only after lease expiry and within the attempt cap", () => {
-  assert.ok(workerSource.includes("p.status='claimed' AND p.claimed_at < datetime('now','-15 minutes') AND p.attempts<p.max_attempts"));
-  assert.ok(workerSource.includes("status='claimed' AND claimed_at < datetime('now','-15 minutes') AND attempts>=max_attempts"));
-  assert.ok(workerSource.includes("attempts=attempts+1,next_attempt_at=NULL WHERE proposal_id=? AND attempts<max_attempts AND"));
-  assert.ok(workerSource.includes("status='retry_wait' AND next_attempt_at IS NOT NULL AND datetime(next_attempt_at)<=datetime('now')"));
+test("stale runner claims recover after lease expiry and exhausted claims become terminal", () => {
+  const pendingStart = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/pending" && method === "GET")');
+  const claimStart = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/claim" && method === "POST")', pendingStart);
+  assert.ok(pendingStart >= 0 && claimStart > pendingStart);
+  const pendingRoute = workerSource.slice(pendingStart, claimStart);
+  const terminalizeAt = pendingRoute.indexOf("UPDATE intelligence_patch_proposals SET status='failed'");
+  const selectAt = pendingRoute.indexOf("SELECT p.proposal_id");
+  assert.ok(terminalizeAt >= 0 && selectAt > terminalizeAt, "exhausted stale claims must be terminalized before the pending queue is returned");
+  assert.ok(pendingRoute.includes("SET status='failed',last_error_code='claim_lease_exhausted',next_attempt_at=NULL WHERE status='claimed' AND claimed_at < datetime('now','-15 minutes') AND attempts>=max_attempts"));
+  assert.ok(pendingRoute.includes("p.status='claimed' AND p.claimed_at < datetime('now','-15 minutes') AND p.attempts<p.max_attempts"));
+  assert.ok(pendingRoute.includes("datetime(p.next_attempt_at)<=datetime('now')"));
+  const claimEnd = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/complete" && method === "POST")', claimStart);
+  const claimRoute = workerSource.slice(claimStart, claimEnd);
+  assert.ok(claimRoute.includes("WHERE proposal_id=? AND attempts<max_attempts AND"));
+  assert.ok(claimRoute.includes("status='claimed' AND claimed_at < datetime('now','-15 minutes')"));
 });
