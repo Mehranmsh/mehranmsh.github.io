@@ -19,7 +19,7 @@ test("routes a unique safe deterministic match only when the objective explicitl
   });
 });
 
-test("does not apply a matching source rule to an unrelated objective", () => {
+test("does not apply a matching source rule when the objective explicitly forbids debugger removal", () => {\n  const route = planIntelligenceRepairRoute({\n    baseSha, targetPath, objective: "Do not remove the debugger statement; preserve it",\n    source: "const ready = true;\\ndebugger;\\n"\n  });\n  assert.equal(route.mode, "quota_guarded_ai_fallback");\n  assert.equal(route.reason, "objective_not_matched");\n});\n\ntest("does not apply a matching source rule to an unrelated objective", () => {
   const route = planIntelligenceRepairRoute({
     baseSha, targetPath, objective: "Fix the module import resolution failure",
     source: "const ready = true;\ndebugger;\n"
