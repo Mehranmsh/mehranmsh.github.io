@@ -4589,11 +4589,12 @@ test("verified proposal PR runner preserves GitHub list responses for idempotent
   assert.match(proposalPrRunnerSource, /pulls\?state=all&head=/);
   assert.match(proposalPrRunnerSource, /existingOpenPr/);
   assert.match(proposalPrRunnerSource, /existingClosedPr/);
-  assert.match(proposalPrRunnerSource, /automatic reopening is disabled/);
+  assert.match(proposalPrRunnerSource, /isVerifiedExistingProposalReview/);
   assert.match(proposalPrRunnerSource, /failure\.status = response\.status/);
   assert.match(proposalPrRunnerSource, /git\/ref\/heads\//);
-  assert.match(proposalPrRunnerSource, /existingCommit\.tree\?\.sha !== tree\.sha/);
-  assert.match(proposalPrRunnerSource, /existingCommit\.parents\?\.\[0\]\?\.sha !== baseSha/);
+  assert.match(proposalPrRunnerSource, /branchCommit\.tree\?\.sha !== tree\.sha/);
+  assert.match(proposalPrRunnerSource, /branchCommit\.parents\?\.\[0\]\?\.sha !== baseSha/);
+  assert.match(proposalPrRunnerSource, /Verified closed review PR/);
 });
 
 test("unmatched deterministic repairs fall through to the guarded AI proposal path", () => {
