@@ -46,12 +46,12 @@ test("trims trailing whitespace on exactly one line with a validated replacement
     ruleId: "trim-single-line-trailing-whitespace-v1",
     baseSha,
     targetPath,
-    source: "const ready = true;   \\nreturn ready;\\n"
+    source: "const ready = true;   \nreturn ready;\n"
   });
   assert.equal(result.ok, true);
   assert.equal(result.validation.additions, 1);
   assert.equal(result.validation.deletions, 1);
-  assert.match(result.diff, /-const ready = true;   \\n\+const ready = true;/);
+  assert.match(result.diff, /-const ready = true;   \n\+const ready = true;/);
 });
 
 test("whitespace repair rejects multiple matching lines as ambiguous", () => {
@@ -59,7 +59,7 @@ test("whitespace repair rejects multiple matching lines as ambiguous", () => {
     ruleId: "trim-single-line-trailing-whitespace-v1",
     baseSha,
     targetPath,
-    source: "const a = 1;  \\nconst b = 2;\\n"
+    source: "const a = 1;  \nconst b = 2;\n"
   });
   assert.equal(result.code, "deterministic_pattern_ambiguous");
 });
