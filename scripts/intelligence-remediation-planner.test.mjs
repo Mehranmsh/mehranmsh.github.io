@@ -315,3 +315,30 @@ test("objective-verification blockers become high-priority review-only remediati
   assert.equal(plan.safety.taskMutation, false);
   assert.equal(plan.safety.automaticRetry, false);
 });
+
+
+test("objective-verification planner rejects zero-after-floor counts and inconsistent criteria", () => {
+  const plan = buildIntelligenceRemediationPlan({
+    objectiveVerification: [
+      { reason: "fractional_package_count", packages: 0.5, criteriaPassed: 0, criteriaTotal: 1 },
+      { reason: "inconsistent_criteria", packages: 3, criteriaPassed: 4, criteriaTotal: 2 },
+      { reason: "bounded_counts", packages: 999999, criteriaPassed: 1000001, criteriaTotal: 1000002 },
+      { reason: "unsafe_reason_injection", packages: 1, reason: "private_secret_read;token" }
+    ]
+  });
+  assert.equal(plan.items.some(item => item.id === "verify_objective_fractional_package_count"), false);
+  const inconsistent = plan.items.find(item => item.id === "verify_objective_inconsistent_criteria");
+  assert.ok(inconsistent);
+  assert.equal(inconsistent.count, 3);
+  assert.equal(inconsistent.criteriaPassed, null);
+  assert.equal(inconsistent.criteriaTotal, null);
+  const bounded = plan.items.find(item => item.id === "verify_objective_bounded_counts");
+  assert.equal(bounded.count, 250);
+  assert.equal(bounded.criteriaPassed, 1000000);
+  assert.equal(bounded.criteriaTotal, 1000000);
+  const unsafe = plan.items.find(item => item.id === "verify_objective_unclassified_objective_verification");
+  assert.ok(unsafe);
+  assert.equal(JSON.stringify(plan.items).includes("private_secret_read"), false);
+  assert.equal(JSON.stringify(plan.items).includes("token"), false);
+  assert.ok(plan.items.every(item => item.automaticExecution === false && item.requiresReview === true));
+});
