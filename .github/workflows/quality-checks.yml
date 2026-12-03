@@ -205,6 +205,8 @@ jobs:
 
       - name: Run Intelligence security audit pattern regression tests
         run: node --test scripts/intelligence-security-audit-patterns.test.mjs
+      - name: Run deterministic static security audit executor tests
+        run: node --check scripts/intelligence-static-security-audit.mjs && node --test scripts/intelligence-static-security-audit.test.mjs
 
       - name: Run local Music Studio control-plane tests
         run: python -m unittest discover -s engine -p 'test_*.py' -v
