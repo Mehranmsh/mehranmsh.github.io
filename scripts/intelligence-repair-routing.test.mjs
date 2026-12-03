@@ -4,19 +4,37 @@ import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
 
 const baseSha = "a".repeat(40);
 const targetPath = "scripts/intelligence-routine-planner.mjs";
+const matchingObjective = "Remove the confirmed standalone debugger statement";
 
-test("routes a unique safe deterministic match without AI", () => {
-  const route = planIntelligenceRepairRoute({ baseSha, targetPath, source: "const ready = true;\ndebugger;\n" });
+test("routes a unique safe deterministic match only when the objective explicitly requests it", () => {
+  const route = planIntelligenceRepairRoute({
+    baseSha, targetPath, objective: matchingObjective,
+    source: "const ready = true;\ndebugger;\n"
+  });
   assert.deepEqual(route, {
     ok: true,
     mode: "deterministic_no_ai",
     repairRuleId: "remove-standalone-debugger-v1",
-    reason: "unique_deterministic_match"
+    reason: "unique_objective_matched_deterministic_rule"
   });
 });
 
+test("does not apply a matching source rule to an unrelated objective", () => {
+  const route = planIntelligenceRepairRoute({
+    baseSha, targetPath, objective: "Fix the module import resolution failure",
+    source: "const ready = true;\ndebugger;\n"
+  });
+  assert.equal(route.ok, true);
+  assert.equal(route.mode, "quota_guarded_ai_fallback");
+  assert.equal(route.repairRuleId, null);
+  assert.equal(route.reason, "objective_not_matched");
+});
+
 test("routes a valid source without a deterministic match to quota-guarded AI", () => {
-  const route = planIntelligenceRepairRoute({ baseSha, targetPath, source: "const ready = true;\n" });
+  const route = planIntelligenceRepairRoute({
+    baseSha, targetPath, objective: matchingObjective,
+    source: "const ready = true;\n"
+  });
   assert.equal(route.ok, true);
   assert.equal(route.mode, "quota_guarded_ai_fallback");
   assert.equal(route.repairRuleId, null);
@@ -24,14 +42,22 @@ test("routes a valid source without a deterministic match to quota-guarded AI", 
 });
 
 test("routes ambiguous deterministic matches to bounded AI review", () => {
-  const route = planIntelligenceRepairRoute({ baseSha, targetPath, source: "debugger;\ndebugger;\n" });
+  const route = planIntelligenceRepairRoute({
+    baseSha, targetPath, objective: matchingObjective,
+    source: "debugger;\ndebugger;\n"
+  });
   assert.equal(route.mode, "quota_guarded_ai_fallback");
   assert.equal(route.reason, "deterministic_pattern_ambiguous");
 });
 
 test("blocks unsafe paths and invalid source instead of falling through to AI", () => {
-  const unsafePath = planIntelligenceRepairRoute({ baseSha, targetPath: "worker.js", source: "const ready = true;\n" });
-  const invalidSource = planIntelligenceRepairRoute({ baseSha, targetPath, source: "" });
+  const unsafePath = planIntelligenceRepairRoute({
+    baseSha, targetPath: "worker.js", objective: matchingObjective,
+    source: "const ready = true;\n"
+  });
+  const invalidSource = planIntelligenceRepairRoute({
+    baseSha, targetPath, objective: matchingObjective, source: ""
+  });
   assert.equal(unsafePath.ok, false);
   assert.equal(unsafePath.mode, "blocked");
   assert.equal(invalidSource.ok, false);
