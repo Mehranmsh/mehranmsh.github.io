@@ -175,7 +175,7 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
       return { ok: true, json: async () => ({
         packages: { total: 20, attentionRequiredCount: 4 },
         blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 3 }],
-        nonRetryableFailureDiagnostics: { inspected: 3, categories: [{ actionType: "inspect_repository", category: "input_contract", taskCount: 3 }], failureFingerprints: [] }
+        nonRetryableFailureDiagnostics: { inspected: 3, categories: [{ actionType: "inspect_repository", category: "http_400_bad_request", taskCount: 3 }], failureFingerprints: [{ actionType: "inspect_repository", id: "root_cause_http_400_bad_request", priority: "high", rootCause: "The receiver rejected the request shape", recommendation: "Compare producer and consumer schemas", count: 3 }] }
       }) };
     }
     return { ok: true, json: async () => ({
@@ -218,7 +218,10 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.equal(submitted.automatic, true);
   assert.equal(submitted.idempotencyKey, "intelligence-self-repair:20261130T0800");
   assert.match(submitted.mission, /non_retryable_agent_error/);
-  assert.match(submitted.mission, /input_contract/);
+  assert.match(submitted.mission, /http_400_bad_request/);
+  assert.match(submitted.mission, /root_cause_http_400_bad_request/);
+  assert.match(submitted.mission, /deterministic remediation plan/i);
+  assert.match(submitted.mission, /"automaticExecution":false/);
   assert.match(submitted.mission, /Never bypass terminal prerequisites/);
 });
 
