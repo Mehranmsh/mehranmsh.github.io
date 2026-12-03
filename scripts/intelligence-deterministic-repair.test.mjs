@@ -59,7 +59,7 @@ test("whitespace repair rejects multiple matching lines as ambiguous", () => {
     ruleId: "trim-single-line-trailing-whitespace-v1",
     baseSha,
     targetPath,
-    source: "const a = 1;  \nconst b = 2;\n"
+    source: "const a = 1;  \nconst b = 2;  \n"
   });
   assert.equal(result.code, "deterministic_pattern_ambiguous");
 });
