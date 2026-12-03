@@ -13,13 +13,22 @@ export function planBoundedProposalRetry({ proposalId, baseSha, targetPath, stdo
   if (!combined || BLOCKED_FAILURE.test(combined)) {
     return { retry: false, reason: "unsafe_or_non_test_failure" };
   }
-  const pass = combined.match(/# pass (\d+)/);
-  const fail = combined.match(/# fail (\d+)/);
-  if (!fail || Number(fail[1]) < 1) {
+  // Accept only Node TAP summary records, not arbitrary "# fail 1" text
+  // printed by a test, fixture, application log, or assertion payload.
+  const tapCount = name => {
+    const match = combined.match(new RegExp("^# " + name + " ([0-9]+)\\s*$", "m"));
+    return match ? Number(match[1]) : null;
+  };
+  const total = tapCount("tests");
+  const passedCount = tapCount("pass");
+  const failedCount = tapCount("fail");
+  const cancelled = tapCount("cancelled");
+  if (total === null || passedCount === null || failedCount === null ||
+      failedCount < 1 || total !== passedCount + failedCount + (cancelled || 0)) {
     return { retry: false, reason: "test_failure_not_confirmed" };
   }
-  const failed = Math.min(100, Number(fail[1]));
-  const passed = Math.min(10000, Number(pass?.[1] || 0));
+  const failed = Math.min(100, failedCount);
+  const passed = Math.min(10000, passedCount);
   const failureClass = /AssertionError|assertion/i.test(combined)
     ? "test_assertion_failure"
     : /ERR_MODULE_NOT_FOUND|Cannot find module/i.test(combined)
