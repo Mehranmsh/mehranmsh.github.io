@@ -29,8 +29,9 @@ export function planIntelligenceRepairRoute({ baseSha, targetPath, source, objec
     { ruleId: "remove-standalone-debugger-v1", positive: debuggerPositive, negative: debuggerNegative },
     { ruleId: "trim-single-line-trailing-whitespace-v1", positive: whitespacePositive, negative: whitespaceNegative }
   ];
+  const exactlyOneRepairIntent = debuggerPositive !== whitespacePositive;
   for (const candidate of candidates) {
-    if (!candidate.positive || candidate.negative) continue;
+    if (!exactlyOneRepairIntent || !candidate.positive || candidate.negative) continue;
     const deterministic = buildDeterministicRepairPatch({
       ruleId: candidate.ruleId, baseSha, targetPath, source
     });
