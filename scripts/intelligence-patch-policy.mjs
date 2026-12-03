@@ -39,6 +39,7 @@ export function validatePatchProposal(input) {
     if(!m)return fail("invalid_hunk_header"); hunks++;
     const oldStart=Number(m[1]),newStart=Number(m[3]);
     let old=count(m[2]),neu=count(m[4]); if(old===null||neu===null||(old===0&&neu===0))return fail("invalid_hunk_counts");
+    if(!Number.isSafeInteger(oldStart)||!Number.isSafeInteger(newStart)||oldStart>1000000||newStart>1000000)return fail("invalid_hunk_position");
     if((old>0&&oldStart<1)||newStart!==(old===0?oldStart+1:oldStart))return fail("hunk_position_mismatch");
     while(old>0||neu>0){
       if(i>=lines.length)return fail("truncated_hunk");
