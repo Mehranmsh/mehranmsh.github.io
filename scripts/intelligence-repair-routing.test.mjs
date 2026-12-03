@@ -107,7 +107,7 @@ test("does not choose one deterministic repair when the objective requests two d
   const route = planIntelligenceRepairRoute({
     baseSha, targetPath,
     objective: "Remove the debugger statement and trim trailing whitespace",
-    source: "debugger;\\nconst ready = true;   \\n"
+    source: "debugger;\nconst ready = true;   \n"
   });
   assert.equal(route.mode, "quota_guarded_ai_fallback");
   assert.equal(route.repairRuleId, null);
