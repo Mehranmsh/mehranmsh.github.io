@@ -51,3 +51,6 @@ jobs:
 
       - name: Verify durable work-package state and objective evidence
         run: node --test scripts/intelligence-work-package-e2e.test.mjs
+
+      - name: Run the production runner through a real process crash and restart with an isolated Worker
+        run: node --test scripts/intelligence-runner-process-restart-e2e.test.mjs
