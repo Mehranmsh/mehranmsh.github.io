@@ -12,7 +12,7 @@ assert.notEqual(runStart, -1, "continuation job must contain an executable step"
 const bodyStart = workflow.indexOf("\n", runStart) + 1;
 const bodyEnd = workflow.indexOf("\n          NODE", bodyStart);
 assert.ok(bodyEnd > bodyStart, "continuation script must have a closing heredoc marker");
-const script = workflow.slice(bodyStart, bodyEnd).split("\n").map(line => line.startsWith("          ") ? line.slice(10) : line).join("\n");
+const commandEnd = workflow.indexOf("\n", bodyStart) + 1;\nconst script = workflow.slice(commandEnd, bodyEnd).split("\n").map(line => line.startsWith("          ") ? line.slice(10) : line).join("\n");
 assert.match(workflow.slice(sectionStart), /const maxDepth = 5;/);
 assert.match(workflow.slice(sectionStart), /snapshot\?\.readOnly !== true/);
 assert.match(workflow.slice(sectionStart), /eligibleCount === 0/);
