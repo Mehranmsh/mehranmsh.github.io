@@ -243,7 +243,7 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.match(submitted.mission, /http_400_bad_request/);
   assert.match(submitted.mission, /root_cause_http_400_bad_request/);
   assert.match(submitted.mission, /bounded diagnostic codes and counters/);
-  assert.match(submitted.mission, /"source":"objective_verification"/);
+  assert.match(submitted.mission, /"id":"verify_objective_acceptance_criteria_unproven"/);
   assert.match(submitted.mission, /verify_objective_acceptance_criteria_unproven/);
   assert.match(submitted.mission, /"criteriaPassed":1/);
   assert.match(submitted.mission, /"automaticExecution":false/);
