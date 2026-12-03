@@ -6789,7 +6789,7 @@ async function planIntelligenceMission(env, input) {
   try {
     const routed = await runIntelligenceAI(env, {
       messages: [{ role: "system", content: system }, { role: "user", content: userPrompt }],
-      purpose: "mission_planning", jsonMode: true, temperature: 0, maxTokens: 1000, cloudflareReservation: 25,
+      purpose: "mission_planning", jsonMode: true, temperature: 0, maxTokens: 1200, cloudflareReservation: 25,
       automatic: input?.automatic === true, operation: "mission_plan"
     });
     modelResult = routed.result;
@@ -6840,11 +6840,29 @@ async function planIntelligenceMission(env, input) {
       return fallback("ai_response_unreadable");
     }
   } else if (typeof modelResponse === "string" && modelResponse.trim() && modelResponse.length <= 12000) {
+    const jsonText = extractIntelligenceJsonObject(modelResponse);
+    if (!jsonText) {
+      console.warn("INTELLIGENCE_MISSION_PLANNER_JSON_REJECTED", JSON.stringify({
+        traceId,
+        failureKind: "complete_object_not_found",
+        responseChars: modelResponse.length,
+        hasOpeningBrace: modelResponse.includes("{"),
+        hasClosingBrace: modelResponse.includes("}")
+      }));
+      return fallback("ai_response_invalid_json");
+    }
     try {
-      const jsonText = extractIntelligenceJsonObject(modelResponse);
-      if (!jsonText) throw new Error("Complete JSON object not found");
       plan = JSON.parse(jsonText);
-    } catch {
+    } catch (parseError) {
+      const parseMessage = String(parseError?.message || "");
+      const positionMatch = parseMessage.match(/position\s+(\d+)/i);
+      console.warn("INTELLIGENCE_MISSION_PLANNER_JSON_REJECTED", JSON.stringify({
+        traceId,
+        failureKind: "json_syntax_error",
+        responseChars: modelResponse.length,
+        extractedChars: jsonText.length,
+        parsePosition: positionMatch ? Number(positionMatch[1]) : null
+      }));
       return fallback("ai_response_invalid_json");
     }
   } else {
