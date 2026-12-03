@@ -40,14 +40,14 @@ test("blocks missing test evidence and malformed proposal identity", () => {
 
 
 test("requires a structurally consistent Node TAP summary", () => {
-  const valid = "# tests 3\\n# pass 2\\n# fail 1\\n# cancelled 0\\nAssertionError";
+  const valid = "# tests 3\n# pass 2\n# fail 1\n# cancelled 0\nAssertionError";
   assert.equal(planBoundedProposalRetry({
     proposalId, baseSha: base, targetPath: path, exitCode: 1, stdout: valid
   }).retry, true);
   for (const stdout of [
     "fixture printed # fail 1",
-    "# tests 3\\n# pass 3\\n# fail 1\\n# cancelled 0",
-    "# tests 3\\n# pass 2\\n# fail 1"
+    "# tests 3\n# pass 3\n# fail 1\n# cancelled 0",
+    "# tests 3\n# pass 2\n# fail 1"
   ]) {
     assert.equal(planBoundedProposalRetry({
       proposalId, baseSha: base, targetPath: path, exitCode: 1, stdout
