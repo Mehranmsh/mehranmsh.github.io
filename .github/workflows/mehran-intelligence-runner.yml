@@ -115,6 +115,7 @@ jobs:
           import { join, sep } from "node:path";
           import { createHash } from "node:crypto";
           import { verifyIntelligenceResultCheckpoint } from "./scripts/intelligence-checkpoint.mjs";
+          import { summarizeIntelligenceWorkPackage } from "./scripts/intelligence-package-evidence-summary.mjs";
           import { fetchGitHubReadWithRetry } from "./scripts/intelligence-github-api-retry.mjs";
           import { isAllowedIntelligenceInspectionCheckpointPath } from "./scripts/intelligence-inspection-policy.mjs";
           import { areAutomaticIntelligenceAIPatchTasksEnabled } from "./scripts/intelligence-ai-policy.mjs";
@@ -1378,6 +1379,7 @@ jobs:
             for (const workPackageId of packageIds) {
               const finalState = await request(`/agent/v1/work-packages/${encodeURIComponent(workPackageId)}`, {}, ownerHeaders);
               console.log("Work package " + workPackageId + " final status: " + (finalState.workPackage?.status || "unknown"));
+              console.log("[package-task-evidence] " + JSON.stringify(summarizeIntelligenceWorkPackage(finalState)));
               console.log("Private report storage: " + (finalState.reportStorage?.stored ? "stored" : "not stored") + "; path=" + (finalState.reportStorage?.path || "none") + "; reason=" + (finalState.reportStorage?.reason || "none"));
             }
           }
