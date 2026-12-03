@@ -162,6 +162,9 @@ jobs:
       - name: Run Intelligence runner retry classification tests
         run: node --check scripts/intelligence-runner-retry-classifier.mjs && node --test scripts/intelligence-runner-retry-classifier.test.mjs
 
+      - name: Run sanitized package task evidence summary tests
+        run: node --check scripts/intelligence-package-evidence-summary.mjs && node --test scripts/intelligence-package-evidence-summary.test.mjs
+
       - name: Run bounded GitHub API read retry tests
         run: node --check scripts/intelligence-github-api-retry.mjs && node --test scripts/intelligence-github-api-retry.test.mjs
 
