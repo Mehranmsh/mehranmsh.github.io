@@ -16,7 +16,7 @@ import { classifyIntelligenceSchedulerError, classifyIntelligenceSchedulerStage 
 import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-history.mjs";
 import { learnFromIntelligencePlanOutcomes } from "./scripts/intelligence-plan-learning.mjs";
 import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } from "./scripts/intelligence-analysis-validation.mjs";
-import { buildIntelligenceAcceptanceCriteria, getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";
+import { buildIntelligenceAcceptanceCriteria, classifyIntelligenceObjectiveReportShape, getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";
 import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";
 import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";
 import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";
@@ -8899,6 +8899,14 @@ export default {
           const attentionObjectiveVerification = await env.DB.prepare(
             "SELECT COALESCE(json_extract(CASE WHEN json_valid(report_json) THEN report_json ELSE '{}' END,'$.objectiveVerification.reason'),'not_recorded') AS reason,COUNT(*) AS package_count,SUM(COALESCE(json_extract(CASE WHEN json_valid(report_json) THEN report_json ELSE '{}' END,'$.objectiveVerification.passed'),0)) AS criteria_passed,SUM(COALESCE(json_extract(CASE WHEN json_valid(report_json) THEN report_json ELSE '{}' END,'$.objectiveVerification.total'),0)) AS criteria_total FROM intelligence_work_packages WHERE status='attention_required' GROUP BY reason ORDER BY package_count DESC,reason LIMIT 20"
           ).all();
+          const attentionObjectiveReportShapes = await env.DB.prepare(
+            "SELECT report_json FROM intelligence_work_packages WHERE status='attention_required'"
+          ).all();
+          const objectiveReportShapeSummary = {};
+          for (const row of attentionObjectiveReportShapes.results || []) {
+            const shape = classifyIntelligenceObjectiveReportShape(row.report_json);
+            objectiveReportShapeSummary[shape] = (objectiveReportShapeSummary[shape] || 0) + 1;
+          }
           const attentionObjectiveVerificationSummary = (attentionObjectiveVerification.results || []).map(row => ({
             reason: cleanText(row.reason, 80) || "not_recorded",
             packageCount: Math.max(0, Number(row.package_count) || 0),
@@ -9027,7 +9035,8 @@ export default {
             taskLedger: taskLedgerSummary,
             attentionRequiredDiagnostics: {
               taskBreakdown: attentionTaskBreakdownSummary,
-              objectiveVerification: attentionObjectiveVerificationSummary
+              objectiveVerification: attentionObjectiveVerificationSummary,
+              objectiveReportShapes: objectiveReportShapeSummary
             },
             blockedTaskCauses: blockedTaskCauseSummary,
             nonRetryableFailureDiagnostics: {
