@@ -168,6 +168,41 @@ export function buildIntelligenceAcceptanceCriteria(tasks) {
   return normalizeIntelligenceAcceptanceCriteria(criteria, tasks);
 }
 
+// Read-only candidate assessment for legacy packages whose original scope omitted
+// acceptance criteria. A candidate is safe only when criteria can be derived from
+// the executor-owned action contracts and every criterion already passes against
+// persisted completed-task reports. This function never mutates package data.
+export function assessLegacyObjectiveBackfillCandidate(tasks) {
+  if (!Array.isArray(tasks) || tasks.length < 1) {
+    return { eligible: false, reason: "acceptance_tasks_required", passed: 0, total: 0 };
+  }
+  const normalizedTasks = tasks.map(task => {
+    let payload = task?.action_payload;
+    if (typeof payload === "string") {
+      try { payload = JSON.parse(payload); } catch { payload = null; }
+    }
+    return {
+      ...task,
+      taskId: typeof task?.taskId === "string" && task.taskId ? task.taskId
+        : typeof payload?.sourceTaskId === "string" && payload.sourceTaskId ? payload.sourceTaskId
+        : String(task?.id || ""),
+      actionType: typeof task?.actionType === "string" ? task.actionType
+        : typeof task?.action_type === "string" ? task.action_type : ""
+    };
+  });
+  const built = buildIntelligenceAcceptanceCriteria(normalizedTasks);
+  if (!built.valid) {
+    return { eligible: false, reason: built.reason, passed: 0, total: 0 };
+  }
+  const verification = verifyIntelligenceObjective(built.criteria, normalizedTasks);
+  return {
+    eligible: verification.verified,
+    reason: verification.reason,
+    passed: verification.passed,
+    total: verification.total
+  };
+}
+
 export function verifyIntelligenceObjective(criteria, tasks) {
   const normalized = normalizeIntelligenceAcceptanceCriteria(criteria, tasks);
   if (!normalized.valid) {

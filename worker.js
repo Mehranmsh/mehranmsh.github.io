@@ -16,7 +16,7 @@ import { classifyIntelligenceSchedulerError, classifyIntelligenceSchedulerStage 
 import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-history.mjs";
 import { learnFromIntelligencePlanOutcomes } from "./scripts/intelligence-plan-learning.mjs";
 import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } from "./scripts/intelligence-analysis-validation.mjs";
-import { buildIntelligenceAcceptanceCriteria, classifyIntelligenceObjectiveReportShape, getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";
+import { assessLegacyObjectiveBackfillCandidate, buildIntelligenceAcceptanceCriteria, classifyIntelligenceObjectiveReportShape, getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";
 import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";
 import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";
 import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";
@@ -8896,6 +8896,30 @@ export default {
             cause: cleanText(row.cause, 48) || "unknown",
             taskCount: Math.max(0, Number(row.task_count) || 0)
           }));
+          // Read-only audit of legacy attention-required packages missing acceptance criteria.
+          // We derive candidate criteria only from executor-owned report contracts and
+          // count a package as backfillable only when every criterion already verifies.
+          const legacyObjectiveRows = await env.DB.prepare(
+            "SELECT wp.id AS package_id,t.id,t.action_type,t.action_payload,t.status,t.result_text FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status='attention_required' AND (json_type(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END,'$.acceptanceCriteria') IS NULL OR json_array_length(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END,'$.acceptanceCriteria')=0) ORDER BY wp.updated_at ASC,t.created_at ASC LIMIT 2000"
+          ).all();
+          const legacyTasksByPackage = new Map();
+          for (const row of legacyObjectiveRows.results || []) {
+            const packageId = String(row.package_id || "");
+            if (!packageId) continue;
+            if (!legacyTasksByPackage.has(packageId)) legacyTasksByPackage.set(packageId, []);
+            legacyTasksByPackage.get(packageId).push(row);
+          }
+          const legacyBackfillSummary = { inspected: legacyTasksByPackage.size, eligible: 0, notEligible: 0, reasons: {} };
+          for (const tasks of legacyTasksByPackage.values()) {
+            const candidate = assessLegacyObjectiveBackfillCandidate(tasks);
+            if (candidate.eligible) legacyBackfillSummary.eligible++;
+            else {
+              legacyBackfillSummary.notEligible++;
+              const reason = cleanText(candidate.reason, 80) || "unknown";
+              legacyBackfillSummary.reasons[reason] = (legacyBackfillSummary.reasons[reason] || 0) + 1;
+            }
+          }
+          legacyBackfillSummary.truncated = (legacyObjectiveRows.results || []).length === 2000;
           const attentionObjectiveVerification = await env.DB.prepare(
             "SELECT COALESCE(json_extract(CASE WHEN json_valid(report_json) THEN report_json ELSE '{}' END,'$.objectiveVerification.reason'),'not_recorded') AS reason,COUNT(*) AS package_count,SUM(COALESCE(json_extract(CASE WHEN json_valid(report_json) THEN report_json ELSE '{}' END,'$.objectiveVerification.passed'),0)) AS criteria_passed,SUM(COALESCE(json_extract(CASE WHEN json_valid(report_json) THEN report_json ELSE '{}' END,'$.objectiveVerification.total'),0)) AS criteria_total FROM intelligence_work_packages WHERE status='attention_required' GROUP BY reason ORDER BY package_count DESC,reason LIMIT 20"
           ).all();
@@ -9036,7 +9060,8 @@ export default {
             attentionRequiredDiagnostics: {
               taskBreakdown: attentionTaskBreakdownSummary,
               objectiveVerification: attentionObjectiveVerificationSummary,
-              objectiveReportShapes: objectiveReportShapeSummary
+              objectiveReportShapes: objectiveReportShapeSummary,
+              legacyObjectiveBackfill: legacyBackfillSummary
             },
             blockedTaskCauses: blockedTaskCauseSummary,
             nonRetryableFailureDiagnostics: {
