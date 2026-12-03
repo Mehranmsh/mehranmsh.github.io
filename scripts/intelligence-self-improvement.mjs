@@ -1,3 +1,5 @@
+import { buildIntelligenceRemediationPlan } from "./intelligence-remediation-planner.mjs";
+
 export function isSafeIntelligenceSelfRepairOutcome(result = {}) {
   if (result?.success === true && typeof result.workPackageId === "string" && result.workPackageId.length > 0) {
     return true;
@@ -189,8 +191,16 @@ export async function runIntelligenceSelfRepair({
   const missionKey = eventName === "workflow_dispatch" && safeRunId
     ? "manual-" + safeRunId
     : cycleKey;
+  const remediationPlan = buildIntelligenceRemediationPlan({
+    nonRetryableFailureDiagnostics: { categories: summary.failureCategories },
+    blockedTaskCauses: summary.blockedTasks,
+    taskEligibility: summary.taskEligibility,
+    failureFingerprints: summary.failureFingerprints
+  });
   const mission = [
     "Autonomous MEHRAN INTELLIGENCE self-repair cycle. Diagnose and prioritize the largest actionable failure groups using the sanitized evidence below.",
+    "Use the deterministic remediation plan as the first selection signal. Prioritize its highest-ranked concrete root-cause item; if it reports no actionable blockers, use the sanitized diagnostics to create a bounded read-only evidence task. The plan is guidance, not permission to change protected areas or execute financial actions.",
+    "Deterministic remediation plan (read-only selection; each item requires review): " + JSON.stringify(remediationPlan),
     "Start with the highest-count concrete failure category. Inspect only the minimum relevant allowlisted source files and compare producer/consumer contracts, executor input schemas, and immutable-checkout assumptions.",
     "If evidence is sufficient, create at most one bounded single-file code patch proposal for a non-sensitive application or Intelligence executor source file, then let the isolated proposal runner test it and open a draft review PR.",
     "Use task eligibility and objective-verification evidence to identify dependency deadlocks and incomplete acceptance checks. Never bypass terminal prerequisites or revive stale tasks; create a fresh bounded work package with fresh evidence tasks, and connect a patch proposal only to prerequisites completed within that new package.",
