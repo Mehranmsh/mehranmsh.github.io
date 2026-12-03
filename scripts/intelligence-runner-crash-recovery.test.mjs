@@ -45,7 +45,8 @@ function createDatabase() {
     "CREATE TABLE IF NOT EXISTS intelligence_tasks(",
     "CREATE TABLE IF NOT EXISTS intelligence_task_dependencies(",
     "CREATE TABLE IF NOT EXISTS intelligence_task_events(",
-    "CREATE TABLE IF NOT EXISTS intelligence_notification_outbox("
+    "CREATE TABLE IF NOT EXISTS intelligence_notification_outbox(",
+    "CREATE TABLE IF NOT EXISTS intelligence_task_quarantine("
   ]) db.exec(sqlAfter(marker));
   for (const migration of [
     "ALTER TABLE intelligence_tasks ADD COLUMN work_package_id TEXT",
