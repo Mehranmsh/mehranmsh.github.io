@@ -1836,6 +1836,13 @@ test("repository architecture inventory remains deterministic through runner exe
   assert.ok(workerSource.includes("const deterministicPlan = buildDeterministicRoutinePlan(mission, { baseSha: input?.baseSha })"));
   assert.ok(workerSource.includes("aiInferenceUsed: false"));
   assert.ok(runnerSource.includes("No model inference or semantic review was used."));
+  const inventoryExecutor = runnerSource.slice(
+    runnerSource.indexOf('const paths = requestedPaths.includes("@app-inventory")'),
+    runnerSource.indexOf('const headers = {', runnerSource.indexOf('const paths = requestedPaths.includes("@app-inventory")'))
+  );
+  assert.ok(inventoryExecutor.includes('"docs/INTELLIGENCE_EXECUTION_PROTOCOL.md"'));
+  assert.doesNotMatch(inventoryExecutor, /"worker\\.js"/);
+  assert.ok(inventoryExecutor.includes('"scripts/intelligence-agent.mjs"'));
   assert.doesNotMatch(runnerSource.slice(runnerSource.indexOf('if (task.actionType === "inspect_repository")'), runnerSource.indexOf('if (task.actionType === "source_security_audit")')), /repository\/analyze/);
   assert.match(workerSource, /const claimMode = url\.searchParams\.get\("mode"\) \|\| "all"/);
   assert.match(workerSource, /claimMode === "deterministic"[\s\S]*?claimMode === "patch-proposals-only"/);
