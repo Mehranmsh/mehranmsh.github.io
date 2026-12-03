@@ -49,12 +49,14 @@ test("rejects source without a final newline and excessive source line counts", 
   }).code, "invalid_source");
 });
 
-test("never accepts a deletion or a patch targeting another file", () => {
+test("applies a validated deletion and rejects a patch targeting another file", () => {
   const deletion = diff.replace("@@ -1,0 +2,1 @@", "@@ -1,1 +1,0 @@").replace("+test(\"safe append\", () => {});", "-const existing = true;");
-  assert.notEqual(applyValidatedPatchInMemory({
+  const deleted = applyValidatedPatchInMemory({
     baseSha, expectedBaseSha: baseSha, source, targetPath,
     summary: "Append a focused regression test", diff: deletion
-  }).ok, true);
+  });
+  assert.equal(deleted.ok, true);
+  assert.equal(deleted.content, "\n");
   const wrongPath = diff.replaceAll(targetPath, "scripts/other.test.mjs");
   assert.equal(applyValidatedPatchInMemory({
     baseSha, expectedBaseSha: baseSha, source, targetPath: "scripts/other.test.mjs",
