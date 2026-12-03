@@ -23,8 +23,15 @@ on:
     # Stagger quarter-hour ticks away from common cron boundaries.
     - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
+    inputs:
+      continuation_depth:
+        description: "Internal bounded continuation depth"
+        required: false
+        default: "0"
+        type: string
 
 permissions:
+  actions: write
   contents: read
 
 concurrency:
@@ -91,6 +98,7 @@ jobs:
           SELF_REPAIR_SUBMITTED: ${{ steps.self_repair.outputs.submitted || 'false' }}
           SELF_REPAIR_ACTIVE_PACKAGE: ${{ steps.self_repair.outputs.active_package_exists || 'false' }}
           SELF_REPAIR_STEP_OUTCOME: ${{ steps.self_repair.outcome }}
+          CONTINUATION_DEPTH: ${{ github.event.inputs.continuation_depth || '0' }}
         run: |
           set -o pipefail
           node --input-type=module <<'NODE' | tee "$RUNNER_TEMP/intelligence-runner.log"
@@ -1075,6 +1083,8 @@ jobs:
             return bounded;
           }
           let aiProposalClaimed = false;
+          let claimedTaskCount = 0;
+          let taskQueueDrained = false;
           for (let count = 0; count < 5 && Date.now() < taskExecutionDeadline; count++) {
             // Reserve the fifth execution slot so a permanently non-empty deterministic queue cannot starve the repair path.
             const reservedAiProposalSlot = allowAiTasks && !aiProposalClaimed && count === 4;
@@ -1094,6 +1104,7 @@ jobs:
             if (task?.actionType === "propose_code_patch") aiProposalClaimed = true;
             if (task?.workPackageId) packageIds.add(task.workPackageId);
             if (!task) {
+              taskQueueDrained = true;
               if (count === 0) console.log("No eligible approved tasks.");
               break;
             }
@@ -1348,7 +1359,17 @@ jobs:
               body: JSON.stringify({ status, result, retryable, claimToken: task.claimToken })
             });
             console.log(`Bounded task ${count + 1} finished with status: ${status}; retryable=${retryable}; resumedFromCheckpoint=${resumedFromCheckpoint}`);
+            claimedTaskCount++;
           }
+
+          const continuationCandidate = !taskQueueDrained && claimedTaskCount > 0 &&
+            (claimedTaskCount >= 5 || Date.now() >= taskExecutionDeadline);
+          if (process.env.GITHUB_OUTPUT) {
+            const fs = await import("node:fs");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT,
+              "continuation_candidate=" + (continuationCandidate ? "true" : "false") + "\\n");
+          }
+          console.log("[continuation] " + JSON.stringify({claimedTaskCount,taskQueueDrained,continuationCandidate}));
 
           if (Date.now() >= taskExecutionDeadline) {
             console.log("Task execution budget reached; remaining eligible tasks stay queued for the next scheduled tick.");
