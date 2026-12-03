@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - "scripts/intelligence-patch-*.mjs"
+      - "scripts/intelligence-proposal-pr-runner.mjs"
+      - "scripts/intelligence-proposal-retry.mjs"
+      - "scripts/intelligence-proposal-retry.test.mjs"
       - "scripts/intelligence-capabilities.test.mjs"
       - ".github/workflows/intelligence-patch-tests.yml"
 
@@ -25,5 +28,15 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - name: Run bounded patch policy regression tests
-        run: node --test scripts/intelligence-capabilities.test.mjs
+      - name: Validate proposal executor syntax
+        run: node --check scripts/intelligence-proposal-pr-runner.mjs
+      - name: Run bounded patch lifecycle regression tests
+        run: >-
+          node --test
+          scripts/intelligence-capabilities.test.mjs
+          scripts/intelligence-patch-apply.test.mjs
+          scripts/intelligence-patch-artifact.test.mjs
+          scripts/intelligence-patch-generation-service.test.mjs
+          scripts/intelligence-patch-policy.test.mjs
+          scripts/intelligence-private-patch-store.test.mjs
+          scripts/intelligence-proposal-retry.test.mjs
