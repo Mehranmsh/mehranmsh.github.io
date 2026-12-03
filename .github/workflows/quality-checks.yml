@@ -160,6 +160,9 @@ jobs:
       - name: Run Intelligence runner retry classification tests
         run: node --check scripts/intelligence-runner-retry-classifier.mjs && node --test scripts/intelligence-runner-retry-classifier.test.mjs
 
+      - name: Run bounded GitHub API read retry tests
+        run: node --check scripts/intelligence-github-api-retry.mjs && node --test scripts/intelligence-github-api-retry.test.mjs
+
       - name: Run safe provider diagnostic propagation tests
         run: node --check scripts/intelligence-safe-provider-diagnostics.mjs && node --test scripts/intelligence-safe-provider-diagnostics.test.mjs
 
