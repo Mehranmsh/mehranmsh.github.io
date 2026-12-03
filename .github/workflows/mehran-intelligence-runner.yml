@@ -108,6 +108,7 @@ jobs:
           import { buildIntelligenceInspectionExcerpt } from "./scripts/intelligence-inspection-excerpts.mjs";
           import { shouldRetryIntelligenceHttpResponse, shouldRetryIntelligenceNetworkFailure, intelligenceHttpRetryDelayMs } from "./scripts/intelligence-request-retry.mjs";
           import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";
+          import { summarizeIntelligenceTestOutput } from "./scripts/intelligence-test-result-summary.mjs";
           const base = process.env.MEHRAN_AGENT_URL;
           const agentToken = process.env.MEHRAN_AGENT_TOKEN || "";
           const orchestratorToken = process.env.MEHRAN_ORCHESTRATOR_TOKEN || "";
@@ -481,10 +482,11 @@ jobs:
               const result = spawnSync("docker", args, { encoding: "utf8", timeout: 240000, maxBuffer: 1024 * 1024 });
               activeExecutorStage = "repository_tests_result_parse";
               const output = [result.stdout || "", result.stderr || ""].join("\n").slice(-24000);
-              const total = Number(output.match(/^# tests (\d+)$/m)?.[1] || 0);
-              const passed = Number(output.match(/^# pass (\d+)$/m)?.[1] || 0);
-              const failed = Number(output.match(/^# fail (\d+)$/m)?.[1] || 0);
               const exitCode = Number.isInteger(result.status) ? result.status : 1;
+              const testEvidence = summarizeIntelligenceTestOutput({ stdout: result.stdout || "", stderr: result.stderr || "", exitCode });
+              const total = testEvidence.summary?.total || 0;
+              const passed = testEvidence.summary?.passed || 0;
+              const failed = testEvidence.summary?.failed || 0;
               return {
                 type: "run_repository_tests",
                 generatedAt: new Date().toISOString(),
@@ -495,13 +497,19 @@ jobs:
                 workflowAttempt: Number(process.env.GITHUB_RUN_ATTEMPT || 0),
                 testSuite: "scripts/intelligence-capabilities.test.mjs + scripts/intelligence-inbox-schema.test.mjs + scripts/intelligence-routine-planner.test.mjs + scripts/intelligence-request-retry.test.mjs",
                 tests: { total, passed, failed },
+                testEvidence: {
+                  verified: testEvidence.valid === true,
+                  failureClass: testEvidence.failureClass || "test_output_unverified",
+                  failedTests: Array.isArray(testEvidence.failedTests) ? testEvidence.failedTests : [],
+                  failedTestsTruncated: testEvidence.failedTestsTruncated || 0
+                },
                 exitCode,
                 outputSha256: createHash("sha256").update(output).digest("hex"),
                 container: {
                   network: "none", readOnly: true, capDropAll: true, noNewPrivileges: true,
                   memoryMb: 768, cpus: 1, pidsLimit: 64
                 },
-                passed: exitCode === 0 && total > 0 && passed === total && failed === 0
+                passed: testEvidence.valid === true && testEvidence.passed === true && total > 0 && passed === total && failed === 0
               };
             } finally {
               try { runHost("git", ["worktree", "remove", "--force", workspace]); } catch {}
