@@ -7452,22 +7452,69 @@ async function recordIntelligenceRunnerDispatch(env, statusCode, outcome) {
   }
 }
 
+async function reserveIntelligenceRunnerDispatch(env) {
+  try {
+    await env.DB.prepare(`
+      CREATE TABLE IF NOT EXISTS intelligence_runner_dispatch(
+        id INTEGER PRIMARY KEY CHECK(id=1),
+        attempted_at TEXT NOT NULL,
+        http_status INTEGER NOT NULL,
+        outcome TEXT NOT NULL
+      )
+    `).run();
+    const reserved = await env.DB.prepare(`
+      INSERT INTO intelligence_runner_dispatch(id,attempted_at,http_status,outcome)
+      VALUES(1,?,0,'dispatching')
+      ON CONFLICT(id) DO UPDATE SET attempted_at=excluded.attempted_at,
+        http_status=0,outcome='dispatching'
+      WHERE datetime(intelligence_runner_dispatch.attempted_at) <= datetime('now','-4 minutes')
+    `).bind(new Date().toISOString()).run();
+    return Number(reserved?.meta?.changes || 0) > 0;
+  } catch (err) {
+    console.error("INTELLIGENCE_RUNNER_DISPATCH_RESERVATION_FAILURE",String(err?.message||err).slice(0,120));
+    return false;
+  }
+}
+
 async function triggerIntelligenceRunner(env) {
   const token = typeof env.MEHRAN_RUNNER_GITHUB_TOKEN === "string" ? env.MEHRAN_RUNNER_GITHUB_TOKEN.trim() : "";
   if (token.length < 20) {
     await recordIntelligenceRunnerDispatch(env,0,"runner_dispatch_token_unavailable");
     return false;
   }
+  if (!await reserveIntelligenceRunnerDispatch(env)) {
+    console.log("INTELLIGENCE_RUNNER_DISPATCH_SKIPPED","recent_dispatch_reservation");
+    return false;
+  }
+  const headers = {
+    "Accept":"application/vnd.github+json",
+    "Authorization":"Bearer "+token,
+    "X-GitHub-Api-Version":"2022-11-28",
+    "User-Agent":"MEHRAN-INTELLIGENCE-Runner-Dispatch",
+    "Content-Type":"application/json"
+  };
   try {
+    const runsResponse = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/actions/workflows/426834000/runs?branch=main&per_page=20", {
+      headers,
+      signal:AbortSignal.timeout(10000)
+    });
+    if (!runsResponse.ok) {
+      await recordIntelligenceRunnerDispatch(env,runsResponse.status,"runner_status_lookup_failed");
+      console.warn("INTELLIGENCE_RUNNER_DISPATCH_DEFERRED","runner_status_lookup_failed","http_"+runsResponse.status);
+      return false;
+    }
+    const runsPayload = await runsResponse.json().catch(() => ({}));
+    const activeStatuses = new Set(["queued","in_progress","waiting","pending","requested"]);
+    const activeRun = (Array.isArray(runsPayload?.workflow_runs) ? runsPayload.workflow_runs : [])
+      .find(run => activeStatuses.has(run?.status));
+    if (activeRun) {
+      await recordIntelligenceRunnerDispatch(env,200,"runner_already_active");
+      console.log("INTELLIGENCE_RUNNER_DISPATCH_SKIPPED","runner_already_active");
+      return false;
+    }
     const response = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/actions/workflows/mehran-intelligence-runner.yml/dispatches", {
       method:"POST",
-      headers:{
-        "Accept":"application/vnd.github+json",
-        "Authorization":"Bearer "+token,
-        "X-GitHub-Api-Version":"2022-11-28",
-        "User-Agent":"MEHRAN-INTELLIGENCE-Runner-Dispatch",
-        "Content-Type":"application/json"
-      },
+      headers,
       body:JSON.stringify({ref:"main"}),
       signal:AbortSignal.timeout(10000)
     });
@@ -8080,6 +8127,14 @@ export default {
           } catch (generationError) {
             console.warn("INTELLIGENCE_SCHEDULED_MISSION_GENERATION_SKIPPED", String(generationError?.message || generationError).slice(0, 240));
           }
+
+          // Cloudflare Cron is the independent heartbeat for the GitHub task runner.
+          // It wakes the bounded AI self-repair cycle even when GitHub's own cron is delayed.
+          const runnerDispatched = await triggerIntelligenceRunner(env);
+          console.log("INTELLIGENCE_RUNNER_CRON_WAKEUP", JSON.stringify({
+            dispatched: runnerDispatched,
+            cadenceMinutes: 15
+          }));
         }
 
         // Recover abandoned package claims so a crashed executor cannot strand work forever.
@@ -8147,29 +8202,54 @@ export default {
               report = { type:candidate.action_type, generatedAt:new Date().toISOString(), worker:"online", database:true, databaseStatus:"healthy", projectRecords:Number(projects?.total || 0) };
             } else if (candidate.action_type === "repository_quality_check") {
               // Fixed public repository only. Metadata reads only; no code execution or writes.
-              const controller = new AbortController();
-              const timeout = setTimeout(() => controller.abort(), 7000);
-              try {
-                const headers = { "Accept":"application/vnd.github+json", "User-Agent":"MEHRAN-MSH-INTELLIGENCE" };
-                const response = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io", { headers, signal:controller.signal });
-                if (!response.ok) { const failureBody = await response.clone().text().catch(() => ""); const failure = classifyGitHubApiFailure({ status:response.status, headers:response.headers, body:failureBody, resource:"repository metadata" }); throw new Error(failure.message); }
-                const metadata = await response.json();
-                if (metadata.full_name !== "Mehranmsh/mehranmsh.github.io") throw new Error("Unexpected repository identity.");
-                const commitsResponse = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/commits?per_page=1", { headers, signal:controller.signal });
-                if (!commitsResponse.ok) { const failureBody = await commitsResponse.clone().text().catch(() => ""); const failure = classifyGitHubApiFailure({ status:commitsResponse.status, headers:commitsResponse.headers, body:failureBody, resource:"latest commit lookup" }); throw new Error(failure.message); }
-                const commits = await commitsResponse.json();
-                const latest = Array.isArray(commits) ? commits[0] : null;
-                report = {
-                  type:candidate.action_type, generatedAt:new Date().toISOString(),
-                  repository:metadata.full_name, defaultBranch:metadata.default_branch || null,
-                  openIssues:Number(metadata.open_issues_count || 0), lastPushedAt:metadata.pushed_at || null,
-                  latestCommit:latest?.sha ? String(latest.sha).slice(0,12) : null,
-                  latestCommitAt:latest?.commit?.committer?.date || latest?.commit?.author?.date || null,
-                  scope:"Public GitHub metadata only; no source code execution or repository writes."
-                };
-              } finally {
-                clearTimeout(timeout);
-              }
+              // Retry transient GitHub/network failures so a brief upstream wobble does not
+              // strand an otherwise healthy read-only work package in retry_wait.
+              const headers = { "Accept":"application/vnd.github+json", "User-Agent":"MEHRAN-MSH-INTELLIGENCE" };
+              const fetchJsonWithRetry = async (url, resource) => {
+                for (let attempt = 1; attempt <= 3; attempt++) {
+                  let response;
+                  try {
+                    response = await fetch(url, { headers, signal:AbortSignal.timeout(7000) });
+                  } catch (requestError) {
+                    if (attempt === 3) throw new Error(resource + " request failed after bounded retries: " + String(requestError?.name || "network_error"));
+                    await new Promise(resolve => setTimeout(resolve, 250 * (2 ** (attempt - 1))));
+                    continue;
+                  }
+                  if (!response.ok) {
+                    const failureBody = await response.clone().text().catch(() => "");
+                    const failure = classifyGitHubApiFailure({ status:response.status, headers:response.headers, body:failureBody, resource });
+                    const retryable = response.status === 429 || (response.status >= 500 && response.status <= 599);
+                    if (!retryable || attempt === 3) throw new Error(failure.message);
+                    const retryAfterSeconds = Number(response.headers.get("Retry-After"));
+                    const delayMs = Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
+                      ? Math.min(2000, retryAfterSeconds * 1000)
+                      : 250 * (2 ** (attempt - 1));
+                    try { await response.body?.cancel(); } catch {}
+                    await new Promise(resolve => setTimeout(resolve, delayMs));
+                    continue;
+                  }
+                  return await response.json();
+                }
+                throw new Error(resource + " request exhausted bounded retries.");
+              };
+              const metadata = await fetchJsonWithRetry(
+                "https://api.github.com/repos/Mehranmsh/mehranmsh.github.io",
+                "repository metadata"
+              );
+              if (metadata.full_name !== "Mehranmsh/mehranmsh.github.io") throw new Error("Unexpected repository identity.");
+              const commits = await fetchJsonWithRetry(
+                "https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/commits?per_page=1",
+                "latest commit lookup"
+              );
+              const latest = Array.isArray(commits) ? commits[0] : null;
+              report = {
+                type:candidate.action_type, generatedAt:new Date().toISOString(),
+                repository:metadata.full_name, defaultBranch:metadata.default_branch || null,
+                openIssues:Number(metadata.open_issues_count || 0), lastPushedAt:metadata.pushed_at || null,
+                latestCommit:latest?.sha ? String(latest.sha).slice(0,12) : null,
+                latestCommitAt:latest?.commit?.committer?.date || latest?.commit?.author?.date || null,
+                scope:"Public GitHub metadata only; no source code execution or repository writes."
+              };
             } else {
               throw new Error("Unsupported action type.");
             }

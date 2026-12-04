@@ -38,8 +38,8 @@ permissions:
   contents: read
 
 concurrency:
-  # Isolate each bounded tick so a stale GitHub runner cannot block subsequent ticks.
-  group: mehran-intelligence-private-runner-${{ github.run_id }}
+  # Serialize scheduled, Worker-dispatched, and recovery ticks; each run is bounded by the 10-minute job timeout.
+  group: mehran-intelligence-private-runner
   cancel-in-progress: false
 
 jobs:
