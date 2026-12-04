@@ -51,14 +51,14 @@ test("accepts a bounded repair mission with proposal and isolated test actions",
   mission.scope.mode = "bounded_app_repair";
   mission.scope.allowed_actions.push("propose_code_patch");
   mission.scope.patch_target_path = "scripts/intelligence-remediation-planner.mjs";
-  mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","non_draft_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
+  mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","unverified_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
   assert.deepEqual(validatePrivateIntelligenceMission(mission), []);
 });
 
 test("rejects incomplete repair actions and repair actions in a read-only mission", () => {
   const missingProposal = validMission();
   missingProposal.scope.mode = "bounded_app_repair";
-  missingProposal.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","non_draft_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
+  missingProposal.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","unverified_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
   assert.deepEqual(validatePrivateIntelligenceMission(missingProposal), ["repair_actions_incomplete", "repair_target_path_invalid"]);
   const readOnly = validMission();
   readOnly.scope.allowed_actions.push("propose_code_patch");
@@ -112,7 +112,7 @@ test("requires one explicit allowlisted patch target for bounded repair missions
   const missingTarget = validMission();
   missingTarget.scope.mode = "bounded_app_repair";
   missingTarget.scope.allowed_actions.push("propose_code_patch");
-  missingTarget.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","non_draft_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
+  missingTarget.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","unverified_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
   assert.deepEqual(validatePrivateIntelligenceMission(missingTarget), ["repair_target_path_invalid"]);
 
   const validRepair = structuredClone(missingTarget);
@@ -140,7 +140,7 @@ test("auto classification routes explicit bounded code changes to proposal-only 
   mission.scope.mode = "auto_classify";
   mission.scope.allowed_actions.push("run_repository_tests", "propose_code_patch");
   mission.scope.patch_target_path = "scripts/intelligence-remediation-planner.mjs";
-  mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","non_draft_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
+  mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","unverified_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
   assert.deepEqual(validatePrivateIntelligenceMission(mission), []);
   assert.deepEqual(classifyPrivateIntelligenceMission(mission), {
     mode: "bounded_app_repair",
@@ -154,7 +154,7 @@ test("auto classification keeps diagnostic requests on deterministic read-only p
   mission.objective = "Review the current repository architecture and report evidence-backed risks and recommendations.";
   mission.scope.mode = "auto_classify";
   mission.scope.allowed_actions.push("run_repository_tests", "propose_code_patch");
-  mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","non_draft_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
+  mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","unverified_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
   assert.deepEqual(validatePrivateIntelligenceMission(mission), []);
   assert.deepEqual(classifyPrivateIntelligenceMission(mission), {
     mode: "read_only_diagnostic",
@@ -168,7 +168,7 @@ test("auto classification fails closed when a change request has no allowlisted 
   mission.objective = "Repair the retry loop and add a regression test for the issue.";
   mission.scope.mode = "auto_classify";
   mission.scope.allowed_actions.push("run_repository_tests", "propose_code_patch");
-  mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","non_draft_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
+  mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","unverified_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
   assert.deepEqual(validatePrivateIntelligenceMission(mission), []);
   assert.deepEqual(classifyPrivateIntelligenceMission(mission), {
     mode: "needs_owner_scope",
@@ -184,7 +184,7 @@ test("accepts bounded repair missions with a unique two-to-four-file target set"
     "scripts/intelligence-remediation-planner.mjs",
     "scripts/intelligence-remediation-planner.test.mjs"
   ];
-  mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","non_draft_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
+  mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","unverified_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
   assert.deepEqual(validatePrivateIntelligenceMission(mission), []);
   mission.scope.patch_target_paths.push("scripts/intelligence-remediation-planner.mjs");
   assert.deepEqual(validatePrivateIntelligenceMission(mission), ["repair_target_path_invalid"]);
@@ -200,7 +200,7 @@ test("rejects unsafe or excessive multi-file repair target sets", () => {
     mission.scope.mode = "bounded_app_repair";
     mission.scope.allowed_actions.push("propose_code_patch");
     mission.scope.patch_target_paths = patchTargetPaths;
-    mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","non_draft_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
+    mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","unverified_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
     assert.deepEqual(validatePrivateIntelligenceMission(mission), ["repair_target_path_invalid"]);
   }
 });
