@@ -430,6 +430,25 @@ test("self-repair reports the actual task count and planner for an existing dupl
   assert.equal(calls.length, 2);
 });
 
+
+test("self-repair surfaces only safe diagnostics stage and code when scope diagnostics fail", async () => {
+  const fetchImpl = async () => ({
+    ok: false,
+    status: 500,
+    json: async () => ({ success: false, error: "Internal service error", diagnostic: {
+      stage: "task_ledger", code: "d1_internal_error"
+    } })
+  });
+  await assert.rejects(() => runIntelligenceSelfRepair({
+    baseUrl: "https://worker.example",
+    ownerToken: "x".repeat(48),
+    baseSha: "c".repeat(40),
+    eventName: "schedule",
+    now: new Date("2026-11-30T09:07:00.000Z"),
+    fetchImpl
+  }), /Self-repair diagnostics HTTP 500 stage=task_ledger code=d1_internal_error/);
+});
+
 test("diagnostic summary accepts the deployed aggregate-count schema", () => {
   const summary = summarizeIntelligenceDiagnostics({
     packages: { total: 326, attentionRequiredCount: 124 },
