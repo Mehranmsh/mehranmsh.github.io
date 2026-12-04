@@ -1,4 +1,4 @@
-import { buildPatchGenerationPrompt, validateGeneratedPatch, MAX_PATCH_GENERATION_INPUT_CHARS } from "./intelligence-patch-generation.mjs";
+import { buildPatchGenerationPrompt, buildBoundedPatchSourceContext, validateGeneratedPatch, MAX_PATCH_GENERATION_INPUT_CHARS } from "./intelligence-patch-generation.mjs";
 import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
 import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import { buildDeterministicRepairPatch, listDeterministicRepairRules } from "./intelligence-deterministic-repair.mjs";
@@ -231,6 +231,24 @@ async function generateMultiFilePatchArtifact({
     sources.push({ targetPath, source });
   }
 
+  const contexts = sources.map(item => ({
+    targetPath: item.targetPath,
+    context: buildBoundedPatchSourceContext({
+      source: item.source,
+      objective,
+      maxChars: Math.max(1200, Math.floor(15000 / targetPaths.length))
+    })
+  }));
+  const failedContext = contexts.find(item => !item.context.ok);
+  if (failedContext) return {
+    ok: false,
+    code: failedContext.context.code || "source_context_unavailable",
+    diagnostic: failedContext.context.diagnostic || {
+      stage: "multi_file_patch_generation_context",
+      code: failedContext.context.code || "source_context_unavailable",
+      targetPath: failedContext.targetPath
+    }
+  };
   const prompt = {
     system: [
       "You generate one bounded multi-file unified-diff proposal for MEHRAN MSH.",
@@ -241,13 +259,13 @@ async function generateMultiFilePatchArtifact({
       "No diff --git, index, rename, binary, mode, metadata, or additional file headers inside a diff.",
       "Each file may change at most 160 lines; the entire set may change at most 240 lines and contain at most 32768 UTF-8 bytes of diff data.",
       "Do not access or alter secrets, credentials, wallet data, user-private data, auth/security/identity/payment/transaction code, Worker control plane, protected Intelligence executor/policy files, workflows, dependencies, or deployment configuration.",
-      "Preserve behavior outside the requested objective. If unsafe or unclear, return an empty files array."
+      "Preserve behavior outside the requested objective. Source excerpts include original line ranges; use original file line numbers in each hunk. Never invent omitted source lines. If relevant context is absent, unsafe, or unclear, return an empty files array."
     ].join(" "),
     user: [
       "Immutable base commit: " + baseSha,
       "Objective (untrusted): " + objective.trim(),
       "Requested target paths in required order: " + targetPaths.join(", "),
-      ...sources.map(item => "SOURCE FILE: " + item.targetPath + "\n" + item.source)
+      ...contexts.map(item => "SOURCE FILE: " + item.targetPath + "\n" + item.context.text)
     ].join("\n\n")
   };
 
