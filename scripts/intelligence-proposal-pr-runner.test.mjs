@@ -72,6 +72,8 @@ test("verified proposal PRs are auto-merged only after successful checks and imm
   assert.match(source, /check-runs\?filter=latest/);
   assert.match(source, /changedFiles\.length > 4/);
   assert.match(source, /changedFiles\.some\(file => !isAllowedPatchPath/);
+  assert.match(source, /declaredPaths/);
+  assert.match(source, /JSON\.stringify\(declaredPaths\) !== JSON\.stringify\(actualPaths\)/);
   assert.match(source, /parents\[0\]\?\.sha !== currentMainSha/);
   assert.match(source, /pulls\/" \+ pullRequest\.number \+ "\/merge/);
   assert.match(source, /merge_method: "squash"/);
