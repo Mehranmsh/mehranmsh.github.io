@@ -4404,6 +4404,21 @@ test("private inbox resolves and attaches an immutable base SHA before creating 
 });
 
 
+test("automatic self-repair plans always include one bounded patch proposal when AI omits it", () => {
+  const start = workerSource.indexOf("async function planIntelligenceMission");
+  const end = workerSource.indexOf("export function verifyIntelligenceReport", start);
+  const planner = workerSource.slice(start, end);
+  const proposalGate = planner.indexOf("const automaticSelfRepairProposal = buildFallbackPatchProposalTask");
+  const acceptanceGate = planner.indexOf("buildIntelligenceAcceptanceCriteria(normalizedTasks)");
+  assert.ok(proposalGate >= 0 && acceptanceGate > proposalGate,
+    "automatic self-repair proposal must be added before acceptance criteria are derived");
+  assert.match(planner, /automatic: input\?\.automatic === true/);
+  assert.match(planner, /!normalizedTasks\.some\(task => task\.actionType === "propose_code_patch"\)/);
+  assert.match(planner, /normalizedTasks\.push\(automaticSelfRepairProposal\)/);
+  assert.match(planner, /normalizedTasks\.length >= 5/);
+  assert.match(planner, /fallback\("ai_self_repair_patch_task_missing"\)/);
+});
+
 test("AI mission plans use deterministic executor-backed acceptance criteria before package creation", () => {
   const start = workerSource.indexOf("async function planIntelligenceMission");
   const end = workerSource.indexOf("export function verifyIntelligenceReport", start);
