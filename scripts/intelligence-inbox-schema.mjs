@@ -29,7 +29,7 @@ const REPAIR_FORBIDDEN = Object.freeze([
 
 /**
  * Validate the private inbox contract. Diagnostic missions stay read-only;
- * bounded repair missions may generate one allowlisted proposal and use the
+ * bounded repair missions may generate one allowlisted single- or multi-file proposal and use the
  * isolated test-gated verified ready-PR runner. Production writes, merge, deploy,
  * secrets, wallet data, and arbitrary shell remain prohibited.
  */
@@ -39,8 +39,13 @@ export function classifyPrivateIntelligenceMission(mission) {
   if (!changeIntent.test(text)) {
     return Object.freeze({ mode: "read_only_diagnostic", reason: "no_explicit_change_intent" });
   }
-  if (typeof mission?.scope?.patch_target_path !== "string" ||
-      !isAllowedPatchPath(mission.scope.patch_target_path)) {
+  const singularTarget = mission?.scope?.patch_target_path;
+  const targetSet = mission?.scope?.patch_target_paths;
+  const hasAllowedTarget = (typeof singularTarget === "string" && isAllowedPatchPath(singularTarget)) ||
+    (Array.isArray(targetSet) && targetSet.length >= 2 && targetSet.length <= 4 &&
+      new Set(targetSet).size === targetSet.length && targetSet.every(isAllowedPatchPath) &&
+      (singularTarget === undefined || singularTarget === targetSet[0]));
+  if (!hasAllowedTarget) {
     return Object.freeze({ mode: "needs_owner_scope", reason: "change_intent_requires_allowlisted_target" });
   }
   return Object.freeze({ mode: "bounded_app_repair", reason: "explicit_change_intent_and_allowlisted_target" });
