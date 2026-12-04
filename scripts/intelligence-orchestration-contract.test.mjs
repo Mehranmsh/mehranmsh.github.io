@@ -58,8 +58,11 @@ test("eligible queued work immediately chains another bounded runner without unb
   assert.match(runner, /workflow_dispatch:\s*\n\s*inputs:\s*\n\s*continuation_depth:/);
   assert.match(runner, /let claimedTaskCount = 0/);
   assert.match(runner, /let taskQueueDrained = false/);
-  assert.match(runner, /const continuationCandidate = !taskQueueDrained &&\s*\(claimedTaskCount >= 5 \|\| Date\.now\(\) >= taskExecutionDeadline\)/,
+  assert.match(runner, /const executionBudgetContinuationCandidate = !taskQueueDrained &&\s*\(claimedTaskCount >= 5 \|\| Date\.now\(\) >= taskExecutionDeadline\)/,
     "continuation must still run when setup consumes the deadline before the first task is claimed");
+  assert.match(runner, /Post-finalization eligibility recheck/);
+  assert.match(runner, /countEligibleIntelligenceTasks\(finalSnapshot\)/);
+  assert.match(runner, /shouldContinueIntelligenceMission\(/);
   assert.doesNotMatch(runner, /continuationCandidate = !taskQueueDrained && claimedTaskCount > 0/);
   assert.match(runner, /continuation_candidate=.*continuationCandidate/);
   assert.match(runner, /outputs:\s*\n\s*continuation_candidate: \$\{\{ steps\.execute_runner\.outputs\.continuation_candidate \}\}/);
