@@ -22,6 +22,7 @@ import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan 
 import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";
 import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";
 import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";
+import { runIntelligenceD1Migration } from "./scripts/intelligence-d1-retry.mjs";
 
 function isAutomaticIntelligenceAIEnabled(env) {
   return env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
@@ -5667,16 +5668,26 @@ async function ensureIntelligenceTaskTable(env) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
-  try { await env.DB.prepare("ALTER TABLE intelligence_tasks ADD COLUMN action_type TEXT NOT NULL DEFAULT ''").run(); } catch {}
-  try { await env.DB.prepare("ALTER TABLE intelligence_tasks ADD COLUMN action_payload TEXT NOT NULL DEFAULT '{}'").run(); } catch {}
-  try { await env.DB.prepare("ALTER TABLE intelligence_tasks ADD COLUMN agent_claimed_at TEXT").run(); } catch {}
-  try { await env.DB.prepare("ALTER TABLE intelligence_tasks ADD COLUMN agent_claim_token_hash TEXT NOT NULL DEFAULT ''").run(); } catch {}
-  try { await env.DB.prepare("ALTER TABLE intelligence_tasks ADD COLUMN work_package_id TEXT").run(); } catch {}
-  try { await env.DB.prepare("ALTER TABLE intelligence_tasks ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0").run(); } catch {}
-  try { await env.DB.prepare("ALTER TABLE intelligence_tasks ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 3").run(); } catch {}
-  try { await env.DB.prepare("ALTER TABLE intelligence_tasks ADD COLUMN next_attempt_at TEXT").run(); } catch {}
-  try { await env.DB.prepare("ALTER TABLE intelligence_tasks ADD COLUMN checkpoint_json TEXT NOT NULL DEFAULT '{}'").run(); } catch {}
-  try { await env.DB.prepare("ALTER TABLE intelligence_tasks ADD COLUMN last_error_code TEXT NOT NULL DEFAULT ''").run(); } catch {}
+  // Do not swallow D1 migration failures: a missing task column would otherwise
+  // surface later as an opaque HTTP 500 in /agent/v1/tasks/next. Retry only
+  // transient D1 failures and ignore only the expected duplicate-column case.
+  for (const [column, definition] of [
+    ["action_type", "TEXT NOT NULL DEFAULT ''"],
+    ["action_payload", "TEXT NOT NULL DEFAULT '{}'"],
+    ["agent_claimed_at", "TEXT"],
+    ["agent_claim_token_hash", "TEXT NOT NULL DEFAULT ''"],
+    ["work_package_id", "TEXT"],
+    ["attempts", "INTEGER NOT NULL DEFAULT 0"],
+    ["max_attempts", "INTEGER NOT NULL DEFAULT 3"],
+    ["next_attempt_at", "TEXT"],
+    ["checkpoint_json", "TEXT NOT NULL DEFAULT '{}'"],
+    ["last_error_code", "TEXT NOT NULL DEFAULT ''"]
+  ]) {
+    await runIntelligenceD1Migration(
+      env.DB,
+      "ALTER TABLE intelligence_tasks ADD COLUMN " + column + " " + definition
+    );
+  }
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS intelligence_task_quarantine(
     task_id TEXT PRIMARY KEY, work_package_id TEXT, reason_code TEXT NOT NULL,
     error_fingerprint TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active',
