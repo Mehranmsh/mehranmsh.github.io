@@ -32,7 +32,8 @@ test("a failed isolated run can request one evidence-based retry and successful 
   assert.match(source, /planBoundedProposalRetry/);
   assert.match(source, /canRetryProposalRequest\(requestId\)/);
   assert.match(source, /retry\.requestId/);
-  assert.match(source, /draft: false/);\n  assert.match(source, /item\\?\\.state === "open" &&/);\n  assert.doesNotMatch(source, /item\\?\\.state === "open" && item\\?\\.draft === true/);
+  assert.match(source, /draft: false/);
+  assert.match(source, /item\\?\\.state === "open" &&/);\n  assert.doesNotMatch(source, /item\\?\\.state === "open" && item\\?\\.draft === true/);
   assert.match(source, /Merge and production deployment remain subject to repository policy and required checks/);
   assert.doesNotMatch(source, /pulls\/[^"]+\/merge/);
 });
