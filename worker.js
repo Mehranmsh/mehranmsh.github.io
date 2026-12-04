@@ -12,6 +12,7 @@ import { normalizeIntelligenceAnswer } from "./scripts/intelligence-answer-quali
 import { planIntelligenceRetry } from "./scripts/intelligence-retry-policy.mjs";
 import { classifyGitHubApiFailure } from "./scripts/intelligence-github-api-errors.mjs";
 import { classifyIntelligenceFailure } from "./scripts/intelligence-error-quarantine.mjs";
+import { classifyIntelligenceTaskNextError } from "./scripts/intelligence-task-next-error-classifier.mjs";
 import { classifyIntelligenceSchedulerError, classifyIntelligenceSchedulerStage } from "./scripts/intelligence-scheduler-diagnostics.mjs";
 import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-history.mjs";
 import { learnFromIntelligencePlanOutcomes } from "./scripts/intelligence-plan-learning.mjs";
@@ -9431,15 +9432,16 @@ export default {
             ].includes(diagnosticStage) ? diagnosticStage : "unknown";
             const safeName = ["Error", "TypeError", "RangeError", "SyntaxError"].includes(String(err?.name || ""))
               ? String(err.name) : "Error";
+            const safeCode = classifyIntelligenceTaskNextError(err);
             console.error("INTELLIGENCE_TASK_NEXT_FAILURE", {
               stage: safeStage,
               name: safeName,
+              code: safeCode,
               message: String(err?.message || err).slice(0, 300)
             });
-            // Return only an allowlisted stage and generic error class to the authenticated runner.
-            // Never expose SQL text, bindings, task data, or raw exception messages.
+            // Return only an allowlisted failure category, never SQL text, bindings, task data, or raw exceptions.
             return json({ success: false, error: "Internal service error", diagnostic: {
-              stage: safeStage, name: safeName
+              stage: safeStage, name: safeName, code: safeCode
             } }, 500);
           }
         }

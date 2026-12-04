@@ -1,6 +1,7 @@
 import test from "node:test";
 import "./intelligence-scheduler-diagnostics.test.mjs";
 import "./intelligence-scheduler-claim-d1.test.mjs";
+import "./intelligence-task-next-error-classifier.test.mjs";
 import "./intelligence-mission-generator-policy.test.mjs";
 import "./intelligence-mission-generator-d1.test.mjs";
 import "./intelligence-self-improvement.test.mjs";
