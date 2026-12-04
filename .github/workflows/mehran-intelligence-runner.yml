@@ -361,9 +361,24 @@ jobs:
                         "load_claimed_task", "record_claim_event"
                       ]);
                       const allowedNames = new Set(["Error", "TypeError", "RangeError", "SyntaxError"]);
+                      const allowedCodes = new Set([
+                        "database_busy", "sql_syntax_error", "unsupported_sql_function",
+                        "constraint_violation", "sql_variable_limit", "d1_internal_error",
+                        "unknown_database_error",
+                        "missing_task_column_attempts", "missing_task_column_max_attempts",
+                        "missing_task_column_work_package_id", "missing_task_column_agent_claimed_at",
+                        "missing_task_column_agent_claim_token_hash", "missing_task_column_requires_approval",
+                        "missing_task_column_assigned_to", "missing_task_column_action_type",
+                        "missing_task_column_last_error_code", "missing_task_column_next_attempt_at",
+                        "missing_task_column_checkpoint_json", "missing_task_column_status",
+                        "missing_table_intelligence_tasks", "missing_table_intelligence_work_packages",
+                        "missing_table_intelligence_task_dependencies", "missing_table_intelligence_task_quarantine",
+                        "missing_table_intelligence_task_events"
+                      ]);
                       failure.safeDiagnostic = {
                         stage: allowedStages.has(payload.diagnostic.stage) ? payload.diagnostic.stage : "unknown",
                         name: allowedNames.has(payload.diagnostic.name) ? payload.diagnostic.name : "Error",
+                        code: allowedCodes.has(payload.diagnostic.code) ? payload.diagnostic.code : "unknown_database_error",
                         operation: "task_claim",
                         traceId,
                         httpStatus: response.status
