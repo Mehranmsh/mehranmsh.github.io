@@ -9133,8 +9133,12 @@ export default {
           // Probe D1 connectivity and required base tables separately before the aggregate query.
           diagnosticStage = "d1_connectivity_probe";
           await env.DB.prepare("SELECT 1 AS ok").first();
-          diagnosticStage = "package_schema_probe";
-          for (const tableName of ["intelligence_work_packages", "intelligence_tasks"]) {
+          const packageSchemaTables = [
+            ["package_table_intelligence_work_packages", "intelligence_work_packages"],
+            ["package_table_intelligence_tasks", "intelligence_tasks"]
+          ];
+          for (const [tableStage, tableName] of packageSchemaTables) {
+            diagnosticStage = tableStage;
             await env.DB.prepare(`SELECT 1 AS ok FROM ${tableName} LIMIT 1`).first();
           }
           diagnosticStage = "package_status_count";
@@ -9462,13 +9466,14 @@ export default {
           // Separate database connectivity/schema checks from the subsequent recovery UPDATEs.
           diagnosticStage = "d1_connectivity_probe";
           await env.DB.prepare("SELECT 1 AS ok").first();
-          diagnosticStage = "task_schema_probe";
-          for (const tableName of [
-            "intelligence_tasks",
-            "intelligence_work_packages",
-            "intelligence_task_dependencies",
-            "intelligence_task_quarantine"
-          ]) {
+          const taskSchemaTables = [
+            ["task_table_intelligence_tasks", "intelligence_tasks"],
+            ["task_table_intelligence_work_packages", "intelligence_work_packages"],
+            ["task_table_intelligence_task_dependencies", "intelligence_task_dependencies"],
+            ["task_table_intelligence_task_quarantine", "intelligence_task_quarantine"]
+          ];
+          for (const [tableStage, tableName] of taskSchemaTables) {
+            diagnosticStage = tableStage;
             await env.DB.prepare(`SELECT 1 AS ok FROM ${tableName} LIMIT 1`).first();
           }
           diagnosticStage = "validate_claim_mode";
@@ -9518,7 +9523,10 @@ export default {
           return json({success:true,task:row?{...formatIntelligenceTask(row),claimToken}:null});
           } catch (err) {
             const safeStage = [
-              "d1_connectivity_probe", "task_schema_probe", "validate_claim_mode",
+              "d1_connectivity_probe",
+              "task_table_intelligence_tasks", "task_table_intelligence_work_packages",
+              "task_table_intelligence_task_dependencies", "task_table_intelligence_task_quarantine",
+              "validate_claim_mode",
               "recover_expired_max_attempts", "recover_expired_retryable_claims",
               "repair_stale_approval_labels", "select_candidate", "generate_claim_token",
               "claim_candidate", "load_claimed_task", "record_claim_event"
