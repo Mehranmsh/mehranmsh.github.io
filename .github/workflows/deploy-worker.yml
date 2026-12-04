@@ -72,3 +72,5 @@ jobs:
 # Owner-approved deployment: activate scheduled autonomous MEHRAN INTELLIGENCE self-repair from PR #470.
 
 # Owner-approved deployment: activate the safe application-source patch allowlist from PR #471.
+
+# Owner-approved deployment: publish the merged mission-planner JSON diagnostics and bounded output-budget fix from PR #560.
