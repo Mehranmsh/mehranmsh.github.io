@@ -87,12 +87,30 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
     .filter(item => activeStatuses.has(String(item?.status || "")));
   const rawActivePackageCount = activePackageRows
     .reduce((sum, item) => sum + Math.max(0, Number(item?.packageCount ?? item?.count) || 0), 0);
-  // Reconcile only when every active package is represented by an owner-only
+  const packageBlockers = (Array.isArray(data.packages?.blockers) ? data.packages.blockers : []).slice(0, 10);
+  // A package can remain in the aggregate "queued" state while every task is
+  // waiting for its retry deadline. Such a package has no claimable work and
+  // must not suppress a fresh self-repair mission. Fail closed unless the
+  // diagnostics provide one complete blocker row per active package.
+  const blockerDetailsComplete = data.packages?.blockersTruncated !== true &&
+    packageBlockers.length === rawActivePackageCount;
+  const retryWaitingOnlyBlockers = blockerDetailsComplete
+    ? packageBlockers.filter(item =>
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(item?.id || "")) &&
+        activeStatuses.has(String(item?.status || "")) &&
+        item.tasks && typeof item.tasks === "object" && !Array.isArray(item.tasks) &&
+        Number.isSafeInteger(item.tasks.queued) && item.tasks.queued === 0 &&
+        Number.isSafeInteger(item.tasks.accepted) && item.tasks.accepted === 0 &&
+        Number.isSafeInteger(item.tasks.inProgress) && item.tasks.inProgress === 0 &&
+        Number.isSafeInteger(item.tasks.retryWaiting) && item.tasks.retryWaiting > 0 &&
+        Number.isSafeInteger(item.tasks.awaitingApproval) && item.tasks.awaitingApproval === 0)
+    : [];
+  const activePackageCount = Math.max(0, rawActivePackageCount - retryWaitingOnlyBlockers.length);
+  // Reconcile only when every remaining active package is represented by an owner-only
   // blocker row and has no queued, accepted, running, retry-waiting, or approval
   // work. This also catches orphan packages with zero task rows, which the task
   // ledger cannot represent and which otherwise block self-repair forever.
-  const reconcilableBlockers = (Array.isArray(data.packages?.blockers) ? data.packages.blockers : [])
-    .slice(0, 10)
+  const reconcilableBlockers = packageBlockers
     .filter(item => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(item?.id || "")) &&
       activeStatuses.has(String(item?.status || "")) &&
       item?.updatedAt && Number.isFinite(Date.parse(item.updatedAt)) &&
@@ -102,11 +120,12 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
     .map(item => ({ id: String(item.id), status: String(item.status), updatedAt: String(item.updatedAt) }));
   // The diagnostics endpoint caps blocker details at ten. Fail closed if it did
   // not return one safe, quiescent row for every active package.
-  const activePackagesAreStale = rawActivePackageCount > 0 &&
-    reconcilableBlockers.length === rawActivePackageCount;
+  const activePackagesAreStale = activePackageCount > 0 &&
+    reconcilableBlockers.length === activePackageCount;
   return {
     attentionRequiredPackages: Math.max(0, Number(data.packages?.attentionRequiredCount ?? data.packages?.attentionRequired) || 0),
-    activePackages: rawActivePackageCount,
+    activePackages: activePackageCount,
+    retryWaitingPackages: retryWaitingOnlyBlockers.length,
     activePackagesAreStale,
     reconcilableBlockers,
     generatorLockActive: data.generatorLock?.leaseActive === true,
