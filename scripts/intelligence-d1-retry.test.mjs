@@ -93,3 +93,20 @@ test("retries D1_ERROR database-error message signatures", async () => {
   assert.equal(calls, 2);
   assert.deepEqual(delays, [100]);
 });
+
+test("work-package creation and mission planning retry idempotent D1 reads and batch writes", () => {
+  const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
+  const createStart = worker.indexOf("async function createIntelligenceWorkPackage");
+  const createEnd = worker.indexOf("function buildFallbackPatchProposalTask", createStart);
+  assert.ok(createStart >= 0 && createEnd > createStart);
+  const create = worker.slice(createStart, createEnd);
+  assert.match(create, /runIntelligenceD1OperationWithRetry\(\(\) => env\.DB\.batch\(statements\)\)/);
+  assert.match(create, /runIntelligenceD1OperationWithRetry\(\(\) => ensureIntelligenceTaskTable\(env\)\)/);
+  assert.match(create, /runIntelligenceD1OperationWithRetry\(\(\) => ensureIntelligenceProtocolTables\(env\)\)/);
+  const plannerStart = worker.indexOf("async function planIntelligenceMission");
+  const plannerEnd = worker.indexOf("export function verifyIntelligenceReport", plannerStart);
+  assert.ok(plannerStart >= 0 && plannerEnd > plannerStart);
+  const planner = worker.slice(plannerStart, plannerEnd);
+  assert.match(planner, /runIntelligenceD1OperationWithRetry\(\(\) => env\.DB\.prepare\(/);
+  assert.match(planner, /runIntelligenceD1OperationWithRetry\(\(\) => ensureIntelligenceMemoryTables\(env\)\)/);
+});
