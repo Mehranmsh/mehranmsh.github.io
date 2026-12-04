@@ -4,7 +4,7 @@ function isTransientD1Failure(error) {
   const message = String(error?.message || error || "");
   const code = String(error?.code || "");
   return code === "d1_internal_error" || code === "D1_ERROR" ||
-    /D1_ERROR.*(?:internal|temporar)|internal (?:database|service) error|database is locked|SQLITE_BUSY|busy timeout|temporarily unavailable/i.test(message);
+    /D1_ERROR.*(?:database error|internal|temporar)|d1_internal_error|database error|internal (?:database|service) error|database is locked|SQLITE_BUSY|busy timeout|temporarily unavailable/i.test(message);
 }
 
 /**
