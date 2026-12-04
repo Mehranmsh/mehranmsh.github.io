@@ -585,10 +585,10 @@ jobs:
               if (!/^[a-f0-9]{40}$/.test(patchBaseSha)) {
                 throw new Error("Checked-out main commit SHA is unavailable for patch generation.");
               }
-              if (String(checkpoint.patchBaseSha || "").toLowerCase() !== patchBaseSha) {
+              if (String(checkpoint.baseSha || "").toLowerCase() !== patchBaseSha) {
                 const saved = await request(`/agent/v1/tasks/${encodeURIComponent(task.id)}/checkpoint`, {
                   method: "POST",
-                  body: JSON.stringify({ checkpoint: { patchBaseSha: patchBaseSha }, claimToken: task.claimToken })
+                  body: JSON.stringify({ checkpoint: { baseSha: patchBaseSha }, claimToken: task.claimToken })
                 });
                 if (!saved.checkpointSaved) throw new Error("Current patch base commit could not be checkpointed.");
               }
@@ -620,7 +620,7 @@ jobs:
                 throw new Error("Patch proposal sources could not be verified against the immutable main checkout.");
               }
               const repairRoutes = sourceFiles.map(file => planIntelligenceRepairRoute({
-                patchBaseSha, targetPath: file.targetPath, source: file.source, objective
+                baseSha: patchBaseSha, targetPath: file.targetPath, source: file.source, objective
               }));
               if (repairRoutes.some(route => !route.ok)) {
                 throw new Error("Repair routing rejected a target before inference.");
@@ -636,7 +636,7 @@ jobs:
               activeExecutorStage = "patch_proposal_generation";
               const patchRequestId = buildPatchGenerationRequestId(task.id, patchBaseSha);
               const generationPayload = {
-                patchBaseSha, objective,
+                baseSha: patchBaseSha, objective,
                 ...(targetPaths.length > 1 ? { targetPaths } : { targetPath }),
                 requestId: patchRequestId,
                 ...(repairRoute.mode === "deterministic_no_ai" ? { repairRuleId: repairRoute.repairRuleId } : {})
@@ -668,7 +668,7 @@ jobs:
                 artifactSha256: proposal.artifactSha256,
                 diffSha256: proposal.diffSha256,
                 status: proposal.status,
-                baseSha,
+                baseSha: patchBaseSha,
                 targetPath: proposal.targetPath,
                 ...(targetPaths.length > 1 ? { targetPaths } : {}),
                 validationMode: proposal.validationMode,
