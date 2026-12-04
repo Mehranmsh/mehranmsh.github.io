@@ -4685,7 +4685,7 @@ test("main scheduled runner routes deterministic repairs from an immutable sourc
   assert.match(workflow, /planIntelligenceRepairRoute/);
   assert.match(workflow, /git", \["rev-parse", baseSha \+ ":" \+ filePath\]/);
   assert.match(workflow, /git", \["hash-object", "--stdin"\]/);
-  assert.match(workflow, /payload\.deterministicOnly === true && repairRoute\.mode !== "deterministic_no_ai"/);
+  assert.match(workflow, /payload\.deterministicOnly === true &&\s*\(targetPaths\.length !== 1 \|\| repairRoute\.mode !== "deterministic_no_ai"\)/);
   assert.match(workflow, /repairRuleId: repairRoute\.repairRuleId/);
   assert.match(workflow, /mode=deterministic-repair-proposals/);
 });
