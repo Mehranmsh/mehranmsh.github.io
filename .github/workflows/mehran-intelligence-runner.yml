@@ -72,11 +72,15 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import { appendFileSync } from "node:fs";
+          import { execFileSync } from "node:child_process";
           import { runIntelligenceSelfRepair, isSafeIntelligenceSelfRepairOutcome } from "./scripts/intelligence-self-improvement.mjs";
+          // workflow_dispatch may carry an older event SHA while checkout explicitly targets main.
+          // Bind every new mission to the immutable commit actually checked out by this runner.
+          const checkedOutMainSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
           const result = await runIntelligenceSelfRepair({
             baseUrl: process.env.MEHRAN_AGENT_URL,
             ownerToken: process.env.MEHRAN_ORCHESTRATOR_TOKEN,
-            baseSha: String(process.env.GITHUB_SHA || "").toLowerCase(),
+            baseSha: checkedOutMainSha,
             eventName: process.env.GITHUB_EVENT_NAME,
             runId: process.env.GITHUB_RUN_ID
           });
@@ -146,8 +150,9 @@ jobs:
             "Content-Type": "application/json"
           };
           const tickStartedAt = Date.now();
-          const baseSha = String(process.env.GITHUB_SHA || "").toLowerCase();
-          if (!/^[a-f0-9]{40}$/.test(baseSha)) throw new Error("Runner main commit SHA is unavailable or invalid.");
+          // Use the immutable main commit from checkout, not a possibly stale workflow_dispatch event SHA.
+          const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
+          if (!/^[a-f0-9]{40}$/.test(baseSha)) throw new Error("Checked-out main commit SHA is unavailable or invalid.");
           // Keep a safety margin for durable result submission and private report finalization.
           const taskExecutionDeadline = tickStartedAt + 7 * 60 * 1000;
           const timingSamples = [];
