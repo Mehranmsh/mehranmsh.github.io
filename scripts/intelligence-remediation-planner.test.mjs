@@ -395,3 +395,36 @@ test("patch-analysis diagnostic codes produce specific safe root causes", () => 
   assert.equal(fingerprints.some(item => item.id === "unclassified_failure"), false);
   assert.equal(JSON.stringify(fingerprints).includes("must-not-escape"), false);
 });
+
+
+test("patch input-budget failures receive a specific root-cause fingerprint", () => {
+  const fingerprints = buildIntelligenceFailureFingerprints([{
+    action_type: "propose_code_patch",
+    result_text: "Bounded runner failed: patch_generation_rejected. Safe diagnostic: " + JSON.stringify({
+      stage: "patch_generation",
+      phase: "execute",
+      failureCode: "patch_generation_rejected",
+      diagnosticCode: "input_budget_exceeded",
+      httpStatus: 400,
+      apiOperation: "agent_api",
+      httpMethod: "POST",
+      requestAttempt: 1,
+      apiElapsedMs: 17441,
+      traceId: "47270300755-18",
+      inputChars: 42242,
+      maxInputChars: 24000,
+      detail: "must-not-escape"
+    })
+  }]);
+  const item = fingerprints.find(row => row.id === "patch_input_budget_exceeded");
+  assert.ok(item);
+  assert.equal(item.httpStatus, 400);
+  assert.equal(item.apiOperation, "agent_api");
+  assert.equal(item.httpMethod, "POST");
+  assert.equal(item.requestAttempt, 1);
+  assert.equal(item.apiElapsedMs, 17441);
+  assert.equal(item.failureStage, "patch_generation");
+  assert.match(item.rootCause, /exceeded the configured character budget/);
+  assert.equal(JSON.stringify(fingerprints).includes("must-not-escape"), false);
+  assert.equal(item.confidence, "high");
+});
