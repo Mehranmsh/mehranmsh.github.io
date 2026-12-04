@@ -123,6 +123,7 @@ jobs:
           import { isAllowedPatchPath } from "./scripts/intelligence-patch-policy.mjs";
           import { planIntelligenceRepairRoute } from "./scripts/intelligence-repair-routing.mjs";
           import { readBoundedResponse } from "./scripts/intelligence-bounded-response.mjs";
+          import { countEligibleIntelligenceTasks, shouldContinueIntelligenceMission } from "./scripts/intelligence-continuation-candidate.mjs";
           import { resolveIntelligenceFailureStage } from "./scripts/intelligence-failure-stage.mjs";
           import { buildIntelligenceInspectionExcerpt } from "./scripts/intelligence-inspection-excerpts.mjs";
           import { shouldRetryIntelligenceHttpResponse, shouldRetryIntelligenceNetworkFailure, intelligenceHttpRetryDelayMs } from "./scripts/intelligence-request-retry.mjs";
@@ -1381,14 +1382,8 @@ jobs:
             claimedTaskCount++;
           }
 
-          const continuationCandidate = !taskQueueDrained &&
+          const executionBudgetContinuationCandidate = !taskQueueDrained &&
             (claimedTaskCount >= 5 || Date.now() >= taskExecutionDeadline);
-          if (process.env.GITHUB_OUTPUT) {
-            const fs = await import("node:fs");
-            fs.appendFileSync(process.env.GITHUB_OUTPUT,
-              "continuation_candidate=" + (continuationCandidate ? "true" : "false") + "\n");
-          }
-          console.log("[continuation] " + JSON.stringify({claimedTaskCount,taskQueueDrained,continuationCandidate}));
 
           if (Date.now() >= taskExecutionDeadline) {
             console.log("Task execution budget reached; remaining eligible tasks stay queued for the next scheduled tick.");
@@ -1473,6 +1468,34 @@ jobs:
             console.log("Private Workers AI diagnostic archive deferred: " +
               String(error?.message || error).slice(0,160));
           }
+
+          // Recheck eligibility after package finalization. A retry deadline can
+          // become due while finalization/report storage is running; using only the
+          // earlier claim-loop snapshot can otherwise miss an immediate continuation.
+          let postFinalizationEligibleTaskCount = 0;
+          try {
+            const finalSnapshot = await request("/agent/v1/work-packages/scope-diagnostics", {}, ownerHeaders, 15000);
+            postFinalizationEligibleTaskCount = countEligibleIntelligenceTasks(finalSnapshot);
+          } catch (error) {
+            console.log("Post-finalization eligibility recheck deferred: " +
+              String(error?.message || error).slice(0,160));
+          }
+          const continuationCandidate = shouldContinueIntelligenceMission({
+            executionBudgetCandidate: executionBudgetContinuationCandidate,
+            postFinalizationEligibleTaskCount
+          });
+          if (process.env.GITHUB_OUTPUT) {
+            const fs = await import("node:fs");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT,
+              "continuation_candidate=" + (continuationCandidate ? "true" : "false") + "\n");
+          }
+          console.log("[continuation] " + JSON.stringify({
+            claimedTaskCount,
+            taskQueueDrained,
+            executionBudgetContinuationCandidate,
+            postFinalizationEligibleTaskCount,
+            continuationCandidate
+          }));
 
           const tickTotalMs = Date.now() - tickStartedAt;
           timingSamples.push({name:"tick_total",elapsedMs:tickTotalMs});
