@@ -192,7 +192,7 @@ test("accepts bounded repair missions with a unique two-to-four-file target set"
 
 test("rejects unsafe or excessive multi-file repair target sets", () => {
   for (const patchTargetPaths of [
-    ["scripts/one.mjs", "worker.js"],
+    ["scripts/one.mjs", ".github/workflows/deploy.yml"],
     ["scripts/one.mjs"],
     ["scripts/one.mjs", "scripts/two.mjs", "scripts/three.mjs", "scripts/four.mjs", "scripts/five.mjs"]
   ]) {
