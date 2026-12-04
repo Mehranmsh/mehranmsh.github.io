@@ -2121,3 +2121,5 @@ test("runner safe diagnostics retain the bounded executor substage for GitHub AP
   assert.ok(runnerSource.includes('"repository_quality_commit_fetch"'));
   assert.ok(runnerSource.includes("].includes(activeExecutorStage) ? activeExecutorStage : null"));
 });
+
+// Worker source is included only through the evidence-gated isolated patch lane.
