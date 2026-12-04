@@ -204,3 +204,21 @@ test("rejects unsafe or excessive multi-file repair target sets", () => {
     assert.deepEqual(validatePrivateIntelligenceMission(mission), ["repair_target_path_invalid"]);
   }
 });
+
+test("auto classification routes multi-file change missions into bounded repair mode", () => {
+  const mission = validMission();
+  mission.title = "Repair coordinated Intelligence modules";
+  mission.objective = "Fix the coordinated source and regression test behavior with one consistent change.";
+  mission.scope.mode = "auto_classify";
+  mission.scope.allowed_actions.push("run_repository_tests", "propose_code_patch");
+  mission.scope.patch_target_paths = [
+    "scripts/intelligence-remediation-planner.mjs",
+    "scripts/intelligence-remediation-planner.test.mjs"
+  ];
+  mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","unverified_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
+  assert.deepEqual(validatePrivateIntelligenceMission(mission), []);
+  assert.deepEqual(classifyPrivateIntelligenceMission(mission), {
+    mode: "bounded_app_repair",
+    reason: "explicit_change_intent_and_allowlisted_target"
+  });
+});
