@@ -11,6 +11,8 @@ on:
     paths:
       - ".github/workflows/deploy-worker.yml"
       - "worker.js"
+      - "scripts/intelligence-patch-generation.mjs"
+      - "scripts/intelligence-patch-generation-service.mjs"
       - "wrangler.jsonc"
   workflow_dispatch:
 
