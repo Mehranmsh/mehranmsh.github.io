@@ -175,3 +175,32 @@ test("auto classification fails closed when a change request has no allowlisted 
     reason: "change_intent_requires_allowlisted_target"
   });
 });
+
+test("accepts bounded repair missions with a unique two-to-four-file target set", () => {
+  const mission = validMission();
+  mission.scope.mode = "bounded_app_repair";
+  mission.scope.allowed_actions.push("propose_code_patch");
+  mission.scope.patch_target_paths = [
+    "scripts/intelligence-remediation-planner.mjs",
+    "scripts/intelligence-remediation-planner.test.mjs"
+  ];
+  mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","non_draft_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
+  assert.deepEqual(validatePrivateIntelligenceMission(mission), []);
+  mission.scope.patch_target_paths.push("scripts/intelligence-remediation-planner.mjs");
+  assert.deepEqual(validatePrivateIntelligenceMission(mission), ["repair_target_path_invalid"]);
+});
+
+test("rejects unsafe or excessive multi-file repair target sets", () => {
+  for (const patchTargetPaths of [
+    ["scripts/one.mjs", "worker.js"],
+    ["scripts/one.mjs"],
+    ["scripts/one.mjs", "scripts/two.mjs", "scripts/three.mjs", "scripts/four.mjs", "scripts/five.mjs"]
+  ]) {
+    const mission = validMission();
+    mission.scope.mode = "bounded_app_repair";
+    mission.scope.allowed_actions.push("propose_code_patch");
+    mission.scope.patch_target_paths = patchTargetPaths;
+    mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","non_draft_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
+    assert.deepEqual(validatePrivateIntelligenceMission(mission), ["repair_target_path_invalid"]);
+  }
+});
