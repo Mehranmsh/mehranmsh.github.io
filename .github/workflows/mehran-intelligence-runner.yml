@@ -1325,6 +1325,12 @@ jobs:
                 actionType: ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(task.actionType) ? task.actionType : "other",
                 phase: failurePhase,
                 stage,
+                executorStage: [
+                  "repository_quality_metadata_fetch","repository_quality_commit_fetch",
+                  "repository_inspection_commit_lookup","repository_inspection_source_fetch",
+                  "repository_inspection_source_decode","repository_inspection_output_validation",
+                  "source_security_audit_source_fetch","patch_proposal_base_lookup"
+                ].includes(activeExecutorStage) ? activeExecutorStage : null,
                 operation: stage === "agent_api" ? operation : null,
                 failureCode: normalizedFailureCode,
                 errorName: allowedErrorNames.has(error?.name) ? error.name : "Error",
