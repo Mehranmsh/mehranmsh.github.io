@@ -9134,15 +9134,13 @@ export default {
           diagnosticStage = "d1_connectivity_probe";
           await env.DB.prepare("SELECT 1 AS ok").first();
           diagnosticStage = "package_schema_probe";
-          const packageSchemaRows = await env.DB.prepare(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('intelligence_work_packages','intelligence_tasks')"
-          ).all();
-          const packageTables = new Set((packageSchemaRows.results || []).map(row => String(row.name || "")));
-          const missingPackageTable = ["intelligence_work_packages","intelligence_tasks"].find(name => !packageTables.has(name));
-          if (missingPackageTable) return json({
+          const packageSchema = await env.DB.prepare(
+            "SELECT COUNT(*) AS table_count FROM sqlite_master WHERE type='table' AND name IN ('intelligence_work_packages','intelligence_tasks')"
+          ).first();
+          if (Number(packageSchema?.table_count) !== 2) return json({
             success: false,
             error: "Required diagnostic schema is unavailable.",
-            diagnostic: { stage: "package_schema_probe", code: "missing_table_" + missingPackageTable }
+            diagnostic: { stage: "package_schema_probe", code: "required_package_schema_incomplete" }
           }, 503);
           // Aggregate-only owner diagnostic: never return package IDs, task payloads, scope contents, or secrets.
           diagnosticStage = "package_status_summary";
@@ -9466,15 +9464,13 @@ export default {
           diagnosticStage = "d1_connectivity_probe";
           await env.DB.prepare("SELECT 1 AS ok").first();
           diagnosticStage = "task_schema_probe";
-          const taskSchemaRows = await env.DB.prepare(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('intelligence_tasks','intelligence_work_packages','intelligence_task_dependencies','intelligence_task_quarantine')"
-          ).all();
-          const taskTables = new Set((taskSchemaRows.results || []).map(row => String(row.name || "")));
-          const missingTaskTable = ["intelligence_tasks","intelligence_work_packages","intelligence_task_dependencies","intelligence_task_quarantine"].find(name => !taskTables.has(name));
-          if (missingTaskTable) return json({
+          const taskSchema = await env.DB.prepare(
+            "SELECT COUNT(*) AS table_count FROM sqlite_master WHERE type='table' AND name IN ('intelligence_tasks','intelligence_work_packages','intelligence_task_dependencies','intelligence_task_quarantine')"
+          ).first();
+          if (Number(taskSchema?.table_count) !== 4) return json({
             success: false,
             error: "Required task schema is unavailable.",
-            diagnostic: { stage: "task_schema_probe", name: "Error", code: "missing_table_" + missingTaskTable }
+            diagnostic: { stage: "task_schema_probe", name: "Error", code: "required_task_schema_incomplete" }
           }, 503);
           diagnosticStage = "validate_claim_mode";
           // Claim modes are explicit and fail closed: routine actions are deterministic; AI mode can claim only patch proposals.
