@@ -240,7 +240,7 @@ for (const proposal of proposals) {
       }
       const pr = await gh("/repos/" + repository + "/pulls", "POST", {
         title: "[INTELLIGENCE] " + String(artifact.summary).slice(0,130),
-        head: reviewBranch, base: "main", draft: true,
+        head: reviewBranch, base: "main", draft: false,
         body: [
           "## Automated, bounded proposal",
           "",
@@ -253,7 +253,7 @@ for (const proposal of proposals) {
           "- Validation: isolated, network-disabled Node test container",
           "- Test result: " + passedTestCount + " passed, 0 failed",
           "",
-          "This is a draft for owner review. It is never merged or deployed automatically."
+          "This pull request was created automatically after isolated validation. Merge and production deployment remain subject to repository policy and required checks."
         ].join("\n")
       });
       await workerRequest("/agent/v1/patch-proposals/complete", ownerToken, {
