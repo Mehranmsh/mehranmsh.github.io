@@ -357,3 +357,78 @@ test("all added deterministic rules create review-only artifacts without AI or b
   assert.equal(aiCalls, 0);
   assert.equal(budgetCalls, 0);
 });
+
+test("multi-file generation binds every requested source and returns a verified version-two artifact", async () => {
+  const targetPaths = ["src/app.js", "scripts/example.test.mjs"];
+  const sources = new Map([
+    ["src/app.js", "const before = 1;\n"],
+    ["scripts/example.test.mjs", "const before = 2;\n"]
+  ]);
+  let promptText = "";
+  const result = await generatePatchArtifact({
+    env,
+    baseSha,
+    targetPaths,
+    objective: "Update two coordinated application modules and keep their behavior consistent",
+    now: () => "2026-12-04T02:00:00.000Z",
+    proposalId: () => "123e4567-e89b-42d3-a456-426614174000",
+    runAI: async ({ messages, maxTokens }) => {
+      promptText = messages[1].content;
+      assert.equal(maxTokens, 4500);
+      return {
+        ok: true,
+        model: "test-model",
+        provider: "test",
+        text: JSON.stringify({
+          summary: "Update two coordinated modules with matching values",
+          files: [
+            { targetPath: targetPaths[0], diff: "--- a/src/app.js\n+++ b/src/app.js\n@@ -1 +1 @@\n-const before = 1;\n+const after = 1;\n" },
+            { targetPath: targetPaths[1], diff: "--- a/scripts/example.test.mjs\n+++ b/scripts/example.test.mjs\n@@ -1 +1 @@\n-const before = 2;\n+const after = 2;\n" }
+          ]
+        })
+      };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`,
+        { status: 200 }
+      );
+      for (const [filePath, source] of sources) {
+        if (value.endsWith("/" + filePath)) return new Response(source, { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.mode, "multi_file_generate_validate_only");
+  assert.equal(result.artifact.schemaVersion, 2);
+  assert.deepEqual(result.artifact.targetPaths, targetPaths);
+  assert.equal(result.artifact.files.length, 2);
+  assert.match(promptText, /src\/app\.js/);
+  assert.match(promptText, /scripts\/example\.test\.mjs/);
+});
+
+test("multi-file generation rejects duplicate or unsafe target paths before inference", async () => {
+  let aiCalls = 0;
+  const result = await generatePatchArtifact({
+    env,
+    baseSha,
+    targetPaths: ["src/app.js", "src/app.js"],
+    objective: "Update coordinated modules safely",
+    runAI: async () => { aiCalls++; throw new Error("must not run"); },
+    fetchImpl: async url => {
+      if (String(url).includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (String(url).includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      return new Response(
+        `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`,
+        { status: 200 }
+      );
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "path_not_allowed");
+  assert.equal(aiCalls, 0);
+});

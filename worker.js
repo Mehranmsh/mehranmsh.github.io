@@ -6327,8 +6327,12 @@ export function validateIntelligenceWorkPackage(input) {
     const baseSha = actionType === "run_repository_tests" ? item?.baseSha : undefined;
     const validTestBaseSha = actionType !== "run_repository_tests" || (typeof baseSha === "string" && /^[a-f0-9]{40}$/.test(baseSha));
     const patchObjective = actionType === "propose_code_patch" ? item?.objective : undefined;
-    const patchTargetPath = actionType === "propose_code_patch" ? item?.targetPath : undefined;
-    const validPatchTargetPath = actionType !== "propose_code_patch" || isAllowedPatchPath(patchTargetPath);
+    const patchTargetPaths = actionType === "propose_code_patch"
+      ? (Array.isArray(item?.targetPaths) ? item.targetPaths : [item?.targetPath])
+      : undefined;
+    const validPatchTargetPath = actionType !== "propose_code_patch" ||
+      (Array.isArray(patchTargetPaths) && patchTargetPaths.length >= 1 && patchTargetPaths.length <= 4 &&
+       new Set(patchTargetPaths).size === patchTargetPaths.length && patchTargetPaths.every(isAllowedPatchPath));
     const validPatchObjective = actionType !== "propose_code_patch" || (typeof patchObjective === "string" && patchObjective.trim().length >= 12 && patchObjective.length <= 800);
     const patchBaseSha = actionType === "propose_code_patch" ? item?.baseSha : undefined;
     const validPatchBaseSha = actionType !== "propose_code_patch" || (typeof patchBaseSha === "string" && /^[a-f0-9]{40}$/.test(patchBaseSha));
@@ -6357,7 +6361,7 @@ export function validateIntelligenceWorkPackage(input) {
     }
     if ((actionType !== "inspect_repository" && Object.hasOwn(item || {}, "paths")) ||
         (actionType !== "run_repository_tests" && actionType !== "propose_code_patch" && Object.hasOwn(item || {}, "baseSha")) ||
-        (actionType !== "propose_code_patch" && (Object.hasOwn(item || {}, "objective") || Object.hasOwn(item || {}, "targetPath")))) {
+        (actionType !== "propose_code_patch" && (Object.hasOwn(item || {}, "objective") || Object.hasOwn(item || {}, "targetPath") || Object.hasOwn(item || {}, "targetPaths")))) {
       return fail("Task contains fields that are not valid for its action type.", "task_action_fields_invalid");
     }
     if (new Set(dependencies).size !== dependencies.length ||
@@ -6369,7 +6373,7 @@ export function validateIntelligenceWorkPackage(input) {
       return fail("Required tasks cannot depend on deferred optional AI tasks.");
     }
     known.add(taskId);
-    normalized.push({ taskId, title: taskTitle, description, actionType, dependencies, ...(paths ? { paths } : {}), ...(baseSha ? { baseSha } : {}), ...(patchBaseSha ? { baseSha: patchBaseSha } : {}), ...(patchObjective ? { objective: patchObjective.trim() } : {}), ...(patchTargetPath ? { targetPath: patchTargetPath } : {}), ...(typeof deterministicOnly === "boolean" ? { deterministicOnly } : {}) });
+    normalized.push({ taskId, title: taskTitle, description, actionType, dependencies, ...(paths ? { paths } : {}), ...(baseSha ? { baseSha } : {}), ...(patchBaseSha ? { baseSha: patchBaseSha } : {}), ...(patchObjective ? { objective: patchObjective.trim() } : {}), ...(actionType === "propose_code_patch" ? (patchTargetPaths.length === 1 ? { targetPath: patchTargetPaths[0] } : { targetPaths: patchTargetPaths }) : {}), ...(typeof deterministicOnly === "boolean" ? { deterministicOnly } : {}) });
   }
   return { ok: true, idempotencyKey, title, objective, priority, scope, scopeJson, tasks: normalized };
 }
@@ -7061,14 +7065,21 @@ export function verifyIntelligenceReport(actionType, report) {
   } else if (actionType === "propose_code_patch") {
     const validProposalPath = typeof report.path === "string" && /^patch-proposals\/\d{4}\/\d{2}\/[a-f0-9-]{36}\.json$/.test(report.path);
     const proposalPathMatchesId = validProposalPath && report.path.endsWith("/" + report.proposalId + ".json");
+    const multiFile = Array.isArray(report.targetPaths);
+    const validTargetPaths = multiFile
+      ? report.targetPaths.length >= 2 && report.targetPaths.length <= 4 &&
+        new Set(report.targetPaths).size === report.targetPaths.length &&
+        report.targetPaths[0] === report.targetPath &&
+        report.targetPaths.every(isAllowedPatchPath) &&
+        report.validationMode === "multi_file_validate_only"
+      : report.validationMode === "bounded_single_file_validate_only";
     if (report.applied !== false || typeof report.requestId !== "string" || report.requestId.length < 8 || report.requestId.length > 160 ||
         typeof report.requestHash !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(report.requestHash) ||
         typeof report.proposalId !== "string" || !/^[a-f0-9-]{36}$/.test(report.proposalId) ||
         !proposalPathMatchesId || typeof report.artifactSha256 !== "string" || !/^[a-f0-9]{64}$/.test(report.artifactSha256) ||
         typeof report.diffSha256 !== "string" || !/^[a-f0-9]{64}$/.test(report.diffSha256) ||
         typeof report.baseSha !== "string" || !/^[a-f0-9]{40}$/.test(report.baseSha) ||
-        !isAllowedPatchPath(report.targetPath) ||
-        report.validationMode !== "bounded_single_file_validate_only" || report.status !== "stored" ||
+        !isAllowedPatchPath(report.targetPath) || !validTargetPaths || report.status !== "stored" ||
         typeof report.summary !== "string" || report.summary.trim().length < 12 || report.summary.length > 500 ||
         !isoDate(report.generatedAt)) {
       return { passed: false, checks: [...checks, "patch_proposal_schema"] };
@@ -7788,13 +7799,15 @@ async function ingestPrivateIntelligenceInbox(env) {
           }] : []),
           ...(repairMode ? [{
             taskId: "propose-bounded-repair",
-            title: "Generate one bounded, review-only code repair proposal",
-            description: "Use the mission objective to propose a minimal change to the single explicitly allowlisted target file. Store a validated proposal only. Never write source files, create branches, merge, deploy, inspect secrets, or access wallet or user-private data.",
+            title: "Generate a bounded, review-only code repair proposal",
+            description: "Use the mission objective to propose a minimal coordinated change to the explicitly allowlisted target file set. Store a validated proposal only. Never write source files, create branches, merge, deploy, inspect secrets, or access wallet or user-private data.",
             actionType: "propose_code_patch",
             dependsOn: ["inspect-source"],
             objective,
             baseSha: repositoryBaseSha,
-            targetPath: mission.scope.patch_target_path
+            ...(Array.isArray(mission.scope.patch_target_paths)
+              ? { targetPaths: mission.scope.patch_target_paths }
+              : { targetPath: mission.scope.patch_target_path })
           }] : [])
         ]
       };
@@ -8288,17 +8301,26 @@ export default {
         }
         if (path === "/agent/v1/patch-proposals/generate" && method === "POST") {
           const body = await readBody(request);
-          if (!body || !["baseSha,objective,requestId,targetPath","baseSha,objective,repairRuleId,requestId,targetPath"].includes(Object.keys(body).sort().join(",")) ||
+          const requestKeys = body && Object.keys(body).sort().join(",");
+          const singleRequest = requestKeys === "baseSha,objective,requestId,targetPath" ||
+            requestKeys === "baseSha,objective,repairRuleId,requestId,targetPath";
+          const multiRequest = requestKeys === "baseSha,objective,requestId,targetPaths";
+          const targetPaths = Array.isArray(body?.targetPaths) ? body.targetPaths : [body?.targetPath];
+          const targetPath = targetPaths[0];
+          if (!body || (!singleRequest && !multiRequest) ||
               typeof body.baseSha !== "string" || !/^[a-f0-9]{40}$/.test(body.baseSha) ||
               typeof body.objective !== "string" || body.objective.trim().length < 12 ||
-              body.objective.length > 800 || !isAllowedPatchPath(body.targetPath) ||
-              (body.repairRuleId !== undefined && !listDeterministicRepairRules().includes(body.repairRuleId)) || typeof body.requestId !== "string" ||
-              !/^[A-Za-z0-9._:-]{8,160}$/.test(body.requestId)) {
-            return json({ success: false, error: "A current base SHA, bounded objective, and stable request ID are required.", diagnostic: { stage: "patch_request_validation", code: "request_contract_invalid" } },400);
+              body.objective.length > 800 || !Array.isArray(targetPaths) ||
+              targetPaths.length < 1 || targetPaths.length > 4 ||
+              new Set(targetPaths).size !== targetPaths.length ||
+              targetPaths.some(path => !isAllowedPatchPath(path)) ||
+              (body.repairRuleId !== undefined && (!listDeterministicRepairRules().includes(body.repairRuleId) || targetPaths.length !== 1)) ||
+              typeof body.requestId !== "string" || !/^[A-Za-z0-9._:-]{8,160}$/.test(body.requestId)) {
+            return json({ success: false, error: "A current base SHA, bounded objective, one to four allowlisted target paths, and stable request ID are required.", diagnostic: { stage: "patch_request_validation", code: "request_contract_invalid" } },400);
           }
           await ensureIntelligencePatchProposalTable(env);
           await ensureIntelligencePatchGenerationRequestsTable(env);
-          const requestHash = await sha256(body.baseSha + "\n" + body.objective.trim() + "\n" + body.targetPath + "\n" + (body.repairRuleId || "ai"));
+          const requestHash = await sha256(body.baseSha + "\n" + body.objective.trim() + "\n" + targetPaths.join("\n") + "\n" + (body.repairRuleId || "ai"));
           const readRequest = () => env.DB.prepare(
             "SELECT request_id,request_hash,base_sha,status,proposal_id,target_path,summary,artifact_path,artifact_sha256,diff_sha256,validation_mode,failure_code,created_at,updated_at FROM intelligence_patch_generation_requests WHERE request_id=?"
           ).bind(body.requestId).first();
@@ -8375,7 +8397,8 @@ export default {
             env,
             baseSha:body.baseSha,
             objective:body.objective.trim(),
-            targetPath:body.targetPath,
+            targetPath,
+            ...(multiRequest ? { targetPaths } : {}),
             deterministicRuleId:body.repairRuleId,
             // Retain the reservation hook for deterministic Worker test hooks and legacy callers.
             // Production inference uses runIntelligenceAI, which owns its own reservation lifecycle.
@@ -8388,7 +8411,7 @@ export default {
                   jsonMode: true,
                   temperature,
                   maxTokens,
-                  cloudflareReservation: 100,
+                  cloudflareReservation: multiRequest ? 180 : 100,
                   automatic: true, operation: "patch_proposal"
                 });
                 const text = extractPatchModelText(routed?.result);
@@ -8625,17 +8648,28 @@ export default {
               stored.summary !== artifact.summary) {
             return error("Private artifact does not match the durable proposal record.",409);
           }
-          if (!isAllowedPatchPath(artifact.targetPath) ||
-              typeof artifact.diff !== "string" || artifact.diff.length > 16384) {
+          const multiFile = artifact.schemaVersion === 2;
+          const validFiles = multiFile && Array.isArray(artifact.files) &&
+            artifact.files.length >= 2 && artifact.files.length <= 4 &&
+            artifact.files.every(file => file && isAllowedPatchPath(file.targetPath) &&
+              typeof file.diff === "string" && file.diff.length <= 16384 &&
+              /^[a-f0-9]{64}$/.test(file.diffSha256));
+          if (multiFile
+            ? (!validFiles || artifact.targetPaths?.length !== artifact.files.length ||
+               artifact.targetPath !== artifact.targetPaths[0] ||
+               artifact.files.some((file,index) => file.targetPath !== artifact.targetPaths[index]))
+            : (!isAllowedPatchPath(artifact.targetPath) ||
+               typeof artifact.diff !== "string" || artifact.diff.length > 16384)) {
             return error("Verified proposal exceeds the active patch policy.",409);
           }
           return json({
             success:true,
             proposalId,
+            schemaVersion:artifact.schemaVersion,
             baseSha:artifact.baseSha,
             targetPath:artifact.targetPath,
+            ...(multiFile ? { targetPaths:artifact.targetPaths, files:artifact.files } : { diff:artifact.diff }),
             summary:artifact.summary,
-            diff:artifact.diff,
             artifactSha256,
             diffSha256:artifact.diffSha256,
             mode:"verified_proposal_data_only"

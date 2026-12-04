@@ -458,7 +458,7 @@ test("PR creation schema accepts only scoped proposal branches and immutable com
 
 
 // Autonomous metadata is policy only; privileged actions remain owner-gated.
-test("bounded patch proposals and verified draft PR creation are pre-authorized while privileged actions remain gated", () => {
+test("bounded patch proposals and verified ready PR creation are pre-authorized while privileged actions remain gated", () => {
   const proposal = getIntelligenceCapability("propose_code_patch");
   assert.equal(proposal.requiresApproval, false);
   assert.equal(proposal.autonomous, true);
@@ -483,7 +483,7 @@ test("bounded patch proposals and verified draft PR creation are pre-authorized 
   }
 });
 
-test("draft PR automation is isolated, main-only, test-gated, and never merges or deploys", () => {
+test("ready PR automation is isolated, main-only, test-gated, and never merges or deploys", () => {
   assert.match(proposalWorkflowSource, /schedule:/);
   assert.match(proposalWorkflowSource, /workflow_dispatch:/);
   assert.ok(proposalWorkflowSource.includes("if: github.ref == 'refs/heads/main'"));
@@ -500,7 +500,8 @@ test("draft PR automation is isolated, main-only, test-gated, and never merges o
   assert.match(proposalRunnerSource, /isAllowedPatchPath\(targetPath\)/);
   assert.match(proposalRunnerSource, /const targetPath = String\(proposal\.targetPath \|\| ""\)/);
   assert.match(proposalRunnerSource, /--network", "none"/);
-  assert.match(proposalRunnerSource, /draft: true/);
+  assert.match(proposalRunnerSource, /draft: false/);
+  assert.match(proposalRunnerSource, /existingOpenPr/);
   assert.match(proposalRunnerSource, /base: "main"/);
   assert.doesNotMatch(proposalRunnerSource, /wrangler deploy/i);
 });

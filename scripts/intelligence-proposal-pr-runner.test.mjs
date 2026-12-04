@@ -22,18 +22,20 @@ test("proposal validation runs in a network-disabled, read-only, resource-bounde
 });
 
 
-test("draft PR reports the verified TAP count captured by the isolated test summary", () => {
+test("ready PR reports the verified TAP count captured by the isolated test summary", () => {
   assert.ok(source.includes("const passedTestCount = testEvidence.summary.passed;"));
   assert.ok(source.includes('"- Test result: " + passedTestCount + " passed, 0 failed"'));
   assert.doesNotMatch(source, /passMatch/);
 });
 
-test("a failed isolated run can request only one evidence-based retry and never auto-merge", () => {
+test("a failed isolated run can request one evidence-based retry and successful proposals create ready PRs", () => {
   assert.match(source, /planBoundedProposalRetry/);
   assert.match(source, /canRetryProposalRequest\(requestId\)/);
   assert.match(source, /retry\.requestId/);
-  assert.match(source, /draft: true/);
-  assert.match(source, /never merged or deployed automatically/);
+  assert.match(source, /draft: false/);
+  assert.match(source, /item\?\.state === "open" &&/);
+  assert.doesNotMatch(source, /item\?\.state === "open" && item\?\.draft === true/);
+  assert.match(source, /Merge and production deployment remain subject to repository policy and required checks/);
   assert.doesNotMatch(source, /pulls\/[^"]+\/merge/);
 });
 
@@ -51,4 +53,15 @@ test("proposal lifecycle keeps owner claims and runner-bound artifact completion
   assert.ok(source.includes("claimAttempts < maxAttempts"));
   assert.ok(source.includes("retryAfterSeconds: 900"));
   assert.ok(source.includes('status: "retry_wait"'));
+});
+
+test("runner applies verified version-two patch sets and publishes every changed file atomically", () => {
+  assert.match(source, /applyValidatedPatchSetInMemory/);
+  assert.match(source, /const multiFileArtifact = artifact\.schemaVersion === 2/);
+  assert.match(source, /const appliedSet = applyValidatedPatchSetInMemory/);
+  assert.match(source, /for \(const change of appliedChanges\)/);
+  assert.match(source, /treeEntries\.push\(\{ path: change\.targetPath/);
+  assert.match(source, /Changed paths:/);
+  assert.match(workerSource, /artifact\.schemaVersion === 2/);
+  assert.match(workerSource, /targetPaths:artifact\.targetPaths, files:artifact\.files/);
 });

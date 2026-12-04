@@ -55,3 +55,54 @@ test("verifier rejects unexpected artifact fields and tampered digests", async (
   const tamperedDiff = created.artifact.diff.replace('+test("artifact regression", () => {});', '+test("artifact tampered", () => {});');
   assert.equal((await verifyPatchArtifactRecord({ ...created.artifact, diff: tamperedDiff }, created.artifactSha256)).code, "diff_digest_mismatch");
 });
+
+const secondTargetPath = "scripts/intelligence-routine-planner.test.mjs";
+const multiFileInput = {
+  ...validInput,
+  files: [
+    { targetPath, diff: validInput.diff },
+    { targetPath: secondTargetPath, diff: `--- a/${secondTargetPath}
++++ b/${secondTargetPath}
+@@ -10,0 +11,1 @@
++test("second artifact regression", () => {});
+` }
+  ]
+};
+
+test("creates and verifies a canonical version-two multi-file artifact", async () => {
+  const created = await createPatchArtifactRecord(multiFileInput);
+  assert.equal(created.ok, true);
+  assert.equal(created.artifact.schemaVersion, 2);
+  assert.deepEqual(created.artifact.targetPaths, [targetPath, secondTargetPath]);
+  assert.equal(created.artifact.files.length, 2);
+  const verified = await verifyPatchArtifactRecord(created.artifact, created.artifactSha256);
+  assert.equal(verified.ok, true);
+  assert.equal(verified.targetPaths.length, 2);
+});
+
+test("rejects duplicate paths, mismatched paths, tampering, and aggregate limits in version two", async () => {
+  const duplicate = await createPatchArtifactRecord({
+    ...validInput,
+    files: [multiFileInput.files[0], { ...multiFileInput.files[1], targetPath }]
+  });
+  assert.equal(duplicate.code, "invalid_or_duplicate_path");
+  const created = await createPatchArtifactRecord(multiFileInput);
+  assert.equal(created.ok, true);
+  const tampered = {
+    ...created.artifact,
+    files: created.artifact.files.map((file, index) => index ? file : { ...file, diff: file.diff + "+tampered\\n" })
+  };
+  assert.equal((await verifyPatchArtifactRecord(tampered, created.artifactSha256)).code, "diff_digest_mismatch");
+  const tooMany = await createPatchArtifactRecord({
+    ...validInput,
+    files: Array.from({ length: 5 }, (_, index) => ({
+      targetPath: `scripts/extra-${index}.test.mjs`,
+      diff: `--- a/scripts/extra-${index}.test.mjs
++++ b/scripts/extra-${index}.test.mjs
+@@ -1,0 +2,1 @@
++test("bounded", () => {});
+`
+    }))
+  });
+  assert.equal(tooMany.code, "invalid_file_count");
+});
