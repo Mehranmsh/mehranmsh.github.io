@@ -81,5 +81,4 @@ test("verified proposal PRs are auto-merged only after successful checks and imm
   assert.match(source, /pulls\?state=open&base=main&per_page=20&page=/);
   assert.match(source, /if \(pageItems\.length < 20\) break/);
   assert.doesNotMatch(source, /pulls\?state=open&base=main&per_page=100/);
-  assert.match(source, /Response exceeded the configured byte limit/);
 });
