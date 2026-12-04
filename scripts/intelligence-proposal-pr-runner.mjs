@@ -382,6 +382,13 @@ for (const pullRequest of Array.isArray(openPullRequests) ? openPullRequests : [
       console.log("Auto-merge skipped for PR #" + pullRequest.number + ": changed paths exceed the bounded patch policy.");
       continue;
     }
+    const declaredPathLine = String(pullRequest.body || "").split(/\\r?\\n/).find(line => line.startsWith("- Changed paths: "));
+    const declaredPaths = declaredPathLine ? [...declaredPathLine.matchAll(/`([^`]+)`/g)].map(match => match[1]).sort() : [];
+    const actualPaths = changedFiles.map(file => String(file.filename || "")).sort();
+    if (!declaredPaths.length || JSON.stringify(declaredPaths) !== JSON.stringify(actualPaths)) {
+      console.log("Auto-merge skipped for PR #" + pullRequest.number + ": declared and actual changed paths differ.");
+      continue;
+    }
     const checks = await gh("/repos/" + repository + "/commits/" + pullRequest.head.sha + "/check-runs?filter=latest");
     const checkRuns = Array.isArray(checks.check_runs) ? checks.check_runs : [];
     if (!isEligibleForAutomaticProposalMerge({
