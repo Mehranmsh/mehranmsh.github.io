@@ -2,7 +2,7 @@ import { verifyPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 
 const REPORTS_REPOSITORY = "Mehranmsh/mehran-intelligence-reports";
 const API_ROOT = "https://api.github.com";
-const MAX_ARTIFACT_BYTES = 16384;
+const MAX_ARTIFACT_BYTES = 40 * 1024;
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 function fail(code) {
