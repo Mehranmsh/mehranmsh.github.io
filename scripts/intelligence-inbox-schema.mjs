@@ -22,7 +22,7 @@ const READ_ONLY_FORBIDDEN = Object.freeze([
 ]);
 const REPAIR_FORBIDDEN = Object.freeze([
   "direct_source_writes","production_patch_application","unisolated_branch_creation",
-  "non_draft_pull_request_creation","merge","deployment","secret_access",
+  "unverified_pull_request_creation","merge","deployment","secret_access",
   "credential_or_token_output","wallet_data_access","wallet_operations",
   "financial_operations","arbitrary_shell","changes_to_production_state"
 ]);
@@ -30,7 +30,7 @@ const REPAIR_FORBIDDEN = Object.freeze([
 /**
  * Validate the private inbox contract. Diagnostic missions stay read-only;
  * bounded repair missions may generate one allowlisted proposal and use the
- * isolated test-gated draft-PR runner. Production writes, merge, deploy,
+ * isolated test-gated verified ready-PR runner. Production writes, merge, deploy,
  * secrets, wallet data, and arbitrary shell remain prohibited.
  */
 export function classifyPrivateIntelligenceMission(mission) {
