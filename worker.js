@@ -8172,29 +8172,54 @@ export default {
               report = { type:candidate.action_type, generatedAt:new Date().toISOString(), worker:"online", database:true, databaseStatus:"healthy", projectRecords:Number(projects?.total || 0) };
             } else if (candidate.action_type === "repository_quality_check") {
               // Fixed public repository only. Metadata reads only; no code execution or writes.
-              const controller = new AbortController();
-              const timeout = setTimeout(() => controller.abort(), 7000);
-              try {
-                const headers = { "Accept":"application/vnd.github+json", "User-Agent":"MEHRAN-MSH-INTELLIGENCE" };
-                const response = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io", { headers, signal:controller.signal });
-                if (!response.ok) { const failureBody = await response.clone().text().catch(() => ""); const failure = classifyGitHubApiFailure({ status:response.status, headers:response.headers, body:failureBody, resource:"repository metadata" }); throw new Error(failure.message); }
-                const metadata = await response.json();
-                if (metadata.full_name !== "Mehranmsh/mehranmsh.github.io") throw new Error("Unexpected repository identity.");
-                const commitsResponse = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/commits?per_page=1", { headers, signal:controller.signal });
-                if (!commitsResponse.ok) { const failureBody = await commitsResponse.clone().text().catch(() => ""); const failure = classifyGitHubApiFailure({ status:commitsResponse.status, headers:commitsResponse.headers, body:failureBody, resource:"latest commit lookup" }); throw new Error(failure.message); }
-                const commits = await commitsResponse.json();
-                const latest = Array.isArray(commits) ? commits[0] : null;
-                report = {
-                  type:candidate.action_type, generatedAt:new Date().toISOString(),
-                  repository:metadata.full_name, defaultBranch:metadata.default_branch || null,
-                  openIssues:Number(metadata.open_issues_count || 0), lastPushedAt:metadata.pushed_at || null,
-                  latestCommit:latest?.sha ? String(latest.sha).slice(0,12) : null,
-                  latestCommitAt:latest?.commit?.committer?.date || latest?.commit?.author?.date || null,
-                  scope:"Public GitHub metadata only; no source code execution or repository writes."
-                };
-              } finally {
-                clearTimeout(timeout);
-              }
+              // Retry transient GitHub/network failures so a brief upstream wobble does not
+              // strand an otherwise healthy read-only work package in retry_wait.
+              const headers = { "Accept":"application/vnd.github+json", "User-Agent":"MEHRAN-MSH-INTELLIGENCE" };
+              const fetchJsonWithRetry = async (url, resource) => {
+                for (let attempt = 1; attempt <= 3; attempt++) {
+                  let response;
+                  try {
+                    response = await fetch(url, { headers, signal:AbortSignal.timeout(7000) });
+                  } catch (requestError) {
+                    if (attempt === 3) throw new Error(resource + " request failed after bounded retries: " + String(requestError?.name || "network_error"));
+                    await new Promise(resolve => setTimeout(resolve, 250 * (2 ** (attempt - 1))));
+                    continue;
+                  }
+                  if (!response.ok) {
+                    const failureBody = await response.clone().text().catch(() => "");
+                    const failure = classifyGitHubApiFailure({ status:response.status, headers:response.headers, body:failureBody, resource });
+                    const retryable = response.status === 429 || (response.status >= 500 && response.status <= 599);
+                    if (!retryable || attempt === 3) throw new Error(failure.message);
+                    const retryAfterSeconds = Number(response.headers.get("Retry-After"));
+                    const delayMs = Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
+                      ? Math.min(2000, retryAfterSeconds * 1000)
+                      : 250 * (2 ** (attempt - 1));
+                    try { await response.body?.cancel(); } catch {}
+                    await new Promise(resolve => setTimeout(resolve, delayMs));
+                    continue;
+                  }
+                  return await response.json();
+                }
+                throw new Error(resource + " request exhausted bounded retries.");
+              };
+              const metadata = await fetchJsonWithRetry(
+                "https://api.github.com/repos/Mehranmsh/mehranmsh.github.io",
+                "repository metadata"
+              );
+              if (metadata.full_name !== "Mehranmsh/mehranmsh.github.io") throw new Error("Unexpected repository identity.");
+              const commits = await fetchJsonWithRetry(
+                "https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/commits?per_page=1",
+                "latest commit lookup"
+              );
+              const latest = Array.isArray(commits) ? commits[0] : null;
+              report = {
+                type:candidate.action_type, generatedAt:new Date().toISOString(),
+                repository:metadata.full_name, defaultBranch:metadata.default_branch || null,
+                openIssues:Number(metadata.open_issues_count || 0), lastPushedAt:metadata.pushed_at || null,
+                latestCommit:latest?.sha ? String(latest.sha).slice(0,12) : null,
+                latestCommitAt:latest?.commit?.committer?.date || latest?.commit?.author?.date || null,
+                scope:"Public GitHub metadata only; no source code execution or repository writes."
+              };
             } else {
               throw new Error("Unsupported action type.");
             }
