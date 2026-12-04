@@ -365,7 +365,8 @@ jobs:
                       const allowedCodes = new Set([
                         "database_busy", "sql_syntax_error", "unsupported_sql_function",
                         "constraint_violation", "sql_variable_limit", "d1_internal_error",
-                        "unknown_database_error",
+                        "unknown_database_error", "required_task_schema_incomplete",
+                        "required_package_schema_incomplete",
                         "missing_task_column_attempts", "missing_task_column_max_attempts",
                         "missing_task_column_work_package_id", "missing_task_column_agent_claimed_at",
                         "missing_task_column_agent_claim_token_hash", "missing_task_column_requires_approval",
