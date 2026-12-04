@@ -158,6 +158,8 @@ test("patch prompt binds a selected app source path to one bounded unified diff 
   assert.equal(prompt.ok, true);
   assert.match(prompt.user, /Target path: src\/app\.js/);
   assert.match(prompt.system, /exactly one @@ hunk/);
+  assert.match(prompt.system, /never return a hunk containing only unchanged context lines/);
+  assert.match(prompt.system, /At least one line must be added or deleted/);
   assert.match(prompt.system, /160 changed lines/);
 });
 
@@ -259,6 +261,18 @@ test("canonicalizes safe context but rejects deletions and a different path", ()
   assert.equal(canonicalizeAppendOnlyHunkHeader(context, 42), "--- a/scripts/intelligence-capabilities.test.mjs\n+++ b/scripts/intelligence-capabilities.test.mjs\n@@ -42,0 +43,1 @@\n+addition\n");
   assert.equal(canonicalizeAppendOnlyHunkHeader(deletion, 42), deletion);
   assert.equal(canonicalizeAppendOnlyHunkHeader(wrongPath, 42), wrongPath);
+  const contextOnly = [
+    "--- a/scripts/intelligence-capabilities.test.mjs",
+    "+++ b/scripts/intelligence-capabilities.test.mjs",
+    "@@ broken",
+    " unchanged context",
+    ""
+  ].join("\n");
+  assert.equal(canonicalizeAppendOnlyHunkHeader(contextOnly, 42), contextOnly);
+  const noOpShape = inspectGeneratedDiffShape(contextOnly);
+  assert.equal(noOpShape.reason, "contains_non_addition");
+  assert.equal(noOpShape.additions, 0);
+  assert.equal(noOpShape.contexts, 1);
 });
 test("diff diagnostics expose only structural metadata and identify unsafe payload shapes", () => {
   const malformed = [
