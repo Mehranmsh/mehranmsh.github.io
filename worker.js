@@ -6736,15 +6736,22 @@ async function planIntelligenceMission(env, input) {
   const memoryRows = await env.DB.prepare("SELECT memory_key,category,content,importance,updated_at FROM intelligence_memory_items WHERE owner_uid=? ORDER BY updated_at DESC,importance DESC LIMIT 12").bind("mehran_intelligence").all();
   const durableMemoryContext = (memoryRows.results || []).map(item => ({key:item.memory_key,category:item.category,content:String(item.content||"").slice(0,450),importance:Number(item.importance||3)}));
   const model = cleanText(env.MEHRAN_INTELLIGENCE_MODEL, 120) || DEFAULT_INTELLIGENCE_MODEL;
-  let repositoryBaseSha = "";
+  // The self-repair runner already supplies the immutable checkout SHA. Prefer
+  // that verified input so a transient unauthenticated GitHub lookup cannot
+  // silently suppress the bounded patch-proposal task in deterministic fallback.
+  let repositoryBaseSha = typeof input?.baseSha === "string" && /^[a-f0-9]{40}$/.test(input.baseSha)
+    ? input.baseSha
+    : "";
   try {
-    const response = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/commits/main", {
+    if (!repositoryBaseSha) {
+      const response = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/commits/main", {
       headers: { "Accept": "application/vnd.github+json", "User-Agent": "MEHRAN-INTELLIGENCE-Mission-Planner" },
       signal: AbortSignal.timeout(10000)
     });
     if (response.ok) {
       const commit = await response.json();
       if (typeof commit?.sha === "string" && /^[a-f0-9]{40}$/.test(commit.sha)) repositoryBaseSha = commit.sha;
+      }
     }
   } catch {}
   let selectedProvider = "unknown";
