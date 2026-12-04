@@ -376,6 +376,8 @@ test("AI mission planner uses JSON mode and extracts one complete balanced objec
   assert.match(planner, /failureKind: "json_syntax_error"/);
   assert.match(planner, /responseChars: modelResponse.length/);
   assert.match(planner, /parsePosition: positionMatch \? Number\(positionMatch\[1\]\) : null/);
+  assert.match(planner, /Do not return acceptanceCriteria/);
+  assert.match(planner, /server generates and validates acceptance evidence deterministically/);
   assert.match(planner, /runIntelligenceAI\(env/);
   assert.match(planner, /extractIntelligenceJsonObject\(modelResponse\)/);
   assert.match(planner, /repositoryBaseSha/);
