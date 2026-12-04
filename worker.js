@@ -9545,6 +9545,7 @@ export default {
               : claimMode === "all"
                 ? "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch'"
                 : "";
+          if (!claimableActionTypes) return error("Unsupported task claim mode.",400);
           // Recover only claims made by this agent API; never reset manually managed in-progress tasks.
           const authorizedTaskIds = async taskRows => resolveIntelligenceAuthorizedTaskIds(env, taskRows);
 
@@ -9609,10 +9610,10 @@ export default {
           ).bind(claimTokenHash,candidate.id,candidate.action_payload ?? "{}",candidate.work_package_id ?? null,candidate.action_type).run());
           if (!Number(claimed?.meta?.changes || 0)) return json({success:true,task:null,retry:true});
                     diagnosticStage = "load_claimed_task";
-          const row = await env.DB.prepare("SELECT * FROM intelligence_tasks WHERE id=?").bind(candidate.id).first();
+          const row = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare("SELECT * FROM intelligence_tasks WHERE id=?").bind(candidate.id).first());
           if (row) {
-            await env.DB.prepare("INSERT INTO intelligence_task_events(id,work_package_id,task_id,event_type,from_status,to_status,actor,details_json) VALUES(?,?,?,'task_claimed',?,'in_progress','mehran_intelligence','{}')")
-              .bind(crypto.randomUUID(),row.work_package_id || null,row.id,candidate.status || "queued").run();
+            await runIntelligenceD1OperationWithRetry(() => env.DB.prepare("INSERT INTO intelligence_task_events(id,work_package_id,task_id,event_type,from_status,to_status,actor,details_json) VALUES(?,?,?,'task_claimed',?,'in_progress','mehran_intelligence','{}')")
+              .bind(crypto.randomUUID(),row.work_package_id || null,row.id,candidate.status || "queued").run());
           }
           return json({success:true,task:row?{...formatIntelligenceTask(row),claimToken}:null});
           } catch (err) {
