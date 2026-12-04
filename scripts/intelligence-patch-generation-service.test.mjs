@@ -161,6 +161,54 @@ test("patch prompt binds a selected app source path to one bounded unified diff 
   assert.match(prompt.system, /160 changed lines/);
 });
 
+test("patch prompt rejects input that exceeds the Worker patch-generation character budget before inference", () => {
+  const prompt = buildPatchGenerationPrompt({
+    baseSha,
+    objective: "Add a focused regression test for a verified edge case",
+    source: "x".repeat(24000),
+    targetPath: "src/app.js"
+  });
+  assert.equal(prompt.ok, false);
+  assert.equal(prompt.code, "input_budget_exceeded");
+  assert.equal(prompt.diagnostic.stage, "patch_generation");
+  assert.equal(prompt.diagnostic.code, "input_budget_exceeded");
+  assert.ok(prompt.diagnostic.inputChars > prompt.diagnostic.maxInputChars);
+  assert.equal(prompt.diagnostic.maxInputChars, 24000);
+});
+
+test("multi-file patch generation rejects oversized combined prompts without calling AI", async () => {
+  let aiCalls = 0;
+  const targetPaths = ["src/app.js", "scripts/example.test.mjs"];
+  const sources = new Map([
+    [targetPaths[0], "a".repeat(12500)],
+    [targetPaths[1], "b".repeat(12500)]
+  ]);
+  const result = await generatePatchArtifact({
+    env,
+    baseSha,
+    targetPaths,
+    objective: "Update two coordinated application modules and keep their behavior consistent",
+    runAI: async () => { aiCalls++; throw new Error("AI must not run for oversized input"); },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`,
+        { status: 200 }
+      );
+      for (const [filePath, source] of sources) {
+        if (value.endsWith("/" + filePath)) return new Response(source, { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "input_budget_exceeded");
+  assert.ok(result.diagnostic.inputChars > result.diagnostic.maxInputChars);
+  assert.equal(aiCalls, 0);
+});
+
 test("generated patch normalization converts CRLF and adds the required final newline", () => {
   assert.equal(normalizeGeneratedDiff("--- a/file\r\n+++ b/file\r\n@@ -1,0 +2,1 @@\r\n+test"), "--- a/file\n+++ b/file\n@@ -1,0 +2,1 @@\n+test\n");
   assert.equal(normalizeGeneratedDiff("--- a/file\n+++ b/file\n"), "--- a/file\n+++ b/file\n");
