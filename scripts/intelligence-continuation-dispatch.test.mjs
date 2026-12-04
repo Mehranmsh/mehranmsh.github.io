@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, mkdtempSync, readFileSync as readText, existsSync, rmSync } from "node:fs";
+import { countEligibleIntelligenceTasks, shouldContinueIntelligenceMission } from "./intelligence-continuation-candidate.mjs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -59,6 +60,39 @@ async function runContinuation({ depth = "0", snapshot, repository = "Mehranmsh/
     rmSync(directory, { recursive: true, force: true });
   }
 }
+
+test("post-finalization eligibility catches a retry that becomes due after the claim loop", () => {
+  const snapshot = {
+    readOnly: true,
+    taskEligibility: [
+      { eligibility: "eligible", taskCount: 1 },
+      { eligibility: "retry_wait", taskCount: 2 },
+      { eligibility: "blocked", taskCount: 4 }
+    ]
+  };
+  const eligible = countEligibleIntelligenceTasks(snapshot);
+  assert.equal(eligible, 1);
+  assert.equal(shouldContinueIntelligenceMission({
+    executionBudgetCandidate: false,
+    postFinalizationEligibleTaskCount: eligible
+  }), true);
+});
+
+test("post-finalization continuation remains fail-closed for invalid or not-yet-due snapshots", () => {
+  assert.equal(countEligibleIntelligenceTasks({ readOnly: false, taskEligibility: [{ eligibility: "eligible", taskCount: 1 }] }), 0);
+  assert.equal(countEligibleIntelligenceTasks({ readOnly: true, taskEligibility: [{ eligibility: "retry_wait", taskCount: 1 }] }), 0);
+  assert.equal(shouldContinueIntelligenceMission({ executionBudgetCandidate: false, postFinalizationEligibleTaskCount: 0 }), false);
+  assert.equal(shouldContinueIntelligenceMission({ executionBudgetCandidate: true, postFinalizationEligibleTaskCount: 0 }), true);
+});
+
+test("runner writes continuation output only after package finalization and a fresh eligibility read", () => {
+  const finalization = workflow.indexOf("// Finalize every package touched by this tick");
+  const recheck = workflow.indexOf("Post-finalization eligibility recheck");
+  const output = workflow.indexOf('"continuation_candidate="');
+  assert.ok(finalization >= 0 && recheck > finalization && output > recheck);
+  assert.match(workflow, /countEligibleIntelligenceTasks\(finalSnapshot\)/);
+  assert.match(workflow, /shouldContinueIntelligenceMission\(/);
+});
 
 test("continuation dispatches exactly one bounded next tick when eligible work remains", async () => {
   const result = await runContinuation({
