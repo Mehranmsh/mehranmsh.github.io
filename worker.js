@@ -8447,7 +8447,9 @@ export default {
               typeof body.requestId !== "string" || !/^[A-Za-z0-9._:-]{8,160}$/.test(body.requestId)) {
             return json({ success: false, error: "A current base SHA, bounded objective, one to four allowlisted target paths, and stable request ID are required.", diagnostic: { stage: "patch_request_validation", code: "request_contract_invalid" } },400);
           }
+          proposalQueueStage = "ensure_proposal_table";
           await ensureIntelligencePatchProposalTable(env);
+          proposalQueueStage = "ensure_generation_request_table";
           await ensureIntelligencePatchGenerationRequestsTable(env);
           const requestHash = await sha256(body.baseSha + "\n" + body.objective.trim() + "\n" + targetPaths.join("\n") + "\n" + (body.repairRuleId || "ai"));
           const readRequest = () => env.DB.prepare(
@@ -8709,12 +8711,16 @@ export default {
           },stored.alreadyExists ? 200 : 201);
         }
         if (path === "/agent/v1/patch-proposals/pending" && method === "GET") {
-          return await runIntelligenceD1OperationWithRetry(async () => {
+          let proposalQueueStage = "ensure_proposal_table";
+          try {
+            return await runIntelligenceD1OperationWithRetry(async () => {
           await ensureIntelligencePatchProposalTable(env);
           await ensureIntelligencePatchGenerationRequestsTable(env);
+          proposalQueueStage = "recover_expired_claims";
           await env.DB.prepare(
             "UPDATE intelligence_patch_proposals SET status='failed',last_error_code='claim_lease_exhausted',next_attempt_at=NULL WHERE status='claimed' AND claimed_at < datetime('now','-15 minutes') AND attempts>=max_attempts"
           ).run();
+          proposalQueueStage = "select_pending_proposals";
           const rows = await env.DB.prepare(
             "SELECT p.proposal_id,p.base_sha,p.target_path,p.summary,p.artifact_path,p.artifact_sha256,p.diff_sha256,p.created_at,p.attempts,p.max_attempts,p.next_attempt_at,COALESCE(g.request_id,'') AS request_id FROM intelligence_patch_proposals p LEFT JOIN intelligence_patch_generation_requests g ON g.proposal_id=p.proposal_id WHERE p.status='stored' OR (p.status='retry_wait' AND p.next_attempt_at IS NOT NULL AND datetime(p.next_attempt_at)<=datetime('now')) OR (p.status='claimed' AND p.claimed_at < datetime('now','-15 minutes') AND p.attempts<p.max_attempts) ORDER BY p.created_at ASC LIMIT 3"
           ).all();
@@ -8724,7 +8730,22 @@ export default {
             diffSha256:row.diff_sha256,createdAt:row.created_at,requestId:row.request_id,
             attempts:row.attempts,maxAttempts:row.max_attempts,nextAttemptAt:row.next_attempt_at
           }))});
-          });
+            });
+          } catch (proposalQueueError) {
+            const message = String(proposalQueueError?.message || proposalQueueError || "");
+            const safeStage = /^[a-z0-9_]{1,48}$/.test(proposalQueueStage) ? proposalQueueStage : "unknown";
+            const missingTable = /no such table:\s*(intelligence_patch_proposals|intelligence_patch_generation_requests)/i.exec(message)?.[1]?.toLowerCase();
+            const missingColumn = /no such column:\s*(?:[a-z_][a-z0-9_]*\.)?([a-z_][a-z0-9_]*)/i.exec(message)?.[1]?.toLowerCase();
+            const proposalColumns = new Set(["runner_run_id","claimed_at","attempts","max_attempts","next_attempt_at","last_error_code","request_id","proposal_id","base_sha","target_path","summary","artifact_path","artifact_sha256","diff_sha256","created_at","updated_at","status"]);
+            const safeCode = proposalQueueError?.code === "d1_internal_error" || /D1_ERROR|database error|internal (?:database|service) error/i.test(message)
+              ? "d1_internal_error"
+              : missingTable === "intelligence_patch_proposals" ? "missing_patch_proposal_table"
+              : missingTable === "intelligence_patch_generation_requests" ? "missing_patch_generation_table"
+              : missingColumn && proposalColumns.has(missingColumn) ? "missing_patch_column_" + missingColumn
+              : "unknown_proposal_queue_error";
+            console.error("INTELLIGENCE_PROPOSAL_QUEUE_FAILURE", { stage: safeStage, code: safeCode });
+            return json({ success: false, error: "Internal service error", diagnostic: { stage: safeStage, code: safeCode } }, 500);
+          }
         }
         if (path === "/agent/v1/patch-proposals/claim" && method === "POST") {
 
