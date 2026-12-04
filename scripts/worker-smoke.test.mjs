@@ -4683,7 +4683,7 @@ test("retry lineage permits one retry and rejects retry proposals", () => {
 test("main scheduled runner routes deterministic repairs from an immutable source before any inference", async () => {
   const workflow = await readFile(new URL("../.github/workflows/mehran-intelligence-runner.yml", import.meta.url), "utf8");
   assert.match(workflow, /planIntelligenceRepairRoute/);
-  assert.match(workflow, /git", \["rev-parse", baseSha \+ ":" \+ targetPath\]/);
+  assert.match(workflow, /git", \["rev-parse", baseSha \+ ":" \+ filePath\]/);
   assert.match(workflow, /git", \["hash-object", "--stdin"\]/);
   assert.match(workflow, /payload\.deterministicOnly === true && repairRoute\.mode !== "deterministic_no_ai"/);
   assert.match(workflow, /repairRuleId: repairRoute\.repairRuleId/);
