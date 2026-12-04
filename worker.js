@@ -6327,8 +6327,12 @@ export function validateIntelligenceWorkPackage(input) {
     const baseSha = actionType === "run_repository_tests" ? item?.baseSha : undefined;
     const validTestBaseSha = actionType !== "run_repository_tests" || (typeof baseSha === "string" && /^[a-f0-9]{40}$/.test(baseSha));
     const patchObjective = actionType === "propose_code_patch" ? item?.objective : undefined;
-    const patchTargetPath = actionType === "propose_code_patch" ? item?.targetPath : undefined;
-    const validPatchTargetPath = actionType !== "propose_code_patch" || isAllowedPatchPath(patchTargetPath);
+    const patchTargetPaths = actionType === "propose_code_patch"
+      ? (Array.isArray(item?.targetPaths) ? item.targetPaths : [item?.targetPath])
+      : undefined;
+    const validPatchTargetPath = actionType !== "propose_code_patch" ||
+      (Array.isArray(patchTargetPaths) && patchTargetPaths.length >= 1 && patchTargetPaths.length <= 4 &&
+       new Set(patchTargetPaths).size === patchTargetPaths.length && patchTargetPaths.every(isAllowedPatchPath));
     const validPatchObjective = actionType !== "propose_code_patch" || (typeof patchObjective === "string" && patchObjective.trim().length >= 12 && patchObjective.length <= 800);
     const patchBaseSha = actionType === "propose_code_patch" ? item?.baseSha : undefined;
     const validPatchBaseSha = actionType !== "propose_code_patch" || (typeof patchBaseSha === "string" && /^[a-f0-9]{40}$/.test(patchBaseSha));
@@ -6357,7 +6361,7 @@ export function validateIntelligenceWorkPackage(input) {
     }
     if ((actionType !== "inspect_repository" && Object.hasOwn(item || {}, "paths")) ||
         (actionType !== "run_repository_tests" && actionType !== "propose_code_patch" && Object.hasOwn(item || {}, "baseSha")) ||
-        (actionType !== "propose_code_patch" && (Object.hasOwn(item || {}, "objective") || Object.hasOwn(item || {}, "targetPath")))) {
+        (actionType !== "propose_code_patch" && (Object.hasOwn(item || {}, "objective") || Object.hasOwn(item || {}, "targetPath") || Object.hasOwn(item || {}, "targetPaths")))) {
       return fail("Task contains fields that are not valid for its action type.", "task_action_fields_invalid");
     }
     if (new Set(dependencies).size !== dependencies.length ||
@@ -7795,13 +7799,15 @@ async function ingestPrivateIntelligenceInbox(env) {
           }] : []),
           ...(repairMode ? [{
             taskId: "propose-bounded-repair",
-            title: "Generate one bounded, review-only code repair proposal",
-            description: "Use the mission objective to propose a minimal change to the single explicitly allowlisted target file. Store a validated proposal only. Never write source files, create branches, merge, deploy, inspect secrets, or access wallet or user-private data.",
+            title: "Generate a bounded, review-only code repair proposal",
+            description: "Use the mission objective to propose a minimal coordinated change to the explicitly allowlisted target file set. Store a validated proposal only. Never write source files, create branches, merge, deploy, inspect secrets, or access wallet or user-private data.",
             actionType: "propose_code_patch",
             dependsOn: ["inspect-source"],
             objective,
             baseSha: repositoryBaseSha,
-            targetPath: mission.scope.patch_target_path
+            ...(Array.isArray(mission.scope.patch_target_paths)
+              ? { targetPaths: mission.scope.patch_target_paths }
+              : { targetPath: mission.scope.patch_target_path })
           }] : [])
         ]
       };
