@@ -34,3 +34,17 @@ test("does not suppress permanent D1 errors or accept arbitrary SQL", async () =
     "ALTER TABLE intelligence_tasks ADD COLUMN attempts INTEGER"), /no such table/);
   await assert.rejects(() => runIntelligenceD1Migration(db, "DROP TABLE intelligence_tasks"), /trusted/);
 });
+
+test("retries idempotent task-claim recovery operations after transient D1 errors", async () => {
+  let calls = 0;
+  const delays = [];
+  const { runIntelligenceD1OperationWithRetry } = await import("./intelligence-d1-retry.mjs");
+  const result = await runIntelligenceD1OperationWithRetry(async () => {
+    calls++;
+    if (calls < 2) throw new Error("D1_ERROR: internal service error");
+    return "recovered";
+  }, { sleep: async ms => delays.push(ms) });
+  assert.equal(result, "recovered");
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [100]);
+});
