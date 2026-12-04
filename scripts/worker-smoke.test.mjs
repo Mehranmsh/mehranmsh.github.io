@@ -30,6 +30,7 @@ const answerQualityImport = 'import { normalizeIntelligenceAnswer } from "./scri
 const retryPolicyImport = 'import { planIntelligenceRetry } from "./scripts/intelligence-retry-policy.mjs";';
 const githubApiErrorsImport = 'import { classifyGitHubApiFailure } from "./scripts/intelligence-github-api-errors.mjs";';
 const quarantineImport = 'import { classifyIntelligenceFailure } from "./scripts/intelligence-error-quarantine.mjs";';
+const taskNextErrorClassifierImport = 'import { classifyIntelligenceTaskNextError } from "./scripts/intelligence-task-next-error-classifier.mjs";';
 const schedulerDiagnosticsImport = 'import { classifyIntelligenceSchedulerError, classifyIntelligenceSchedulerStage } from "./scripts/intelligence-scheduler-diagnostics.mjs";';
 const feedbackReviewImport = 'import { buildIntelligenceFeedbackReview } from "./scripts/intelligence-feedback-review.mjs";';
 const planHistoryImport = 'import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-history.mjs";';
@@ -42,7 +43,7 @@ const providerDiagnosticsImport = 'import { sanitizeIntelligenceProviderAttempts
 const packageCompletionImport = 'import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";';
 if (!workerSource.includes(capabilityImport) || !workerSource.includes(patchStoreImport) || !workerSource.includes(patchPolicyImport) ||
     !workerSource.includes(patchGenerationImport) || !workerSource.includes(deterministicRepairImport) || !workerSource.includes(inboxSchemaImport) ||
-    !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(githubApiErrorsImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport) || !workerSource.includes(aiBudgetPolicyImport) || !workerSource.includes(providerDiagnosticsImport) || !workerSource.includes(packageCompletionImport)) {
+    !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(githubApiErrorsImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(taskNextErrorClassifierImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport) || !workerSource.includes(aiBudgetPolicyImport) || !workerSource.includes(providerDiagnosticsImport) || !workerSource.includes(packageCompletionImport)) {
   throw new Error("Worker capability, patch storage, or private inbox schema imports were not found");
 }
 const policySource = await readFile(new URL("./intelligence-patch-policy.mjs", import.meta.url), "utf8");
@@ -66,6 +67,8 @@ const routinePlannerSource = (await readFile(new URL("./intelligence-routine-pla
 const retryPolicySource = (await readFile(new URL("./intelligence-retry-policy.mjs", import.meta.url), "utf8"))
   .replace("export function planIntelligenceRetry", "function planIntelligenceRetry");
 const githubApiErrorsSource = await readFile(new URL("./intelligence-github-api-errors.mjs", import.meta.url), "utf8");
+const taskNextErrorClassifierSource = (await readFile(new URL("./intelligence-task-next-error-classifier.mjs", import.meta.url), "utf8"))
+  .replace("export function classifyIntelligenceTaskNextError", "function classifyIntelligenceTaskNextError");
 const quarantineSource = (await readFile(new URL("./intelligence-error-quarantine.mjs", import.meta.url), "utf8"))
   .replace("export function classifyIntelligenceFailure", "function classifyIntelligenceFailure")
   .replace("export function isActiveIntelligenceQuarantine", "function isActiveIntelligenceQuarantine");
@@ -150,7 +153,8 @@ export async function generatePatchArtifact(args) {
   return hook(args);
 }
 `);
-const workerRest = workerSource.replace(capabilityImport, "")
+const workerRest = workerSource.replace(taskNextErrorClassifierImport, "")
+  .replace(capabilityImport, "")
   .replace(patchStoreImport, "")
   .replace(patchPolicyImport, "")
   .replace(patchGenerationImport, "")
@@ -173,7 +177,7 @@ const workerRest = workerSource.replace(capabilityImport, "")
   .replace(packageCompletionImport, packageCompletionSource)
   .replace(githubApiErrorsImport, `import { classifyGitHubApiFailure } from "${githubApiErrorsUrl}";`);
 const objectiveVerificationUrl = moduleUrl(objectiveVerificationSource);
-const workerSourceForTest = `function listDeterministicRepairRules() { return ["remove-standalone-debugger-v1"]; }\n` + knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + providerDiagnosticsSource + "\n" + remediationPlannerSource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
+const workerSourceForTest = `function listDeterministicRepairRules() { return ["remove-standalone-debugger-v1"]; }\n` + taskNextErrorClassifierSource + "\n" + knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + providerDiagnosticsSource + "\n" + remediationPlannerSource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
 import { generatePatchArtifact } from "${patchGenerationTestUrl}";
 import { validatePrivateIntelligenceMission } from "${inboxSchemaUrl}";
 const INTELLIGENCE_ACTION_TYPES = ${JSON.stringify(INTELLIGENCE_ACTION_TYPES)};
