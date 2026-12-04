@@ -1330,7 +1330,7 @@ jobs:
                 errorSignature: (() => {
                   const message = errorMessage.toLowerCase();
                   if (message.includes("github read token is unavailable")) return "github_read_token_unavailable";
-                  if (/github main commit lookup http \\d{3}/i.test(errorMessage)) return "github_main_commit_http_failure";
+                  if (/github main commit lookup http \d{3}/i.test(errorMessage)) return "github_main_commit_http_failure";
                   if (message.includes("github read retry rejected a url")) return "github_read_url_rejected";
                   if (message.includes("github returned an invalid")) return "github_response_invalid";
                   if (message.includes("remote api returned invalid or oversized json")) return "remote_json_invalid";
