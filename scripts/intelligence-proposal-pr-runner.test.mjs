@@ -90,3 +90,10 @@ test("proposal runner retries transient GET queue reads but never replays claim 
   assert.match(source, /method === "GET" &&/);
   assert.match(source, /Worker proposal API retry limit reached/);
 });
+
+test("proposal runner surfaces only allowlisted Worker queue failure diagnostics", () => {
+  assert.match(source, /payload\?\.diagnostic\?\.stage/);
+  assert.match(source, /payload\?\.diagnostic\?\.code/);
+  assert.match(source, /diagnosticSuffix/);
+  assert.match(source, /stage=\" \+ diagnosticStage \+ \" code=\" \+ diagnosticCode/);
+});
