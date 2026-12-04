@@ -316,6 +316,66 @@ test("self-repair advances when the only existing package is waiting for a retry
   assert.equal(calls.length, 2, "a retry-wait package must not prevent a new self-repair mission");
 });
 
+test("queued packages with only retry-waiting tasks do not block a fresh self-repair mission", async () => {
+  const calls = [];
+  const fetchImpl = async (url, options = {}) => {
+    calls.push({ url, options });
+    if (url.endsWith("/scope-diagnostics")) return {
+      ok: true,
+      json: async () => ({
+        packages: {
+          total: 408,
+          attentionRequiredCount: 150,
+          byStatus: [{ status: "queued", packageCount: 1 }],
+          blockersTruncated: false,
+          blockers: [{
+            id: "7278f904-2f82-4afe-bad8-7fa8d99ac24d",
+            status: "queued",
+            updatedAt: "2026-12-04 02:46:14",
+            tasks: { queued: 0, accepted: 0, inProgress: 0, retryWaiting: 1, awaitingApproval: 0 }
+          }]
+        },
+        blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 99 }],
+        generatorLock: { status: "released", leaseActive: false }
+      })
+    };
+    return {
+      ok: true,
+      json: async () => ({ success: true, workPackageId: "fresh-repair", status: "queued", taskCount: 3, planner: "workers_ai" })
+    };
+  };
+  const result = await runIntelligenceSelfRepair({
+    baseUrl: "https://worker.example",
+    ownerToken: "x".repeat(48),
+    baseSha: "f".repeat(40),
+    eventName: "schedule",
+    now: new Date("2026-12-04T03:00:00.000Z"),
+    fetchImpl
+  });
+  assert.equal(result.success, true);
+  assert.equal(result.workPackageId, "fresh-repair");
+  assert.equal(calls.length, 2, "a queued package with only retry-waiting tasks must not block a new mission");
+});
+
+test("queued packages with claimable tasks still block overlapping self-repair missions", () => {
+  const summary = summarizeIntelligenceDiagnostics({
+    packages: {
+      total: 2,
+      attentionRequiredCount: 1,
+      byStatus: [{ status: "queued", packageCount: 1 }],
+      blockersTruncated: false,
+      blockers: [{
+        id: "7278f904-2f82-4afe-bad8-7fa8d99ac24d",
+        status: "queued",
+        updatedAt: "2026-12-04 02:46:14",
+        tasks: { queued: 1, accepted: 0, inProgress: 0, retryWaiting: 1, awaitingApproval: 0 }
+      }]
+    }
+  });
+  assert.equal(summary.activePackages, 1);
+  assert.equal(summary.retryWaitingPackages, 0);
+});
+
 test("self-repair waits for an active package instead of creating overlapping missions", async () => {
   const calls = [];
   const fetchImpl = async (url) => {
