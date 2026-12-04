@@ -4623,6 +4623,13 @@ test("Cloudflare Cron independently wakes the bounded autonomous GitHub runner",
     "the Cloudflare Cron must wake the GitHub runner after mission intake");
 });
 
+test("scheduled and Worker-dispatched runner ticks are serialized", () => {
+  assert.match(runnerSource, /group: mehran-intelligence-private-runner\\n/);
+  assert.doesNotMatch(runnerSource, /mehran-intelligence-private-runner-\\$\\{\\{ github\\.run_id \\}\\}/);
+  assert.match(runnerSource, /timeout-minutes: 10/);
+  assert.match(runnerSource, /workflow_dispatch:/);
+});
+
 test("AI planner preserves the immutable runner SHA for deterministic fallback proposals", () => {
   const start = workerSource.indexOf("async function planIntelligenceMission");
   const end = workerSource.indexOf("export function verifyIntelligenceReport", start);
