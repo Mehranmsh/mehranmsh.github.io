@@ -28,12 +28,12 @@ test("draft PR reports the verified TAP count captured by the isolated test summ
   assert.doesNotMatch(source, /passMatch/);
 });
 
-test("a failed isolated run can request only one evidence-based retry and never auto-merge", () => {
+test("a failed isolated run can request one evidence-based retry and successful proposals create ready PRs", () => {
   assert.match(source, /planBoundedProposalRetry/);
   assert.match(source, /canRetryProposalRequest\(requestId\)/);
   assert.match(source, /retry\.requestId/);
-  assert.match(source, /draft: true/);
-  assert.match(source, /never merged or deployed automatically/);
+  assert.match(source, /draft: false/);
+  assert.match(source, /Merge and production deployment remain subject to repository policy and required checks/);
   assert.doesNotMatch(source, /pulls\/[^"]+\/merge/);
 });
 
