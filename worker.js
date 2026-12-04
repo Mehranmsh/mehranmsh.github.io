@@ -9264,7 +9264,8 @@ export default {
         }
         const checkpointMatch = path.match(/^\/agent\/v1\/tasks\/([^/]+)\/checkpoint$/);
         if (checkpointMatch && method === "POST") {
-          const id = decodeURIComponent(checkpointMatch[1]);
+          let id;
+          try { id = decodeURIComponent(checkpointMatch[1]); } catch { return error("Invalid task ID."); }
           if (!id || id.length > 160) return error("Invalid task ID.");
           const body = await readBody(request);
           if (!body || Object.keys(body).some(key => !["claimToken","checkpoint"].includes(key)) || Object.keys(body).length !== 2 || !body.checkpoint || typeof body.checkpoint !== "object" || Array.isArray(body.checkpoint)) return error("A checkpoint object and claim token are required.");
@@ -9285,7 +9286,8 @@ export default {
         }
         const agentResultMatch = path.match(/^\/agent\/v1\/tasks\/([^/]+)\/result$/);
         if (agentResultMatch && method === "POST") {
-          const id = decodeURIComponent(agentResultMatch[1]);
+          let id;
+          try { id = decodeURIComponent(agentResultMatch[1]); } catch { return error("Invalid task ID."); }
           if (!id || id.length > 160) return error("Invalid task ID.");
           const body = await readBody(request);
           if (!body || Object.keys(body).some(key => !["claimToken","result","status","retryable"].includes(key)) || !["claimToken","result"].every(key => Object.prototype.hasOwnProperty.call(body,key)) || (body.retryable !== undefined && typeof body.retryable !== "boolean") || typeof body.result !== "string" || body.result.length > 3000 || new TextEncoder().encode(body.result).byteLength > 12 * 1024 || !["completed","blocked"].includes(body.status || "completed")) {
