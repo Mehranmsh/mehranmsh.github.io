@@ -7424,22 +7424,69 @@ async function recordIntelligenceRunnerDispatch(env, statusCode, outcome) {
   }
 }
 
+async function reserveIntelligenceRunnerDispatch(env) {
+  try {
+    await env.DB.prepare(`
+      CREATE TABLE IF NOT EXISTS intelligence_runner_dispatch(
+        id INTEGER PRIMARY KEY CHECK(id=1),
+        attempted_at TEXT NOT NULL,
+        http_status INTEGER NOT NULL,
+        outcome TEXT NOT NULL
+      )
+    `).run();
+    const reserved = await env.DB.prepare(`
+      INSERT INTO intelligence_runner_dispatch(id,attempted_at,http_status,outcome)
+      VALUES(1,?,0,'dispatching')
+      ON CONFLICT(id) DO UPDATE SET attempted_at=excluded.attempted_at,
+        http_status=0,outcome='dispatching'
+      WHERE datetime(intelligence_runner_dispatch.attempted_at) <= datetime('now','-4 minutes')
+    `).bind(new Date().toISOString()).run();
+    return Number(reserved?.meta?.changes || 0) > 0;
+  } catch (err) {
+    console.error("INTELLIGENCE_RUNNER_DISPATCH_RESERVATION_FAILURE",String(err?.message||err).slice(0,120));
+    return false;
+  }
+}
+
 async function triggerIntelligenceRunner(env) {
   const token = typeof env.MEHRAN_RUNNER_GITHUB_TOKEN === "string" ? env.MEHRAN_RUNNER_GITHUB_TOKEN.trim() : "";
   if (token.length < 20) {
     await recordIntelligenceRunnerDispatch(env,0,"runner_dispatch_token_unavailable");
     return false;
   }
+  if (!await reserveIntelligenceRunnerDispatch(env)) {
+    console.log("INTELLIGENCE_RUNNER_DISPATCH_SKIPPED","recent_dispatch_reservation");
+    return false;
+  }
+  const headers = {
+    "Accept":"application/vnd.github+json",
+    "Authorization":"Bearer "+token,
+    "X-GitHub-Api-Version":"2022-11-28",
+    "User-Agent":"MEHRAN-INTELLIGENCE-Runner-Dispatch",
+    "Content-Type":"application/json"
+  };
   try {
+    const runsResponse = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/actions/workflows/426834000/runs?branch=main&per_page=20", {
+      headers,
+      signal:AbortSignal.timeout(10000)
+    });
+    if (!runsResponse.ok) {
+      await recordIntelligenceRunnerDispatch(env,runsResponse.status,"runner_status_lookup_failed");
+      console.warn("INTELLIGENCE_RUNNER_DISPATCH_DEFERRED","runner_status_lookup_failed","http_"+runsResponse.status);
+      return false;
+    }
+    const runsPayload = await runsResponse.json().catch(() => ({}));
+    const activeStatuses = new Set(["queued","in_progress","waiting","pending","requested"]);
+    const activeRun = (Array.isArray(runsPayload?.workflow_runs) ? runsPayload.workflow_runs : [])
+      .find(run => activeStatuses.has(run?.status));
+    if (activeRun) {
+      await recordIntelligenceRunnerDispatch(env,200,"runner_already_active");
+      console.log("INTELLIGENCE_RUNNER_DISPATCH_SKIPPED","runner_already_active");
+      return false;
+    }
     const response = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/actions/workflows/mehran-intelligence-runner.yml/dispatches", {
       method:"POST",
-      headers:{
-        "Accept":"application/vnd.github+json",
-        "Authorization":"Bearer "+token,
-        "X-GitHub-Api-Version":"2022-11-28",
-        "User-Agent":"MEHRAN-INTELLIGENCE-Runner-Dispatch",
-        "Content-Type":"application/json"
-      },
+      headers,
       body:JSON.stringify({ref:"main"}),
       signal:AbortSignal.timeout(10000)
     });
@@ -8050,6 +8097,14 @@ export default {
           } catch (generationError) {
             console.warn("INTELLIGENCE_SCHEDULED_MISSION_GENERATION_SKIPPED", String(generationError?.message || generationError).slice(0, 240));
           }
+
+          // Cloudflare Cron is the independent heartbeat for the GitHub task runner.
+          // It wakes the bounded AI self-repair cycle even when GitHub's own cron is delayed.
+          const runnerDispatched = await triggerIntelligenceRunner(env);
+          console.log("INTELLIGENCE_RUNNER_CRON_WAKEUP", JSON.stringify({
+            dispatched: runnerDispatched,
+            cadenceMinutes: 15
+          }));
         }
 
         // Recover abandoned package claims so a crashed executor cannot strand work forever.
