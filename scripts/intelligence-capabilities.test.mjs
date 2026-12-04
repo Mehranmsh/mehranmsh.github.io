@@ -2087,3 +2087,11 @@ test("AI mission planner and work-package validator share the full read-only tas
     assert.ok(workerSource.includes('"' + code + '"'), "validator must expose " + code);
   }
 });
+
+
+test("runner safe diagnostics retain the bounded executor substage for GitHub API failures", () => {
+  assert.ok(runnerSource.includes("executorStage: ["));
+  assert.ok(runnerSource.includes('"repository_quality_metadata_fetch"'));
+  assert.ok(runnerSource.includes('"repository_quality_commit_fetch"'));
+  assert.ok(runnerSource.includes("].includes(activeExecutorStage) ? activeExecutorStage : null"));
+});
