@@ -116,7 +116,7 @@ for (const proposal of proposals) {
     const existing = await gh("/repos/" + repository + "/pulls?state=all&head=Mehranmsh%3Aintelligence%2Fproposal-" + proposalId);
     const reviewBranch = "intelligence/proposal-" + proposalId;
     const existingOpenPr = Array.isArray(existing)
-      ? existing.find(item => item?.state === "open" && item?.draft === true &&
+      ? existing.find(item => item?.state === "open" &&
           item?.base?.ref === "main" && item?.head?.ref === reviewBranch &&
           item?.head?.repo?.full_name === repository)
       : null;
@@ -125,7 +125,7 @@ for (const proposal of proposals) {
           item?.head?.ref === reviewBranch && item?.head?.repo?.full_name === repository)
       : null;
     if (Array.isArray(existing) && existing.length && !existingOpenPr && !existingClosedPr) {
-      throw new Error("Existing PR for this proposal does not match the verified draft review contract.");
+      throw new Error("Existing PR for this proposal does not match the verified review contract.");
     }
 
     if (baseSha !== currentMainSha) throw new Error("Proposal base is stale relative to this runner main snapshot.");
@@ -234,7 +234,7 @@ for (const proposal of proposals) {
         await workerRequest("/agent/v1/patch-proposals/complete", ownerToken, {
           method: "POST", body: JSON.stringify({ proposalId, runId, status: "pull_request_created" })
         });
-        console.log((existingOpenPr ? "Verified existing draft PR " : "Verified closed review PR ") +
+        console.log((existingOpenPr ? "Verified existing PR " : "Verified closed review PR ") +
           "for proposal " + proposalId + ": " + existingReviewPr.html_url);
         continue;
       }
@@ -259,7 +259,7 @@ for (const proposal of proposals) {
       await workerRequest("/agent/v1/patch-proposals/complete", ownerToken, {
         method: "POST", body: JSON.stringify({ proposalId, runId, status: "pull_request_created" })
       });
-      console.log("Created draft review PR #" + pr.number + ": " + pr.html_url);
+      console.log("Created ready review PR #" + pr.number + ": " + pr.html_url);
     } finally {
       try { run("git", ["worktree", "remove", "--force", workspace], 30000); } catch {}
       rmSync(tempRoot, { recursive: true, force: true });
