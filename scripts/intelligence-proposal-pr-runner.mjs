@@ -366,7 +366,7 @@ for (let page = 1; page <= 67; page += 1) {
     "/pulls?state=open&base=main&per_page=3&page=" + page);
   if (!Array.isArray(pageItems)) break;
   openPullRequests.push(...pageItems);
-  if (pageItems.length < 20) break;
+  if (pageItems.length < 3) break;
 }
 for (const pullRequest of openPullRequests) {
   const eligible = isEligibleForAutomaticProposalMerge({
