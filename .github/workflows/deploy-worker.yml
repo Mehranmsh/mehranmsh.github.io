@@ -10,6 +10,8 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/deploy-worker.yml"
+      - "worker.js"
+      - "wrangler.jsonc"
   workflow_dispatch:
 
 concurrency:
