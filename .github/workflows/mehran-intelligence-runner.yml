@@ -151,8 +151,8 @@ jobs:
           };
           const tickStartedAt = Date.now();
           // Use the immutable main commit from checkout, not a possibly stale workflow_dispatch event SHA.
-          const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
-          if (!/^[a-f0-9]{40}$/.test(baseSha)) throw new Error("Checked-out main commit SHA is unavailable or invalid.");
+          const checkedOutMainSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
+          if (!/^[a-f0-9]{40}$/.test(checkedOutMainSha)) throw new Error("Checked-out main commit SHA is unavailable or invalid.");
           // Keep a safety margin for durable result submission and private report finalization.
           const taskExecutionDeadline = tickStartedAt + 7 * 60 * 1000;
           const timingSamples = [];
@@ -581,14 +581,14 @@ jobs:
               // a syntactically valid but obsolete base SHA: the Worker accepts only
               // the current main commit, and this checkout is the immutable source
               // snapshot verified below. Refresh the checkpoint whenever it drifts.
-              const patchBaseSha = baseSha;
-              if (!/^[a-f0-9]{40}$/.test(patchBaseSha)) {
+              let baseSha = checkedOutMainSha;
+              if (!/^[a-f0-9]{40}$/.test(baseSha)) {
                 throw new Error("Checked-out main commit SHA is unavailable for patch generation.");
               }
-              if (String(checkpoint.baseSha || "").toLowerCase() !== patchBaseSha) {
+              if (String(checkpoint.baseSha || "").toLowerCase() !== baseSha) {
                 const saved = await request(`/agent/v1/tasks/${encodeURIComponent(task.id)}/checkpoint`, {
                   method: "POST",
-                  body: JSON.stringify({ checkpoint: { baseSha: patchBaseSha }, claimToken: task.claimToken })
+                  body: JSON.stringify({ checkpoint: { baseSha }, claimToken: task.claimToken })
                 });
                 if (!saved.checkpointSaved) throw new Error("Current patch base commit could not be checkpointed.");
               }
@@ -605,7 +605,7 @@ jobs:
                   }
                   const source = readFileSync(resolvedPath, "utf8");
                   if (Buffer.byteLength(source, "utf8") !== stat.size) throw new Error("source_size_changed");
-                  const expectedBlob = execFileSync("git", ["rev-parse", patchBaseSha + ":" + filePath], {
+                  const expectedBlob = execFileSync("git", ["rev-parse", baseSha + ":" + filePath], {
                     encoding: "utf8", timeout: 10000
                   }).trim().toLowerCase();
                   const actualBlob = execFileSync("git", ["hash-object", "--stdin"], {
@@ -620,7 +620,7 @@ jobs:
                 throw new Error("Patch proposal sources could not be verified against the immutable main checkout.");
               }
               const repairRoutes = sourceFiles.map(file => planIntelligenceRepairRoute({
-                baseSha: patchBaseSha, targetPath: file.targetPath, source: file.source, objective
+                baseSha, targetPath: file.targetPath, source: file.source, objective
               }));
               if (repairRoutes.some(route => !route.ok)) {
                 throw new Error("Repair routing rejected a target before inference.");
@@ -634,9 +634,9 @@ jobs:
                 throw new Error("Deterministic-only proposal did not match one safe single-file repair rule; no AI request was made.");
               }
               activeExecutorStage = "patch_proposal_generation";
-              const patchRequestId = buildPatchGenerationRequestId(task.id, patchBaseSha);
+              const patchRequestId = buildPatchGenerationRequestId(task.id, baseSha);
               const generationPayload = {
-                baseSha: patchBaseSha, objective,
+                baseSha, objective,
                 ...(targetPaths.length > 1 ? { targetPaths } : { targetPath }),
                 requestId: patchRequestId,
                 ...(repairRoute.mode === "deterministic_no_ai" ? { repairRuleId: repairRoute.repairRuleId } : {})
@@ -668,7 +668,7 @@ jobs:
                 artifactSha256: proposal.artifactSha256,
                 diffSha256: proposal.diffSha256,
                 status: proposal.status,
-                baseSha: patchBaseSha,
+                baseSha,
                 targetPath: proposal.targetPath,
                 ...(targetPaths.length > 1 ? { targetPaths } : {}),
                 validationMode: proposal.validationMode,
