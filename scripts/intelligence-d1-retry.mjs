@@ -9,27 +9,34 @@ function isTransientD1Failure(error) {
  * Apply one trusted, static D1 schema migration. Duplicate columns are the
  * only ignored errors; transient D1 failures receive a small bounded retry.
  */
-export async function runIntelligenceD1Migration(db, sql, {
+export async function runIntelligenceD1OperationWithRetry(operation, {
   maxAttempts = DEFAULT_MAX_ATTEMPTS,
   sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds))
 } = {}) {
-  if (!db || typeof db.prepare !== "function" || typeof sql !== "string" ||
-      !sql.startsWith("ALTER TABLE intelligence_tasks ADD COLUMN ")) {
-    throw new TypeError("A trusted Intelligence task-column migration is required.");
-  }
+  if (typeof operation !== "function") throw new TypeError("A D1 operation callback is required.");
   const attempts = Number.isInteger(maxAttempts)
     ? Math.max(1, Math.min(4, maxAttempts))
     : DEFAULT_MAX_ATTEMPTS;
-
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
-      return await db.prepare(sql).run();
+      return await operation();
     } catch (error) {
-      const message = String(error?.message || error || "");
-      if (/duplicate column name/i.test(message)) return { skipped: true };
       if (!isTransientD1Failure(error) || attempt === attempts) throw error;
       await sleep(100 * attempt);
     }
   }
-  throw new Error("D1 migration retry limit reached.");
+  throw new Error("D1 operation retry limit reached.");
+}
+
+export async function runIntelligenceD1Migration(db, sql, options = {}) {
+  if (!db || typeof db.prepare !== "function" || typeof sql !== "string" ||
+      !sql.startsWith("ALTER TABLE intelligence_tasks ADD COLUMN ")) {
+    throw new TypeError("A trusted Intelligence task-column migration is required.");
+  }
+  try {
+    return await runIntelligenceD1OperationWithRetry(() => db.prepare(sql).run(), options);
+  } catch (error) {
+    if (/duplicate column name/i.test(String(error?.message || error || ""))) return { skipped: true };
+    throw error;
+  }
 }
