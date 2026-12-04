@@ -285,6 +285,13 @@ jobs:
                             };
                           })
                         };
+                      } else if (payload.diagnostic.stage === "patch_generation_provider") {
+                        const providerAttempts = sanitizeIntelligenceProviderAttempts(payload.diagnostic.providerAttempts);
+                        failure.safeDiagnostic = {
+                          stage: "patch_generation_provider",
+                          code: "model_request_failed",
+                          providerAttempts
+                        };
                       } else if (payload.diagnostic.stage === "analysis_validation") {
                         const diagnostic = payload.diagnostic;
                         const allowedCodes = new Set([
