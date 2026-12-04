@@ -4588,7 +4588,7 @@ test("automatic self-repair uses the immutable runner SHA before remote GitHub l
   const planner = workerSource.slice(plannerStart, plannerEnd);
   assert.match(planner, /const suppliedBaseSha = typeof input\?\.baseSha === "string"/);
   assert.match(planner, /let repositoryBaseSha = suppliedBaseSha/);
-  assert.ok(planner.indexOf("let repositoryBaseSha = suppliedBaseSha") < planner.indexOf('fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/commits/main")'));
+  assert.ok(planner.indexOf("let repositoryBaseSha = suppliedBaseSha") < planner.indexOf('fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/commits/main",'));
   assert.match(planner, /if \(!repositoryBaseSha\) \{/);
 });
 
