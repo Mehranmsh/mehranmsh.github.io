@@ -9541,12 +9541,6 @@ export default {
               : claimMode === "all"
                 ? "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch'"
                 : "";
-          const candidatePayloadFilter = deterministicProposalMode
-            ? " AND json_valid(t.action_payload) AND json_extract(t.action_payload,'$.deterministicOnly')=1"
-            : "";
-          const updatePayloadFilter = deterministicProposalMode
-            ? " AND json_valid(action_payload) AND json_extract(action_payload,'$.deterministicOnly')=1"
-            : "";
           // Recover only claims made by this agent API; never reset manually managed in-progress tasks.
           const authorizedTaskIds = async taskRows => resolveIntelligenceAuthorizedTaskIds(env, taskRows);
 
@@ -9607,8 +9601,8 @@ export default {
           const claimTokenHash = await sha256(claimToken);
           diagnosticStage = "claim_candidate";
           const claimed = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
-            "UPDATE intelligence_tasks SET status='in_progress',attempts=COALESCE(attempts,0)+1,agent_claimed_at=CURRENT_TIMESTAMP,agent_claim_token_hash=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('queued','accepted','retry_wait') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN (" + claimableActionTypes + ") AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active') AND NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=intelligence_tasks.id AND p.status<>'completed')"
-          ).bind(claimTokenHash,candidate.id).run());
+            "UPDATE intelligence_tasks SET status='in_progress',attempts=COALESCE(attempts,0)+1,agent_claimed_at=CURRENT_TIMESTAMP,agent_claim_token_hash=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND COALESCE(action_payload,'{}')=COALESCE(?,'{}') AND work_package_id IS ? AND status IN ('queued','accepted','retry_wait') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN (" + claimableActionTypes + ") AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active') AND NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=intelligence_tasks.id AND p.status<>'completed')"
+          ).bind(claimTokenHash,candidate.id,candidate.action_payload ?? "{}",candidate.work_package_id ?? null).run());
           if (!Number(claimed?.meta?.changes || 0)) return json({success:true,task:null,retry:true});
                     diagnosticStage = "load_claimed_task";
           const row = await env.DB.prepare("SELECT * FROM intelligence_tasks WHERE id=?").bind(candidate.id).first();
