@@ -868,6 +868,9 @@ test("AI patch generation endpoint has a strict bounded request and storage-only
     "rate limiting must still happen before any AI generation or budget reservation");
   assert.match(route, /existing\.status === "stored"/);
   assert.match(route, /status='prepared'/);
+  assert.match(route, /validation_mode=\\?,created_at=\\?,updated_at=CURRENT_TIMESTAMP/,
+    "the durable proposal timestamp must use the artifact ISO-8601 timestamp, not SQLite CURRENT_TIMESTAMP formatting");
+  assert.match(route, /generated\\.validation\\.mode,artifact\\.createdAt,body\\.requestId/);
   assert.doesNotMatch(route, /diff\s*:/);
   assert.match(route, /validationMode:row\.validation_mode/);
   const generationFailure = route.slice(route.indexOf("if (!generated.ok)"), route.indexOf("const artifact = generated.artifact"));
@@ -966,11 +969,11 @@ test("simultaneous first delivery uses the atomic request reservation as the sin
             return { meta: { changes: 1 } };
           }
           if (sql.includes("UPDATE intelligence_patch_generation_requests SET status='prepared'")) {
-            const [proposalId,targetPath,summary,path,artifactSha,diffSha,validationMode,id] = values;
+            const [proposalId,targetPath,summary,path,artifactSha,diffSha,validationMode,createdAt,id] = values;
             if (state.request?.request_id === id && state.request.status === "processing") {
               Object.assign(state.request,{status:"prepared",proposal_id:proposalId,target_path:targetPath,
                 summary,artifact_path:path,artifact_sha256:artifactSha,diff_sha256:diffSha,
-                validation_mode:validationMode});
+                validation_mode:validationMode,created_at:createdAt});
             }
             return { meta: { changes: 1 } };
           }
@@ -1088,11 +1091,11 @@ test("concurrent duplicate delivery cannot regenerate or reserve AI budget twice
             return { meta: { changes: 1 } };
           }
           if (sql.includes("UPDATE intelligence_patch_generation_requests SET status='prepared'")) {
-            const [proposalId,targetPath,summary,path,artifactSha,diffSha,validationMode,id] = values;
+            const [proposalId,targetPath,summary,path,artifactSha,diffSha,validationMode,createdAt,id] = values;
             if (state.request?.request_id === id && state.request.status === "processing") {
               Object.assign(state.request,{status:"prepared",proposal_id:proposalId,target_path:targetPath,
                 summary,artifact_path:path,artifact_sha256:artifactSha,diff_sha256:diffSha,
-                validation_mode:validationMode});
+                validation_mode:validationMode,created_at:createdAt});
             }
             return { meta: { changes: 1 } };
           }
@@ -1228,11 +1231,11 @@ test("prepared request recovers across storage response loss and partial D1 fina
             return { meta: { changes: 1 } };
           }
           if (sql.includes("UPDATE intelligence_patch_generation_requests SET status='prepared'")) {
-            const [proposalId,targetPath,summary,path,artifactSha,diffSha,validationMode,id] = values;
+            const [proposalId,targetPath,summary,path,artifactSha,diffSha,validationMode,createdAt,id] = values;
             if (state.request?.request_id === id && state.request.status === "processing") {
               Object.assign(state.request,{status:"prepared",proposal_id:proposalId,target_path:targetPath,
                 summary,artifact_path:path,artifact_sha256:artifactSha,diff_sha256:diffSha,
-                validation_mode:validationMode});
+                validation_mode:validationMode,created_at:createdAt});
             }
             return { meta: { changes: 1 } };
           }
