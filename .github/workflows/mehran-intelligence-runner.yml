@@ -44,6 +44,10 @@ concurrency:
 
 jobs:
   execute-safe-reports:
+    # Grant write access only to the bounded execution job; all other jobs keep read-only permissions.
+    permissions:
+      contents: write
+      pull-requests: write
     outputs:
       continuation_candidate: ${{ steps.execute_runner.outputs.continuation_candidate }}
       runner_outcome: ${{ steps.execute_runner.outcome }}
@@ -989,7 +993,7 @@ jobs:
                 },
                 { id: "fixed_private_report_repository", passed: workerSource.text.includes("repos/Mehranmsh/mehran-intelligence-reports/contents/"), detail: "Report persistence targets the designated private repository." },
                 { id: "audit_action_is_allowlisted", passed: workerSource.text.includes('"source_security_audit"'), detail: "Bounded source-audit action is recognized." },
-                { id: "runner_read_only_contents_permission", passed: /permissions:\s*\n\s*contents:\s*read/.test(runnerSource.text), detail: "Runner workflow declares contents: read." },
+                { id: "runner_scoped_write_permissions", passed: /execute-safe-reports:\s*\n\s*# Grant write access only to the bounded execution job; all other jobs keep read-only permissions\.\s*\n\s*permissions:\s*\n\s*contents:\s*write\s*\n\s*pull-requests:\s*write/.test(runnerSource.text), detail: "Only the bounded execution job receives contents: write and pull-requests: write; other jobs retain read-only defaults." },
                 { id: "runner_pins_checkout_and_test_execution", passed: runnerSource.text.includes("actions/checkout@11d5960a326750d5838078e36cf38b85af677262") && runnerSource.text.includes("node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a") && runnerSource.text.includes("--network") && runnerSource.text.includes("scripts/intelligence-capabilities.test.mjs"), detail: "Runner checks out immutable history and executes only the fixed test suite in its bounded container." },
                 { id: "planner_validator_agent_mcp_and_runner_allowlists_aligned", passed: capabilityAllowlistAligned, detail: "The same four read-only action types appear in the planner schema, work-package validator, authenticated agent claim route, MCP package schema, and scheduled executor." },
                 { id: "custom_owner_missions_remain_admin_gated_with_bounded_fallback", passed: /verifyAdmin\(request, env\)/.test(ownerMissionRoute) && /allowDeterministicFallback: true/.test(ownerMissionRoute) && /writeAdminAudit\(/.test(ownerMissionRoute) && /deterministic mission intake/i.test(workerSource.text) && /inspect-intelligence-core/.test(workerSource.text), detail: "Custom mission intake remains administrator-authenticated and audited; when AI is unavailable it records the owner mission and queues only fixed read-only evidence tasks." },
