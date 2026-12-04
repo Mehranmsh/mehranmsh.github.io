@@ -783,19 +783,28 @@ test("Agent API stale-claim recovery includes package-bound allowlisted tasks", 
   const route = workerSource.slice(start, end);
   assert.equal((route.match(/UPDATE intelligence_tasks SET status='blocked'/g) || []).length, 1);
   assert.equal((route.match(/UPDATE intelligence_tasks SET status='accepted'/g) || []).length, 1);
-  assert.match(route, /datetime\(agent_claimed_at\) < datetime\('now','-15 minutes'\)/);
+  assert.match(route, /datetime\(agent_claimed_at\)\s*<\s*datetime\('now','-15 minutes'\)/);
   assert.match(route, /action_type IN \('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch'\)/);
-  assert.match(route, /work_package_id IS NULL OR EXISTS \(SELECT 1 FROM intelligence_work_packages wp, json_each\(CASE WHEN json_valid\(wp\.scope_json\) THEN wp\.scope_json ELSE '\{\}' END, '\$\.allowedActions'\) scoped WHERE wp\.id=t\.work_package_id AND scoped\.value=t\.action_type\)/,
-    "claim selection must revalidate each package task against its persisted allowedActions");
-  assert.match(route, /WHERE id=\? AND status IN \('queued','accepted','retry_wait'\).*work_package_id IS NULL OR EXISTS/s,
-    "the atomic claim update must repeat the package scope guard");
+  assert.match(workerSource, /function parseIntelligencePackageAllowedActions\(scopeJson\)/);
+  assert.match(workerSource, /async function resolveIntelligenceAuthorizedTaskIds\(env, taskRows\)/);
+  assert.match(route, /resolveIntelligenceAuthorizedTaskIds\(env, taskRows\)/,
+    "claim recovery and candidate selection must validate persisted package scope in bounded JavaScript");
+  assert.match(route, /const candidateRows = await runIntelligenceD1OperationWithRetry/);
+  assert.match(route, /const candidate = \(candidateRows\.results \|\| \[\]\)\.find/);
+  assert.match(route, /work_package_id IS \? AND action_type=\?/, "claim compare-and-set must bind the exact validated package and action");
+  assert.doesNotMatch(route, /json_each\(/,
+    "the critical task-claim route must not use nested JSON table functions in D1 statements");
   const checkpointStart = workerSource.indexOf("const checkpointMatch", start);
   const resultStart = workerSource.indexOf("const agentResultMatch", checkpointStart);
   const resultEnd = workerSource.indexOf('return error("Not found",404);', resultStart);
-  assert.match(workerSource.slice(checkpointStart, resultStart), /json_each\(CASE WHEN json_valid\(wp\.scope_json\) THEN wp\.scope_json ELSE '\{\}' END, '\$\.allowedActions'\)/,
-    "checkpoint writes must reject tasks outside their package scope");
-  assert.match(workerSource.slice(resultStart, resultEnd), /json_each\(CASE WHEN json_valid\(wp\.scope_json\) THEN wp\.scope_json ELSE '\{\}' END, '\$\.allowedActions'\)/,
-    "result commits must reject tasks outside their package scope");
+  assert.match(workerSource.slice(checkpointStart, resultStart), /work_package_id IS \\? AND action_type=\\?/, "checkpoint commit must compare the exact validated task scope");
+  assert.match(workerSource.slice(checkpointStart, resultStart), /isIntelligenceTaskPackageAuthorized\(env, before\)/,
+    "checkpoint writes must validate package scope before updating");
+  assert.match(workerSource.slice(resultStart, resultEnd), /work_package_id IS \\? AND action_type=\\?/, "result commit must compare the exact validated task scope");
+  assert.match(workerSource.slice(resultStart, resultEnd), /isIntelligenceTaskPackageAuthorized\(env, before\)/,
+    "result commits must validate package scope before updating");
+  assert.doesNotMatch(workerSource.slice(checkpointStart, resultEnd), /json_each\(/,
+    "checkpoint and result routes must avoid nested JSON table functions in D1 statements");
 });
 
 test("owner task hub validates proposal-only payloads before queueing", () => {
@@ -3127,8 +3136,15 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
   assert.ok(route.includes("attentionObjectiveVerificationSummary") && route.includes("$.objectiveVerification.reason"), "scope diagnostics must summarize acceptance-criteria verification reasons");
   assert.ok(route.includes("WHERE wp.status='attention_required'") && route.includes("LIMIT 40") && route.includes("LIMIT 20"), "attention-required diagnostics must be scoped and bounded");
   assert.ok(route.includes("generatorLock") && route.includes("leaseActive") && route.includes("expiresAt"), "scope diagnostics must expose only bounded generator lease metadata");
-  assert.ok(route.includes("json_each(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.allowedActions')"), "scope diagnostics must safely classify malformed or missing legacy scope JSON");
-  assert.ok(route.includes("it.work_package_id=intelligence_work_packages.id") && route.includes("authorized.value=it.action_type"), "scope diagnostics must verify every package task against its declared action authorization");
+  assert.ok(route.includes("parseIntelligencePackageAllowedActions(packageRow.scope_json)"), "scope diagnostics must validate package authorization in bounded JavaScript");
+  const packageSummaryStart = route.indexOf('diagnosticStage = "package_status_summary"');
+  const packageSummaryEnd = route.indexOf("// Read-only breakdown for attention-required packages.", packageSummaryStart);
+  assert.ok(packageSummaryStart >= 0 && packageSummaryEnd > packageSummaryStart);
+  assert.doesNotMatch(route.slice(packageSummaryStart, packageSummaryEnd), /json_each\(/, "package authorization summary must avoid nested D1 JSON table functions");
+  assert.ok(route.includes("taskActions.every(action => allowedActions.includes(action))"), "scope diagnostics must compare every sampled task action with its package scope");
+  assert.ok(route.includes("authorizationDetailsTruncated"), "scope diagnostics must disclose when bounded authorization sampling is truncated");
+  assert.doesNotMatch(route, /json_each\(/, "all scope diagnostics queries must avoid nested D1 JSON table functions");
+  assert.ok(route.includes("taskEligibilityCounts") && route.includes("dependenciesByTask"), "task eligibility must be classified from bounded D1 rows in JavaScript");
   assert.ok(route.includes("EXISTS (SELECT 1 FROM intelligence_tasks it WHERE it.work_package_id=intelligence_work_packages.id)"), "empty legacy packages must be flagged for review");
   assert.ok(route.includes("GROUP BY status ORDER BY status LIMIT 20"), "scope diagnostics must bound grouped output");
   assert.ok(route.includes("const ownerOrchestrationRoute =") && route.includes('path === "/agent/v1/work-packages/scope-diagnostics" && method === "GET"'), "scope diagnostics must use owner orchestration authentication");
@@ -3704,8 +3720,8 @@ test("Agent task claim tokens fence checkpoint and result commits to the current
     "scheduled claim must atomically enforce the package action scope");
   assert.ok(schedulerClaim.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=intelligence_tasks.id AND p.status<>'completed')"),
     "scheduled claim must atomically re-check dependency completion after candidate selection");
-  assert.ok(claimRoute.includes("work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions')"),
-    "agent claim and stale-retry recovery must reject package tasks without explicit action authorization");
+  assert.ok(claimRoute.includes("resolveIntelligenceAuthorizedTaskIds(env, taskRows)"),
+    "agent claim and stale-retry recovery must reject package tasks without explicit action authorization before D1 updates");
   assert.ok(workerSource.includes("json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions')"),
     "every package-bound runner guard must safely handle malformed legacy JSON");
   assert.match(claimRoute, /agent_claim_token_hash='',last_error_code='claim_expired_max_attempts'/);
