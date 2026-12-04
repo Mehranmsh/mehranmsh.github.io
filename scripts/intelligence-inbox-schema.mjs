@@ -81,14 +81,22 @@ export function validatePrivateIntelligenceMission(mission) {
     if (typeof mission.objective === "string" && mission.objective.trim().length > 800) {
       reasons.push("repair_objective_too_long");
     }
-    if (mode === "bounded_app_repair" && (typeof mission.scope.patch_target_path !== "string" || !isAllowedPatchPath(mission.scope.patch_target_path))) {
+    const singularTarget = mission.scope.patch_target_path;
+    const targetSet = mission.scope.patch_target_paths;
+    const validTargetSet = Array.isArray(targetSet) && targetSet.length >= 2 && targetSet.length <= 4 &&
+      new Set(targetSet).size === targetSet.length && targetSet.every(isAllowedPatchPath) &&
+      (singularTarget === undefined || singularTarget === targetSet[0]);
+    const validSingularTarget = typeof singularTarget === "string" && isAllowedPatchPath(singularTarget);
+    if (mode === "bounded_app_repair" && !validSingularTarget && !validTargetSet) {
       reasons.push("repair_target_path_invalid");
     }
-    if (mode === "auto_classify" && mission.scope.patch_target_path !== undefined &&
-        (typeof mission.scope.patch_target_path !== "string" || !isAllowedPatchPath(mission.scope.patch_target_path))) {
+    if (mode === "auto_classify" &&
+        ((singularTarget !== undefined && !validSingularTarget) ||
+         (targetSet !== undefined && !validTargetSet))) {
       reasons.push("repair_target_path_invalid");
     }
-  } else if (mode === "read_only_diagnostic" && mission.scope?.patch_target_path !== undefined) {
+  } else if (mode === "read_only_diagnostic" &&
+      (mission.scope?.patch_target_path !== undefined || mission.scope?.patch_target_paths !== undefined)) {
     reasons.push("repair_target_path_in_read_only_scope");
   }
   if (mission.scope?.inspect_paths !== undefined) {
