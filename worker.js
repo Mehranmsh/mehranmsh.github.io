@@ -6475,7 +6475,7 @@ async function releaseIntelligenceMissionGeneratorSlot(env, packageId) {
 
 async function createIntelligenceWorkPackage(env, input) {
   const validated = validateIntelligenceWorkPackage(input);
-  if (!validated.ok) return { success: false, error: validated.error, code: -32602 };
+  if (!validated.ok) return { success: false, error: validated.error, code: -32602, validationCode: validated.validationCode };
   await ensureIntelligenceTaskTable(env);
   await ensureIntelligenceProtocolTables(env);
   const { idempotencyKey, title, objective, priority, scope, scopeJson, tasks } = validated;
