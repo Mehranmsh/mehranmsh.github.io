@@ -5,6 +5,8 @@ on:
     paths:
       - "scripts/intelligence-patch-*.mjs"
       - "scripts/intelligence-proposal-pr-runner.mjs"
+      - "scripts/intelligence-proposal-auto-merge.mjs"
+      - "scripts/intelligence-proposal-auto-merge.test.mjs"
       - "scripts/intelligence-proposal-failure-policy.mjs"
       - "scripts/intelligence-proposal-failure-policy.test.mjs"
       - "worker.js"
@@ -36,7 +38,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - name: Validate proposal executor syntax
-        run: node --check scripts/intelligence-proposal-pr-runner.mjs
+        run: node --check scripts/intelligence-proposal-pr-runner.mjs && node --check scripts/intelligence-proposal-auto-merge.mjs
       - name: Run bounded patch lifecycle regression tests
         run: >-
           node --test
@@ -51,3 +53,4 @@ jobs:
           scripts/intelligence-proposal-failure-policy.test.mjs
           scripts/intelligence-test-result-summary.test.mjs
           scripts/intelligence-proposal-pr-integrity.test.mjs
+          scripts/intelligence-proposal-auto-merge.test.mjs
