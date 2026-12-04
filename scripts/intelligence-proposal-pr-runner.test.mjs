@@ -82,3 +82,11 @@ test("verified proposal PRs are auto-merged only after successful checks and imm
   assert.match(source, /if \(pageItems\.length < 3\) break/);
   assert.doesNotMatch(source, /pulls\?state=open&base=main&per_page=100/);
 });
+
+test("proposal runner retries transient GET queue reads but never replays claim or completion writes", () => {
+  assert.match(source, /const method = String\(options\.method \|\| "GET"\)\.toUpperCase\(\)/);
+  assert.match(source, /const maxAttempts = method === "GET" \? 3 : 1/);
+  assert.match(source, /method !== "GET" \|\| response\.status < 500 \|\| attempt === maxAttempts/);
+  assert.match(source, /method === "GET" &&/);
+  assert.match(source, /Worker proposal API retry limit reached/);
+});
