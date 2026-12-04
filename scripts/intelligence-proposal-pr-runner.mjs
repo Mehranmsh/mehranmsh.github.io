@@ -88,12 +88,21 @@ for (const proposal of proposals) {
   const requestId = typeof proposal.requestId === "string" ? proposal.requestId : "";
   const createdAt = typeof proposal.createdAt === "string" ? proposal.createdAt : "";
   const proposalDate = new Date(createdAt);
-  if (!UUID_V4.test(proposalId) || !/^[a-f0-9]{40}$/.test(baseSha) ||
-      !Number.isFinite(proposalDate.getTime()) || proposalDate.toISOString() !== createdAt ||
-      !isAllowedPatchPath(targetPath) ||
-      artifactPath !== "patch-proposals/" + String(proposal.createdAt || "").slice(0,4) + "/" + String(proposal.createdAt || "").slice(5,7) + "/" + proposalId + ".json" ||
-      !/^[a-f0-9]{64}$/.test(artifactSha256)) {
-    console.log("Skipping malformed proposal metadata.");
+  const invalidMetadataFields = [];
+  if (!UUID_V4.test(proposalId)) invalidMetadataFields.push("proposal_id");
+  if (!/^[a-f0-9]{40}$/.test(baseSha)) invalidMetadataFields.push("base_sha");
+  if (!Number.isFinite(proposalDate.getTime()) || proposalDate.toISOString() !== createdAt) {
+    invalidMetadataFields.push("created_at");
+  }
+  if (!isAllowedPatchPath(targetPath)) invalidMetadataFields.push("target_path");
+  const expectedArtifactPath = Number.isFinite(proposalDate.getTime()) && UUID_V4.test(proposalId)
+    ? "patch-proposals/" + proposalDate.toISOString().slice(0,4) + "/" +
+      proposalDate.toISOString().slice(5,7) + "/" + proposalId + ".json"
+    : "";
+  if (artifactPath !== expectedArtifactPath) invalidMetadataFields.push("artifact_path");
+  if (!/^[a-f0-9]{64}$/.test(artifactSha256)) invalidMetadataFields.push("artifact_sha256");
+  if (invalidMetadataFields.length) {
+    console.log("Skipping malformed proposal metadata; invalid fields: " + invalidMetadataFields.join(","));
     continue;
   }
 
