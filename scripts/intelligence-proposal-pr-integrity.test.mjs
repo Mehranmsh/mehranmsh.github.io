@@ -28,8 +28,8 @@ test("rejects an existing PR whose head commit, tree, parent, branch, or reposit
   assert.equal(isVerifiedExistingProposalReview({ ...input, pullRequest: { ...pullRequest, head: { ...pullRequest.head, repo: { full_name: "someone/else" } } } }), false);
 });
 
-test("only an open draft or a closed review PR can be finalized", () => {
-  assert.equal(isVerifiedExistingProposalReview({ ...input, pullRequest: { ...pullRequest, draft: false } }), false);
+test("an open ready-for-review PR or a closed review PR can be finalized after immutable tree verification", () => {
+  assert.equal(isVerifiedExistingProposalReview({ ...input, pullRequest: { ...pullRequest, draft: false } }), true);
   assert.equal(isVerifiedExistingProposalReview({ ...input, pullRequest: { ...pullRequest, state: "closed", draft: false } }), true);
-  assert.equal(isVerifiedExistingProposalReview({ ...input, pullRequest: { ...pullRequest, state: "open", draft: false } }), false);
+  assert.equal(isVerifiedExistingProposalReview({ ...input, pullRequest: { ...pullRequest, state: "open", draft: true } }), true);
 });
