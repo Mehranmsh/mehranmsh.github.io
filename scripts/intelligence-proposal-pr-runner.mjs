@@ -358,8 +358,17 @@ for (const proposal of proposals) {
 // A separate scheduled pass merges only PRs created by this verified proposal
 // pipeline. Required checks must have completed successfully; GitHub branch
 // protection and required reviews remain authoritative and are never bypassed.
-const openPullRequests = await gh("/repos/" + repository + "/pulls?state=open&base=main&per_page=100");
-for (const pullRequest of Array.isArray(openPullRequests) ? openPullRequests : []) {
+// Bound each GitHub response independently and paginate the complete scan.
+ // A single 100-PR response can exceed the runner's 256 KiB safety ceiling.
+const openPullRequests = [];
+for (let page = 1; page <= 10; page += 1) {
+  const pageItems = await gh("/repos/" + repository +
+    "/pulls?state=open&base=main&per_page=20&page=" + page);
+  if (!Array.isArray(pageItems)) break;
+  openPullRequests.push(...pageItems);
+  if (pageItems.length < 20) break;
+}
+for (const pullRequest of openPullRequests) {
   const eligible = isEligibleForAutomaticProposalMerge({
     pullRequest,
     expectedBaseSha: currentMainSha,
