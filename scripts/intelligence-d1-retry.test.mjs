@@ -79,3 +79,17 @@ test("retries the sanitized d1_internal_error code even when its message is gene
   assert.equal(calls, 2);
   assert.deepEqual(delays, [100]);
 });
+
+test("retries D1_ERROR database-error message signatures", async () => {
+  const { runIntelligenceD1OperationWithRetry } = await import("./intelligence-d1-retry.mjs");
+  let calls = 0;
+  const delays = [];
+  const result = await runIntelligenceD1OperationWithRetry(async () => {
+    calls++;
+    if (calls === 1) throw new Error("D1_ERROR: Database error");
+    return "ok";
+  }, { sleep: async ms => delays.push(ms) });
+  assert.equal(result, "ok");
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [100]);
+});
