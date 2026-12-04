@@ -3112,6 +3112,8 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
   assert.ok(route.includes('path === "/agent/v1/missions/plan" && method === "POST"'), "mission planning must require the separate owner orchestration identity");
   assert.ok(route.includes('path === "/agent/v1/work-packages" && method === "POST"'));
   assert.ok(route.includes('path === "/agent/v1/work-packages/scope-diagnostics" && method === "GET"'), "scope diagnostics must be an explicit owner-only GET route");
+  assert.ok(route.includes('let diagnosticStage = "package_status_summary"') && route.includes("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE"), "scope diagnostics must expose a sanitized D1 failure stage instead of an opaque 500");
+  assert.ok(route.includes('diagnostic: { stage: safeStage, code: safeCode }'), "scope diagnostics failures must return only allowlisted stage and error codes");
   assert.ok(route.includes('packages: {') && route.includes('aggregateOnly: false') && route.includes('reviewRequiredCount'), "scope diagnostics must retain aggregate counts while exposing bounded blocker details");
   assert.ok(route.includes('blockersTruncated: blockers.length === 10') && route.includes('LIMIT 10'), "scope diagnostics must cap blocker detail at ten packages");
   assert.ok(route.includes('terminalProblem: Math.max(0, Number(row.terminal_problem_tasks) || 0)'), "scope diagnostics must expose task lifecycle counts without task payloads");
