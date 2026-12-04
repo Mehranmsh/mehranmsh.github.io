@@ -370,7 +370,12 @@ test("AI mission planner uses JSON mode and extracts one complete balanced objec
   const plannerEnd = workerSource.indexOf("export function verifyIntelligenceReport", plannerStart);
   assert.ok(start >= 0 && plannerStart > start && plannerEnd > plannerStart);
   const planner = workerSource.slice(plannerStart, plannerEnd);
-  assert.match(planner, /jsonMode: true, temperature: 0, maxTokens: 1000/);
+  assert.match(planner, /jsonMode: true, temperature: 0, maxTokens: 1200/);
+  assert.match(planner, /INTELLIGENCE_MISSION_PLANNER_JSON_REJECTED/);
+  assert.match(planner, /failureKind: "complete_object_not_found"/);
+  assert.match(planner, /failureKind: "json_syntax_error"/);
+  assert.match(planner, /responseChars: modelResponse.length/);
+  assert.match(planner, /parsePosition: positionMatch \? Number\(positionMatch\[1\]\) : null/);
   assert.match(planner, /runIntelligenceAI\(env/);
   assert.match(planner, /extractIntelligenceJsonObject\(modelResponse\)/);
   assert.match(planner, /repositoryBaseSha/);
@@ -1162,7 +1167,7 @@ test("Intelligence owner AI reservation is isolated from combined customer usage
   assert.match(workerSource, /intelligence: \{ column: "intelligence_reserved", cap: WORKERS_AI_INTELLIGENCE_DAILY_RESERVATION_CREDITS \}/);
   assert.match(workerSource, /WORKERS_AI_GLOBAL_DAILY_RESERVATION_CREDITS = 9000/);
   assert.match(workerSource, /cloudflareReservation: 25/);
-  assert.match(workerSource, /maxTokens: 1000/);
+  assert.match(workerSource, /maxTokens: 1200/);
 });
 
 test("scheduled Intelligence runner serializes ticks and bounds per-tick task execution", () => {
@@ -1766,7 +1771,7 @@ test("Cloudflare AI diagnostics distinguish budget reservation failures from inf
   assert.ok(workerSource.includes("const model = options.jsonMode ? DEFAULT_INTELLIGENCE_MODEL : (configuredModel || DEFAULT_INTELLIGENCE_MODEL)"));
   assert.match(workerSource, /LIMIT 12"\)\.bind\("mehran_intelligence"\)/);
   assert.match(workerSource, /content:String\(item\.content\|\|""\)\.slice\(0,450\)/);
-  assert.match(workerSource, /jsonMode: true, temperature: 0, maxTokens: 1000, cloudflareReservation: 25/);
+  assert.match(workerSource, /jsonMode: true, temperature: 0, maxTokens: 1200, cloudflareReservation: 25/);
   assert.match(workerSource, /jsonMode:true,temperature:0,maxTokens:1500,cloudflareReservation:500/);
 
   const cloudflareStart = workerSource.indexOf('if (provider === "cloudflare")');
