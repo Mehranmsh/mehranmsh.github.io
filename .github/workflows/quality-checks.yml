@@ -18,6 +18,7 @@ on:
       - ".github/workflows/intelligence-runner-schedule-guard.yml"
       - ".github/workflows/intelligence-recovery-supervisor.yml"
       - ".github/workflows/intelligence-recovery-e2e-harness.yml"
+      - ".github/workflows/intelligence-worker-d1-diagnostic.yml"
   pull_request:
     paths:
       - "index.html"
@@ -32,6 +33,7 @@ on:
       - ".github/workflows/intelligence-runner-schedule-guard.yml"
       - ".github/workflows/intelligence-recovery-supervisor.yml"
       - ".github/workflows/intelligence-recovery-e2e-harness.yml"
+      - ".github/workflows/intelligence-worker-d1-diagnostic.yml"
   workflow_dispatch:
 
 permissions:
