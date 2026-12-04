@@ -151,8 +151,8 @@ jobs:
           };
           const tickStartedAt = Date.now();
           // Use the immutable main commit from checkout, not a possibly stale workflow_dispatch event SHA.
-          const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
-          if (!/^[a-f0-9]{40}$/.test(baseSha)) throw new Error("Checked-out main commit SHA is unavailable or invalid.");
+          const checkedOutMainSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
+          if (!/^[a-f0-9]{40}$/.test(checkedOutMainSha)) throw new Error("Checked-out main commit SHA is unavailable or invalid.");
           // Keep a safety margin for durable result submission and private report finalization.
           const taskExecutionDeadline = tickStartedAt + 7 * 60 * 1000;
           const timingSamples = [];
@@ -577,25 +577,20 @@ jobs:
                 throw new Error("Patch proposal task requires one bounded objective and one to four unique allowlisted paths.");
               }
               activeExecutorStage = "patch_proposal_base_lookup";
-              let baseSha = String(checkpoint.baseSha || "").toLowerCase();
+              // A task checkpoint may survive across runner deployments. Never reuse
+              // a syntactically valid but obsolete base SHA: the Worker accepts only
+              // the current main commit, and this checkout is the immutable source
+              // snapshot verified below. Refresh the checkpoint whenever it drifts.
+              let baseSha = checkedOutMainSha;
               if (!/^[a-f0-9]{40}$/.test(baseSha)) {
-                const headers = {
-                  "Accept": "application/vnd.github+json",
-                  "Authorization": `Bearer ${process.env.GITHUB_TOKEN || ""}`,
-                  "User-Agent": "MEHRAN-MSH-INTELLIGENCE"
-                };
-                const response = await fetchGitHubReadWithRetry({
-                  url: "https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/commits/main",
-                  headers, label: "GitHub main commit lookup", timeoutMs: 15000
-                });
-                const commit = await readJsonResponse(response, 65536);
-                baseSha = String(commit?.sha || "").toLowerCase();
-                if (!/^[a-f0-9]{40}$/.test(baseSha)) throw new Error("GitHub returned an invalid main commit SHA.");
+                throw new Error("Checked-out main commit SHA is unavailable for patch generation.");
+              }
+              if (String(checkpoint.baseSha || "").toLowerCase() !== baseSha) {
                 const saved = await request(`/agent/v1/tasks/${encodeURIComponent(task.id)}/checkpoint`, {
                   method: "POST",
                   body: JSON.stringify({ checkpoint: { baseSha }, claimToken: task.claimToken })
                 });
-                if (!saved.checkpointSaved) throw new Error("Immutable patch base commit could not be checkpointed.");
+                if (!saved.checkpointSaved) throw new Error("Current patch base commit could not be checkpointed.");
               }
               activeExecutorStage = "patch_proposal_source_verification";
               const sourceFiles = [];
