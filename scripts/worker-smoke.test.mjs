@@ -4582,6 +4582,16 @@ test("active quarantine records are excluded from task selection and the atomic 
 });
 
 
+test("automatic self-repair uses the immutable runner SHA before remote GitHub lookup", () => {
+  const plannerStart = workerSource.indexOf("async function planIntelligenceMission");
+  const plannerEnd = workerSource.indexOf("\nexport function verifyIntelligenceReport", plannerStart);
+  const planner = workerSource.slice(plannerStart, plannerEnd);
+  assert.match(planner, /const suppliedBaseSha = typeof input\?\.baseSha === "string"/);
+  assert.match(planner, /let repositoryBaseSha = suppliedBaseSha/);
+  assert.ok(planner.indexOf("let repositoryBaseSha = suppliedBaseSha") < planner.indexOf('fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/commits/main")'));
+  assert.match(planner, /if \(!repositoryBaseSha\) \{/);
+});
+
 test("automatic self-repair fallback enters the bounded patch proposal path", () => {
   const helperStart = workerSource.indexOf("function buildFallbackPatchProposalTask(");
   const fallbackStart = workerSource.indexOf("async function createIntelligenceFallbackPackage(", helperStart);
