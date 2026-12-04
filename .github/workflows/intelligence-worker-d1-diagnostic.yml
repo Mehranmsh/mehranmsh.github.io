@@ -53,8 +53,12 @@ jobs:
           if kill -0 "$tail_pid" 2>/dev/null; then tail_started=true; fi
           echo "worker-tail-started=$tail_started"
 
-          # Keep the live tail open through the next normal scheduled runner tick (7, 22, 37, 52 minutes past the hour).
-          sleep 450
+          # The push-triggered schedule guard wakes one normal runner while this tail is open.
+          sleep 82
+          tail_alive_at_end=false
+          if kill -0 "$tail_pid" 2>/dev/null; then tail_alive_at_end=true; fi
+          echo "worker-tail-alive-at-end=$tail_alive_at_end"
+          export TAIL_ALIVE_AT_END="$tail_alive_at_end"
           cleanup
           trap - EXIT
 
@@ -62,38 +66,31 @@ jobs:
           import { readFileSync } from "node:fs";
           import { classifyIntelligenceTaskNextError } from "./scripts/intelligence-task-next-error-classifier.mjs";
           const path = process.env.RUNNER_TEMP + "/worker-tail.jsonl";
-          const lines = readFileSync(path, "utf8").split(/\r?\n/).filter(Boolean);
-          const allowedStages = new Set([
+          const raw = readFileSync(path, "utf8");
+          const stderr = readFileSync(process.env.RUNNER_TEMP + "/worker-tail.stderr", "utf8");
+          const allowedStages = [
             "validate_claim_mode", "recover_expired_max_attempts", "recover_expired_retryable_claims",
             "repair_stale_approval_labels", "select_candidate", "generate_claim_token",
             "claim_candidate", "load_claimed_task", "record_claim_event"
-          ]);
-          let found = null;
-          for (const line of lines) {
-            let record;
-            try { record = JSON.parse(line); } catch { continue; }
-            const serialized = JSON.stringify(record);
-            if (!serialized.includes("INTELLIGENCE_TASK_NEXT_FAILURE")) continue;
-            const values = [];
-            const visit = value => {
-              if (!value || typeof value !== "object") return;
-              if (Array.isArray(value)) { for (const item of value) visit(item); return; }
-              for (const child of Object.values(value)) {
-                if (typeof child === "string") values.push(child);
-                else visit(child);
-              }
-            };
-            visit(record);
-            found = {
-              stage: values.find(value => allowedStages.has(value)) || "unknown",
-              name: values.find(value => ["Error","TypeError","RangeError","SyntaxError"].includes(value)) || "Error",
-              code: classifyIntelligenceTaskNextError(serialized)
-            };
-            break;
-          }
+          ];
+          const captured = raw.includes("INTELLIGENCE_TASK_NEXT_FAILURE");
+          const stage = allowedStages.find(value => raw.includes(value)) || (captured ? "unknown" : "not_captured");
+          const name = ["TypeError","RangeError","SyntaxError","Error"].find(value => raw.includes(value)) || "unknown";
+          const tailStderrCategory =
+            /401|unauthori[sz]ed|authentication/i.test(stderr) ? "auth_error" :
+            /403|forbidden|permission/i.test(stderr) ? "permission_error" :
+            /404|not found/i.test(stderr) ? "worker_not_found" :
+            /sampling.?rate|invalid.*rate|must be.*100/i.test(stderr) ? "invalid_sampling_rate" :
+            /fetch failed|ECONNRESET|timeout|network/i.test(stderr) ? "network_error" :
+            stderr.trim() ? "other_tail_error" : "none";
           console.log("worker-tail-safe-diagnostic " + JSON.stringify({
-            captured: Boolean(found),
-            ...(found || { stage: "not_captured", name: "unknown", code: "unknown_database_error" })
+            captured,
+            stage,
+            name,
+            code: captured ? classifyIntelligenceTaskNextError(raw) : "not_captured",
+            tailAliveAtEnd: process.env.TAIL_ALIVE_AT_END === "true",
+            tailStderrCategory,
+            lineCount: raw.split(/\r?\n/).filter(Boolean).length
           }));
           NODE
 
