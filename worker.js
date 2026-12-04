@@ -6373,7 +6373,7 @@ export function validateIntelligenceWorkPackage(input) {
       return fail("Required tasks cannot depend on deferred optional AI tasks.");
     }
     known.add(taskId);
-    normalized.push({ taskId, title: taskTitle, description, actionType, dependencies, ...(paths ? { paths } : {}), ...(baseSha ? { baseSha } : {}), ...(patchBaseSha ? { baseSha: patchBaseSha } : {}), ...(patchObjective ? { objective: patchObjective.trim() } : {}), ...(patchTargetPath ? { targetPath: patchTargetPath } : {}), ...(typeof deterministicOnly === "boolean" ? { deterministicOnly } : {}) });
+    normalized.push({ taskId, title: taskTitle, description, actionType, dependencies, ...(paths ? { paths } : {}), ...(baseSha ? { baseSha } : {}), ...(patchBaseSha ? { baseSha: patchBaseSha } : {}), ...(patchObjective ? { objective: patchObjective.trim() } : {}), ...(actionType === "propose_code_patch" ? (patchTargetPaths.length === 1 ? { targetPath: patchTargetPaths[0] } : { targetPaths: patchTargetPaths }) : {}), ...(typeof deterministicOnly === "boolean" ? { deterministicOnly } : {}) });
   }
   return { ok: true, idempotencyKey, title, objective, priority, scope, scopeJson, tasks: normalized };
 }
