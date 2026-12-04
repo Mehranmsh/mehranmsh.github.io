@@ -8382,8 +8382,8 @@ export default {
           mismatch |= (expectedHash.charCodeAt(i) || 0) ^ (suppliedHash.charCodeAt(i) || 0);
         }
         if (mismatch !== 0) return error(ownerOrchestrationRoute ? "Owner orchestration authentication required." : "Agent authentication required.", 401);
-        await ensureIntelligenceTaskTable(env);
-        await ensureIntelligenceProtocolTables(env);
+        await runIntelligenceD1OperationWithRetry(() => ensureIntelligenceTaskTable(env));
+        await runIntelligenceD1OperationWithRetry(() => ensureIntelligenceProtocolTables(env));
         if (path === "/agent/v1/ai-diagnostics/archive" && method === "POST") {
           const archived = await archiveLatestIntelligenceAIProviderDiagnostics(env);
           return json({success:true,...archived},archived.stored?200:202);
