@@ -89,7 +89,7 @@ test("diagnostic summary detects active packages and generator reservations", ()
     ] },
     generatorLock: { status: "reserved", leaseActive: true }
   });
-  assert.equal(summary.activePackages, 6);
+  assert.equal(summary.activePackages, 3, "retry-wait packages must not suppress a fresh repair cycle");
   assert.equal(summary.generatorLockActive, true);
 });
 
@@ -290,6 +290,30 @@ test("manual dispatch uses a unique run-scoped key and scheduled recovery advanc
     "intelligence-self-repair:20261130T0900",
     "intelligence-self-repair:20261130T0915"
   ]);
+});
+
+test("self-repair advances when the only existing package is waiting for a retry", async () => {
+  const calls = [];
+  const fetchImpl = async (url, options = {}) => {
+    calls.push({ url, options });
+    if (url.endsWith("/scope-diagnostics")) return {
+      ok: true,
+      json: async () => ({
+        packages: { total: 4, attentionRequiredCount: 1, byStatus: [{ status: "waiting_retry", packageCount: 1 }] },
+        taskLedger: [{ packageStatus: "waiting_retry", taskStatus: "retry_wait", taskCount: 1 }],
+        blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 2 }]
+      })
+    };
+    return { ok: true, json: async () => ({ success: true, workPackageId: "fresh-cycle", status: "queued", taskCount: 3, planner: "workers_ai" }) };
+  };
+  const result = await runIntelligenceSelfRepair({
+    baseUrl: "https://worker.example", ownerToken: "x".repeat(48),
+    baseSha: "e".repeat(40), eventName: "schedule",
+    now: new Date("2026-12-04T00:22:00.000Z"), fetchImpl
+  });
+  assert.equal(result.success, true);
+  assert.equal(result.workPackageId, "fresh-cycle");
+  assert.equal(calls.length, 2, "a retry-wait package must not prevent a new self-repair mission");
 });
 
 test("self-repair waits for an active package instead of creating overlapping missions", async () => {
