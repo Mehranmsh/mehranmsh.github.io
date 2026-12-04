@@ -85,6 +85,18 @@ test("Workers AI inference failures expose only bounded sanitized diagnostics to
   assert.doesNotMatch(runnerSource, /console\.log\([^\n]*payload\.diagnostic[^\n]*requestBody/);
 });
 
+test("patch-generation provider diagnostics survive the authenticated runner boundary", () => {
+  assert.match(runnerSource, /payload\.diagnostic\.stage === "patch_generation_provider"/);
+  assert.match(runnerSource, /sanitizeIntelligenceProviderAttempts\(payload\.diagnostic\.providerAttempts\)/);
+  const branchStart = runnerSource.indexOf('payload.diagnostic.stage === "patch_generation_provider"');
+  const branchEnd = runnerSource.indexOf('payload.diagnostic.stage === "analysis_validation"', branchStart);
+  assert.ok(branchStart >= 0 && branchEnd > branchStart);
+  const branch = runnerSource.slice(branchStart, branchEnd);
+  assert.match(branch, /stage: "patch_generation_provider"/);
+  assert.match(branch, /code: "model_request_failed"/);
+  assert.doesNotMatch(branch, /payload\.error|error\.message|error\.stack|requestBody|Authorization|Bearer /);
+});
+
 test("objective report-shape diagnostics are preserved in sanitized runner evidence", () => {
   assert.ok(runnerSource.includes("objectiveReportShapes: Object.entries("));
   for (const shape of [
