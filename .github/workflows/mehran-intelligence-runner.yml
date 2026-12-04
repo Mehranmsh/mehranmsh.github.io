@@ -1777,6 +1777,7 @@ jobs:
               categories: safe.nonRetryableFailureDiagnostics.categories
             },
             failureFingerprints: safe.nonRetryableFailureDiagnostics.failureFingerprints,
+            requestFailures: safe.requestFailures,
             blockedTaskCauses: safe.blockedTaskCauses,
             taskEligibility: safe.taskEligibility,
             objectiveVerification: safe.attentionRequiredDiagnostics.objectiveVerification.map(row => ({
