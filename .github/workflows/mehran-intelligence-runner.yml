@@ -581,7 +581,7 @@ jobs:
                 const response = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/commits/main", {
                   headers, signal: AbortSignal.timeout(15000)
                 });
-                if (!response.ok) throw new Error(`GitHub main commit lookup HTTP ${response.status}`);
+                if (!response.ok) { const failure = new Error(`GitHub main commit lookup HTTP ${response.status}`); failure.status = response.status; throw failure; }
                 const commit = await readJsonResponse(response, 65536);
                 baseSha = String(commit?.sha || "").toLowerCase();
                 if (!/^[a-f0-9]{40}$/.test(baseSha)) throw new Error("GitHub returned an invalid main commit SHA.");
@@ -1327,6 +1327,17 @@ jobs:
                 operation: stage === "agent_api" ? operation : null,
                 failureCode: normalizedFailureCode,
                 errorName: allowedErrorNames.has(error?.name) ? error.name : "Error",
+                errorSignature: (() => {
+                  const message = errorMessage.toLowerCase();
+                  if (message.includes("github read token is unavailable")) return "github_read_token_unavailable";
+                  if (/github main commit lookup http \d{3}/i.test(errorMessage)) return "github_main_commit_http_failure";
+                  if (message.includes("github read retry rejected a url")) return "github_read_url_rejected";
+                  if (message.includes("github returned an invalid")) return "github_response_invalid";
+                  if (message.includes("remote api returned invalid or oversized json")) return "remote_json_invalid";
+                  if (/fetch failed|network|socket|econn|timeout/i.test(message)) return "network_or_timeout";
+                  if (message.includes("github main commit lookup")) return "github_main_commit_lookup_failed";
+                  return "unclassified_error";
+                })(),
                 transportCode: allowedTransportCodes.has(error?.code) ? error.code : null,
                 diagnosticCode: allowedDiagnosticCodes.has(detail.code) ? detail.code : null,
                 validationReason: allowedValidationReasons.has(detail.reason) ? detail.reason : null,
