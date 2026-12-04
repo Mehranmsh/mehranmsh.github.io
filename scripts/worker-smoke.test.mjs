@@ -630,6 +630,8 @@ test("work-package action types must stay within the declared per-package scope"
     tasks: [{ taskId: "health", title: "Check health", actionType: "service_health_report" }]
   };
   assert.equal(validateIntelligenceWorkPackage(base).ok, true);
+  assert.ok(workerSource.includes("validationCode: validated.validationCode"),
+    "work-package creation must preserve the validator failure code for mission-planner diagnostics");
   assert.equal(validateIntelligenceWorkPackage({
     ...base, tasks: [{ ...base.tasks[0], actionType: "repository_quality_check" }]
   }).ok, false);
