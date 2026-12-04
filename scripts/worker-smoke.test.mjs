@@ -868,9 +868,9 @@ test("AI patch generation endpoint has a strict bounded request and storage-only
     "rate limiting must still happen before any AI generation or budget reservation");
   assert.match(route, /existing\.status === "stored"/);
   assert.match(route, /status='prepared'/);
-  assert.match(route, /validation_mode=\\?,created_at=\\?,updated_at=CURRENT_TIMESTAMP/,
+  assert.ok(route.includes("validation_mode=?,created_at=?,updated_at=CURRENT_TIMESTAMP"),
     "the durable proposal timestamp must use the artifact ISO-8601 timestamp, not SQLite CURRENT_TIMESTAMP formatting");
-  assert.match(route, /generated\\.validation\\.mode,artifact\\.createdAt,body\\.requestId/);
+  assert.ok(route.includes("generated.validation.mode,artifact.createdAt,body.requestId"));
   assert.doesNotMatch(route, /diff\s*:/);
   assert.match(route, /validationMode:row\.validation_mode/);
   const generationFailure = route.slice(route.indexOf("if (!generated.ok)"), route.indexOf("const artifact = generated.artifact"));
