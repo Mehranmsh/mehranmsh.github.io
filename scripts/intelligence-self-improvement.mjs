@@ -163,8 +163,15 @@ export async function runIntelligenceSelfRepair({
     headers,
     signal: AbortSignal.timeout(15000)
   });
-  if (!diagnosticsResponse.ok) throw new Error("Self-repair diagnostics HTTP " + diagnosticsResponse.status);
-  let diagnostics = await diagnosticsResponse.json();
+  const diagnosticsPayload = await diagnosticsResponse.json().catch(() => ({}));
+  if (!diagnosticsResponse.ok) {
+    const stage = /^[a-z0-9_]{1,48}$/.test(String(diagnosticsPayload?.diagnostic?.stage || ""))
+      ? diagnosticsPayload.diagnostic.stage : "unknown";
+    const code = /^[a-z0-9_]{1,64}$/.test(String(diagnosticsPayload?.diagnostic?.code || ""))
+      ? diagnosticsPayload.diagnostic.code : "unknown";
+    throw new Error("Self-repair diagnostics HTTP " + diagnosticsResponse.status + " stage=" + stage + " code=" + code);
+  }
+  let diagnostics = diagnosticsPayload;
   let summary = summarizeIntelligenceDiagnostics(diagnostics);
   if (summary.generatorLockActive) {
     return { skipped: true, reason: "active_work_package_exists", activePackages: summary.activePackages, generatorLockActive: true };
