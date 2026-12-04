@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync, rmSync, lstatSync, realpathSy
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
+import { applyValidatedPatchSetInMemory } from "./intelligence-patch-set-apply.mjs";
 import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
 import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
 import { planBoundedProposalRetry, canRetryProposalRequest } from "./intelligence-proposal-retry.mjs";
@@ -135,10 +136,14 @@ for (const proposal of proposals) {
         "&runId=" + encodeURIComponent(runId),
       agentToken
     );
+    const multiFileArtifact = artifact.schemaVersion === 2;
     if (artifact.success !== true || artifact.proposalId !== proposalId ||
         artifact.baseSha !== baseSha || artifact.targetPath !== targetPath ||
         artifact.artifactSha256 !== artifactSha256 || artifact.diffSha256 !== proposal.diffSha256 ||
-        typeof artifact.diff !== "string" || artifact.diff.length > 16384) {
+        (multiFileArtifact
+          ? (!Array.isArray(artifact.files) || artifact.files.length < 2 || artifact.files.length > 4 ||
+             !Array.isArray(artifact.targetPaths) || artifact.targetPaths.length !== artifact.files.length)
+          : (artifact.schemaVersion !== 1 || typeof artifact.diff !== "string" || artifact.diff.length > 16384))) {
       throw new Error("Verified artifact metadata does not match the queued proposal.");
     }
 
@@ -147,20 +152,50 @@ for (const proposal of proposals) {
     try {
       run("git", ["worktree", "add", "--detach", workspace, baseSha]);
       const workspaceRealPath = realpathSync(workspace);
-      const targetFilePath = realpathSync(join(workspace, targetPath));
-      const targetStat = lstatSync(join(workspace, targetPath));
-      if (!targetFilePath.startsWith(workspaceRealPath + sep) || !targetStat.isFile() || targetStat.isSymbolicLink()) {
-        throw new Error("Target path must resolve to a regular file inside the isolated worktree.");
+      const readSafeSource = filePath => {
+        if (!isAllowedPatchPath(filePath)) throw new Error("Target path is outside the allowlisted patch policy.");
+        const absolutePath = join(workspace, filePath);
+        const targetFilePath = realpathSync(absolutePath);
+        const targetStat = lstatSync(absolutePath);
+        if (!targetFilePath.startsWith(workspaceRealPath + sep) || !targetStat.isFile() || targetStat.isSymbolicLink()) {
+          throw new Error("Target path must resolve to a regular file inside the isolated worktree.");
+        }
+        return readFileSync(targetFilePath, "utf8");
+      };
+      let appliedChanges;
+      if (multiFileArtifact) {
+        const files = artifact.files.map(file => ({
+          targetPath: file.targetPath,
+          source: readSafeSource(file.targetPath),
+          diff: file.diff
+        }));
+        const appliedSet = applyValidatedPatchSetInMemory({
+          baseSha, expectedBaseSha: baseSha,
+          summary: String(artifact.summary || ""), files
+        });
+        if (!appliedSet.ok) {
+          throw new Error("Patch set rejected by bounded multi-file policy: " + String(appliedSet.code || "unknown"));
+        }
+        appliedChanges = appliedSet.changes;
+      } else {
+        const applied = applyValidatedPatchInMemory({
+          baseSha, expectedBaseSha: baseSha,
+          source: readSafeSource(targetPath), targetPath,
+          summary: String(artifact.summary || ""), diff: artifact.diff
+        });
+        if (!applied.ok || typeof applied.content !== "string") {
+          throw new Error("Patch application rejected by the bounded single-file policy: " + String(applied.code || "unknown"));
+        }
+        appliedChanges = [{ targetPath, content: applied.content, additions: applied.additions, deletions: applied.deletions }];
       }
-      const source = readFileSync(targetFilePath, "utf8");
-      const applied = applyValidatedPatchInMemory({
-        baseSha, expectedBaseSha: baseSha, source, targetPath,
-        summary: String(artifact.summary || ""), diff: artifact.diff
-      });
-      if (!applied.ok || typeof applied.content !== "string") {
-        throw new Error("Patch application rejected by the bounded single-file policy: " + String(applied.code || "unknown"));
+      for (const change of appliedChanges) {
+        const absolutePath = join(workspace, change.targetPath);
+        const verifiedPath = realpathSync(absolutePath);
+        if (!verifiedPath.startsWith(workspaceRealPath + sep)) {
+          throw new Error("Validated target escaped the isolated worktree.");
+        }
+        writeFileSync(verifiedPath, change.content, { encoding: "utf8", flag: "w" });
       }
-      writeFileSync(targetFilePath, applied.content, { encoding: "utf8", flag: "w" });
 
       const image = "node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a";
       const dockerArgs = [
@@ -190,12 +225,16 @@ for (const proposal of proposals) {
       const passedTestCount = testEvidence.summary.passed;
 
       const commitInfo = await gh("/repos/" + repository + "/git/commits/" + baseSha);
-      const blob = await gh("/repos/" + repository + "/git/blobs", "POST", {
-        content: applied.content, encoding: "utf-8"
-      });
+      const treeEntries = [];
+      for (const change of appliedChanges) {
+        const blob = await gh("/repos/" + repository + "/git/blobs", "POST", {
+          content: change.content, encoding: "utf-8"
+        });
+        treeEntries.push({ path: change.targetPath, mode: "100644", type: "blob", sha: blob.sha });
+      }
       const tree = await gh("/repos/" + repository + "/git/trees", "POST", {
         base_tree: commitInfo.tree.sha,
-        tree: [{ path: targetPath, mode: "100644", type: "blob", sha: blob.sha }]
+        tree: treeEntries
       });
       const refPath = "/repos/" + repository + "/git/ref/heads/" + reviewBranch;
       let existingRef = null;
