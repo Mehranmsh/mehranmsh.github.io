@@ -6912,6 +6912,22 @@ async function planIntelligenceMission(env, input) {
     }
     return normalized;
   });
+  // An automatic self-repair mission must attempt one bounded patch proposal even
+  // when the AI planner returns only read-only tasks. Otherwise a successful AI
+  // response could silently suppress the actual repair step.
+  const automaticSelfRepairProposal = buildFallbackPatchProposalTask({
+    mission,
+    baseSha: repositoryBaseSha,
+    automatic: input?.automatic === true
+  });
+  if (automaticSelfRepairProposal &&
+      !normalizedTasks.some(task => task.actionType === "propose_code_patch")) {
+    if (normalizedTasks.length >= 5) return fallback("ai_self_repair_patch_task_missing");
+    while (normalizedTasks.some(task => task.taskId === automaticSelfRepairProposal.taskId)) {
+      automaticSelfRepairProposal.taskId += "-auto";
+    }
+    normalizedTasks.push(automaticSelfRepairProposal);
+  }
   // The model selects tasks, but acceptance evidence is generated deterministically
   // from executor-owned report contracts to avoid invalid model-invented criteria.
   const objectiveCriteria = buildIntelligenceAcceptanceCriteria(normalizedTasks);
