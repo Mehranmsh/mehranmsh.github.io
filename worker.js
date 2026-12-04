@@ -6399,17 +6399,19 @@ async function reserveIntelligenceMissionGeneratorSlot(env, cycleKey, packageId,
   // an active blocker. A stale package-level status must not block generation
   // forever after all tasks have become terminal. This refresh derives only the
   // evidence-aware package snapshot; it does not claim, retry, or complete tasks.
-  const activePackages = await env.DB.prepare(
+  const activePackages = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
     "SELECT id FROM intelligence_work_packages WHERE status IN ('queued','in_progress','waiting_retry')"
-  ).all();
+  ).all());
   for (const row of activePackages.results || []) {
-    if (row?.id) await refreshIntelligenceWorkPackageSnapshot(env, String(row.id));
+    if (row?.id) await runIntelligenceD1OperationWithRetry(() =>
+      refreshIntelligenceWorkPackageSnapshot(env, String(row.id))
+    );
   }
   // Owner-triggered manual bootstrap may proceed past packages already awaiting
   // attention; genuinely active or retrying work continues to block generation.
   const ignoreAttentionRequired = options?.ignoreAttentionRequiredBlockers === true ? 1 : 0;
   const ignoreDeferredAiOnly = options?.ignoreAttentionRequiredBlockers === true ? 1 : 0;
-  const result = await env.DB.prepare(`
+  const result = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(`
     INSERT INTO intelligence_mission_generator_lock(id,cycle_key,package_id,status,expires_at,updated_at)
     SELECT 1, ?, ?, 'reserved', datetime('now','+2 minutes'), CURRENT_TIMESTAMP
     WHERE NOT EXISTS (
@@ -6472,17 +6474,22 @@ async function reserveIntelligenceMissionGeneratorSlot(env, cycleKey, packageId,
         )
         OR (wp.status='attention_required' AND ? = 0)
       )
-  `).bind(cycleKey, packageId, ignoreDeferredAiOnly, ignoreAttentionRequired, ignoreDeferredAiOnly, ignoreAttentionRequired).run();
+  `).bind(cycleKey, packageId, ignoreDeferredAiOnly, ignoreAttentionRequired, ignoreDeferredAiOnly, ignoreAttentionRequired).run());
   const changes = Number(result?.meta?.changes ?? result?.changes ?? 0);
-  return changes === 1
-    ? { reserved: true, packageId, cycleKey }
+  if (changes === 1) return { reserved: true, packageId, cycleKey };
+  const existingLock = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+    "SELECT package_id,cycle_key,status,CASE WHEN datetime(expires_at)>datetime('now') THEN 1 ELSE 0 END AS lease_active FROM intelligence_mission_generator_lock WHERE id=1"
+  ).first());
+  return existingLock?.package_id === packageId && existingLock?.cycle_key === cycleKey &&
+    existingLock?.status === "reserved" && Number(existingLock?.lease_active) === 1
+    ? { reserved: true, packageId, cycleKey, duplicate: true }
     : { reserved: false, reason: "active_work_or_generator_reservation_exists" };
 }
 
 async function releaseIntelligenceMissionGeneratorSlot(env, packageId) {
-  await env.DB.prepare(
+  await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
     "UPDATE intelligence_mission_generator_lock SET status='released',updated_at=CURRENT_TIMESTAMP WHERE id=1 AND package_id=? AND status='reserved'"
-  ).bind(packageId).run();
+  ).bind(packageId).run());
 }
 
 async function createIntelligenceWorkPackage(env, input) {
