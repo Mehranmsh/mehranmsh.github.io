@@ -785,8 +785,8 @@ test("Agent API stale-claim recovery includes package-bound allowlisted tasks", 
   assert.equal((route.match(/UPDATE intelligence_tasks SET status='accepted'/g) || []).length, 1);
   assert.match(route, /datetime\(agent_claimed_at\)\s*<\s*datetime\('now','-15 minutes'\)/);
   assert.match(route, /action_type IN \('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch'\)/);
-  assert.match(workerSource, /function parseIntelligencePackageAllowedActions\\(scopeJson\\)/);
-  assert.match(workerSource, /async function resolveIntelligenceAuthorizedTaskIds\\(env, taskRows\\)/);
+  assert.match(workerSource, /function parseIntelligencePackageAllowedActions\(scopeJson\)/);
+  assert.match(workerSource, /async function resolveIntelligenceAuthorizedTaskIds\(env, taskRows\)/);
   assert.match(route, /resolveIntelligenceAuthorizedTaskIds\(env, taskRows\)/,
     "claim recovery and candidate selection must validate persisted package scope in bounded JavaScript");
   assert.match(route, /const candidateRows = await runIntelligenceD1OperationWithRetry/);
@@ -3137,7 +3137,7 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
   const packageSummaryStart = route.indexOf('diagnosticStage = "package_status_summary"');
   const packageSummaryEnd = route.indexOf("// Read-only breakdown for attention-required packages.", packageSummaryStart);
   assert.ok(packageSummaryStart >= 0 && packageSummaryEnd > packageSummaryStart);
-  assert.doesNotMatch(route.slice(packageSummaryStart, packageSummaryEnd), /json_each\\(/, "package authorization summary must avoid nested D1 JSON table functions");
+  assert.doesNotMatch(route.slice(packageSummaryStart, packageSummaryEnd), /json_each\(/, "package authorization summary must avoid nested D1 JSON table functions");
   assert.ok(route.includes("taskActions.every(action => allowedActions.includes(action))"), "scope diagnostics must compare every sampled task action with its package scope");
   assert.ok(route.includes("authorizationDetailsTruncated"), "scope diagnostics must disclose when bounded authorization sampling is truncated");
   assert.ok(route.includes("EXISTS (SELECT 1 FROM intelligence_tasks it WHERE it.work_package_id=intelligence_work_packages.id)"), "empty legacy packages must be flagged for review");
