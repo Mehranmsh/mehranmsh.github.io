@@ -9207,10 +9207,13 @@ export default {
             taskActionsByPackage.get(packageId).push(actionType);
           }
           const explicitlyAuthorizedByStatus = new Map();
+          const allowedActionsByPackage = new Map();
           for (const packageRow of packageAuthorizationRows.results || []) {
+            const packageId = String(packageRow.id || "");
             const status = cleanText(packageRow.status, 40) || "unknown";
             const allowedActions = parseIntelligencePackageAllowedActions(packageRow.scope_json);
-            const taskActions = taskActionsByPackage.get(String(packageRow.id || "")) || [];
+            if (allowedActions && packageId) allowedActionsByPackage.set(packageId, allowedActions);
+            const taskActions = taskActionsByPackage.get(packageId) || [];
             if (!allowedActions || taskActions.length === 0 || !taskActions.every(action => allowedActions.includes(action))) continue;
             explicitlyAuthorizedByStatus.set(status, (explicitlyAuthorizedByStatus.get(status) || 0) + 1);
           }
@@ -9341,12 +9344,42 @@ export default {
             .sort((a,b) => b.taskCount-a.taskCount || a.actionType.localeCompare(b.actionType) || a.category.localeCompare(b.category));
           const failureFingerprints = buildIntelligenceFailureFingerprints(nonRetryableRows.results || []);
           diagnosticStage = "task_eligibility";
-          const taskEligibility = await env.DB.prepare(
-            "SELECT CASE WHEN t.requires_approval!=0 THEN 'approval_required' WHEN t.assigned_to NOT IN ('mehran_intelligence','shared') THEN 'not_assigned_to_runner' WHEN t.action_type NOT IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') THEN 'unsupported_action' WHEN COALESCE(t.attempts,0)>=COALESCE(t.max_attempts,3) THEN 'attempt_limit_reached' WHEN t.next_attempt_at IS NOT NULL AND datetime(t.next_attempt_at)>datetime('now') THEN 'retry_not_due' WHEN t.work_package_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END,'$.allowedActions') a WHERE a.type='text' AND a.value=t.action_type) THEN 'action_not_in_package_scope' WHEN EXISTS (SELECT 1 FROM intelligence_task_dependencies d LEFT JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=t.id AND p.id IS NULL) THEN 'dependency_missing' WHEN EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=t.id AND p.work_package_id<>t.work_package_id) THEN 'dependency_cross_package' WHEN EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=t.id AND p.status IN ('blocked','failed','cancelled')) THEN 'dependency_terminal' WHEN EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=t.id AND p.status<>'completed') THEN 'dependency_pending' ELSE 'eligible' END AS eligibility,COUNT(*) AS task_count FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status IN ('queued','in_progress','waiting_retry','attention_required') AND t.status IN ('queued','accepted','retry_wait') GROUP BY eligibility ORDER BY eligibility LIMIT 20"
-          ).all();
-          const taskEligibilitySummary = (taskEligibility.results || []).map(row => ({
-            eligibility: cleanText(row.eligibility, 48) || "unknown",
-            taskCount: Math.max(0, Number(row.task_count) || 0)
+          const taskEligibilityRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+            "SELECT t.id,t.work_package_id,t.action_type,t.status,t.requires_approval,t.assigned_to,t.attempts,t.max_attempts,t.next_attempt_at FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status IN ('queued','in_progress','waiting_retry','attention_required') AND t.status IN ('queued','accepted','retry_wait') ORDER BY t.updated_at DESC LIMIT 5000"
+          ).all());
+          diagnosticStage = "task_eligibility_dependencies";
+          const dependencyRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+            "SELECT d.task_id,d.depends_on_task_id,p.id AS dependency_id,p.work_package_id AS dependency_package_id,p.status AS dependency_status FROM intelligence_task_dependencies d LEFT JOIN intelligence_tasks p ON p.id=d.depends_on_task_id ORDER BY d.task_id LIMIT 10000"
+          ).all());
+          const dependenciesByTask = new Map();
+          for (const dependency of dependencyRows.results || []) {
+            const taskId = String(dependency.task_id || "");
+            if (!taskId) continue;
+            if (!dependenciesByTask.has(taskId)) dependenciesByTask.set(taskId, []);
+            dependenciesByTask.get(taskId).push(dependency);
+          }
+          const taskEligibilityCounts = new Map();
+          for (const task of taskEligibilityRows.results || []) {
+            const taskId = String(task.id || "");
+            const packageId = String(task.work_package_id || "");
+            const allowedActions = allowedActionsByPackage.get(packageId);
+            const dependencies = dependenciesByTask.get(taskId) || [];
+            let eligibility = "eligible";
+            if (Number(task.requires_approval) !== 0) eligibility = "approval_required";
+            else if (!["mehran_intelligence","shared"].includes(String(task.assigned_to || ""))) eligibility = "not_assigned_to_runner";
+            else if (!INTELLIGENCE_PACKAGE_ACTION_ALLOWLIST.has(String(task.action_type || ""))) eligibility = "unsupported_action";
+            else if (Number(task.attempts || 0) >= Number(task.max_attempts || 3)) eligibility = "attempt_limit_reached";
+            else if (task.next_attempt_at && Number.isFinite(Date.parse(task.next_attempt_at)) && Date.parse(task.next_attempt_at) > Date.now()) eligibility = "retry_not_due";
+            else if (!allowedActions || !allowedActions.includes(String(task.action_type || ""))) eligibility = "action_not_in_package_scope";
+            else if (dependencies.some(item => !item.dependency_id)) eligibility = "dependency_missing";
+            else if (dependencies.some(item => String(item.dependency_package_id || "") !== packageId)) eligibility = "dependency_cross_package";
+            else if (dependencies.some(item => ["blocked","failed","cancelled"].includes(String(item.dependency_status || "")))) eligibility = "dependency_terminal";
+            else if (dependencies.some(item => String(item.dependency_status || "") !== "completed")) eligibility = "dependency_pending";
+            taskEligibilityCounts.set(eligibility, (taskEligibilityCounts.get(eligibility) || 0) + 1);
+          }
+          const taskEligibilitySummary = [...taskEligibilityCounts.entries()].sort(([a],[b]) => a.localeCompare(b)).map(([eligibility,taskCount]) => ({
+            eligibility: cleanText(eligibility, 48) || "unknown",
+            taskCount: Math.max(0, Number(taskCount) || 0)
           }));
           // Owner-only, bounded blocker details make a generator 409 actionable.
           // Never return task payloads, scope contents, user data, or credentials.
