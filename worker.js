@@ -47,7 +47,10 @@ function parseIntelligencePackageAllowedActions(scopeJson) {
 
 async function resolveIntelligenceAuthorizedTaskIds(env, taskRows) {
   const rows = Array.isArray(taskRows) ? taskRows : [];
-  const packageIds = [...new Set(rows.map(row => String(row?.work_package_id || "")).filter(Boolean))].slice(0, 200);
+  const packageIds = [...new Set(rows
+    .filter(row => row?.work_package_id !== null && row?.work_package_id !== undefined)
+    .map(row => String(row.work_package_id))
+    .filter(Boolean))].slice(0, 200);
   const scopes = new Map();
   if (packageIds.length) {
     const placeholders = packageIds.map(() => "?").join(",");
@@ -62,9 +65,10 @@ async function resolveIntelligenceAuthorizedTaskIds(env, taskRows) {
   for (const row of rows) {
     const id = String(row?.id || "");
     const actionType = String(row?.action_type || "");
-    const packageId = String(row?.work_package_id || "");
+    const hasPackageId = row?.work_package_id !== null && row?.work_package_id !== undefined;
+    const packageId = hasPackageId ? String(row.work_package_id) : "";
     if (!id || !INTELLIGENCE_PACKAGE_ACTION_ALLOWLIST.has(actionType)) continue;
-    if (!packageId || (scopes.get(packageId) || []).includes(actionType)) authorized.add(id);
+    if (!hasPackageId || (packageId && (scopes.get(packageId) || []).includes(actionType))) authorized.add(id);
   }
   return authorized;
 }
