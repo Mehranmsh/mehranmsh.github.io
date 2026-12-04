@@ -1858,7 +1858,7 @@ test("routine missions are routed through the deterministic planner before any A
   const plannerStart = workerSource.indexOf("async function planIntelligenceMission(");
   const deterministicStart = workerSource.indexOf("const deterministicPlan = buildDeterministicRoutinePlan(mission, { baseSha: input?.baseSha })", plannerStart);
   const deterministicReturn = workerSource.indexOf("return createDeterministicRoutinePackage", deterministicStart);
-  const memoryStart = workerSource.indexOf("await ensureIntelligenceMemoryTables(env)", plannerStart);
+  const memoryStart = workerSource.indexOf("ensureIntelligenceMemoryTables(env)", plannerStart);
   const inferenceStart = workerSource.indexOf("runIntelligenceAI(env", plannerStart);
   assert.ok(plannerStart >= 0 && deterministicStart > plannerStart);
   assert.ok(deterministicReturn > deterministicStart);

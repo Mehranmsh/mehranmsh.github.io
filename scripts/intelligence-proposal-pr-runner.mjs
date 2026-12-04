@@ -36,19 +36,34 @@ const readJsonResponse = async (response, maxBytes) => {
   }
 };
 const workerRequest = async (path, token, options = {}) => {
-  const response = await fetch(baseUrl + path, {
-    ...options,
-    headers: { "Authorization": "Bearer " + token, "Accept": "application/json",
-      "Content-Type": "application/json", ...(options.headers || {}) },
-    signal: AbortSignal.timeout(30000)
-  });
-  const payload = await readJsonResponse(response, 65536);
-  if (!response.ok) {
-    const failure = new Error("Worker proposal API HTTP " + response.status + ": " + String(payload.error || "request failed").slice(0,160));
-    failure.status = response.status;
-    throw failure;
+  const method = String(options.method || "GET").toUpperCase();
+  // GET queue reads are idempotent. Never automatically replay claim or completion POSTs.
+  const maxAttempts = method === "GET" ? 3 : 1;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const response = await fetch(baseUrl + path, {
+        ...options,
+        headers: { "Authorization": "Bearer " + token, "Accept": "application/json",
+          "Content-Type": "application/json", ...(options.headers || {}) },
+        signal: AbortSignal.timeout(30000)
+      });
+      const payload = await readJsonResponse(response, 65536);
+      if (!response.ok) {
+        const failure = new Error("Worker proposal API HTTP " + response.status + ": " + String(payload.error || "request failed").slice(0,160));
+        failure.status = response.status;
+        if (method !== "GET" || response.status < 500 || attempt === maxAttempts) throw failure;
+      } else {
+        return payload;
+      }
+    } catch (error) {
+      const retryable = method === "GET" &&
+        (Number(error?.status) >= 500 || error?.name === "TimeoutError" ||
+         error?.name === "AbortError" || /fetch failed|network error|socket hang up/i.test(String(error?.message || "")));
+      if (!retryable || attempt === maxAttempts) throw error;
+    }
+    await new Promise(resolve => setTimeout(resolve, 200 * attempt));
   }
-  return payload;
+  throw new Error("Worker proposal API retry limit reached.");
 };
 const gh = async (path, method = "GET", body = undefined) => {
   const response = await fetch(apiRoot + path, {
