@@ -7061,14 +7061,21 @@ export function verifyIntelligenceReport(actionType, report) {
   } else if (actionType === "propose_code_patch") {
     const validProposalPath = typeof report.path === "string" && /^patch-proposals\/\d{4}\/\d{2}\/[a-f0-9-]{36}\.json$/.test(report.path);
     const proposalPathMatchesId = validProposalPath && report.path.endsWith("/" + report.proposalId + ".json");
+    const multiFile = Array.isArray(report.targetPaths);
+    const validTargetPaths = multiFile
+      ? report.targetPaths.length >= 2 && report.targetPaths.length <= 4 &&
+        new Set(report.targetPaths).size === report.targetPaths.length &&
+        report.targetPaths[0] === report.targetPath &&
+        report.targetPaths.every(isAllowedPatchPath) &&
+        report.validationMode === "multi_file_validate_only"
+      : report.validationMode === "bounded_single_file_validate_only";
     if (report.applied !== false || typeof report.requestId !== "string" || report.requestId.length < 8 || report.requestId.length > 160 ||
         typeof report.requestHash !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(report.requestHash) ||
         typeof report.proposalId !== "string" || !/^[a-f0-9-]{36}$/.test(report.proposalId) ||
         !proposalPathMatchesId || typeof report.artifactSha256 !== "string" || !/^[a-f0-9]{64}$/.test(report.artifactSha256) ||
         typeof report.diffSha256 !== "string" || !/^[a-f0-9]{64}$/.test(report.diffSha256) ||
         typeof report.baseSha !== "string" || !/^[a-f0-9]{40}$/.test(report.baseSha) ||
-        !isAllowedPatchPath(report.targetPath) ||
-        report.validationMode !== "bounded_single_file_validate_only" || report.status !== "stored" ||
+        !isAllowedPatchPath(report.targetPath) || !validTargetPaths || report.status !== "stored" ||
         typeof report.summary !== "string" || report.summary.trim().length < 12 || report.summary.length > 500 ||
         !isoDate(report.generatedAt)) {
       return { passed: false, checks: [...checks, "patch_proposal_schema"] };
