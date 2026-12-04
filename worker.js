@@ -9106,8 +9106,11 @@ export default {
           return json({success:true,status:finalStatus},200);
         }
         if (path === "/agent/v1/work-packages/scope-diagnostics" && method === "GET") {
-          return await runIntelligenceD1OperationWithRetry(async () => {
+          let diagnosticStage = "package_status_summary";
+          try {
+            return await runIntelligenceD1OperationWithRetry(async () => {
           // Aggregate-only owner diagnostic: never return package IDs, task payloads, scope contents, or secrets.
+          diagnosticStage = "package_status_summary";
           const diagnostics = await env.DB.prepare(
             "SELECT status,COUNT(*) AS package_count,SUM(CASE WHEN json_type(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.allowedActions')='array' AND json_array_length(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.allowedActions') BETWEEN 1 AND 6 AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.allowedActions') a WHERE a.type!='text' OR a.value NOT IN ('service_health_report','repository_quality_check','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch')) AND (SELECT COUNT(DISTINCT value) FROM json_each(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.allowedActions'))=json_array_length(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.allowedActions') AND EXISTS (SELECT 1 FROM intelligence_tasks it WHERE it.work_package_id=intelligence_work_packages.id) AND NOT EXISTS (SELECT 1 FROM intelligence_tasks it WHERE it.work_package_id=intelligence_work_packages.id AND (it.action_type='' OR NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.allowedActions') authorized WHERE authorized.type='text' AND authorized.value=it.action_type))) THEN 1 ELSE 0 END) AS explicitly_authorized_count FROM intelligence_work_packages GROUP BY status ORDER BY status LIMIT 20"
           ).all();
@@ -9119,6 +9122,7 @@ export default {
           }));
           // Read-only breakdown for attention-required packages. Group by lifecycle state,
           // deferred AI-only work, and bounded error codes; never expose task payloads or IDs.
+          diagnosticStage = "attention_task_breakdown";
           const attentionTaskBreakdown = await env.DB.prepare(
             "SELECT t.status AS task_status,CASE WHEN t.action_type='propose_code_patch' AND t.status IN ('queued','accepted','retry_wait') THEN 'deferred_ai_patch' WHEN t.status='awaiting_approval' THEN 'awaiting_approval' WHEN t.status IN ('blocked','failed','cancelled') THEN 'terminal_problem' WHEN t.status='in_progress' THEN 'active_execution' WHEN t.status IN ('queued','accepted','retry_wait') THEN 'pending_execution' WHEN t.status='completed' THEN 'completed' ELSE 'other' END AS category,CASE WHEN t.last_error_code IN ('dependency_terminal','dependency_missing','dependency_cross_package','attempt_limit_reached','unsupported_action','action_not_in_package_scope','approval_required','claim_expired_max_attempts','claim_expired_retry','transient_execution_error','retry_limit_reached','execution_blocked') THEN t.last_error_code WHEN t.last_error_code IS NULL OR t.last_error_code='' THEN 'no_error_code' WHEN length(t.last_error_code)<=48 AND t.last_error_code NOT GLOB '*[^a-z0-9_]*' THEN t.last_error_code ELSE 'other' END AS cause,COUNT(*) AS task_count FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status='attention_required' GROUP BY t.status,category,cause ORDER BY category,t.status,cause LIMIT 40"
           ).all();
@@ -9131,6 +9135,7 @@ export default {
           // Read-only audit of legacy attention-required packages missing acceptance criteria.
           // We derive candidate criteria only from executor-owned report contracts and
           // count a package as backfillable only when every criterion already verifies.
+          diagnosticStage = "legacy_objective_rows";
           const legacyObjectiveRows = await env.DB.prepare(
             "SELECT wp.id AS package_id,t.id,t.action_type,t.action_payload,t.status,t.result_text FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status='attention_required' AND (json_type(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END,'$.acceptanceCriteria') IS NULL OR json_array_length(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END,'$.acceptanceCriteria')=0) ORDER BY wp.updated_at ASC,t.created_at ASC LIMIT 2000"
           ).all();
@@ -9152,9 +9157,11 @@ export default {
             }
           }
           legacyBackfillSummary.truncated = (legacyObjectiveRows.results || []).length === 2000;
+          diagnosticStage = "attention_objective_verification";
           const attentionObjectiveVerification = await env.DB.prepare(
             "SELECT COALESCE(json_extract(CASE WHEN json_valid(report_json) THEN report_json ELSE '{}' END,'$.objectiveVerification.reason'),'not_recorded') AS reason,COUNT(*) AS package_count,SUM(COALESCE(json_extract(CASE WHEN json_valid(report_json) THEN report_json ELSE '{}' END,'$.objectiveVerification.passed'),0)) AS criteria_passed,SUM(COALESCE(json_extract(CASE WHEN json_valid(report_json) THEN report_json ELSE '{}' END,'$.objectiveVerification.total'),0)) AS criteria_total FROM intelligence_work_packages WHERE status='attention_required' GROUP BY reason ORDER BY package_count DESC,reason LIMIT 20"
           ).all();
+          diagnosticStage = "attention_objective_report_shapes";
           const attentionObjectiveReportShapes = await env.DB.prepare(
             "SELECT report_json FROM intelligence_work_packages WHERE status='attention_required'"
           ).all();
@@ -9169,6 +9176,7 @@ export default {
             criteriaPassed: Math.max(0, Number(row.criteria_passed) || 0),
             criteriaTotal: Math.max(0, Number(row.criteria_total) || 0)
           }));
+          diagnosticStage = "task_ledger";
           const taskLedger = await env.DB.prepare(
             "SELECT wp.status AS package_status,t.status AS task_status,COUNT(*) AS task_count FROM intelligence_work_packages wp LEFT JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status IN ('queued','in_progress','waiting_retry','attention_required') GROUP BY wp.status,t.status ORDER BY wp.status,t.status LIMIT 30"
           ).all();
@@ -9177,6 +9185,7 @@ export default {
             taskStatus: cleanText(row.task_status, 40) || "no_tasks",
             taskCount: Math.max(0, Number(row.task_count) || 0)
           }));
+          diagnosticStage = "blocked_task_causes";
           const blockedTaskCauses = await env.DB.prepare(
             "SELECT CASE WHEN t.last_error_code IN ('dependency_terminal','dependency_missing','dependency_cross_package','attempt_limit_reached','unsupported_action','action_not_in_package_scope','approval_required','claim_expired_max_attempts','claim_expired_retry','transient_execution_error','retry_limit_reached','execution_blocked') THEN t.last_error_code ELSE CASE WHEN t.last_error_code IS NULL OR t.last_error_code='' THEN 'no_error_code' WHEN length(t.last_error_code)<=48 AND t.last_error_code NOT GLOB '*[^a-z0-9_]*' THEN t.last_error_code ELSE 'other' END END AS cause, COUNT(*) AS task_count FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status IN ('queued','in_progress','waiting_retry','attention_required') AND t.status IN ('blocked','failed','cancelled') GROUP BY cause ORDER BY cause LIMIT 20"
           ).all();
@@ -9186,6 +9195,7 @@ export default {
           }));
           // Read-only classification of non-retryable agent failures. Return only
           // allowlisted categories and counts; never expose task IDs or result text.
+          diagnosticStage = "non_retryable_failures";
           const nonRetryableRows = await env.DB.prepare(
             "SELECT t.action_type,t.result_text FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status='attention_required' AND t.status IN ('blocked','failed','cancelled') AND t.last_error_code='non_retryable_agent_error' ORDER BY t.updated_at ASC LIMIT 250"
           ).all();
@@ -9222,6 +9232,7 @@ export default {
             })
             .sort((a,b) => b.taskCount-a.taskCount || a.actionType.localeCompare(b.actionType) || a.category.localeCompare(b.category));
           const failureFingerprints = buildIntelligenceFailureFingerprints(nonRetryableRows.results || []);
+          diagnosticStage = "task_eligibility";
           const taskEligibility = await env.DB.prepare(
             "SELECT CASE WHEN t.requires_approval!=0 THEN 'approval_required' WHEN t.assigned_to NOT IN ('mehran_intelligence','shared') THEN 'not_assigned_to_runner' WHEN t.action_type NOT IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') THEN 'unsupported_action' WHEN COALESCE(t.attempts,0)>=COALESCE(t.max_attempts,3) THEN 'attempt_limit_reached' WHEN t.next_attempt_at IS NOT NULL AND datetime(t.next_attempt_at)>datetime('now') THEN 'retry_not_due' WHEN t.work_package_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END,'$.allowedActions') a WHERE a.type='text' AND a.value=t.action_type) THEN 'action_not_in_package_scope' WHEN EXISTS (SELECT 1 FROM intelligence_task_dependencies d LEFT JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=t.id AND p.id IS NULL) THEN 'dependency_missing' WHEN EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=t.id AND p.work_package_id<>t.work_package_id) THEN 'dependency_cross_package' WHEN EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=t.id AND p.status IN ('blocked','failed','cancelled')) THEN 'dependency_terminal' WHEN EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=t.id AND p.status<>'completed') THEN 'dependency_pending' ELSE 'eligible' END AS eligibility,COUNT(*) AS task_count FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status IN ('queued','in_progress','waiting_retry','attention_required') AND t.status IN ('queued','accepted','retry_wait') GROUP BY eligibility ORDER BY eligibility LIMIT 20"
           ).all();
@@ -9231,6 +9242,7 @@ export default {
           }));
           // Owner-only, bounded blocker details make a generator 409 actionable.
           // Never return task payloads, scope contents, user data, or credentials.
+          diagnosticStage = "blocker_rows";
           const blockerRows = await env.DB.prepare(
             "SELECT wp.id,wp.title,wp.status,wp.updated_at," +
             "(SELECT COUNT(*) FROM intelligence_tasks t WHERE t.work_package_id=wp.id AND t.status='queued') AS queued_tasks," +
@@ -9242,6 +9254,7 @@ export default {
             "FROM intelligence_work_packages wp WHERE wp.status IN ('queued','in_progress','waiting_retry') " +
             "ORDER BY CASE wp.status WHEN 'in_progress' THEN 0 WHEN 'waiting_retry' THEN 1 ELSE 2 END,wp.updated_at ASC LIMIT 10"
           ).all();
+          diagnosticStage = "blocker_task_diagnostics";
           const blockerTaskDiagnostics = await env.DB.prepare(
             "SELECT t.work_package_id," +
             "CASE WHEN t.action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') THEN t.action_type ELSE 'other' END AS action_type," +
@@ -9271,6 +9284,7 @@ export default {
             },
             terminalCauses: blockerCauseRows.filter(item => item.packageId === cleanText(row.id, 100)).map(({actionType,cause,taskCount}) => ({actionType,cause,taskCount}))
           }));
+          diagnosticStage = "generator_lock";
           const generatorLock = await env.DB.prepare(
             "SELECT status,expires_at,updated_at,CASE WHEN datetime(expires_at)>datetime('now') THEN 1 ELSE 0 END AS lease_active FROM intelligence_mission_generator_lock WHERE id=1"
           ).first();
@@ -9316,7 +9330,13 @@ export default {
               updatedAt: generatorLock.updated_at || null
             } : { status: "absent", leaseActive: false, expiresAt: null, updatedAt: null }
           });
-          });
+            });
+          } catch (diagnosticError) {
+            const safeStage = /^[a-z0-9_]{1,48}$/.test(diagnosticStage) ? diagnosticStage : "unknown";
+            const safeCode = classifyIntelligenceTaskNextError(diagnosticError);
+            console.error("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE", { stage: safeStage, code: safeCode });
+            return json({ success: false, error: "Internal service error", diagnostic: { stage: safeStage, code: safeCode } }, 500);
+          }
         }
         if (path === "/agent/v1/work-packages/pending-finalization" && method === "GET") {
 
