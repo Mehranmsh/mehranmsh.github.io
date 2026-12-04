@@ -41,6 +41,18 @@ const scheduledEnd = workerSource.indexOf("async fetch(request, env)", scheduled
 assert.ok(scheduledStart >= 0 && scheduledEnd > scheduledStart, "Worker scheduled handler must be locatable");
 const workerSchedulerSource = workerSource.slice(scheduledStart, scheduledEnd);
 
+test("patch-generation provider failures preserve only sanitized diagnostics", () => {
+  const patchGenerationStart = workerSource.indexOf('purpose: "patch_generation"');
+  const patchGenerationEnd = workerSource.indexOf('if (!generated.ok)', patchGenerationStart);
+  assert.ok(patchGenerationStart >= 0 && patchGenerationEnd > patchGenerationStart);
+  const patchGenerationSource = workerSource.slice(patchGenerationStart, patchGenerationEnd);
+  assert.match(patchGenerationSource, /Array\.isArray\(error\?\.providerAttempts\)/);
+  assert.match(patchGenerationSource, /sanitizeIntelligenceProviderAttempts\(providerAttempts\)/);
+  assert.match(patchGenerationSource, /recordIntelligenceAIProviderDiagnostics\(env, body\.requestId, providerAttempts\)/);
+  assert.match(patchGenerationSource, /stage: "patch_generation_provider"/);
+  assert.doesNotMatch(patchGenerationSource, /error\.message|error\.stack|Authorization|Bearer /);
+});
+
 test("automatic Workers AI is disabled by default and patch proposals require both explicit gates", () => {
   assert.equal(isAutomaticIntelligenceAIEnabled({}), false);
   assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \\$\\{\\{ vars\\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \\|\\| 'true' \\}\\}/);

@@ -8540,8 +8540,33 @@ export default {
                   };
                 }
                 return { ok: true, text, provider: routed.provider, model: routed.model };
-              } catch {
-                return { ok: false, code: "model_request_failed" };
+              } catch (error) {
+                const providerAttempts = Array.isArray(error?.providerAttempts) ? error.providerAttempts : [];
+                const safeProviderAttempts = sanitizeIntelligenceProviderAttempts(providerAttempts);
+                if (safeProviderAttempts.length) {
+                  await recordIntelligenceAIProviderDiagnostics(env, body.requestId, providerAttempts);
+                  console.error("INTELLIGENCE_PATCH_GENERATION_PROVIDER_FAILURE", JSON.stringify({
+                    requestId: String(body.requestId || "").slice(0, 100),
+                    providerAttempts: safeProviderAttempts
+                  }));
+                } else {
+                  const safeName = ["Error", "TypeError", "RangeError", "SyntaxError"].includes(String(error?.name || ""))
+                    ? String(error.name) : "Error";
+                  console.error("INTELLIGENCE_PATCH_GENERATION_PROVIDER_DIAGNOSTICS_MISSING", JSON.stringify({
+                    requestId: String(body.requestId || "").slice(0, 100),
+                    errorName: safeName
+                  }));
+                }
+                return {
+                  ok: false,
+                  code: "model_request_failed",
+                  ...(safeProviderAttempts.length ? {
+                    diagnostic: {
+                      stage: "patch_generation_provider",
+                      providerAttempts: safeProviderAttempts
+                    }
+                  } : {})
+                };
               }
             }
           });
