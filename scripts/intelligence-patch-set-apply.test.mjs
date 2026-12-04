@@ -34,7 +34,7 @@ test("applies every file in a multi-file set in memory as one validated result",
 test("rejects duplicate paths, unsafe paths, and file counts outside limits", () => {
   const input = { baseSha, expectedBaseSha: baseSha, summary: "Add coordinated exports to two modules", files: [first, second] };
   assert.equal(applyValidatedPatchSetInMemory({ ...input, files: [first, first] }).code, "invalid_or_duplicate_path");
-  assert.equal(applyValidatedPatchSetInMemory({ ...input, files: [first, { ...second, targetPath: "worker.js" }] }).code, "invalid_or_duplicate_path");
+  assert.equal(applyValidatedPatchSetInMemory({ ...input, files: [first, { ...second, targetPath: ".github/workflows/runner.yml" }] }).code, "invalid_or_duplicate_path");
   assert.equal(applyValidatedPatchSetInMemory({ ...input, files: [first] }).code, "invalid_file_count");
   assert.equal(applyValidatedPatchSetInMemory({ ...input, files: Array(5).fill(first).map((item, i) => ({ ...item, targetPath: `scripts/file-${i}.test.mjs` })) }).code, "invalid_file_count");
 });
