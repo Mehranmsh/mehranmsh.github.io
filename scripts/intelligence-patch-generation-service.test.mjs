@@ -175,7 +175,7 @@ test("patch prompt rejects oversized single-line source when no safe bounded exc
 });
 
 test("large source files use objective-matched excerpts with original line numbers within the AI input budget", () => {
-  const lines = Array.from({ length: 500 }, (_, index) =>
+  const lines = Array.from({ length: 700 }, (_, index) =>
     index === 300
       ? "function renderDashboard(value) { return escapeHtml(value); }"
       : "function unrelatedModule" + index + "() { return " + index + "; }"
