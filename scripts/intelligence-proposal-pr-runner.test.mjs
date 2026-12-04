@@ -22,7 +22,7 @@ test("proposal validation runs in a network-disabled, read-only, resource-bounde
 });
 
 
-test("draft PR reports the verified TAP count captured by the isolated test summary", () => {
+test("ready PR reports the verified TAP count captured by the isolated test summary", () => {
   assert.ok(source.includes("const passedTestCount = testEvidence.summary.passed;"));
   assert.ok(source.includes('"- Test result: " + passedTestCount + " passed, 0 failed"'));
   assert.doesNotMatch(source, /passMatch/);
@@ -32,7 +32,7 @@ test("a failed isolated run can request one evidence-based retry and successful 
   assert.match(source, /planBoundedProposalRetry/);
   assert.match(source, /canRetryProposalRequest\(requestId\)/);
   assert.match(source, /retry\.requestId/);
-  assert.match(source, /draft: false/);
+  assert.match(source, /draft: false/);\n  assert.match(source, /item\\?\\.state === "open" &&/);\n  assert.doesNotMatch(source, /item\\?\\.state === "open" && item\\?\\.draft === true/);
   assert.match(source, /Merge and production deployment remain subject to repository policy and required checks/);
   assert.doesNotMatch(source, /pulls\/[^"]+\/merge/);
 });
