@@ -77,8 +77,8 @@ test("verified proposal PRs are auto-merged only after successful checks and imm
   assert.match(source, /parents\[0\]\?\.sha !== currentMainSha/);
   assert.match(source, /pulls\/" \+ pullRequest\.number \+ "\/merge/);
   assert.match(source, /merge_method: "squash"/);
-  assert.match(source, /for \(let page = 1; page <= 10; page \+= 1\)/);
-  assert.match(source, /pulls\?state=open&base=main&per_page=20&page=/);
-  assert.match(source, /if \(pageItems\.length < 20\) break/);
+  assert.match(source, /for \(let page = 1; page <= 67; page \+= 1\)/);
+  assert.match(source, /pulls\?state=open&base=main&per_page=3&page=/);
+  assert.match(source, /if \(pageItems\.length < 3\) break/);
   assert.doesNotMatch(source, /pulls\?state=open&base=main&per_page=100/);
 });

@@ -361,12 +361,12 @@ for (const proposal of proposals) {
 // Bound each GitHub response independently and paginate the complete scan.
  // A single 100-PR response can exceed the runner's 256 KiB safety ceiling.
 const openPullRequests = [];
-for (let page = 1; page <= 10; page += 1) {
+for (let page = 1; page <= 67; page += 1) {
   const pageItems = await gh("/repos/" + repository +
-    "/pulls?state=open&base=main&per_page=20&page=" + page);
+    "/pulls?state=open&base=main&per_page=3&page=" + page);
   if (!Array.isArray(pageItems)) break;
   openPullRequests.push(...pageItems);
-  if (pageItems.length < 20) break;
+  if (pageItems.length < 3) break;
 }
 for (const pullRequest of openPullRequests) {
   const eligible = isEligibleForAutomaticProposalMerge({
