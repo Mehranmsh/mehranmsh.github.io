@@ -8711,10 +8711,10 @@ export default {
             diffSha256:row.diff_sha256,createdAt:row.created_at,requestId:row.request_id,
             attempts:row.attempts,maxAttempts:row.max_attempts,nextAttemptAt:row.next_attempt_at
           }))});
-        }
-
           });
         }
+        if (path === "/agent/v1/patch-proposals/claim" && method === "POST") {
+
         
           const body = await readBody(request);
           if (!body || Object.keys(body).sort().join(",") !== "proposalId,runId" ||
@@ -9303,10 +9303,10 @@ export default {
               updatedAt: generatorLock.updated_at || null
             } : { status: "absent", leaseActive: false, expiresAt: null, updatedAt: null }
           });
-        }
-
           });
         }
+        if (path === "/agent/v1/work-packages/pending-finalization" && method === "GET") {
+
         
           const pending = await env.DB.prepare(
             "SELECT id FROM intelligence_work_packages WHERE status IN ('completed','attention_required') AND report_stored_at IS NULL ORDER BY created_at ASC LIMIT 20"
