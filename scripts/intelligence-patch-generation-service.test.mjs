@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff } from "./intelligence-patch-generation-service.mjs";
-import { buildPatchGenerationPrompt } from "./intelligence-patch-generation.mjs";
+import { buildPatchGenerationPrompt, MAX_PATCH_GENERATION_INPUT_CHARS } from "./intelligence-patch-generation.mjs";
 
 const baseSha = "a".repeat(40);
 const currentSha = "b".repeat(40);
@@ -161,7 +161,7 @@ test("patch prompt binds a selected app source path to one bounded unified diff 
   assert.match(prompt.system, /160 changed lines/);
 });
 
-test("patch prompt rejects input that exceeds the Worker patch-generation character budget before inference", () => {
+test("patch prompt rejects oversized single-line source when no safe bounded excerpt can be built", () => {
   const prompt = buildPatchGenerationPrompt({
     baseSha,
     objective: "Add a focused regression test for a verified edge case",
@@ -169,14 +169,34 @@ test("patch prompt rejects input that exceeds the Worker patch-generation charac
     targetPath: "src/app.js"
   });
   assert.equal(prompt.ok, false);
-  assert.equal(prompt.code, "input_budget_exceeded");
-  assert.equal(prompt.diagnostic.stage, "patch_generation");
-  assert.equal(prompt.diagnostic.code, "input_budget_exceeded");
-  assert.ok(prompt.diagnostic.inputChars > prompt.diagnostic.maxInputChars);
-  assert.equal(prompt.diagnostic.maxInputChars, 24000);
+  assert.equal(prompt.code, "source_context_unavailable");
+  assert.equal(prompt.diagnostic.stage, "patch_generation_context");
+  assert.equal(prompt.diagnostic.code, "source_context_unavailable");
 });
 
-test("multi-file patch generation rejects oversized combined prompts without calling AI", async () => {
+test("large source files use objective-matched excerpts with original line numbers within the AI input budget", () => {
+  const lines = Array.from({ length: 500 }, (_, index) =>
+    index === 300
+      ? "function renderDashboard(value) { return escapeHtml(value); }"
+      : "function unrelatedModule" + index + "() { return " + index + "; }"
+  );
+  const source = lines.join("\n") + "\n";
+  assert.ok(source.length > 24000);
+  const prompt = buildPatchGenerationPrompt({
+    baseSha,
+    objective: "Fix renderDashboard to escape untrusted HTML output",
+    source,
+    targetPath: "src/app.js"
+  });
+  assert.equal(prompt.ok, true);
+  assert.equal(prompt.sourceContextTruncated, true);
+  assert.match(prompt.user, /original lines 296-306/);
+  assert.match(prompt.user, /renderDashboard/);
+  assert.ok(prompt.system.length + prompt.user.length <= MAX_PATCH_GENERATION_INPUT_CHARS);
+  assert.ok(prompt.user.length < source.length);
+});
+
+test("multi-file patch generation fails closed when oversized files have no safe excerpt boundaries", async () => {
   let aiCalls = 0;
   const targetPaths = ["src/app.js", "scripts/example.test.mjs"];
   const sources = new Map([
@@ -204,8 +224,8 @@ test("multi-file patch generation rejects oversized combined prompts without cal
     }
   });
   assert.equal(result.ok, false);
-  assert.equal(result.code, "input_budget_exceeded");
-  assert.ok(result.diagnostic.inputChars > result.diagnostic.maxInputChars);
+  assert.equal(result.code, "source_context_unavailable");
+  assert.equal(result.diagnostic.stage, "patch_generation_context");
   assert.equal(aiCalls, 0);
 });
 
