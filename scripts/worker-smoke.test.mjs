@@ -4624,6 +4624,52 @@ test("automatic self-repair fallback enters the bounded patch proposal path", ()
 });
 
 
+test("scheduled repository quality checks retry transient GitHub reads with a strict bound", () => {
+  const start = workerSource.indexOf('} else if (candidate.action_type === "repository_quality_check") {');
+  const end = workerSource.indexOf('diagnosticStage = "verify_report";', start);
+  assert.ok(start >= 0 && end > start, "repository quality executor must exist");
+  const executor = workerSource.slice(start, end);
+  assert.match(executor, /fetchJsonWithRetry/);
+  assert.match(executor, /attempt <= 3/);
+  assert.match(executor, /AbortSignal\.timeout\(7000\)/);
+  assert.match(executor, /response\.status === 429/);
+  assert.match(executor, /response\.status >= 500/);
+  assert.match(executor, /Retry-After/);
+});
+
+test("Cloudflare Cron independently wakes the bounded autonomous GitHub runner", () => {
+  const dispatchStart = workerSource.indexOf("async function triggerIntelligenceRunner");
+  const dispatchEnd = workerSource.indexOf("async function ensureIntelligenceAIProviderDiagnostics", dispatchStart);
+  assert.ok(dispatchStart >= 0 && dispatchEnd > dispatchStart, "runner dispatch bridge must exist");
+  const dispatch = workerSource.slice(dispatchStart, dispatchEnd);
+  assert.ok(dispatch.includes("reserveIntelligenceRunnerDispatch(env)"), "dispatches must be rate-limited");
+  assert.ok(dispatch.includes("actions/workflows/426834000/runs?branch=main&per_page=20"),
+    "the bridge must inspect existing runner executions before dispatch");
+  assert.ok(dispatch.includes('new Set(["queued","in_progress","waiting","pending","requested"])'),
+    "the bridge must avoid overlapping active runner executions");
+  assert.ok(dispatch.includes("actions/workflows/mehran-intelligence-runner.yml/dispatches"),
+    "the bridge must dispatch the bounded runner workflow");
+  const reservationStart = workerSource.indexOf("async function reserveIntelligenceRunnerDispatch");
+  const reservationEnd = workerSource.indexOf("async function triggerIntelligenceRunner", reservationStart);
+  const reservation = workerSource.slice(reservationStart, reservationEnd);
+  assert.ok(reservation.includes("datetime('now','-4 minutes')"),
+    "concurrent cron and inbox wakeups must share a short D1 reservation");
+  const scheduledStart = workerSource.indexOf("async scheduled(controller, env, ctx)");
+  const scheduledEnd = workerSource.indexOf("async fetch(request, env)", scheduledStart);
+  const scheduled = workerSource.slice(scheduledStart, scheduledEnd);
+  assert.ok(scheduled.includes("scheduledDate.getUTCMinutes() % 15 === 0"),
+    "the independent wakeup must run only on the 15-minute owner cadence");
+  assert.ok(scheduled.includes("await triggerIntelligenceRunner(env)"),
+    "the Cloudflare Cron must wake the GitHub runner after mission intake");
+});
+
+test("scheduled and Worker-dispatched runner ticks are serialized", () => {
+  assert.ok(runnerSource.includes("group: mehran-intelligence-private-runner" + String.fromCharCode(10)));
+  assert.equal(runnerSource.includes("group: mehran-intelligence-private-runner-${{ github.run_id }}"), false);
+  assert.ok(runnerSource.includes("timeout-minutes: 10"));
+  assert.ok(runnerSource.includes("workflow_dispatch:"));
+});
+
 test("patch generation persists transient model failures and permits only same-ID model-request retry", () => {
   const routeStart = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/generate" && method === "POST")');
   const routeEnd = workerSource.indexOf('if (path === "/agent/v1/patch-proposals" && method === "POST")', routeStart);
