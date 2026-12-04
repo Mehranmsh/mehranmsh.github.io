@@ -110,3 +110,16 @@ test("work-package creation and mission planning retry idempotent D1 reads and b
   assert.match(planner, /runIntelligenceD1OperationWithRetry\(\(\) => env\.DB\.prepare\(/);
   assert.match(planner, /runIntelligenceD1OperationWithRetry\(\(\) => ensureIntelligenceMemoryTables\(env\)\)/);
 });
+
+test("mission-generator reservation retries D1 work and confirms an already-committed lease idempotently", () => {
+  const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
+  const start = worker.indexOf("async function reserveIntelligenceMissionGeneratorSlot");
+  const end = worker.indexOf("async function releaseIntelligenceMissionGeneratorSlot", start);
+  assert.ok(start >= 0 && end > start);
+  const reservation = worker.slice(start, end);
+  assert.match(reservation, /runIntelligenceD1OperationWithRetry\(\(\) => env\.DB\.prepare\(/);
+  assert.match(reservation, /runIntelligenceD1OperationWithRetry\(\(\) =>\s*refreshIntelligenceWorkPackageSnapshot/);
+  assert.match(reservation, /existingLock\?\.package_id === packageId/);
+  assert.match(reservation, /existingLock\?\.cycle_key === cycleKey/);
+  assert.match(reservation, /existingLock\?\.status === "reserved"/);
+});
