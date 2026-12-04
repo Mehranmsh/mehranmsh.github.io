@@ -8744,7 +8744,7 @@ export default {
               : missingColumn && proposalColumns.has(missingColumn) ? "missing_patch_column_" + missingColumn
               : "unknown_proposal_queue_error";
             console.error("INTELLIGENCE_PROPOSAL_QUEUE_FAILURE", { stage: safeStage, code: safeCode });
-            return json({ success: false, error: "Internal service error", diagnostic: { stage: safeStage, code: safeCode } }, safeCode.startsWith("missing_table_") ? 503 : 500);
+            return json({ success: false, error: "Internal service error", diagnostic: { stage: safeStage, code: safeCode } }, 500);
           }
         }
         if (path === "/agent/v1/patch-proposals/claim" && method === "POST") {
@@ -9367,7 +9367,7 @@ export default {
             const safeStage = /^[a-z0-9_]{1,48}$/.test(diagnosticStage) ? diagnosticStage : "unknown";
             const safeCode = classifyIntelligenceTaskNextError(diagnosticError);
             console.error("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE", { stage: safeStage, code: safeCode });
-            return json({ success: false, error: "Internal service error", diagnostic: { stage: safeStage, code: safeCode } }, 500);
+            return json({ success: false, error: "Internal service error", diagnostic: { stage: safeStage, code: safeCode } }, safeCode.startsWith("missing_table_") ? 503 : 500);
           }
         }
         if (path === "/agent/v1/work-packages/pending-finalization" && method === "GET") {
