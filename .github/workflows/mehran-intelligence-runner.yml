@@ -577,25 +577,20 @@ jobs:
                 throw new Error("Patch proposal task requires one bounded objective and one to four unique allowlisted paths.");
               }
               activeExecutorStage = "patch_proposal_base_lookup";
-              let baseSha = String(checkpoint.baseSha || "").toLowerCase();
-              if (!/^[a-f0-9]{40}$/.test(baseSha)) {
-                const headers = {
-                  "Accept": "application/vnd.github+json",
-                  "Authorization": `Bearer ${process.env.GITHUB_TOKEN || ""}`,
-                  "User-Agent": "MEHRAN-MSH-INTELLIGENCE"
-                };
-                const response = await fetchGitHubReadWithRetry({
-                  url: "https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/commits/main",
-                  headers, label: "GitHub main commit lookup", timeoutMs: 15000
-                });
-                const commit = await readJsonResponse(response, 65536);
-                baseSha = String(commit?.sha || "").toLowerCase();
-                if (!/^[a-f0-9]{40}$/.test(baseSha)) throw new Error("GitHub returned an invalid main commit SHA.");
+              // A task checkpoint may survive across runner deployments. Never reuse
+              // a syntactically valid but obsolete base SHA: the Worker accepts only
+              // the current main commit, and this checkout is the immutable source
+              // snapshot verified below. Refresh the checkpoint whenever it drifts.
+              const patchBaseSha = baseSha;
+              if (!/^[a-f0-9]{40}$/.test(patchBaseSha)) {
+                throw new Error("Checked-out main commit SHA is unavailable for patch generation.");
+              }
+              if (String(checkpoint.patchBaseSha || "").toLowerCase() !== patchBaseSha) {
                 const saved = await request(`/agent/v1/tasks/${encodeURIComponent(task.id)}/checkpoint`, {
                   method: "POST",
-                  body: JSON.stringify({ checkpoint: { baseSha }, claimToken: task.claimToken })
+                  body: JSON.stringify({ checkpoint: { patchBaseSha: patchBaseSha }, claimToken: task.claimToken })
                 });
-                if (!saved.checkpointSaved) throw new Error("Immutable patch base commit could not be checkpointed.");
+                if (!saved.checkpointSaved) throw new Error("Current patch base commit could not be checkpointed.");
               }
               activeExecutorStage = "patch_proposal_source_verification";
               const sourceFiles = [];
@@ -610,7 +605,7 @@ jobs:
                   }
                   const source = readFileSync(resolvedPath, "utf8");
                   if (Buffer.byteLength(source, "utf8") !== stat.size) throw new Error("source_size_changed");
-                  const expectedBlob = execFileSync("git", ["rev-parse", baseSha + ":" + filePath], {
+                  const expectedBlob = execFileSync("git", ["rev-parse", patchBaseSha + ":" + filePath], {
                     encoding: "utf8", timeout: 10000
                   }).trim().toLowerCase();
                   const actualBlob = execFileSync("git", ["hash-object", "--stdin"], {
@@ -625,7 +620,7 @@ jobs:
                 throw new Error("Patch proposal sources could not be verified against the immutable main checkout.");
               }
               const repairRoutes = sourceFiles.map(file => planIntelligenceRepairRoute({
-                baseSha, targetPath: file.targetPath, source: file.source, objective
+                patchBaseSha, targetPath: file.targetPath, source: file.source, objective
               }));
               if (repairRoutes.some(route => !route.ok)) {
                 throw new Error("Repair routing rejected a target before inference.");
@@ -639,9 +634,9 @@ jobs:
                 throw new Error("Deterministic-only proposal did not match one safe single-file repair rule; no AI request was made.");
               }
               activeExecutorStage = "patch_proposal_generation";
-              const patchRequestId = buildPatchGenerationRequestId(task.id, baseSha);
+              const patchRequestId = buildPatchGenerationRequestId(task.id, patchBaseSha);
               const generationPayload = {
-                baseSha, objective,
+                patchBaseSha, objective,
                 ...(targetPaths.length > 1 ? { targetPaths } : { targetPath }),
                 requestId: patchRequestId,
                 ...(repairRoute.mode === "deterministic_no_ai" ? { repairRuleId: repairRoute.repairRuleId } : {})
