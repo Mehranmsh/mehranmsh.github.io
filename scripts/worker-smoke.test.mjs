@@ -4597,6 +4597,19 @@ test("automatic self-repair fallback enters the bounded patch proposal path", ()
 });
 
 
+test("scheduled repository quality checks retry transient GitHub reads with a strict bound", () => {
+  const start = workerSource.indexOf('} else if (candidate.action_type === "repository_quality_check") {');
+  const end = workerSource.indexOf('diagnosticStage = "verify_report";', start);
+  assert.ok(start >= 0 && end > start, "repository quality executor must exist");
+  const executor = workerSource.slice(start, end);
+  assert.match(executor, /fetchJsonWithRetry/);
+  assert.match(executor, /attempt <= 3/);
+  assert.match(executor, /AbortSignal\.timeout\(7000\)/);
+  assert.match(executor, /response\.status === 429/);
+  assert.match(executor, /response\.status >= 500/);
+  assert.match(executor, /Retry-After/);
+});
+
 test("Cloudflare Cron independently wakes the bounded autonomous GitHub runner", () => {
   const dispatchStart = workerSource.indexOf("async function triggerIntelligenceRunner");
   const dispatchEnd = workerSource.indexOf("async function ensureIntelligenceAIProviderDiagnostics", dispatchStart);
