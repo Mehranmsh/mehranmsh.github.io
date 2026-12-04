@@ -781,6 +781,11 @@ test("Agent API stale-claim recovery includes package-bound allowlisted tasks", 
   const end = workerSource.indexOf("const checkpointMatch", start);
   assert.ok(start >= 0 && end > start, "Agent task-claim route must exist");
   const route = workerSource.slice(start, end);
+  assert.match(route, /task_table_intelligence_tasks/);
+  assert.match(route, /task_table_intelligence_work_packages/);
+  assert.match(route, /task_table_intelligence_task_dependencies/);
+  assert.match(route, /task_table_intelligence_task_quarantine/);
+  assert.match(route, /diagnosticStage = tableStage/);
   assert.equal((route.match(/UPDATE intelligence_tasks SET status='blocked'/g) || []).length, 1);
   assert.equal((route.match(/UPDATE intelligence_tasks SET status='accepted'/g) || []).length, 1);
   assert.match(route, /datetime\(agent_claimed_at\) < datetime\('now','-15 minutes'\)/);
@@ -3115,7 +3120,7 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
   assert.ok(route.includes('let proposalQueueStage = "ensure_proposal_table"') && route.includes("INTELLIGENCE_PROPOSAL_QUEUE_FAILURE"), "proposal queue must expose a sanitized D1 failure stage");
   assert.ok(route.includes('diagnostic: { stage: safeStage, code: safeCode }'), "proposal queue failures must expose only allowlisted stage and code");
   assert.ok(route.includes('let diagnosticStage = "d1_connectivity_probe"') && route.includes('diagnosticStage = "package_status_count"') && route.includes('diagnosticStage = "package_status_summary"') && route.includes("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE"), "scope diagnostics must separate connectivity, basic status counts, and aggregate-query stages");
-  assert.ok(route.includes('for (const tableName of ["intelligence_work_packages", "intelligence_tasks"])') && route.includes('SELECT 1 AS ok FROM ${tableName} LIMIT 1'), "scope diagnostics must probe required tables directly without relying on sqlite_master");
+  assert.ok(route.includes('package_table_intelligence_work_packages') && route.includes('package_table_intelligence_tasks') && route.includes('SELECT 1 AS ok FROM ${tableName} LIMIT 1'), "scope diagnostics must expose a distinct stage for each direct required-table probe");
   assert.ok(route.includes('diagnostic: { stage: safeStage, code: safeCode }'), "scope diagnostics failures must return only allowlisted stage and error codes");
   assert.ok(route.includes('packages: {') && route.includes('aggregateOnly: false') && route.includes('reviewRequiredCount'), "scope diagnostics must retain aggregate counts while exposing bounded blocker details");
   assert.ok(route.includes('blockersTruncated: blockers.length === 10') && route.includes('LIMIT 10'), "scope diagnostics must cap blocker detail at ten packages");
