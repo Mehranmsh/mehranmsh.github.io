@@ -4597,6 +4597,32 @@ test("automatic self-repair fallback enters the bounded patch proposal path", ()
 });
 
 
+test("Cloudflare Cron independently wakes the bounded autonomous GitHub runner", () => {
+  const dispatchStart = workerSource.indexOf("async function triggerIntelligenceRunner");
+  const dispatchEnd = workerSource.indexOf("async function ensureIntelligenceAIProviderDiagnostics", dispatchStart);
+  assert.ok(dispatchStart >= 0 && dispatchEnd > dispatchStart, "runner dispatch bridge must exist");
+  const dispatch = workerSource.slice(dispatchStart, dispatchEnd);
+  assert.ok(dispatch.includes("reserveIntelligenceRunnerDispatch(env)"), "dispatches must be rate-limited");
+  assert.ok(dispatch.includes("actions/workflows/426834000/runs?branch=main&per_page=20"),
+    "the bridge must inspect existing runner executions before dispatch");
+  assert.ok(dispatch.includes('new Set(["queued","in_progress","waiting","pending","requested"])'),
+    "the bridge must avoid overlapping active runner executions");
+  assert.ok(dispatch.includes("actions/workflows/mehran-intelligence-runner.yml/dispatches"),
+    "the bridge must dispatch the bounded runner workflow");
+  const reservationStart = workerSource.indexOf("async function reserveIntelligenceRunnerDispatch");
+  const reservationEnd = workerSource.indexOf("async function triggerIntelligenceRunner", reservationStart);
+  const reservation = workerSource.slice(reservationStart, reservationEnd);
+  assert.ok(reservation.includes("datetime('now','-4 minutes')"),
+    "concurrent cron and inbox wakeups must share a short D1 reservation");
+  const scheduledStart = workerSource.indexOf("async scheduled(controller, env, ctx)");
+  const scheduledEnd = workerSource.indexOf("async fetch(request, env)", scheduledStart);
+  const scheduled = workerSource.slice(scheduledStart, scheduledEnd);
+  assert.ok(scheduled.includes("scheduledDate.getUTCMinutes() % 15 === 0"),
+    "the independent wakeup must run only on the 15-minute owner cadence");
+  assert.ok(scheduled.includes("await triggerIntelligenceRunner(env)"),
+    "the Cloudflare Cron must wake the GitHub runner after mission intake");
+});
+
 test("AI planner preserves the immutable runner SHA for deterministic fallback proposals", () => {
   const start = workerSource.indexOf("async function planIntelligenceMission");
   const end = workerSource.indexOf("export function verifyIntelligenceReport", start);
