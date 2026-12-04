@@ -49,7 +49,13 @@ const workerRequest = async (path, token, options = {}) => {
       });
       const payload = await readJsonResponse(response, 65536);
       if (!response.ok) {
-        const failure = new Error("Worker proposal API HTTP " + response.status + ": " + String(payload.error || "request failed").slice(0,160));
+        const diagnosticStage = /^[a-z0-9_]{1,48}$/.test(String(payload?.diagnostic?.stage || ""))
+          ? payload.diagnostic.stage : "";
+        const diagnosticCode = /^[a-z0-9_]{1,64}$/.test(String(payload?.diagnostic?.code || ""))
+          ? payload.diagnostic.code : "";
+        const diagnosticSuffix = diagnosticStage && diagnosticCode
+          ? " stage=" + diagnosticStage + " code=" + diagnosticCode : "";
+        const failure = new Error("Worker proposal API HTTP " + response.status + ": " + String(payload.error || "request failed").slice(0,160) + diagnosticSuffix);
         failure.status = response.status;
         if (method !== "GET" || response.status < 500 || attempt === maxAttempts) throw failure;
       } else {
