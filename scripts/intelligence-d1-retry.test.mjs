@@ -65,3 +65,17 @@ test("read-only scope diagnostics and proposal queue retry transient D1 failures
   assert.match(worker, /runIntelligenceD1OperationWithRetry\(\(\) => ensureIntelligenceTaskTable\(env\)\)/);
   assert.match(worker, /runIntelligenceD1OperationWithRetry\(\(\) => ensureIntelligenceProtocolTables\(env\)\)/);
 });
+
+test("retries the sanitized d1_internal_error code even when its message is generic", async () => {
+  const { runIntelligenceD1OperationWithRetry } = await import("./intelligence-d1-retry.mjs");
+  let calls = 0;
+  const delays = [];
+  const result = await runIntelligenceD1OperationWithRetry(async () => {
+    calls++;
+    if (calls === 1) throw Object.assign(new Error("Internal service error"), { code: "d1_internal_error" });
+    return "ok";
+  }, { sleep: async ms => delays.push(ms) });
+  assert.equal(result, "ok");
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [100]);
+});
