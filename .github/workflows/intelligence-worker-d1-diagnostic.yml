@@ -1,0 +1,116 @@
+name: MEHRAN INTELLIGENCE one-shot Worker D1 diagnostic
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/intelligence-worker-d1-diagnostic.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mehran-worker-d1-diagnostic
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Checkout diagnostic classifier
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Start a short live Worker log tail and reproduce the bounded claim failure
+        env:
+          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          MEHRAN_AGENT_TOKEN: \${{ secrets.MEHRAN_AGENT_TOKEN }}
+          MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
+        run: |
+          set -euo pipefail
+          tail_file="$RUNNER_TEMP/worker-tail.jsonl"
+          tail_error="$RUNNER_TEMP/worker-tail.stderr"
+          : > "$tail_file"
+          : > "$tail_error"
+
+          npx --yes wrangler@4 tail mehran-msh-auth --format json --sampling-rate 1 >"$tail_file" 2>"$tail_error" &
+          tail_pid=$!
+          cleanup() {
+            kill "$tail_pid" 2>/dev/null || true
+            wait "$tail_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          sleep 8
+          if ! kill -0 "$tail_pid" 2>/dev/null; then
+            echo "Worker live-tail could not start; request will still run, but no raw logs will be printed."
+          fi
+
+          node --input-type=module <<'NODE'
+          const token = process.env.MEHRAN_AGENT_TOKEN || "";
+          const base = process.env.MEHRAN_AGENT_URL || "";
+          if (token.length < 40 || token.length > 200 || !base) {
+            throw new Error("Agent diagnostic credentials are unavailable.");
+          }
+          const response = await fetch(base + "/agent/v1/tasks/next?mode=diagnostic-no-claim", {
+            headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+            signal: AbortSignal.timeout(20000)
+          });
+          let payload = {};
+          try { payload = await response.json(); } catch {}
+          const diagnostic = payload?.diagnostic && typeof payload.diagnostic === "object" ? payload.diagnostic : {};
+          console.log("bounded-claim-response " + JSON.stringify({
+            httpStatus: response.status,
+            stage: typeof diagnostic.stage === "string" ? diagnostic.stage : "not_returned",
+            code: typeof diagnostic.code === "string" ? diagnostic.code : "not_returned",
+            name: typeof diagnostic.name === "string" ? diagnostic.name : "not_returned",
+            taskClaimed: Boolean(payload?.task)
+          }));
+          NODE
+
+          sleep 5
+          cleanup
+          trap - EXIT
+
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          import { classifyIntelligenceTaskNextError } from "./scripts/intelligence-task-next-error-classifier.mjs";
+          const path = process.env.RUNNER_TEMP + "/worker-tail.jsonl";
+          const lines = readFileSync(path, "utf8").split(/\r?\n/).filter(Boolean);
+          const allowedStages = new Set([
+            "validate_claim_mode", "recover_expired_max_attempts", "recover_expired_retryable_claims",
+            "repair_stale_approval_labels", "select_candidate", "generate_claim_token",
+            "claim_candidate", "load_claimed_task", "record_claim_event"
+          ]);
+          let found = null;
+          for (const line of lines) {
+            let record;
+            try { record = JSON.parse(line); } catch { continue; }
+            const serialized = JSON.stringify(record);
+            if (!serialized.includes("INTELLIGENCE_TASK_NEXT_FAILURE")) continue;
+            const values = [];
+            const visit = value => {
+              if (!value || typeof value !== "object") return;
+              if (Array.isArray(value)) { for (const item of value) visit(item); return; }
+              for (const [key, child] of Object.entries(value)) {
+                if (typeof child === "string") values.push(child);
+                else visit(child);
+              }
+            };
+            visit(record);
+            const stage = values.find(value => allowedStages.has(value)) || "unknown";
+            const name = values.find(value => ["Error","TypeError","RangeError","SyntaxError"].includes(value)) || "Error";
+            found = { stage, name, code: classifyIntelligenceTaskNextError(serialized) };
+            break;
+          }
+          console.log("worker-tail-safe-diagnostic " + JSON.stringify({
+            captured: Boolean(found),
+            ...(found || { stage: "not_captured", name: "unknown", code: "unknown_database_error" })
+          }));
+          NODE
