@@ -10,6 +10,7 @@ import { planBoundedProposalRetry, canRetryProposalRequest } from "./intelligenc
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 import { isVerifiedExistingProposalReview } from "./intelligence-proposal-pr-integrity.mjs";
 import { classifyProposalRunnerFailure } from "./intelligence-proposal-failure-policy.mjs";
+import { isEligibleForAutomaticProposalMerge } from "./intelligence-proposal-auto-merge.mjs";
 
 const baseUrl = process.env.MEHRAN_AGENT_URL;
 const agentToken = process.env.MEHRAN_AGENT_TOKEN || "";
@@ -76,7 +77,6 @@ const queue = await workerRequest("/agent/v1/patch-proposals/pending", ownerToke
 const proposals = Array.isArray(queue.proposals) ? queue.proposals.slice(0,3) : [];
 if (!proposals.length) {
   console.log("No verified patch proposals are waiting for review.");
-  process.exit(0);
 }
 
 for (const proposal of proposals) {
@@ -351,5 +351,58 @@ for (const proposal of proposals) {
     } else if (isolatedFailureEvidence) {
       console.log("Automatic retry stopped: proposal lineage is missing or retry limit was already used.");
     }
+  }
+}
+
+
+// A separate scheduled pass merges only PRs created by this verified proposal
+// pipeline. Required checks must have completed successfully; GitHub branch
+// protection and required reviews remain authoritative and are never bypassed.
+const openPullRequests = await gh("/repos/" + repository + "/pulls?state=open&base=main&per_page=100");
+for (const pullRequest of Array.isArray(openPullRequests) ? openPullRequests : []) {
+  const eligible = isEligibleForAutomaticProposalMerge({
+    pullRequest,
+    expectedBaseSha: currentMainSha,
+    repository
+  });
+  if (!eligible) continue;
+
+  try {
+    const commit = await gh("/repos/" + repository + "/git/commits/" + pullRequest.head.sha);
+    if (!Array.isArray(commit.parents) || commit.parents.length !== 1 ||
+        commit.parents[0]?.sha !== currentMainSha ||
+        !String(commit.message || "").startsWith("INTELLIGENCE:")) {
+      console.log("Auto-merge skipped for PR #" + pullRequest.number + ": proposal commit lineage is not verified.");
+      continue;
+    }
+    const comparison = await gh("/repos/" + repository + "/compare/" + currentMainSha + "..." + pullRequest.head.sha);
+    const changedFiles = Array.isArray(comparison.files) ? comparison.files : [];
+    if (!changedFiles.length || changedFiles.length > 4 ||
+        changedFiles.some(file => !isAllowedPatchPath(String(file.filename || "")))) {
+      console.log("Auto-merge skipped for PR #" + pullRequest.number + ": changed paths exceed the bounded patch policy.");
+      continue;
+    }
+    const checks = await gh("/repos/" + repository + "/commits/" + pullRequest.head.sha + "/check-runs?filter=latest");
+    const checkRuns = Array.isArray(checks.check_runs) ? checks.check_runs : [];
+    if (!isEligibleForAutomaticProposalMerge({
+      pullRequest,
+      expectedBaseSha: currentMainSha,
+      repository,
+      checkRuns
+    })) {
+      console.log("Auto-merge waiting for all required proposal checks on PR #" + pullRequest.number + ".");
+      continue;
+    }
+    const merged = await gh("/repos/" + repository + "/pulls/" + pullRequest.number + "/merge", "PUT", {
+      sha: pullRequest.head.sha,
+      merge_method: "squash"
+    });
+    if (merged.merged === true) {
+      console.log("Automatically merged verified Intelligence proposal PR #" + pullRequest.number + ".");
+    } else {
+      console.log("GitHub did not confirm merge for proposal PR #" + pullRequest.number + ".");
+    }
+  } catch (error) {
+    console.log("Auto-merge safely deferred for PR #" + pullRequest.number + ": " + String(error.message || error).slice(0,240));
   }
 }
