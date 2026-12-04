@@ -1028,6 +1028,10 @@ test("simultaneous first delivery uses the atomic request reservation as the sin
     assert.equal(state.budgetReservations, 1, "only the reservation winner may spend the AI budget");
     assert.equal(state.stores, 1, "only one private artifact write is permitted");
     assert.equal(state.proposal.proposal_id, created.artifact.proposalId);
+    assert.equal(state.proposal.created_at, created.artifact.createdAt,
+      "the queued proposal must retain the canonical ISO timestamp embedded in its verified artifact");
+    assert.equal(state.request.created_at, created.artifact.createdAt,
+      "the durable generation response must expose the same canonical proposal timestamp");
     assert.equal(state.request.status, "stored");
   } finally {
     delete globalThis.__MEHRAN_PATCH_TEST_HOOKS;
