@@ -562,9 +562,13 @@ jobs:
                 throw new Error("Patch proposal task payload or checkpoint is not valid JSON.");
               }
               const objective = typeof payload.objective === "string" ? payload.objective.trim() : "";
-              const targetPath = typeof payload.targetPath === "string" ? payload.targetPath : "";
-              if (objective.length < 12 || objective.length > 800 || !isAllowedPatchPath(targetPath)) {
-                throw new Error("Patch proposal task requires one bounded objective.");
+              const targetPaths = Array.isArray(payload.targetPaths) ? payload.targetPaths : [payload.targetPath];
+              const targetPath = targetPaths[0];
+              if (objective.length < 12 || objective.length > 800 || !Array.isArray(targetPaths) ||
+                  targetPaths.length < 1 || targetPaths.length > 4 ||
+                  new Set(targetPaths).size !== targetPaths.length ||
+                  targetPaths.some(path => !isAllowedPatchPath(path))) {
+                throw new Error("Patch proposal task requires one bounded objective and one to four unique allowlisted paths.");
               }
               activeExecutorStage = "patch_proposal_base_lookup";
               let baseSha = String(checkpoint.baseSha || "").toLowerCase();
@@ -588,40 +592,52 @@ jobs:
                 if (!saved.checkpointSaved) throw new Error("Immutable patch base commit could not be checkpointed.");
               }
               activeExecutorStage = "patch_proposal_source_verification";
-              let source;
+              const sourceFiles = [];
               try {
                 const workspaceRoot = realpathSync(".");
-                const resolvedPath = realpathSync(targetPath);
-                const stat = lstatSync(targetPath);
-                if (!resolvedPath.startsWith(workspaceRoot + sep) || !stat.isFile() ||
-                    stat.isSymbolicLink() || stat.size < 1 || stat.size > 128 * 1024) {
-                  throw new Error("unsafe_source");
-                }
-                source = readFileSync(resolvedPath, "utf8");
-                if (Buffer.byteLength(source, "utf8") !== stat.size) throw new Error("source_size_changed");
-                const expectedBlob = execFileSync("git", ["rev-parse", baseSha + ":" + targetPath], {
-                  encoding: "utf8", timeout: 10000
-                }).trim().toLowerCase();
-                const actualBlob = execFileSync("git", ["hash-object", "--stdin"], {
-                  input: source, encoding: "utf8", timeout: 10000, maxBuffer: 256 * 1024
-                }).trim().toLowerCase();
-                if (!/^[a-f0-9]{40}$/.test(expectedBlob) || actualBlob !== expectedBlob) {
-                  throw new Error("unverified_source_blob");
+                for (const filePath of targetPaths) {
+                  const resolvedPath = realpathSync(filePath);
+                  const stat = lstatSync(filePath);
+                  if (!resolvedPath.startsWith(workspaceRoot + sep) || !stat.isFile() ||
+                      stat.isSymbolicLink() || stat.size < 1 || stat.size > 128 * 1024) {
+                    throw new Error("unsafe_source");
+                  }
+                  const source = readFileSync(resolvedPath, "utf8");
+                  if (Buffer.byteLength(source, "utf8") !== stat.size) throw new Error("source_size_changed");
+                  const expectedBlob = execFileSync("git", ["rev-parse", baseSha + ":" + filePath], {
+                    encoding: "utf8", timeout: 10000
+                  }).trim().toLowerCase();
+                  const actualBlob = execFileSync("git", ["hash-object", "--stdin"], {
+                    input: source, encoding: "utf8", timeout: 10000, maxBuffer: 256 * 1024
+                  }).trim().toLowerCase();
+                  if (!/^[a-f0-9]{40}$/.test(expectedBlob) || actualBlob !== expectedBlob) {
+                    throw new Error("unverified_source_blob");
+                  }
+                  sourceFiles.push({ targetPath: filePath, source });
                 }
               } catch {
-                throw new Error("Patch proposal source could not be verified against the immutable main checkout.");
+                throw new Error("Patch proposal sources could not be verified against the immutable main checkout.");
               }
-              const repairRoute = planIntelligenceRepairRoute({ baseSha, targetPath, source, objective });
-              if (!repairRoute.ok) {
-                throw new Error("Repair routing rejected the proposal before inference: " + String(repairRoute.reason || "unknown").slice(0,100));
+              const repairRoutes = sourceFiles.map(file => planIntelligenceRepairRoute({
+                baseSha, targetPath: file.targetPath, source: file.source, objective
+              }));
+              if (repairRoutes.some(route => !route.ok)) {
+                throw new Error("Repair routing rejected a target before inference.");
               }
-              if (payload.deterministicOnly === true && repairRoute.mode !== "deterministic_no_ai") {
-                throw new Error("Deterministic-only proposal did not match one safe repair rule; no AI request was made.");
+              if (targetPaths.length > 1 && repairRoutes.some(route => route.mode !== "quota_guarded_ai_fallback")) {
+                throw new Error("Multi-file proposals require the AI-validated route; deterministic single-file rules cannot be combined.");
+              }
+              const repairRoute = repairRoutes[0];
+              if (payload.deterministicOnly === true &&
+                  (targetPaths.length !== 1 || repairRoute.mode !== "deterministic_no_ai")) {
+                throw new Error("Deterministic-only proposal did not match one safe single-file repair rule; no AI request was made.");
               }
               activeExecutorStage = "patch_proposal_generation";
               const patchRequestId = buildPatchGenerationRequestId(task.id, baseSha);
               const generationPayload = {
-                baseSha, objective, targetPath, requestId: patchRequestId,
+                baseSha, objective,
+                ...(targetPaths.length > 1 ? { targetPaths } : { targetPath }),
+                requestId: patchRequestId,
                 ...(repairRoute.mode === "deterministic_no_ai" ? { repairRuleId: repairRoute.repairRuleId } : {})
               };
               const proposal = await request("/agent/v1/patch-proposals/generate", {
@@ -629,7 +645,11 @@ jobs:
                 body: JSON.stringify(generationPayload)
               }, agentHeaders, 90000);
               activeExecutorStage = "patch_proposal_result_validation";
-              if (proposal.requestId !== patchRequestId || proposal.status !== "stored" || proposal.targetPath !== targetPath || proposal.validationMode !== "bounded_single_file_validate_only" ||
+              const expectedValidationMode = targetPaths.length > 1
+                ? "multi_file_validate_only"
+                : "bounded_single_file_validate_only";
+              if (proposal.requestId !== patchRequestId || proposal.status !== "stored" ||
+                  proposal.targetPath !== targetPath || proposal.validationMode !== expectedValidationMode ||
                   !/^[A-Za-z0-9_-]{43}$/.test(proposal.requestHash || "") ||
                   !/^[a-f0-9-]{36}$/.test(proposal.proposalId || "") ||
                   !/^[a-f0-9]{64}$/.test(proposal.artifactSha256 || "") ||
@@ -649,6 +669,7 @@ jobs:
                 status: proposal.status,
                 baseSha,
                 targetPath: proposal.targetPath,
+                ...(targetPaths.length > 1 ? { targetPaths } : {}),
                 validationMode: proposal.validationMode,
                 summary: proposal.summary
               };
