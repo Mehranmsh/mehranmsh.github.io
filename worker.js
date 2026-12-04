@@ -8288,17 +8288,26 @@ export default {
         }
         if (path === "/agent/v1/patch-proposals/generate" && method === "POST") {
           const body = await readBody(request);
-          if (!body || !["baseSha,objective,requestId,targetPath","baseSha,objective,repairRuleId,requestId,targetPath"].includes(Object.keys(body).sort().join(",")) ||
+          const requestKeys = body && Object.keys(body).sort().join(",");
+          const singleRequest = requestKeys === "baseSha,objective,requestId,targetPath" ||
+            requestKeys === "baseSha,objective,repairRuleId,requestId,targetPath";
+          const multiRequest = requestKeys === "baseSha,objective,requestId,targetPaths";
+          const targetPaths = Array.isArray(body?.targetPaths) ? body.targetPaths : [body?.targetPath];
+          const targetPath = targetPaths[0];
+          if (!body || (!singleRequest && !multiRequest) ||
               typeof body.baseSha !== "string" || !/^[a-f0-9]{40}$/.test(body.baseSha) ||
               typeof body.objective !== "string" || body.objective.trim().length < 12 ||
-              body.objective.length > 800 || !isAllowedPatchPath(body.targetPath) ||
-              (body.repairRuleId !== undefined && !listDeterministicRepairRules().includes(body.repairRuleId)) || typeof body.requestId !== "string" ||
-              !/^[A-Za-z0-9._:-]{8,160}$/.test(body.requestId)) {
-            return json({ success: false, error: "A current base SHA, bounded objective, and stable request ID are required.", diagnostic: { stage: "patch_request_validation", code: "request_contract_invalid" } },400);
+              body.objective.length > 800 || !Array.isArray(targetPaths) ||
+              targetPaths.length < 1 || targetPaths.length > 4 ||
+              new Set(targetPaths).size !== targetPaths.length ||
+              targetPaths.some(path => !isAllowedPatchPath(path)) ||
+              (body.repairRuleId !== undefined && (!listDeterministicRepairRules().includes(body.repairRuleId) || targetPaths.length !== 1)) ||
+              typeof body.requestId !== "string" || !/^[A-Za-z0-9._:-]{8,160}$/.test(body.requestId)) {
+            return json({ success: false, error: "A current base SHA, bounded objective, one to four allowlisted target paths, and stable request ID are required.", diagnostic: { stage: "patch_request_validation", code: "request_contract_invalid" } },400);
           }
           await ensureIntelligencePatchProposalTable(env);
           await ensureIntelligencePatchGenerationRequestsTable(env);
-          const requestHash = await sha256(body.baseSha + "\n" + body.objective.trim() + "\n" + body.targetPath + "\n" + (body.repairRuleId || "ai"));
+          const requestHash = await sha256(body.baseSha + "\n" + body.objective.trim() + "\n" + targetPaths.join("\n") + "\n" + (body.repairRuleId || "ai"));
           const readRequest = () => env.DB.prepare(
             "SELECT request_id,request_hash,base_sha,status,proposal_id,target_path,summary,artifact_path,artifact_sha256,diff_sha256,validation_mode,failure_code,created_at,updated_at FROM intelligence_patch_generation_requests WHERE request_id=?"
           ).bind(body.requestId).first();
@@ -8375,7 +8384,8 @@ export default {
             env,
             baseSha:body.baseSha,
             objective:body.objective.trim(),
-            targetPath:body.targetPath,
+            targetPath,
+            ...(multiRequest ? { targetPaths } : {}),
             deterministicRuleId:body.repairRuleId,
             // Retain the reservation hook for deterministic Worker test hooks and legacy callers.
             // Production inference uses runIntelligenceAI, which owns its own reservation lifecycle.
