@@ -9227,7 +9227,8 @@ export default {
               status: cleanText(row.status, 40) || "unknown",
               packageCount,
               explicitlyAuthorizedCount,
-              reviewRequiredCount: authorizationDetailsTruncated ? null : Math.max(0, packageCount - explicitlyAuthorizedCount),
+              reviewRequiredCount: Math.max(0, packageCount - explicitlyAuthorizedCount),
+              reviewRequiredCountExact: !authorizationDetailsTruncated,
               authorizationDetailsTruncated
             };
           });
