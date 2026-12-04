@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runIntelligenceD1Migration } from "./intelligence-d1-retry.mjs";
@@ -47,4 +48,20 @@ test("retries idempotent task-claim recovery operations after transient D1 error
   assert.equal(result, "recovered");
   assert.equal(calls, 2);
   assert.deepEqual(delays, [100]);
+});
+
+test("read-only scope diagnostics and proposal queue retry transient D1 failures", () => {
+  const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
+  for (const [route, nextRoute] of [
+    ['/agent/v1/patch-proposals/pending', '/agent/v1/patch-proposals/claim'],
+    ['/agent/v1/work-packages/scope-diagnostics', '/agent/v1/work-packages/pending-finalization']
+  ]) {
+    const start = worker.indexOf('if (path === "' + route + '"');
+    const end = worker.indexOf('if (path === "' + nextRoute + '"', start);
+    assert.ok(start >= 0 && end > start, route + " route must exist");
+    const block = worker.slice(start, end);
+    assert.match(block, /return await runIntelligenceD1OperationWithRetry\(async \(\) => \{/);
+  }
+  assert.match(worker, /runIntelligenceD1OperationWithRetry\(\(\) => ensureIntelligenceTaskTable\(env\)\)/);
+  assert.match(worker, /runIntelligenceD1OperationWithRetry\(\(\) => ensureIntelligenceProtocolTables\(env\)\)/);
 });
