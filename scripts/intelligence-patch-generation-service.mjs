@@ -1,4 +1,4 @@
-import { buildPatchGenerationPrompt, validateGeneratedPatch } from "./intelligence-patch-generation.mjs";
+import { buildPatchGenerationPrompt, validateGeneratedPatch, MAX_PATCH_GENERATION_INPUT_CHARS } from "./intelligence-patch-generation.mjs";
 import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
 import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import { buildDeterministicRepairPatch, listDeterministicRepairRules } from "./intelligence-deterministic-repair.mjs";
@@ -250,6 +250,20 @@ async function generateMultiFilePatchArtifact({
       ...sources.map(item => "SOURCE FILE: " + item.targetPath + "\n" + item.source)
     ].join("\n\n")
   };
+
+  const inputChars = prompt.system.length + prompt.user.length;
+  if (inputChars > MAX_PATCH_GENERATION_INPUT_CHARS) {
+    return {
+      ok: false,
+      code: "input_budget_exceeded",
+      diagnostic: {
+        stage: "patch_generation",
+        code: "input_budget_exceeded",
+        inputChars,
+        maxInputChars: MAX_PATCH_GENERATION_INPUT_CHARS
+      }
+    };
+  }
 
   let raw = "";
   let selectedModel = MODEL;
