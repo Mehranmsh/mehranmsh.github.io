@@ -483,7 +483,7 @@ test("bounded patch proposals and verified draft PR creation are pre-authorized 
   }
 });
 
-test("draft PR automation is isolated, main-only, test-gated, and never merges or deploys", () => {
+test("ready PR automation is isolated, main-only, test-gated, and never merges or deploys", () => {
   assert.match(proposalWorkflowSource, /schedule:/);
   assert.match(proposalWorkflowSource, /workflow_dispatch:/);
   assert.ok(proposalWorkflowSource.includes("if: github.ref == 'refs/heads/main'"));
@@ -500,7 +500,7 @@ test("draft PR automation is isolated, main-only, test-gated, and never merges o
   assert.match(proposalRunnerSource, /isAllowedPatchPath\(targetPath\)/);
   assert.match(proposalRunnerSource, /const targetPath = String\(proposal\.targetPath \|\| ""\)/);
   assert.match(proposalRunnerSource, /--network", "none"/);
-  assert.match(proposalRunnerSource, /draft: true/);
+  assert.match(proposalRunnerSource, /draft: false/);\n  assert.match(proposalRunnerSource, /existingOpenPr/);
   assert.match(proposalRunnerSource, /base: "main"/);
   assert.doesNotMatch(proposalRunnerSource, /wrangler deploy/i);
 });
