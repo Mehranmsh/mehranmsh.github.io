@@ -80,7 +80,9 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
         }];
       })
     : [];
-  const activeStatuses = new Set(["queued", "in_progress", "waiting_retry", "running", "processing", "pending"]);
+  // A retry-wait package has no currently claimable work. It must not block a fresh
+// autonomous self-repair cycle; the normal runner will resume it when its retry is due.
+  const activeStatuses = new Set(["queued", "in_progress", "running", "processing", "pending"]);
   const activePackageRows = (Array.isArray(data.packages?.byStatus) ? data.packages.byStatus : [])
     .filter(item => activeStatuses.has(String(item?.status || "")));
   const rawActivePackageCount = activePackageRows
