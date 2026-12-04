@@ -4624,12 +4624,11 @@ test("Cloudflare Cron independently wakes the bounded autonomous GitHub runner",
 });
 
 test("scheduled and Worker-dispatched runner ticks are serialized", () => {
-  assert.ok(runnerSource.includes("group: mehran-intelligence-private-runner\\n"));
+  assert.ok(runnerSource.includes("group: mehran-intelligence-private-runner" + String.fromCharCode(10)));
   assert.equal(runnerSource.includes("group: mehran-intelligence-private-runner-${{ github.run_id }}"), false);
   assert.ok(runnerSource.includes("timeout-minutes: 10"));
   assert.ok(runnerSource.includes("workflow_dispatch:"));
 });
-
 test("AI planner preserves the immutable runner SHA for deterministic fallback proposals", () => {
   const start = workerSource.indexOf("async function planIntelligenceMission");
   const end = workerSource.indexOf("export function verifyIntelligenceReport", start);
