@@ -54,3 +54,14 @@ test("proposal lifecycle keeps owner claims and runner-bound artifact completion
   assert.ok(source.includes("retryAfterSeconds: 900"));
   assert.ok(source.includes('status: "retry_wait"'));
 });
+
+test("runner applies verified version-two patch sets and publishes every changed file atomically", () => {
+  assert.match(source, /applyValidatedPatchSetInMemory/);
+  assert.match(source, /const multiFileArtifact = artifact\.schemaVersion === 2/);
+  assert.match(source, /const appliedSet = applyValidatedPatchSetInMemory/);
+  assert.match(source, /for \(const change of appliedChanges\)/);
+  assert.match(source, /treeEntries\.push\(\{ path: change\.targetPath/);
+  assert.match(source, /Changed paths:/);
+  assert.match(workerSource, /artifact\.schemaVersion === 2/);
+  assert.match(workerSource, /targetPaths:artifact\.targetPaths, files:artifact\.files/);
+});
