@@ -328,11 +328,17 @@ jobs:
                           "model_request_failed","ai_budget_guard_failed","ai_budget_exhausted",
                           "model_returned_error","model_output_invalid","model_output_not_json",
                           "model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed",
-                          "generation_failed"
+                          "generation_failed","input_budget_exceeded"
                         ]);
                         failure.safeDiagnostic = {
                           stage: "patch_generation",
-                          code: allowedCodes.has(payload.diagnostic.code) ? payload.diagnostic.code : "generation_failed"
+                          code: allowedCodes.has(payload.diagnostic.code) ? payload.diagnostic.code : "generation_failed",
+                          ...(payload.diagnostic.code === "input_budget_exceeded" ? {
+                            inputChars: Number.isInteger(payload.diagnostic.inputChars) && payload.diagnostic.inputChars >= 0
+                              ? Math.min(payload.diagnostic.inputChars, 1000000) : null,
+                            maxInputChars: Number.isInteger(payload.diagnostic.maxInputChars) && payload.diagnostic.maxInputChars >= 1
+                              ? Math.min(payload.diagnostic.maxInputChars, 1000000) : null
+                          } : {})
                         };
                       } else if (payload.diagnostic.stage === "budget_reservation") {
                         failure.safeDiagnostic = {
@@ -1325,7 +1331,7 @@ jobs:
                 "eligible_for_header_repair", "path_mismatch", "missing_hunk_or_payload",
                 "extra_file_header", "contains_non_addition"
               ]);
-              const allowedDiagnosticCodes = new Set(["generated_diff_validation_failed","model_output_invalid","request_contract_invalid","ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid","model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","model_returned_error","model_output_not_json","model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed","generation_failed"]);
+              const allowedDiagnosticCodes = new Set(["generated_diff_validation_failed","model_output_invalid","request_contract_invalid","ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid","model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","model_returned_error","model_output_not_json","model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed","generation_failed","input_budget_exceeded"]);
               const allowedErrorNames = new Set(["Error","TypeError","RangeError","SyntaxError","TimeoutError","AbortError"]);
               const safeDiagnostic = {
                 version: 1,
