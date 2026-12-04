@@ -9134,14 +9134,13 @@ export default {
           diagnosticStage = "d1_connectivity_probe";
           await env.DB.prepare("SELECT 1 AS ok").first();
           diagnosticStage = "package_schema_probe";
-          const packageSchema = await env.DB.prepare(
-            "SELECT COUNT(*) AS table_count FROM sqlite_master WHERE type='table' AND name IN ('intelligence_work_packages','intelligence_tasks')"
-          ).first();
-          if (Number(packageSchema?.table_count) !== 2) return json({
-            success: false,
-            error: "Required diagnostic schema is unavailable.",
-            diagnostic: { stage: "package_schema_probe", code: "required_package_schema_incomplete" }
-          }, 503);
+          for (const tableName of ["intelligence_work_packages", "intelligence_tasks"]) {
+            await env.DB.prepare(`SELECT 1 AS ok FROM ${tableName} LIMIT 1`).first();
+          }
+          diagnosticStage = "package_status_count";
+          await env.DB.prepare(
+            "SELECT status,COUNT(*) AS package_count FROM intelligence_work_packages GROUP BY status ORDER BY status LIMIT 20"
+          ).all();
           // Aggregate-only owner diagnostic: never return package IDs, task payloads, scope contents, or secrets.
           diagnosticStage = "package_status_summary";
           const diagnostics = await env.DB.prepare(
@@ -9368,7 +9367,7 @@ export default {
             const safeStage = /^[a-z0-9_]{1,48}$/.test(diagnosticStage) ? diagnosticStage : "unknown";
             const safeCode = classifyIntelligenceTaskNextError(diagnosticError);
             console.error("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE", { stage: safeStage, code: safeCode });
-            return json({ success: false, error: "Internal service error", diagnostic: { stage: safeStage, code: safeCode } }, 500);
+            return json({ success: false, error: "Internal service error", diagnostic: { stage: safeStage, code: safeCode } }, safeCode.startsWith("missing_table_") ? 503 : 500);
           }
         }
         if (path === "/agent/v1/work-packages/pending-finalization" && method === "GET") {
@@ -9464,14 +9463,14 @@ export default {
           diagnosticStage = "d1_connectivity_probe";
           await env.DB.prepare("SELECT 1 AS ok").first();
           diagnosticStage = "task_schema_probe";
-          const taskSchema = await env.DB.prepare(
-            "SELECT COUNT(*) AS table_count FROM sqlite_master WHERE type='table' AND name IN ('intelligence_tasks','intelligence_work_packages','intelligence_task_dependencies','intelligence_task_quarantine')"
-          ).first();
-          if (Number(taskSchema?.table_count) !== 4) return json({
-            success: false,
-            error: "Required task schema is unavailable.",
-            diagnostic: { stage: "task_schema_probe", name: "Error", code: "required_task_schema_incomplete" }
-          }, 503);
+          for (const tableName of [
+            "intelligence_tasks",
+            "intelligence_work_packages",
+            "intelligence_task_dependencies",
+            "intelligence_task_quarantine"
+          ]) {
+            await env.DB.prepare(`SELECT 1 AS ok FROM ${tableName} LIMIT 1`).first();
+          }
           diagnosticStage = "validate_claim_mode";
           // Claim modes are explicit and fail closed: routine actions are deterministic; AI mode can claim only patch proposals.
           const claimMode = url.searchParams.get("mode") || "all";
@@ -9536,7 +9535,7 @@ export default {
             // Return only an allowlisted failure category, never SQL text, bindings, task data, or raw exceptions.
             return json({ success: false, error: "Internal service error", diagnostic: {
               stage: safeStage, name: safeName, code: safeCode
-            } }, 500);
+            } }, safeCode.startsWith("missing_table_") ? 503 : 500);
           }
         }
         const checkpointMatch = path.match(/^\/agent\/v1\/tasks\/([^/]+)\/checkpoint$/);
