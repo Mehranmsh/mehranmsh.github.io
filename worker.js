@@ -6488,12 +6488,14 @@ async function releaseIntelligenceMissionGeneratorSlot(env, packageId) {
 async function createIntelligenceWorkPackage(env, input) {
   const validated = validateIntelligenceWorkPackage(input);
   if (!validated.ok) return { success: false, error: validated.error, code: -32602, validationCode: validated.validationCode };
-  await ensureIntelligenceTaskTable(env);
-  await ensureIntelligenceProtocolTables(env);
+  await runIntelligenceD1OperationWithRetry(() => ensureIntelligenceTaskTable(env));
+  await runIntelligenceD1OperationWithRetry(() => ensureIntelligenceProtocolTables(env));
   const { idempotencyKey, title, objective, priority, scope, scopeJson, tasks } = validated;
   const requestHash = await sha256(JSON.stringify({ title, objective, priority, scope, tasks }));
-  const existing = await env.DB.prepare("SELECT id,status,request_hash FROM intelligence_work_packages WHERE idempotency_key=?")
-    .bind(idempotencyKey).first();
+  const existing = await runIntelligenceD1OperationWithRetry(() =>
+    env.DB.prepare("SELECT id,status,request_hash FROM intelligence_work_packages WHERE idempotency_key=?")
+      .bind(idempotencyKey).first()
+  );
   if (existing) {
     if (existing.request_hash && existing.request_hash !== requestHash) {
       return { success: false, error: "Idempotency key was already used with a different work package payload.", code: -32009 };
@@ -6529,11 +6531,13 @@ async function createIntelligenceWorkPackage(env, input) {
       .bind(crypto.randomUUID(), packageId, packageId + ":" + item.taskId, JSON.stringify({ sourceTaskId: item.taskId, actionType: item.actionType, dependencies: item.dependencies })));
   }
   try {
-    await env.DB.batch(statements);
+    await runIntelligenceD1OperationWithRetry(() => env.DB.batch(statements));
     return { success: true, duplicate: false, workPackageId: packageId, status: "queued", taskCount: tasks.length };
   } catch (err) {
-    const raced = await env.DB.prepare("SELECT id,status,request_hash FROM intelligence_work_packages WHERE idempotency_key=?")
-      .bind(idempotencyKey).first();
+    const raced = await runIntelligenceD1OperationWithRetry(() =>
+      env.DB.prepare("SELECT id,status,request_hash FROM intelligence_work_packages WHERE idempotency_key=?")
+        .bind(idempotencyKey).first()
+    );
     if (raced) {
       if (raced.request_hash && raced.request_hash !== requestHash) {
         return { success: false, error: "Idempotency key was already used with a different work package payload.", code: -32009 };
@@ -6722,9 +6726,9 @@ async function planIntelligenceMission(env, input) {
   if (!mission || !idempotencyKey || !/^[A-Za-z0-9._:-]{8,120}$/.test(idempotencyKey)) {
     return { success: false, error: "A mission and valid idempotency key are required.", code: -32602 };
   }
-  const existing = await env.DB.prepare(
+  const existing = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
     "SELECT wp.id,wp.status,wp.scope_json,(SELECT COUNT(*) FROM intelligence_tasks t WHERE t.work_package_id=wp.id) AS task_count FROM intelligence_work_packages wp WHERE wp.idempotency_key=? LIMIT 1"
-  ).bind(idempotencyKey).first();
+  ).bind(idempotencyKey).first());
   if (existing) {
     let existingScope = {};
     try {
@@ -6747,9 +6751,11 @@ async function planIntelligenceMission(env, input) {
   if (deterministicPlan) {
     return createDeterministicRoutinePackage(env, mission, idempotencyKey, input?.ownerUid, deterministicPlan, input?.generatorReservation || null);
   }
-  await ensureIntelligenceMemoryTables(env);
-  await seedIntelligenceOwnerMemory(env,"mehran_intelligence");
-  const memoryRows = await env.DB.prepare("SELECT memory_key,category,content,importance,updated_at FROM intelligence_memory_items WHERE owner_uid=? ORDER BY updated_at DESC,importance DESC LIMIT 12").bind("mehran_intelligence").all();
+  await runIntelligenceD1OperationWithRetry(() => ensureIntelligenceMemoryTables(env));
+  await runIntelligenceD1OperationWithRetry(() => seedIntelligenceOwnerMemory(env,"mehran_intelligence"));
+  const memoryRows = await runIntelligenceD1OperationWithRetry(() =>
+    env.DB.prepare("SELECT memory_key,category,content,importance,updated_at FROM intelligence_memory_items WHERE owner_uid=? ORDER BY updated_at DESC,importance DESC LIMIT 12").bind("mehran_intelligence").all()
+  );
   const durableMemoryContext = (memoryRows.results || []).map(item => ({key:item.memory_key,category:item.category,content:String(item.content||"").slice(0,450),importance:Number(item.importance||3)}));
   const model = cleanText(env.MEHRAN_INTELLIGENCE_MODEL, 120) || DEFAULT_INTELLIGENCE_MODEL;
   // Prefer the immutable commit SHA supplied by the trusted GitHub Actions runner.
