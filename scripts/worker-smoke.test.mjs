@@ -4597,6 +4597,22 @@ test("automatic self-repair fallback enters the bounded patch proposal path", ()
 });
 
 
+test("AI planner preserves the immutable runner SHA for deterministic fallback proposals", () => {
+  const start = workerSource.indexOf("async function planIntelligenceMission");
+  const end = workerSource.indexOf("export function verifyIntelligenceReport", start);
+  assert.ok(start >= 0 && end > start, "AI mission planner must exist");
+  const planner = workerSource.slice(start, end);
+  assert.match(planner, /let repositoryBaseSha = typeof input\\?\\.baseSha === "string" && \/\\^\\[a-f0-9\\]\\{40\\}\\$\/.test\\(input\\.baseSha\\)/);
+  assert.match(planner, /if \\(!repositoryBaseSha\\) \\{/);
+  assert.match(planner, /baseSha: repositoryBaseSha, automatic: input\\?\\.automatic === true/);
+  assert.match(planner, /fallback\\(failureReason, detail\\)/);
+  const fallbackStart = workerSource.indexOf("async function createIntelligenceFallbackPackage");
+  const fallbackEnd = workerSource.indexOf("function extractIntelligenceJsonObject", fallbackStart);
+  const fallback = workerSource.slice(fallbackStart, fallbackEnd);
+  assert.match(fallback, /patchProposalQueued: Boolean\\(patchProposalTask\\)/);
+  assert.match(fallback, /optionalActions: \\[\\"propose_code_patch\\"\\]/);
+});
+
 test("patch generation persists transient model failures and permits only same-ID model-request retry", () => {
   const routeStart = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/generate" && method === "POST")');
   const routeEnd = workerSource.indexOf('if (path === "/agent/v1/patch-proposals" && method === "POST")', routeStart);
