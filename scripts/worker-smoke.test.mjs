@@ -791,7 +791,7 @@ test("Agent API stale-claim recovery includes package-bound allowlisted tasks", 
     "claim recovery and candidate selection must validate persisted package scope in bounded JavaScript");
   assert.match(route, /const candidateRows = await runIntelligenceD1OperationWithRetry/);
   assert.match(route, /const candidate = \(candidateRows\.results \|\| \[\]\)\.find/);
-  assert.match(route, /work_package_id IS \\? AND action_type=\\?/, "claim compare-and-set must bind the exact validated package and action");
+  assert.match(route, /work_package_id IS \? AND action_type=\?/, "claim compare-and-set must bind the exact validated package and action");
   assert.doesNotMatch(route, /json_each\(/,
     "the critical task-claim route must not use nested JSON table functions in D1 statements");
   const checkpointStart = workerSource.indexOf("const checkpointMatch", start);
@@ -3143,7 +3143,7 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
   assert.doesNotMatch(route.slice(packageSummaryStart, packageSummaryEnd), /json_each\(/, "package authorization summary must avoid nested D1 JSON table functions");
   assert.ok(route.includes("taskActions.every(action => allowedActions.includes(action))"), "scope diagnostics must compare every sampled task action with its package scope");
   assert.ok(route.includes("authorizationDetailsTruncated"), "scope diagnostics must disclose when bounded authorization sampling is truncated");
-  assert.doesNotMatch(route, /json_each\\(/, "all scope diagnostics queries must avoid nested D1 JSON table functions");
+  assert.doesNotMatch(route, /json_each\(/, "all scope diagnostics queries must avoid nested D1 JSON table functions");
   assert.ok(route.includes("taskEligibilityCounts") && route.includes("dependenciesByTask"), "task eligibility must be classified from bounded D1 rows in JavaScript");
   assert.ok(route.includes("EXISTS (SELECT 1 FROM intelligence_tasks it WHERE it.work_package_id=intelligence_work_packages.id)"), "empty legacy packages must be flagged for review");
   assert.ok(route.includes("GROUP BY status ORDER BY status LIMIT 20"), "scope diagnostics must bound grouped output");
