@@ -8625,17 +8625,28 @@ export default {
               stored.summary !== artifact.summary) {
             return error("Private artifact does not match the durable proposal record.",409);
           }
-          if (!isAllowedPatchPath(artifact.targetPath) ||
-              typeof artifact.diff !== "string" || artifact.diff.length > 16384) {
+          const multiFile = artifact.schemaVersion === 2;
+          const validFiles = multiFile && Array.isArray(artifact.files) &&
+            artifact.files.length >= 2 && artifact.files.length <= 4 &&
+            artifact.files.every(file => file && isAllowedPatchPath(file.targetPath) &&
+              typeof file.diff === "string" && file.diff.length <= 16384 &&
+              /^[a-f0-9]{64}$/.test(file.diffSha256));
+          if (multiFile
+            ? (!validFiles || artifact.targetPaths?.length !== artifact.files.length ||
+               artifact.targetPath !== artifact.targetPaths[0] ||
+               artifact.files.some((file,index) => file.targetPath !== artifact.targetPaths[index]))
+            : (!isAllowedPatchPath(artifact.targetPath) ||
+               typeof artifact.diff !== "string" || artifact.diff.length > 16384)) {
             return error("Verified proposal exceeds the active patch policy.",409);
           }
           return json({
             success:true,
             proposalId,
+            schemaVersion:artifact.schemaVersion,
             baseSha:artifact.baseSha,
             targetPath:artifact.targetPath,
+            ...(multiFile ? { targetPaths:artifact.targetPaths, files:artifact.files } : { diff:artifact.diff }),
             summary:artifact.summary,
-            diff:artifact.diff,
             artifactSha256,
             diffSha256:artifact.diffSha256,
             mode:"verified_proposal_data_only"
