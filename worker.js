@@ -9183,15 +9183,47 @@ export default {
             return await runIntelligenceD1OperationWithRetry(async () => {
           // Aggregate-only owner diagnostic: never return package IDs, task payloads, scope contents, or secrets.
           diagnosticStage = "package_status_summary";
-          const diagnostics = await env.DB.prepare(
-            "SELECT status,COUNT(*) AS package_count,SUM(CASE WHEN json_type(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.allowedActions')='array' AND json_array_length(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.allowedActions') BETWEEN 1 AND 6 AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.allowedActions') a WHERE a.type!='text' OR a.value NOT IN ('service_health_report','repository_quality_check','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch')) AND (SELECT COUNT(DISTINCT value) FROM json_each(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.allowedActions'))=json_array_length(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.allowedActions') AND EXISTS (SELECT 1 FROM intelligence_tasks it WHERE it.work_package_id=intelligence_work_packages.id) AND NOT EXISTS (SELECT 1 FROM intelligence_tasks it WHERE it.work_package_id=intelligence_work_packages.id AND (it.action_type='' OR NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.allowedActions') authorized WHERE authorized.type='text' AND authorized.value=it.action_type))) THEN 1 ELSE 0 END) AS explicitly_authorized_count FROM intelligence_work_packages GROUP BY status ORDER BY status LIMIT 20"
-          ).all();
-          const rows = (diagnostics.results || []).map(row => ({
-            status: cleanText(row.status, 40) || "unknown",
-            packageCount: Math.max(0, Number(row.package_count) || 0),
-            explicitlyAuthorizedCount: Math.max(0, Number(row.explicitly_authorized_count) || 0),
-            reviewRequiredCount: Math.max(0, (Number(row.package_count) || 0) - (Number(row.explicitly_authorized_count) || 0))
-          }));
+          const diagnostics = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+            "SELECT status,COUNT(*) AS package_count FROM intelligence_work_packages GROUP BY status ORDER BY status LIMIT 20"
+          ).all());
+          diagnosticStage = "package_scope_authorization";
+          const packageAuthorizationRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+            "SELECT id,status,scope_json FROM intelligence_work_packages ORDER BY updated_at DESC LIMIT 5000"
+          ).all());
+          diagnosticStage = "package_task_authorization";
+          const taskAuthorizationRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+            "SELECT work_package_id,action_type FROM intelligence_tasks WHERE work_package_id IS NOT NULL ORDER BY updated_at DESC LIMIT 20000"
+          ).all());
+          const taskActionsByPackage = new Map();
+          for (const taskRow of taskAuthorizationRows.results || []) {
+            const packageId = String(taskRow.work_package_id || "");
+            const actionType = String(taskRow.action_type || "");
+            if (!packageId || !actionType) continue;
+            if (!taskActionsByPackage.has(packageId)) taskActionsByPackage.set(packageId, []);
+            taskActionsByPackage.get(packageId).push(actionType);
+          }
+          const explicitlyAuthorizedByStatus = new Map();
+          for (const packageRow of packageAuthorizationRows.results || []) {
+            const status = cleanText(packageRow.status, 40) || "unknown";
+            const allowedActions = parseIntelligencePackageAllowedActions(packageRow.scope_json);
+            const taskActions = taskActionsByPackage.get(String(packageRow.id || "")) || [];
+            if (!allowedActions || taskActions.length === 0 || !taskActions.every(action => allowedActions.includes(action))) continue;
+            explicitlyAuthorizedByStatus.set(status, (explicitlyAuthorizedByStatus.get(status) || 0) + 1);
+          }
+          const authorizationDetailsTruncated =
+            (packageAuthorizationRows.results || []).length === 5000 ||
+            (taskAuthorizationRows.results || []).length === 20000;
+          const rows = (diagnostics.results || []).map(row => {
+            const packageCount = Math.max(0, Number(row.package_count) || 0);
+            const explicitlyAuthorizedCount = Math.max(0, Number(explicitlyAuthorizedByStatus.get(cleanText(row.status, 40) || "unknown")) || 0);
+            return {
+              status: cleanText(row.status, 40) || "unknown",
+              packageCount,
+              explicitlyAuthorizedCount,
+              reviewRequiredCount: authorizationDetailsTruncated ? null : Math.max(0, packageCount - explicitlyAuthorizedCount),
+              authorizationDetailsTruncated
+            };
+          });
           // Read-only breakdown for attention-required packages. Group by lifecycle state,
           // deferred AI-only work, and bounded error codes; never expose task payloads or IDs.
           diagnosticStage = "attention_task_breakdown";
