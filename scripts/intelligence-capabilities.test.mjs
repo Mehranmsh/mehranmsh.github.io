@@ -669,7 +669,7 @@ test("patch proposal validator accepts only a bounded single-file test diff and 
   assert.equal(PATCH_PROPOSAL_POLICY.createsBranches, false);
   assert.equal(PATCH_PROPOSAL_POLICY.createsPullRequests, false);
   assert.ok(PATCH_PROPOSAL_POLICY.allowedPaths.includes("index.html"));
-  assert.equal(PATCH_PROPOSAL_POLICY.allowedPaths.includes("worker.js"), false);
+  assert.equal(PATCH_PROPOSAL_POLICY.allowedPaths.includes("worker.js"), true);
   assert.equal(isAllowedInspectionPath("worker.js"), true);
   assert.ok(PATCH_PROPOSAL_POLICY.allowedPaths.includes("social/"));
 });
