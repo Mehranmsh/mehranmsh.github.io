@@ -8398,7 +8398,7 @@ export default {
                   jsonMode: true,
                   temperature,
                   maxTokens,
-                  cloudflareReservation: 100,
+                  cloudflareReservation: multiRequest ? 180 : 100,
                   automatic: true, operation: "patch_proposal"
                 });
                 const text = extractPatchModelText(routed?.result);
