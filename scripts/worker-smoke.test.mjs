@@ -2920,6 +2920,14 @@ test("Production Intelligence scheduler runs only approved read-only reports and
   assert.match(scheduledBody, /await ingestGitHubIntelligenceInbox\(env\)/);
   assert.ok(scheduledBody.includes("t.status IN ('queued','accepted','retry_wait') AND t.action_type IN ('service_health_report','repository_quality_check')"), "scheduler must claim dependency-ready package tasks with retry support");
   assert.ok(scheduledBody.includes("Recover abandoned package claims"), "scheduler must recover expired executor claims");
+  const scheduledClaimStart = workerSource.indexOf("// Recover abandoned package claims");
+  const scheduledClaimEnd = workerSource.indexOf("processed++;", scheduledClaimStart);
+  const scheduledClaimPath = workerSource.slice(scheduledClaimStart, scheduledClaimEnd);
+  assert.ok(scheduledClaimStart >= 0 && scheduledClaimEnd > scheduledClaimStart);
+  assert.doesNotMatch(scheduledClaimPath, /json_each\\(/, "scheduled claim recovery and selection must not use nested D1 JSON table functions");
+  assert.match(scheduledClaimPath, /resolveIntelligenceAuthorizedTaskIds\\(env, staleClaimRows\\.results \\|\\| \\[\\]\\)/, "stale package claims must be authorized in bounded JavaScript");
+  assert.match(scheduledClaimPath, /resolveIntelligenceAuthorizedTaskIds\\(env, candidateRows\\.results \\|\\| \\[\\]\\)/, "scheduled candidates must be authorized in bounded JavaScript");
+
   assert.match(workerSource, /refreshIntelligenceWorkPackageSnapshot\(env,candidate\.work_package_id\)/);
   assert.match(workerSource, /refreshIntelligenceWorkPackageSnapshot\(env,stale\.work_package_id\)/);
   assert.match(retryPolicySource, /HTTP 5\[0-9\]\{2\}/);
