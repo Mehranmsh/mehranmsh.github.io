@@ -691,7 +691,7 @@ jobs:
                 method: "POST",
                 body: JSON.stringify(generationPayload)
               }, agentHeaders, 90000);
-              activeExecutorStage = "patch_proposal_result_validation", "patch_generation_request_state";
+              activeExecutorStage = "patch_proposal_result_validation";
               const expectedValidationMode = targetPaths.length > 1
                 ? "multi_file_validate_only"
                 : "bounded_single_file_validate_only";
@@ -1439,7 +1439,7 @@ jobs:
                   "repository_inspection_commit_lookup","repository_inspection_source_fetch",
                   "repository_inspection_source_decode","repository_inspection_output_validation",
                   "source_security_audit_source_fetch","patch_proposal_base_lookup",
-                  "patch_proposal_result_validation"
+                  "patch_proposal_result_validation","patch_generation_request_state"
                 ].includes(activeExecutorStage) ? activeExecutorStage : null,
                 operation: stage === "agent_api" ? operation : null,
                 failureCode: normalizedFailureCode,

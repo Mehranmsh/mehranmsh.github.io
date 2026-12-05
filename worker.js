@@ -8549,7 +8549,7 @@ export default {
           if (!reserved || reserved.request_hash !== requestHash || reserved.base_sha !== body.baseSha) {
             return patchRequestConflict("Generation request reservation failed.","generation_reservation_failed");
           }
-          if (reserved.status !== "processing") return error("Generation request was concurrently reserved; retry the same request ID.",409);
+          if (reserved.status !== "processing") return patchRequestConflict("Generation request was concurrently reserved; retry the same request ID.","generation_reservation_conflict");
           // A new atomic reservation consumes an IP rate-limit slot; retrying the same
           // immutable request must not spend another slot from the daily creation limit.
           if (!retryingExistingRequest && !await checkRateLimit(env,request,"intelligence-patch-generation",3,86400,86400)) {
