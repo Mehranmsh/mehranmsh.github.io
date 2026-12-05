@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sanitizeIntelligenceRequestFailure } from "./intelligence-request-failure-sanitizer.mjs";
+import { sanitizeIntelligenceRequestFailure, extractIntelligenceRequestFailures } from "./intelligence-request-failure-sanitizer.mjs";
 
 test("preserves valid opaque trace IDs and bounded 502/503 request metadata", () => {
   for (const status of [502, 503]) {
@@ -52,4 +52,37 @@ test("fails closed for unapproved operations and malformed inputs", () => {
   assert.equal(sanitizeIntelligenceRequestFailure([]), null);
   assert.equal(sanitizeIntelligenceRequestFailure({ apiOperation: "unknown", httpMethod: "POST" }), null);
   assert.equal(sanitizeIntelligenceRequestFailure({ apiOperation: "agent_api", httpMethod: "TRACE" }), null);
+});
+
+
+test("extracts complete request-failure records longer than the old 1,600-character limit", () => {
+  const record = {
+    apiOperation: "agent_api", httpMethod: "POST", httpStatus: 502,
+    traceId: "run-77:18", stage: "agent_api_request",
+    providerAttempts: [{
+      provider: "cloudflare", reason: "provider_error", stage: "inference",
+      status: 503, errorName: "AiError", errorCode: "4006",
+      errorMessage: "upstream timeout"
+    }],
+    harmlessPadding: "x".repeat(2200),
+    authorization: "must-not-survive"
+  };
+  const log = "[request-failure] " + JSON.stringify(record) + "\\n";
+  assert.ok(log.length > 1600);
+  const failures = extractIntelligenceRequestFailures(log);
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0].traceId, "run-77:18");
+  assert.equal(failures[0].httpStatus, 502);
+  assert.equal(failures[0].providerAttempts[0].status, 503);
+  assert.equal("harmlessPadding" in failures[0], false);
+  assert.equal("authorization" in failures[0], false);
+});
+
+test("ignores malformed and over-limit request-failure log lines", () => {
+  const log = [
+    "[request-failure] {bad json}",
+    "[request-failure] " + "x".repeat(32769),
+    "[request-failure] " + JSON.stringify({ apiOperation: "agent_api", httpMethod: "POST", httpStatus: 503 })
+  ].join("\\n");
+  assert.equal(extractIntelligenceRequestFailures(log).length, 1);
 });
