@@ -46,6 +46,7 @@ jobs:
           scripts/intelligence-patch-apply.test.mjs
           scripts/intelligence-patch-artifact.test.mjs
           scripts/intelligence-patch-generation-service.test.mjs
+          scripts/intelligence-patch-generation-retry-policy.test.mjs
           scripts/intelligence-patch-policy.test.mjs
           scripts/intelligence-private-patch-store.test.mjs
           scripts/intelligence-proposal-retry.test.mjs

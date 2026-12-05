@@ -222,8 +222,8 @@ async function generateMultiFilePatchArtifact({
       response = await fetchImpl(`https://raw.githubusercontent.com/${REPOSITORY}/${baseSha}/${targetPath}`, {
         headers: { "Accept": "text/plain" }
       });
-    } catch { return fail("source_fetch_failed"); }
-    if (!response.ok) return fail("source_fetch_failed");
+    } catch { return fail("source_fetch_network_failed"); }
+    if (!response.ok) return fail([429, 502, 503, 504].includes(response.status) ? "source_fetch_upstream_failed" : "source_fetch_failed");
     const source = await readBoundedText(response, MAX_SOURCE_BYTES);
     if (source === null || !source.trim()) return fail("source_size_invalid");
     totalSourceBytes += new TextEncoder().encode(source).byteLength;
@@ -411,9 +411,9 @@ export async function generatePatchArtifact({
       { headers: { "Accept": "text/plain" } }
     );
   } catch {
-    return fail("source_fetch_failed");
+    return fail("source_fetch_network_failed");
   }
-  if (!sourceResponse.ok) return fail("source_fetch_failed");
+  if (!sourceResponse.ok) return fail([429, 502, 503, 504].includes(sourceResponse.status) ? "source_fetch_upstream_failed" : "source_fetch_failed");
   const source = await readBoundedText(sourceResponse, MAX_SOURCE_BYTES);
   if (source === null || !source.trim()) return fail("source_size_invalid");
 
