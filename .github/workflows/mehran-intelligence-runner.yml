@@ -136,7 +136,7 @@ jobs:
           import { buildIntelligenceInspectionExcerpt } from "./scripts/intelligence-inspection-excerpts.mjs";
           import { shouldRetryIntelligenceHttpResponse, shouldRetryIntelligenceNetworkFailure, intelligenceHttpRetryDelayMs } from "./scripts/intelligence-request-retry.mjs";
           import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";
-          import { sanitizeIntelligenceRequestFailure } from "./scripts/intelligence-request-failure-sanitizer.mjs";
+          import { extractIntelligenceRequestFailures } from "./scripts/intelligence-request-failure-sanitizer.mjs";
           import { summarizeIntelligenceTestOutput } from "./scripts/intelligence-test-result-summary.mjs";
           const base = process.env.MEHRAN_AGENT_URL;
           const agentToken = process.env.MEHRAN_AGENT_TOKEN || "";
