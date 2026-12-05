@@ -9757,7 +9757,6 @@ export default {
             } }, safeCode.startsWith("missing_table_") ? 503 : 500);
           }
         }
-        osticStage = "load_claimed_task";
           const row = await env.DB.prepare("SELECT * FROM intelligence_tasks WHERE id=?").bind(candidate.id).first();
           if (row) {
             await env.DB.prepare("INSERT INTO intelligence_task_events(id,work_package_id,task_id,event_type,from_status,to_status,actor,details_json) VALUES(?,?,?,'task_claimed',?,'in_progress','mehran_intelligence','{}')")
