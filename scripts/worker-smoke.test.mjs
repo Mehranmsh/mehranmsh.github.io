@@ -3145,7 +3145,7 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
   assert.ok(route.includes("authorizationDetailsTruncated"), "scope diagnostics must disclose when bounded authorization sampling is truncated");
   assert.doesNotMatch(route, /json_each\(/, "all scope diagnostics queries must avoid nested D1 JSON table functions");
   assert.ok(route.includes("taskEligibilityCounts") && route.includes("dependenciesByTask"), "task eligibility must be classified from bounded D1 rows in JavaScript");
-  assert.ok(route.includes("EXISTS (SELECT 1 FROM intelligence_tasks it WHERE it.work_package_id=intelligence_work_packages.id)"), "empty legacy packages must be flagged for review");
+  assert.ok(route.includes("taskActionsByPackage") && route.includes("taskActions.length === 0"), "empty legacy packages must be flagged for review");
   assert.ok(route.includes("GROUP BY status ORDER BY status LIMIT 20"), "scope diagnostics must bound grouped output");
   assert.ok(route.includes("const ownerOrchestrationRoute =") && route.includes('path === "/agent/v1/work-packages/scope-diagnostics" && method === "GET"'), "scope diagnostics must use owner orchestration authentication");
   assert.ok(route.includes('const structuredCode = /"failureCode"\\s*:\\s*"([a-z0-9_]+)"/i'), "structured failure codes must be extracted from JSON with whitespace-aware matching");
