@@ -1758,6 +1758,7 @@ jobs:
           }
           const data = await response.json();
           const { buildIntelligenceRemediationPlan } = await import("./scripts/intelligence-remediation-planner.mjs");
+          const { extractIntelligenceRequestFailures } = await import("./scripts/intelligence-request-failure-sanitizer.mjs");
           const runnerFs = await import("node:fs");
           let runnerLog = "";
           try { runnerLog = runnerFs.readFileSync(process.env.RUNNER_TEMP + "/intelligence-runner.log", "utf8"); } catch {}
