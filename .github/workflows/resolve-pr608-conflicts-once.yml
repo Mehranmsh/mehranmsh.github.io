@@ -1,0 +1,81 @@
+name: Resolve PR 608 conflicts once
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: resolve-pr608-conflicts-once
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    if: github.ref == 'refs/heads/chore/resolve-pr608-conflicts-bot-20261205' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - name: Configure git identity
+        run: |
+          git config user.name "Mehranmsh"
+          git config user.email "mehran79mehran@gmail.com"
+
+      - name: Merge PR #608 branch and resolve conflicts
+        run: |
+          set -euo pipefail
+          git fetch origin fix/intelligence-remove-json1-from-d1-critical-paths-20261204
+          git checkout -B fix/pr608-resolved-onto-main origin/main
+          if git merge --no-edit origin/fix/intelligence-remove-json1-from-d1-critical-paths-20261204; then
+            echo "Merge completed cleanly"
+          else
+            echo "Conflicts detected; preferring PR #608 versions for intelligence D1 cleanup files"
+            # Prefer the JSON1 cleanup implementations for the known conflict paths.
+            for path in \
+              worker.js \
+              scripts/worker-smoke.test.mjs \
+              scripts/intelligence-capabilities.test.mjs \
+              scripts/intelligence-runner-crash-recovery.test.mjs \
+              scripts/intelligence-remediation-planner.mjs \
+              scripts/intelligence-remediation-planner.test.mjs
+            do
+              if [ -f "$path" ] || git ls-files --unmerged | grep -q "$path"; then
+                git checkout --theirs -- "$path" || true
+                git add -- "$path" || true
+              fi
+            done
+            # Any remaining conflicts: keep our (main) version as a safe default.
+            if git ls-files --unmerged | grep -q .; then
+              git ls-files --unmerged | cut -f2 | sort -u | while read -r path; do
+                git checkout --ours -- "$path" || true
+                git add -- "$path" || true
+              done
+            fi
+            git commit -m "resolve: merge PR #608 JSON1 cleanup onto current main"
+          fi
+
+      - name: Push resolved branch
+        run: |
+          set -euo pipefail
+          git push -u origin fix/pr608-resolved-onto-main --force-with-lease
+
+      - name: Open or update pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh pr list --head fix/pr608-resolved-onto-main --base main --json number --jq 'length' | grep -qx '0'; then
+            gh pr create --base main --head fix/pr608-resolved-onto-main \
+              --title "fix(intelligence): resolve PR #608 JSON1 cleanup onto main" \
+              --body "Automated conflict resolution for PR #608.\n\nTakes the nested-JSON1 removal for Worker diagnostics/claim paths from PR #608 and applies it on current main.\n\nGoal: stop live scope-diagnostics HTTP 500 that blocks autonomous self-repair (Issue #504)."
+          else
+            echo "PR already exists for this head"
+            gh pr list --head fix/pr608-resolved-onto-main --base main
+          fi
