@@ -2,6 +2,7 @@ import { buildDeterministicRoutinePlan } from "./scripts/intelligence-routine-pl
 import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";
 import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";
 import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";
+import { canRetryPatchGenerationFailure } from "./scripts/intelligence-patch-generation-retry-policy.mjs";
 import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";
 import { isAllowedPatchPath, isAllowedInspectionPath } from "./scripts/intelligence-patch-policy.mjs";
 import { validatePrivateIntelligenceMission, classifyPrivateIntelligenceMission, resolvePrivateIntelligenceInspectionPaths } from "./scripts/intelligence-inbox-schema.mjs";
@@ -8493,16 +8494,8 @@ export default {
             // Reopen only explicitly transient pre-artifact failures. The same immutable
             // request ID/payload is retained, and the database enforces at most two retries.
             // Quota, validation, source-not-found, and artifact-storage failures stay terminal.
-            const retryableGenerationFailures = new Set([
-              "model_request_failed",
-              "main_commit_lookup_failed",
-              "ai_unavailable",
-              "budget_guard_unavailable",
-              "ai_budget_guard_failed"
-            ]);
             if (existing.status === "failed" &&
-                retryableGenerationFailures.has(existing.failure_code) &&
-                Number(existing.retry_count || 0) < 2) {
+                canRetryPatchGenerationFailure(existing.failure_code, Number(existing.retry_count || 0))) {
               const reopened = await env.DB.prepare(
                 "UPDATE intelligence_patch_generation_requests SET status='processing',failure_code='',retry_count=COALESCE(retry_count,0)+1,updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND request_hash=? AND base_sha=? AND status='failed' AND failure_code=? AND COALESCE(retry_count,0)<2"
               ).bind(body.requestId,requestHash,body.baseSha,existing.failure_code).run();
