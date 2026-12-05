@@ -33,6 +33,7 @@ const runnerSource = readFileSync(new URL("../.github/workflows/mehran-intellige
 const githubApiRetrySource = readFileSync(new URL("./intelligence-github-api-retry.mjs", import.meta.url), "utf8");
 const inspectionPolicySource = readFileSync(new URL("./intelligence-inspection-policy.mjs", import.meta.url), "utf8");
 const proposalRunnerSource = readFileSync(new URL("./intelligence-proposal-pr-runner.mjs", import.meta.url), "utf8");
+const autoMergePolicySource = readFileSync(new URL("./intelligence-proposal-auto-merge.mjs", import.meta.url), "utf8");
 const analysisValidationSource = readFileSync(new URL("./intelligence-analysis-validation.mjs", import.meta.url), "utf8");
 const agentSource = readFileSync(new URL("./intelligence-agent.mjs", import.meta.url), "utf8");
 const proposalWorkflowSource = readFileSync(new URL("../.github/workflows/intelligence-proposal-pr-runner.yml", import.meta.url), "utf8");
@@ -571,7 +572,7 @@ test("verified proposal automation merges only eligible bot PRs and production d
   assert.match(proposalRunnerSource, /isEligibleForAutomaticProposalMerge/);
   assert.match(proposalRunnerSource, /merge_method: "squash"/);
   assert.ok(proposalRunnerSource.includes("/check-runs?filter=latest"));
-  assert.ok(proposalRunnerSource.includes('pullRequest.user?.login !== "github-actions[bot]"'));
+  assert.ok(autoMergePolicySource.includes('pullRequest.user?.login !== "github-actions[bot]"'));
   assert.doesNotMatch(proposalRunnerSource, /wrangler deploy/i);
 
   assert.ok(deployWorkflowSource.includes("branches: [main]"));
