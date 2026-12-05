@@ -199,7 +199,8 @@ export function assessLegacyObjectiveBackfillCandidate(tasks) {
     eligible: verification.verified,
     reason: verification.reason,
     passed: verification.passed,
-    total: verification.total
+    total: verification.total,
+    ...(verification.verified ? { criteria: built.criteria } : {})
   };
 }
 
