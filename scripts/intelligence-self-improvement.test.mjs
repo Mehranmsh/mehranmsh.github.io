@@ -212,7 +212,7 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
       planner: { provider: "deterministic_fallback" },
       fallback: true,
       fallbackReason: "ai_plan_validation_failed",
-      plannerValidationCode: "task_definition_invalid",
+      plannerValidationCode: "task_action_not_authorized",
       diagnostic: {
         stage: "workers_ai_inference", operation: "mission_plan",
         traceId: "trace-123", elapsedMs: 1250, name: "TypeError",
@@ -234,7 +234,7 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.equal(result.workPackageId, "package-1");
   assert.equal(result.fallback, true);
   assert.equal(result.fallbackReason, "ai_plan_validation_failed");
-  assert.equal(result.plannerValidationCode, "task_definition_invalid");
+  assert.equal(result.plannerValidationCode, "task_action_not_authorized");
   assert.deepEqual(result.diagnostic, {
     stage: "workers_ai_inference", operation: "mission_plan",
     traceId: "trace-123", elapsedMs: 1250, name: "TypeError",
@@ -430,6 +430,32 @@ test("self-repair reports the actual task count and planner for an existing dupl
   assert.equal(calls.length, 2);
 });
 
+
+test("self-repair preserves every bounded work-package validation code", async () => {
+  const validationCodes = [
+    "work_package_invalid", "task_identity_invalid", "task_action_invalid",
+    "task_action_not_authorized", "dependency_shape_invalid", "inspection_paths_invalid",
+    "test_base_sha_invalid", "patch_objective_invalid", "patch_base_sha_invalid",
+    "patch_target_path_invalid", "task_optional_field_invalid", "task_action_fields_invalid"
+  ];
+  for (const validationCode of validationCodes) {
+    const fetchImpl = async url => url.endsWith("/scope-diagnostics")
+      ? { ok: true, json: async () => ({ packages: { total: 0, attentionRequiredCount: 0 } }) }
+      : { ok: true, json: async () => ({
+          success: true, workPackageId: "package-1", status: "queued", taskCount: 1,
+          fallback: true, fallbackReason: "ai_plan_validation_failed", plannerValidationCode: validationCode
+        }) };
+    const result = await runIntelligenceSelfRepair({
+      baseUrl: "https://worker.example",
+      ownerToken: "x".repeat(48),
+      baseSha: "a".repeat(40),
+      eventName: "schedule",
+      now: new Date("2026-11-30T08:07:00.000Z"),
+      fetchImpl
+    });
+    assert.equal(result.plannerValidationCode, validationCode);
+  }
+});
 
 test("self-repair surfaces only safe diagnostics stage and code when scope diagnostics fail", async () => {
   const fetchImpl = async () => ({
