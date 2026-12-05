@@ -1770,6 +1770,10 @@ jobs:
                 if (!allowedOperations.includes(item.apiOperation) || !allowedMethods.includes(item.httpMethod)) return [];
                 return [{
                   apiOperation: item.apiOperation,
+                  // Preserve the opaque run-scoped correlation ID so this bounded
+                  // artifact can be joined to the matching [trace] line in runner logs.
+                  // Never include raw URLs, request headers, payloads, or credentials.
+                  traceId: typeof item.traceId === "string" && /^[A-Za-z0-9._:-]{1,100}$/.test(item.traceId) ? item.traceId : null,
                   httpMethod: item.httpMethod,
                   httpStatus: Number.isInteger(item.httpStatus) && item.httpStatus >= 100 && item.httpStatus <= 599 ? item.httpStatus : null,
                   requestAttempt: Number.isInteger(item.requestAttempt) && item.requestAttempt >= 1 && item.requestAttempt <= 3 ? item.requestAttempt : null,
