@@ -5806,10 +5806,12 @@ async function ensureIntelligencePatchGenerationRequestsTable(env) {
       diff_sha256 TEXT,
       validation_mode TEXT,
       failure_code TEXT NOT NULL DEFAULT '',
+      retry_count INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
+  try { await env.DB.prepare("ALTER TABLE intelligence_patch_generation_requests ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0").run(); } catch {}
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_intelligence_patch_generation_status ON intelligence_patch_generation_requests(status,updated_at)").run();
 }
 
@@ -8451,7 +8453,7 @@ export default {
           await ensureIntelligencePatchGenerationRequestsTable(env);
           const requestHash = await sha256(body.baseSha + "\n" + body.objective.trim() + "\n" + targetPaths.join("\n") + "\n" + (body.repairRuleId || "ai"));
           const readRequest = () => env.DB.prepare(
-            "SELECT request_id,request_hash,base_sha,status,proposal_id,target_path,summary,artifact_path,artifact_sha256,diff_sha256,validation_mode,failure_code,created_at,updated_at FROM intelligence_patch_generation_requests WHERE request_id=?"
+            "SELECT request_id,request_hash,base_sha,status,proposal_id,target_path,summary,artifact_path,artifact_sha256,diff_sha256,validation_mode,failure_code,retry_count,created_at,updated_at FROM intelligence_patch_generation_requests WHERE request_id=?"
           ).bind(body.requestId).first();
           const responseFor = row => json({
             success:true,requestId:row.request_id,requestHash:row.request_hash,proposalId:row.proposal_id,
@@ -8488,16 +8490,26 @@ export default {
               if (current?.status === "processing") return error("This generation request is already in progress; retry the same request ID later.",409);
               return error("The previous generation attempt expired; submit a new request ID.",409);
             }
-            // Retry only transient model-request failures under the same immutable task/request ID.
-            // Validation, quota, and artifact-storage failures remain terminal and fail closed.
-            if (existing.status === "failed" && existing.failure_code === "model_request_failed") {
+            // Reopen only explicitly transient pre-artifact failures. The same immutable
+            // request ID/payload is retained, and the database enforces at most two retries.
+            // Quota, validation, source-not-found, and artifact-storage failures stay terminal.
+            const retryableGenerationFailures = new Set([
+              "model_request_failed",
+              "main_commit_lookup_failed",
+              "ai_unavailable",
+              "budget_guard_unavailable",
+              "ai_budget_guard_failed"
+            ]);
+            if (existing.status === "failed" &&
+                retryableGenerationFailures.has(existing.failure_code) &&
+                Number(existing.retry_count || 0) < 2) {
               const reopened = await env.DB.prepare(
-                "UPDATE intelligence_patch_generation_requests SET status='processing',failure_code='',updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND request_hash=? AND base_sha=? AND status='failed' AND failure_code='model_request_failed'"
-              ).bind(body.requestId,requestHash,body.baseSha).run();
-              if (!Number(reopened?.meta?.changes || 0)) return error("The transient generation retry was concurrently claimed; retry the same request ID later.",409);
+                "UPDATE intelligence_patch_generation_requests SET status='processing',failure_code='',retry_count=COALESCE(retry_count,0)+1,updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND request_hash=? AND base_sha=? AND status='failed' AND failure_code=? AND COALESCE(retry_count,0)<2"
+              ).bind(body.requestId,requestHash,body.baseSha,existing.failure_code).run();
+              if (!Number(reopened?.meta?.changes || 0)) return error("The transient generation retry was concurrently claimed or exhausted; retry the same request ID later.",409);
               retryingExistingRequest = true;
             } else {
-              return error("This generation request is terminal; submit a new request ID to retry.",409);
+              return error("This generation request is terminal or its bounded retry limit is exhausted; submit a new request ID only for a new task.",409);
             }
           }
           await ensureSocialTables(env);
