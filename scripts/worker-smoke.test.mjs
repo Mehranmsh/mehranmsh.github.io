@@ -31,6 +31,7 @@ const retryPolicyImport = 'import { planIntelligenceRetry } from "./scripts/inte
 const githubApiErrorsImport = 'import { classifyGitHubApiFailure } from "./scripts/intelligence-github-api-errors.mjs";';
 const quarantineImport = 'import { classifyIntelligenceFailure } from "./scripts/intelligence-error-quarantine.mjs";';
 const taskNextErrorClassifierImport = 'import { classifyIntelligenceTaskNextError } from "./scripts/intelligence-task-next-error-classifier.mjs";';
+const resultCheckpointPolicyImport = 'import { shouldRetryStaleSourceAuditCheckpoint } from "./scripts/intelligence-result-checkpoint-policy.mjs";';
 const schedulerDiagnosticsImport = 'import { classifyIntelligenceSchedulerError, classifyIntelligenceSchedulerStage } from "./scripts/intelligence-scheduler-diagnostics.mjs";';
 const feedbackReviewImport = 'import { buildIntelligenceFeedbackReview } from "./scripts/intelligence-feedback-review.mjs";';
 const planHistoryImport = 'import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-history.mjs";';
@@ -70,6 +71,8 @@ const retryPolicySource = (await readFile(new URL("./intelligence-retry-policy.m
 const githubApiErrorsSource = await readFile(new URL("./intelligence-github-api-errors.mjs", import.meta.url), "utf8");
 const taskNextErrorClassifierSource = (await readFile(new URL("./intelligence-task-next-error-classifier.mjs", import.meta.url), "utf8"))
   .replace("export function classifyIntelligenceTaskNextError", "function classifyIntelligenceTaskNextError");
+const resultCheckpointPolicySource = (await readFile(new URL("./intelligence-result-checkpoint-policy.mjs", import.meta.url), "utf8"))
+  .replace("export function shouldRetryStaleSourceAuditCheckpoint", "function shouldRetryStaleSourceAuditCheckpoint");
 const quarantineSource = (await readFile(new URL("./intelligence-error-quarantine.mjs", import.meta.url), "utf8"))
   .replace("export function classifyIntelligenceFailure", "function classifyIntelligenceFailure")
   .replace("export function isActiveIntelligenceQuarantine", "function isActiveIntelligenceQuarantine");
@@ -157,6 +160,7 @@ export async function generatePatchArtifact(args) {
 }
 `);
 const workerRest = workerSource.replace(taskNextErrorClassifierImport, "")
+  .replace(resultCheckpointPolicyImport, "")
   .replace(capabilityImport, "")
   .replace(patchStoreImport, "")
   .replace(patchPolicyImport, "")
@@ -181,7 +185,7 @@ const workerRest = workerSource.replace(taskNextErrorClassifierImport, "")
   .replace(packageCompletionImport, packageCompletionSource)
   .replace(githubApiErrorsImport, `import { classifyGitHubApiFailure } from "${githubApiErrorsUrl}";`);
 const objectiveVerificationUrl = moduleUrl(objectiveVerificationSource);
-const workerSourceForTest = `function listDeterministicRepairRules() { return ["remove-standalone-debugger-v1"]; }\n` + taskNextErrorClassifierSource + "\n" + knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + providerDiagnosticsSource + "\n" + remediationPlannerSource + "\n" + d1RetrySource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
+const workerSourceForTest = `function listDeterministicRepairRules() { return ["remove-standalone-debugger-v1"]; }\n` + taskNextErrorClassifierSource + "\n" + resultCheckpointPolicySource + "\n" + knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + providerDiagnosticsSource + "\n" + remediationPlannerSource + "\n" + d1RetrySource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
 import { generatePatchArtifact } from "${patchGenerationTestUrl}";
 import { validatePrivateIntelligenceMission } from "${inboxSchemaUrl}";
 const INTELLIGENCE_ACTION_TYPES = ${JSON.stringify(INTELLIGENCE_ACTION_TYPES)};
