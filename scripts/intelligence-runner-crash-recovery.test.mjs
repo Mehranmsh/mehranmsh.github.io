@@ -35,7 +35,16 @@ function quotedStringAt(source, start) {
 function sqlLiteralAfter(marker) {
   const index = workerSource.indexOf(marker);
   assert.notEqual(index, -1, "Missing Worker statement: " + marker);
-  return quotedStringAt(workerSource, workerSource.lastIndexOf('"', index));
+  const firstQuote = workerSource.lastIndexOf('"', index);
+  const first = quotedStringAt(workerSource, firstQuote);
+  const firstEnd = firstQuote + JSON.stringify(first).length;
+  const concatMarker = ' + placeholders + ';
+  if (first.endsWith("WHERE id IN (") && workerSource.slice(firstEnd, firstEnd + 40).includes(concatMarker)) {
+    const secondQuote = workerSource.indexOf('"', firstEnd + concatMarker.length);
+    assert.notEqual(secondQuote, -1, "Missing SQL suffix after bounded ID placeholders");
+    return first + "?" + quotedStringAt(workerSource, secondQuote);
+  }
+  return first;
 }
 
 function createDatabase() {
@@ -86,7 +95,7 @@ test("a runner crash after durable result checkpoint is reclaimed and resumed wi
     insertTask(db, "crash-after-checkpoint", 1, checkpoint);
 
     const recoverExpiredClaimsSql = sqlLiteralAfter("last_error_code='claim_expired_retry'");
-    db.prepare(recoverExpiredClaimsSql).run();
+    db.prepare(recoverExpiredClaimsSql).run("crash-after-checkpoint");
 
     const recovered = db.prepare("SELECT status,attempts,agent_claim_token_hash,checkpoint_json FROM intelligence_tasks WHERE id=?")
       .get("crash-after-checkpoint");
@@ -138,7 +147,7 @@ test("expired claims at the attempt limit are blocked instead of being reclaimed
     insertPackage(db);
     insertTask(db, "exhausted-claim", 3, { phase: "working" });
     const recoverExhaustedSql = sqlLiteralAfter("last_error_code='claim_expired_max_attempts'");
-    db.prepare(recoverExhaustedSql).run();
+    db.prepare(recoverExhaustedSql).run("exhausted-claim");
     const row = db.prepare("SELECT status,attempts,last_error_code,agent_claim_token_hash FROM intelligence_tasks WHERE id=?")
       .get("exhausted-claim");
     assert.equal(row.status, "blocked");
