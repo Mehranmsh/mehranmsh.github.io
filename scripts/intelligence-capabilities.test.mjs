@@ -159,8 +159,8 @@ test("source-security audit serialization preserves the Worker-required schema u
   assert.ok(serializer.includes('value?.type === "source_security_audit"'));
   assert.ok(serializer.includes("sourceAuditChecks.filter(check => check.passed)"));
   assert.ok(serializer.includes("checks: sourceAuditChecks.length"));
-  assert.ok(serializer.includes('sourceAuditFiles["worker.js"]'));
-  assert.ok(serializer.includes('sourceAuditFiles[".github/workflows/mehran-intelligence-runner.yml"]'));
+  assert.ok(serializer.includes('value.files["worker.js"]'));
+  assert.ok(serializer.includes('value.files[".github/workflows/mehran-intelligence-runner.yml"]'));
   assert.ok(serializer.includes("sourceAuditBounded.length > maxChars"));
 });
 
