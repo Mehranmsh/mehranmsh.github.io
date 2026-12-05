@@ -33,11 +33,9 @@ const runnerSource = readFileSync(new URL("../.github/workflows/mehran-intellige
 const githubApiRetrySource = readFileSync(new URL("./intelligence-github-api-retry.mjs", import.meta.url), "utf8");
 const inspectionPolicySource = readFileSync(new URL("./intelligence-inspection-policy.mjs", import.meta.url), "utf8");
 const proposalRunnerSource = readFileSync(new URL("./intelligence-proposal-pr-runner.mjs", import.meta.url), "utf8");
-const autoMergePolicySource = readFileSync(new URL("./intelligence-proposal-auto-merge.mjs", import.meta.url), "utf8");
 const analysisValidationSource = readFileSync(new URL("./intelligence-analysis-validation.mjs", import.meta.url), "utf8");
 const agentSource = readFileSync(new URL("./intelligence-agent.mjs", import.meta.url), "utf8");
 const proposalWorkflowSource = readFileSync(new URL("../.github/workflows/intelligence-proposal-pr-runner.yml", import.meta.url), "utf8");
-const deployWorkflowSource = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
 const routinePlannerSource = readFileSync(new URL("./intelligence-routine-planner.mjs", import.meta.url), "utf8");
 const scheduledStart = workerSource.indexOf("async scheduled(controller, env, ctx)");
 const scheduledEnd = workerSource.indexOf("async fetch(request, env)", scheduledStart);
@@ -154,18 +152,6 @@ test("upstream HTTP 5xx failures receive bounded retries while persistent Worker
   assert.match(runnerSource, /allowedTransportCodes\.has\(error\?\.code\)/);
 });
 
-test("source-security audit serialization preserves the Worker-required schema under the result budget", () => {
-  const serializerStart = runnerSource.indexOf("function serializeBoundedResult");
-  const serializerEnd = runnerSource.indexOf('for (let count = 0;', serializerStart);
-  const serializer = runnerSource.slice(serializerStart, serializerEnd);
-  assert.ok(serializer.includes('value?.type === "source_security_audit"'));
-  assert.ok(serializer.includes("sourceAuditChecks.filter(check => check.passed)"));
-  assert.ok(serializer.includes("checks: sourceAuditChecks.length"));
-  assert.ok(serializer.includes('value.files["worker.js"]'));
-  assert.ok(serializer.includes('value.files[".github/workflows/mehran-intelligence-runner.yml"]'));
-  assert.ok(serializer.includes("sourceAuditBounded.length > maxChars"));
-});
-
 test("bounded inspection serialization preserves a schema-valid semantic analysis", () => {
   const serializerStart = runnerSource.indexOf("function serializeBoundedResult");
   const serializerEnd = runnerSource.indexOf('for (let count = 0;', serializerStart);
@@ -208,9 +194,7 @@ test("deterministic task claims include inspection and fixed tests but exclude A
   assert.match(claim, /\? "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests'"/);
   assert.match(claim, /: claimMode === "all"/);
   assert.match(claim, /\? "'propose_code_patch'"/);
-  assert.match(claim, /"SELECT t\.id,t\.status,t\.work_package_id,t\.action_type,t\.action_payload FROM intelligence_tasks[\s\S]*claimableActionTypes/);
-  assert.match(claim, /resolveIntelligenceAuthorizedTaskIds/);
-  assert.doesNotMatch(claim, /json_each/);
+  assert.match(claim, /"SELECT t\.id,t\.status,t\.work_package_id[\s\S]*claimableActionTypes/);
 });
 
 test("optional AI tasks are deferred without blocking required deterministic work or claiming success", () => {
@@ -454,30 +438,8 @@ test("pull request creation is active only through the dedicated verified propos
   assert.equal(validateIntelligenceCapabilityRequest("create_pull_request", {}).code, "missing_required_field");
 });
 
-test("guarded autonomous merge and path-filtered deployment are active while sensitive capabilities remain blocked", () => {
-  const merge = getIntelligenceCapability("merge_pull_request");
-  assert.equal(merge.status, "active");
-  assert.equal(merge.permissionTier, "main_branch_guarded_write");
-  assert.equal(merge.executionMode, "verified_proposal_outbox");
-  assert.equal(merge.requiresApproval, false);
-  assert.equal(merge.autonomous, true);
-  assert.deepEqual(merge.executors, ["github_actions_runner"]);
-  assert.equal(validateIntelligenceCapabilityRequest("merge_pull_request", {}).ok, true);
-  assert.equal(INTELLIGENCE_ACTION_TYPES.includes("merge_pull_request"), false);
-  assert.equal(PREAPPROVED_INTELLIGENCE_ACTION_TYPES.includes("merge_pull_request"), false);
-
-  const deploy = getIntelligenceCapability("deploy");
-  assert.equal(deploy.status, "active");
-  assert.equal(deploy.permissionTier, "production_deploy");
-  assert.equal(deploy.executionMode, "main_push_path_filtered");
-  assert.equal(deploy.requiresApproval, false);
-  assert.equal(deploy.autonomous, true);
-  assert.deepEqual(deploy.executors, ["github_actions_deployer"]);
-  assert.equal(validateIntelligenceCapabilityRequest("deploy", {}).ok, true);
-  assert.equal(INTELLIGENCE_ACTION_TYPES.includes("deploy"), false);
-  assert.equal(PREAPPROVED_INTELLIGENCE_ACTION_TYPES.includes("deploy"), false);
-
-  for (const id of ["read_secrets", "wallet_operations", "arbitrary_shell"]) {
+test("merge, deployment, secrets, wallet and arbitrary shell capabilities remain blocked", () => {
+  for (const id of ["merge_pull_request", "deploy", "read_secrets", "wallet_operations", "arbitrary_shell"]) {
     assert.equal(getIntelligenceCapability(id).status, "blocked");
     assert.deepEqual(getIntelligenceCapability(id).executors, []);
     assert.equal(validateIntelligenceCapabilityRequest(id, {}).ok, false);
@@ -541,17 +503,13 @@ test("bounded patch proposals and verified ready PR creation are pre-authorized 
     title: "[INTELLIGENCE] Add bounded regression test",
     headSha: "a".repeat(40)
   }).ok, true);
-  for (const id of ["merge_pull_request", "deploy"]) {
-    assert.equal(getIntelligenceCapability(id).requiresApproval, false, id);
-    assert.equal(getIntelligenceCapability(id).autonomous, true, id);
-  }
-  for (const id of ["read_secrets", "wallet_operations", "arbitrary_shell"]) {
+  for (const id of ["merge_pull_request", "deploy", "read_secrets", "wallet_operations", "arbitrary_shell"]) {
     assert.equal(getIntelligenceCapability(id).requiresApproval, true, id);
     assert.equal(getIntelligenceCapability(id).autonomous, undefined, id);
   }
 });
 
-test("verified proposal automation merges only eligible bot PRs and production deployment is main-path filtered", () => {
+test("ready PR automation is isolated, main-only, test-gated, and never merges or deploys", () => {
   assert.match(proposalWorkflowSource, /schedule:/);
   assert.match(proposalWorkflowSource, /workflow_dispatch:/);
   assert.ok(proposalWorkflowSource.includes("if: github.ref == 'refs/heads/main'"));
@@ -571,17 +529,7 @@ test("verified proposal automation merges only eligible bot PRs and production d
   assert.match(proposalRunnerSource, /draft: false/);
   assert.match(proposalRunnerSource, /existingOpenPr/);
   assert.match(proposalRunnerSource, /base: "main"/);
-  assert.match(proposalRunnerSource, /isEligibleForAutomaticProposalMerge/);
-  assert.match(proposalRunnerSource, /merge_method: "squash"/);
-  assert.ok(proposalRunnerSource.includes("/check-runs?filter=latest"));
-  assert.ok(autoMergePolicySource.includes('pullRequest.user?.login !== "github-actions[bot]"'));
   assert.doesNotMatch(proposalRunnerSource, /wrangler deploy/i);
-
-  assert.ok(deployWorkflowSource.includes("branches: [main]"));
-  assert.ok(deployWorkflowSource.includes("paths:"));
-  assert.ok(deployWorkflowSource.includes("worker.js"));
-  assert.ok(deployWorkflowSource.includes("environment: production"));
-  assert.ok(deployWorkflowSource.includes("cloudflare/wrangler-action"));
 });
 
 test("repository inspection is active, pre-authorized, exact-path allowlisted, and read-only", () => {
@@ -721,7 +669,7 @@ test("patch proposal validator accepts only a bounded single-file test diff and 
   assert.equal(PATCH_PROPOSAL_POLICY.createsBranches, false);
   assert.equal(PATCH_PROPOSAL_POLICY.createsPullRequests, false);
   assert.ok(PATCH_PROPOSAL_POLICY.allowedPaths.includes("index.html"));
-  assert.equal(PATCH_PROPOSAL_POLICY.allowedPaths.includes("worker.js"), true);
+  assert.equal(PATCH_PROPOSAL_POLICY.allowedPaths.includes("worker.js"), false);
   assert.equal(isAllowedInspectionPath("worker.js"), true);
   assert.ok(PATCH_PROPOSAL_POLICY.allowedPaths.includes("social/"));
 });
@@ -734,7 +682,7 @@ test("bounded patch allowlist spans app modules while excluding secrets and priv
   assert.equal(validatePatchProposal({ baseSha, summary, targetPaths: [validPath], diff: validDiff }).ok, true);
   const rootDiff = "--- a/index.html\n+++ b/index.html\n@@ -1 +1 @@\n-old\n+new\n";
   assert.equal(validatePatchProposal({ baseSha, summary, targetPaths: ["index.html"], diff: rootDiff }).ok, true);
-  for (const path of [".env", "scripts/secrets.json", "wallet/private.js", ".github/workflows/release.yml", ".github/actions/check.js", "src/wallet-balance.js", "src/user-data.json", "src/../worker.js", "src/security/permissions.js", "src/auth/session.js", "scripts/intelligence-patch-policy.mjs", "login.html"]) {
+  for (const path of [".env", "scripts/secrets.json", "wallet/private.js", ".github/workflows/release.yml", ".github/actions/check.js", "src/wallet-balance.js", "src/user-data.json", "src/../worker.js", "worker.js", "src/security/permissions.js", "src/auth/session.js", "scripts/intelligence-patch-policy.mjs", "login.html"]) {
     const diff = "--- a/" + path + "\n+++ b/" + path + "\n@@ -1 +1 @@\n-old\n+new\n";
     assert.equal(validatePatchProposal({ baseSha, summary, targetPaths: [path], diff }).code, "path_not_allowed", path);
   }
@@ -1299,15 +1247,12 @@ test("Intelligence task recovery is claim-token scoped, bounded, and attempt lim
   const end = workerSource.indexOf('const checkpointMatch = path.match', start);
   assert.ok(start >= 0 && end > start);
   const claimRoute = workerSource.slice(start, end);
-  assert.match(claimRoute, /datetime\(agent_claimed_at\)<datetime\('now','-15 minutes'\)/);
+  assert.match(claimRoute, /datetime\(agent_claimed_at\)\s*<\s*datetime\('now','-15 minutes'\)/);
   assert.match(claimRoute, /COALESCE\(attempts,0\)>=COALESCE\(max_attempts,3\)/);
   assert.match(claimRoute, /COALESCE\(attempts,0\)<COALESCE\(max_attempts,3\)/);
   assert.match(claimRoute, /attempts=COALESCE\(attempts,0\)\+1/);
   assert.match(claimRoute, /agent_claim_token_hash=\?/);
-  assert.match(claimRoute, /COALESCE\(action_payload,'\{\}'\)=COALESCE\(\?,'\{\}'\)/);
-  assert.match(claimRoute, /work_package_id IS \?/);
-  assert.match(claimRoute, /status IN \('queued','accepted','retry_wait'\)/);
-  assert.match(claimRoute, /resolveIntelligenceAuthorizedTaskIds/);
+  assert.match(claimRoute, /WHERE id=\? AND COALESCE\(action_payload/);
 });
 
 test("Intelligence task result commits require the live claim and apply bounded exponential retry", () => {
@@ -1332,21 +1277,18 @@ test("Patch generation replay is idempotent across stored, prepared, processing,
   const storedReplay = route.indexOf('if (existing.status === "stored") return responseFor(existing)');
   const preparedRecovery = route.indexOf('if (existing.status === "prepared")');
   const processingGuard = route.indexOf('if (existing.status === "processing")');
-  const terminalGuard = route.indexOf('return conflict("terminal_request_or_retry_limit","This generation request is terminal or its bounded retry limit is exhausted; submit a new request ID only for a new task.")');
+  const terminalGuard = route.indexOf('return error("This generation request is terminal; submit a new request ID to retry.",409)');
   const freshReservation = route.indexOf("INSERT OR IGNORE INTO intelligence_patch_generation_requests");
   const inference = route.indexOf("const generated = await generatePatchArtifact");
   assert.ok(storedReplay >= 0 && preparedRecovery > storedReplay);
   assert.ok(processingGuard > preparedRecovery && terminalGuard > processingGuard);
   assert.ok(freshReservation > terminalGuard && inference > freshReservation);
   assert.match(route, /if \(existing\.status === "stored"\) return responseFor\(existing\)/);
-  assert.match(route, /const conflict = \(code, message\) => json\([\s\S]*?patch_generation_request_conflict/);
-  assert.match(route, /request_id_payload_mismatch/);
-  assert.match(route, /request_concurrently_reserved/);
   assert.match(route, /if \(existing\.status === "prepared"\)[\s\S]*?verifyPrivatePatchArtifactAtPath/);
-  assert.match(route, /if \(current\?\.status === "processing"\) return conflict\("request_already_processing","This generation request is already in progress; retry the same request ID later\."\)/);
+  assert.match(route, /if \(current\?\.status === "processing"\) return error\("This generation request is already in progress; retry the same request ID later\.",409\)/);
   assert.match(route, /status='failed',failure_code='processing_timeout'/);
   assert.match(route, /The previous generation attempt expired; submit a new request ID/);
-  assert.match(route, /if \(existing\.status === "processing"\)[\s\S]*?return conflict\("processing_attempt_expired","The previous generation attempt expired; submit a new request ID\."\)/);
+  assert.match(route, /if \(existing\.status === "processing"\)[\s\S]*?return error\("The previous generation attempt expired; submit a new request ID\.",409\)/);
   assert.match(route, /if \(existing\.status === "prepared"\)[\s\S]*?finalizePatchGenerationRequest/);
 });
 
@@ -2179,5 +2121,3 @@ test("runner safe diagnostics retain the bounded executor substage for GitHub AP
   assert.ok(runnerSource.includes('"repository_quality_commit_fetch"'));
   assert.ok(runnerSource.includes("].includes(activeExecutorStage) ? activeExecutorStage : null"));
 });
-
-// Worker source is included only through the evidence-gated isolated patch lane.

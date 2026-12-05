@@ -18,29 +18,10 @@ const runnerSource = await readFile(new URL("../.github/workflows/mehran-intelli
 const proposalPrRunnerSource = await readFile(new URL("./intelligence-proposal-pr-runner.mjs", import.meta.url), "utf8");
 const intelligenceAgentSource = await readFile(new URL("./intelligence-agent.mjs", import.meta.url), "utf8");
 const musicStudioSource = await readFile(new URL("../music-studio.html", import.meta.url), "utf8");
-const missionPlanRouteStart = workerSource.indexOf('if (path === "/agent/v1/missions/plan" && method === "POST")');
-const missionPlanRouteEnd = workerSource.indexOf('if (path === "/agent/v1/work-packages" && method === "POST")', missionPlanRouteStart);
-const missionPlanRoute = missionPlanRouteStart >= 0 && missionPlanRouteEnd > missionPlanRouteStart
-  ? workerSource.slice(missionPlanRouteStart, missionPlanRouteEnd) : "";
-assert.ok(missionPlanRoute, "mission planner route must exist");
-assert.match(missionPlanRoute, /allowedPlannerValidationCodes/);
-assert.match(missionPlanRoute, /plannerValidationCode/);
-assert.match(missionPlanRoute, /plannerFailureKind/);
-assert.match(missionPlanRoute, /diagnosticStage=/);
-assert.match(missionPlanRoute, /safeReason/);
-assert.doesNotMatch(missionPlanRoute, /diagnostic:planned\.diagnostic/);
-const missionPlannerStart = workerSource.indexOf("async function planIntelligenceMission");
-const missionPlannerEnd = workerSource.indexOf("INTELLIGENCE_MISSION_PLANNER_INFERENCE_SUCCESS", missionPlannerStart);
-const missionPlannerInferenceFailure = missionPlannerStart >= 0 && missionPlannerEnd > missionPlannerStart
-  ? workerSource.slice(missionPlannerStart, missionPlannerEnd) : "";
-assert.ok(missionPlannerInferenceFailure, "mission planner inference failure handler must exist");
-assert.match(missionPlannerInferenceFailure, /const fallbackResult = await fallback\(failureReason, detail\)/);
-assert.doesNotMatch(missionPlannerInferenceFailure, /\.\.\.fallback\(failureReason, detail\)/);
 const capabilityImport = 'import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";';
 const patchStoreImport = 'import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";';
 const patchPolicyImport = 'import { isAllowedPatchPath, isAllowedInspectionPath } from "./scripts/intelligence-patch-policy.mjs";';
 const patchGenerationImport = 'import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";';
-const generationRetryPolicyImport = 'import { canRetryPatchGenerationFailure } from "./scripts/intelligence-patch-generation-retry-policy.mjs";';
 const deterministicRepairImport = 'import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";';
 const inboxSchemaImport = 'import { validatePrivateIntelligenceMission, classifyPrivateIntelligenceMission, resolvePrivateIntelligenceInspectionPaths } from "./scripts/intelligence-inbox-schema.mjs";';
 const routinePlannerImport = 'import { buildDeterministicRoutinePlan } from "./scripts/intelligence-routine-planner.mjs";';
@@ -50,7 +31,6 @@ const retryPolicyImport = 'import { planIntelligenceRetry } from "./scripts/inte
 const githubApiErrorsImport = 'import { classifyGitHubApiFailure } from "./scripts/intelligence-github-api-errors.mjs";';
 const quarantineImport = 'import { classifyIntelligenceFailure } from "./scripts/intelligence-error-quarantine.mjs";';
 const taskNextErrorClassifierImport = 'import { classifyIntelligenceTaskNextError } from "./scripts/intelligence-task-next-error-classifier.mjs";';
-const resultCheckpointPolicyImport = 'import { shouldRetryStaleSourceAuditCheckpoint } from "./scripts/intelligence-result-checkpoint-policy.mjs";';
 const schedulerDiagnosticsImport = 'import { classifyIntelligenceSchedulerError, classifyIntelligenceSchedulerStage } from "./scripts/intelligence-scheduler-diagnostics.mjs";';
 const feedbackReviewImport = 'import { buildIntelligenceFeedbackReview } from "./scripts/intelligence-feedback-review.mjs";';
 const planHistoryImport = 'import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-history.mjs";';
@@ -63,7 +43,7 @@ const providerDiagnosticsImport = 'import { sanitizeIntelligenceProviderAttempts
 const d1RetryImport = 'import { runIntelligenceD1Migration, runIntelligenceD1OperationWithRetry } from "./scripts/intelligence-d1-retry.mjs";';
 const packageCompletionImport = 'import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";';
 if (!workerSource.includes(capabilityImport) || !workerSource.includes(patchStoreImport) || !workerSource.includes(patchPolicyImport) ||
-    !workerSource.includes(patchGenerationImport) || !workerSource.includes(generationRetryPolicyImport) || !workerSource.includes(deterministicRepairImport) || !workerSource.includes(inboxSchemaImport) ||
+    !workerSource.includes(patchGenerationImport) || !workerSource.includes(deterministicRepairImport) || !workerSource.includes(inboxSchemaImport) ||
     !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(githubApiErrorsImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(taskNextErrorClassifierImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport) || !workerSource.includes(aiBudgetPolicyImport) || !workerSource.includes(providerDiagnosticsImport) || !workerSource.includes(packageCompletionImport) || !workerSource.includes(d1RetryImport)) {
   throw new Error("Worker capability, patch storage, or private inbox schema imports were not found");
 }
@@ -72,9 +52,6 @@ const artifactSource = await readFile(new URL("./intelligence-patch-artifact.mjs
 const patchStoreSource = await readFile(new URL("./intelligence-private-patch-store.mjs", import.meta.url), "utf8");
 const patchGenerationPromptSource = await readFile(new URL("./intelligence-patch-generation.mjs", import.meta.url), "utf8");
 const patchGenerationServiceSource = await readFile(new URL("./intelligence-patch-generation-service.mjs", import.meta.url), "utf8");
-const generationRetryPolicySource = (await readFile(new URL("./intelligence-patch-generation-retry-policy.mjs", import.meta.url), "utf8"))
-  .replace("export const MAX_PATCH_GENERATION_RETRIES", "const MAX_PATCH_GENERATION_RETRIES")
-  .replace("export function canRetryPatchGenerationFailure", "function canRetryPatchGenerationFailure");
 const deterministicRepairSource = await readFile(new URL("./intelligence-deterministic-repair.mjs", import.meta.url), "utf8");
 const inboxSchemaSource = await readFile(new URL("./intelligence-inbox-schema.mjs", import.meta.url), "utf8");
 const knowledgeGraphSource = (await readFile(new URL("./intelligence-knowledge-graph.mjs", import.meta.url), "utf8"))
@@ -93,8 +70,6 @@ const retryPolicySource = (await readFile(new URL("./intelligence-retry-policy.m
 const githubApiErrorsSource = await readFile(new URL("./intelligence-github-api-errors.mjs", import.meta.url), "utf8");
 const taskNextErrorClassifierSource = (await readFile(new URL("./intelligence-task-next-error-classifier.mjs", import.meta.url), "utf8"))
   .replace("export function classifyIntelligenceTaskNextError", "function classifyIntelligenceTaskNextError");
-const resultCheckpointPolicySource = (await readFile(new URL("./intelligence-result-checkpoint-policy.mjs", import.meta.url), "utf8"))
-  .replace("export function shouldRetryStaleSourceAuditCheckpoint", "function shouldRetryStaleSourceAuditCheckpoint");
 const quarantineSource = (await readFile(new URL("./intelligence-error-quarantine.mjs", import.meta.url), "utf8"))
   .replace("export function classifyIntelligenceFailure", "function classifyIntelligenceFailure")
   .replace("export function isActiveIntelligenceQuarantine", "function isActiveIntelligenceQuarantine");
@@ -182,12 +157,10 @@ export async function generatePatchArtifact(args) {
 }
 `);
 const workerRest = workerSource.replace(taskNextErrorClassifierImport, "")
-  .replace(resultCheckpointPolicyImport, "")
   .replace(capabilityImport, "")
   .replace(patchStoreImport, "")
   .replace(patchPolicyImport, "")
   .replace(patchGenerationImport, "")
-  .replace(generationRetryPolicyImport, "")
   .replace(deterministicRepairImport, "")
   .replace(inboxSchemaImport, "")
   .replace(routinePlannerImport, "")
@@ -208,7 +181,7 @@ const workerRest = workerSource.replace(taskNextErrorClassifierImport, "")
   .replace(packageCompletionImport, packageCompletionSource)
   .replace(githubApiErrorsImport, `import { classifyGitHubApiFailure } from "${githubApiErrorsUrl}";`);
 const objectiveVerificationUrl = moduleUrl(objectiveVerificationSource);
-const workerSourceForTest = generationRetryPolicySource + "\n" + `function listDeterministicRepairRules() { return ["remove-standalone-debugger-v1"]; }\n` + taskNextErrorClassifierSource + "\n" + resultCheckpointPolicySource + "\n" + knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + providerDiagnosticsSource + "\n" + remediationPlannerSource + "\n" + d1RetrySource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
+const workerSourceForTest = `function listDeterministicRepairRules() { return ["remove-standalone-debugger-v1"]; }\n` + taskNextErrorClassifierSource + "\n" + knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + providerDiagnosticsSource + "\n" + remediationPlannerSource + "\n" + d1RetrySource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
 import { generatePatchArtifact } from "${patchGenerationTestUrl}";
 import { validatePrivateIntelligenceMission } from "${inboxSchemaUrl}";
 const INTELLIGENCE_ACTION_TYPES = ${JSON.stringify(INTELLIGENCE_ACTION_TYPES)};
@@ -224,7 +197,6 @@ try {
 const patchStoreModule = await import(patchStoreUrl);
 const worker = workerModule.default;
 const { verifyIntelligenceReport, validateIntelligenceWorkPackage, persistIntelligencePackageReport,
-  buildIntelligencePatchTaskExpectedRequestHashes,
   isWorkersAIDailyQuotaCircuitOpen, nextWorkersAIDailyResetAt } = workerModule;
 
 function mockDb() {
@@ -764,19 +736,6 @@ test("private patch retrieval is authenticated, rate-limited, digest-verified, a
   assert.match(route, /diff:artifact\.diff/);
 });
 
-test("patch task result hashes bind immutable objective, base, paths, and allowed generation route", async () => {
-  const baseSha = "c".repeat(40);
-  const objective = "Add a bounded regression test for the patch request integrity contract";
-  const targetPaths = ["scripts/intelligence-capabilities.test.mjs"];
-  const hashes = await buildIntelligencePatchTaskExpectedRequestHashes({ baseSha, objective, targetPaths });
-  assert.ok(hashes.length >= 1);
-  assert.ok(hashes.every(hash => /^[A-Za-z0-9_-]{43}$/.test(hash)));
-  assert.equal(new Set(hashes).size, hashes.length);
-  assert.deepEqual(await buildIntelligencePatchTaskExpectedRequestHashes({ baseSha: "invalid", objective, targetPaths }), []);
-  assert.deepEqual(await buildIntelligencePatchTaskExpectedRequestHashes({ baseSha, objective, targetPaths: ["docs/readme.md"] }), []);
-  assert.ok(workerSource.includes("buildIntelligencePatchTaskExpectedRequestHashes"));
-  assert.ok(workerSource.includes("targetPathsMatch"));
-});
 test("patch proposal task reports are independently verified and bound to private artifact metadata", () => {
   const proposalId = "123e4567-e89b-42d3-a456-426614174000";
   const report = {
@@ -814,8 +773,7 @@ test("Agent patch proposal runner checkpoints an immutable base and scopes its s
   assert.match(workerSource, /buildIntelligencePatchGenerationRequestId\(id, parsedReport\.baseSha\)/);
   assert.match(workerSource, /parsedReport\.requestId !== expectedRequestId/);
   assert.match(workerSource, /checkpoint\.baseSha !== parsedReport\.baseSha/);
-  assert.match(workerSource, /!expectedHashes\.includes\(parsedReport\.requestHash\)/);
-  assert.match(workerSource, /targetPathsMatch/);
+  assert.match(workerSource, /parsedReport\.requestHash !== expectedHash/);
 });
 
 test("Agent API stale-claim recovery includes package-bound allowlisted tasks", () => {
@@ -823,30 +781,30 @@ test("Agent API stale-claim recovery includes package-bound allowlisted tasks", 
   const end = workerSource.indexOf("const checkpointMatch", start);
   assert.ok(start >= 0 && end > start, "Agent task-claim route must exist");
   const route = workerSource.slice(start, end);
-  assert.match(route, /task_table_intelligence_tasks/);
-  assert.match(route, /task_table_intelligence_work_packages/);
-  assert.match(route, /task_table_intelligence_task_dependencies/);
-  assert.match(route, /task_table_intelligence_task_quarantine/);
-  assert.match(route, /diagnosticStage = tableStage/);
   assert.equal((route.match(/UPDATE intelligence_tasks SET status='blocked'/g) || []).length, 1);
   assert.equal((route.match(/UPDATE intelligence_tasks SET status='accepted'/g) || []).length, 1);
-  assert.match(route, /datetime\(agent_claimed_at\)<datetime\('now','-15 minutes'\)/);
+  assert.match(route, /datetime\(agent_claimed_at\)\s*<\s*datetime\('now','-15 minutes'\)/);
   assert.match(route, /action_type IN \('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch'\)/);
-  assert.match(route, /resolveIntelligenceAuthorizedTaskIds/,
-    "claim selection must revalidate each package task against its persisted allowedActions");
-  assert.match(route, /COALESCE\(action_payload,'\{\}'\)=COALESCE\(\?,'\{\}'\)/,
-    "the atomic claim update must bind the candidate payload");
-  assert.match(route, /work_package_id IS \?/,
-    "the atomic claim update must bind the candidate work package");
-  assert.match(route, /WHERE id=\? AND COALESCE\(action_payload,'\{\}'\)=COALESCE\(\?,'\{\}'\) AND work_package_id IS \?.*status IN \('queued','accepted','retry_wait'\)/s,
-    "the atomic claim update must repeat payload, package, and status guards");
+  assert.match(workerSource, /function parseIntelligencePackageAllowedActions\(scopeJson\)/);
+  assert.match(workerSource, /async function resolveIntelligenceAuthorizedTaskIds\(env, taskRows\)/);
+  assert.match(route, /resolveIntelligenceAuthorizedTaskIds\(env, taskRows\)/,
+    "claim recovery and candidate selection must validate persisted package scope in bounded JavaScript");
+  assert.match(route, /const candidateRows = await runIntelligenceD1OperationWithRetry/);
+  assert.match(route, /const candidate = \(candidateRows\.results \|\| \[\]\)\.find/);
+  assert.match(route, /work_package_id IS \? AND action_type=\?/, "claim compare-and-set must bind the exact validated package and action");
+  assert.doesNotMatch(route, /json_each\(/,
+    "the critical task-claim route must not use nested JSON table functions in D1 statements");
   const checkpointStart = workerSource.indexOf("const checkpointMatch", start);
   const resultStart = workerSource.indexOf("const agentResultMatch", checkpointStart);
   const resultEnd = workerSource.indexOf('return error("Not found",404);', resultStart);
-  assert.match(workerSource.slice(checkpointStart, resultStart), /json_each\(CASE WHEN json_valid\(wp\.scope_json\) THEN wp\.scope_json ELSE '\{\}' END, '\$\.allowedActions'\)/,
-    "checkpoint writes must reject tasks outside their package scope");
-  assert.match(workerSource.slice(resultStart, resultEnd), /json_each\(CASE WHEN json_valid\(wp\.scope_json\) THEN wp\.scope_json ELSE '\{\}' END, '\$\.allowedActions'\)/,
-    "result commits must reject tasks outside their package scope");
+  assert.match(workerSource.slice(checkpointStart, resultStart), /work_package_id IS \? AND action_type=\?/, "checkpoint commit must compare the exact validated task scope");
+  assert.match(workerSource.slice(checkpointStart, resultStart), /isIntelligenceTaskPackageAuthorized\(env, before\)/,
+    "checkpoint writes must validate package scope before updating");
+  assert.match(workerSource.slice(resultStart, resultEnd), /work_package_id IS \? AND action_type=\?/, "result commit must compare the exact validated task scope");
+  assert.match(workerSource.slice(resultStart, resultEnd), /isIntelligenceTaskPackageAuthorized\(env, before\)/,
+    "result commits must validate package scope before updating");
+  assert.doesNotMatch(workerSource.slice(checkpointStart, resultEnd), /json_each\(/,
+    "checkpoint and result routes must avoid nested JSON table functions in D1 statements");
 });
 
 test("owner task hub validates proposal-only payloads before queueing", () => {
@@ -929,9 +887,7 @@ test("AI patch generation endpoint has a strict bounded request and storage-only
   assert.match(route, /status='prepared'/);
   assert.ok(route.includes("validation_mode=?,created_at=?,updated_at=CURRENT_TIMESTAMP"),
     "the durable proposal timestamp must use the artifact ISO-8601 timestamp, not SQLite CURRENT_TIMESTAMP formatting");
-  assert.ok(route.includes("persistedValidationMode,artifact.createdAt,body.requestId"));
-  assert.match(route, /const persistedValidationMode = multiRequest\s*\? "multi_file_validate_only"\s*:\s*"bounded_single_file_validate_only"/,
-    "the stored API contract must normalize internal deterministic validator modes to the single-file proposal contract");
+  assert.ok(route.includes("generated.validation.mode,artifact.createdAt,body.requestId"));
   assert.doesNotMatch(route, /diff\s*:/);
   assert.match(route, /validationMode:row\.validation_mode/);
   const generationFailure = route.slice(route.indexOf("if (!generated.ok)"), route.indexOf("const artifact = generated.artifact"));
@@ -958,7 +914,7 @@ test("stale processing patch requests fail closed without regenerating under the
   assert.match(route, /status='failed',failure_code='processing_timeout'/);
   assert.match(route, /datetime\(updated_at\)<datetime\('now','-10 minutes'\)/);
   assert.match(route, /previous generation attempt expired; submit a new request ID/);
-  const processingBranch = route.slice(route.indexOf('if (existing.status === "processing")'), route.indexOf('return conflict("terminal_request_or_retry_limit","This generation request is terminal or its bounded retry limit is exhausted;'));
+  const processingBranch = route.slice(route.indexOf('if (existing.status === "processing")'), route.indexOf('return error("This generation request is terminal;'));
   assert.doesNotMatch(processingBranch, /generatePatchArtifact/,
     "an uncertain prior AI attempt must never be silently regenerated with the same request ID");
   assert.match(runnerSource, /already in progress\|concurrently reserved/);
@@ -1666,9 +1622,10 @@ test("MEHRAN Intelligence Agent API is enabled only behind its dedicated bearer 
   assert.match(route, /claimMode === "deterministic-repair-proposals"/);
   assert.match(route, /claimMode === "deterministic"/);
   assert.match(route, /claimMode === "patch-proposals-only"[\s\S]*?"'propose_code_patch'"/);
-  assert.match(route, /deterministicProposalMode[\s\S]*?JSON\.parse\(String\(row\.action_payload \|\| "\{\}"\)\)\.deterministicOnly === true/);
+  assert.match(route, /deterministicProposalMode[\s\S]*?json_valid\(t\.action_payload\)[\s\S]*?json_extract\(t\.action_payload,'\$\.deterministicOnly'\)=1/);
+  assert.match(route, /json_valid\(action_payload\) AND json_extract\(action_payload,'\$\.deterministicOnly'\)=1/);
   assert.match(route, /claimMode === "all"[\s\S]*?"'repository_quality_check'/);
-  assert.match(route, /datetime\(agent_claimed_at\)<datetime\('now','-15 minutes'\)/);
+  assert.match(route, /agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\) < datetime\('now','-15 minutes'\)/);
   assert.match(route, /agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\)>=datetime\('now','-15 minutes'\)/);
   assert.doesNotMatch(route, /work_package_id IS NULL AND agent_claimed_at IS NOT NULL/,
     "agent API recovery must also release expired claims from durable work packages");
@@ -1730,7 +1687,7 @@ test("scheduled Intelligence runner is single-flight, secret-backed and restrict
     "each scheduled tick must bound both task count and execution time");
   assert.match(runner, /remaining eligible tasks stay queued for the next scheduled tick/,
     "unclaimed work must remain queued when the execution budget is reached");
-  assert.match(workerSource, /datetime\(agent_claimed_at\)<datetime\('now','-15 minutes'\)/,
+  assert.match(workerSource, /datetime\(agent_claimed_at\) < datetime\('now','-15 minutes'\)/,
     "claim recovery must use the documented 15-minute ownership window");
   assert.match(runner, /if: github\.ref == 'refs\/heads\/main'/);
   assert.match(runner, /permissions:\s*contents:\s*read/,
@@ -2831,7 +2788,7 @@ test("SOCIAL bot owners can rotate active credentials and delete only their own 
 
 test("SOCIAL account deletion reauthenticates, removes external media and cleans account-owned data", () => {
   const start = workerSource.indexOf("async function socialDeleteAccount");
-  const end = workerSource.indexOf("\n\nasync function ensureIntelligenceRunnerTelemetryTable", start);
+  const end = workerSource.indexOf("\n}\n\nexport default", start);
   const handler = workerSource.slice(start, end);
   assert.ok(start >= 0 && end > start, "socialDeleteAccount implementation must exist");
   for (const marker of [
@@ -2854,7 +2811,7 @@ test("SOCIAL account deletion reauthenticates, removes external media and cleans
 
 test("SOCIAL deletion transfers owned communities only to active existing members", () => {
   const start = workerSource.indexOf("async function socialDeleteAccount");
-  const end = workerSource.indexOf("\n\nasync function ensureIntelligenceRunnerTelemetryTable", start);
+  const end = workerSource.indexOf("\n}\n\nexport default", start);
   const handler = workerSource.slice(start, end);
   assert.ok(handler.includes("JOIN social_users u ON u.id=cm.user_id") && handler.includes("u.is_active=1"));
   assert.ok(handler.includes("UPDATE social_conversation_members SET role='owner'") && handler.includes("c.owner_id=social_conversation_members.user_id"));
@@ -3166,8 +3123,7 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
   assert.ok(route.includes('path === "/agent/v1/work-packages/scope-diagnostics" && method === "GET"'), "scope diagnostics must be an explicit owner-only GET route");
   assert.ok(route.includes('let proposalQueueStage = "ensure_proposal_table"') && route.includes("INTELLIGENCE_PROPOSAL_QUEUE_FAILURE"), "proposal queue must expose a sanitized D1 failure stage");
   assert.ok(route.includes('diagnostic: { stage: safeStage, code: safeCode }'), "proposal queue failures must expose only allowlisted stage and code");
-  assert.ok(route.includes('let diagnosticStage = "d1_connectivity_probe"') && route.includes('diagnosticStage = "package_status_count"') && route.includes('diagnosticStage = "package_status_summary"') && route.includes("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE"), "scope diagnostics must separate connectivity, basic status counts, and aggregate-query stages");
-  assert.ok(route.includes('package_table_intelligence_work_packages') && route.includes('package_table_intelligence_tasks') && route.includes('SELECT 1 AS ok FROM ${tableName} LIMIT 1'), "scope diagnostics must expose a distinct stage for each direct required-table probe");
+  assert.ok(route.includes('let diagnosticStage = "package_status_summary"') && route.includes("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE"), "scope diagnostics must expose a sanitized D1 failure stage instead of an opaque 500");
   assert.ok(route.includes('diagnostic: { stage: safeStage, code: safeCode }'), "scope diagnostics failures must return only allowlisted stage and error codes");
   assert.ok(route.includes('packages: {') && route.includes('aggregateOnly: false') && route.includes('reviewRequiredCount'), "scope diagnostics must retain aggregate counts while exposing bounded blocker details");
   assert.ok(route.includes('blockersTruncated: blockers.length === 10') && route.includes('LIMIT 10'), "scope diagnostics must cap blocker detail at ten packages");
@@ -3180,9 +3136,16 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
   assert.ok(route.includes("attentionObjectiveVerificationSummary") && route.includes("$.objectiveVerification.reason"), "scope diagnostics must summarize acceptance-criteria verification reasons");
   assert.ok(route.includes("WHERE wp.status='attention_required'") && route.includes("LIMIT 40") && route.includes("LIMIT 20"), "attention-required diagnostics must be scoped and bounded");
   assert.ok(route.includes("generatorLock") && route.includes("leaseActive") && route.includes("expiresAt"), "scope diagnostics must expose only bounded generator lease metadata");
-  assert.ok(route.includes("json_each(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.allowedActions')"), "scope diagnostics must safely classify malformed or missing legacy scope JSON");
-  assert.ok(route.includes("it.work_package_id=intelligence_work_packages.id") && route.includes("authorized.value=it.action_type"), "scope diagnostics must verify every package task against its declared action authorization");
-  assert.ok(route.includes("EXISTS (SELECT 1 FROM intelligence_tasks it WHERE it.work_package_id=intelligence_work_packages.id)"), "empty legacy packages must be flagged for review");
+  assert.ok(route.includes("parseIntelligencePackageAllowedActions(packageRow.scope_json)"), "scope diagnostics must validate package authorization in bounded JavaScript");
+  const packageSummaryStart = route.indexOf('diagnosticStage = "package_status_summary"');
+  const packageSummaryEnd = route.indexOf("// Read-only breakdown for attention-required packages.", packageSummaryStart);
+  assert.ok(packageSummaryStart >= 0 && packageSummaryEnd > packageSummaryStart);
+  assert.doesNotMatch(route.slice(packageSummaryStart, packageSummaryEnd), /json_each\(/, "package authorization summary must avoid nested D1 JSON table functions");
+  assert.ok(route.includes("taskActions.every(action => allowedActions.includes(action))"), "scope diagnostics must compare every sampled task action with its package scope");
+  assert.ok(route.includes("authorizationDetailsTruncated"), "scope diagnostics must disclose when bounded authorization sampling is truncated");
+  assert.doesNotMatch(route, /json_each\(/, "all scope diagnostics queries must avoid nested D1 JSON table functions");
+  assert.ok(route.includes("taskEligibilityCounts") && route.includes("dependenciesByTask"), "task eligibility must be classified from bounded D1 rows in JavaScript");
+  assert.ok(route.includes("taskActionsByPackage") && route.includes("taskActions.length === 0"), "empty legacy packages must be flagged for review");
   assert.ok(route.includes("GROUP BY status ORDER BY status LIMIT 20"), "scope diagnostics must bound grouped output");
   assert.ok(route.includes("const ownerOrchestrationRoute =") && route.includes('path === "/agent/v1/work-packages/scope-diagnostics" && method === "GET"'), "scope diagnostics must use owner orchestration authentication");
   assert.ok(route.includes('const structuredCode = /"failureCode"\\s*:\\s*"([a-z0-9_]+)"/i'), "structured failure codes must be extracted from JSON with whitespace-aware matching");
@@ -3727,7 +3690,7 @@ test("Agent task claim tokens fence checkpoint and result commits to the current
   const checkpointStart = workerSource.indexOf('const checkpointMatch', claimStart);
   const claimRoute = workerSource.slice(claimStart, checkpointStart);
   assert.match(claimRoute, /UPDATE intelligence_tasks SET status='in_progress'.*agent_claim_token_hash=\?/s);
-  assert.match(claimRoute, /COALESCE\(action_payload,'\{\}'\)=COALESCE\(\?,'\{\}'\) AND work_package_id IS \?/);
+  assert.match(claimRoute, /WHERE id=\? AND status IN \('queued','accepted','retry_wait'\)/);
   assert.match(claimRoute, /if \(!Number\(claimed\?\.meta\?\.changes \|\| 0\)\) return json\(\{success:true,task:null,retry:true\}\)/);
   assert.match(claimRoute, /formatIntelligenceTask\(row\),claimToken/);
   const resultStart = workerSource.indexOf('const agentResultMatch', checkpointStart);
@@ -3757,8 +3720,8 @@ test("Agent task claim tokens fence checkpoint and result commits to the current
     "scheduled claim must atomically enforce the package action scope");
   assert.ok(schedulerClaim.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=intelligence_tasks.id AND p.status<>'completed')"),
     "scheduled claim must atomically re-check dependency completion after candidate selection");
-  assert.ok(claimRoute.includes("resolveIntelligenceAuthorizedTaskIds"),
-    "agent claim and stale-retry recovery must reject package tasks without explicit action authorization");
+  assert.ok(claimRoute.includes("resolveIntelligenceAuthorizedTaskIds(env, taskRows)"),
+    "agent claim and stale-retry recovery must reject package tasks without explicit action authorization before D1 updates");
   assert.ok(workerSource.includes("json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions')"),
     "every package-bound runner guard must safely handle malformed legacy JSON");
   assert.match(claimRoute, /agent_claim_token_hash='',last_error_code='claim_expired_max_attempts'/);
@@ -3816,6 +3779,15 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
       return {
         bind(...values) { args = values; return this; },
         async all() {
+          if (sql.includes("SELECT id,work_package_id,action_type FROM intelligence_tasks") || sql.includes("SELECT t.id,t.work_package_id,t.action_type FROM intelligence_tasks t")) {
+            const r = state.row;
+            const expired = r.status === "in_progress" && state.expired &&
+              r.agent_claimed_at && Date.parse(r.agent_claimed_at) < Date.now() - 15 * 60 * 1000;
+            const maxed = Number(r.attempts) >= Number(r.max_attempts);
+            const matchesLimit = sql.includes("COALESCE(attempts,0)>=COALESCE(max_attempts,3)") ? maxed :
+              sql.includes("COALESCE(t.attempts,0)<COALESCE(t.max_attempts,3)") ? !maxed : false;
+            return { results: expired && matchesLimit ? [{ id: r.id, work_package_id: r.work_package_id, action_type: r.action_type }] : [] };
+          }
           if (sql.includes("SELECT t.id,t.status,t.work_package_id,t.action_type,t.action_payload FROM intelligence_tasks t")) {
             if (state.releaseCandidates) {
               state.candidateReads++;
@@ -3828,63 +3800,16 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
             const candidate = !state.quarantineActive &&
               ["queued", "accepted", "retry_wait"].includes(r.status) && retryIsDue &&
               Number(r.attempts) < Number(r.max_attempts)
-              ? [{ id: r.id, status: r.status, work_package_id: r.work_package_id,
-                  action_type: r.action_type, action_payload: r.action_payload }] : [];
-            if (candidate.length && quarantineAfterCandidateRead) state.quarantineActive = true;
-            return { results: candidate };
-          }
-          if (sql.includes("SELECT id,work_package_id,action_type FROM intelligence_tasks")) {
-            const r = state.row;
-            return { results: state.expired && r.status === "in_progress" &&
-              Number(r.attempts) >= Number(r.max_attempts)
-              ? [{ id:r.id, work_package_id:r.work_package_id, action_type:r.action_type }] : [] };
-          }
-          if (sql.includes("SELECT t.id,t.work_package_id,t.action_type FROM intelligence_tasks t")) {
-            const r = state.row;
-            return { results: state.expired && r.status === "in_progress" &&
-              Number(r.attempts) < Number(r.max_attempts)
-              ? [{ id:r.id, work_package_id:r.work_package_id, action_type:r.action_type }] : [] };
-          }
-          if (sql.includes("SELECT id,work_package_id,action_type FROM intelligence_tasks") && sql.includes("awaiting_approval")) {
-            return { results: [] };
-          }
-          if (sql.includes("SELECT t.id,t.status,t.work_package_id,t.action_type,t.action_payload FROM intelligence_tasks t")) {
-            if (state.releaseCandidates) {
-              state.candidateReads++;
-              if (state.candidateReads === 2) state.releaseCandidates.release();
-              await state.releaseCandidates.gate;
-            }
-            const r = state.row;
-            const retryIsDue = r.status !== "retry_wait" || !r.next_attempt_at || Date.parse(r.next_attempt_at) <= Date.now();
-            const candidate = !state.quarantineActive &&
-              ["queued", "accepted", "retry_wait"].includes(r.status) && retryIsDue &&
-              Number(r.attempts) < Number(r.max_attempts)
-              ? [{ id:r.id, status:r.status, work_package_id:r.work_package_id, action_type:r.action_type, action_payload:r.action_payload }] : [];
-            if (candidate.length && quarantineAfterCandidateRead) state.quarantineActive = true;
-            return { results:candidate };
-          }
-          throw new Error("Unexpected claim lifecycle all(): " + sql);
-        },
-        async first() {
-          if (sql.includes("SELECT 1 AS ok")) return { ok: 1 };
-          if (sql.includes("SELECT t.id,t.status FROM intelligence_tasks t")) {
-            if (state.releaseCandidates) {
-              state.candidateReads++;
-              if (state.candidateReads === 2) state.releaseCandidates.release();
-              await state.releaseCandidates.gate;
-            }
-            const r = state.row;
-            const retryIsDue = r.status !== "retry_wait" ||
-              !r.next_attempt_at || Date.parse(r.next_attempt_at) <= Date.now();
-            const candidate = !state.quarantineActive &&
-              ["queued", "accepted", "retry_wait"].includes(r.status) && retryIsDue &&
-              Number(r.attempts) < Number(r.max_attempts)
-              ? { id: r.id, status: r.status } : null;
+              ? { id: r.id, status: r.status, work_package_id: r.work_package_id, action_type: r.action_type, action_payload: r.action_payload } : null;
             // Simulate another actor activating quarantine after candidate
             // selection but before the route's atomic UPDATE commits.
             if (candidate && quarantineAfterCandidateRead) state.quarantineActive = true;
-            return candidate;
+            return { results: candidate ? [candidate] : [] };
           }
+          if (sql.includes("SELECT id,scope_json FROM intelligence_work_packages")) return { results: [] };
+          throw new Error("Unexpected claim lifecycle all(): " + sql);
+        },
+        async first() {
           if (sql.includes("SELECT * FROM intelligence_tasks WHERE id=?")) {
             return args[0] === state.row.id ? { ...state.row } : null;
           }
@@ -4712,7 +4637,7 @@ test("active quarantine records are excluded from task selection and the atomic 
   const claimRoute = workerSource.slice(claimRouteStart, claimRouteEnd);
   assert.ok(claimRoute.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=t.id AND q.status='active')"), "candidate selection must exclude active quarantine");
   const atomicClaimStart = claimRoute.indexOf("const claimed = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(");
-  const atomicClaimEnd = claimRoute.indexOf(").bind(claimTokenHash,candidate.id,candidate.action_payload", atomicClaimStart);
+  const atomicClaimEnd = claimRoute.indexOf(").bind(claimTokenHash,candidate.id,candidate.action_payload ?? \"{}\",candidate.work_package_id ?? null,candidate.action_type).run()", atomicClaimStart);
   assert.ok(atomicClaimStart >= 0 && atomicClaimEnd > atomicClaimStart, "atomic claim UPDATE must be present");
   const atomicClaimSql = claimRoute.slice(atomicClaimStart, atomicClaimEnd);
   assert.ok(atomicClaimSql.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active')"), "atomic claim UPDATE must exclude active quarantine");
@@ -4793,18 +4718,16 @@ test("scheduled and Worker-dispatched runner ticks are serialized", () => {
   assert.ok(runnerSource.includes("workflow_dispatch:"));
 });
 
-test("patch generation persists allowlisted transient failures and permits bounded same-ID retries", () => {
+test("patch generation persists transient model failures and permits only same-ID model-request retry", () => {
   const routeStart = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/generate" && method === "POST")');
   const routeEnd = workerSource.indexOf('if (path === "/agent/v1/patch-proposals" && method === "POST")', routeStart);
   assert.ok(routeStart >= 0 && routeEnd > routeStart, "patch generation route must exist");
   const route = workerSource.slice(routeStart, routeEnd);
   assert.match(route, /status='failed',failure_code=\?,updated_at=CURRENT_TIMESTAMP WHERE request_id=\? AND status='processing'/);
-  assert.match(route, /existing\.status === "failed" &&/);
-  assert.match(route, /canRetryPatchGenerationFailure\(existing\.failure_code, Number\(existing\.retry_count/);
+  assert.match(route, /existing\.status === "failed" && existing\.failure_code === "model_request_failed"/);
   assert.match(route, /retryingExistingRequest = true/);
-  assert.match(route, /retry_count=COALESCE\(retry_count,0\)\+1/);
-  assert.match(route, /COALESCE\(retry_count,0\)<2/);
-  assert.match(route, /terminal or its bounded retry limit is exhausted/);
+  assert.match(route, /status='processing',failure_code=''.*failure_code='model_request_failed'/);
+  assert.match(route, /This generation request is terminal; submit a new request ID to retry/);
 });
 
 test("runner outcome and diagnostics artifacts are bound to exact workflow attempts", () => {
