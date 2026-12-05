@@ -206,6 +206,7 @@ try {
 const patchStoreModule = await import(patchStoreUrl);
 const worker = workerModule.default;
 const { verifyIntelligenceReport, validateIntelligenceWorkPackage, persistIntelligencePackageReport,
+  buildIntelligencePatchTaskExpectedRequestHashes,
   isWorkersAIDailyQuotaCircuitOpen, nextWorkersAIDailyResetAt } = workerModule;
 
 function mockDb() {
@@ -745,6 +746,21 @@ test("private patch retrieval is authenticated, rate-limited, digest-verified, a
   assert.match(route, /diff:artifact\.diff/);
 });
 
+test("patch task result hashes bind immutable objective, base, paths, and allowed generation route", async () => {
+  const baseSha = "c".repeat(40);
+  const objective = "Add a bounded regression test for the patch request integrity contract";
+  const targetPaths = ["scripts/intelligence-capabilities.test.mjs"];
+  const hashes = await buildIntelligencePatchTaskExpectedRequestHashes({ baseSha, objective, targetPaths });
+  const { listDeterministicRepairRules } = await import("./intelligence-deterministic-repair.mjs");
+  assert.equal(hashes.length, 1 + listDeterministicRepairRules().length);
+  assert.equal(new Set(hashes).size, hashes.length);
+  assert.deepEqual(await buildIntelligencePatchTaskExpectedRequestHashes({ baseSha: "invalid", objective, targetPaths }), []);
+  assert.deepEqual(await buildIntelligencePatchTaskExpectedRequestHashes({ baseSha, objective, targetPaths: ["worker.js"] }), []);
+  const routeStart = workerSource.indexOf('if (path === "/agent/v1/tasks/"');
+  const route = workerSource.slice(routeStart, routeStart + 18000);
+  assert.match(route, /buildIntelligencePatchTaskExpectedRequestHashes/);
+  assert.match(route, /targetPathsMatch/);
+});
 test("patch proposal task reports are independently verified and bound to private artifact metadata", () => {
   const proposalId = "123e4567-e89b-42d3-a456-426614174000";
   const report = {

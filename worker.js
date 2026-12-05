@@ -181,6 +181,18 @@ async function buildIntelligencePatchGenerationRequestId(taskId, baseSha) {
   );
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
+// Request hashes bind the exact immutable objective, path set, and generation route.
+export async function buildIntelligencePatchTaskExpectedRequestHashes({ baseSha, objective, targetPaths } = {}) {
+  if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha) ||
+      typeof objective !== "string" || objective.trim().length < 12 || objective.length > 800 ||
+      !Array.isArray(targetPaths) || targetPaths.length < 1 || targetPaths.length > 4 ||
+      new Set(targetPaths).size !== targetPaths.length || targetPaths.some(path => !isAllowedPatchPath(path))) {
+    return [];
+  }
+  const immutablePrefix = baseSha + "\n" + objective.trim() + "\n" + targetPaths.join("\n") + "\n";
+  const routes = ["ai", ...listDeterministicRepairRules()];
+  return Promise.all(routes.map(route => sha256(immutablePrefix + route)));
+}
 
 async function hashPassword(password, iterations = PBKDF2_ITERATIONS) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -9688,12 +9700,25 @@ export default {
                 expectedPayload = JSON.parse(before.action_payload || "{}");
                 checkpoint = JSON.parse(before.checkpoint_json || "{}");
               } catch { return error("Stored patch-task payload or checkpoint is invalid.",422); }
-              const expectedHash = await sha256(parsedReport.baseSha + "\n" + String(expectedPayload.objective || "").trim() + "\n" + String(expectedPayload.targetPath || ""));
+              const expectedTargetPaths = Array.isArray(expectedPayload?.targetPaths)
+                ? expectedPayload.targetPaths
+                : [expectedPayload?.targetPath];
+              const reportedTargetPaths = Array.isArray(parsedReport.targetPaths)
+                ? parsedReport.targetPaths
+                : [parsedReport.targetPath];
+              const expectedHashes = await buildIntelligencePatchTaskExpectedRequestHashes({
+                baseSha: parsedReport.baseSha,
+                objective: expectedPayload?.objective,
+                targetPaths: expectedTargetPaths
+              });
               const expectedRequestId = await buildIntelligencePatchGenerationRequestId(id, parsedReport.baseSha);
+              const targetPathsMatch = expectedTargetPaths.length >= 1 && expectedTargetPaths.length <= 4 &&
+                JSON.stringify(reportedTargetPaths) === JSON.stringify(expectedTargetPaths);
               if (!expectedPayload || typeof expectedPayload.objective !== "string" ||
-                  parsedReport.requestId !== expectedRequestId || parsedReport.targetPath !== expectedPayload.targetPath || checkpoint.baseSha !== parsedReport.baseSha ||
-                  parsedReport.requestHash !== expectedHash) {
-                return error("Patch proposal report does not match the immutable task objective, ID, and base commit.",422);
+                  parsedReport.requestId !== expectedRequestId || parsedReport.targetPath !== expectedTargetPaths[0] ||
+                  !targetPathsMatch || checkpoint.baseSha !== parsedReport.baseSha ||
+                  !expectedHashes.includes(parsedReport.requestHash)) {
+                return error("Patch proposal report does not match the immutable task objective, ID, path set, and base commit.",422);
               }
             }
           }
