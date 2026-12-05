@@ -34,7 +34,7 @@ export function extractIntelligenceRequestFailures(log, limit = 30) {
   if (typeof log !== "string" || !Number.isInteger(limit) || limit < 1) return [];
   const prefix = "[request-failure] ";
   const failures = [];
-  for (const line of log.split(/\\r?\\n/)) {
+  for (const line of log.split(/\r?\n/)) {
     if (!line.startsWith(prefix) || line.length > 32768) continue;
     try {
       const safe = sanitizeIntelligenceRequestFailure(JSON.parse(line.slice(prefix.length)));
