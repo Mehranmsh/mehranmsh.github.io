@@ -918,8 +918,8 @@ test("stale processing patch requests fail closed without regenerating under the
   assert.match(route, /existing\.status === "processing"/);
   assert.match(route, /status='failed',failure_code='processing_timeout'/);
   assert.match(route, /datetime\(updated_at\)<datetime\('now','-10 minutes'\)/);
-  assert.match(route, /previous generation attempt expired; submit a new request ID/);
-  const processingBranch = route.slice(route.indexOf('if (existing.status === "processing")'), route.indexOf('return error("This generation request is terminal or its bounded retry limit is exhausted;'));
+  assert.match(route, /patchRequestConflict\("The previous generation attempt expired; submit a new request ID\.","generation_attempt_expired"\)/);
+  const processingBranch = route.slice(route.indexOf('if (existing.status === "processing")'), route.indexOf('return patchRequestConflict("This generation request is terminal or its bounded retry limit is exhausted;'));
   assert.doesNotMatch(processingBranch, /generatePatchArtifact/,
     "an uncertain prior AI attempt must never be silently regenerated with the same request ID");
   assert.match(runnerSource, /already in progress\|concurrently reserved/);

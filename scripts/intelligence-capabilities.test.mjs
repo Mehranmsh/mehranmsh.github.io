@@ -1289,7 +1289,7 @@ test("Patch generation replay is idempotent across stored, prepared, processing,
   const storedReplay = route.indexOf('if (existing.status === "stored") return responseFor(existing)');
   const preparedRecovery = route.indexOf('if (existing.status === "prepared")');
   const processingGuard = route.indexOf('if (existing.status === "processing")');
-  const terminalGuard = route.indexOf('return error("This generation request is terminal or its bounded retry limit is exhausted; submit a new request ID only for a new task.",409)');
+  const terminalGuard = route.indexOf('return patchRequestConflict("This generation request is terminal or its bounded retry limit is exhausted; submit a new request ID only for a new task.","generation_terminal_or_retry_exhausted")');
   const freshReservation = route.indexOf("INSERT OR IGNORE INTO intelligence_patch_generation_requests");
   const inference = route.indexOf("const generated = await generatePatchArtifact");
   assert.ok(storedReplay >= 0 && preparedRecovery > storedReplay);
@@ -1297,10 +1297,10 @@ test("Patch generation replay is idempotent across stored, prepared, processing,
   assert.ok(freshReservation > terminalGuard && inference > freshReservation);
   assert.match(route, /if \(existing\.status === "stored"\) return responseFor\(existing\)/);
   assert.match(route, /if \(existing\.status === "prepared"\)[\s\S]*?verifyPrivatePatchArtifactAtPath/);
-  assert.match(route, /if \(current\?\.status === "processing"\) return error\("This generation request is already in progress; retry the same request ID later\.",409\)/);
+  assert.match(route, /if \(current\?\.status === "processing"\) return patchRequestConflict\("This generation request is already in progress; retry the same request ID later\.","generation_processing_active"\)/);
   assert.match(route, /status='failed',failure_code='processing_timeout'/);
   assert.match(route, /The previous generation attempt expired; submit a new request ID/);
-  assert.match(route, /if \(existing\.status === "processing"\)[\s\S]*?return error\("The previous generation attempt expired; submit a new request ID\.",409\)/);
+  assert.match(route, /if \(existing\.status === "processing"\)[\s\S]*?return patchRequestConflict\("The previous generation attempt expired; submit a new request ID\.","generation_attempt_expired"\)/);
   assert.match(route, /if \(existing\.status === "prepared"\)[\s\S]*?finalizePatchGenerationRequest/);
 });
 
