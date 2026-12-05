@@ -3784,7 +3784,9 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
             const expired = r.status === "in_progress" && state.expired &&
               r.agent_claimed_at && Date.parse(r.agent_claimed_at) < Date.now() - 15 * 60 * 1000;
             const maxed = Number(r.attempts) >= Number(r.max_attempts);
-            return { results: expired && maxed && sql.includes("status='in_progress'") ? [{ id: r.id, work_package_id: r.work_package_id, action_type: r.action_type }] : [] };
+            const matchesLimit = sql.includes("COALESCE(attempts,0)>=COALESCE(max_attempts,3)") ? maxed :
+              sql.includes("COALESCE(t.attempts,0)<COALESCE(t.max_attempts,3)") ? !maxed : false;
+            return { results: expired && matchesLimit ? [{ id: r.id, work_package_id: r.work_package_id, action_type: r.action_type }] : [] };
           }
           if (sql.includes("SELECT t.id,t.status,t.work_package_id,t.action_type,t.action_payload FROM intelligence_tasks t")) {
             if (state.releaseCandidates) {
