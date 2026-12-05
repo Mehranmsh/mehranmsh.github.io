@@ -797,10 +797,10 @@ test("Agent API stale-claim recovery includes package-bound allowlisted tasks", 
   const checkpointStart = workerSource.indexOf("const checkpointMatch", start);
   const resultStart = workerSource.indexOf("const agentResultMatch", checkpointStart);
   const resultEnd = workerSource.indexOf('return error("Not found",404);', resultStart);
-  assert.match(workerSource.slice(checkpointStart, resultStart), /work_package_id IS \\? AND action_type=\\?/, "checkpoint commit must compare the exact validated task scope");
+  assert.match(workerSource.slice(checkpointStart, resultStart), /work_package_id IS \? AND action_type=\?/, "checkpoint commit must compare the exact validated task scope");
   assert.match(workerSource.slice(checkpointStart, resultStart), /isIntelligenceTaskPackageAuthorized\(env, before\)/,
     "checkpoint writes must validate package scope before updating");
-  assert.match(workerSource.slice(resultStart, resultEnd), /work_package_id IS \\? AND action_type=\\?/, "result commit must compare the exact validated task scope");
+  assert.match(workerSource.slice(resultStart, resultEnd), /work_package_id IS \? AND action_type=\?/, "result commit must compare the exact validated task scope");
   assert.match(workerSource.slice(resultStart, resultEnd), /isIntelligenceTaskPackageAuthorized\(env, before\)/,
     "result commits must validate package scope before updating");
   assert.doesNotMatch(workerSource.slice(checkpointStart, resultEnd), /json_each\(/,
