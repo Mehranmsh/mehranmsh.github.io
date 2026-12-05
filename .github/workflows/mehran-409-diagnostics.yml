@@ -44,7 +44,7 @@ jobs:
             signal: AbortSignal.timeout(20000)
           });
           const raw = await response.text();
-          if (raw.length > 20000) throw new Error("Diagnostics response exceeded the safe limit.");
+          if (raw.length > 48000) throw new Error("Diagnostics response exceeded the 48000-character safe limit.");
           let data;
           try { data = JSON.parse(raw); }
           catch { throw new Error("Diagnostics endpoint returned non-JSON HTTP " + response.status); }
