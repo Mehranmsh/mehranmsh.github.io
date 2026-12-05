@@ -18,6 +18,16 @@ const runnerSource = await readFile(new URL("../.github/workflows/mehran-intelli
 const proposalPrRunnerSource = await readFile(new URL("./intelligence-proposal-pr-runner.mjs", import.meta.url), "utf8");
 const intelligenceAgentSource = await readFile(new URL("./intelligence-agent.mjs", import.meta.url), "utf8");
 const musicStudioSource = await readFile(new URL("../music-studio.html", import.meta.url), "utf8");
+const missionPlanRouteStart = workerSource.indexOf('if (path === "/agent/v1/missions/plan" && method === "POST")');
+const missionPlanRouteEnd = workerSource.indexOf('if (path === "/agent/v1/work-packages" && method === "POST")', missionPlanRouteStart);
+const missionPlanRoute = missionPlanRouteStart >= 0 && missionPlanRouteEnd > missionPlanRouteStart
+  ? workerSource.slice(missionPlanRouteStart, missionPlanRouteEnd) : "";
+assert.ok(missionPlanRoute, "mission planner route must exist");
+assert.match(missionPlanRoute, /allowedPlannerValidationCodes/);
+assert.match(missionPlanRoute, /plannerValidationCode/);
+assert.match(missionPlanRoute, /diagnosticStage=/);
+assert.match(missionPlanRoute, /safeReason/);
+assert.doesNotMatch(missionPlanRoute, /diagnostic:planned\.diagnostic/);
 const capabilityImport = 'import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";';
 const patchStoreImport = 'import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";';
 const patchPolicyImport = 'import { isAllowedPatchPath, isAllowedInspectionPath } from "./scripts/intelligence-patch-policy.mjs";';
