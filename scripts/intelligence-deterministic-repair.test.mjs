@@ -35,7 +35,7 @@ test("unknown rule, absent match, and ambiguous match fail closed", () => {
 });
 
 test("unsafe paths and malformed source are rejected", () => {
-  assert.equal(buildDeterministicRepairPatch({ ruleId: "remove-standalone-debugger-v1", baseSha, targetPath: "worker.js", source: "debugger;\n" }).code, "path_not_allowed");
+  assert.equal(buildDeterministicRepairPatch({ ruleId: "remove-standalone-debugger-v1", baseSha, targetPath: ".github/workflows/runner.yml", source: "debugger;\n" }).code, "path_not_allowed");
   assert.equal(buildDeterministicRepairPatch({ ruleId: "remove-standalone-debugger-v1", baseSha, targetPath, source: "debugger;\r\n" }).code, "unsupported_source_encoding");
 });
 
@@ -43,7 +43,7 @@ test("automatic selection requires exactly one safe deterministic match", () => 
   assert.equal(selectDeterministicRepairRule({ baseSha, targetPath, source: "function run() {\n\tdebugger;\n}\n" }), "remove-standalone-debugger-v1");
   assert.equal(selectDeterministicRepairRule({ baseSha, targetPath, source: "return true;\n" }), null);
   assert.equal(selectDeterministicRepairRule({ baseSha, targetPath, source: "debugger;\ndebugger;\n" }), null);
-  assert.equal(selectDeterministicRepairRule({ baseSha, targetPath: "worker.js", source: "debugger;\n" }), null);
+  assert.equal(selectDeterministicRepairRule({ baseSha, targetPath: ".github/workflows/runner.yml", source: "debugger;\n" }), null);
 });
 
 test("trims trailing whitespace on exactly one line with a validated replacement patch", () => {

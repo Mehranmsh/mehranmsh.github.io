@@ -15,8 +15,12 @@ const base = {
 `
 };
 
-test("accepts a structurally valid bounded test-only patch", () => {
+test("accepts bounded application and Worker implementation paths while excluding confidential control surfaces", () => {
   assert.equal(validatePatchProposal(base).ok, true);
+  assert.equal(isAllowedPatchPath("worker.js"), true);
+  for (const path of ["wrangler.toml", "wrangler.jsonc", ".github/workflows/runner.yml", ".env", "scripts/secrets.json", "src/auth-session.js", "scripts/intelligence-patch-policy.mjs"]) {
+    assert.equal(isAllowedPatchPath(path), false, path);
+  }
 });
 
 test("rejects unsafe or excessive hunk line positions", () => {
