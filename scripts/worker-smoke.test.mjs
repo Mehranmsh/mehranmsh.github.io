@@ -22,6 +22,7 @@ const capabilityImport = 'import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELL
 const patchStoreImport = 'import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";';
 const patchPolicyImport = 'import { isAllowedPatchPath, isAllowedInspectionPath } from "./scripts/intelligence-patch-policy.mjs";';
 const patchGenerationImport = 'import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";';
+const generationRetryPolicyImport = 'import { canRetryPatchGenerationFailure } from "./scripts/intelligence-patch-generation-retry-policy.mjs";';
 const deterministicRepairImport = 'import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";';
 const inboxSchemaImport = 'import { validatePrivateIntelligenceMission, classifyPrivateIntelligenceMission, resolvePrivateIntelligenceInspectionPaths } from "./scripts/intelligence-inbox-schema.mjs";';
 const routinePlannerImport = 'import { buildDeterministicRoutinePlan } from "./scripts/intelligence-routine-planner.mjs";';
@@ -43,7 +44,7 @@ const providerDiagnosticsImport = 'import { sanitizeIntelligenceProviderAttempts
 const d1RetryImport = 'import { runIntelligenceD1Migration, runIntelligenceD1OperationWithRetry } from "./scripts/intelligence-d1-retry.mjs";';
 const packageCompletionImport = 'import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";';
 if (!workerSource.includes(capabilityImport) || !workerSource.includes(patchStoreImport) || !workerSource.includes(patchPolicyImport) ||
-    !workerSource.includes(patchGenerationImport) || !workerSource.includes(deterministicRepairImport) || !workerSource.includes(inboxSchemaImport) ||
+    !workerSource.includes(patchGenerationImport) || !workerSource.includes(generationRetryPolicyImport) || !workerSource.includes(deterministicRepairImport) || !workerSource.includes(inboxSchemaImport) ||
     !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(githubApiErrorsImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(taskNextErrorClassifierImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport) || !workerSource.includes(aiBudgetPolicyImport) || !workerSource.includes(providerDiagnosticsImport) || !workerSource.includes(packageCompletionImport) || !workerSource.includes(d1RetryImport)) {
   throw new Error("Worker capability, patch storage, or private inbox schema imports were not found");
 }
@@ -52,6 +53,9 @@ const artifactSource = await readFile(new URL("./intelligence-patch-artifact.mjs
 const patchStoreSource = await readFile(new URL("./intelligence-private-patch-store.mjs", import.meta.url), "utf8");
 const patchGenerationPromptSource = await readFile(new URL("./intelligence-patch-generation.mjs", import.meta.url), "utf8");
 const patchGenerationServiceSource = await readFile(new URL("./intelligence-patch-generation-service.mjs", import.meta.url), "utf8");
+const generationRetryPolicySource = (await readFile(new URL("./intelligence-patch-generation-retry-policy.mjs", import.meta.url), "utf8"))
+  .replace("export const MAX_PATCH_GENERATION_RETRIES", "const MAX_PATCH_GENERATION_RETRIES")
+  .replace("export function canRetryPatchGenerationFailure", "function canRetryPatchGenerationFailure");
 const deterministicRepairSource = await readFile(new URL("./intelligence-deterministic-repair.mjs", import.meta.url), "utf8");
 const inboxSchemaSource = await readFile(new URL("./intelligence-inbox-schema.mjs", import.meta.url), "utf8");
 const knowledgeGraphSource = (await readFile(new URL("./intelligence-knowledge-graph.mjs", import.meta.url), "utf8"))
@@ -161,6 +165,7 @@ const workerRest = workerSource.replace(taskNextErrorClassifierImport, "")
   .replace(patchStoreImport, "")
   .replace(patchPolicyImport, "")
   .replace(patchGenerationImport, "")
+  .replace(generationRetryPolicyImport, "")
   .replace(deterministicRepairImport, "")
   .replace(inboxSchemaImport, "")
   .replace(routinePlannerImport, "")
@@ -181,7 +186,7 @@ const workerRest = workerSource.replace(taskNextErrorClassifierImport, "")
   .replace(packageCompletionImport, packageCompletionSource)
   .replace(githubApiErrorsImport, `import { classifyGitHubApiFailure } from "${githubApiErrorsUrl}";`);
 const objectiveVerificationUrl = moduleUrl(objectiveVerificationSource);
-const workerSourceForTest = `function listDeterministicRepairRules() { return ["remove-standalone-debugger-v1"]; }\n` + taskNextErrorClassifierSource + "\n" + knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + providerDiagnosticsSource + "\n" + remediationPlannerSource + "\n" + d1RetrySource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
+const workerSourceForTest = generationRetryPolicySource + "\n" + `function listDeterministicRepairRules() { return ["remove-standalone-debugger-v1"]; }\n` + taskNextErrorClassifierSource + "\n" + knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + providerDiagnosticsSource + "\n" + remediationPlannerSource + "\n" + d1RetrySource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
 import { generatePatchArtifact } from "${patchGenerationTestUrl}";
 import { validatePrivateIntelligenceMission } from "${inboxSchemaUrl}";
 const INTELLIGENCE_ACTION_TYPES = ${JSON.stringify(INTELLIGENCE_ACTION_TYPES)};
@@ -4696,16 +4701,18 @@ test("scheduled and Worker-dispatched runner ticks are serialized", () => {
   assert.ok(runnerSource.includes("workflow_dispatch:"));
 });
 
-test("patch generation persists transient model failures and permits only same-ID model-request retry", () => {
+test("patch generation persists allowlisted transient failures and permits bounded same-ID retries", () => {
   const routeStart = workerSource.indexOf('if (path === "/agent/v1/patch-proposals/generate" && method === "POST")');
   const routeEnd = workerSource.indexOf('if (path === "/agent/v1/patch-proposals" && method === "POST")', routeStart);
   assert.ok(routeStart >= 0 && routeEnd > routeStart, "patch generation route must exist");
   const route = workerSource.slice(routeStart, routeEnd);
   assert.match(route, /status='failed',failure_code=\?,updated_at=CURRENT_TIMESTAMP WHERE request_id=\? AND status='processing'/);
-  assert.match(route, /existing\.status === "failed" && existing\.failure_code === "model_request_failed"/);
+  assert.match(route, /existing\.status === "failed" &&/);
+  assert.match(route, /canRetryPatchGenerationFailure\(existing\.failure_code, Number\(existing\.retry_count/);
   assert.match(route, /retryingExistingRequest = true/);
-  assert.match(route, /status='processing',failure_code=''.*failure_code='model_request_failed'/);
-  assert.match(route, /This generation request is terminal; submit a new request ID to retry/);
+  assert.match(route, /retry_count=COALESCE\(retry_count,0\)\+1/);
+  assert.match(route, /COALESCE\(retry_count,0\)<2/);
+  assert.match(route, /terminal or its bounded retry limit is exhausted/);
 });
 
 test("runner outcome and diagnostics artifacts are bound to exact workflow attempts", () => {
