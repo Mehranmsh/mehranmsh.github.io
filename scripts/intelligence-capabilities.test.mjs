@@ -1304,7 +1304,10 @@ test("Intelligence task recovery is claim-token scoped, bounded, and attempt lim
   assert.match(claimRoute, /COALESCE\(attempts,0\)<COALESCE\(max_attempts,3\)/);
   assert.match(claimRoute, /attempts=COALESCE\(attempts,0\)\+1/);
   assert.match(claimRoute, /agent_claim_token_hash=\?/);
-  assert.match(claimRoute, /WHERE id=\\? AND COALESCE\\(action_payload,'\\{\\}'\\)=COALESCE\\(\\?,'\\{\\}'\\)[\\s\\S]*?status IN \\('queued','accepted','retry_wait'\\)/);
+  assert.match(claimRoute, /COALESCE\\(action_payload,'\\{\\}'\\)=COALESCE\\(\\?,'\\{\\}'\\)/);
+  assert.match(claimRoute, /work_package_id IS \\?/);
+  assert.match(claimRoute, /status IN \\('queued','accepted','retry_wait'\\)/);
+  assert.match(claimRoute, /resolveIntelligenceAuthorizedTaskIds/);
 });
 
 test("Intelligence task result commits require the live claim and apply bounded exponential retry", () => {
