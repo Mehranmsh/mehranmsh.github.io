@@ -2924,9 +2924,9 @@ test("Production Intelligence scheduler runs only approved read-only reports and
   const scheduledClaimEnd = workerSource.indexOf("processed++;", scheduledClaimStart);
   const scheduledClaimPath = workerSource.slice(scheduledClaimStart, scheduledClaimEnd);
   assert.ok(scheduledClaimStart >= 0 && scheduledClaimEnd > scheduledClaimStart);
-  assert.doesNotMatch(scheduledClaimPath, /json_each\\(/, "scheduled claim recovery and selection must not use nested D1 JSON table functions");
-  assert.match(scheduledClaimPath, /resolveIntelligenceAuthorizedTaskIds\\(env, staleClaimRows\\.results \\|\\| \\[\\]\\)/, "stale package claims must be authorized in bounded JavaScript");
-  assert.match(scheduledClaimPath, /resolveIntelligenceAuthorizedTaskIds\\(env, candidateRows\\.results \\|\\| \\[\\]\\)/, "scheduled candidates must be authorized in bounded JavaScript");
+  assert.ok(!scheduledClaimPath.includes("json_each("), "scheduled claim recovery and selection must not use nested D1 JSON table functions");
+  assert.ok(scheduledClaimPath.includes("resolveIntelligenceAuthorizedTaskIds(env, staleClaimRows.results || [])"), "stale package claims must be authorized in bounded JavaScript");
+  assert.ok(scheduledClaimPath.includes("resolveIntelligenceAuthorizedTaskIds(env, candidateRows.results || [])"), "scheduled candidates must be authorized in bounded JavaScript");
 
   assert.match(workerSource, /refreshIntelligenceWorkPackageSnapshot\(env,candidate\.work_package_id\)/);
   assert.match(workerSource, /refreshIntelligenceWorkPackageSnapshot\(env,stale\.work_package_id\)/);
