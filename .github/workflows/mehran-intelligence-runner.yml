@@ -325,6 +325,18 @@ jobs:
                           stage: "patch_request_validation",
                           code: payload.diagnostic.code === "request_contract_invalid" ? "request_contract_invalid" : "unknown"
                         };
+                      } else if (payload.diagnostic.stage === "patch_generation_request_conflict") {
+                        const allowedCodes = new Set(["request_id_payload_mismatch","request_already_processing","processing_attempt_expired","artifact_not_found","artifact_id_conflict","invalid_artifact_lookup","retry_claim_conflict","terminal_request_or_retry_limit","request_concurrently_reserved","request_reservation_failed","request_state_conflict"]);
+                        failure.safeDiagnostic = {
+                          stage: "patch_generation_request_conflict",
+                          code: allowedCodes.has(payload.diagnostic.code) ? payload.diagnostic.code : "unknown_conflict"
+                        };
+                      } else if (payload.diagnostic.stage === "patch_proposal_storage_conflict") {
+                        const allowedCodes = new Set(["proposal_digest_mismatch","proposal_metadata_mismatch"]);
+                        failure.safeDiagnostic = {
+                          stage: "patch_proposal_storage_conflict",
+                          code: allowedCodes.has(payload.diagnostic.code) ? payload.diagnostic.code : "unknown_conflict"
+                        };
                       } else if (payload.diagnostic.stage === "patch_generation") {
                         const allowedCodes = new Set([
                           "ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha",
@@ -1417,7 +1429,7 @@ jobs:
                 "eligible_for_header_repair", "path_mismatch", "missing_hunk_or_payload",
                 "extra_file_header", "contains_non_addition"
               ]);
-              const allowedDiagnosticCodes = new Set(["generated_diff_validation_failed","model_output_invalid","request_contract_invalid","ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid","model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","model_returned_error","model_output_not_json","model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed","generation_failed","input_budget_exceeded"]);
+              const allowedDiagnosticCodes = new Set(["generated_diff_validation_failed","model_output_invalid","request_contract_invalid","request_id_payload_mismatch","request_already_processing","processing_attempt_expired","artifact_not_found","artifact_id_conflict","invalid_artifact_lookup","retry_claim_conflict","terminal_request_or_retry_limit","request_concurrently_reserved","request_reservation_failed","request_state_conflict","proposal_digest_mismatch","proposal_metadata_mismatch","ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid","model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","model_returned_error","model_output_not_json","model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed","generation_failed","input_budget_exceeded"]);
               const allowedErrorNames = new Set(["Error","TypeError","RangeError","SyntaxError","TimeoutError","AbortError"]);
               const safeDiagnostic = {
                 version: 1,
