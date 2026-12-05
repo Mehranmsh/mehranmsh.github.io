@@ -8,7 +8,7 @@ const currentSha = "b".repeat(40);
 const env = { AI: { run: async () => { throw new Error("AI must not run in lookup tests"); } } };
 
 test("Workers AI JSON Mode object responses are normalized into JSON text", () => {
-  const payload = { summary: "Add a regression test", diff: "--- a/file\\n+++ b/file\\n" };
+  const payload = { summary: "Add a regression test", diff: "--- a/file\n+++ b/file\n" };
   assert.equal(extractPatchModelText({ response: payload }), JSON.stringify(payload));
 });
 
@@ -314,8 +314,8 @@ test("single-file generation retries one context-only response with bounded corr
         text: JSON.stringify({
           summary: "Add a focused readiness assertion",
           diff: aiCalls === 1
-            ? "--- a/src/app.js\\n+++ b/src/app.js\\n@@ -1 +1 @@\\n const ready = true;\\n"
-            : "--- a/src/app.js\\n+++ b/src/app.js\\n@@ -1,0 +2,1 @@\\n+// readiness regression assertion\\n"
+            ? "--- a/src/app.js\n+++ b/src/app.js\n@@ -1 +1 @@\n const ready = true;\n"
+            : "--- a/src/app.js\n+++ b/src/app.js\n@@ -1,0 +2,1 @@\n+// readiness regression assertion\n"
         })
       };
     },
@@ -327,14 +327,14 @@ test("single-file generation retries one context-only response with bounded corr
         `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`,
         { status: 200 }
       );
-      if (value.endsWith("/src/app.js")) return new Response("const ready = true;\\n", { status: 200 });
+      if (value.endsWith("/src/app.js")) return new Response("const ready = true;\n", { status: 200 });
       return new Response("not found", { status: 404 });
     }
   });
   assert.equal(result.ok, true);
   assert.equal(aiCalls, 2);
   assert.match(retryUser, /zero additions and zero deletions/);
-  assert.match(result.artifact.diff, /\\+\\/\\/ readiness regression assertion/);
+  assert.match(result.artifact.diff, /\+\/\/ readiness regression assertion/);
 });
 
 test("deterministic repair creates a proposal without AI or budget reservation", async () => {
@@ -389,7 +389,7 @@ test("deterministic repair service rejects a direct rule request that contradict
         `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`,
         { status: 200 }
       );
-      if (value.includes("/src/app.js")) return new Response("function run() {\\n  debugger;\\n  return true;\\n}\\n", { status: 200 });
+      if (value.includes("/src/app.js")) return new Response("function run() {\n  debugger;\n  return true;\n}\n", { status: 200 });
       return new Response("not found", { status: 404 });
     }
   });
@@ -416,7 +416,7 @@ test("deterministic repair rejects unknown rules without invoking AI or budget",
         `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`,
         { status: 200 }
       );
-      if (value.includes("/src/app.js")) return new Response("debugger;\\n", { status: 200 });
+      if (value.includes("/src/app.js")) return new Response("debugger;\n", { status: 200 });
       return new Response("not found", { status: 404 });
     }
   });
