@@ -206,6 +206,7 @@ try {
 const patchStoreModule = await import(patchStoreUrl);
 const worker = workerModule.default;
 const { verifyIntelligenceReport, validateIntelligenceWorkPackage, persistIntelligencePackageReport,
+  buildIntelligencePatchTaskExpectedRequestHashes,
   isWorkersAIDailyQuotaCircuitOpen, nextWorkersAIDailyResetAt } = workerModule;
 
 function mockDb() {
@@ -745,6 +746,19 @@ test("private patch retrieval is authenticated, rate-limited, digest-verified, a
   assert.match(route, /diff:artifact\.diff/);
 });
 
+test("patch task result hashes bind immutable objective, base, paths, and allowed generation route", async () => {
+  const baseSha = "c".repeat(40);
+  const objective = "Add a bounded regression test for the patch request integrity contract";
+  const targetPaths = ["scripts/intelligence-capabilities.test.mjs"];
+  const hashes = await buildIntelligencePatchTaskExpectedRequestHashes({ baseSha, objective, targetPaths });
+  assert.ok(hashes.length >= 1);
+  assert.ok(hashes.every(hash => /^[A-Za-z0-9_-]{43}$/.test(hash)));
+  assert.equal(new Set(hashes).size, hashes.length);
+  assert.deepEqual(await buildIntelligencePatchTaskExpectedRequestHashes({ baseSha: "invalid", objective, targetPaths }), []);
+  assert.deepEqual(await buildIntelligencePatchTaskExpectedRequestHashes({ baseSha, objective, targetPaths: ["docs/readme.md"] }), []);
+  assert.ok(workerSource.includes("buildIntelligencePatchTaskExpectedRequestHashes"));
+  assert.ok(workerSource.includes("targetPathsMatch"));
+});
 test("patch proposal task reports are independently verified and bound to private artifact metadata", () => {
   const proposalId = "123e4567-e89b-42d3-a456-426614174000";
   const report = {
@@ -782,7 +796,8 @@ test("Agent patch proposal runner checkpoints an immutable base and scopes its s
   assert.match(workerSource, /buildIntelligencePatchGenerationRequestId\(id, parsedReport\.baseSha\)/);
   assert.match(workerSource, /parsedReport\.requestId !== expectedRequestId/);
   assert.match(workerSource, /checkpoint\.baseSha !== parsedReport\.baseSha/);
-  assert.match(workerSource, /parsedReport\.requestHash !== expectedHash/);
+  assert.match(workerSource, /!expectedHashes\.includes\(parsedReport\.requestHash\)/);
+  assert.match(workerSource, /targetPathsMatch/);
 });
 
 test("Agent API stale-claim recovery includes package-bound allowlisted tasks", () => {
