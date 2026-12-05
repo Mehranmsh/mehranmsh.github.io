@@ -146,20 +146,24 @@ export const INTELLIGENCE_CAPABILITIES = Object.freeze({
   }),
   merge_pull_request: freezeCapability({
     id: "merge_pull_request",
-    status: "blocked",
-    permissionTier: "human_approval",
-    executors: [],
-    requiresApproval: true,
-    description: "Merge is never performed autonomously.",
+    status: "active",
+    permissionTier: "main_branch_guarded_write",
+    executionMode: "verified_proposal_outbox",
+    executors: ["github_actions_runner"],
+    requiresApproval: false,
+    autonomous: true,
+    description: "Squash-merge only verified Intelligence proposal PRs after immutable-base, bot-origin, allowlisted-path, and all-checks-success gates; GitHub branch protection remains authoritative.",
     inputSchema: {}
   }),
   deploy: freezeCapability({
     id: "deploy",
-    status: "blocked",
-    permissionTier: "human_approval",
-    executors: [],
-    requiresApproval: true,
-    description: "Production deployment requires explicit owner approval.",
+    status: "active",
+    permissionTier: "production_deploy",
+    executionMode: "main_push_path_filtered",
+    executors: ["github_actions_deployer"],
+    requiresApproval: false,
+    autonomous: true,
+    description: "Deploy the merged main revision only through the existing path-filtered Cloudflare Worker workflow and production environment; failed deployment or health verification must be surfaced, never bypassed.",
     inputSchema: {}
   }),
   read_secrets: freezeCapability({
@@ -236,7 +240,9 @@ export function validateIntelligenceCapabilityRequest(capabilityId, input) {
   const capability = getIntelligenceCapability(capabilityId);
   if (!capability) return { ok: false, code: "unknown_capability" };
   const supportedPermissionTier = ["read_only", "isolated_ci", "proposal_only"].includes(capability.permissionTier)
-    || (capabilityId === "create_pull_request" && capability.permissionTier === "branch_scoped_write");
+    || (capabilityId === "create_pull_request" && capability.permissionTier === "branch_scoped_write")
+    || (capabilityId === "merge_pull_request" && capability.permissionTier === "main_branch_guarded_write")
+    || (capabilityId === "deploy" && capability.permissionTier === "production_deploy");
   if (capability.status !== "active" || !supportedPermissionTier || capability.executors.length === 0) {
     return { ok: false, code: capability.status === "blocked" ? "capability_blocked" : "capability_not_implemented" };
   }
