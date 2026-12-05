@@ -9094,10 +9094,18 @@ export default {
             } : null;
             const safeReason = typeof planned.reason === "string" && /^[a-z0-9_]{1,64}$/.test(planned.reason)
               ? planned.reason : null;
+            const plannerFailureKind = new Map([
+              [-32602, "invalid_package"],
+              [-32003, "ai_planner_unavailable"],
+              [-32005, "rate_limited"],
+              [-32009, "idempotency_conflict"],
+              [-32010, "active_package_conflict"]
+            ]).get(planned.code) || "unknown_planner_failure";
             const safeError = "Mission planning failed.";
             const errorDetails = [
               safeError,
               plannerValidationCode ? "plannerValidationCode=" + plannerValidationCode : null,
+              "plannerFailureKind=" + plannerFailureKind,
               diagnostic ? "diagnosticStage=" + diagnostic.stage + " diagnosticOperation=" + diagnostic.operation +
                 " diagnosticStatus=" + (diagnostic.status ?? "unknown") : null,
               safeReason ? "reason=" + safeReason : null
@@ -9106,6 +9114,7 @@ export default {
               success: false,
               error: errorDetails,
               ...(plannerValidationCode ? {plannerValidationCode} : {}),
+              plannerFailureKind,
               ...(safeReason ? {reason:safeReason} : {}),
               ...(diagnostic ? {diagnostic} : {})
             }, planned.code === -32003 ? 503 : planned.code === -32005 ? 429 : 400);
