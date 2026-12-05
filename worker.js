@@ -8154,6 +8154,11 @@ const INTELLIGENCE_PACKAGE_ACTION_ALLOWLIST = new Set([
   "inspect_repository", "run_repository_tests", "propose_code_patch"
 ]);
 
+async function isIntelligenceTaskPackageAuthorized(env, task) {
+  const authorized = await resolveIntelligenceAuthorizedTaskIds(env, [task]);
+  return authorized.has(String(task?.id || ""));
+}
+
 function parseIntelligencePackageAllowedActions(scopeJson) {
   let scope;
   try {
