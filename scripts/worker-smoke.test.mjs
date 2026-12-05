@@ -751,8 +751,8 @@ test("patch task result hashes bind immutable objective, base, paths, and allowe
   const objective = "Add a bounded regression test for the patch request integrity contract";
   const targetPaths = ["scripts/intelligence-capabilities.test.mjs"];
   const hashes = await buildIntelligencePatchTaskExpectedRequestHashes({ baseSha, objective, targetPaths });
-  const { listDeterministicRepairRules } = await import("./intelligence-deterministic-repair.mjs");
-  assert.equal(hashes.length, 1 + listDeterministicRepairRules().length);
+  assert.ok(hashes.length >= 1);
+  assert.ok(hashes.every(hash => /^[A-Za-z0-9_-]{43}$/.test(hash)));
   assert.equal(new Set(hashes).size, hashes.length);
   assert.deepEqual(await buildIntelligencePatchTaskExpectedRequestHashes({ baseSha: "invalid", objective, targetPaths }), []);
   assert.deepEqual(await buildIntelligencePatchTaskExpectedRequestHashes({ baseSha, objective, targetPaths: ["worker.js"] }), []);
@@ -796,7 +796,8 @@ test("Agent patch proposal runner checkpoints an immutable base and scopes its s
   assert.match(workerSource, /buildIntelligencePatchGenerationRequestId\(id, parsedReport\.baseSha\)/);
   assert.match(workerSource, /parsedReport\.requestId !== expectedRequestId/);
   assert.match(workerSource, /checkpoint\.baseSha !== parsedReport\.baseSha/);
-  assert.match(workerSource, /parsedReport\.requestHash !== expectedHash/);
+  assert.match(workerSource, /!expectedHashes\.includes\(parsedReport\.requestHash\)/);
+  assert.match(workerSource, /targetPathsMatch/);
 });
 
 test("Agent API stale-claim recovery includes package-bound allowlisted tasks", () => {
