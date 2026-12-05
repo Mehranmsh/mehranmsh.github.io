@@ -563,9 +563,11 @@ test("self-repair diagnostics request evidence-gated proposals without granting 
   const deterministicPlan = buildDeterministicRoutinePlan(submitted.mission, { baseSha: "a".repeat(40) });
   assert.equal(deterministicPlan, null, "proposal intent must route through the evidence-aware AI planner");
   assert.match(submitted.mission, /analysis_output_invalid/);
-  assert.match(submitted.mission, /propose one bounded, review-only code improvement/);
+  assert.match(submitted.mission, /autonomously generate a bounded patch/);
+  assert.match(submitted.mission, /verified-proposal pipeline/);
   assert.match(submitted.mission, /preserve insufficient_evidence/);
-  assert.match(submitted.mission, /Never write source directly, apply patches, create branches or pull requests, merge, deploy/);
+  assert.match(submitted.mission, /secrets, credentials, authentication material, security-policy and workflow definitions/);
+  assert.doesNotMatch(submitted.mission, /Never write source directly, apply patches, create branches or pull requests, merge, deploy/);
   assert.doesNotMatch(submitted.mission, /Create a deterministic regression test/);
   assert.doesNotMatch(submitted.mission, /\b(secret|credential|wallet|transaction)\s*[:=]/i);
 });
