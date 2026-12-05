@@ -9065,7 +9065,54 @@ export default {
           if (!body) return error("A valid mission request body is required.", 400);
           const traceId = cleanText(request.headers.get("X-Intelligence-Trace-Id"),100).replace(/[^A-Za-z0-9._:-]/g,"").slice(0,100) || crypto.randomUUID();
           const planned = await planIntelligenceMission(env, {...body,traceId});
-          if (!planned.success) return json({success:false,error:planned.error || "Mission planning failed.",...(planned.diagnostic ? {diagnostic:planned.diagnostic} : {})}, planned.code === -32003 ? 503 : planned.code === -32005 ? 429 : 400);
+          if (!planned.success) {
+            const allowedPlannerValidationCodes = new Set([
+              "package_identity_invalid", "priority_invalid", "scope_size_limit",
+              "scope_actions_invalid", "optional_actions_invalid", "task_definition_invalid",
+              "dependency_invalid", "other_validation_error", "work_package_invalid",
+              "task_identity_invalid", "task_action_invalid", "task_action_not_authorized",
+              "dependency_shape_invalid", "inspection_paths_invalid", "test_base_sha_invalid",
+              "patch_objective_invalid", "patch_base_sha_invalid", "patch_target_path_invalid",
+              "task_optional_field_invalid", "task_action_fields_invalid"
+            ]);
+            const plannerValidationCode = allowedPlannerValidationCodes.has(planned.plannerValidationCode)
+              ? planned.plannerValidationCode : null;
+            const rawDiagnostic = planned.diagnostic && typeof planned.diagnostic === "object" &&
+              !Array.isArray(planned.diagnostic) ? planned.diagnostic : null;
+            const allowedErrorNames = new Set(["Error", "TypeError", "RangeError", "SyntaxError", "TimeoutError", "AbortError"]);
+            const diagnostic = rawDiagnostic ? {
+              stage: /^[a-z0-9_]{1,48}$/.test(String(rawDiagnostic.stage || "")) ? rawDiagnostic.stage : "unknown",
+              operation: rawDiagnostic.operation === "mission_plan" ? "mission_plan" : "unknown",
+              traceId: typeof rawDiagnostic.traceId === "string"
+                ? rawDiagnostic.traceId.replace(/[^A-Za-z0-9._:-]/g, "").slice(0, 100) : traceId,
+              elapsedMs: Number.isFinite(rawDiagnostic.elapsedMs) && rawDiagnostic.elapsedMs >= 0
+                ? Math.min(Math.floor(rawDiagnostic.elapsedMs), 600000) : null,
+              name: allowedErrorNames.has(rawDiagnostic.name) ? rawDiagnostic.name : "Error",
+              causeName: allowedErrorNames.has(rawDiagnostic.causeName) ? rawDiagnostic.causeName : null,
+              status: Number.isInteger(rawDiagnostic.status) && rawDiagnostic.status >= 100 && rawDiagnostic.status <= 599
+                ? rawDiagnostic.status : null
+            } : null;
+            const safeReason = typeof planned.reason === "string" && /^[a-z0-9_]{1,64}$/.test(planned.reason)
+              ? planned.reason : null;
+            const safeError = String(planned.error || "Mission planning failed.")
+              .replace(/Bearer\\s+[^\\s,;]+/gi, "Bearer [redacted]")
+              .replace(/[A-Za-z0-9_=-]{48,}/g, "[redacted]")
+              .replace(/[\\r\\n\\t]+/g, " ").slice(0, 180);
+            const errorDetails = [
+              safeError,
+              plannerValidationCode ? "plannerValidationCode=" + plannerValidationCode : null,
+              diagnostic ? "diagnosticStage=" + diagnostic.stage + " diagnosticOperation=" + diagnostic.operation +
+                " diagnosticStatus=" + (diagnostic.status ?? "unknown") : null,
+              safeReason ? "reason=" + safeReason : null
+            ].filter(Boolean).join("; ").slice(0, 360);
+            return json({
+              success: false,
+              error: errorDetails,
+              ...(plannerValidationCode ? {plannerValidationCode} : {}),
+              ...(safeReason ? {reason:safeReason} : {}),
+              ...(diagnostic ? {diagnostic} : {})
+            }, planned.code === -32003 ? 503 : planned.code === -32005 ? 429 : 400);
+          }
           return json(planned, planned.duplicate ? 200 : 202);
         }
         if (path === "/agent/v1/work-packages" && method === "POST") {
