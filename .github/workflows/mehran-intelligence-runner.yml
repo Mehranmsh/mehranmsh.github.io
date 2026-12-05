@@ -685,13 +685,23 @@ jobs:
               const expectedValidationMode = targetPaths.length > 1
                 ? "multi_file_validate_only"
                 : "bounded_single_file_validate_only";
-              if (proposal.requestId !== patchRequestId || proposal.status !== "stored" ||
-                  proposal.targetPath !== targetPath || proposal.validationMode !== expectedValidationMode ||
-                  !/^[A-Za-z0-9_-]{43}$/.test(proposal.requestHash || "") ||
-                  !/^[a-f0-9-]{36}$/.test(proposal.proposalId || "") ||
-                  !/^[a-f0-9]{64}$/.test(proposal.artifactSha256 || "") ||
-                  !/^[a-f0-9]{64}$/.test(proposal.diffSha256 || "")) {
-                throw new Error("Patch generation API returned incomplete or unverified proposal metadata.");
+              const proposalMetadataChecks = {
+                requestIdMatches: proposal.requestId === patchRequestId,
+                storedStatus: proposal.status === "stored",
+                targetPathMatches: proposal.targetPath === targetPath,
+                validationModeMatches: proposal.validationMode === expectedValidationMode,
+                requestHashValid: /^[A-Za-z0-9_-]{43}$/.test(proposal.requestHash || ""),
+                proposalIdValid: /^[a-f0-9-]{36}$/.test(proposal.proposalId || ""),
+                artifactSha256Valid: /^[a-f0-9]{64}$/.test(proposal.artifactSha256 || ""),
+                diffSha256Valid: /^[a-f0-9]{64}$/.test(proposal.diffSha256 || "")
+              };
+              if (Object.values(proposalMetadataChecks).some(passed => !passed)) {
+                const validationError = new Error("Patch generation API returned incomplete or unverified proposal metadata.");
+                validationError.safeDiagnostic = {
+                  stage: "patch_proposal_result_validation",
+                  proposalMetadataChecks
+                };
+                throw validationError;
               }
               return {
                 type: task.actionType,
@@ -1372,7 +1382,8 @@ jobs:
                 [/invalid .*json|not valid json|JSON.*parse/i, "invalid_json"],
                 [/immutable.*(?:objective|commit)|does not match the immutable/i, "immutable_evidence_mismatch"],
                 [/acceptance verification failed|independent schema verification/i, "acceptance_or_schema_verification"],
-                [/requires one bounded objective|assignment, approval, or status validation/i, "executor_precondition_failed"]
+                [/requires one bounded objective|assignment, approval, or status validation/i, "executor_precondition_failed"],
+                [/Patch generation API returned incomplete or unverified proposal metadata/i, "patch_proposal_metadata_incomplete"]
               ];
               const matched = safeCodes.find(([pattern]) => pattern.test(errorMessage));
               const failureCode = matched ? matched[1] : "unclassified_executor_error";
@@ -1417,7 +1428,8 @@ jobs:
                   "repository_quality_metadata_fetch","repository_quality_commit_fetch",
                   "repository_inspection_commit_lookup","repository_inspection_source_fetch",
                   "repository_inspection_source_decode","repository_inspection_output_validation",
-                  "source_security_audit_source_fetch","patch_proposal_base_lookup"
+                  "source_security_audit_source_fetch","patch_proposal_base_lookup",
+                  "patch_proposal_result_validation"
                 ].includes(activeExecutorStage) ? activeExecutorStage : null,
                 operation: stage === "agent_api" ? operation : null,
                 failureCode: normalizedFailureCode,
@@ -1447,6 +1459,17 @@ jobs:
                   metadataLines: Number.isInteger(detail.metadataLines) && detail.metadataLines >= 0 ? Math.min(detail.metadataLines, 200) : null,
                   canonicalizerApplied: detail.canonicalizerApplied === true
                 } : null,
+                proposalMetadataChecks: detail.stage === "patch_proposal_result_validation" && detail.proposalMetadataChecks &&
+                  typeof detail.proposalMetadataChecks === "object" ? {
+                    requestIdMatches: detail.proposalMetadataChecks.requestIdMatches === true,
+                    storedStatus: detail.proposalMetadataChecks.storedStatus === true,
+                    targetPathMatches: detail.proposalMetadataChecks.targetPathMatches === true,
+                    validationModeMatches: detail.proposalMetadataChecks.validationModeMatches === true,
+                    requestHashValid: detail.proposalMetadataChecks.requestHashValid === true,
+                    proposalIdValid: detail.proposalMetadataChecks.proposalIdValid === true,
+                    artifactSha256Valid: detail.proposalMetadataChecks.artifactSha256Valid === true,
+                    diffSha256Valid: detail.proposalMetadataChecks.diffSha256Valid === true
+                  } : null,
                 responseLength: stage === "model_response_extraction" && Number.isInteger(detail.responseLength) && detail.responseLength >= 0
                   ? Math.min(detail.responseLength, 24000) : null,
                 httpStatus,
