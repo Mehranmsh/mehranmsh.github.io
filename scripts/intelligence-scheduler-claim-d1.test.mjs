@@ -12,7 +12,11 @@ const sqlEnd = worker.indexOf('"', markerIndex);
 assert.ok(sqlStart >= 0 && sqlEnd > markerIndex, "scheduled task-claim SQL must be a quoted SQL string");
 const claimSql = worker.slice(sqlStart + 1, sqlEnd);
 
-test("scheduled task-claim SQL is valid and respects package scope and dependencies", () => {
+test("scheduled task-claim SQL is valid, binds the authorized package/action, and respects dependencies", () => {
+  assert.ok(worker.includes("resolveIntelligenceAuthorizedTaskIds(env, candidateRows.results || [])"),
+    "scheduled package candidates must be authorized in bounded JavaScript");
+  assert.ok(worker.includes("resolveIntelligenceAuthorizedTaskIds(env, staleClaimRows.results || [])"),
+    "expired package claims must be authorized in bounded JavaScript");
   const db = new DatabaseSync(":memory:");
   try {
     db.exec(`
@@ -35,14 +39,14 @@ test("scheduled task-claim SQL is valid and respects package scope and dependenc
     `);
 
     const claim = db.prepare(claimSql);
-    const ready = claim.run("claim-hash-ready", "task-ready", "queued");
+    const ready = claim.run("claim-hash-ready", "task-ready", "queued", "pkg-ready", "repository_quality_check");
     assert.equal(Number(ready.changes), 1);
     const claimed = db.prepare("SELECT status,attempts,agent_claim_token_hash FROM intelligence_tasks WHERE id='task-ready'").get();
     assert.equal(claimed.status, "in_progress");
     assert.equal(claimed.attempts, 1);
     assert.equal(claimed.agent_claim_token_hash, "claim-hash-ready");
 
-    const blocked = claim.run("claim-hash-blocked", "task-blocked", "queued");
+    const blocked = claim.run("claim-hash-blocked", "task-blocked", "queued", "pkg-blocked", "repository_quality_check");
     assert.equal(Number(blocked.changes), 0, "a task with an incomplete dependency must not be claimed");
     assert.equal(db.prepare("SELECT status FROM intelligence_tasks WHERE id='task-blocked'").get().status, "queued");
   } finally {
