@@ -6440,6 +6440,18 @@ async function reserveIntelligenceMissionGeneratorSlot(env, cycleKey, packageId,
       refreshIntelligenceWorkPackageSnapshot(env, String(row.id))
     );
   }
+  // Reconcile a small, bounded slice of legacy attention-required packages whose
+  // persisted report predates objective verification. Refresh may backfill criteria
+  // only when every deterministic criterion already passes against stored task reports.
+  // It never retries tasks or fabricates acceptance evidence.
+  const staleAttentionPackages = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+    "SELECT id FROM intelligence_work_packages WHERE status='attention_required' AND (json_type(CASE WHEN json_valid(report_json) THEN report_json ELSE '{}' END,'$.objectiveVerification') IS NULL OR json_type(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.acceptanceCriteria') IS NULL OR json_array_length(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.acceptanceCriteria')=0) ORDER BY updated_at ASC,id ASC LIMIT 5"
+  ).all());
+  for (const row of staleAttentionPackages.results || []) {
+    if (row?.id) await runIntelligenceD1OperationWithRetry(() =>
+      refreshIntelligenceWorkPackageSnapshot(env, String(row.id))
+    );
+  }
   // Owner-triggered manual bootstrap may proceed past packages already awaiting
   // attention; genuinely active or retrying work continues to block generation.
   const ignoreAttentionRequired = options?.ignoreAttentionRequiredBlockers === true ? 1 : 0;
