@@ -1109,7 +1109,7 @@ jobs:
                 sourceAuditBounded = JSON.stringify(sourceAuditResult);
               }
               if (sourceAuditBounded.length > maxChars) {
-                throw new Error("Source-security audit result exceeds the Worker schema-preserving result limit.");
+                throw new Error("Task result exceeds the Worker API limit after schema-preserving compaction.");
               }
               return sourceAuditBounded;
             }
