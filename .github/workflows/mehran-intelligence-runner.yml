@@ -136,6 +136,7 @@ jobs:
           import { buildIntelligenceInspectionExcerpt } from "./scripts/intelligence-inspection-excerpts.mjs";
           import { shouldRetryIntelligenceHttpResponse, shouldRetryIntelligenceNetworkFailure, intelligenceHttpRetryDelayMs } from "./scripts/intelligence-request-retry.mjs";
           import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";
+          import { sanitizeIntelligenceRequestFailure } from "./scripts/intelligence-request-failure-sanitizer.mjs";
           import { summarizeIntelligenceTestOutput } from "./scripts/intelligence-test-result-summary.mjs";
           const base = process.env.MEHRAN_AGENT_URL;
           const agentToken = process.env.MEHRAN_AGENT_TOKEN || "";
@@ -1761,24 +1762,8 @@ jobs:
           const requestFailures = [...runnerLog.matchAll(/^\[request-failure\] (\{[^\r\n]{1,1600}\})$/gm)]
             .slice(0, 30)
             .flatMap(match => {
-              try {
-                const item = JSON.parse(match[1]);
-                const allowedOperations = ["mission_plan","mission_generate","repository_analyze","task_claim","task_result","package_finalize","worker_health","agent_api"];
-                const allowedNames = ["Error","TypeError","RangeError","SyntaxError","TimeoutError","AbortError"];
-                const allowedTransport = ["ECONNRESET","ECONNREFUSED","EPIPE","ENOTFOUND","ETIMEDOUT","UND_ERR_CONNECT_TIMEOUT","UND_ERR_SOCKET","ABORT_ERR"];
-                const allowedMethods = ["GET","POST","PUT","PATCH","DELETE","OTHER"];
-                if (!allowedOperations.includes(item.apiOperation) || !allowedMethods.includes(item.httpMethod)) return [];
-                return [{
-                  apiOperation: item.apiOperation,
-                  httpMethod: item.httpMethod,
-                  httpStatus: Number.isInteger(item.httpStatus) && item.httpStatus >= 100 && item.httpStatus <= 599 ? item.httpStatus : null,
-                  requestAttempt: Number.isInteger(item.requestAttempt) && item.requestAttempt >= 1 && item.requestAttempt <= 3 ? item.requestAttempt : null,
-                  apiElapsedMs: Number.isInteger(item.apiElapsedMs) && item.apiElapsedMs >= 0 ? Math.min(item.apiElapsedMs, 600000) : null,
-                  errorName: allowedNames.includes(item.errorName) ? item.errorName : null,
-                  transportCode: allowedTransport.includes(item.transportCode) ? item.transportCode : null,
-                  stage: /^[a-z0-9_]{1,48}$/.test(String(item.stage || "")) ? item.stage : "unknown_stage"
-                }];
-              } catch { return []; }
+              try { return [sanitizeIntelligenceRequestFailure(JSON.parse(match[1]))].filter(Boolean); }
+              catch { return []; }
             });
           const countRows = (rows, key, valueKey) => (Array.isArray(rows) ? rows : []).slice(0, 30).map(row => ({
             [key]: String(row?.[key] || "unknown").slice(0, 48),
@@ -2009,3 +1994,4 @@ jobs:
             ". Chain depth: " + (depth + 1) + "/" + maxDepth + ".");
           console.log("Immediate continuation dispatched for " + eligibleCount + " eligible tasks at depth " + (depth + 1) + ".");
           NODE
+
