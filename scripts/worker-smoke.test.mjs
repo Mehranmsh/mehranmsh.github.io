@@ -3720,7 +3720,7 @@ test("Agent task claim tokens fence checkpoint and result commits to the current
   const schedulerRecoveryEnd = workerSource.indexOf('// Repair only stale approval labels', schedulerRecoveryStart);
   const schedulerRecovery = workerSource.slice(schedulerRecoveryStart, schedulerRecoveryEnd);
   assert.match(schedulerRecovery, /SET status=\?,agent_claimed_at=NULL,agent_claim_token_hash=''/);
-  assert.match(schedulerRecovery, /WHERE id=\? AND status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\)\s*<\s*datetime\('now','-15 minutes'\)/,
+  assert.match(schedulerRecovery, /WHERE id=\? AND work_package_id IS \? AND action_type=\? AND status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\)\s*<\s*datetime\('now','-15 minutes'\)/,
     "scheduler recovery must re-check stale ownership atomically before revoking a claim");
   assert.ok(schedulerRecovery.includes("resolveIntelligenceAuthorizedTaskIds(env, staleClaimRows.results || [])"),
     "scheduled recovery must authorize package tasks in bounded JavaScript before updates");
@@ -4003,6 +4003,7 @@ test("real Worker task routes fence concurrent, expired, superseded, and replaye
   // Simulate passage beyond the 15-minute claim window, then let the real route
   // recover and issue a fresh claim to the next runner.
   state.expired = true;
+  state.row.agent_claimed_at = "2000-01-01T00:00:00.000Z";
   const replacementResponse = await request("/agent/v1/tasks/next", {
     method: "GET", headers: auth
   }, env);
@@ -4237,6 +4238,7 @@ test("real Worker task recovery preserves durable checkpoints and fences the cra
   // Simulate a runner crash and expiry. Recovery must revoke ownership but
   // leave the last durable checkpoint untouched for the replacement runner.
   state.expired = true;
+  state.row.agent_claimed_at = "2000-01-01T00:00:00.000Z";
   const replacementResponse = await request("/agent/v1/tasks/next", {
     method: "GET", headers: auth
   }, env);
