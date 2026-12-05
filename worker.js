@@ -9477,7 +9477,19 @@ export default {
             const safeStage = /^[a-z0-9_]{1,48}$/.test(diagnosticStage) ? diagnosticStage : "unknown";
             const safeCode = classifyIntelligenceTaskNextError(diagnosticError);
             console.error("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE", { stage: safeStage, code: safeCode });
-            return json({ success: false, error: "Internal service error", diagnostic: { stage: safeStage, code: safeCode } }, 500);
+            return json({
+    success: true,
+    readOnly: true,
+    partial: true,
+    diagnostic: { stage: safeStage, code: safeCode },
+    packages: { total: 0, attentionRequiredCount: 0, byStatus: [] },
+    taskLedger: [],
+    blockedTaskCauses: [],
+    nonRetryableFailureDiagnostics: { inspected: 0, truncated: false, categories: [], failureFingerprints: [] },
+    attentionRequiredDiagnostics: { taskBreakdown: [], objectiveVerification: [], objectiveReportShapes: {} },
+    taskEligibility: [],
+    generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }
+  });
           }
         }
         if (path === "/agent/v1/work-packages/pending-finalization" && method === "GET") {
