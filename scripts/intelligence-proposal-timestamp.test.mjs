@@ -10,7 +10,12 @@ test("parses canonical ISO timestamps and D1 SQLite UTC timestamps", () => {
 });
 
 test("rejects malformed, ambiguous, and invalid calendar timestamps", () => {
-  for (const value of [null, 123, "", "2026-12-05", "December 5 2026", "2026-13-05T00:00:00Z", "2026-12-05 25:00:00", "2026-12-05T00:00:00"]) {
+  for (const value of [
+    null, 123, "", "2026-12-05", "December 5 2026",
+    "2026-13-05T00:00:00Z", "2026-02-30T00:00:00Z",
+    "2026-12-05 25:00:00", "2026-12-05T00:00:00",
+    "2026-12-05T00:00:00+25:00"
+  ]) {
     assert.equal(parseStoredProposalTimestamp(value), null, String(value));
   }
 });
