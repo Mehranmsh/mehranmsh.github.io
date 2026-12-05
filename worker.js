@@ -6911,8 +6911,11 @@ async function planIntelligenceMission(env, input) {
       "cause=" + diagnostic.causeName + ":" + diagnostic.causeMessage,
       "message=" + diagnostic.message
     ].join("; ");
+    // The fallback may create a deterministic work package in D1. Await it
+    // before spreading its result; spreading the Promise silently drops success/error fields.
+    const fallbackResult = await fallback(failureReason, detail);
     return {
-      ...fallback(failureReason, detail),
+      ...fallbackResult,
       diagnostic:{stage:"workers_ai_inference",operation:"mission_plan",traceId,elapsedMs,...diagnostic}
     };
   }
