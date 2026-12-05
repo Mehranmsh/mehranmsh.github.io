@@ -2832,7 +2832,7 @@ test("SOCIAL bot owners can rotate active credentials and delete only their own 
 
 test("SOCIAL account deletion reauthenticates, removes external media and cleans account-owned data", () => {
   const start = workerSource.indexOf("async function socialDeleteAccount");
-  const end = workerSource.indexOf("\n}\n\nexport default", start);
+  const end = workerSource.indexOf("\n\nasync function ensureIntelligenceRunnerTelemetryTable", start);
   const handler = workerSource.slice(start, end);
   assert.ok(start >= 0 && end > start, "socialDeleteAccount implementation must exist");
   for (const marker of [
@@ -2855,7 +2855,7 @@ test("SOCIAL account deletion reauthenticates, removes external media and cleans
 
 test("SOCIAL deletion transfers owned communities only to active existing members", () => {
   const start = workerSource.indexOf("async function socialDeleteAccount");
-  const end = workerSource.indexOf("\n}\n\nexport default", start);
+  const end = workerSource.indexOf("\n\nasync function ensureIntelligenceRunnerTelemetryTable", start);
   const handler = workerSource.slice(start, end);
   assert.ok(handler.includes("JOIN social_users u ON u.id=cm.user_id") && handler.includes("u.is_active=1"));
   assert.ok(handler.includes("UPDATE social_conversation_members SET role='owner'") && handler.includes("c.owner_id=social_conversation_members.user_id"));
@@ -3727,8 +3727,8 @@ test("Agent task claim tokens fence checkpoint and result commits to the current
   const claimStart = workerSource.indexOf('if (path === "/agent/v1/tasks/next" && method === "GET")');
   const checkpointStart = workerSource.indexOf('const checkpointMatch', claimStart);
   const claimRoute = workerSource.slice(claimStart, checkpointStart);
-  assert.match(claimRoute, /UPDATE intelligence_tasks SET status='in_progress'.*agent_claim_token_hash=\\?/s);
-  assert.match(claimRoute, /COALESCE\\(action_payload,'\\{\\}'\\)=COALESCE\\(\\?,'\\{\\}'\\)/);
+  assert.match(claimRoute, /UPDATE intelligence_tasks SET status='in_progress'.*agent_claim_token_hash=\?/s);
+  assert.match(claimRoute, /COALESCE\(action_payload,'\{\}'\)=COALESCE\(\?,'\{\}'\) AND work_package_id IS \?/);
   assert.match(claimRoute, /if \(!Number\(claimed\?\.meta\?\.changes \|\| 0\)\) return json\(\{success:true,task:null,retry:true\}\)/);
   assert.match(claimRoute, /formatIntelligenceTask\(row\),claimToken/);
   const resultStart = workerSource.indexOf('const agentResultMatch', checkpointStart);
