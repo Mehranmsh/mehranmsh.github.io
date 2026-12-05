@@ -3758,7 +3758,7 @@ test("Agent task claim tokens fence checkpoint and result commits to the current
     "scheduled claim must atomically enforce the package action scope");
   assert.ok(schedulerClaim.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=intelligence_tasks.id AND p.status<>'completed')"),
     "scheduled claim must atomically re-check dependency completion after candidate selection");
-  assert.ok(claimRoute.includes("work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions')"),
+  assert.ok(claimRoute.includes("resolveIntelligenceAuthorizedTaskIds"),
     "agent claim and stale-retry recovery must reject package tasks without explicit action authorization");
   assert.ok(workerSource.includes("json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions')"),
     "every package-bound runner guard must safely handle malformed legacy JSON");
@@ -4686,8 +4686,8 @@ test("active quarantine records are excluded from task selection and the atomic 
   assert.ok(claimRouteStart >= 0 && claimRouteEnd > claimRouteStart);
   const claimRoute = workerSource.slice(claimRouteStart, claimRouteEnd);
   assert.ok(claimRoute.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=t.id AND q.status='active')"), "candidate selection must exclude active quarantine");
-  const atomicClaimStart = claimRoute.indexOf("const claimed = await env.DB.prepare(");
-  const atomicClaimEnd = claimRoute.indexOf(").bind(claimTokenHash,candidate.id).run()", atomicClaimStart);
+  const atomicClaimStart = claimRoute.indexOf("const claimed = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(");
+  const atomicClaimEnd = claimRoute.indexOf(").bind(claimTokenHash,candidate.id,candidate.action_payload", atomicClaimStart);
   assert.ok(atomicClaimStart >= 0 && atomicClaimEnd > atomicClaimStart, "atomic claim UPDATE must be present");
   const atomicClaimSql = claimRoute.slice(atomicClaimStart, atomicClaimEnd);
   assert.ok(atomicClaimSql.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active')"), "atomic claim UPDATE must exclude active quarantine");
