@@ -8486,6 +8486,7 @@ export default {
           const readRequest = () => env.DB.prepare(
             "SELECT request_id,request_hash,base_sha,status,proposal_id,target_path,summary,artifact_path,artifact_sha256,diff_sha256,validation_mode,failure_code,retry_count,created_at,updated_at FROM intelligence_patch_generation_requests WHERE request_id=?"
           ).bind(body.requestId).first();
+          const patchRequestConflict = (message, code) => json({ success:false, error:message, diagnostic:{ stage:"patch_generation_request_state", code } },409);
           const responseFor = row => json({
             success:true,requestId:row.request_id,requestHash:row.request_hash,proposalId:row.proposal_id,
             path:row.artifact_path,artifactSha256:row.artifact_sha256,
@@ -8496,7 +8497,7 @@ export default {
           let retryingExistingRequest = false;
           if (existing) {
             if (existing.request_hash !== requestHash || existing.base_sha !== body.baseSha) {
-              return error("Request ID was already used with a different generation payload.",409);
+              return patchRequestConflict("Request ID was already used with a different generation payload.","request_id_payload_conflict");
             }
             if (existing.status === "stored") return responseFor(existing);
             if (existing.status === "prepared") {
@@ -8518,8 +8519,8 @@ export default {
                 "UPDATE intelligence_patch_generation_requests SET status='failed',failure_code='processing_timeout',updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='processing' AND datetime(updated_at)<datetime('now','-10 minutes')"
               ).bind(body.requestId).run();
               const current = await readRequest();
-              if (current?.status === "processing") return error("This generation request is already in progress; retry the same request ID later.",409);
-              return error("The previous generation attempt expired; submit a new request ID.",409);
+              if (current?.status === "processing") return patchRequestConflict("This generation request is already in progress; retry the same request ID later.","generation_processing_active");
+              return patchRequestConflict("The previous generation attempt expired; submit a new request ID.","generation_attempt_expired");
             }
             // Reopen only explicitly transient pre-artifact failures. The same immutable
             // request ID/payload is retained, and the database enforces at most two retries.
@@ -8529,10 +8530,10 @@ export default {
               const reopened = await env.DB.prepare(
                 "UPDATE intelligence_patch_generation_requests SET status='processing',failure_code='',retry_count=COALESCE(retry_count,0)+1,updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND request_hash=? AND base_sha=? AND status='failed' AND failure_code=? AND COALESCE(retry_count,0)<2"
               ).bind(body.requestId,requestHash,body.baseSha,existing.failure_code).run();
-              if (!Number(reopened?.meta?.changes || 0)) return error("The transient generation retry was concurrently claimed or exhausted; retry the same request ID later.",409);
+              if (!Number(reopened?.meta?.changes || 0)) return patchRequestConflict("The transient generation retry was concurrently claimed or exhausted; retry the same request ID later.","transient_retry_claim_conflict");
               retryingExistingRequest = true;
             } else {
-              return error("This generation request is terminal or its bounded retry limit is exhausted; submit a new request ID only for a new task.",409);
+              return patchRequestConflict("This generation request is terminal or its bounded retry limit is exhausted; submit a new request ID only for a new task.","generation_terminal_or_retry_exhausted");
             }
           }
           await ensureSocialTables(env);
@@ -8541,12 +8542,12 @@ export default {
               "INSERT OR IGNORE INTO intelligence_patch_generation_requests(request_id,request_hash,base_sha,status) VALUES(?,?,?,'processing')"
             ).bind(body.requestId,requestHash,body.baseSha).run();
             if (!Number(reservation?.meta?.changes || 0)) {
-              return error("Generation request was concurrently reserved; retry the same request ID.",409);
+              return patchRequestConflict("Generation request was concurrently reserved; retry the same request ID.","generation_reservation_conflict");
             }
           }
           const reserved = await readRequest();
           if (!reserved || reserved.request_hash !== requestHash || reserved.base_sha !== body.baseSha) {
-            return error("Generation request reservation failed.",409);
+            return patchRequestConflict("Generation request reservation failed.","generation_reservation_failed");
           }
           if (reserved.status !== "processing") return error("Generation request was concurrently reserved; retry the same request ID.",409);
           // A new atomic reservation consumes an IP rate-limit slot; retrying the same
