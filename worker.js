@@ -13,6 +13,7 @@ import { planIntelligenceRetry } from "./scripts/intelligence-retry-policy.mjs";
 import { classifyGitHubApiFailure } from "./scripts/intelligence-github-api-errors.mjs";
 import { classifyIntelligenceFailure } from "./scripts/intelligence-error-quarantine.mjs";
 import { classifyIntelligenceTaskNextError } from "./scripts/intelligence-task-next-error-classifier.mjs";
+import { shouldRetryStaleSourceAuditCheckpoint } from "./scripts/intelligence-result-checkpoint-policy.mjs";
 import { classifyIntelligenceSchedulerError, classifyIntelligenceSchedulerStage } from "./scripts/intelligence-scheduler-diagnostics.mjs";
 import { compareIntelligencePlanVersions } from "./scripts/intelligence-plan-history.mjs";
 import { learnFromIntelligencePlanOutcomes } from "./scripts/intelligence-plan-learning.mjs";
@@ -9587,7 +9588,33 @@ export default {
             let parsedReport;
             try { parsedReport = JSON.parse(resultText); } catch { return error("Completed task results must be valid JSON reports.",422); }
             const acceptance = verifyIntelligenceReport(before.action_type, parsedReport);
-            if (!acceptance.passed) return error("Task result failed independent schema verification: " + acceptance.checks.join(","),422);
+            if (!acceptance.passed) {
+              let checkpoint = {};
+              try { checkpoint = JSON.parse(before.checkpoint_json || "{}"); } catch {}
+              const staleSourceAudit = shouldRetryStaleSourceAuditCheckpoint({
+                actionType: before.action_type,
+                acceptanceChecks: acceptance.checks,
+                checkpoint,
+                result: resultText
+              });
+              if (staleSourceAudit && Number(before.attempts || 0) < Number(before.max_attempts || 3)) {
+                const reset = await env.DB.prepare(
+                  "UPDATE intelligence_tasks SET status='retry_wait',checkpoint_json='{}',agent_claimed_at=NULL,agent_claim_token_hash='',next_attempt_at=CURRENT_TIMESTAMP,last_error_code='stale_result_checkpoint',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='in_progress' AND agent_claim_token_hash=? AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)>=datetime('now','-15 minutes')"
+                ).bind(id,claimTokenHash).run();
+                if (Number(reset?.meta?.changes || 0)) {
+                  await env.DB.prepare(
+                    "INSERT INTO intelligence_task_events(id,work_package_id,task_id,event_type,from_status,to_status,actor,details_json) VALUES(?,?,?,'task_retry_scheduled','in_progress','retry_wait','mehran_intelligence',?)"
+                  ).bind(crypto.randomUUID(),before.work_package_id || null,id,JSON.stringify({
+                    reason:"stale_source_security_audit_checkpoint",
+                    checkpointCleared:true,
+                    retryable:true
+                  })).run();
+                  return error("Stale source security audit checkpoint rejected and queued for one safe re-execution.",409);
+                }
+                return error("Task claim changed before stale checkpoint recovery could be committed.",409);
+              }
+              return error("Task result failed independent schema verification: " + acceptance.checks.join(","),422);
+            }
             if (before.action_type === "run_repository_tests") {
               let expectedPayload;
               try { expectedPayload = JSON.parse(before.action_payload || "{}"); } catch { return error("Stored test-task payload is invalid.",422); }
