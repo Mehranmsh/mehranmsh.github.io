@@ -251,16 +251,20 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.match(submitted.mission, /root_cause_http_400_bad_request/);
   assert.match(submitted.mission, /bounded diagnostic codes and counters/);
   assert.match(submitted.mission, /self-repair cycle/i);
-  assert.match(submitted.mission, /propose one bounded, review-only code improvement/);
-  assert.match(submitted.mission, /Never write source directly, apply patches, create branches or pull requests, merge, deploy/);
+  assert.match(submitted.mission, /autonomously generate a bounded patch/);
+  assert.match(submitted.mission, /verified-proposal pipeline/);
+  assert.match(submitted.mission, /guarded bot-origin, immutable-main-base, allowlisted-path, all-checks-success merge gate/);
+  assert.match(submitted.mission, /Automatic execution is authorized for bounded application-code repairs/);
+  assert.match(submitted.mission, /secrets, credentials, authentication material, security-policy and workflow definitions/);
+  assert.doesNotMatch(submitted.mission, /Never write source directly, apply patches, create branches or pull requests, merge, deploy/);
   assert.match(submitted.mission, /preserve insufficient_evidence/);
   assert.equal(buildDeterministicRoutinePlan(submitted.mission, { baseSha: "a".repeat(40) }), null,
     "proposal intent must route through the AI planner instead of the read-only routine planner");
   assert.match(submitted.mission, /"id":"verify_objective_acceptance_criteria_unproven"/);
   assert.match(submitted.mission, /verify_objective_acceptance_criteria_unproven/);
   assert.match(submitted.mission, /"criteriaPassed":1/);
-  assert.match(submitted.mission, /"automaticExecution":false/);
-  assert.match(submitted.mission, /"requiresReview":true/);
+  assert.match(submitted.mission, /"automaticExecution":true/);
+  assert.match(submitted.mission, /"requiresReview":false/);
   const routinePlan = buildDeterministicRoutinePlan(submitted.mission, { baseSha: "a".repeat(40) });
   assert.equal(routinePlan, null, "proposal-intent missions must not silently downgrade to read-only checks");
 });
