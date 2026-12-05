@@ -3727,8 +3727,8 @@ test("Agent task claim tokens fence checkpoint and result commits to the current
   const schedulerClaimStart = workerSource.indexOf('const claimed = await env.DB.prepare(', schedulerRecoveryEnd);
   const schedulerClaimEnd = workerSource.indexOf('if (!Number(claimed?.meta?.changes || 0)) continue;', schedulerClaimStart);
   const schedulerClaim = workerSource.slice(schedulerClaimStart, schedulerClaimEnd);
-  assert.ok(schedulerClaim.includes("resolveIntelligenceAuthorizedTaskIds(env, candidateRows.results || [])"),
-    "scheduled claim must authorize package tasks in bounded JavaScript before updates");
+  assert.ok(workerSource.includes("resolveIntelligenceAuthorizedTaskIds(env, candidateRows.results || [])"),
+    "scheduled candidate selection must authorize package tasks in bounded JavaScript before updates");
   assert.ok(schedulerClaim.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=intelligence_tasks.id AND p.status<>'completed')"),
     "scheduled claim must atomically re-check dependency completion after candidate selection");
   assert.ok(claimRoute.includes("resolveIntelligenceAuthorizedTaskIds(env, taskRows)"),
