@@ -834,9 +834,9 @@ test("Agent API stale-claim recovery includes package-bound allowlisted tasks", 
   assert.match(route, /action_type IN \('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch'\)/);
   assert.match(route, /resolveIntelligenceAuthorizedTaskIds/,
     "claim selection must revalidate each package task against its persisted allowedActions");
-  assert.match(route, /COALESCE\\(action_payload,'\\{\\}'\\)=COALESCE\\(\\?,'\\{\\}'\\)/,
+  assert.match(route, /COALESCE\(action_payload,'\{\}'\)=COALESCE\(\?,'\{\}'\)/,
     "the atomic claim update must bind the candidate payload");
-  assert.match(route, /work_package_id IS \\?/,
+  assert.match(route, /work_package_id IS \?/,
     "the atomic claim update must bind the candidate work package");
   assert.match(route, /WHERE id=\? AND status IN \('queued','accepted','retry_wait'\).*work_package_id IS NULL OR EXISTS/s,
     "the atomic claim update must repeat the package scope guard");
@@ -3834,9 +3834,35 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
             if (candidate.length && quarantineAfterCandidateRead) state.quarantineActive = true;
             return { results: candidate };
           }
-          if (sql.includes("SELECT id,work_package_id,action_type FROM intelligence_tasks") ||
-              sql.includes("SELECT t.id,t.work_package_id,t.action_type FROM intelligence_tasks t")) {
+          if (sql.includes("SELECT id,work_package_id,action_type FROM intelligence_tasks")) {
+            const r = state.row;
+            return { results: state.expired && r.status === "in_progress" &&
+              Number(r.attempts) >= Number(r.max_attempts)
+              ? [{ id:r.id, work_package_id:r.work_package_id, action_type:r.action_type }] : [] };
+          }
+          if (sql.includes("SELECT t.id,t.work_package_id,t.action_type FROM intelligence_tasks t")) {
+            const r = state.row;
+            return { results: state.expired && r.status === "in_progress" &&
+              Number(r.attempts) < Number(r.max_attempts)
+              ? [{ id:r.id, work_package_id:r.work_package_id, action_type:r.action_type }] : [] };
+          }
+          if (sql.includes("SELECT id,work_package_id,action_type FROM intelligence_tasks") && sql.includes("awaiting_approval")) {
             return { results: [] };
+          }
+          if (sql.includes("SELECT t.id,t.status,t.work_package_id,t.action_type,t.action_payload FROM intelligence_tasks t")) {
+            if (state.releaseCandidates) {
+              state.candidateReads++;
+              if (state.candidateReads === 2) state.releaseCandidates.release();
+              await state.releaseCandidates.gate;
+            }
+            const r = state.row;
+            const retryIsDue = r.status !== "retry_wait" || !r.next_attempt_at || Date.parse(r.next_attempt_at) <= Date.now();
+            const candidate = !state.quarantineActive &&
+              ["queued", "accepted", "retry_wait"].includes(r.status) && retryIsDue &&
+              Number(r.attempts) < Number(r.max_attempts)
+              ? [{ id:r.id, status:r.status, work_package_id:r.work_package_id, action_type:r.action_type, action_payload:r.action_payload }] : [];
+            if (candidate.length && quarantineAfterCandidateRead) state.quarantineActive = true;
+            return { results:candidate };
           }
           throw new Error("Unexpected claim lifecycle all(): " + sql);
         },
