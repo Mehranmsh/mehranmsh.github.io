@@ -9095,9 +9095,9 @@ export default {
             const safeReason = typeof planned.reason === "string" && /^[a-z0-9_]{1,64}$/.test(planned.reason)
               ? planned.reason : null;
             const safeError = String(planned.error || "Mission planning failed.")
-              .replace(/Bearer\\s+[^\\s,;]+/gi, "Bearer [redacted]")
+              .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
               .replace(/[A-Za-z0-9_=-]{48,}/g, "[redacted]")
-              .replace(/[\\r\\n\\t]+/g, " ").slice(0, 180);
+              .replace(/[\r\n\t]+/g, " ").slice(0, 180);
             const errorDetails = [
               safeError,
               plannerValidationCode ? "plannerValidationCode=" + plannerValidationCode : null,
