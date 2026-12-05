@@ -6228,6 +6228,35 @@ async function refreshIntelligenceWorkPackageSnapshot(env, packageId) {
   counts.blockedDependencies = Number(dependencyResult?.total || 0);
   let packageScope = {};
   try { packageScope = JSON.parse(pkg.scope_json || "{}"); } catch { packageScope = {}; }
+  const hasAcceptanceCriteria = Array.isArray(packageScope.acceptanceCriteria) && packageScope.acceptanceCriteria.length > 0;
+  if (!hasAcceptanceCriteria) {
+    // Backfill only legacy packages whose completed executor reports already satisfy
+    // every deterministic criterion. This never changes task status or fabricates evidence.
+    const candidate = assessLegacyObjectiveBackfillCandidate(tasks);
+    if (candidate.eligible === true && Array.isArray(candidate.criteria) && candidate.criteria.length > 0) {
+      const updatedScope = { ...packageScope, acceptanceCriteria: candidate.criteria };
+      const update = await env.DB.prepare(
+        "UPDATE intelligence_work_packages SET scope_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND (json_type(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.acceptanceCriteria') IS NULL OR json_array_length(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '{}' END,'$.acceptanceCriteria')=0)"
+      ).bind(JSON.stringify(updatedScope), packageId).run();
+      const changed = Number(update?.meta?.changes ?? update?.changes ?? 0);
+      if (changed === 1) {
+        packageScope = updatedScope;
+        const eventId = crypto.randomUUID();
+        await env.DB.prepare(
+          "INSERT INTO intelligence_task_events(id,work_package_id,task_id,event_type,from_status,to_status,actor,details_json) VALUES(?,?,?,'legacy_objective_criteria_backfilled',?,?, 'scheduled_runner',?)"
+        ).bind(
+          eventId, packageId, "package:" + packageId, pkg.status || "queued", pkg.status || "queued",
+          JSON.stringify({ reason: "all_acceptance_criteria_verified", passed: candidate.passed, total: candidate.total })
+        ).run();
+      } else {
+        const refreshed = await env.DB.prepare("SELECT scope_json FROM intelligence_work_packages WHERE id=?").bind(packageId).first();
+        try {
+          const parsed = JSON.parse(refreshed?.scope_json || "{}");
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) packageScope = parsed;
+        } catch {}
+      }
+    }
+  }
   const optionalActions = Array.isArray(packageScope.optionalActions) ? packageScope.optionalActions : [];
   const optionalPendingTasks = tasks.filter(task => optionalActions.includes(task.action_type) && ["queued","accepted","retry_wait"].includes(task.status));
   counts.optionalQueued = optionalPendingTasks.filter(task => ["queued","accepted"].includes(task.status)).length;
