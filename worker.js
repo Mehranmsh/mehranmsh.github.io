@@ -8610,7 +8610,7 @@ export default {
             // for prepared-artifact recovery/storage interruptions, which are idempotent.
             const status = generated.code === "stale_base_sha" ? 409 :
               generated.code === "ai_budget_exhausted" ? 429 :
-              ["ai_unavailable","budget_guard_unavailable","ai_budget_guard_failed","main_commit_lookup_failed","source_fetch_failed","model_request_failed","model_returned_error","model_output_not_json","model_output_invalid"].includes(generated.code) ? 502 : 400;
+              ["ai_unavailable","budget_guard_unavailable","ai_budget_guard_failed","main_commit_lookup_failed","source_fetch_failed","source_fetch_network_failed","source_fetch_upstream_failed","model_request_failed","model_returned_error","model_output_not_json","model_output_invalid"].includes(generated.code) ? 502 : 400;
             const safeGenerationCodes = new Set([
               "ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha",
               "main_commit_lookup_failed","source_fetch_failed","source_size_invalid",
