@@ -1,3 +1,5 @@
+import { sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provider-diagnostics.mjs";
+
 const ALLOWED_OPERATIONS = new Set(["mission_plan","mission_generate","repository_analyze","task_claim","task_result","package_finalize","worker_health","agent_api"]);
 const ALLOWED_METHODS = new Set(["GET","POST","PUT","PATCH","DELETE","OTHER"]);
 const ALLOWED_NAMES = new Set(["Error","TypeError","RangeError","SyntaxError","TimeoutError","AbortError"]);
@@ -16,6 +18,11 @@ export function sanitizeIntelligenceRequestFailure(item) {
     apiElapsedMs: Number.isInteger(item.apiElapsedMs) && item.apiElapsedMs >= 0 ? Math.min(item.apiElapsedMs, 600000) : null,
     errorName: ALLOWED_NAMES.has(item.errorName) ? item.errorName : null,
     transportCode: ALLOWED_TRANSPORT.has(item.transportCode) ? item.transportCode : null,
-    stage: /^[a-z0-9_]{1,48}$/.test(String(item.stage || "")) ? item.stage : "unknown_stage"
+    stage: /^[a-z0-9_]{1,48}$/.test(String(item.stage || "")) ? item.stage : "unknown_stage",
+    diagnosticCode: /^[a-z0-9_]{1,80}$/.test(String(item.code || "")) ? item.code : null,
+    diagnosticOperation: /^[a-z0-9_]{1,80}$/.test(String(item.operation || "")) ? item.operation : null,
+    diagnosticElapsedMs: Number.isInteger(item.elapsedMs) && item.elapsedMs >= 0
+      ? Math.min(item.elapsedMs, 600000) : null,
+    providerAttempts: sanitizeIntelligenceProviderAttempts(item.providerAttempts)
   };
 }
