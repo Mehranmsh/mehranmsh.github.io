@@ -1,6 +1,8 @@
 const RETRYABLE_FAILURES = new Set([
   "model_request_failed",
   "main_commit_lookup_failed",
+  "source_fetch_network_failed",
+  "source_fetch_upstream_failed",
   "ai_unavailable",
   "budget_guard_unavailable",
   "ai_budget_guard_failed"
