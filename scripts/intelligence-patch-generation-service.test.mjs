@@ -514,3 +514,56 @@ test("multi-file generation rejects duplicate or unsafe target paths before infe
   assert.equal(result.code, "path_not_allowed");
   assert.equal(aiCalls, 0);
 });
+
+
+test("transient source network failures are classified separately from permanent source failures", async () => {
+  const common = {
+    env,
+    baseSha,
+    objective: "Add a focused regression test for a verified edge case",
+    reserveBudget: async () => ({ allowed: true }),
+    runAI: async () => { throw new Error("AI must not run when source retrieval fails"); }
+  };
+  const lookup = async url => {
+    const value = String(url);
+    if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+    if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+    if (value.includes("commits/main.atom")) return new Response(
+      `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`,
+      { status: 200 }
+    );
+    throw new Error("temporary network failure");
+  };
+  const networkFailure = await generatePatchArtifact({ ...common, fetchImpl: lookup });
+  assert.equal(networkFailure.code, "source_fetch_network_failed");
+
+  const upstreamFailure = await generatePatchArtifact({
+    ...common,
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`,
+        { status: 200 }
+      );
+      return new Response("temporary upstream failure", { status: 503 });
+    }
+  });
+  assert.equal(upstreamFailure.code, "source_fetch_upstream_failed");
+
+  const permanentFailure = await generatePatchArtifact({
+    ...common,
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`,
+        { status: 200 }
+      );
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(permanentFailure.code, "source_fetch_failed");
+});
