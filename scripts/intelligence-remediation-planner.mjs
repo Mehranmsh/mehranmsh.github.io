@@ -137,7 +137,7 @@ function classifyFailureFingerprint(message) {
         "stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid",
         "model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","model_returned_error",
         "model_output_invalid","model_output_not_json","model_output_schema_invalid",
-        "model_diff_encoding_invalid","artifact_creation_failed","generation_failed",
+        "model_diff_encoding_invalid","artifact_creation_failed","generation_failed","input_budget_exceeded",
         "generated_diff_validation_failed","invalid_analysis_structure","invalid_finding_shape",
         "invalid_severity","field_limit_exceeded","invalid_evidence_array","invalid_evidence_shape",
         "unknown_evidence_path","quote_mismatch","invalid_regression_tests"
@@ -147,6 +147,7 @@ function classifyFailureFingerprint(message) {
         : allowedDiagnosticCodes.has(diagnostic?.code) ? diagnostic.code : null;
       const codeFingerprints = {
         request_contract_invalid: {id:"patch_request_contract_rejected",priority:"high",rootCause:"The patch-generation request failed its explicit input contract",recommendation:"Compare the exact request fields, objective length, immutable base SHA, target path, and request ID against the Worker route schema."},
+        input_budget_exceeded: {id:"patch_input_budget_exceeded",priority:"high",rootCause:"The patch-generation prompt exceeded the configured character budget before model inference",recommendation:"Reduce the bounded source context or split the proposal into smaller independent targets; preserve the input limit and do not retry the same oversized prompt."},
         ai_budget_exhausted: {id:"workers_ai_quota",priority:"high",rootCause:"Workers AI budget or quota prevented patch generation",recommendation:"Preserve deterministic work and wait for the configured quota reset; do not repeat inference during cooldown."},
         ai_budget_guard_failed: {id:"ai_budget_guard_unavailable",priority:"high",rootCause:"The AI budget guard could not authorize a safe inference attempt",recommendation:"Inspect the budget-guard availability path without changing limits or bypassing quota protection."},
         budget_guard_unavailable: {id:"ai_budget_guard_unavailable",priority:"high",rootCause:"The AI budget guard was unavailable",recommendation:"Inspect the budget-guard service boundary without bypassing quota protection."},
@@ -237,6 +238,49 @@ export function buildIntelligenceRemediationPlan(input={}){
  const blocked=aggregate(input.blockedTaskCauses,"cause",BLOCKED_CAUSES);
  const eligibility=aggregate(input.taskEligibility,"eligibility",ELIGIBILITY);
  const items=[];
+ const requestFailureGroups = new Map();
+ for (const row of (Array.isArray(input.requestFailures) ? input.requestFailures : []).slice(0,30)) {
+  const status = Number.isInteger(row?.httpStatus) && row.httpStatus >= 100 && row.httpStatus <= 599 ? row.httpStatus : null;
+  const transportCode = ["ECONNRESET","ECONNREFUSED","EPIPE","ENOTFOUND","ETIMEDOUT","UND_ERR_CONNECT_TIMEOUT","UND_ERR_SOCKET","ABORT_ERR"].includes(row?.transportCode) ? row.transportCode : null;
+  if (!(status >= 500 && status <= 599) && !transportCode) continue;
+  const apiOperation = ["mission_plan","mission_generate","repository_analyze","task_claim","task_result","package_finalize","worker_health","agent_api"].includes(row?.apiOperation) ? row.apiOperation : "unknown_operation";
+  const httpMethod = ["GET","POST","PUT","PATCH","DELETE","OTHER"].includes(row?.httpMethod) ? row.httpMethod : "OTHER";
+  const stage = typeof row?.stage === "string" && /^[a-z0-9_]{1,48}$/.test(row.stage) ? row.stage : "unknown_stage";
+  const requestAttempt = Number.isInteger(row?.requestAttempt) && row.requestAttempt >= 1 && row.requestAttempt <= 3 ? row.requestAttempt : null;
+  const apiElapsedMs = Number.isInteger(row?.apiElapsedMs) && row.apiElapsedMs >= 0 ? Math.min(row.apiElapsedMs,600000) : null;
+  const errorName = ["Error","TypeError","RangeError","SyntaxError","TimeoutError","AbortError"].includes(row?.errorName) ? row.errorName : null;
+  const key = [status || "network",transportCode || "",apiOperation,httpMethod,stage,requestAttempt || ""].join("|");
+  const prior = requestFailureGroups.get(key);
+  if (prior) {
+   prior.count += 1;
+   if (apiElapsedMs !== null) prior.maxElapsedMs = Math.max(prior.maxElapsedMs ?? 0,apiElapsedMs);
+  } else {
+   requestFailureGroups.set(key,{status,transportCode,apiOperation,httpMethod,stage,requestAttempt,errorName,maxElapsedMs:apiElapsedMs,count:1});
+  }
+ }
+ for (const row of requestFailureGroups.values()) {
+  const statusLabel = row.status ? "http_" + row.status : "network_" + row.transportCode.toLowerCase();
+  items.push({
+   id:"request_boundary_" + statusLabel + "_" + row.apiOperation + "_" + row.stage,
+   priority:"high",
+   source:"request_failure_trace",
+   count:Math.min(30,row.count),
+   httpStatus:row.status,
+   transportCode:row.transportCode,
+   apiOperation:row.apiOperation,
+   httpMethod:row.httpMethod,
+   failureStage:row.stage,
+   requestAttempt:row.requestAttempt,
+   maxElapsedMs:row.maxElapsedMs,
+   errorName:row.errorName,
+   rootCause:row.status
+    ? "The runner recorded HTTP " + row.status + " at the " + row.apiOperation + " request boundary; the exact upstream component is not proven by this status alone."
+    : "The runner recorded a network transport failure (" + row.transportCode + ") at the " + row.apiOperation + " request boundary.",
+   plan:"Trace the request using the recorded API operation, HTTP method, executor stage, attempt number, and elapsed time. Inspect the corresponding Worker route and upstream dependency logs; do not infer a provider outage or increase retries without correlated evidence.",
+   automaticExecution:false,
+   requiresReview:true
+  });
+ }
  for (const fingerprint of (Array.isArray(input.failureFingerprints) ? input.failureFingerprints : []).slice(0,30)) {
   if (!fingerprint || typeof fingerprint.id !== "string" || !Number.isFinite(Number(fingerprint.count)) || Number(fingerprint.count) <= 0) continue;
   items.push({id:"root_cause_" + fingerprint.id,priority:fingerprint.priority === "high" ? "high" : "medium",source:"failure_fingerprint",actionType:fingerprint.actionType,count:Math.min(250,Math.floor(Number(fingerprint.count))),rootCause:fingerprint.rootCause,confidence:fingerprint.confidence,plan:fingerprint.recommendation,automaticExecution:false,requiresReview:true});
