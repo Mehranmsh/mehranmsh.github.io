@@ -3816,6 +3816,30 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
       let args = [];
       return {
         bind(...values) { args = values; return this; },
+        async all() {
+          if (sql.includes("SELECT t.id,t.status,t.work_package_id,t.action_type,t.action_payload FROM intelligence_tasks t")) {
+            if (state.releaseCandidates) {
+              state.candidateReads++;
+              if (state.candidateReads === 2) state.releaseCandidates.release();
+              await state.releaseCandidates.gate;
+            }
+            const r = state.row;
+            const retryIsDue = r.status !== "retry_wait" ||
+              !r.next_attempt_at || Date.parse(r.next_attempt_at) <= Date.now();
+            const candidate = !state.quarantineActive &&
+              ["queued", "accepted", "retry_wait"].includes(r.status) && retryIsDue &&
+              Number(r.attempts) < Number(r.max_attempts)
+              ? [{ id: r.id, status: r.status, work_package_id: r.work_package_id,
+                  action_type: r.action_type, action_payload: r.action_payload }] : [];
+            if (candidate.length && quarantineAfterCandidateRead) state.quarantineActive = true;
+            return { results: candidate };
+          }
+          if (sql.includes("SELECT id,work_package_id,action_type FROM intelligence_tasks") ||
+              sql.includes("SELECT t.id,t.work_package_id,t.action_type FROM intelligence_tasks t")) {
+            return { results: [] };
+          }
+          throw new Error("Unexpected claim lifecycle all(): " + sql);
+        },
         async first() {
           if (sql.includes("SELECT 1 AS ok")) return { ok: 1 };
           if (sql.includes("SELECT t.id,t.status FROM intelligence_tasks t")) {
