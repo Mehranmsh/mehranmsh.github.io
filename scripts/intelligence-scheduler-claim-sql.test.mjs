@@ -26,6 +26,7 @@ test("scheduled runner claim SQL parses and fences the validated package/action 
 
     const insert = db.prepare("INSERT INTO intelligence_tasks (id,status,work_package_id,attempts,requires_approval,assigned_to,action_type) VALUES(?, 'queued', ?, 0, ?, 'mehran_intelligence', ?)");
     insert.run("allowed-ready", "pkg-allowed", 0, "service_health_report");
+    insert.run("cas-check", "pkg-allowed", 0, "service_health_report");
     insert.run("scope-denied", "pkg-denied", 0, "service_health_report");
     insert.run("approval-gated", "pkg-allowed", 1, "service_health_report");
     insert.run("blocked-by-dependency", "pkg-allowed", 0, "service_health_report");
@@ -50,9 +51,9 @@ test("scheduled runner claim SQL parses and fences the validated package/action 
       assert.equal(Number(result.changes), 0, id + " must remain unclaimed");
       assert.equal(db.prepare("SELECT status FROM intelligence_tasks WHERE id=?").get(id).status, "queued");
     }
-    const mismatchedPackage = claim.run("must-not-claim", "allowed-ready", "queued", "pkg-denied", "service_health_report");
+    const mismatchedPackage = claim.run("must-not-claim", "cas-check", "queued", "pkg-denied", "service_health_report");
     assert.equal(Number(mismatchedPackage.changes), 0, "the compare-and-set must bind the exact validated package");
-    const mismatchedAction = claim.run("must-not-claim", "allowed-ready", "queued", "pkg-allowed", "repository_quality_check");
+    const mismatchedAction = claim.run("must-not-claim", "cas-check", "queued", "pkg-allowed", "repository_quality_check");
     assert.equal(Number(mismatchedAction.changes), 0, "the compare-and-set must bind the exact validated action");
   } finally {
     db.close();
