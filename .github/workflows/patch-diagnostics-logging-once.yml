@@ -1,0 +1,34 @@
+name: Patch diagnostics logging once
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Patch runner diagnostics error logging
+        run: |
+          set -euo pipefail
+          git config user.name "Mehranmsh"
+          git config user.email "mehran79mehran@gmail.com"
+          python3 <<'PY'
+          from pathlib import Path
+          path = Path(".github/workflows/mehran-intelligence-runner.yml")
+          t = path.read_text()
+          old = '''          if (!response.ok) {\n            console.log("Failure diagnostics unavailable; HTTP " + response.status);\n            process.exit(0);\n          }'''
+          new = '''          if (!response.ok) {\n            let stage = "unknown";\n            let code = "unknown";\n            try {\n              const errBody = await response.json();\n              if (errBody && typeof errBody === "object" && errBody.diagnostic && typeof errBody.diagnostic === "object") {\n                if (/^[a-z0-9_]{1,48}$/.test(String(errBody.diagnostic.stage || ""))) stage = String(errBody.diagnostic.stage);\n                if (/^[a-z0-9_]{1,64}$/.test(String(errBody.diagnostic.code || ""))) code = String(errBody.diagnostic.code);\n              }\n            } catch {}\n            console.log("Failure diagnostics unavailable; HTTP " + response.status + " stage=" + stage + " code=" + code);\n            process.exit(0);\n          }'''
+          if old not in t:
+              raise SystemExit('target snippet not found')
+          path.write_text(t.replace(old, new, 1))
+          print('patched ok')
+          PY
+          git add .github/workflows/mehran-intelligence-runner.yml
+          git commit -m "chore(intelligence): log diagnostics stage/code on HTTP failures"
+          git push origin HEAD:main
