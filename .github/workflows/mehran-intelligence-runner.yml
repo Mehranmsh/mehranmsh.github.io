@@ -7,6 +7,11 @@ name: MEHRAN INTELLIGENCE private work-package runner
 # Schedule evidence-based autonomous self-repair every four hours; deterministic work remains first.
 
 on:
+  pull_request:
+    paths:
+      - ".github/workflows/mehran-intelligence-runner.yml"
+      - "scripts/intelligence-request-failure-sanitizer.mjs"
+      - "scripts/intelligence-request-failure-sanitizer.test.mjs"
   push:
     branches: [main]
     paths:
@@ -1994,3 +1999,21 @@ jobs:
             ". Chain depth: " + (depth + 1) + "/" + maxDepth + ".");
           console.log("Immediate continuation dispatched for " + eligibleCount + " eligible tasks at depth " + (depth + 1) + ".");
           NODE
+
+  sanitizer-tests:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Run isolated sanitizer tests
+        run: node --test scripts/intelligence-request-failure-sanitizer.test.mjs
