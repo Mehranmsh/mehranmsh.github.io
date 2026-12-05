@@ -5,12 +5,17 @@ import { DatabaseSync } from "node:sqlite";
 
 const workerSource = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
 const match = workerSource.match(
-  /const claimed = await env\.DB\.prepare\(\s*"([^"]+)"\s*\)\.bind\(claimTokenHash,candidate\.id,candidate\.status\)/
+  /const claimed = await env\.DB\.prepare\(\s*"([^"]+)"\s*\)\.bind\(claimTokenHash,candidate\.id,candidate\.status,candidate\.work_package_id \\?\\? null,candidate\.action_type\)/
 );
-assert.ok(match, "scheduled runner must retain its atomic claim statement");
+assert.ok(match, "scheduled runner must retain its package/action-bound atomic claim statement");
 const claimSql = match[1];
+assert.ok(workerSource.includes("resolveIntelligenceAuthorizedTaskIds(env, candidateRows.results || [])"),
+  "scheduled candidates must pass bounded JavaScript package-scope authorization before the SQL claim");
+assert.match(workerSource, /async function resolveIntelligenceAuthorizedTaskIds\(env, taskRows\)/);
+assert.match(workerSource, /work_package_id IS \? AND action_type=\?/);
+assert.doesNotMatch(workerSource, /json_each\(/);
 
-test("scheduled runner claim SQL parses and claims only explicitly scoped ready tasks", () => {
+test("scheduled runner claim SQL parses and fences the validated package/action and ready dependencies", () => {
   const db = new DatabaseSync(":memory:");
   try {
     db.exec("CREATE TABLE intelligence_tasks (id TEXT PRIMARY KEY,status TEXT NOT NULL,work_package_id TEXT,attempts INTEGER DEFAULT 0,agent_claimed_at TEXT,agent_claim_token_hash TEXT,updated_at TEXT,requires_approval INTEGER DEFAULT 0,assigned_to TEXT NOT NULL,action_type TEXT NOT NULL); CREATE TABLE intelligence_work_packages (id TEXT PRIMARY KEY,scope_json TEXT NOT NULL); CREATE TABLE intelligence_task_dependencies (task_id TEXT NOT NULL,depends_on_task_id TEXT NOT NULL);");
@@ -30,7 +35,7 @@ test("scheduled runner claim SQL parses and claims only explicitly scoped ready 
       .run("blocked-by-dependency", "unfinished-parent");
 
     const claim = db.prepare(claimSql);
-    const allowed = claim.run("claim-hash", "allowed-ready", "queued");
+    const allowed = claim.run("claim-hash", "allowed-ready", "queued", "pkg-allowed", "service_health_report");
     assert.equal(Number(allowed.changes), 1, "authorized ready task must be claimed");
     const claimed = db.prepare("SELECT status,attempts,agent_claim_token_hash FROM intelligence_tasks WHERE id=?")
       .get("allowed-ready");
@@ -40,10 +45,15 @@ test("scheduled runner claim SQL parses and claims only explicitly scoped ready 
 
     for (const id of ["scope-denied", "approval-gated", "blocked-by-dependency"]) {
       const row = db.prepare("SELECT status,attempts FROM intelligence_tasks WHERE id=?").get(id);
-      const result = claim.run("must-not-claim", id, row.status);
+      const packageId = id === "scope-denied" ? "pkg-allowed" : "pkg-allowed";
+      const result = claim.run("must-not-claim", id, row.status, packageId, "service_health_report");
       assert.equal(Number(result.changes), 0, id + " must remain unclaimed");
       assert.equal(db.prepare("SELECT status FROM intelligence_tasks WHERE id=?").get(id).status, "queued");
     }
+    const mismatchedPackage = claim.run("must-not-claim", "allowed-ready", "queued", "pkg-denied", "service_health_report");
+    assert.equal(Number(mismatchedPackage.changes), 0, "the compare-and-set must bind the exact validated package");
+    const mismatchedAction = claim.run("must-not-claim", "allowed-ready", "queued", "pkg-allowed", "repository_quality_check");
+    assert.equal(Number(mismatchedAction.changes), 0, "the compare-and-set must bind the exact validated action");
   } finally {
     db.close();
   }
