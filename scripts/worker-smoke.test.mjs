@@ -830,7 +830,7 @@ test("Agent API stale-claim recovery includes package-bound allowlisted tasks", 
   assert.match(route, /diagnosticStage = tableStage/);
   assert.equal((route.match(/UPDATE intelligence_tasks SET status='blocked'/g) || []).length, 1);
   assert.equal((route.match(/UPDATE intelligence_tasks SET status='accepted'/g) || []).length, 1);
-  assert.match(route, /datetime\(agent_claimed_at\) < datetime\('now','-15 minutes'\)/);
+  assert.match(route, /datetime\(agent_claimed_at\)<datetime\('now','-15 minutes'\)/);
   assert.match(route, /action_type IN \('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch'\)/);
   assert.match(route, /resolveIntelligenceAuthorizedTaskIds/,
     "claim selection must revalidate each package task against its persisted allowedActions");
@@ -838,8 +838,8 @@ test("Agent API stale-claim recovery includes package-bound allowlisted tasks", 
     "the atomic claim update must bind the candidate payload");
   assert.match(route, /work_package_id IS \?/,
     "the atomic claim update must bind the candidate work package");
-  assert.match(route, /WHERE id=\? AND status IN \('queued','accepted','retry_wait'\).*work_package_id IS NULL OR EXISTS/s,
-    "the atomic claim update must repeat the package scope guard");
+  assert.match(route, /WHERE id=\? AND COALESCE\(action_payload,'\{\}'\)=COALESCE\(\?,'\{\}'\) AND work_package_id IS \?.*status IN \('queued','accepted','retry_wait'\)/s,
+    "the atomic claim update must repeat payload, package, and status guards");
   const checkpointStart = workerSource.indexOf("const checkpointMatch", start);
   const resultStart = workerSource.indexOf("const agentResultMatch", checkpointStart);
   const resultEnd = workerSource.indexOf('return error("Not found",404);', resultStart);
@@ -1669,7 +1669,7 @@ test("MEHRAN Intelligence Agent API is enabled only behind its dedicated bearer 
   assert.match(route, /deterministicProposalMode[\s\S]*?JSON\.parse\(String\(row\.action_payload \|\| "\{\}"\)\)\.deterministicOnly === true/);
   assert.match(route, /json_valid\(action_payload\) AND json_extract\(action_payload,'\$\.deterministicOnly'\)=1/);
   assert.match(route, /claimMode === "all"[\s\S]*?"'repository_quality_check'/);
-  assert.match(route, /agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\) < datetime\('now','-15 minutes'\)/);
+  assert.match(route, /datetime\(agent_claimed_at\)<datetime\('now','-15 minutes'\)/);
   assert.match(route, /agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\)>=datetime\('now','-15 minutes'\)/);
   assert.doesNotMatch(route, /work_package_id IS NULL AND agent_claimed_at IS NOT NULL/,
     "agent API recovery must also release expired claims from durable work packages");
@@ -1731,7 +1731,7 @@ test("scheduled Intelligence runner is single-flight, secret-backed and restrict
     "each scheduled tick must bound both task count and execution time");
   assert.match(runner, /remaining eligible tasks stay queued for the next scheduled tick/,
     "unclaimed work must remain queued when the execution budget is reached");
-  assert.match(workerSource, /datetime\(agent_claimed_at\) < datetime\('now','-15 minutes'\)/,
+  assert.match(workerSource, /datetime\(agent_claimed_at\)<datetime\('now','-15 minutes'\)/,
     "claim recovery must use the documented 15-minute ownership window");
   assert.match(runner, /if: github\.ref == 'refs\/heads\/main'/);
   assert.match(runner, /permissions:\s*contents:\s*read/,
