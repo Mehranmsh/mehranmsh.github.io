@@ -301,7 +301,11 @@ export async function runIntelligenceSelfRepair({
   const allowedPlannerValidationCodes = new Set([
     "package_identity_invalid", "priority_invalid", "scope_size_limit",
     "scope_actions_invalid", "optional_actions_invalid", "task_definition_invalid",
-    "dependency_invalid", "other_validation_error"
+    "dependency_invalid", "other_validation_error", "work_package_invalid",
+    "task_identity_invalid", "task_action_invalid", "task_action_not_authorized",
+    "dependency_shape_invalid", "inspection_paths_invalid", "test_base_sha_invalid",
+    "patch_objective_invalid", "patch_base_sha_invalid", "patch_target_path_invalid",
+    "task_optional_field_invalid", "task_action_fields_invalid"
   ]);
   const plannerValidationCode = allowedPlannerValidationCodes.has(result.plannerValidationCode)
     ? result.plannerValidationCode
