@@ -3786,7 +3786,7 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
             const maxed = Number(r.attempts) >= Number(r.max_attempts);
             return { results: expired && maxed && sql.includes("status='in_progress'") ? [{ id: r.id, work_package_id: r.work_package_id, action_type: r.action_type }] : [] };
           }
-          if (sql.includes("SELECT t.id,t.work_package_id,t.action_type,t.action_payload FROM intelligence_tasks t")) {
+          if (sql.includes("SELECT t.id,t.status,t.work_package_id,t.action_type,t.action_payload FROM intelligence_tasks t")) {
             if (state.releaseCandidates) {
               state.candidateReads++;
               if (state.candidateReads === 2) state.releaseCandidates.release();
@@ -4634,8 +4634,8 @@ test("active quarantine records are excluded from task selection and the atomic 
   assert.ok(claimRouteStart >= 0 && claimRouteEnd > claimRouteStart);
   const claimRoute = workerSource.slice(claimRouteStart, claimRouteEnd);
   assert.ok(claimRoute.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=t.id AND q.status='active')"), "candidate selection must exclude active quarantine");
-  const atomicClaimStart = claimRoute.indexOf("const claimed = await env.DB.prepare(");
-  const atomicClaimEnd = claimRoute.indexOf(").bind(claimTokenHash,candidate.id).run()", atomicClaimStart);
+  const atomicClaimStart = claimRoute.indexOf("const claimed = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(");
+  const atomicClaimEnd = claimRoute.indexOf(").bind(claimTokenHash,candidate.id,candidate.action_payload ?? \"{}\",candidate.work_package_id ?? null,candidate.action_type).run()", atomicClaimStart);
   assert.ok(atomicClaimStart >= 0 && atomicClaimEnd > atomicClaimStart, "atomic claim UPDATE must be present");
   const atomicClaimSql = claimRoute.slice(atomicClaimStart, atomicClaimEnd);
   assert.ok(atomicClaimSql.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active')"), "atomic claim UPDATE must exclude active quarantine");
