@@ -1,0 +1,55 @@
+name: Apply PR608 worker once
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apply-pr608-worker-once
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - name: Configure git
+        run: |
+          git config user.name "Mehranmsh"
+          git config user.email "mehran79mehran@gmail.com"
+
+      - name: Replace worker and related tests with PR608 versions
+        run: |
+          set -euo pipefail
+          git fetch origin fix/intelligence-remove-json1-from-d1-critical-paths-20261204
+          git show origin/fix/intelligence-remove-json1-from-d1-critical-paths-20261204:worker.js > worker.js
+          for path in \
+            scripts/worker-smoke.test.mjs \
+            scripts/intelligence-capabilities.test.mjs \
+            scripts/intelligence-runner-crash-recovery.test.mjs
+          do
+            git show "origin/fix/intelligence-remove-json1-from-d1-critical-paths-20261204:$path" > "$path" || true
+          done
+          node --check worker.js
+          python3 - <<'PY'
+          from pathlib import Path
+          c = Path('worker.js').read_text()
+          assert c.count('const INTELLIGENCE_PACKAGE_ACTION_ALLOWLIST') == 1
+          assert 'authorizationDetailsTruncated' in c
+          print('json_each', c.count('json_each'))
+          print('worker ok')
+          PY
+          git add worker.js scripts/worker-smoke.test.mjs scripts/intelligence-capabilities.test.mjs scripts/intelligence-runner-crash-recovery.test.mjs
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "fix(intelligence): apply full nested-JSON1 removal for diagnostics (PR608 worker)"
+            git push origin HEAD:main
+          fi
