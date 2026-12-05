@@ -9757,37 +9757,6 @@ export default {
             } }, safeCode.startsWith("missing_table_") ? 503 : 500);
           }
         }
-          const row = await env.DB.prepare("SELECT * FROM intelligence_tasks WHERE id=?").bind(candidate.id).first();
-          if (row) {
-            await env.DB.prepare("INSERT INTO intelligence_task_events(id,work_package_id,task_id,event_type,from_status,to_status,actor,details_json) VALUES(?,?,?,'task_claimed',?,'in_progress','mehran_intelligence','{}')")
-              .bind(crypto.randomUUID(),row.work_package_id || null,row.id,candidate.status || "queued").run();
-          }
-          return json({success:true,task:row?{...formatIntelligenceTask(row),claimToken}:null});
-          } catch (err) {
-            const safeStage = [
-              "d1_connectivity_probe",
-              "task_table_intelligence_tasks", "task_table_intelligence_work_packages",
-              "task_table_intelligence_task_dependencies", "task_table_intelligence_task_quarantine",
-              "validate_claim_mode",
-              "recover_expired_max_attempts", "recover_expired_retryable_claims",
-              "repair_stale_approval_labels", "select_candidate", "generate_claim_token",
-              "claim_candidate", "load_claimed_task", "record_claim_event"
-            ].includes(diagnosticStage) ? diagnosticStage : "unknown";
-            const safeName = ["Error", "TypeError", "RangeError", "SyntaxError"].includes(String(err?.name || ""))
-              ? String(err.name) : "Error";
-            const safeCode = classifyIntelligenceTaskNextError(err);
-            console.error("INTELLIGENCE_TASK_NEXT_FAILURE", {
-              stage: safeStage,
-              name: safeName,
-              code: safeCode,
-              message: String(err?.message || err).slice(0, 300)
-            });
-            // Return only an allowlisted failure category, never SQL text, bindings, task data, or raw exceptions.
-            return json({ success: false, error: "Internal service error", diagnostic: {
-              stage: safeStage, name: safeName, code: safeCode
-            } }, safeCode.startsWith("missing_table_") ? 503 : 500);
-          }
-        }
         const checkpointMatch = path.match(/^\/agent\/v1\/tasks\/([^/]+)\/checkpoint$/);
         if (checkpointMatch && method === "POST") {
           const id = decodeURIComponent(checkpointMatch[1]);
