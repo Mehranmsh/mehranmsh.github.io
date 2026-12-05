@@ -1062,6 +1062,58 @@ jobs:
             if (typeof full !== "string") throw new Error("Task result is not JSON serializable.");
             if (full.length <= maxChars) return full;
 
+            // Preserve the Worker's required static-audit contract when verbose
+            // research metadata pushes the original report over the task-result budget.
+            // Recompute summary counters from retained checks to keep evidence consistent.
+            if (value?.type === "source_security_audit") {
+              const sourceAuditChecks = Array.isArray(value.checks) ? value.checks.slice(0, 30).map(check => ({
+                id: String(check?.id || "unnamed_check").slice(0, 80),
+                passed: check?.passed === true,
+                detail: String(check?.detail || "").slice(0, 48)
+              })) : [];
+              const sourceAuditPassed = sourceAuditChecks.filter(check => check.passed).length;
+              const sourceAuditFailed = sourceAuditChecks.length - sourceAuditPassed;
+              const sourceAuditFiles = value.files && typeof value.files === "object" ? {
+                "worker.js": value.files["worker.js"] ? {
+                  sha: String(value.files["worker.js"].sha || "").slice(0, 40),
+                  bytes: Number(value.files["worker.js"].bytes || 0)
+                } : undefined,
+                ".github/workflows/mehran-intelligence-runner.yml": value.files[".github/workflows/mehran-intelligence-runner.yml"] ? {
+                  sha: String(value.files[".github/workflows/mehran-intelligence-runner.yml"].sha || "").slice(0, 40),
+                  bytes: Number(value.files[".github/workflows/mehran-intelligence-runner.yml"].bytes || 0)
+                } : undefined
+              } : {};
+              const sourceAuditResult = {
+                type: "source_security_audit",
+                generatedAt: value.generatedAt || new Date().toISOString(),
+                mode: "deterministic_read_only_static_audit",
+                files: sourceAuditFiles,
+                summary: {
+                  checks: sourceAuditChecks.length,
+                  passed: sourceAuditPassed,
+                  failed: sourceAuditFailed,
+                  status: sourceAuditFailed === 0 ? "passed" : "attention_required"
+                },
+                checks: sourceAuditChecks,
+                limitations: Array.isArray(value.limitations)
+                  ? value.limitations.slice(0, 3).map(item => String(item).slice(0, 120))
+                  : [],
+                detailsTruncated: true
+              };
+              let sourceAuditBounded = JSON.stringify(sourceAuditResult);
+              if (sourceAuditBounded.length > maxChars) {
+                sourceAuditResult.checks = sourceAuditResult.checks.map(check => ({
+                  ...check, detail: check.detail.slice(0, 12)
+                }));
+                sourceAuditResult.limitations = [];
+                sourceAuditBounded = JSON.stringify(sourceAuditResult);
+              }
+              if (sourceAuditBounded.length > maxChars) {
+                throw new Error("Source-security audit result exceeds the Worker schema-preserving result limit.");
+              }
+              return sourceAuditBounded;
+            }
+
             // Keep the exact schema required by verifyIntelligenceReport while
             // shortening verbose evidence. In particular, every check retains
             // its id, boolean outcome, and string detail.
