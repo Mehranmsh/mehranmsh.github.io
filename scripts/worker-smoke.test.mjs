@@ -892,7 +892,9 @@ test("AI patch generation endpoint has a strict bounded request and storage-only
   assert.match(route, /status='prepared'/);
   assert.ok(route.includes("validation_mode=?,created_at=?,updated_at=CURRENT_TIMESTAMP"),
     "the durable proposal timestamp must use the artifact ISO-8601 timestamp, not SQLite CURRENT_TIMESTAMP formatting");
-  assert.ok(route.includes("generated.validation.mode,artifact.createdAt,body.requestId"));
+  assert.ok(route.includes("persistedValidationMode,artifact.createdAt,body.requestId"));
+  assert.match(route, /const persistedValidationMode = multiRequest\s*\? "multi_file_validate_only"\s*:\s*"bounded_single_file_validate_only"/,
+    "the stored API contract must normalize internal deterministic validator modes to the single-file proposal contract");
   assert.doesNotMatch(route, /diff\s*:/);
   assert.match(route, /validationMode:row\.validation_mode/);
   const generationFailure = route.slice(route.indexOf("if (!generated.ok)"), route.indexOf("const artifact = generated.artifact"));
