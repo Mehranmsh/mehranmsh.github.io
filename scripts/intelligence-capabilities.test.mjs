@@ -570,15 +570,15 @@ test("verified proposal automation merges only eligible bot PRs and production d
   assert.match(proposalRunnerSource, /base: "main"/);
   assert.match(proposalRunnerSource, /isEligibleForAutomaticProposalMerge/);
   assert.match(proposalRunnerSource, /merge_method: "squash"/);
-  assert.match(proposalRunnerSource, /check-runs\\?filter=latest/);
-  assert.match(proposalRunnerSource, /github-actions\\[bot\\]/);
+  assert.ok(proposalRunnerSource.includes("/check-runs?filter=latest"));
+  assert.ok(proposalRunnerSource.includes('pullRequest.user?.login !== "github-actions[bot]"'));
   assert.doesNotMatch(proposalRunnerSource, /wrangler deploy/i);
 
-  assert.match(deployWorkflowSource, /branches: \\[main\\]/);
-  assert.match(deployWorkflowSource, /paths:/);
-  assert.match(deployWorkflowSource, /worker\\.js/);
-  assert.match(deployWorkflowSource, /environment: production/);
-  assert.match(deployWorkflowSource, /cloudflare\\/wrangler-action/);
+  assert.ok(deployWorkflowSource.includes("branches: [main]"));
+  assert.ok(deployWorkflowSource.includes("paths:"));
+  assert.ok(deployWorkflowSource.includes("worker.js"));
+  assert.ok(deployWorkflowSource.includes("environment: production"));
+  assert.ok(deployWorkflowSource.includes("cloudflare/wrangler-action"));
 });
 
 test("repository inspection is active, pre-authorized, exact-path allowlisted, and read-only", () => {
