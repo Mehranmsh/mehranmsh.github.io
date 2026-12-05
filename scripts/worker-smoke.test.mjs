@@ -3698,7 +3698,7 @@ test("Agent task claim tokens fence checkpoint and result commits to the current
   const checkpointStart = workerSource.indexOf('const checkpointMatch', claimStart);
   const claimRoute = workerSource.slice(claimStart, checkpointStart);
   assert.match(claimRoute, /UPDATE intelligence_tasks SET status='in_progress'.*agent_claim_token_hash=\?/s);
-  assert.match(claimRoute, /WHERE id=\? AND status IN \('queued','accepted','retry_wait'\)/);
+  assert.match(claimRoute, /WHERE id=\? AND COALESCE\(action_payload/);
   assert.match(claimRoute, /if \(!Number\(claimed\?\.meta\?\.changes \|\| 0\)\) return json\(\{success:true,task:null,retry:true\}\)/);
   assert.match(claimRoute, /formatIntelligenceTask\(row\),claimToken/);
   const resultStart = workerSource.indexOf('const agentResultMatch', checkpointStart);
@@ -3713,29 +3713,29 @@ test("Agent task claim tokens fence checkpoint and result commits to the current
   assert.match(workerSource, /Task claim not found, superseded, or expired/);
   assert.match(workerSource, /agent_claim_token_hash='',last_error_code='claim_expired_max_attempts'/);
   assert.match(workerSource, /agent_claim_token_hash='',last_error_code='claim_expired_retry'/);
-  const schedulerRecoveryStart = workerSource.indexOf('const staleClaims = await env.DB.prepare(');
+  const schedulerRecoveryStart = workerSource.indexOf('const staleClaimRows = await env.DB.prepare(');
   const schedulerRecoveryEnd = workerSource.indexOf('// Repair only stale approval labels', schedulerRecoveryStart);
   const schedulerRecovery = workerSource.slice(schedulerRecoveryStart, schedulerRecoveryEnd);
   assert.match(schedulerRecovery, /SET status=\?,agent_claimed_at=NULL,agent_claim_token_hash=''/);
   assert.match(schedulerRecovery, /WHERE id=\? AND status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\)<datetime\('now','-15 minutes'\)/,
     "scheduler recovery must re-check stale ownership atomically before revoking a claim");
-  assert.ok(schedulerRecovery.includes("json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions')"),
-    "scheduled recovery must exclude package tasks without explicit action authorization");
+  assert.ok(schedulerRecovery.includes("resolveIntelligenceAuthorizedTaskIds(env, staleClaimRows.results || [])"),
+    "scheduled recovery must authorize package tasks in bounded JavaScript before updates");
   const schedulerClaimStart = workerSource.indexOf('const claimed = await env.DB.prepare(', schedulerRecoveryEnd);
   const schedulerClaimEnd = workerSource.indexOf('if (!Number(claimed?.meta?.changes || 0)) continue;', schedulerClaimStart);
   const schedulerClaim = workerSource.slice(schedulerClaimStart, schedulerClaimEnd);
-  assert.ok(schedulerClaim.includes("json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions')"),
-    "scheduled claim must atomically enforce the package action scope");
+  assert.ok(schedulerClaim.includes("resolveIntelligenceAuthorizedTaskIds(env, candidateRows.results || [])"),
+    "scheduled claim must authorize package tasks in bounded JavaScript before updates");
   assert.ok(schedulerClaim.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=intelligence_tasks.id AND p.status<>'completed')"),
     "scheduled claim must atomically re-check dependency completion after candidate selection");
   assert.ok(claimRoute.includes("resolveIntelligenceAuthorizedTaskIds(env, taskRows)"),
     "agent claim and stale-retry recovery must reject package tasks without explicit action authorization before D1 updates");
-  assert.ok(workerSource.includes("json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions')"),
-    "every package-bound runner guard must safely handle malformed legacy JSON");
+  assert.doesNotMatch(workerSource, /json_each\(/,
+    "Worker D1 paths must not use JSON1 table-valued functions");
   assert.match(claimRoute, /agent_claim_token_hash='',last_error_code='claim_expired_max_attempts'/);
   assert.match(claimRoute, /agent_claim_token_hash='',last_error_code='claim_expired_retry'/);
   assert.match(schedulerClaim, /agent_claim_token_hash=\?/);
-  assert.match(schedulerClaim, /\.bind\(claimTokenHash,candidate\.id,candidate\.status\)/);
+  assert.match(schedulerClaim, /\.bind\(claimTokenHash,candidate\.id,candidate\.status,candidate\.work_package_id \?\? null,candidate\.action_type\)/);
   assert.ok(workerSource.includes("WHERE id=? AND status='in_progress' AND agent_claim_token_hash=?"), "scheduler completion and failure must be fenced by the current claim token");
   assert.ok(workerSource.includes(".bind(resultText,candidate.id,claimTokenHash)"), "completion must bind the current claim token");
   assert.ok(workerSource.includes("WHERE changes()>0"), "task event inserts must be conditional on a successful fenced update");
@@ -3826,6 +3826,12 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
             return args[0] === r.id && r.status === "in_progress" &&
               r.agent_claim_token_hash === args[1] && !state.expired
               ? { ...r } : null;
+          }
+          if (sql.includes("SELECT id,work_package_id,action_type FROM intelligence_tasks WHERE id=?")) {
+            const r = state.row;
+            return args[0] === r.id && r.status === "in_progress" &&
+              r.agent_claim_token_hash === args[1] && !state.expired
+              ? { id: r.id, work_package_id: r.work_package_id, action_type: r.action_type } : null;
           }
           if (sql.includes("SELECT id,work_package_id FROM intelligence_tasks")) {
             const r = state.row;
