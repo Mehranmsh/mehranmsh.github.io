@@ -295,6 +295,77 @@ test("diff diagnostics expose only structural metadata and identify unsafe paylo
 });
 
 
+test("single-file generation retries one malformed JSON response with a bounded format correction", async () => {
+  let aiCalls = 0;
+  let retrySystem = "";
+  const result = await generatePatchArtifact({
+    env,
+    baseSha,
+    targetPath: "src/app.js",
+    objective: "Add a focused regression assertion for the app readiness flag",
+    runAI: async ({ messages }) => {
+      aiCalls++;
+      if (aiCalls === 2) retrySystem = messages[0].content;
+      return {
+        ok: true,
+        model: "test-model",
+        provider: "test",
+        text: aiCalls === 1
+          ? "Here is the requested patch: summary and diff follow."
+          : JSON.stringify({
+              summary: "Add a focused readiness assertion",
+              diff: "--- a/src/app.js\n+++ b/src/app.js\n@@ -1,0 +2,1 @@\n+// readiness regression assertion\n"
+            })
+      };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.endsWith("/src/app.js")) return new Response("const ready = true;\n", { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(aiCalls, 2);
+  assert.match(retrySystem, /previous response was not valid JSON/);
+  assert.match(result.artifact.diff, /\+\/\/ readiness regression assertion/);
+});
+
+test("single-file generation fails closed after one malformed JSON corrective retry", async () => {
+  let aiCalls = 0;
+  const result = await generatePatchArtifact({
+    env,
+    baseSha,
+    targetPath: "src/app.js",
+    objective: "Add a focused regression assertion for the app readiness flag",
+    runAI: async () => {
+      aiCalls++;
+      return { ok: true, text: "not valid JSON" };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.endsWith("/src/app.js")) return new Response("const ready = true;\n", { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "model_output_not_json");
+  assert.equal(result.diagnostic.stage, "model_response_format_retry");
+  assert.equal(result.diagnostic.correctiveRetryAttempted, true);
+  assert.equal(aiCalls, 2);
+});
+
 test("single-file generation retries one context-only response with bounded corrective instructions", async () => {
   let aiCalls = 0;
   let retryUser = "";
