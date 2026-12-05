@@ -755,7 +755,7 @@ test("patch task result hashes bind immutable objective, base, paths, and allowe
   assert.ok(hashes.every(hash => /^[A-Za-z0-9_-]{43}$/.test(hash)));
   assert.equal(new Set(hashes).size, hashes.length);
   assert.deepEqual(await buildIntelligencePatchTaskExpectedRequestHashes({ baseSha: "invalid", objective, targetPaths }), []);
-  assert.deepEqual(await buildIntelligencePatchTaskExpectedRequestHashes({ baseSha, objective, targetPaths: ["worker.js"] }), []);
+  assert.deepEqual(await buildIntelligencePatchTaskExpectedRequestHashes({ baseSha, objective, targetPaths: ["docs/readme.md"] }), []);
   assert.ok(workerSource.includes("buildIntelligencePatchTaskExpectedRequestHashes"));
   assert.ok(workerSource.includes("targetPathsMatch"));
 });
