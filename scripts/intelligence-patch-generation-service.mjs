@@ -32,6 +32,23 @@ export function normalizeGeneratedDiff(diff) {
   return normalized.endsWith("\n") ? normalized : normalized + "\n";
 }
 
+function parseSingleFileModelOutput(raw) {
+  if (!raw || raw.length > 24000) return {
+    ok: false,
+    code: "model_output_invalid",
+    diagnostic: { stage: "model_response_extraction", responsePresent: !!raw, responseLength: raw.length, responseLimit: 24000 }
+  };
+  let generated;
+  try { generated = JSON.parse(extractJsonObject(raw)); }
+  catch { return fail("model_output_not_json"); }
+  if (!generated || typeof generated !== "object" || Array.isArray(generated) ||
+      Object.keys(generated).sort().join(",") !== "diff,summary" ||
+      typeof generated.summary !== "string" || typeof generated.diff !== "string") {
+    return fail("model_output_schema_invalid");
+  }
+  return { ok: true, generated };
+}
+
 function extractJsonObject(raw) {
   if (typeof raw !== "string") return "";
   const text = raw.trim().replace(/^\`\`\`(?:json)?\s*/i, "").replace(/\s*\`\`\`$/, "").trim();
@@ -512,47 +529,71 @@ export async function generatePatchArtifact({
     }
     raw = extractPatchModelText(modelResult);
   }
-  if (!raw || raw.length > 24000) return {
-    ok: false,
-    code: "model_output_invalid",
-    diagnostic: { stage: "model_response_extraction", responsePresent: !!raw, responseLength: raw.length, responseLimit: 24000 }
-  };
-  let generated;
-  try {
-    generated = JSON.parse(extractJsonObject(raw));
-  } catch {
-    return fail("model_output_not_json");
-  }
-  if (!generated || typeof generated !== "object" || Array.isArray(generated) ||
-      Object.keys(generated).sort().join(",") !== "diff,summary" ||
-      typeof generated.summary !== "string" || typeof generated.diff !== "string") {
-    return fail("model_output_schema_invalid");
+  let parsed = parseSingleFileModelOutput(raw);
+  if (!parsed.ok) return parsed;
+  let generated = parsed.generated;
+
+  // A context-only model response is a recoverable formatting failure, not a patch.
+  // Make one bounded corrective inference; strict validation remains unchanged.
+  let normalizedDiff = normalizeGeneratedDiff(generated.diff);
+  if (normalizedDiff === null) return fail("model_diff_encoding_invalid");
+  const sourceLineCount = source.split("\n").length - (source.endsWith("\n") ? 1 : 0);
+  let canonicalDiff = canonicalizeAppendOnlyHunkHeader(normalizedDiff, sourceLineCount, targetPath);
+  let validated = validateGeneratedPatch({
+    baseSha,
+    targetPath,
+    summary: generated.summary,
+    diff: canonicalDiff
+  });
+  let correctiveRetryAttempted = false;
+  if (!validated.ok) {
+    const shape = inspectGeneratedDiffShape(canonicalDiff, targetPath);
+    const contextOnly = shape.exactPath === true && shape.additions === 0 &&
+      shape.deletions === 0 && shape.contexts > 0;
+    if (contextOnly && typeof runAI === "function") {
+      correctiveRetryAttempted = true;
+      const retryMessages = [
+        { role: "system", content: prompt.system + " IMPORTANT CORRECTION: the previous response contained only unchanged context and zero added/deleted lines, so it was not a patch. This retry must contain at least one real added or deleted source line. Do not return context-only output. If no safe change is justified, return an empty diff." },
+        { role: "user", content: prompt.user + "\n\nCorrection: the prior output was rejected because it contained zero additions and zero deletions. Produce a real, minimal change that directly satisfies the objective, using only the supplied source and original line numbers. Return the required JSON schema." }
+      ];
+      let retryInference;
+      try {
+        retryInference = await runAI({ messages: retryMessages, maxTokens: 2200, temperature: 0.1 });
+      } catch {
+        return fail("model_request_failed");
+      }
+      if (!retryInference?.ok) return {
+        ok: false,
+        code: retryInference?.code || "model_request_failed",
+        ...(retryInference?.diagnostic && typeof retryInference.diagnostic === "object" ? { diagnostic: retryInference.diagnostic } : {})
+      };
+      parsed = parseSingleFileModelOutput(retryInference.text);
+      if (!parsed.ok) return parsed;
+      generated = parsed.generated;
+      normalizedDiff = normalizeGeneratedDiff(generated.diff);
+      if (normalizedDiff === null) return fail("model_diff_encoding_invalid");
+      canonicalDiff = canonicalizeAppendOnlyHunkHeader(normalizedDiff, sourceLineCount, targetPath);
+      validated = validateGeneratedPatch({
+        baseSha,
+        targetPath,
+        summary: generated.summary,
+        diff: canonicalDiff
+      });
+    }
   }
 
   const finalMainCommit = await fetchCurrentMainCommit(fetchImpl);
   if (!finalMainCommit.ok) return fail("main_commit_recheck_failed");
   if (finalMainCommit.sha !== baseSha) return fail("stale_base_sha");
 
-
-  // Canonicalize harmless transport formatting from model output before strict validation.
-  // Preserve patch content; reject lone carriage returns and malformed no-newline markers.
-  const normalizedDiff = normalizeGeneratedDiff(generated.diff);
-  if (normalizedDiff === null) return fail("model_diff_encoding_invalid");
-  const sourceLineCount = source.split("\n").length - (source.endsWith("\n") ? 1 : 0);
-  const canonicalDiff = canonicalizeAppendOnlyHunkHeader(normalizedDiff, sourceLineCount, targetPath);
-  const validated = validateGeneratedPatch({
-    baseSha,
-    targetPath,
-    summary: generated.summary,
-    diff: canonicalDiff
-  });
   if (!validated.ok) {
     return {
       ...validated,
       diagnostic: {
         stage: "generated_diff_validation",
         shape: inspectGeneratedDiffShape(canonicalDiff, targetPath),
-        canonicalizerApplied: canonicalDiff !== normalizedDiff
+        canonicalizerApplied: canonicalDiff !== normalizedDiff,
+        correctiveRetryAttempted
       }
     };
   }
