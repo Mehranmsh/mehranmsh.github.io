@@ -8483,6 +8483,11 @@ export default {
           await ensureIntelligencePatchProposalTable(env);
           await ensureIntelligencePatchGenerationRequestsTable(env);
           const requestHash = await sha256(body.baseSha + "\n" + body.objective.trim() + "\n" + targetPaths.join("\n") + "\n" + (body.repairRuleId || "ai"));
+          const conflict = (code, message) => json({
+            success: false,
+            error: message,
+            diagnostic: { stage: "patch_generation_request_conflict", code }
+          },409);
           const readRequest = () => env.DB.prepare(
             "SELECT request_id,request_hash,base_sha,status,proposal_id,target_path,summary,artifact_path,artifact_sha256,diff_sha256,validation_mode,failure_code,retry_count,created_at,updated_at FROM intelligence_patch_generation_requests WHERE request_id=?"
           ).bind(body.requestId).first();
@@ -8496,7 +8501,7 @@ export default {
           let retryingExistingRequest = false;
           if (existing) {
             if (existing.request_hash !== requestHash || existing.base_sha !== body.baseSha) {
-              return error("Request ID was already used with a different generation payload.",409);
+              return conflict("request_id_payload_mismatch","Request ID was already used with a different generation payload.");
             }
             if (existing.status === "stored") return responseFor(existing);
             if (existing.status === "prepared") {
@@ -8507,7 +8512,9 @@ export default {
               });
               if (!verified.stored) {
                 const status = verified.code === "artifact_not_found" || verified.code === "artifact_id_conflict" || verified.code === "invalid_artifact_lookup" ? 409 : 503;
-                return error("Prepared proposal recovery failed: " + String(verified.code || "unknown"),status);
+                return status === 409
+                  ? conflict(new Set(["artifact_not_found","artifact_id_conflict","invalid_artifact_lookup"]).has(verified.code) ? verified.code : "prepared_artifact_conflict","Prepared proposal recovery failed.")
+                  : error("Prepared proposal recovery failed: " + String(verified.code || "unknown"),status);
               }
               if (!await finalizePatchGenerationRequest(env,existing)) return error("Proposal metadata finalization is pending; retry with the same request ID.",503);
               const recovered = await readRequest();
@@ -8518,8 +8525,8 @@ export default {
                 "UPDATE intelligence_patch_generation_requests SET status='failed',failure_code='processing_timeout',updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='processing' AND datetime(updated_at)<datetime('now','-10 minutes')"
               ).bind(body.requestId).run();
               const current = await readRequest();
-              if (current?.status === "processing") return error("This generation request is already in progress; retry the same request ID later.",409);
-              return error("The previous generation attempt expired; submit a new request ID.",409);
+              if (current?.status === "processing") return conflict("request_already_processing","This generation request is already in progress; retry the same request ID later.");
+              return conflict("processing_attempt_expired","The previous generation attempt expired; submit a new request ID.");
             }
             // Reopen only explicitly transient pre-artifact failures. The same immutable
             // request ID/payload is retained, and the database enforces at most two retries.
@@ -8529,10 +8536,10 @@ export default {
               const reopened = await env.DB.prepare(
                 "UPDATE intelligence_patch_generation_requests SET status='processing',failure_code='',retry_count=COALESCE(retry_count,0)+1,updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND request_hash=? AND base_sha=? AND status='failed' AND failure_code=? AND COALESCE(retry_count,0)<2"
               ).bind(body.requestId,requestHash,body.baseSha,existing.failure_code).run();
-              if (!Number(reopened?.meta?.changes || 0)) return error("The transient generation retry was concurrently claimed or exhausted; retry the same request ID later.",409);
+              if (!Number(reopened?.meta?.changes || 0)) return conflict("retry_claim_conflict","The transient generation retry was concurrently claimed or exhausted; retry the same request ID later.");
               retryingExistingRequest = true;
             } else {
-              return error("This generation request is terminal or its bounded retry limit is exhausted; submit a new request ID only for a new task.",409);
+              return conflict("terminal_request_or_retry_limit","This generation request is terminal or its bounded retry limit is exhausted; submit a new request ID only for a new task.");
             }
           }
           await ensureSocialTables(env);
@@ -8541,14 +8548,14 @@ export default {
               "INSERT OR IGNORE INTO intelligence_patch_generation_requests(request_id,request_hash,base_sha,status) VALUES(?,?,?,'processing')"
             ).bind(body.requestId,requestHash,body.baseSha).run();
             if (!Number(reservation?.meta?.changes || 0)) {
-              return error("Generation request was concurrently reserved; retry the same request ID.",409);
+              return conflict("request_concurrently_reserved","Generation request was concurrently reserved; retry the same request ID.");
             }
           }
           const reserved = await readRequest();
           if (!reserved || reserved.request_hash !== requestHash || reserved.base_sha !== body.baseSha) {
-            return error("Generation request reservation failed.",409);
+            return conflict("request_reservation_failed","Generation request reservation failed.");
           }
-          if (reserved.status !== "processing") return error("Generation request was concurrently reserved; retry the same request ID.",409);
+          if (reserved.status !== "processing") return conflict("request_state_conflict","Generation request was concurrently reserved; retry the same request ID.");
           // A new atomic reservation consumes an IP rate-limit slot; retrying the same
           // immutable request must not spend another slot from the daily creation limit.
           if (!retryingExistingRequest && !await checkRateLimit(env,request,"intelligence-patch-generation",3,86400,86400)) {
@@ -8706,7 +8713,7 @@ export default {
             "SELECT proposal_id,artifact_path,artifact_sha256,diff_sha256,status FROM intelligence_patch_proposals WHERE proposal_id=?"
           ).bind(proposalId).first();
           if (prior) {
-            if (prior.artifact_sha256 !== body.artifactSha256) return error("Proposal id already exists with a different artifact digest.",409);
+            if (prior.artifact_sha256 !== body.artifactSha256) return json({ success:false, error:"Proposal id already exists with a different artifact digest.", diagnostic:{stage:"patch_proposal_storage_conflict",code:"proposal_digest_mismatch"} },409);
             return json({
               success:true,alreadyStored:true,proposalId,
               path:prior.artifact_path,artifactSha256:prior.artifact_sha256,
@@ -8735,7 +8742,7 @@ export default {
             "SELECT proposal_id,artifact_path,artifact_sha256,diff_sha256,status FROM intelligence_patch_proposals WHERE proposal_id=?"
           ).bind(proposalId).first();
           if (!confirmed || confirmed.artifact_sha256 !== body.artifactSha256) {
-            return error("Patch proposal metadata conflict; retry with the original proposal id and digest.",409);
+            return json({ success:false, error:"Patch proposal metadata conflict; retry with the original proposal id and digest.", diagnostic:{stage:"patch_proposal_storage_conflict",code:"proposal_metadata_mismatch"} },409);
           }
           return json({
             success:true,alreadyStored:!!stored.alreadyExists,proposalId,
