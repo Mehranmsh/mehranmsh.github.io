@@ -178,6 +178,9 @@ jobs:
       - name: Run safe provider diagnostic propagation tests
         run: node --check scripts/intelligence-safe-provider-diagnostics.mjs && node --test scripts/intelligence-safe-provider-diagnostics.test.mjs
 
+      - name: Run Intelligence request failure sanitizer tests
+        run: node --check scripts/intelligence-request-failure-sanitizer.mjs && node --test scripts/intelligence-request-failure-sanitizer.test.mjs
+
       - name: Run Intelligence checkpoint integrity tests
         run: node --check scripts/intelligence-checkpoint.mjs && node --test scripts/intelligence-checkpoint.test.mjs
 
