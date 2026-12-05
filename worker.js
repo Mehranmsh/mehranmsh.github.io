@@ -8613,7 +8613,7 @@ export default {
               ["ai_unavailable","budget_guard_unavailable","ai_budget_guard_failed","main_commit_lookup_failed","source_fetch_failed","source_fetch_network_failed","source_fetch_upstream_failed","model_request_failed","model_returned_error","model_output_not_json","model_output_invalid"].includes(generated.code) ? 502 : 400;
             const safeGenerationCodes = new Set([
               "ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha",
-              "main_commit_lookup_failed","source_fetch_failed","source_size_invalid",
+              "main_commit_lookup_failed","source_fetch_failed","source_fetch_network_failed","source_fetch_upstream_failed","source_size_invalid",
               "model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","main_commit_recheck_failed",
               "model_returned_error","model_output_invalid","model_output_not_json",
               "model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed","input_budget_exceeded"
