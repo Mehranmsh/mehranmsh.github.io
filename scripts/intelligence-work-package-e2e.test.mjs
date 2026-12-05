@@ -35,7 +35,7 @@ const dependencySchema = sqlAfter("CREATE TABLE IF NOT EXISTS intelligence_task_
 const eventSchema = sqlAfter("CREATE TABLE IF NOT EXISTS intelligence_task_events(");
 const outboxSchema = sqlAfter("CREATE TABLE IF NOT EXISTS intelligence_notification_outbox(");
 
-const candidateMarker = "const candidate = await env.DB.prepare(";
+const candidateMarker = "const candidateRows = await env.DB.prepare(";
 const candidateMarkerIndex = workerSource.indexOf(candidateMarker);
 assert.notEqual(candidateMarkerIndex, -1, "Worker scheduled task selector must exist.");
 const candidateSqlStart = workerSource.indexOf('"', candidateMarkerIndex + candidateMarker.length);
