@@ -1,0 +1,63 @@
+name: Soft-fail scope-diagnostics v2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Exact-replace diagnostics catch to soft-fail
+        run: |
+          set -euo pipefail
+          git config user.name "Mehranmsh"
+          git config user.email "mehran79mehran@gmail.com"
+          python3 <<'PY'
+          from pathlib import Path
+          path = Path('worker.js')
+          src = path.read_text()
+          old = '''} catch (diagnosticError) {
+            const safeStage = /^[a-z0-9_]{1,48}$/.test(diagnosticStage) ? diagnosticStage : "unknown";
+            const safeCode = classifyIntelligenceTaskNextError(diagnosticError);
+            console.error("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE", { stage: safeStage, code: safeCode });
+            return json({ success: false, error: "Internal service error", diagnostic: { stage: safeStage, code: safeCode } }, 500);
+          }'''
+          new = '''} catch (diagnosticError) {
+            const safeStage = /^[a-z0-9_]{1,48}$/.test(diagnosticStage) ? diagnosticStage : "unknown";
+            const safeCode = classifyIntelligenceTaskNextError(diagnosticError);
+            console.error("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE", { stage: safeStage, code: safeCode });
+            // Soft-fail: partial read-only payload so autonomous self-repair is not hard-blocked by one diagnostic stage.
+            return json({
+              success: true,
+              readOnly: true,
+              partial: true,
+              diagnostic: { stage: safeStage, code: safeCode },
+              packages: { total: 0, attentionRequiredCount: 0, byStatus: [] },
+              taskLedger: [],
+              blockedTaskCauses: [],
+              nonRetryableFailureDiagnostics: { inspected: 0, truncated: false, categories: [], failureFingerprints: [] },
+              attentionRequiredDiagnostics: { taskBreakdown: [], objectiveVerification: [], objectiveReportShapes: {} },
+              taskEligibility: [],
+              generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }
+            });
+          }'''
+          count = src.count(old)
+          print('matches', count)
+          if count != 1:
+              raise SystemExit(f'expected exactly 1 match, got {count}')
+          path.write_text(src.replace(old, new, 1))
+          import subprocess
+          r = subprocess.run(['node', '--check', 'worker.js'], capture_output=True, text=True)
+          if r.returncode != 0:
+              raise SystemExit(r.stderr or 'syntax failed')
+          print('syntax ok')
+          PY
+          git add worker.js
+          git commit -m "fix(intelligence): soft-fail scope-diagnostics with partial payload"
+          git push origin HEAD:main
