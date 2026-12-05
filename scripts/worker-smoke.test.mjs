@@ -29,6 +29,13 @@ assert.match(missionPlanRoute, /plannerFailureKind/);
 assert.match(missionPlanRoute, /diagnosticStage=/);
 assert.match(missionPlanRoute, /safeReason/);
 assert.doesNotMatch(missionPlanRoute, /diagnostic:planned\.diagnostic/);
+const missionPlannerStart = workerSource.indexOf("async function planIntelligenceMission");
+const missionPlannerEnd = workerSource.indexOf("INTELLIGENCE_MISSION_PLANNER_INFERENCE_SUCCESS", missionPlannerStart);
+const missionPlannerInferenceFailure = missionPlannerStart >= 0 && missionPlannerEnd > missionPlannerStart
+  ? workerSource.slice(missionPlannerStart, missionPlannerEnd) : "";
+assert.ok(missionPlannerInferenceFailure, "mission planner inference failure handler must exist");
+assert.match(missionPlannerInferenceFailure, /const fallbackResult = await fallback\(failureReason, detail\)/);
+assert.doesNotMatch(missionPlannerInferenceFailure, /\.\.\.fallback\(failureReason, detail\)/);
 const capabilityImport = 'import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";';
 const patchStoreImport = 'import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";';
 const patchPolicyImport = 'import { isAllowedPatchPath, isAllowedInspectionPath } from "./scripts/intelligence-patch-policy.mjs";';
