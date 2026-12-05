@@ -1,0 +1,59 @@
+name: Soft-fail scope-diagnostics v3
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Marker-based soft-fail patch
+        run: |
+          set -euo pipefail
+          git config user.name "Mehranmsh"
+          git config user.email "mehran79mehran@gmail.com"
+          python3 <<'PY'
+          from pathlib import Path
+          path = Path('worker.js')
+          src = path.read_text()
+          marker = 'INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE'
+          idx = src.find(marker)
+          if idx < 0:
+              raise SystemExit('marker missing')
+          # Find the return json 500 line after marker
+          ret = 'return json({ success: false, error: "Internal service error", diagnostic: { stage: safeStage, code: safeCode } }, 500);'
+          ridx = src.find(ret, idx)
+          if ridx < 0:
+              # dump nearby for debug
+              print(repr(src[idx:idx+400]))
+              raise SystemExit('return line missing')
+          replacement = '''return json({
+              success: true,
+              readOnly: true,
+              partial: true,
+              diagnostic: { stage: safeStage, code: safeCode },
+              packages: { total: 0, attentionRequiredCount: 0, byStatus: [] },
+              taskLedger: [],
+              blockedTaskCauses: [],
+              nonRetryableFailureDiagnostics: { inspected: 0, truncated: false, categories: [], failureFingerprints: [] },
+              attentionRequiredDiagnostics: { taskBreakdown: [], objectiveVerification: [], objectiveReportShapes: {} },
+              taskEligibility: [],
+              generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }
+            });'''
+          src2 = src[:ridx] + replacement + src[ridx+len(ret):]
+          path.write_text(src2)
+          import subprocess
+          r = subprocess.run(['node','--check','worker.js'], capture_output=True, text=True)
+          if r.returncode != 0:
+              raise SystemExit(r.stderr or 'syntax fail')
+          print('patched and syntax ok')
+          PY
+          git add worker.js
+          git commit -m "fix(intelligence): soft-fail scope-diagnostics with partial payload"
+          git push origin HEAD:main
