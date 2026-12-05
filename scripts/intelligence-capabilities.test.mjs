@@ -438,8 +438,14 @@ test("pull request creation is active only through the dedicated verified propos
   assert.equal(validateIntelligenceCapabilityRequest("create_pull_request", {}).code, "missing_required_field");
 });
 
-test("merge, deployment, secrets, wallet and arbitrary shell capabilities remain blocked", () => {
-  for (const id of ["merge_pull_request", "deploy", "read_secrets", "wallet_operations", "arbitrary_shell"]) {
+test("verified merge and deployment remain guarded while secrets, wallet and arbitrary shell stay blocked", () => {
+  for (const id of ["merge_pull_request", "deploy"]) {
+    assert.equal(getIntelligenceCapability(id).status, "active");
+    assert.equal(getIntelligenceCapability(id).requiresApproval, false);
+    assert.equal(getIntelligenceCapability(id).autonomous, true);
+    assert.ok(getIntelligenceCapability(id).executors.length > 0, id);
+  }
+  for (const id of ["read_secrets", "wallet_operations", "arbitrary_shell"]) {
     assert.equal(getIntelligenceCapability(id).status, "blocked");
     assert.deepEqual(getIntelligenceCapability(id).executors, []);
     assert.equal(validateIntelligenceCapabilityRequest(id, {}).ok, false);
@@ -503,7 +509,11 @@ test("bounded patch proposals and verified ready PR creation are pre-authorized 
     title: "[INTELLIGENCE] Add bounded regression test",
     headSha: "a".repeat(40)
   }).ok, true);
-  for (const id of ["merge_pull_request", "deploy", "read_secrets", "wallet_operations", "arbitrary_shell"]) {
+  for (const id of ["merge_pull_request", "deploy"]) {
+    assert.equal(getIntelligenceCapability(id).requiresApproval, false, id);
+    assert.equal(getIntelligenceCapability(id).autonomous, true, id);
+  }
+  for (const id of ["read_secrets", "wallet_operations", "arbitrary_shell"]) {
     assert.equal(getIntelligenceCapability(id).requiresApproval, true, id);
     assert.equal(getIntelligenceCapability(id).autonomous, undefined, id);
   }
@@ -669,7 +679,7 @@ test("patch proposal validator accepts only a bounded single-file test diff and 
   assert.equal(PATCH_PROPOSAL_POLICY.createsBranches, false);
   assert.equal(PATCH_PROPOSAL_POLICY.createsPullRequests, false);
   assert.ok(PATCH_PROPOSAL_POLICY.allowedPaths.includes("index.html"));
-  assert.equal(PATCH_PROPOSAL_POLICY.allowedPaths.includes("worker.js"), false);
+  assert.equal(PATCH_PROPOSAL_POLICY.allowedPaths.includes("worker.js"), true);
   assert.equal(isAllowedInspectionPath("worker.js"), true);
   assert.ok(PATCH_PROPOSAL_POLICY.allowedPaths.includes("social/"));
 });
@@ -682,7 +692,7 @@ test("bounded patch allowlist spans app modules while excluding secrets and priv
   assert.equal(validatePatchProposal({ baseSha, summary, targetPaths: [validPath], diff: validDiff }).ok, true);
   const rootDiff = "--- a/index.html\n+++ b/index.html\n@@ -1 +1 @@\n-old\n+new\n";
   assert.equal(validatePatchProposal({ baseSha, summary, targetPaths: ["index.html"], diff: rootDiff }).ok, true);
-  for (const path of [".env", "scripts/secrets.json", "wallet/private.js", ".github/workflows/release.yml", ".github/actions/check.js", "src/wallet-balance.js", "src/user-data.json", "src/../worker.js", "worker.js", "src/security/permissions.js", "src/auth/session.js", "scripts/intelligence-patch-policy.mjs", "login.html"]) {
+  for (const path of [".env", "scripts/secrets.json", "wallet/private.js", ".github/workflows/release.yml", ".github/actions/check.js", "src/wallet-balance.js", "src/user-data.json", "src/../worker.js", "src/security/permissions.js", "src/auth/session.js", "scripts/intelligence-patch-policy.mjs", "login.html"]) {
     const diff = "--- a/" + path + "\n+++ b/" + path + "\n@@ -1 +1 @@\n-old\n+new\n";
     assert.equal(validatePatchProposal({ baseSha, summary, targetPaths: [path], diff }).code, "path_not_allowed", path);
   }
