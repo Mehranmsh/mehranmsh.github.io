@@ -152,6 +152,18 @@ test("upstream HTTP 5xx failures receive bounded retries while persistent Worker
   assert.match(runnerSource, /allowedTransportCodes\.has\(error\?\.code\)/);
 });
 
+test("source-security audit serialization preserves the Worker-required schema under the result budget", () => {
+  const serializerStart = runnerSource.indexOf("function serializeBoundedResult");
+  const serializerEnd = runnerSource.indexOf('for (let count = 0;', serializerStart);
+  const serializer = runnerSource.slice(serializerStart, serializerEnd);
+  assert.ok(serializer.includes('value?.type === "source_security_audit"'));
+  assert.ok(serializer.includes("sourceAuditChecks.filter(check => check.passed)"));
+  assert.ok(serializer.includes("checks: sourceAuditChecks.length"));
+  assert.ok(serializer.includes('value.files["worker.js"]'));
+  assert.ok(serializer.includes('value.files[".github/workflows/mehran-intelligence-runner.yml"]'));
+  assert.ok(serializer.includes("sourceAuditBounded.length > maxChars"));
+});
+
 test("bounded inspection serialization preserves a schema-valid semantic analysis", () => {
   const serializerStart = runnerSource.indexOf("function serializeBoundedResult");
   const serializerEnd = runnerSource.indexOf('for (let count = 0;', serializerStart);
