@@ -295,6 +295,48 @@ test("diff diagnostics expose only structural metadata and identify unsafe paylo
 });
 
 
+test("single-file generation retries one context-only response with bounded corrective instructions", async () => {
+  let aiCalls = 0;
+  let retryUser = "";
+  const result = await generatePatchArtifact({
+    env,
+    baseSha,
+    targetPath: "src/app.js",
+    objective: "Add a focused regression assertion for the app readiness flag",
+    runAI: async ({ messages, maxTokens }) => {
+      aiCalls++;
+      assert.equal(maxTokens, 2200);
+      if (aiCalls === 2) retryUser = messages[1].content;
+      return {
+        ok: true,
+        model: "test-model",
+        provider: "test",
+        text: JSON.stringify({
+          summary: "Add a focused readiness assertion",
+          diff: aiCalls === 1
+            ? "--- a/src/app.js\\n+++ b/src/app.js\\n@@ -1 +1 @@\\n const ready = true;\\n"
+            : "--- a/src/app.js\\n+++ b/src/app.js\\n@@ -1,0 +2,1 @@\\n+// readiness regression assertion\\n"
+        })
+      };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`,
+        { status: 200 }
+      );
+      if (value.endsWith("/src/app.js")) return new Response("const ready = true;\\n", { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(aiCalls, 2);
+  assert.match(retryUser, /zero additions and zero deletions/);
+  assert.match(result.artifact.diff, /\\+\\/\\/ readiness regression assertion/);
+});
+
 test("deterministic repair creates a proposal without AI or budget reservation", async () => {
   let aiCalls = 0;
   let budgetCalls = 0;
