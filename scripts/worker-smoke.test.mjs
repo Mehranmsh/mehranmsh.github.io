@@ -3778,8 +3778,15 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
       let args = [];
       return {
         bind(...values) { args = values; return this; },
-        async first() {
-          if (sql.includes("SELECT t.id,t.status FROM intelligence_tasks t")) {
+        async all() {
+          if (sql.includes("SELECT id,work_package_id,action_type FROM intelligence_tasks")) {
+            const r = state.row;
+            const expired = r.status === "in_progress" && state.expired &&
+              r.agent_claimed_at && Date.parse(r.agent_claimed_at) < Date.now() - 15 * 60 * 1000;
+            const maxed = Number(r.attempts) >= Number(r.max_attempts);
+            return { results: expired && maxed && sql.includes("status='in_progress'") ? [{ id: r.id, work_package_id: r.work_package_id, action_type: r.action_type }] : [] };
+          }
+          if (sql.includes("SELECT t.id,t.work_package_id,t.action_type,t.action_payload FROM intelligence_tasks t")) {
             if (state.releaseCandidates) {
               state.candidateReads++;
               if (state.candidateReads === 2) state.releaseCandidates.release();
@@ -3791,12 +3798,16 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
             const candidate = !state.quarantineActive &&
               ["queued", "accepted", "retry_wait"].includes(r.status) && retryIsDue &&
               Number(r.attempts) < Number(r.max_attempts)
-              ? { id: r.id, status: r.status } : null;
+              ? { id: r.id, status: r.status, work_package_id: r.work_package_id, action_type: r.action_type, action_payload: r.action_payload } : null;
             // Simulate another actor activating quarantine after candidate
             // selection but before the route's atomic UPDATE commits.
             if (candidate && quarantineAfterCandidateRead) state.quarantineActive = true;
-            return candidate;
+            return { results: candidate ? [candidate] : [] };
           }
+          if (sql.includes("SELECT id,scope_json FROM intelligence_work_packages")) return { results: [] };
+          throw new Error("Unexpected claim lifecycle all(): " + sql);
+        },
+        async first() {
           if (sql.includes("SELECT * FROM intelligence_tasks WHERE id=?")) {
             return args[0] === state.row.id ? { ...state.row } : null;
           }
