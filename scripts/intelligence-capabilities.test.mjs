@@ -194,7 +194,7 @@ test("deterministic task claims include inspection and fixed tests but exclude A
   assert.match(claim, /\? "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests'"/);
   assert.match(claim, /: claimMode === "all"/);
   assert.match(claim, /\? "'propose_code_patch'"/);
-  assert.match(claim, /"SELECT t\.id,t\.status FROM intelligence_tasks[\s\S]*claimableActionTypes/);
+  assert.match(claim, /"SELECT t\.id,t\.status,t\.work_package_id[\s\S]*claimableActionTypes/);
 });
 
 test("optional AI tasks are deferred without blocking required deterministic work or claiming success", () => {
