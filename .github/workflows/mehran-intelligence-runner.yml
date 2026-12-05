@@ -1759,12 +1759,7 @@ jobs:
           const runnerFs = await import("node:fs");
           let runnerLog = "";
           try { runnerLog = runnerFs.readFileSync(process.env.RUNNER_TEMP + "/intelligence-runner.log", "utf8"); } catch {}
-          const requestFailures = [...runnerLog.matchAll(/^\[request-failure\] (\{[^\r\n]{1,1600}\})$/gm)]
-            .slice(0, 30)
-            .flatMap(match => {
-              try { return [sanitizeIntelligenceRequestFailure(JSON.parse(match[1]))].filter(Boolean); }
-              catch { return []; }
-            });
+          const requestFailures = extractIntelligenceRequestFailures(runnerLog, 30);
           const countRows = (rows, key, valueKey) => (Array.isArray(rows) ? rows : []).slice(0, 30).map(row => ({
             [key]: String(row?.[key] || "unknown").slice(0, 48),
             count: Math.max(0, Number(row?.[valueKey]) || 0)
