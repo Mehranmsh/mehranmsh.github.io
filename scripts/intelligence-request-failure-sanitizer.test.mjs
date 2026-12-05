@@ -67,7 +67,7 @@ test("extracts complete request-failure records longer than the old 1,600-charac
     harmlessPadding: "x".repeat(2200),
     authorization: "must-not-survive"
   };
-  const log = "[request-failure] " + JSON.stringify(record) + "\\n";
+  const log = "[request-failure] " + JSON.stringify(record) + "\n";
   assert.ok(log.length > 1600);
   const failures = extractIntelligenceRequestFailures(log);
   assert.equal(failures.length, 1);
@@ -83,6 +83,6 @@ test("ignores malformed and over-limit request-failure log lines", () => {
     "[request-failure] {bad json}",
     "[request-failure] " + "x".repeat(32769),
     "[request-failure] " + JSON.stringify({ apiOperation: "agent_api", httpMethod: "POST", httpStatus: 503 })
-  ].join("\\n");
+  ].join("\n");
   assert.equal(extractIntelligenceRequestFailures(log).length, 1);
 });
