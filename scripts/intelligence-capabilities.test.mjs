@@ -1277,7 +1277,7 @@ test("Patch generation replay is idempotent across stored, prepared, processing,
   const storedReplay = route.indexOf('if (existing.status === "stored") return responseFor(existing)');
   const preparedRecovery = route.indexOf('if (existing.status === "prepared")');
   const processingGuard = route.indexOf('if (existing.status === "processing")');
-  const terminalGuard = route.indexOf('return error("This generation request is terminal; submit a new request ID to retry.",409)');
+  const terminalGuard = route.indexOf('return error("This generation request is terminal or its bounded retry limit is exhausted; submit a new request ID only for a new task.",409)');
   const freshReservation = route.indexOf("INSERT OR IGNORE INTO intelligence_patch_generation_requests");
   const inference = route.indexOf("const generated = await generatePatchArtifact");
   assert.ok(storedReplay >= 0 && preparedRecovery > storedReplay);
