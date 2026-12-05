@@ -830,12 +830,16 @@ test("Agent API stale-claim recovery includes package-bound allowlisted tasks", 
   assert.match(route, /diagnosticStage = tableStage/);
   assert.equal((route.match(/UPDATE intelligence_tasks SET status='blocked'/g) || []).length, 1);
   assert.equal((route.match(/UPDATE intelligence_tasks SET status='accepted'/g) || []).length, 1);
-  assert.match(route, /datetime\(agent_claimed_at\) < datetime\('now','-15 minutes'\)/);
+  assert.match(route, /datetime\(agent_claimed_at\)<datetime\('now','-15 minutes'\)/);
   assert.match(route, /action_type IN \('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch'\)/);
-  assert.match(route, /work_package_id IS NULL OR EXISTS \(SELECT 1 FROM intelligence_work_packages wp, json_each\(CASE WHEN json_valid\(wp\.scope_json\) THEN wp\.scope_json ELSE '\{\}' END, '\$\.allowedActions'\) scoped WHERE wp\.id=t\.work_package_id AND scoped\.value=t\.action_type\)/,
+  assert.match(route, /resolveIntelligenceAuthorizedTaskIds/,
     "claim selection must revalidate each package task against its persisted allowedActions");
-  assert.match(route, /WHERE id=\? AND status IN \('queued','accepted','retry_wait'\).*work_package_id IS NULL OR EXISTS/s,
-    "the atomic claim update must repeat the package scope guard");
+  assert.match(route, /COALESCE\(action_payload,'\{\}'\)=COALESCE\(\?,'\{\}'\)/,
+    "the atomic claim update must bind the candidate payload");
+  assert.match(route, /work_package_id IS \?/,
+    "the atomic claim update must bind the candidate work package");
+  assert.match(route, /WHERE id=\? AND COALESCE\(action_payload,'\{\}'\)=COALESCE\(\?,'\{\}'\) AND work_package_id IS \?.*status IN \('queued','accepted','retry_wait'\)/s,
+    "the atomic claim update must repeat payload, package, and status guards");
   const checkpointStart = workerSource.indexOf("const checkpointMatch", start);
   const resultStart = workerSource.indexOf("const agentResultMatch", checkpointStart);
   const resultEnd = workerSource.indexOf('return error("Not found",404);', resultStart);
@@ -1662,10 +1666,9 @@ test("MEHRAN Intelligence Agent API is enabled only behind its dedicated bearer 
   assert.match(route, /claimMode === "deterministic-repair-proposals"/);
   assert.match(route, /claimMode === "deterministic"/);
   assert.match(route, /claimMode === "patch-proposals-only"[\s\S]*?"'propose_code_patch'"/);
-  assert.match(route, /deterministicProposalMode[\s\S]*?json_valid\(t\.action_payload\)[\s\S]*?json_extract\(t\.action_payload,'\$\.deterministicOnly'\)=1/);
-  assert.match(route, /json_valid\(action_payload\) AND json_extract\(action_payload,'\$\.deterministicOnly'\)=1/);
+  assert.match(route, /deterministicProposalMode[\s\S]*?JSON\.parse\(String\(row\.action_payload \|\| "\{\}"\)\)\.deterministicOnly === true/);
   assert.match(route, /claimMode === "all"[\s\S]*?"'repository_quality_check'/);
-  assert.match(route, /agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\) < datetime\('now','-15 minutes'\)/);
+  assert.match(route, /datetime\(agent_claimed_at\)<datetime\('now','-15 minutes'\)/);
   assert.match(route, /agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\)>=datetime\('now','-15 minutes'\)/);
   assert.doesNotMatch(route, /work_package_id IS NULL AND agent_claimed_at IS NOT NULL/,
     "agent API recovery must also release expired claims from durable work packages");
@@ -1727,7 +1730,7 @@ test("scheduled Intelligence runner is single-flight, secret-backed and restrict
     "each scheduled tick must bound both task count and execution time");
   assert.match(runner, /remaining eligible tasks stay queued for the next scheduled tick/,
     "unclaimed work must remain queued when the execution budget is reached");
-  assert.match(workerSource, /datetime\(agent_claimed_at\) < datetime\('now','-15 minutes'\)/,
+  assert.match(workerSource, /datetime\(agent_claimed_at\)<datetime\('now','-15 minutes'\)/,
     "claim recovery must use the documented 15-minute ownership window");
   assert.match(runner, /if: github\.ref == 'refs\/heads\/main'/);
   assert.match(runner, /permissions:\s*contents:\s*read/,
@@ -2828,7 +2831,7 @@ test("SOCIAL bot owners can rotate active credentials and delete only their own 
 
 test("SOCIAL account deletion reauthenticates, removes external media and cleans account-owned data", () => {
   const start = workerSource.indexOf("async function socialDeleteAccount");
-  const end = workerSource.indexOf("\n}\n\nexport default", start);
+  const end = workerSource.indexOf("\n\nasync function ensureIntelligenceRunnerTelemetryTable", start);
   const handler = workerSource.slice(start, end);
   assert.ok(start >= 0 && end > start, "socialDeleteAccount implementation must exist");
   for (const marker of [
@@ -2851,7 +2854,7 @@ test("SOCIAL account deletion reauthenticates, removes external media and cleans
 
 test("SOCIAL deletion transfers owned communities only to active existing members", () => {
   const start = workerSource.indexOf("async function socialDeleteAccount");
-  const end = workerSource.indexOf("\n}\n\nexport default", start);
+  const end = workerSource.indexOf("\n\nasync function ensureIntelligenceRunnerTelemetryTable", start);
   const handler = workerSource.slice(start, end);
   assert.ok(handler.includes("JOIN social_users u ON u.id=cm.user_id") && handler.includes("u.is_active=1"));
   assert.ok(handler.includes("UPDATE social_conversation_members SET role='owner'") && handler.includes("c.owner_id=social_conversation_members.user_id"));
@@ -3724,7 +3727,7 @@ test("Agent task claim tokens fence checkpoint and result commits to the current
   const checkpointStart = workerSource.indexOf('const checkpointMatch', claimStart);
   const claimRoute = workerSource.slice(claimStart, checkpointStart);
   assert.match(claimRoute, /UPDATE intelligence_tasks SET status='in_progress'.*agent_claim_token_hash=\?/s);
-  assert.match(claimRoute, /WHERE id=\? AND status IN \('queued','accepted','retry_wait'\)/);
+  assert.match(claimRoute, /COALESCE\(action_payload,'\{\}'\)=COALESCE\(\?,'\{\}'\) AND work_package_id IS \?/);
   assert.match(claimRoute, /if \(!Number\(claimed\?\.meta\?\.changes \|\| 0\)\) return json\(\{success:true,task:null,retry:true\}\)/);
   assert.match(claimRoute, /formatIntelligenceTask\(row\),claimToken/);
   const resultStart = workerSource.indexOf('const agentResultMatch', checkpointStart);
@@ -3754,7 +3757,7 @@ test("Agent task claim tokens fence checkpoint and result commits to the current
     "scheduled claim must atomically enforce the package action scope");
   assert.ok(schedulerClaim.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=intelligence_tasks.id AND p.status<>'completed')"),
     "scheduled claim must atomically re-check dependency completion after candidate selection");
-  assert.ok(claimRoute.includes("work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions')"),
+  assert.ok(claimRoute.includes("resolveIntelligenceAuthorizedTaskIds"),
     "agent claim and stale-retry recovery must reject package tasks without explicit action authorization");
   assert.ok(workerSource.includes("json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions')"),
     "every package-bound runner guard must safely handle malformed legacy JSON");
@@ -3812,6 +3815,56 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
       let args = [];
       return {
         bind(...values) { args = values; return this; },
+        async all() {
+          if (sql.includes("SELECT t.id,t.status,t.work_package_id,t.action_type,t.action_payload FROM intelligence_tasks t")) {
+            if (state.releaseCandidates) {
+              state.candidateReads++;
+              if (state.candidateReads === 2) state.releaseCandidates.release();
+              await state.releaseCandidates.gate;
+            }
+            const r = state.row;
+            const retryIsDue = r.status !== "retry_wait" ||
+              !r.next_attempt_at || Date.parse(r.next_attempt_at) <= Date.now();
+            const candidate = !state.quarantineActive &&
+              ["queued", "accepted", "retry_wait"].includes(r.status) && retryIsDue &&
+              Number(r.attempts) < Number(r.max_attempts)
+              ? [{ id: r.id, status: r.status, work_package_id: r.work_package_id,
+                  action_type: r.action_type, action_payload: r.action_payload }] : [];
+            if (candidate.length && quarantineAfterCandidateRead) state.quarantineActive = true;
+            return { results: candidate };
+          }
+          if (sql.includes("SELECT id,work_package_id,action_type FROM intelligence_tasks")) {
+            const r = state.row;
+            return { results: state.expired && r.status === "in_progress" &&
+              Number(r.attempts) >= Number(r.max_attempts)
+              ? [{ id:r.id, work_package_id:r.work_package_id, action_type:r.action_type }] : [] };
+          }
+          if (sql.includes("SELECT t.id,t.work_package_id,t.action_type FROM intelligence_tasks t")) {
+            const r = state.row;
+            return { results: state.expired && r.status === "in_progress" &&
+              Number(r.attempts) < Number(r.max_attempts)
+              ? [{ id:r.id, work_package_id:r.work_package_id, action_type:r.action_type }] : [] };
+          }
+          if (sql.includes("SELECT id,work_package_id,action_type FROM intelligence_tasks") && sql.includes("awaiting_approval")) {
+            return { results: [] };
+          }
+          if (sql.includes("SELECT t.id,t.status,t.work_package_id,t.action_type,t.action_payload FROM intelligence_tasks t")) {
+            if (state.releaseCandidates) {
+              state.candidateReads++;
+              if (state.candidateReads === 2) state.releaseCandidates.release();
+              await state.releaseCandidates.gate;
+            }
+            const r = state.row;
+            const retryIsDue = r.status !== "retry_wait" || !r.next_attempt_at || Date.parse(r.next_attempt_at) <= Date.now();
+            const candidate = !state.quarantineActive &&
+              ["queued", "accepted", "retry_wait"].includes(r.status) && retryIsDue &&
+              Number(r.attempts) < Number(r.max_attempts)
+              ? [{ id:r.id, status:r.status, work_package_id:r.work_package_id, action_type:r.action_type, action_payload:r.action_payload }] : [];
+            if (candidate.length && quarantineAfterCandidateRead) state.quarantineActive = true;
+            return { results:candidate };
+          }
+          throw new Error("Unexpected claim lifecycle all(): " + sql);
+        },
         async first() {
           if (sql.includes("SELECT 1 AS ok")) return { ok: 1 };
           if (sql.includes("SELECT t.id,t.status FROM intelligence_tasks t")) {
@@ -4658,8 +4711,8 @@ test("active quarantine records are excluded from task selection and the atomic 
   assert.ok(claimRouteStart >= 0 && claimRouteEnd > claimRouteStart);
   const claimRoute = workerSource.slice(claimRouteStart, claimRouteEnd);
   assert.ok(claimRoute.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=t.id AND q.status='active')"), "candidate selection must exclude active quarantine");
-  const atomicClaimStart = claimRoute.indexOf("const claimed = await env.DB.prepare(");
-  const atomicClaimEnd = claimRoute.indexOf(").bind(claimTokenHash,candidate.id).run()", atomicClaimStart);
+  const atomicClaimStart = claimRoute.indexOf("const claimed = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(");
+  const atomicClaimEnd = claimRoute.indexOf(").bind(claimTokenHash,candidate.id,candidate.action_payload", atomicClaimStart);
   assert.ok(atomicClaimStart >= 0 && atomicClaimEnd > atomicClaimStart, "atomic claim UPDATE must be present");
   const atomicClaimSql = claimRoute.slice(atomicClaimStart, atomicClaimEnd);
   assert.ok(atomicClaimSql.includes("NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active')"), "atomic claim UPDATE must exclude active quarantine");

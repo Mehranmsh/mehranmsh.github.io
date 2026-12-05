@@ -8149,6 +8149,56 @@ async function createScheduledDeterministicRoutinePackage(env, scheduledTime) {
   return { ...created, cycleKey, aiInferenceUsed: false, baseShaAvailable: !!baseSha };
 }
 
+const INTELLIGENCE_PACKAGE_ACTION_ALLOWLIST = new Set([
+  "service_health_report", "repository_quality_check", "source_security_audit",
+  "inspect_repository", "run_repository_tests", "propose_code_patch"
+]);
+
+function parseIntelligencePackageAllowedActions(scopeJson) {
+  let scope;
+  try {
+    scope = typeof scopeJson === "string" ? JSON.parse(scopeJson || "{}") : scopeJson;
+  } catch {
+    return null;
+  }
+  const actions = scope?.allowedActions;
+  if (!Array.isArray(actions) || actions.length < 1 || actions.length > 6 ||
+      new Set(actions).size !== actions.length ||
+      actions.some(action => typeof action !== "string" || !INTELLIGENCE_PACKAGE_ACTION_ALLOWLIST.has(action))) {
+    return null;
+  }
+  return actions;
+}
+
+async function resolveIntelligenceAuthorizedTaskIds(env, taskRows) {
+  const rows = Array.isArray(taskRows) ? taskRows : [];
+  const packageIds = [...new Set(rows
+    .filter(row => row?.work_package_id !== null && row?.work_package_id !== undefined)
+    .map(row => String(row.work_package_id))
+    .filter(Boolean))].slice(0, 200);
+  const scopes = new Map();
+  if (packageIds.length) {
+    const placeholders = packageIds.map(() => "?").join(",");
+    const packages = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+      "SELECT id,scope_json FROM intelligence_work_packages WHERE id IN (" + placeholders + ")"
+    ).bind(...packageIds).all());
+    for (const row of packages.results || []) {
+      scopes.set(String(row.id), parseIntelligencePackageAllowedActions(row.scope_json));
+    }
+  }
+  const authorized = new Set();
+  for (const row of rows) {
+    const id = String(row?.id || "");
+    const actionType = String(row?.action_type || "");
+    const hasPackageId = row?.work_package_id !== null && row?.work_package_id !== undefined;
+    const packageId = hasPackageId ? String(row.work_package_id) : "";
+    if (!id || !INTELLIGENCE_PACKAGE_ACTION_ALLOWLIST.has(actionType)) continue;
+    if (!hasPackageId || (packageId && (scopes.get(packageId) || []).includes(actionType))) authorized.add(id);
+  }
+  return authorized;
+}
+
+
 export default {
   async scheduled(controller, env, ctx) {
     // Fast lane: poll only the private owner inbox on intervening minutes.
@@ -9604,7 +9654,6 @@ export default {
             diagnosticStage = tableStage;
             await env.DB.prepare(`SELECT 1 AS ok FROM ${tableName} LIMIT 1`).first();
           }
-          diagnosticStage = "validate_claim_mode";
           // Claim modes are explicit and fail closed: routine actions are deterministic; AI mode can claim only patch proposals.
           const claimMode = url.searchParams.get("mode") || "all";
           const deterministicProposalMode = claimMode === "deterministic-repair-proposals";
@@ -9615,49 +9664,83 @@ export default {
               : claimMode === "all"
                 ? "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch'"
                 : "";
-          const candidatePayloadFilter = deterministicProposalMode
-            ? " AND json_valid(t.action_payload) AND json_extract(t.action_payload,'$.deterministicOnly')=1"
-            : "";
-          const updatePayloadFilter = deterministicProposalMode
-            ? " AND json_valid(action_payload) AND json_extract(action_payload,'$.deterministicOnly')=1"
-            : "";
+          if (!claimableActionTypes) return error("Unsupported task claim mode.",400);
           // Recover only claims made by this agent API; never reset manually managed in-progress tasks.
+          const authorizedTaskIds = async taskRows => resolveIntelligenceAuthorizedTaskIds(env, taskRows);
+
           diagnosticStage = "recover_expired_max_attempts";
-          await runIntelligenceD1OperationWithRetry(() => env.DB.prepare("UPDATE intelligence_tasks SET status='blocked',agent_claimed_at=NULL,agent_claim_token_hash='',last_error_code='claim_expired_max_attempts',result_text='Agent claim expired and retry limit was reached.',updated_at=CURRENT_TIMESTAMP WHERE status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at) < datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND (work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type)) AND COALESCE(attempts,0)>=COALESCE(max_attempts,3)").run());
+          const expiredMaxRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+            "SELECT id,work_package_id,action_type FROM intelligence_tasks WHERE status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)<datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND COALESCE(attempts,0)>=COALESCE(max_attempts,3) ORDER BY agent_claimed_at ASC LIMIT 100"
+          ).all());
+          const expiredMaxAuthorized = await authorizedTaskIds(expiredMaxRows.results || []);
+          const expiredMaxIds = [...expiredMaxAuthorized];
+          if (expiredMaxIds.length) {
+            const placeholders = expiredMaxIds.map(() => "?").join(",");
+            await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+              "UPDATE intelligence_tasks SET status='blocked',agent_claimed_at=NULL,agent_claim_token_hash='',last_error_code='claim_expired_max_attempts',result_text='Agent claim expired and retry limit was reached.',updated_at=CURRENT_TIMESTAMP WHERE id IN (" + placeholders + ") AND status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)<datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND COALESCE(attempts,0)>=COALESCE(max_attempts,3)"
+            ).bind(...expiredMaxIds).run());
+          }
+
           diagnosticStage = "recover_expired_retryable_claims";
-          await runIntelligenceD1OperationWithRetry(() => env.DB.prepare("UPDATE intelligence_tasks SET status='accepted',agent_claimed_at=NULL,agent_claim_token_hash='',last_error_code='claim_expired_retry',updated_at=CURRENT_TIMESTAMP WHERE status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at) < datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND COALESCE(attempts,0)<COALESCE(max_attempts,3) AND (work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type)) AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active')").run());
-          // Repair only stale approval labels on pre-authorized bounded tasks before claiming them.
+          const expiredRetryRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+            "SELECT t.id,t.work_package_id,t.action_type FROM intelligence_tasks t WHERE t.status='in_progress' AND t.agent_claimed_at IS NOT NULL AND datetime(t.agent_claimed_at)<datetime('now','-15 minutes') AND t.requires_approval=0 AND t.assigned_to IN ('mehran_intelligence','shared') AND t.action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND COALESCE(t.attempts,0)<COALESCE(t.max_attempts,3) AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=t.id AND q.status='active') ORDER BY t.agent_claimed_at ASC LIMIT 100"
+          ).all());
+          const expiredRetryAuthorized = await authorizedTaskIds(expiredRetryRows.results || []);
+          const expiredRetryIds = [...expiredRetryAuthorized];
+          if (expiredRetryIds.length) {
+            const placeholders = expiredRetryIds.map(() => "?").join(",");
+            await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+              "UPDATE intelligence_tasks SET status='accepted',agent_claimed_at=NULL,agent_claim_token_hash='',last_error_code='claim_expired_retry',updated_at=CURRENT_TIMESTAMP WHERE id IN (" + placeholders + ") AND status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)<datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND COALESCE(attempts,0)<COALESCE(max_attempts,3) AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active')"
+            ).bind(...expiredRetryIds).run());
+          }
+
+          // Repair only stale approval labels after verifying package scope in bounded JavaScript.
           diagnosticStage = "repair_stale_approval_labels";
-          await env.DB.prepare(
-            "UPDATE intelligence_tasks SET status='queued',updated_at=CURRENT_TIMESTAMP WHERE status='awaiting_approval' AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND (work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type))"
-          ).run();
-          const candidate = await env.DB.prepare(
-            "SELECT t.id,t.status FROM intelligence_tasks t WHERE t.assigned_to IN ('mehran_intelligence','shared') AND t.status IN ('queued','accepted','retry_wait') AND t.requires_approval=0 AND t.action_type IN (" + claimableActionTypes + ")" + candidatePayloadFilter + " AND (t.work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=t.work_package_id AND scoped.value=t.action_type)) AND COALESCE(t.attempts,0)<COALESCE(t.max_attempts,3) AND (t.next_attempt_at IS NULL OR datetime(t.next_attempt_at)<=datetime('now')) AND NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=t.id AND p.status<>'completed') AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=t.id AND q.status='active') ORDER BY CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,CASE WHEN t.work_package_id IS NOT NULL AND EXISTS (SELECT 1 FROM intelligence_tasks prior WHERE prior.work_package_id=t.work_package_id AND prior.status='completed') THEN 0 ELSE 1 END,t.created_at ASC LIMIT 1"
-          ).first();
+          const staleApprovalRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+            "SELECT id,work_package_id,action_type FROM intelligence_tasks WHERE status='awaiting_approval' AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') ORDER BY updated_at ASC LIMIT 100"
+          ).all());
+          const staleApprovalAuthorized = await authorizedTaskIds(staleApprovalRows.results || []);
+          const staleApprovalIds = [...staleApprovalAuthorized];
+          if (staleApprovalIds.length) {
+            const placeholders = staleApprovalIds.map(() => "?").join(",");
+            await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+              "UPDATE intelligence_tasks SET status='queued',updated_at=CURRENT_TIMESTAMP WHERE id IN (" + placeholders + ") AND status='awaiting_approval' AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared')"
+            ).bind(...staleApprovalIds).run());
+          }
+
+          diagnosticStage = "select_candidate";
+          const candidateRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+            "SELECT t.id,t.status,t.work_package_id,t.action_type,t.action_payload FROM intelligence_tasks t WHERE t.assigned_to IN ('mehran_intelligence','shared') AND t.status IN ('queued','accepted','retry_wait') AND t.requires_approval=0 AND t.action_type IN (" + claimableActionTypes + ") AND COALESCE(t.attempts,0)<COALESCE(t.max_attempts,3) AND (t.next_attempt_at IS NULL OR datetime(t.next_attempt_at)<=datetime('now')) AND NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=t.id AND p.status<>'completed') AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=t.id AND q.status='active') ORDER BY CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,CASE WHEN t.work_package_id IS NOT NULL AND EXISTS (SELECT 1 FROM intelligence_tasks prior WHERE prior.work_package_id=t.work_package_id AND prior.status='completed') THEN 0 ELSE 1 END,t.created_at ASC LIMIT 200"
+          ).all());
+          const candidateAuthorized = await authorizedTaskIds(candidateRows.results || []);
+          const candidate = (candidateRows.results || []).find(row => {
+            if (!candidateAuthorized.has(String(row.id))) return false;
+            if (!deterministicProposalMode) return true;
+            try { return JSON.parse(String(row.action_payload || "{}")).deterministicOnly === true; }
+            catch { return false; }
+          });
           if (!candidate) return json({success:true,task:null});
           diagnosticStage = "generate_claim_token";
           const claimToken = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
           const claimTokenHash = await sha256(claimToken);
-          const claimed = await env.DB.prepare(
-            "UPDATE intelligence_tasks SET status='in_progress',attempts=COALESCE(attempts,0)+1,agent_claimed_at=CURRENT_TIMESTAMP,agent_claim_token_hash=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('queued','accepted','retry_wait') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN (" + claimableActionTypes + ")" + updatePayloadFilter + " AND (work_package_id IS NULL OR EXISTS (SELECT 1 FROM intelligence_work_packages wp, json_each(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END, '$.allowedActions') scoped WHERE wp.id=intelligence_tasks.work_package_id AND scoped.value=intelligence_tasks.action_type)) AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active') AND NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=intelligence_tasks.id AND p.status<>'completed')"
-          ).bind(claimTokenHash,candidate.id).run();
+          diagnosticStage = "claim_candidate";
+          const claimed = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+            "UPDATE intelligence_tasks SET status='in_progress',attempts=COALESCE(attempts,0)+1,agent_claimed_at=CURRENT_TIMESTAMP,agent_claim_token_hash=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND COALESCE(action_payload,'{}')=COALESCE(?,'{}') AND work_package_id IS ? AND action_type=? AND status IN ('queued','accepted','retry_wait') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN (" + claimableActionTypes + ") AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active') AND NOT EXISTS (SELECT 1 FROM intelligence_task_dependencies d JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=intelligence_tasks.id AND p.status<>'completed')"
+          ).bind(claimTokenHash,candidate.id,candidate.action_payload ?? "{}",candidate.work_package_id ?? null,candidate.action_type).run());
           if (!Number(claimed?.meta?.changes || 0)) return json({success:true,task:null,retry:true});
-          diagnosticStage = "load_claimed_task";
-          const row = await env.DB.prepare("SELECT * FROM intelligence_tasks WHERE id=?").bind(candidate.id).first();
+                    diagnosticStage = "load_claimed_task";
+          const row = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare("SELECT * FROM intelligence_tasks WHERE id=?").bind(candidate.id).first());
           if (row) {
-            await env.DB.prepare("INSERT INTO intelligence_task_events(id,work_package_id,task_id,event_type,from_status,to_status,actor,details_json) VALUES(?,?,?,'task_claimed',?,'in_progress','mehran_intelligence','{}')")
-              .bind(crypto.randomUUID(),row.work_package_id || null,row.id,candidate.status || "queued").run();
+            await runIntelligenceD1OperationWithRetry(() => env.DB.prepare("INSERT INTO intelligence_task_events(id,work_package_id,task_id,event_type,from_status,to_status,actor,details_json) VALUES(?,?,?,'task_claimed',?,'in_progress','mehran_intelligence','{}')")
+              .bind(crypto.randomUUID(),row.work_package_id || null,row.id,candidate.status || "queued").run());
           }
           return json({success:true,task:row?{...formatIntelligenceTask(row),claimToken}:null});
           } catch (err) {
             const safeStage = [
-              "d1_connectivity_probe",
-              "task_table_intelligence_tasks", "task_table_intelligence_work_packages",
-              "task_table_intelligence_task_dependencies", "task_table_intelligence_task_quarantine",
-              "validate_claim_mode",
-              "recover_expired_max_attempts", "recover_expired_retryable_claims",
-              "repair_stale_approval_labels", "select_candidate", "generate_claim_token",
-              "claim_candidate", "load_claimed_task", "record_claim_event"
+              "validate_claim_mode", "recover_expired_max_attempts",
+              "recover_expired_retryable_claims", "repair_stale_approval_labels",
+              "select_candidate", "generate_claim_token", "claim_candidate",
+              "load_claimed_task", "record_claim_event"
             ].includes(diagnosticStage) ? diagnosticStage : "unknown";
             const safeName = ["Error", "TypeError", "RangeError", "SyntaxError"].includes(String(err?.name || ""))
               ? String(err.name) : "Error";
