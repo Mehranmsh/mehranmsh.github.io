@@ -428,3 +428,29 @@ test("patch input-budget failures receive a specific root-cause fingerprint", ()
   assert.equal(JSON.stringify(fingerprints).includes("must-not-escape"), false);
   assert.equal(item.confidence, "high");
 });
+
+
+test("request-boundary failures retain route, stage, attempt, and latency in remediation", () => {
+  const plan = buildIntelligenceRemediationPlan({
+    requestFailures: [
+      { apiOperation:"repository_analyze", httpMethod:"POST", httpStatus:502, requestAttempt:1, apiElapsedMs:12034, stage:"agent_api", errorName:"Error" },
+      { apiOperation:"repository_analyze", httpMethod:"POST", httpStatus:502, requestAttempt:1, apiElapsedMs:15000, stage:"agent_api", errorName:"Error" },
+      { apiOperation:"task_claim", httpMethod:"GET", httpStatus:503, requestAttempt:2, apiElapsedMs:9000, stage:"task_claim", errorName:"TimeoutError" },
+      { apiOperation:"agent_api", httpMethod:"POST", httpStatus:400, requestAttempt:1, apiElapsedMs:100, stage:"agent_api" },
+      { apiOperation:"unknown-secret-route", httpMethod:"POST", httpStatus:502, requestAttempt:1, apiElapsedMs:100, stage:"bad stage" }
+    ]
+  });
+  const analyze = plan.items.find(row => row.id === "request_boundary_http_502_repository_analyze_agent_api");
+  assert.ok(analyze);
+  assert.equal(analyze.count, 2);
+  assert.equal(analyze.httpStatus, 502);
+  assert.equal(analyze.apiOperation, "repository_analyze");
+  assert.equal(analyze.httpMethod, "POST");
+  assert.equal(analyze.failureStage, "agent_api");
+  assert.equal(analyze.requestAttempt, 1);
+  assert.equal(analyze.maxElapsedMs, 15000);
+  assert.match(analyze.rootCause, /exact upstream component is not proven/);
+  assert.equal(plan.items.some(row => row.httpStatus === 400), false);
+  assert.equal(plan.items.some(row => row.apiOperation === "unknown-secret-route"), false);
+  assert.ok(plan.items.every(row => row.automaticExecution === false && row.requiresReview === true));
+});

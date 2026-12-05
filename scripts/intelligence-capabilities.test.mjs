@@ -194,7 +194,7 @@ test("deterministic task claims include inspection and fixed tests but exclude A
   assert.match(claim, /\? "'repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests'"/);
   assert.match(claim, /: claimMode === "all"/);
   assert.match(claim, /\? "'propose_code_patch'"/);
-  assert.match(claim, /"SELECT t\.id,t\.status FROM intelligence_tasks[\s\S]*claimableActionTypes/);
+  assert.match(claim, /"SELECT t\.id,t\.status,t\.work_package_id[\s\S]*claimableActionTypes/);
 });
 
 test("optional AI tasks are deferred without blocking required deterministic work or claiming success", () => {
@@ -1247,12 +1247,12 @@ test("Intelligence task recovery is claim-token scoped, bounded, and attempt lim
   const end = workerSource.indexOf('const checkpointMatch = path.match', start);
   assert.ok(start >= 0 && end > start);
   const claimRoute = workerSource.slice(start, end);
-  assert.match(claimRoute, /datetime\(agent_claimed_at\) < datetime\('now','-15 minutes'\)/);
+  assert.match(claimRoute, /datetime\(agent_claimed_at\)\s*<\s*datetime\('now','-15 minutes'\)/);
   assert.match(claimRoute, /COALESCE\(attempts,0\)>=COALESCE\(max_attempts,3\)/);
   assert.match(claimRoute, /COALESCE\(attempts,0\)<COALESCE\(max_attempts,3\)/);
   assert.match(claimRoute, /attempts=COALESCE\(attempts,0\)\+1/);
   assert.match(claimRoute, /agent_claim_token_hash=\?/);
-  assert.match(claimRoute, /WHERE id=\? AND status IN \('queued','accepted','retry_wait'\)/);
+  assert.match(claimRoute, /WHERE id=\? AND COALESCE\(action_payload/);
 });
 
 test("Intelligence task result commits require the live claim and apply bounded exponential retry", () => {
