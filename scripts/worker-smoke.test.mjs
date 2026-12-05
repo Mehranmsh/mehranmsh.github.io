@@ -3779,7 +3779,7 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
       return {
         bind(...values) { args = values; return this; },
         async all() {
-          if (sql.includes("SELECT id,work_package_id,action_type FROM intelligence_tasks")) {
+          if (sql.includes("SELECT id,work_package_id,action_type FROM intelligence_tasks") || sql.includes("SELECT t.id,t.work_package_id,t.action_type FROM intelligence_tasks t")) {
             const r = state.row;
             const expired = r.status === "in_progress" && state.expired &&
               r.agent_claimed_at && Date.parse(r.agent_claimed_at) < Date.now() - 15 * 60 * 1000;
