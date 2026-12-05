@@ -1628,7 +1628,7 @@ test("MEHRAN Intelligence Agent API is enabled only behind its dedicated bearer 
   assert.ok(route.includes("resolveIntelligenceAuthorizedTaskIds(env, taskRows)"),
     "package scope must be checked in bounded JavaScript before claim writes");
   assert.match(route, /claimMode === "all"[\s\S]*?"'repository_quality_check'/);
-  assert.match(route, /agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\) < datetime\('now','-15 minutes'\)/);
+  assert.match(route, /agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\)\s*<\s*datetime\('now','-15 minutes'\)/);
   assert.match(route, /agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\)>=datetime\('now','-15 minutes'\)/);
   assert.doesNotMatch(route, /work_package_id IS NULL AND agent_claimed_at IS NOT NULL/,
     "agent API recovery must also release expired claims from durable work packages");
@@ -3720,7 +3720,7 @@ test("Agent task claim tokens fence checkpoint and result commits to the current
   const schedulerRecoveryEnd = workerSource.indexOf('// Repair only stale approval labels', schedulerRecoveryStart);
   const schedulerRecovery = workerSource.slice(schedulerRecoveryStart, schedulerRecoveryEnd);
   assert.match(schedulerRecovery, /SET status=\?,agent_claimed_at=NULL,agent_claim_token_hash=''/);
-  assert.match(schedulerRecovery, /WHERE id=\? AND status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\)<datetime\('now','-15 minutes'\)/,
+  assert.match(schedulerRecovery, /WHERE id=\? AND status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\)\s*<\s*datetime\('now','-15 minutes'\)/,
     "scheduler recovery must re-check stale ownership atomically before revoking a claim");
   assert.ok(schedulerRecovery.includes("resolveIntelligenceAuthorizedTaskIds(env, staleClaimRows.results || [])"),
     "scheduled recovery must authorize package tasks in bounded JavaScript before updates");
@@ -3765,7 +3765,7 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
       attempts: 0,
       max_attempts: 3,
       requires_approval: 0,
-      work_package_id: null,
+      work_package_id: "pkg-claim",
       agent_claim_token_hash: "",
       agent_claimed_at: null,
       next_attempt_at: null,
@@ -3817,7 +3817,7 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
             if (candidate && quarantineAfterCandidateRead) state.quarantineActive = true;
             return { results: candidate ? [candidate] : [] };
           }
-          if (sql.includes("SELECT id,scope_json FROM intelligence_work_packages")) return { results: [] };
+          if (sql.includes("SELECT id,scope_json FROM intelligence_work_packages")) return { results: [{ id: "pkg-claim", scope_json: JSON.stringify({ allowedActions: ["repository_quality_check"] }) }] };
           throw new Error("Unexpected claim lifecycle all(): " + sql);
         },
         async first() {
@@ -3883,7 +3883,7 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
             return { meta: { changes: 0 } };
           }
           if (sql.includes("SET checkpoint_json=?")) {
-            const [checkpoint, id, hash] = args;
+            const [checkpoint, id, , , hash] = args;
             // Model expiry recovery winning after the route's ownership SELECT
             // but before its conditional checkpoint UPDATE commits.
             if (expireDuringCheckpointCommit) {
@@ -3900,7 +3900,7 @@ function makeClaimLifecycleDb({ synchronizeCandidateReads = false, expireDuringC
             return { meta: { changes: 0 } };
           }
           if (sql.includes("SET status=?,result_text=?")) {
-            const [status, resultText, nextAttemptAt, , id, hash] = args;
+            const [status, resultText, nextAttemptAt, , id, , , hash] = args;
             // Model expiry recovery winning after result validation but before its conditional UPDATE.
             if (expireDuringResultCommit) {
               state.expired = true;
