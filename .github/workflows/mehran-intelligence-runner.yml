@@ -247,7 +247,8 @@ jobs:
                           contexts: Number.isInteger(shape.contexts) && shape.contexts >= 0 ? Math.min(shape.contexts, 200) : null,
                           blankPayloadLines: Number.isInteger(shape.blankPayloadLines) && shape.blankPayloadLines >= 0 ? Math.min(shape.blankPayloadLines, 200) : null,
                           metadataLines: Number.isInteger(shape.metadataLines) && shape.metadataLines >= 0 ? Math.min(shape.metadataLines, 200) : null,
-                          canonicalizerApplied: payload.diagnostic.canonicalizerApplied === true
+                          canonicalizerApplied: payload.diagnostic.canonicalizerApplied === true,
+                          correctiveRetryAttempted: payload.diagnostic.correctiveRetryAttempted === true
                         };
                       } else if (payload.diagnostic.stage === "model_response_extraction") {
                         failure.safeDiagnostic = {
@@ -1457,7 +1458,8 @@ jobs:
                   contexts: Number.isInteger(detail.contexts) && detail.contexts >= 0 ? Math.min(detail.contexts, 200) : null,
                   blankPayloadLines: Number.isInteger(detail.blankPayloadLines) && detail.blankPayloadLines >= 0 ? Math.min(detail.blankPayloadLines, 200) : null,
                   metadataLines: Number.isInteger(detail.metadataLines) && detail.metadataLines >= 0 ? Math.min(detail.metadataLines, 200) : null,
-                  canonicalizerApplied: detail.canonicalizerApplied === true
+                  canonicalizerApplied: detail.canonicalizerApplied === true,
+                  correctiveRetryAttempted: detail.correctiveRetryAttempted === true
                 } : null,
                 proposalMetadataChecks: detail.stage === "patch_proposal_result_validation" && detail.proposalMetadataChecks &&
                   typeof detail.proposalMetadataChecks === "object" ? {
