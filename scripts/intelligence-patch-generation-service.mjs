@@ -530,7 +530,34 @@ export async function generatePatchArtifact({
     raw = extractPatchModelText(modelResult);
   }
   let parsed = parseSingleFileModelOutput(raw);
-  if (!parsed.ok) return parsed;
+  let formatRetryAttempted = false;
+  if (!parsed.ok && parsed.code === "model_output_not_json" && typeof runAI === "function") {
+    // A malformed serialization is recoverable once; keep the same bounded
+    // source/objective and require the exact JSON contract on the corrective call.
+    formatRetryAttempted = true;
+    const formatRetryMessages = [
+      { role: "system", content: prompt.system + " IMPORTANT FORMAT CORRECTION: your previous response was not valid JSON. Return exactly one JSON object with only the keys \\"summary\\" and \\"diff\\". Do not include markdown fences, commentary, or prose. The diff must still satisfy every original patch constraint." },
+      { role: "user", content: prompt.user + "\\n\\nFormat correction: the previous response could not be parsed as the required JSON object. Return only the exact JSON schema, with no surrounding text or markdown." }
+    ];
+    let formatRetryInference;
+    try {
+      formatRetryInference = await runAI({ messages: formatRetryMessages, maxTokens: 2200, temperature: 0.1 });
+    } catch {
+      return fail("model_request_failed");
+    }
+    if (!formatRetryInference?.ok) return {
+      ok: false,
+      code: formatRetryInference?.code || "model_request_failed",
+      ...(formatRetryInference?.diagnostic && typeof formatRetryInference.diagnostic === "object" ? { diagnostic: formatRetryInference.diagnostic } : {})
+    };
+    parsed = parseSingleFileModelOutput(formatRetryInference.text);
+    selectedModel = typeof formatRetryInference.model === "string" ? formatRetryInference.model : selectedModel;
+    selectedProvider = typeof formatRetryInference.provider === "string" ? formatRetryInference.provider : selectedProvider;
+  }
+  if (!parsed.ok) return {
+    ...parsed,
+    ...(formatRetryAttempted ? { diagnostic: { stage: "model_response_format_retry", code: parsed.code, correctiveRetryAttempted: true } } : {})
+  };
   let generated = parsed.generated;
 
   // A context-only model response is a recoverable formatting failure, not a patch.
