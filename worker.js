@@ -8673,6 +8673,12 @@ export default {
           }
           const artifact = generated.artifact;
           const artifactPath = getPrivatePatchArtifactPath(artifact);
+          // Persist the public proposal contract, not the validator implementation mode.
+          // Deterministic validation returns "validate_only" internally; callers require
+          // the same single-file contract label as AI-generated proposals.
+          const persistedValidationMode = multiRequest
+            ? "multi_file_validate_only"
+            : "bounded_single_file_validate_only";
           await env.DB.prepare(
             "UPDATE intelligence_patch_generation_requests SET status='prepared',proposal_id=?,target_path=?,summary=?,artifact_path=?,artifact_sha256=?,diff_sha256=?,validation_mode=?,created_at=?,updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='processing'"
           ).bind(
