@@ -26,3 +26,23 @@ export function sanitizeIntelligenceRequestFailure(item) {
     providerAttempts: sanitizeIntelligenceProviderAttempts(item.providerAttempts)
   };
 }
+
+
+// Parse bounded, complete log lines before sanitizing. The previous inline
+// regex silently ignored valid records longer than 1,600 characters.
+export function extractIntelligenceRequestFailures(log, limit = 30) {
+  if (typeof log !== "string" || !Number.isInteger(limit) || limit < 1) return [];
+  const prefix = "[request-failure] ";
+  const failures = [];
+  for (const line of log.split(/\r?\n/)) {
+    if (!line.startsWith(prefix) || line.length > 32768) continue;
+    try {
+      const safe = sanitizeIntelligenceRequestFailure(JSON.parse(line.slice(prefix.length)));
+      if (safe) failures.push(safe);
+    } catch {
+      // Ignore malformed or oversized log records; never emit their raw content.
+    }
+    if (failures.length >= Math.min(limit, 100)) break;
+  }
+  return failures;
+}

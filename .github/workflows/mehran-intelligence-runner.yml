@@ -136,7 +136,7 @@ jobs:
           import { buildIntelligenceInspectionExcerpt } from "./scripts/intelligence-inspection-excerpts.mjs";
           import { shouldRetryIntelligenceHttpResponse, shouldRetryIntelligenceNetworkFailure, intelligenceHttpRetryDelayMs } from "./scripts/intelligence-request-retry.mjs";
           import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";
-          import { sanitizeIntelligenceRequestFailure } from "./scripts/intelligence-request-failure-sanitizer.mjs";
+          import { extractIntelligenceRequestFailures } from "./scripts/intelligence-request-failure-sanitizer.mjs";
           import { summarizeIntelligenceTestOutput } from "./scripts/intelligence-test-result-summary.mjs";
           const base = process.env.MEHRAN_AGENT_URL;
           const agentToken = process.env.MEHRAN_AGENT_TOKEN || "";
@@ -1759,12 +1759,7 @@ jobs:
           const runnerFs = await import("node:fs");
           let runnerLog = "";
           try { runnerLog = runnerFs.readFileSync(process.env.RUNNER_TEMP + "/intelligence-runner.log", "utf8"); } catch {}
-          const requestFailures = [...runnerLog.matchAll(/^\[request-failure\] (\{[^\r\n]{1,1600}\})$/gm)]
-            .slice(0, 30)
-            .flatMap(match => {
-              try { return [sanitizeIntelligenceRequestFailure(JSON.parse(match[1]))].filter(Boolean); }
-              catch { return []; }
-            });
+          const requestFailures = extractIntelligenceRequestFailures(runnerLog, 30);
           const countRows = (rows, key, valueKey) => (Array.isArray(rows) ? rows : []).slice(0, 30).map(row => ({
             [key]: String(row?.[key] || "unknown").slice(0, 48),
             count: Math.max(0, Number(row?.[valueKey]) || 0)
