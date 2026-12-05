@@ -323,7 +323,7 @@ for (const proposal of proposals) {
           "- Validation: isolated, network-disabled Node test container",
           "- Test result: " + passedTestCount + " passed, 0 failed",
           "",
-          "This pull request was created automatically after isolated validation. Merge and production deployment remain subject to repository policy and required checks."
+          "This pull request was created automatically after isolated validation. It may be squash-merged automatically only when the verified bot-origin proposal, immutable main base, allowlisted paths, and every reported check are successful. Cloudflare Worker deployment is triggered only for configured main-branch runtime paths and remains subject to the production environment."
         ].join("\n")
       });
       await workerRequest("/agent/v1/patch-proposals/complete", ownerToken, {

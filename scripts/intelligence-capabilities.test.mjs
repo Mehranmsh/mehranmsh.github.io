@@ -33,9 +33,11 @@ const runnerSource = readFileSync(new URL("../.github/workflows/mehran-intellige
 const githubApiRetrySource = readFileSync(new URL("./intelligence-github-api-retry.mjs", import.meta.url), "utf8");
 const inspectionPolicySource = readFileSync(new URL("./intelligence-inspection-policy.mjs", import.meta.url), "utf8");
 const proposalRunnerSource = readFileSync(new URL("./intelligence-proposal-pr-runner.mjs", import.meta.url), "utf8");
+const autoMergePolicySource = readFileSync(new URL("./intelligence-proposal-auto-merge.mjs", import.meta.url), "utf8");
 const analysisValidationSource = readFileSync(new URL("./intelligence-analysis-validation.mjs", import.meta.url), "utf8");
 const agentSource = readFileSync(new URL("./intelligence-agent.mjs", import.meta.url), "utf8");
 const proposalWorkflowSource = readFileSync(new URL("../.github/workflows/intelligence-proposal-pr-runner.yml", import.meta.url), "utf8");
+const deployWorkflowSource = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
 const routinePlannerSource = readFileSync(new URL("./intelligence-routine-planner.mjs", import.meta.url), "utf8");
 const scheduledStart = workerSource.indexOf("async scheduled(controller, env, ctx)");
 const scheduledEnd = workerSource.indexOf("async fetch(request, env)", scheduledStart);
@@ -450,8 +452,30 @@ test("pull request creation is active only through the dedicated verified propos
   assert.equal(validateIntelligenceCapabilityRequest("create_pull_request", {}).code, "missing_required_field");
 });
 
-test("merge, deployment, secrets, wallet and arbitrary shell capabilities remain blocked", () => {
-  for (const id of ["merge_pull_request", "deploy", "read_secrets", "wallet_operations", "arbitrary_shell"]) {
+test("guarded autonomous merge and path-filtered deployment are active while sensitive capabilities remain blocked", () => {
+  const merge = getIntelligenceCapability("merge_pull_request");
+  assert.equal(merge.status, "active");
+  assert.equal(merge.permissionTier, "main_branch_guarded_write");
+  assert.equal(merge.executionMode, "verified_proposal_outbox");
+  assert.equal(merge.requiresApproval, false);
+  assert.equal(merge.autonomous, true);
+  assert.deepEqual(merge.executors, ["github_actions_runner"]);
+  assert.equal(validateIntelligenceCapabilityRequest("merge_pull_request", {}).ok, true);
+  assert.equal(INTELLIGENCE_ACTION_TYPES.includes("merge_pull_request"), false);
+  assert.equal(PREAPPROVED_INTELLIGENCE_ACTION_TYPES.includes("merge_pull_request"), false);
+
+  const deploy = getIntelligenceCapability("deploy");
+  assert.equal(deploy.status, "active");
+  assert.equal(deploy.permissionTier, "production_deploy");
+  assert.equal(deploy.executionMode, "main_push_path_filtered");
+  assert.equal(deploy.requiresApproval, false);
+  assert.equal(deploy.autonomous, true);
+  assert.deepEqual(deploy.executors, ["github_actions_deployer"]);
+  assert.equal(validateIntelligenceCapabilityRequest("deploy", {}).ok, true);
+  assert.equal(INTELLIGENCE_ACTION_TYPES.includes("deploy"), false);
+  assert.equal(PREAPPROVED_INTELLIGENCE_ACTION_TYPES.includes("deploy"), false);
+
+  for (const id of ["read_secrets", "wallet_operations", "arbitrary_shell"]) {
     assert.equal(getIntelligenceCapability(id).status, "blocked");
     assert.deepEqual(getIntelligenceCapability(id).executors, []);
     assert.equal(validateIntelligenceCapabilityRequest(id, {}).ok, false);
@@ -515,13 +539,17 @@ test("bounded patch proposals and verified ready PR creation are pre-authorized 
     title: "[INTELLIGENCE] Add bounded regression test",
     headSha: "a".repeat(40)
   }).ok, true);
-  for (const id of ["merge_pull_request", "deploy", "read_secrets", "wallet_operations", "arbitrary_shell"]) {
+  for (const id of ["merge_pull_request", "deploy"]) {
+    assert.equal(getIntelligenceCapability(id).requiresApproval, false, id);
+    assert.equal(getIntelligenceCapability(id).autonomous, true, id);
+  }
+  for (const id of ["read_secrets", "wallet_operations", "arbitrary_shell"]) {
     assert.equal(getIntelligenceCapability(id).requiresApproval, true, id);
     assert.equal(getIntelligenceCapability(id).autonomous, undefined, id);
   }
 });
 
-test("ready PR automation is isolated, main-only, test-gated, and never merges or deploys", () => {
+test("verified proposal automation merges only eligible bot PRs and production deployment is main-path filtered", () => {
   assert.match(proposalWorkflowSource, /schedule:/);
   assert.match(proposalWorkflowSource, /workflow_dispatch:/);
   assert.ok(proposalWorkflowSource.includes("if: github.ref == 'refs/heads/main'"));
@@ -541,7 +569,17 @@ test("ready PR automation is isolated, main-only, test-gated, and never merges o
   assert.match(proposalRunnerSource, /draft: false/);
   assert.match(proposalRunnerSource, /existingOpenPr/);
   assert.match(proposalRunnerSource, /base: "main"/);
+  assert.match(proposalRunnerSource, /isEligibleForAutomaticProposalMerge/);
+  assert.match(proposalRunnerSource, /merge_method: "squash"/);
+  assert.ok(proposalRunnerSource.includes("/check-runs?filter=latest"));
+  assert.ok(autoMergePolicySource.includes('pullRequest.user?.login !== "github-actions[bot]"'));
   assert.doesNotMatch(proposalRunnerSource, /wrangler deploy/i);
+
+  assert.ok(deployWorkflowSource.includes("branches: [main]"));
+  assert.ok(deployWorkflowSource.includes("paths:"));
+  assert.ok(deployWorkflowSource.includes("worker.js"));
+  assert.ok(deployWorkflowSource.includes("environment: production"));
+  assert.ok(deployWorkflowSource.includes("cloudflare/wrangler-action"));
 });
 
 test("repository inspection is active, pre-authorized, exact-path allowlisted, and read-only", () => {

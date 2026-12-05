@@ -9,6 +9,7 @@ export function isEligibleForAutomaticProposalMerge({
   if (!pullRequest || typeof pullRequest !== "object" ||
       !/^[a-f0-9]{40}$/.test(String(expectedBaseSha || "")) ||
       typeof repository !== "string" ||
+      pullRequest.user?.login !== "github-actions[bot]" ||
       pullRequest.state !== "open" || pullRequest.draft === true ||
       pullRequest.base?.ref !== "main" || pullRequest.base?.sha !== expectedBaseSha ||
       pullRequest.head?.repo?.full_name !== repository ||

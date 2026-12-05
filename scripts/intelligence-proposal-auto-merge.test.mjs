@@ -7,6 +7,7 @@ const proposalId = "123e4567-e89b-42d3-a456-426614174000";
 const baseSha = "a".repeat(40);
 const headSha = "b".repeat(40);
 const pullRequest = {
+  user: { login: "github-actions[bot]" },
   state: "open",
   draft: false,
   title: "[INTELLIGENCE] Repair bounded runner retry",
@@ -41,7 +42,11 @@ test("refuses auto-merge while checks are missing, pending, skipped, or failed",
   assert.equal(isEligibleForAutomaticProposalMerge({ ...input, checkRuns: [{ status: "completed", conclusion: "skipped" }] }), false);
 });
 
-test("refuses drafts, stale bases, non-main PRs, foreign repositories, and unmarked PRs", () => {
+test("refuses drafts, stale bases, non-main PRs, foreign repositories, unmarked PRs, and non-bot authors", () => {
+  assert.equal(isEligibleForAutomaticProposalMerge({
+    ...input,
+    pullRequest: { ...pullRequest, user: { login: "untrusted-user" } }
+  }), false);
   assert.equal(isEligibleForAutomaticProposalMerge({ ...input, pullRequest: { ...pullRequest, draft: true } }), false);
   assert.equal(isEligibleForAutomaticProposalMerge({ ...input, pullRequest: { ...pullRequest, base: { ref: "main", sha: "c".repeat(40) } } }), false);
   assert.equal(isEligibleForAutomaticProposalMerge({ ...input, pullRequest: { ...pullRequest, base: { ref: "release", sha: baseSha } } }), false);

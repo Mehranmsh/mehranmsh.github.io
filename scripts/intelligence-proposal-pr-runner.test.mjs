@@ -35,7 +35,8 @@ test("a failed isolated run can request one evidence-based retry and successful 
   assert.match(source, /draft: false/);
   assert.match(source, /item\?\.state === "open" &&/);
   assert.doesNotMatch(source, /item\?\.state === "open" && item\?\.draft === true/);
-  assert.match(source, /Merge and production deployment remain subject to repository policy and required checks/);
+  assert.match(source, /squash-merged automatically only when the verified bot-origin proposal/);
+  assert.match(source, /Cloudflare Worker deployment is triggered only for configured main-branch runtime paths/);
   assert.doesNotMatch(source, /pulls\/[^"]+\/merge/);
 });
 
