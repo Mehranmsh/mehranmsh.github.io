@@ -25,6 +25,7 @@ const missionPlanRoute = missionPlanRouteStart >= 0 && missionPlanRouteEnd > mis
 assert.ok(missionPlanRoute, "mission planner route must exist");
 assert.match(missionPlanRoute, /allowedPlannerValidationCodes/);
 assert.match(missionPlanRoute, /plannerValidationCode/);
+assert.match(missionPlanRoute, /plannerFailureKind/);
 assert.match(missionPlanRoute, /diagnosticStage=/);
 assert.match(missionPlanRoute, /safeReason/);
 assert.doesNotMatch(missionPlanRoute, /diagnostic:planned\.diagnostic/);
