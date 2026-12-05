@@ -9,6 +9,7 @@ import { readBoundedResponse } from "./intelligence-bounded-response.mjs";
 import { planBoundedProposalRetry, canRetryProposalRequest } from "./intelligence-proposal-retry.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 import { isVerifiedExistingProposalReview } from "./intelligence-proposal-pr-integrity.mjs";
+import { parseStoredProposalTimestamp } from "./intelligence-proposal-timestamp.mjs";
 import { classifyProposalRunnerFailure } from "./intelligence-proposal-failure-policy.mjs";
 import { isEligibleForAutomaticProposalMerge } from "./intelligence-proposal-auto-merge.mjs";
 
@@ -108,11 +109,11 @@ for (const proposal of proposals) {
   const artifactSha256 = String(proposal.artifactSha256 || "");
   const requestId = typeof proposal.requestId === "string" ? proposal.requestId : "";
   const createdAt = typeof proposal.createdAt === "string" ? proposal.createdAt : "";
-  const proposalDate = new Date(createdAt);
+  const proposalDate = parseStoredProposalTimestamp(createdAt);
   const invalidMetadataFields = [];
   if (!UUID_V4.test(proposalId)) invalidMetadataFields.push("proposal_id");
   if (!/^[a-f0-9]{40}$/.test(baseSha)) invalidMetadataFields.push("base_sha");
-  if (!Number.isFinite(proposalDate.getTime()) || proposalDate.toISOString() !== createdAt) {
+  if (!proposalDate) {
     invalidMetadataFields.push("created_at");
   }
   if (!isAllowedPatchPath(targetPath)) invalidMetadataFields.push("target_path");
