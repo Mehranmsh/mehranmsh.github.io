@@ -8199,7 +8199,6 @@ async function resolveIntelligenceAuthorizedTaskIds(env, taskRows) {
 }
 
 
-
 export default {
   async scheduled(controller, env, ctx) {
     // Fast lane: poll only the private owner inbox on intervening minutes.
@@ -9611,7 +9610,35 @@ export default {
                 .bind(status,JSON.stringify(report),packageId,pkg.status),
               env.DB.prepare("INSERT INTO intelligence_task_events(id,work_package_id,task_id,event_type,from_status,to_status,actor,details_json) SELECT ?,?,?, 'work_package_status_changed',?,?, 'mehran_intelligence',? WHERE changes()>0")
                 .bind(eventId,packageId,"package:"+packageId,pkg.status || null,status,details),
-              env.DB.prepare("INSERT OR IGNORE INTO intelligence_notification_outbox(id,if (path === "/agent/v1/tasks/next" && method === "GET") {
+              env.DB.prepare("INSERT OR IGNORE INTO intelligence_notification_outbox(id,event_id,channel,payload_json,status) SELECT ?,?, 'owner_private',?,'pending' WHERE EXISTS (SELECT 1 FROM intelligence_task_events WHERE id=?)")
+                .bind(crypto.randomUUID(),eventId,JSON.stringify({eventId,type:"work_package_status_changed",workPackageId:packageId,status,counts,generatedAt:report.generatedAt}),eventId)
+            ]);
+            if (Number(transition?.[0]?.meta?.changes || 0)) {
+              eventRows.push({task_id:"package:"+packageId,event_type:"work_package_status_changed",from_status:pkg.status || null,to_status:status,actor:"mehran_intelligence",details_json:details,created_at:new Date().toISOString()});
+            }
+          } else {
+            await env.DB.prepare("UPDATE intelligence_work_packages SET status=?,report_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(status,JSON.stringify(report),packageId).run();
+          }
+          let reportStorage = null;
+          if (["completed","attention_required"].includes(status) && reportIsQuiescent) {
+            try {
+              reportStorage = await persistIntelligencePackageReport(env, packageId, report);
+            } catch (err) {
+              const storeError = String(err?.message || err);
+              const safeStoreReason = storeError === "Existing private report content does not match the current package snapshot."
+                ? "report_content_conflict"
+                : /^GitHub report (?:lookup|write) failed with status \d{3}\.$/.test(storeError)
+                  ? storeError.slice(0,100)
+                  : /^report_[a-z0-9_]{1,64}$/.test(storeError)
+                    ? storeError
+                    : "internal_store_error";
+              console.error("INTELLIGENCE_PRIVATE_REPORT_STORE_FAILURE", safeStoreReason);
+              reportStorage = {stored:false,reason:safeStoreReason};
+            }
+          }
+          return json({success:true,workPackage:{...pkg,status,counts,report,objectiveVerification},tasks:rows.map(row=>({...row,requiresApproval:!!Number(row.requires_approval)})),events:eventRows,reportStorage});
+        }
+        if (path === "/agent/v1/tasks/next" && method === "GET") {
           let diagnosticStage = "d1_connectivity_probe";
           try {
           // Separate database connectivity/schema checks from the subsequent recovery UPDATEs.
