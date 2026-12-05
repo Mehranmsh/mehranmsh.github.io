@@ -180,6 +180,10 @@ test("legacy objective backfill candidate is eligible only when deterministic pe
   assert.equal(result.reason, "all_acceptance_criteria_verified");
   assert.equal(result.passed, 2);
   assert.equal(result.total, 2);
+  assert.equal(result.criteria.length, 2);
+  assert.deepEqual(result.criteria[0].evidence[0], {
+    taskId: "health", path: "worker", operator: "equals", expected: "online"
+  });
 });
 
 test("legacy objective backfill candidate rejects incomplete or mismatched task evidence", async () => {
