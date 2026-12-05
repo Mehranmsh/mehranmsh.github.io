@@ -536,8 +536,8 @@ export async function generatePatchArtifact({
     // source/objective and require the exact JSON contract on the corrective call.
     formatRetryAttempted = true;
     const formatRetryMessages = [
-      { role: "system", content: prompt.system + " IMPORTANT FORMAT CORRECTION: your previous response was not valid JSON. Return exactly one JSON object with only the keys \\"summary\\" and \\"diff\\". Do not include markdown fences, commentary, or prose. The diff must still satisfy every original patch constraint." },
-      { role: "user", content: prompt.user + "\\n\\nFormat correction: the previous response could not be parsed as the required JSON object. Return only the exact JSON schema, with no surrounding text or markdown." }
+      { role: "system", content: prompt.system + " IMPORTANT FORMAT CORRECTION: your previous response was not valid JSON. Return exactly one JSON object with only the keys \"summary\" and \"diff\". Do not include markdown fences, commentary, or prose. The diff must still satisfy every original patch constraint." },
+      { role: "user", content: prompt.user + "\n\nFormat correction: the previous response could not be parsed as the required JSON object. Return only the exact JSON schema, with no surrounding text or markdown." }
     ];
     let formatRetryInference;
     try {

@@ -314,7 +314,7 @@ test("single-file generation retries one malformed JSON response with a bounded 
           ? "Here is the requested patch: summary and diff follow."
           : JSON.stringify({
               summary: "Add a focused readiness assertion",
-              diff: "--- a/src/app.js\\n+++ b/src/app.js\\n@@ -1,0 +2,1 @@\\n+// readiness regression assertion\\n"
+              diff: "--- a/src/app.js\n+++ b/src/app.js\n@@ -1,0 +2,1 @@\n+// readiness regression assertion\n"
             })
       };
     },
@@ -326,14 +326,14 @@ test("single-file generation retries one malformed JSON response with a bounded 
         "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
         { status: 200 }
       );
-      if (value.endsWith("/src/app.js")) return new Response("const ready = true;\\n", { status: 200 });
+      if (value.endsWith("/src/app.js")) return new Response("const ready = true;\n", { status: 200 });
       return new Response("not found", { status: 404 });
     }
   });
   assert.equal(result.ok, true);
   assert.equal(aiCalls, 2);
   assert.match(retrySystem, /previous response was not valid JSON/);
-  assert.match(result.artifact.diff, /\\+\\/\\/ readiness regression assertion/);
+  assert.match(result.artifact.diff, /\+\/\/ readiness regression assertion/);
 });
 
 test("single-file generation fails closed after one malformed JSON corrective retry", async () => {
@@ -355,7 +355,7 @@ test("single-file generation fails closed after one malformed JSON corrective re
         "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
         { status: 200 }
       );
-      if (value.endsWith("/src/app.js")) return new Response("const ready = true;\\n", { status: 200 });
+      if (value.endsWith("/src/app.js")) return new Response("const ready = true;\n", { status: 200 });
       return new Response("not found", { status: 404 });
     }
   });
