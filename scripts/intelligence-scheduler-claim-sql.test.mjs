@@ -5,10 +5,13 @@ import { DatabaseSync } from "node:sqlite";
 
 const workerSource = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
 const match = workerSource.match(
-  /const claimed = await env\.DB\.prepare\(\s*"([^"]+)"\s*\)\.bind\(claimTokenHash,candidate\.id,candidate\.status,candidate\.work_package_id \\?\\? null,candidate\.action_type\)/
+  /const claimed = await env\.DB\.prepare\(\s*"([^"]+)"\s*\)\.bind\(/
 );
-assert.ok(match, "scheduled runner must retain its package/action-bound atomic claim statement");
+assert.ok(match, "scheduled runner must retain its atomic claim statement");
 const claimSql = match[1];
+const claimStatement = workerSource.slice(match.index, match.index + 1000);
+assert.ok(claimStatement.includes(".bind(claimTokenHash,candidate.id,candidate.status,candidate.work_package_id ?? null,candidate.action_type)"),
+  "scheduled runner must bind the validated package and action into the compare-and-set");
 assert.ok(workerSource.includes("resolveIntelligenceAuthorizedTaskIds(env, candidateRows.results || [])"),
   "scheduled candidates must pass bounded JavaScript package-scope authorization before the SQL claim");
 assert.match(workerSource, /async function resolveIntelligenceAuthorizedTaskIds\(env, taskRows\)/);
