@@ -67,7 +67,7 @@ jobs:
           tail_file="$RUNNER_TEMP/worker-tail.jsonl"
           : > "$tail_file"
 
-          npx --yes wrangler@4 tail mehran-msh-auth --format json --sampling-rate 1 >"$tail_file" 2>"$RUNNER_TEMP/worker-tail.stderr" &
+          npx --yes wrangler@4 tail mehran-msh-auth --format json >"$tail_file" 2>"$RUNNER_TEMP/worker-tail.stderr" &
           tail_pid=$!
           cleanup() {
             kill "$tail_pid" 2>/dev/null || true
