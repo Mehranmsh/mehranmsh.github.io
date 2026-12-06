@@ -1,0 +1,105 @@
+name: Probe scope-diagnostics once
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 5
+    steps:
+      - name: Call scope-diagnostics with owner token
+        env:
+          MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const token = process.env.MEHRAN_ORCHESTRATOR_TOKEN || "";
+          console.log("token_present=" + (token.length >= 40));
+          console.log("token_len=" + token.length);
+
+          const endpoints = [
+            "/health",
+            "/agent/v1/work-packages/scope-diagnostics",
+            "/agent/v1/d1/self-diagnostics"
+          ];
+          const base = "https://mehran-msh-auth.mehran79mehran.workers.dev";
+
+          for (const path of endpoints) {
+            const headers = path === "/health"
+              ? { Accept: "application/json" }
+              : { Authorization: "Bearer " + token, Accept: "application/json" };
+            const started = Date.now();
+            let status = 0;
+            let body = "";
+            try {
+              const response = await fetch(base + path, {
+                headers,
+                signal: AbortSignal.timeout(20000)
+              });
+              status = response.status;
+              body = await response.text();
+            } catch (error) {
+              console.log(JSON.stringify({
+                path,
+                ok: false,
+                errorName: error?.name || "Error",
+                errorMessage: String(error?.message || error).slice(0, 200),
+                elapsedMs: Date.now() - started
+              }));
+              continue;
+            }
+            let parsed = null;
+            try { parsed = JSON.parse(body); } catch {}
+            console.log(JSON.stringify({
+              path,
+              status,
+              elapsedMs: Date.now() - started,
+              bodyChars: body.length,
+              success: parsed?.success,
+              error: typeof parsed?.error === "string" ? parsed.error.slice(0, 120) : null,
+              diagnostic: parsed?.diagnostic || null,
+              routineOnly: parsed?.routineOnly === true,
+              partial: parsed?.partial === true,
+              readOnly: parsed?.readOnly === true,
+              packageTotal: parsed?.packages?.total ?? null
+            }));
+          }
+
+          // Direct D1 connectivity (no Worker path)
+          const cfToken = process.env.CLOUDFLARE_API_TOKEN || "";
+          const accountId = process.env.CLOUDFLARE_ACCOUNT_ID || "";
+          const databaseId = "2ee71f12-042b-4dba-8bf0-a0b577ace519";
+          if (cfToken && accountId) {
+            const response = await fetch(
+              `https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/database/${databaseId}/query`,
+              {
+                method: "POST",
+                headers: {
+                  Authorization: "Bearer " + cfTokenToken,
+                  "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                  sql: "SELECT status, COUNT(*) AS package_count FROM intelligence_work_packages GROUP BY status ORDER BY status LIMIT 20"
+                })
+              }
+            );
+            const payload = await response.json().catch(() => ({}));
+            const errors = Array.isArray(payload.errors) ? payload.errors : [];
+            console.log(JSON.stringify({
+              path: "cloudflare_d1_direct",
+              httpStatus: response.status,
+              success: payload.success === true,
+              errorMessages: errors.map(e => String(e.message || "").slice(0, 160)),
+              rowCount: payload.result?.[0]?.results?.length ?? null
+            }));
+          } else {
+            console.log(JSON.stringify({ path: "cloudflare_d1_direct", skipped: true }));
+          }
+          NODE
