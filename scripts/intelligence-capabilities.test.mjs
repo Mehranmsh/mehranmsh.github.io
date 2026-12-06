@@ -2086,7 +2086,7 @@ test("independent runner recovery is main-only, retries at most once, and escala
   assert.match(recoverySupervisorSource, /rerun-failed-jobs/);
   assert.match(recoverySupervisorSource, /attempt < 2/);
   assert.match(recoverySupervisorSource, /Independent recovery could not restore the runner/);
-  assert.match(recoverySupervisorSource, /RECOVERED: task-level and aggregate INTELLIGENCE health evidence is clean/);
+  assert.match(recoverySupervisorSource, /RECOVERED: this runner's run-scoped task and package outcomes are complete/);
   assert.doesNotMatch(recoverySupervisorWorkflowSource, /contents: write|pull-requests: write/);
   assert.doesNotMatch(recoverySupervisorSource, /secrets\.[A-Za-z_]|wallet_operations|runIntelligenceAI|workers\.ai/i);
 });
