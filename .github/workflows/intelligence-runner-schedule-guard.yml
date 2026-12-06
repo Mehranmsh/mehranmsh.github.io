@@ -24,6 +24,9 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 2
+    concurrency:
+      group: mehran-intelligence-runner-dispatch
+      cancel-in-progress: false
     steps:
       - name: Dispatch the owner runner only when its normal tick is missing
         env:
