@@ -3,6 +3,9 @@ const DEFAULT_MAX_ATTEMPTS = 3;
 function isTransientD1Failure(error) {
   const message = String(error?.message || error || "");
   const code = String(error?.code || "");
+  // Daily free-tier exhaustion is a hard quota boundary, not a transient D1 outage.
+  // Retrying it multiplies failed requests without making progress; wait for UTC reset.
+  if (/exceeded D1.s free tier daily row read limit|daily row read limit/i.test(message)) return false;
   return code === "d1_internal_error" || code === "D1_ERROR" ||
     /D1_ERROR.*(?:database error|internal|temporar)|d1_internal_error|database error|internal (?:database|service) error|database is locked|SQLITE_BUSY|busy timeout|temporarily unavailable/i.test(message);
 }
