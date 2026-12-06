@@ -9,6 +9,10 @@ on:
       - "scripts/intelligence-d1-readonly-diagnostic.mjs"
       - "scripts/intelligence-d1-readonly-diagnostic.test.mjs"
   workflow_dispatch:
+  workflow_run:
+    workflows: ["Deploy Cloudflare Worker"]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
@@ -19,7 +23,7 @@ concurrency:
 
 jobs:
   capture:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 12
