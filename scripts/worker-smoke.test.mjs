@@ -751,6 +751,8 @@ test("patch proposal task reports are independently verified and bound to privat
     validationMode: "bounded_single_file_validate_only", summary: "Add a bounded regression test for a validation edge case"
   };
   assert.equal(verifyIntelligenceReport("propose_code_patch", report).passed, true);
+  assert.match(runnerSource, /"bounded_single_file_validate_only", "append_only_validate_only"/,
+    "the runner must accept the append-only mode emitted by the single-file validator");
   assert.equal(verifyIntelligenceReport("propose_code_patch", {
     ...report,
     validationMode: "append_only_validate_only"
