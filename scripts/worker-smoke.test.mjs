@@ -3740,7 +3740,7 @@ test("Agent task claim tokens fence checkpoint and result commits to the current
   const schedulerRecoveryEnd = workerSource.indexOf('// Repair only stale approval labels', schedulerRecoveryStart);
   const schedulerRecovery = workerSource.slice(schedulerRecoveryStart, schedulerRecoveryEnd);
   assert.match(schedulerRecovery, /SET status=\?,agent_claimed_at=NULL,agent_claim_token_hash=''/);
-  assert.match(schedulerRecovery, /WHERE id=\? AND work_package_id IS \? AND action_type=\? AND status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\)\s*<\s*datetime\('now','-15 minutes'\)/,
+  assert.match(schedulerRecovery, /WHERE id=\? AND work_package_id IS \? AND action_type=\? AND status='in_progress' AND agent_claimed_at IS NOT NULL AND agent_claimed_at\s*<\s*datetime\('now','-15 minutes'\)/,
     "scheduler recovery must re-check stale ownership atomically before revoking a claim");
   assert.ok(schedulerRecovery.includes("resolveIntelligenceAuthorizedTaskIds(env, staleClaimRows.results || [])"),
     "scheduled recovery must authorize package tasks in bounded JavaScript before updates");
