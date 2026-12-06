@@ -115,7 +115,7 @@ jobs:
   # Independent heartbeat fallback: this workflow's schedule has continued
   # running even when the dedicated schedule-guard trigger was absent.
   ensure-runner-tick:
-    if: github.event_name != 'workflow_run'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     concurrency:
