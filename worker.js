@@ -471,8 +471,14 @@ function intelligenceProviderError(provider, status, message) {
   return error;
 }
 async function runIntelligenceAI(env, options) {
-  const budgetPolicy = planIntelligenceAIBudget({ operation: options?.operation, maxTokens: options?.maxTokens, cloudflareReservation: options?.cloudflareReservation });
-  console.info("INTELLIGENCE_AI_BUDGET_ADMISSION", JSON.stringify({ operation: budgetPolicy.operation, priority: budgetPolicy.priority, maxTokens: budgetPolicy.maxTokens, maxInputChars: budgetPolicy.maxInputChars, reservationCredits: budgetPolicy.reservationCredits, dailyCreditCap: budgetPolicy.dailyCreditCap, protectedCriticalReserve: budgetPolicy.protectedCriticalReserve }));
+  const budgetPolicy = planIntelligenceAIBudget({ operation: options?.operation, messages: options?.messages, maxTokens: options?.maxTokens, cloudflareReservation: options?.cloudflareReservation });
+  console.info("INTELLIGENCE_AI_BUDGET_ADMISSION", JSON.stringify({ operation: budgetPolicy.operation, priority: budgetPolicy.priority, inferenceAllowed: budgetPolicy.inferenceAllowed, maxTokens: budgetPolicy.maxTokens, maxInputChars: budgetPolicy.maxInputChars, reservationCredits: budgetPolicy.reservationCredits, dailyCreditCap: budgetPolicy.dailyCreditCap, protectedCriticalReserve: budgetPolicy.protectedCriticalReserve }));
+  if (!budgetPolicy.inferenceAllowed) {
+    const error = new Error("This Intelligence operation is not classified as complex analysis or bounded code repair; provider inference is denied by the owner quota policy.");
+    error.code = "intelligence_ai_operation_not_complex";
+    error.providerAttempts = [{ provider: "policy", reason: "non_complex_operation_blocked", operation: budgetPolicy.operation }];
+    throw error;
+  }
   const messages = Array.isArray(options?.messages) ? options.messages : [];
   if (!messages.length || messages.some(item => !item || !["system","user","assistant"].includes(item.role) || typeof item.content !== "string")) {
     throw new Error("Invalid Intelligence model request.");
@@ -11534,7 +11540,7 @@ export default {
         };
         try {
           const routed = await runIntelligenceAI(env,{
-            purpose:"owner_chat",messages,tools,toolChoice:"auto",model:"@cf/meta/llama-3.3-70b-instruct-fp8-fast",maxTokens:900,temperature:0.2,cloudflareReservation:300
+            purpose:"owner_chat",operation:"owner_chat",messages,tools,toolChoice:"auto",model:"@cf/meta/llama-3.3-70b-instruct-fp8-fast",maxTokens:900,temperature:0.2,cloudflareReservation:300
           });
           const result = routed.result;
           const toolCalls = Array.isArray(result?.tool_calls) ? result.tool_calls.slice(0,2) : [];
