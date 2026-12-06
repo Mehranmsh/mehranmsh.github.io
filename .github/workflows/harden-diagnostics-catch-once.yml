@@ -13,85 +13,58 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Make diagnostics catch never throw
+      - name: Minimize claim recovery D1 reads
         run: |
           set -euo pipefail
           git config user.name "Mehranmsh"
           git config user.email "mehran79mehran@gmail.com"
           python3 <<'PY'
           from pathlib import Path
+          import subprocess
           path = Path('worker.js')
           src = path.read_text()
-          marker = 'INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE'
-          idx = src.find(marker)
-          if idx < 0:
-              raise SystemExit('marker missing')
-          # Find the catch block start
-          start = src.rfind('} catch (diagnosticError)', 0, idx)
-          if start < 0:
-              raise SystemExit('catch start missing')
-          # Find end of this catch by locating the soft-fail or hard-fail return and closing brace
-          # Replace entire catch body with a hardened version
-          # Locate from catch start to the closing "\n          }\n        }" after the return
-          end_marker = 'generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }'
-          end_idx = src.find(end_marker, idx)
-          if end_idx < 0:
-              raise SystemExit('soft-fail end missing')
-          # after end_marker find "});" or "});\n          }"
-          close = src.find('});', end_idx)
-          if close < 0:
-              close = src.find('});', end_idx)
-          # find the brace closing the catch
-          close_brace = src.find('\n          }', close)
-          if close_brace < 0:
-              raise SystemExit('catch close missing')
-          new_catch = '''} catch (diagnosticError) {
-            let safeStage = "unknown";
-            let safeCode = "unknown";
-            let safeErrorName = "Error";
-            let safeD1Detail = "";
-            try {
-              if (/^[a-z0-9_]{1,48}$/.test(String(diagnosticStage || ""))) safeStage = String(diagnosticStage);
-            } catch {}
-            try {
-              safeCode = classifyIntelligenceTaskNextError(diagnosticError);
-              if (typeof safeCode !== "string" || !/^[a-z0-9_]{1,64}$/.test(safeCode)) safeCode = "unknown";
-            } catch { safeCode = "classifier_failed"; }
-            try {
-              const n = diagnosticError && diagnosticError.name;
-              if (typeof n === "string" && /^[A-Za-z0-9_]{1,40}$/.test(n)) safeErrorName = n;
-            } catch {}
-            try {
-              const msg = String(diagnosticError && (diagnosticError.message || diagnosticError) || "").slice(0, 120);
-              safeD1Detail = msg.replace(/[^a-zA-Z0-9_ .:\\-]/g, "").slice(0, 80);
-            } catch {}
-            try {
-              console.error("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE", {
-                stage: safeStage, code: safeCode, errorName: safeErrorName, detail: safeD1Detail
-              });
-            } catch {}
-            return json({
-              success: true,
-              readOnly: true,
-              partial: true,
-              diagnostic: { stage: safeStage, code: safeCode, errorName: safeErrorName, detail: safeD1Detail },
-              packages: { total: 0, attentionRequiredCount: 0, byStatus: [] },
-              taskLedger: [],
-              blockedTaskCauses: [],
-              nonRetryableFailureDiagnostics: { inspected: 0, truncated: false, categories: [], failureFingerprints: [] },
-              attentionRequiredDiagnostics: { taskBreakdown: [], objectiveVerification: [], objectiveReportShapes: {} },
-              taskEligibility: [],
-              generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }
-            });
-          }'''
-          src2 = src[:start] + new_catch + src[close_brace+len('\n          }'):]
-          path.write_text(src2)
-          import subprocess
+          replacements = [
+            (
+              "AND COALESCE(attempts,0)>=COALESCE(max_attempts,3) ORDER BY agent_claimed_at ASC LIMIT 100",
+              "AND COALESCE(attempts,0)>=COALESCE(max_attempts,3) ORDER BY agent_claimed_at ASC LIMIT 10",
+            ),
+            (
+              "AND COALESCE(attempts,0)<COALESCE(max_attempts,3) ORDER BY agent_claimed_at ASC LIMIT 100",
+              "AND COALESCE(attempts,0)<COALESCE(max_attempts,3) ORDER BY agent_claimed_at ASC LIMIT 10",
+            ),
+          ]
+          changed = 0
+          for old, new in replacements:
+              c = src.count(old)
+              if c:
+                  src = src.replace(old, new)
+                  changed += c
+                  print('replaced', c)
+          marker = 'return error("Internal service error", 500);'
+          idx = src.rfind('MEHRAN MSH Worker error:')
+          ridx = src.find(marker, idx) if idx >= 0 else -1
+          if ridx >= 0 and 'd1_free_tier_row_read_limit' not in src[idx:ridx+400]:
+              injection = '''if (/exceeded D1.s free tier daily row read limit|daily row read limit/i.test(String(err?.message || err || ""))) {
+        return json({
+          success: false,
+          error: "D1 free tier daily row read limit exceeded",
+          diagnostic: { stage: "d1_quota", code: "d1_free_tier_row_read_limit", retryAfter: "utc_midnight" }
+        }, 503);
+      }
+
+      '''
+              src = src[:ridx] + injection + src[ridx:]
+              changed += 1
+              print('quota soft-fail added')
+          if changed:
+              path.write_text(src)
           r = subprocess.run(['node','--check','worker.js'], capture_output=True, text=True)
           if r.returncode != 0:
               raise SystemExit(r.stderr or 'syntax fail')
-          print('hardened catch ok')
+          print('ok', changed)
           PY
           git add worker.js
-          git commit -m "fix(intelligence): harden scope-diagnostics catch so classifier failures soft-fail"
-          git push origin HEAD:main
+          if git diff --cached --quiet; then echo no changes; else
+            git commit -m "fix(intelligence): minimize claim recovery D1 reads (LIMIT 10) + quota soft-fail"
+            git push origin HEAD:main
+          fi
