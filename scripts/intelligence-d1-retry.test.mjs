@@ -123,3 +123,16 @@ test("mission-generator reservation retries D1 work and confirms an already-comm
   assert.match(reservation, /existingLock\?\.cycle_key === cycleKey/);
   assert.match(reservation, /existingLock\?\.status === "reserved"/);
 });
+
+
+test("does not retry exhausted Cloudflare free-tier daily row-read quota", async () => {
+  const { runIntelligenceD1OperationWithRetry } = await import("./intelligence-d1-retry.mjs");
+  let calls = 0;
+  const delays = [];
+  await assert.rejects(() => runIntelligenceD1OperationWithRetry(async () => {
+    calls++;
+    throw Object.assign(new Error("D1_ERROR: Your account has exceeded D1's free tier daily row read limit."), { code: "d1_internal_error" });
+  }, { sleep: async ms => delays.push(ms) }), /daily row read limit/);
+  assert.equal(calls, 1);
+  assert.deepEqual(delays, []);
+});
