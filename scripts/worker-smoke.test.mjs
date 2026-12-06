@@ -99,9 +99,9 @@ const packageCompletionSource = (await readFile(new URL("./intelligence-package-
 const d1RetrySource = (await readFile(new URL("./intelligence-d1-retry.mjs", import.meta.url), "utf8"))
   .replace("export async function runIntelligenceD1Migration", "async function runIntelligenceD1Migration");
 const schemaCacheSource = (await readFile(new URL("./intelligence-d1-schema-cache.mjs", import.meta.url), "utf8"))
+  .replace("export function runIntelligenceD1SchemaOnce", "function runIntelligenceD1SchemaOnce");
 const d1SelfDiagnosticSource = (await readFile(new URL("./intelligence-d1-readonly-diagnostic.mjs", import.meta.url), "utf8"))
   .replace("export async function runIntelligenceD1ReadOnlySelfDiagnostic", "async function runIntelligenceD1ReadOnlySelfDiagnostic");
-  .replace("export function runIntelligenceD1SchemaOnce", "function runIntelligenceD1SchemaOnce");
 const remediationPlannerSource = (await readFile(new URL("./intelligence-remediation-planner.mjs", import.meta.url), "utf8"))
   .replace('import { sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provider-diagnostics.mjs";', "")
   .replace("export function buildIntelligenceFailureFingerprints", "function buildIntelligenceFailureFingerprints")
