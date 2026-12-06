@@ -1420,10 +1420,21 @@ jobs:
               const transientHttpFailure = (Number.isInteger(upstreamHttpStatus) &&
                 ((upstreamHttpStatus >= 500 && upstreamHttpStatus <= 599) || upstreamHttpStatus === 408 || upstreamHttpStatus === 429)) ||
                 /HTTP\s*(?:408|429|5[0-9]{2})\b/i.test(errorMessage);
+              const retryableEmptyGeneratedDiff = task.actionType === "propose_code_patch" &&
+                Number(task.attempts || 0) <= 1 &&
+                detail.stage === "generated_diff_validation" &&
+                detail.code === "generated_diff_validation_failed" &&
+                detail.reason === "contains_non_addition" &&
+                detail.correctiveRetryAttempted === true &&
+                detail.exactPath === true &&
+                detail.thirdLineLooksLikeHunk === true &&
+                detail.additions === 0 && detail.deletions === 0 &&
+                Number.isInteger(detail.contexts) && detail.contexts > 0;
               retryable = !isWorkersAIInferenceFailure && (
                 transientHttpFailure ||
                 error?.name === "TimeoutError" || error?.name === "AbortError" || transientTransportFailure ||
-                (task.actionType === "propose_code_patch" && upstreamHttpStatus === 409 && /already in progress|concurrently reserved/i.test(errorMessage))
+                (task.actionType === "propose_code_patch" && upstreamHttpStatus === 409 && /already in progress|concurrently reserved/i.test(errorMessage)) ||
+                retryableEmptyGeneratedDiff
               );
               const stage = resolveIntelligenceFailureStage({
                 detailStage: detail.stage,
