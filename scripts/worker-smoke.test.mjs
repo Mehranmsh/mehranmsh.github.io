@@ -4852,6 +4852,7 @@ test("main scheduled runner routes deterministic repairs from an immutable sourc
 
 test("production Worker deploys when its imported D1 diagnostic module changes", () => {
   assert.match(workerDeployWorkflow, /paths:[\s\S]*"scripts\/intelligence-d1-readonly-diagnostic\.mjs"/);
+  assert.match(workerDeployWorkflow, /paths:[\s\S]*"scripts\/intelligence-d1-retry\.mjs"/);
 });
 
 
