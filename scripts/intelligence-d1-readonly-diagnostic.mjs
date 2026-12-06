@@ -98,6 +98,10 @@ export async function runIntelligenceD1ReadOnlySelfDiagnostic(db) {
   }
 
   const claimRecoveryProbes = [
+    { stage: "claim_recovery_probe_count", sql: "SELECT COUNT(*) AS row_count FROM intelligence_tasks" },
+    { stage: "claim_recovery_probe_id", sql: "SELECT id FROM intelligence_tasks LIMIT 1" },
+    { stage: "claim_recovery_probe_package_id", sql: "SELECT work_package_id FROM intelligence_tasks LIMIT 1" },
+    { stage: "claim_recovery_probe_action_type", sql: "SELECT action_type FROM intelligence_tasks LIMIT 1" },
     { stage: "claim_recovery_probe_base", sql: "SELECT id,work_package_id,action_type FROM intelligence_tasks LIMIT 1" },
     { stage: "claim_recovery_probe_status", sql: "SELECT id,work_package_id,action_type FROM intelligence_tasks WHERE status='in_progress' AND agent_claimed_at IS NOT NULL LIMIT 1" },
     { stage: "claim_recovery_probe_datetime", sql: "SELECT id FROM intelligence_tasks WHERE agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)<datetime('now','-15 minutes') LIMIT 1" },
