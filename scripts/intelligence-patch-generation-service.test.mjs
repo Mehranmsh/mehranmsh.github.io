@@ -8,7 +8,7 @@ const currentSha = "b".repeat(40);
 const env = { AI: { run: async () => { throw new Error("AI must not run in lookup tests"); } } };
 
 test("Workers AI JSON Mode object responses are normalized into JSON text", () => {
-  const payload = { summary: "Add a regression test", diff: "--- a/file\\n+++ b/file\\n" };
+  const payload = { summary: "Add a regression test", diff: "--- a/file\n+++ b/file\n" };
   assert.equal(extractPatchModelText({ response: payload }), JSON.stringify(payload));
 });
 
@@ -272,10 +272,10 @@ test("canonicalizes safe context but rejects deletions and a different path", ()
     "+addition",
     "",
     " more context"
-  ].join("\\n");
+  ].join("\n");
   assert.equal(
     canonicalizeAppendOnlyHunkHeader(contextWithBlankSeparators, 42),
-    "--- a/scripts/intelligence-capabilities.test.mjs\\n+++ b/scripts/intelligence-capabilities.test.mjs\\n@@ -42,0 +43,1 @@\\n+addition\\n"
+    "--- a/scripts/intelligence-capabilities.test.mjs\n+++ b/scripts/intelligence-capabilities.test.mjs\n@@ -42,0 +43,1 @@\n+addition\n"
   );
   const contextOnly = [
     "--- a/scripts/intelligence-capabilities.test.mjs",
@@ -314,7 +314,7 @@ test("single-file generation canonicalizes model context and unprefixed blank se
             "+// safe regression note",
             "",
             " const following = true;"
-          ].join("\\n")
+          ].join("\n")
         })
       };
     },
@@ -326,7 +326,7 @@ test("single-file generation canonicalizes model context and unprefixed blank se
         `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`,
         { status: 200 }
       );
-      if (value.endsWith("/src/app.js")) return new Response("const existing = true;\\nconst following = true;\\n", { status: 200 });
+      if (value.endsWith("/src/app.js")) return new Response("const existing = true;\nconst following = true;\n", { status: 200 });
       return new Response("not found", { status: 404 });
     }
   });
@@ -334,7 +334,7 @@ test("single-file generation canonicalizes model context and unprefixed blank se
   assert.equal(result.ok, true);
   assert.equal(result.validation.additions, 1);
   assert.equal(result.validation.deletions, 0);
-  assert.equal(result.artifact.diff, "--- a/src/app.js\\n+++ b/src/app.js\\n@@ -2,0 +3,1 @@\\n+// safe regression note\\n");
+  assert.equal(result.artifact.diff, "--- a/src/app.js\n+++ b/src/app.js\n@@ -2,0 +3,1 @@\n+// safe regression note\n");
 });
 
 test("diff diagnostics expose only structural metadata and identify unsafe payload shapes", () => {
@@ -523,7 +523,7 @@ test("deterministic repair service rejects a direct rule request that contradict
         `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`,
         { status: 200 }
       );
-      if (value.includes("/src/app.js")) return new Response("function run() {\\n  debugger;\\n  return true;\\n}\\n", { status: 200 });
+      if (value.includes("/src/app.js")) return new Response("function run() {\n  debugger;\n  return true;\n}\n", { status: 200 });
       return new Response("not found", { status: 404 });
     }
   });
@@ -550,7 +550,7 @@ test("deterministic repair rejects unknown rules without invoking AI or budget",
         `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`,
         { status: 200 }
       );
-      if (value.includes("/src/app.js")) return new Response("debugger;\\n", { status: 200 });
+      if (value.includes("/src/app.js")) return new Response("debugger;\n", { status: 200 });
       return new Response("not found", { status: 404 });
     }
   });
