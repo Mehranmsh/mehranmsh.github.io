@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/intelligence-worker-d1-diagnostic.yml"
+      - "worker.js"
   workflow_dispatch:
 
 permissions:
@@ -92,5 +93,28 @@ jobs:
             tailStderrCategory,
             lineCount: raw.split(/\r?\n/).filter(Boolean).length
           }));
+          NODE
+
+      - name: Run owner-authenticated read-only D1 self-diagnostic
+        env:
+          MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const token = process.env.MEHRAN_ORCHESTRATOR_TOKEN || "";
+          if (token.length < 40) throw new Error("Owner orchestration token is not configured.");
+          const endpoint = "https://mehran-msh-auth.mehran79mehran.workers.dev/agent/v1/d1/self-diagnostics";
+          let response;
+          let payload;
+          for (let attempt = 1; attempt <= 12; attempt++) {
+            response = await fetch(endpoint, { headers: { Authorization: "Bearer " + token } });
+            payload = await response.json().catch(() => ({ success: false, diagnostic: { category: "invalid_json_response" } }));
+            if (response.status !== 404) break;
+            await new Promise(resolve => setTimeout(resolve, 10000));
+          }
+          console.log("D1 self-diagnostic safe result: " + JSON.stringify(payload));
+          if (!response || response.status !== 200 || payload.success !== true || payload.readOnly !== true) {
+            process.exitCode = 1;
+          }
           NODE
 
