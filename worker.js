@@ -5759,6 +5759,8 @@ async function ensureIntelligenceTaskTable(env) {
   )`).run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_intelligence_task_quarantine_status ON intelligence_task_quarantine(status,created_at)").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_intelligence_tasks_queue ON intelligence_tasks(status,assigned_to,created_at)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_intelligence_tasks_stale_claim ON intelligence_tasks(status,assigned_to,agent_claimed_at)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_intelligence_tasks_claimable ON intelligence_tasks(status,assigned_to,requires_approval,action_type,created_at)").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_intelligence_tasks_package ON intelligence_tasks(work_package_id,status)").run();
   });
 }
@@ -8235,7 +8237,7 @@ export default {
         // Recover abandoned package claims so a crashed executor cannot strand work forever.
         diagnosticStage = "recover_stale_claims";
         const staleClaimRows = await env.DB.prepare(
-          "SELECT id,work_package_id,action_type,attempts,max_attempts FROM intelligence_tasks WHERE work_package_id IS NOT NULL AND status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)<datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('service_health_report','repository_quality_check','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') ORDER BY agent_claimed_at ASC LIMIT 100"
+          "SELECT id,work_package_id,action_type,attempts,max_attempts FROM intelligence_tasks WHERE work_package_id IS NOT NULL AND status='in_progress' AND agent_claimed_at IS NOT NULL AND agent_claimed_at < datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('service_health_report','repository_quality_check','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') ORDER BY agent_claimed_at ASC LIMIT 100"
         ).all();
         const staleClaimAuthorized = await resolveIntelligenceAuthorizedTaskIds(env, staleClaimRows.results || []);
         for (const stale of staleClaimRows.results || []) {
@@ -8245,7 +8247,7 @@ export default {
           const delay = Math.min(3600,30 * (2 ** Math.max(0,Number(stale.attempts || 1)-1)));
           const nextAt = exhausted ? null : new Date(Date.now()+delay*1000).toISOString();
           const updated = await env.DB.prepare(
-            "UPDATE intelligence_tasks SET status=?,agent_claimed_at=NULL,agent_claim_token_hash='',next_attempt_at=?,last_error_code=?,result_text=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND work_package_id IS ? AND action_type=? AND status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)<datetime('now','-15 minutes')"
+            "UPDATE intelligence_tasks SET status=?,agent_claimed_at=NULL,agent_claim_token_hash='',next_attempt_at=?,last_error_code=?,result_text=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND work_package_id IS ? AND action_type=? AND status='in_progress' AND agent_claimed_at IS NOT NULL AND agent_claimed_at < datetime('now','-15 minutes')"
           ).bind(nextStatus,nextAt,exhausted?"claim_expired_max_attempts":"claim_expired_retry",exhausted?"Executor claim expired and retry limit was reached.":"Executor claim expired; task scheduled for retry.",stale.id,stale.work_package_id,stale.action_type).run();
           if (Number(updated?.meta?.changes || 0)) {
             diagnosticStage = "record_claim_event";
@@ -9640,7 +9642,7 @@ export default {
 
           diagnosticStage = "recover_expired_max_attempts_select";
           const expiredMaxRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
-            "SELECT id,work_package_id,action_type FROM intelligence_tasks WHERE status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)<datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND COALESCE(attempts,0)>=COALESCE(max_attempts,3) ORDER BY agent_claimed_at ASC LIMIT 100"
+            "SELECT id,work_package_id,action_type FROM intelligence_tasks WHERE status='in_progress' AND agent_claimed_at IS NOT NULL AND agent_claimed_at < datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND COALESCE(attempts,0)>=COALESCE(max_attempts,3) ORDER BY agent_claimed_at ASC LIMIT 100"
           ).all());
           diagnosticStage = "recover_expired_max_attempts_authorize";
           const expiredMaxAuthorized = await authorizedTaskIds(expiredMaxRows.results || []);
@@ -9649,20 +9651,20 @@ export default {
             diagnosticStage = "recover_expired_max_attempts_update";
             const placeholders = expiredMaxIds.map(() => "?").join(",");
             await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
-              "UPDATE intelligence_tasks SET status='blocked',agent_claimed_at=NULL,agent_claim_token_hash='',last_error_code='claim_expired_max_attempts',result_text='Agent claim expired and retry limit was reached.',updated_at=CURRENT_TIMESTAMP WHERE id IN (" + placeholders + ") AND status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)<datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND COALESCE(attempts,0)>=COALESCE(max_attempts,3)"
+              "UPDATE intelligence_tasks SET status='blocked',agent_claimed_at=NULL,agent_claim_token_hash='',last_error_code='claim_expired_max_attempts',result_text='Agent claim expired and retry limit was reached.',updated_at=CURRENT_TIMESTAMP WHERE id IN (" + placeholders + ") AND status='in_progress' AND agent_claimed_at IS NOT NULL AND agent_claimed_at < datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND COALESCE(attempts,0)>=COALESCE(max_attempts,3)"
             ).bind(...expiredMaxIds).run());
           }
 
           diagnosticStage = "recover_expired_retryable_claims";
           const expiredRetryRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
-            "SELECT t.id,t.work_package_id,t.action_type FROM intelligence_tasks t WHERE t.status='in_progress' AND t.agent_claimed_at IS NOT NULL AND datetime(t.agent_claimed_at)<datetime('now','-15 minutes') AND t.requires_approval=0 AND t.assigned_to IN ('mehran_intelligence','shared') AND t.action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND COALESCE(t.attempts,0)<COALESCE(t.max_attempts,3) AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=t.id AND q.status='active') ORDER BY t.agent_claimed_at ASC LIMIT 100"
+            "SELECT t.id,t.work_package_id,t.action_type FROM intelligence_tasks t WHERE t.status='in_progress' AND t.agent_claimed_at IS NOT NULL AND t.agent_claimed_at < datetime('now','-15 minutes') AND t.requires_approval=0 AND t.assigned_to IN ('mehran_intelligence','shared') AND t.action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND COALESCE(t.attempts,0)<COALESCE(t.max_attempts,3) AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=t.id AND q.status='active') ORDER BY t.agent_claimed_at ASC LIMIT 100"
           ).all());
           const expiredRetryAuthorized = await authorizedTaskIds(expiredRetryRows.results || []);
           const expiredRetryIds = [...expiredRetryAuthorized];
           if (expiredRetryIds.length) {
             const placeholders = expiredRetryIds.map(() => "?").join(",");
             await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
-              "UPDATE intelligence_tasks SET status='accepted',agent_claimed_at=NULL,agent_claim_token_hash='',last_error_code='claim_expired_retry',updated_at=CURRENT_TIMESTAMP WHERE id IN (" + placeholders + ") AND status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)<datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND COALESCE(attempts,0)<COALESCE(max_attempts,3) AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active')"
+              "UPDATE intelligence_tasks SET status='accepted',agent_claimed_at=NULL,agent_claim_token_hash='',last_error_code='claim_expired_retry',updated_at=CURRENT_TIMESTAMP WHERE id IN (" + placeholders + ") AND status='in_progress' AND agent_claimed_at IS NOT NULL AND agent_claimed_at < datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND COALESCE(attempts,0)<COALESCE(max_attempts,3) AND NOT EXISTS (SELECT 1 FROM intelligence_task_quarantine q WHERE q.task_id=intelligence_tasks.id AND q.status='active')"
             ).bind(...expiredRetryIds).run());
           }
 
