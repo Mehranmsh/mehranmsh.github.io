@@ -21,15 +21,14 @@ function makeDb({ failAt = "", missingTable = "", missingColumn = "" } = {}) {
         bind(input) { value = input; return this; },
         async first() {
           if (failAt === "connectivity" && sql.startsWith("SELECT 1")) throw new Error("D1_ERROR: internal database error");
-          if (failAt === "table_lookup" && sql.includes("sqlite_master")) throw new Error("database is locked");
           if (sql.startsWith("SELECT 1")) return { ok: 1 };
-          if (sql.includes("sqlite_master")) return value === missingTable ? null : { name: value };
           return null;
         },
         async all() {
+          if (failAt === "table_schema_lookup" && sql.startsWith("PRAGMA table_info")) throw new Error("database is locked");
           if (failAt === "column_lookup") throw new Error("no such column: broken");
           const table = sql.match(/^PRAGMA table_info\(([a-z_]+)\)$/)?.[1];
-          const columns = [...(schema[table] || [])].filter(name => !(table === missingColumn.split(".")[0] && name === missingColumn.split(".")[1]));
+          const columns = [...(schema[table] || [])].filter(name => table !== missingTable).filter(name => !(table === missingColumn.split(".")[0] && name === missingColumn.split(".")[1]));
           return { results: columns.map(name => ({ name })) };
         }
       };
@@ -44,7 +43,8 @@ test("read-only D1 probe verifies connectivity and the allowlisted schemas", asy
   assert.equal(result.readOnly, true);
   assert.equal(result.diagnostic.category, "healthy");
   assert.equal(result.tables.length, 5);
-  assert.ok(db.calls.every(sql => /^(SELECT 1|SELECT name FROM sqlite_master|PRAGMA table_info)/.test(sql)));
+  assert.ok(db.calls.every(sql => /^(SELECT 1|PRAGMA table_info)/.test(sql)));
+  assert.ok(!db.calls.some(sql => sql.includes("sqlite_master")));
   assert.ok(!db.calls.some(sql => /INSERT|UPDATE|DELETE|ALTER|CREATE|DROP/i.test(sql)));
 });
 
@@ -72,7 +72,7 @@ test("identifies missing required columns", async () => {
 });
 
 test("classifies query and schema errors using safe categories", async () => {
-  const locked = await runIntelligenceD1ReadOnlySelfDiagnostic(makeDb({ failAt: "table_lookup" }));
+  const locked = await runIntelligenceD1ReadOnlySelfDiagnostic(makeDb({ failAt: "table_schema_lookup" }));
   assert.equal(locked.diagnostic.category, "database_busy");
   const broken = await runIntelligenceD1ReadOnlySelfDiagnostic(makeDb({ failAt: "column_lookup" }));
   assert.equal(broken.diagnostic.category, "column_missing");
