@@ -4862,7 +4862,10 @@ test("live D1 diagnostics run after a successful production Worker deployment", 
 
 
 test("production D1 diagnostics compare direct remote reads with Worker-bound reads", () => {
-  assert.match(d1DiagnosticWorkflow, /wrangler@4.*d1/);
+  assert.match(d1DiagnosticWorkflow, /api\.cloudflare\.com\/client\/v4\/accounts/);
+  assert.match(d1DiagnosticWorkflow, /sqlite_master/);
+  assert.match(d1DiagnosticWorkflow, /intelligence_work_packages/);
+  assert.match(d1DiagnosticWorkflow, /requiredTables/);
   assert.match(d1DiagnosticWorkflow, /SELECT 1 AS present FROM intelligence_work_packages LIMIT 1/);
   assert.match(d1DiagnosticWorkflow, /SELECT 1 AS present FROM intelligence_tasks LIMIT 1/);
   assert.doesNotMatch(d1DiagnosticWorkflow, /INSERT INTO intelligence_tasks|UPDATE intelligence_tasks|DELETE FROM intelligence_tasks/);
