@@ -137,13 +137,10 @@ function assessTaskOutcome(run, outcome, diagnostics) {
     }));
 
   const selfRepairHealthy = outcome.selfRepairStepOutcome === "success";
+  // diagnostics are repository-wide aggregates, not scoped to this workflow run.
+  // They remain useful context, but only the immutable run outcome can gate this run.
   const healthy = selfRepairHealthy && taskFailures.length === 0 &&
-    packageFailures.length === 0 &&
-    blockedTasks === 0 &&
-    ledgerBlocked === 0 &&
-    attentionPackages === 0 &&
-    objectiveVerificationPackages === 0 &&
-    activePackages === 0;
+    packageFailures.length === 0;
 
   return {
     healthy,
@@ -151,11 +148,7 @@ function assessTaskOutcome(run, outcome, diagnostics) {
     reason: healthy ? "all_task_and_package_evidence_completed" :
       taskFailures.length || packageFailures.length ? "run_contains_incomplete_task_or_package" :
       !selfRepairHealthy ? "self_repair_planning_failed" :
-      activePackages > 0 ? "active_work_packages_remain" :
-      attentionPackages > 0 ? "attention_required_packages_remain" :
-      objectiveVerificationPackages > 0 ? "objective_verification_unproven" :
-      blockedTasks > 0 || ledgerBlocked > 0 ? "blocked_tasks_remain" :
-      "aggregate_diagnostics_still_contain_blockers",
+      "run_outcome_contains_incomplete_task_or_package",
     taskFailures: taskFailures.length,
     packageFailures: packageFailures.length,
     blockedTasks: Math.max(blockedTasks, ledgerBlocked),
@@ -213,10 +206,11 @@ module.exports = async function superviseRunner({
         "- Self-repair planner step: " + (assessment.selfRepairHealthy ? "success" : "failed or incomplete"),
         "- Incomplete task results: " + (assessment.taskFailures ?? "unverified"),
         "- Incomplete work packages: " + (assessment.packageFailures ?? "unverified"),
-        "- Blocked tasks in aggregate diagnostics: " + (assessment.blockedTasks ?? "unverified"),
-        "- Active or retrying packages: " + (assessment.activePackages ?? "unverified"),
-        "- Attention-required packages: " + (assessment.attentionPackages ?? "unverified"),
-        "- Packages with unproven acceptance evidence: " + (assessment.objectiveVerificationPackages ?? "unverified"),
+        "- Run-scoped task/package status is authoritative; repository-wide aggregate counts below are historical context only.",
+        "- Historical blocked-task count (unscoped): " + (assessment.blockedTasks ?? "unavailable"),
+        "- Historical active/retrying package count (unscoped): " + (assessment.activePackages ?? "unavailable"),
+        "- Historical attention-required package count (unscoped): " + (assessment.attentionPackages ?? "unavailable"),
+        "- Historical unproven objective count (unscoped): " + (assessment.objectiveVerificationPackages ?? "unavailable"),
         ...(assessment.objectiveVerificationBreakdown || []).map(item =>
           "- Objective verification " + item.reason + ": " + item.count +
           (item.criteriaPassed === null || item.criteriaTotal === null ? "" : " (" + item.criteriaPassed + "/" + item.criteriaTotal + " criteria)")
@@ -247,7 +241,7 @@ module.exports = async function superviseRunner({
         ...repository,
         issue_number: alert.number,
         body: [
-          "RECOVERED: task-level and aggregate INTELLIGENCE health evidence is clean.",
+          "RECOVERED: this runner's run-scoped task and package outcomes are complete. Repository-wide aggregates are not used as this run's health gate.",
           "",
           "- Run: " + run.html_url,
           "- Attempt: " + Number(run.run_attempt || 1),

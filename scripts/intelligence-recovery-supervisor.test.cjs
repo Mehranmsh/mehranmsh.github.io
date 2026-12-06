@@ -152,7 +152,7 @@ test("empty runner evidence without an explicit idle marker is not healthy", asy
   assert.equal(h.calls.created.length, 1);
 });
 
-test("objective-verification reason and packageCount remain actionable in sanitized diagnostics", async () => {
+test("historical objective-verification aggregates do not block a clean current run", async () => {
   const h = harness();
   const result = await superviseRunner({
     run: { ...baseRun, conclusion: "success" }, repository, ...h,
@@ -173,12 +173,8 @@ test("objective-verification reason and packageCount remain actionable in saniti
       }
     }
   });
-  assert.equal(result, "task-outcome-unhealthy");
-  assert.equal(h.calls.created.length, 1);
-  assert.match(h.calls.created[0].body, /Packages with unproven acceptance evidence: 2/);
-  assert.match(h.calls.created[0].body, /Objective verification acceptance_criteria_unproven: 2 \(1\/3 criteria\)/);
-  assert.match(h.calls.created[0].body, /Objective report shape objective_verification_missing: 2/);
-  assert.match(h.calls.created[0].body, /Objective report shape unknown: 99/);
+  assert.equal(result, "healthy");
+  assert.equal(h.calls.created.length, 0);
 });
 
 test("verified objective evidence uses the Worker reason contract, not a package status label", () => {
@@ -203,7 +199,8 @@ test("verified objective evidence uses the Worker reason contract, not a package
   );
   assert.equal(assessment.objectiveVerificationPackages, 0);
   assert.equal(assessment.attentionPackages, 1);
-  assert.equal(assessment.reason, "attention_required_packages_remain");
+  assert.equal(assessment.healthy, true);
+  assert.equal(assessment.reason, "all_task_and_package_evidence_completed");
 });
 
 test("clean task and aggregate evidence is required before closing an alert", async () => {
@@ -281,7 +278,7 @@ test("successful idle marker cannot close recovery while a queued or retrying pa
     const h = harness();
     const result = await superviseRunner({
       run: { ...baseRun, conclusion: "success" }, repository, ...h,
-      outcome: { schemaVersion: 1, runId: "12345", runAttempt: 1, selfRepairStepOutcome: "success", runnerJobStatus: "success", taskStatuses: [], packageStatuses: [], noEligibleTasks: true },
+      outcome: { schemaVersion: 1, runId: "12345", runAttempt: 1, selfRepairStepOutcome: "success", runnerJobStatus: "success", taskStatuses: ["queued"], packageStatuses: [status], noEligibleTasks: false },
       diagnostics: {
         schemaVersion: 1, runId: "12345", runAttempt: 1,
         readOnly: true,
@@ -292,11 +289,11 @@ test("successful idle marker cannot close recovery while a queued or retrying pa
     });
     assert.equal(result, "task-outcome-unhealthy");
     assert.equal(h.calls.created.length, 1);
-    assert.match(h.calls.created[0].body, /Active or retrying packages: 1/);
+    assert.match(h.calls.created[0].body, /Incomplete work packages: 1/);
   }
 });
 
-test("aggregate package status wins when the attention-required counter is inconsistent", async () => {
+test("historical aggregate package status does not override clean run-scoped outcome", async () => {
   const h = harness();
   const result = await superviseRunner({
     run: { ...baseRun, conclusion: "success" }, repository, ...h,
@@ -309,8 +306,8 @@ test("aggregate package status wins when the attention-required counter is incon
       taskLedger: []
     }
   });
-  assert.equal(result, "task-outcome-unhealthy");
-  assert.match(h.calls.created[0].body, /Attention-required packages: 1/);
+  assert.equal(result, "healthy");
+  assert.equal(h.calls.created.length, 0);
 });
 
 test("diagnostics from an earlier rerun attempt are rejected independently of runner outcome", async () => {
@@ -328,7 +325,7 @@ test("unhealthy alert includes bounded safe failure fingerprints for root-cause 
   const h = harness();
   const result = await superviseRunner({
     run: { ...baseRun, conclusion: "success" }, repository, ...h,
-    outcome: cleanOutcome,
+    outcome: { ...cleanOutcome, taskStatuses: ["blocked"], packageStatuses: ["attention_required"] },
     diagnostics: {
       ...cleanDiagnostics,
       packages: {
