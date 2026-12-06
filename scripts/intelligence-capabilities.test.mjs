@@ -1259,7 +1259,7 @@ test("Intelligence task recovery is claim-token scoped, bounded, and attempt lim
   const end = workerSource.indexOf('const checkpointMatch = path.match', start);
   assert.ok(start >= 0 && end > start);
   const claimRoute = workerSource.slice(start, end);
-  assert.match(claimRoute, /datetime\(agent_claimed_at\)\s*<\s*datetime\('now','-15 minutes'\)/);
+  assert.match(claimRoute, /agent_claimed_at\s*<\s*datetime\('now','-15 minutes'\)/);
   assert.match(claimRoute, /COALESCE\(attempts,0\)>=COALESCE\(max_attempts,3\)/);
   assert.match(claimRoute, /COALESCE\(attempts,0\)<COALESCE\(max_attempts,3\)/);
   assert.match(claimRoute, /attempts=COALESCE\(attempts,0\)\+1/);
