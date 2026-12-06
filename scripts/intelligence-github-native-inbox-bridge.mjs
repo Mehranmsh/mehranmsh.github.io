@@ -1,0 +1,207 @@
+/**
+ * Bridge: private GitHub inbox → GitHub-native queue (no Cloudflare D1).
+ *
+ * Source: Mehranmsh/mehran-intelligence-reports/inbox/pending/*.json
+ * Target: intelligence/github-native/queue/*.json
+ *
+ * ChatGPT (or any owner agent) drops mission JSON into the private inbox;
+ * this bridge imports validated missions into the D1-free executor path.
+ */
+
+import { createHash } from "node:crypto";
+import { validatePrivateIntelligenceMission } from "./intelligence-inbox-schema.mjs";
+import { enqueueGithubNativeMission, listGithubNativeMissions } from "./intelligence-github-native-queue.mjs";
+
+const REPORTS_REPO = "Mehranmsh/mehran-intelligence-reports";
+const PENDING_PATH = "inbox/pending";
+
+function githubHeaders(token) {
+  return {
+    Accept: "application/vnd.github+json",
+    Authorization: "Bearer " + token,
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "MEHRAN-INTELLIGENCE-GitHub-Native-Inbox-Bridge"
+  };
+}
+
+async function githubJson(url, token, options = {}) {
+  const response = await fetch(url, {
+    ...options,
+    headers: { ...githubHeaders(token), ...(options.headers || {}) },
+    signal: AbortSignal.timeout(20000)
+  });
+  const text = await response.text();
+  let payload = null;
+  try { payload = text ? JSON.parse(text) : null; } catch { payload = null; }
+  return { response, payload, text };
+}
+
+function decodeGithubFileContent(payload) {
+  if (payload?.encoding !== "base64" || typeof payload.content !== "string") {
+    throw new Error("invalid_github_file_payload");
+  }
+  const binary = Buffer.from(payload.content.replace(/\s+/g, ""), "base64");
+  return JSON.parse(binary.toString("utf8"));
+}
+
+function alreadyQueued(missionId) {
+  const queued = listGithubNativeMissions("queued");
+  const completed = listGithubNativeMissions("completed");
+  const failed = listGithubNativeMissions("failed");
+  return [...queued, ...completed, ...failed].some(entry => entry.mission?.id === missionId || entry.mission?.inbox_name === missionId);
+}
+
+/**
+ * Import up to maxItems pending inbox missions into the github-native queue.
+ */
+export async function bridgePrivateInboxToGithubNativeQueue({
+  token,
+  maxItems = 5,
+  markIngested = true,
+  baseSha = null
+} = {}) {
+  if (typeof token !== "string" || token.length < 20) {
+    return {
+      success: false,
+      reason: "reports_token_missing",
+      scanned: 0,
+      imported: 0,
+      rejected: 0,
+      skipped: 0
+    };
+  }
+
+  const listUrl = `https://api.github.com/repos/${REPORTS_REPO}/contents/${PENDING_PATH}?ref=main`;
+  const listing = await githubJson(listUrl, token);
+  if (listing.response.status === 404) {
+    return { success: true, reason: "inbox_empty_or_missing", scanned: 0, imported: 0, rejected: 0, skipped: 0 };
+  }
+  if (!listing.response.ok || !Array.isArray(listing.payload)) {
+    return {
+      success: false,
+      reason: "private_inbox_listing_http_" + listing.response.status,
+      scanned: 0,
+      imported: 0,
+      rejected: 0,
+      skipped: 0
+    };
+  }
+
+  const candidates = listing.payload.filter(entry =>
+    entry && entry.type === "file" && typeof entry.name === "string" &&
+    /^[a-z0-9][a-z0-9._-]{2,120}\.json$/i.test(entry.name)
+  ).sort((a, b) => a.name.localeCompare(b.name));
+
+  let scanned = 0;
+  let imported = 0;
+  let rejected = 0;
+  let skipped = 0;
+  const importedNames = [];
+  const rejections = [];
+
+  for (const entry of candidates.slice(0, Math.max(1, Math.min(20, maxItems * 3)))) {
+    if (imported >= maxItems) break;
+    const fileUrl = `https://api.github.com/repos/${REPORTS_REPO}/contents/${PENDING_PATH}/${encodeURIComponent(entry.name)}?ref=main`;
+    const file = await githubJson(fileUrl, token);
+    if (file.response.status === 404) continue;
+    if (!file.response.ok) {
+      rejected++;
+      rejections.push({ name: entry.name, reason: "file_http_" + file.response.status });
+      continue;
+    }
+
+    scanned++;
+    let mission;
+    try {
+      mission = decodeGithubFileContent(file.payload);
+    } catch {
+      rejected++;
+      rejections.push({ name: entry.name, reason: "invalid_json" });
+      continue;
+    }
+
+    if (mission?.status === "ingested" || mission?.status === "github_native_ingested") {
+      skipped++;
+      continue;
+    }
+
+    const validationReasons = validatePrivateIntelligenceMission(mission);
+    if (validationReasons.length) {
+      rejected++;
+      rejections.push({ name: entry.name, reason: validationReasons[0] });
+      continue;
+    }
+
+    const missionId = typeof mission.id === "string" && mission.id.length >= 8
+      ? mission.id
+      : createHash("sha256").update(entry.name + ":" + (mission.objective || "")).digest("hex").slice(0, 32);
+
+    if (alreadyQueued(missionId) || alreadyQueued(entry.name)) {
+      skipped++;
+      continue;
+    }
+
+    const normalized = {
+      schema_version: 1,
+      id: missionId,
+      source: "private_github_inbox",
+      inbox_name: entry.name,
+      inbox_sha: file.payload.sha,
+      created_at: new Date().toISOString(),
+      base_sha: baseSha || mission.scope?.repository_base_sha || null,
+      objective: String(mission.objective || "").slice(0, 1800),
+      mode: mission.scope?.mode || "read_only_diagnostic",
+      scope: mission.scope || {},
+      known_evidence: Array.isArray(mission.known_evidence) ? mission.known_evidence.slice(0, 4) : [],
+      status: "queued",
+      d1_required: false,
+      ai_required: false
+    };
+
+    enqueueGithubNativeMission(normalized);
+    imported++;
+    importedNames.push(entry.name);
+
+    if (markIngested) {
+      const updated = {
+        ...mission,
+        status: "github_native_ingested",
+        github_native_ingested_at: new Date().toISOString(),
+        github_native_mission_id: missionId
+      };
+      const body = JSON.stringify({
+        message: `chore(inbox): mark ${entry.name} github-native ingested`,
+        content: Buffer.from(JSON.stringify(updated, null, 2) + "\n").toString("base64"),
+        sha: file.payload.sha,
+        branch: "main"
+      });
+      const put = await githubJson(fileUrl.split("?")[0], token, { method: "PUT", body });
+      if (!put.response.ok) {
+        rejections.push({ name: entry.name, reason: "mark_ingested_http_" + put.response.status });
+      }
+    }
+  }
+
+  return {
+    success: true,
+    reason: imported ? "imported" : (scanned ? "nothing_new" : "no_candidates"),
+    scanned,
+    imported,
+    rejected,
+    skipped,
+    importedNames,
+    rejections: rejections.slice(0, 10)
+  };
+}
+
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("intelligence-github-native-inbox-bridge.mjs")) {
+  const token = process.env.MEHRAN_REPORTS_GITHUB_TOKEN || process.env.GITHUB_TOKEN || "";
+  const result = await bridgePrivateInboxToGithubNativeQueue({
+    token,
+    maxItems: Number(process.env.INBOX_BRIDGE_MAX_ITEMS || 5),
+    markIngested: process.env.INBOX_BRIDGE_MARK_INGESTED !== "false",
+    baseSha: process.env.GITHUB_SHA || null
+  });
+  console.log(JSON.stringify(result, null, 2));
+  if (result.success !== true) process.exitCode = 1;
+}

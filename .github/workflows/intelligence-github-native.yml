@@ -1,6 +1,6 @@
 name: MEHRAN INTELLIGENCE GitHub-native autonomy
-# Independent path: no Cloudflare D1, no Worker API, no AI quota.
-# Mission queue + self-repair live as JSON under intelligence/github-native/.
+# Independent path: private inbox → github-native queue → execute
+# No Cloudflare D1 required for this path.
 
 on:
   schedule:
@@ -12,6 +12,8 @@ on:
       - ".github/workflows/intelligence-github-native.yml"
       - "scripts/intelligence-github-native-tick.mjs"
       - "scripts/intelligence-github-native-queue.mjs"
+      - "scripts/intelligence-github-native-inbox-bridge.mjs"
+      - "scripts/intelligence-inbox-schema.mjs"
       - "wrangler.jsonc"
 
 permissions:
@@ -25,7 +27,7 @@ jobs:
   github-native-tick:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - name: Check out main
         uses: actions/checkout@v4
@@ -33,7 +35,24 @@ jobs:
           ref: main
           persist-credentials: true
 
-      - name: Run GitHub-native tick (queue + self-repair + one mission)
+      - name: Bridge private inbox → github-native queue (no D1)
+        id: inbox_bridge
+        env:
+          # Prefer the dedicated reports token (private repo). Fall back to GITHUB_TOKEN only if granted.
+          MEHRAN_REPORTS_GITHUB_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN || secrets.MEHRAN_GITHUB_TOKEN || secrets.GH_REPORTS_TOKEN || github.token }}
+          GITHUB_SHA: ${{ github.sha }}
+          INBOX_BRIDGE_MAX_ITEMS: "5"
+          INBOX_BRIDGE_MARK_INGESTED: "true"
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-github-native-inbox-bridge.mjs | tee "$RUNNER_TEMP/inbox-bridge.json"
+          echo "## Private inbox → GitHub-native bridge" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/inbox-bridge.json" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run GitHub-native tick (self-repair + execute one mission)
         id: tick
         env:
           GITHUB_NATIVE_TICK_OUT: ${{ runner.temp }}/github-native-tick.json
@@ -41,7 +60,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/intelligence-github-native-tick.mjs
-          echo "## GitHub-native autonomy (no D1)" >> "$GITHUB_STEP_SUMMARY"
+          echo "## GitHub-native autonomy tick" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo '```json' >> "$GITHUB_STEP_SUMMARY"
           cat "$GITHUB_NATIVE_TICK_OUT" >> "$GITHUB_STEP_SUMMARY"
@@ -53,7 +72,6 @@ jobs:
           git config user.name "Mehranmsh"
           git config user.email "mehran79mehran@gmail.com"
           mkdir -p intelligence/github-native/queue intelligence/github-native/completed intelligence/github-native/failed
-          # Keep folders visible even when empty
           for d in queue completed failed; do
             f="intelligence/github-native/$d/.gitkeep"
             if [ ! -f "$f" ]; then echo "" > "$f"; fi
@@ -62,14 +80,16 @@ jobs:
           if git diff --cached --quiet; then
             echo "No queue state changes to commit"
           else
-            git commit -m "chore(intelligence): github-native queue state update"
+            git commit -m "chore(intelligence): github-native queue state from private inbox"
             git push origin HEAD:main
           fi
 
-      - name: Upload evidence artifact
+      - name: Upload evidence artifacts
         uses: actions/upload-artifact@v4
         with:
           name: github-native-tick
-          path: ${{ runner.temp }}/github-native-tick.json
+          path: |
+            ${{ runner.temp }}/github-native-tick.json
+            ${{ runner.temp }}/inbox-bridge.json
           if-no-files-found: warn
           retention-days: 7
