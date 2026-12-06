@@ -14,6 +14,7 @@ on:
       - "scripts/intelligence-patch-generation.mjs"
       - "scripts/intelligence-patch-generation-service.mjs"
       - "scripts/intelligence-d1-readonly-diagnostic.mjs"
+      - "scripts/intelligence-d1-retry.mjs"
       - "wrangler.jsonc"
   workflow_dispatch:
 
