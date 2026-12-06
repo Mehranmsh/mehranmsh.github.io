@@ -57,47 +57,30 @@ export async function runIntelligenceD1ReadOnlySelfDiagnostic(db) {
 
   const tables = [];
   for (const [table, requiredColumns] of Object.entries(REQUIRED_COLUMNS)) {
-    let found;
-    try {
-      found = await (await runStatement(
-        db,
-        "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
-        table
-      )).first();
-    } catch (error) {
-      return {
-        success: false,
-        readOnly: true,
-        diagnostic: { stage: "table_lookup", category: classifyD1ProbeFailure(error), table },
-        tables
-      };
-    }
-
-    if (!found) {
-      tables.push({ name: table, status: "missing", missingColumns: requiredColumns });
-      return {
-        success: false,
-        readOnly: true,
-        diagnostic: { stage: "table_lookup", category: "table_missing", table },
-        tables
-      };
-    }
-
     let columnRows;
     try {
-      // PRAGMA does not accept a bound identifier. This identifier is selected
-      // exclusively from the fixed allowlist above.
+      // D1 may reject sqlite_master metadata queries. PRAGMA table_info is
+      // read-only and the table identifier comes only from the fixed allowlist.
       columnRows = await (await runStatement(db, "PRAGMA table_info(" + table + ")")).all();
     } catch (error) {
       return {
         success: false,
         readOnly: true,
-        diagnostic: { stage: "column_lookup", category: classifyD1ProbeFailure(error), table },
+        diagnostic: { stage: "table_schema_lookup", category: classifyD1ProbeFailure(error), table },
         tables
       };
     }
 
     const actual = new Set((columnRows?.results || []).map(row => String(row.name || "")));
+    if (actual.size === 0) {
+      tables.push({ name: table, status: "missing", missingColumns: requiredColumns });
+      return {
+        success: false,
+        readOnly: true,
+        diagnostic: { stage: "table_schema_lookup", category: "table_missing", table },
+        tables
+      };
+    }
     const missingColumns = requiredColumns.filter(column => !actual.has(column));
     tables.push({
       name: table,
