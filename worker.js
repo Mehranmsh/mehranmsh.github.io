@@ -9498,12 +9498,28 @@ export default {
           } catch (diagnosticError) {
             const safeStage = /^[a-z0-9_]{1,48}$/.test(diagnosticStage) ? diagnosticStage : "unknown";
             const safeCode = classifyIntelligenceTaskNextError(diagnosticError);
-            console.error("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE", { stage: safeStage, code: safeCode });
+            const rawMessage = String(diagnosticError?.message || diagnosticError || "").slice(0, 500);
+            const safeD1Detail = /no such table:\s*[a-z_][a-z0-9_]*/i.test(rawMessage)
+              ? rawMessage.match(/no such table:\s*[a-z_][a-z0-9_]*/i)[0].toLowerCase()
+              : /no such column:\s*(?:[a-z_][a-z0-9_]*\.)?[a-z_][a-z0-9_]*/i.test(rawMessage)
+                ? rawMessage.match(/no such column:\s*(?:[a-z_][a-z0-9_]*\.)?[a-z_][a-z0-9_]*/i)[0].toLowerCase()
+                : /syntax error|incomplete input|unrecognized token/i.test(rawMessage)
+                  ? rawMessage.match(/syntax error|incomplete input|unrecognized token/i)[0].toLowerCase()
+                  : /database is locked|sqlite_busy|busy timeout/i.test(rawMessage)
+                    ? "database_busy"
+                    : /d1_error|database error|internal (?:database|service) error/i.test(rawMessage)
+                      ? "cloudflare_d1_internal_error"
+                      : "unclassified_d1_failure";
+            const safeErrorName = /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(String(diagnosticError?.name || ""))
+              ? String(diagnosticError.name) : "Error";
+            console.error("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE", {
+              stage: safeStage, code: safeCode, errorName: safeErrorName, detail: safeD1Detail
+            });
             return json({
     success: true,
     readOnly: true,
     partial: true,
-    diagnostic: { stage: safeStage, code: safeCode },
+    diagnostic: { stage: safeStage, code: safeCode, errorName: safeErrorName, detail: safeD1Detail },
     packages: { total: 0, attentionRequiredCount: 0, byStatus: [] },
     taskLedger: [],
     blockedTaskCauses: [],
