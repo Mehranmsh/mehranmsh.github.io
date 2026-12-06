@@ -7,13 +7,54 @@ const OPERATION_POLICIES = Object.freeze({
   patch_proposal: { priority: "high", maxTokens: 1400, maxInputChars: 24000, reservationCredits: 120 },
   mission_plan: { priority: "normal", maxTokens: 1200, maxInputChars: 16000, reservationCredits: 60 },
   routine_summary: { priority: "low", maxTokens: 512, maxInputChars: 6000, reservationCredits: 30 },
-  answer: { priority: "low", maxTokens: 512, maxInputChars: 8000, reservationCredits: 30 }
+  answer: { priority: "low", maxTokens: 512, maxInputChars: 8000, reservationCredits: 30 },
+  owner_chat: { priority: "normal", maxTokens: 900, maxInputChars: 8000, reservationCredits: 60 }
 });
 
 export const INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP = 7000;
 export const INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE = 2500;
 export const INTELLIGENCE_AI_NORMAL_DAILY_CREDIT_CAP =
   INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP - INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE;
+
+const COMPLEXITY_PATTERNS = [
+  /root.?cause|causal analys|deep analys|architecture review|threat model|security assess|multi.?step|cross.?file|multi.?file|dependency graph|trade.?off analys|compare.{0,50}alternatives|design.{0,40}strategy|investigat.{0,50}interactions|reason.{0,40}across/i,
+  /ریشه.?یاب|تحلیل عمیق|تحلیل پیچیده|تحلیل چندمرحله.?ای|چند.?فایلی|بین.?فایلی|معماری سیستم|ارزیابی امنیتی|تصمیم.?گیری پیچیده|بررسی تعامل|مقایسه گزینه.?ها|تحلیل وابستگی/
+];
+
+function latestUserText(messages) {
+  if (!Array.isArray(messages)) return "";
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i]?.role === "user" && typeof messages[i].content === "string") {
+      return messages[i].content.slice(0, 24000);
+    }
+  }
+  return "";
+}
+
+export function classifyIntelligenceAIComplexity(input = {}) {
+  const operation = typeof input.operation === "string" ? input.operation.slice(0, 80) : "unknown";
+  const userText = latestUserText(input.messages);
+  const hasComplexLanguage = COMPLEXITY_PATTERNS.some(pattern => pattern.test(userText));
+  let structured = null;
+  try { structured = JSON.parse(userText); } catch {}
+  const fileCount = Array.isArray(structured?.files) ? structured.files.length : 0;
+  const multiFileEvidence = fileCount >= 2;
+  const substantialReasoningRequest = userText.length >= 1800 &&
+    /\b(why|because|root|cause|failure|regression|security|architecture|dependency|trade.?off)\b|علت|چرا|خطا|امنیت|معماری|وابستگی/i.test(userText);
+  const recognizedAnalysis = [
+    "root_cause_analysis", "repository_analysis", "security_audit",
+    "recovery_decision", "self_repair_validation", "patch_proposal", "mission_plan"
+  ].includes(operation);
+  const complex = hasComplexLanguage || multiFileEvidence ||
+    (recognizedAnalysis && substantialReasoningRequest);
+  return Object.freeze({
+    complex,
+    reason: complex
+      ? (hasComplexLanguage ? "explicit_complexity_signal" : multiFileEvidence ? "multi_file_analysis" : "substantial_analysis_request")
+      : "routine_or_insufficient_complexity_evidence",
+    operation
+  });
+}
 
 export function planIntelligenceAIBudget(input = {}) {
   const operation = typeof input.operation === "string" ? input.operation.slice(0, 80) : "unknown";
@@ -28,13 +69,12 @@ export function planIntelligenceAIBudget(input = {}) {
     250,
     Number.isInteger(requestedCredits) && requestedCredits > 0 ? requestedCredits : policy.reservationCredits
   ));
-  const inferenceAllowed = new Set([
-    "root_cause_analysis", "security_audit", "recovery_decision",
-    "self_repair_validation", "patch_proposal", "mission_plan", "repository_analysis"
-  ]).has(operation);
+  const complexity = classifyIntelligenceAIComplexity(input);
+  const inferenceAllowed = complexity.complex;
   return Object.freeze({
     operation,
     inferenceAllowed,
+    complexityReason: complexity.reason,
     priority: policy.priority,
     maxTokens,
     maxInputChars: policy.maxInputChars,
