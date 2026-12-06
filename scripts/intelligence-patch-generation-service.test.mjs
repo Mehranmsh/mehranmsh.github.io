@@ -504,6 +504,39 @@ test("deterministic repair creates a proposal without AI or budget reservation",
   assert.match(result.artifact.diff, /-  debugger;/);
 });
 
+test("single-file generation automatically routes a unique safe deterministic repair without AI or quota", async () => {
+  let aiCalls = 0;
+  let budgetCalls = 0;
+  const result = await generatePatchArtifact({
+    env: null,
+    baseSha,
+    targetPath: "src/app.js",
+    objective: "Remove the confirmed standalone debugger statement",
+    runAI: async () => { aiCalls++; throw new Error("AI must not run"); },
+    reserveBudget: async () => { budgetCalls++; throw new Error("budget must not be reserved"); },
+    now: () => "2026-12-06T10:00:00.000Z",
+    proposalId: () => "123e4567-e89b-42d3-a456-426614174099",
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`,
+        { status: 200 }
+      );
+      if (value.includes("/src/app.js")) return new Response("function run() {\\n  debugger;\\n  return true;\\n}\\n", { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.mode, "deterministic_no_ai");
+  assert.equal(result.provider, "none");
+  assert.equal(result.validation?.ok, true);
+  assert.equal(aiCalls, 0);
+  assert.equal(budgetCalls, 0);
+  assert.match(result.artifact.diff, /-  debugger;/);
+});
+
 test("deterministic repair service rejects a direct rule request that contradicts its objective", async () => {
   let aiCalls = 0;
   let budgetCalls = 0;
