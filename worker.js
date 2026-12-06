@@ -1,7 +1,7 @@
 import { buildDeterministicRoutinePlan } from "./scripts/intelligence-routine-planner.mjs";
 import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";
 import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";
-import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";
+import { buildPatchGenerationRequestHashPayload, extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";
 import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";
 import { isAllowedPatchPath, isAllowedInspectionPath } from "./scripts/intelligence-patch-policy.mjs";
 import { validatePrivateIntelligenceMission, classifyPrivateIntelligenceMission, resolvePrivateIntelligenceInspectionPaths } from "./scripts/intelligence-inbox-schema.mjs";
@@ -8519,7 +8519,9 @@ export default {
           }
           await ensureIntelligencePatchProposalTable(env);
           await ensureIntelligencePatchGenerationRequestsTable(env);
-          const requestHash = await sha256(body.baseSha + "\n" + body.objective.trim() + "\n" + targetPaths.join("\n") + "\n" + (body.repairRuleId || "ai"));
+          const requestHash = await sha256(buildPatchGenerationRequestHashPayload({
+            baseSha:body.baseSha,objective:body.objective,targetPath,targetPaths,repairRuleId:body.repairRuleId
+          }));
           const readRequest = () => env.DB.prepare(
             "SELECT request_id,request_hash,base_sha,status,proposal_id,target_path,summary,artifact_path,artifact_sha256,diff_sha256,validation_mode,failure_code,created_at,updated_at FROM intelligence_patch_generation_requests WHERE request_id=?"
           ).bind(body.requestId).first();
@@ -9757,12 +9759,27 @@ export default {
                 expectedPayload = JSON.parse(before.action_payload || "{}");
                 checkpoint = JSON.parse(before.checkpoint_json || "{}");
               } catch { return error("Stored patch-task payload or checkpoint is invalid.",422); }
-              const expectedHash = await sha256(parsedReport.baseSha + "\n" + String(expectedPayload.objective || "").trim() + "\n" + String(expectedPayload.targetPath || ""));
+              const expectedTargetPaths = Array.isArray(expectedPayload.targetPaths) && expectedPayload.targetPaths.length
+                ? expectedPayload.targetPaths : [expectedPayload.targetPath];
+              const reportTargetPaths = Array.isArray(parsedReport.targetPaths) && parsedReport.targetPaths.length
+                ? parsedReport.targetPaths : [parsedReport.targetPath];
+              const repairRuleId = typeof parsedReport.repairRuleId === "string" && parsedReport.repairRuleId.trim()
+                ? parsedReport.repairRuleId.trim() : "ai";
+              const expectedRepairRuleId = typeof expectedPayload.repairRuleId === "string" && expectedPayload.repairRuleId.trim()
+                ? expectedPayload.repairRuleId.trim() : "ai";
+              const repairRuleAllowed = repairRuleId === "ai" || listDeterministicRepairRules().includes(repairRuleId);
+              const repairRuleMatches = expectedRepairRuleId === "ai" ? repairRuleAllowed : repairRuleId === expectedRepairRuleId;
+              const expectedHash = await sha256(buildPatchGenerationRequestHashPayload({
+                baseSha:parsedReport.baseSha,objective:expectedPayload.objective,
+                targetPath:expectedPayload.targetPath,targetPaths:expectedTargetPaths,repairRuleId
+              }));
               const expectedRequestId = await buildIntelligencePatchGenerationRequestId(id, parsedReport.baseSha);
               if (!expectedPayload || typeof expectedPayload.objective !== "string" ||
-                  parsedReport.requestId !== expectedRequestId || parsedReport.targetPath !== expectedPayload.targetPath || checkpoint.baseSha !== parsedReport.baseSha ||
+                  parsedReport.requestId !== expectedRequestId || parsedReport.targetPath !== expectedPayload.targetPath ||
+                  JSON.stringify(reportTargetPaths) !== JSON.stringify(expectedTargetPaths) ||
+                  !repairRuleMatches || checkpoint.baseSha !== parsedReport.baseSha ||
                   parsedReport.requestHash !== expectedHash) {
-                return error("Patch proposal report does not match the immutable task objective, ID, and base commit.",422);
+                return error("Patch proposal report does not match the immutable task objective, ID, paths, repair rule, and base commit.",422);
               }
             }
           }
