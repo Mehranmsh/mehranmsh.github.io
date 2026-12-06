@@ -732,6 +732,7 @@ jobs:
                 targetPath: proposal.targetPath,
                 ...(targetPaths.length > 1 ? { targetPaths } : {}),
                 validationMode: proposal.validationMode,
+                ...(repairRoute.mode === "deterministic_no_ai" ? { repairRuleId: repairRoute.repairRuleId } : {}),
                 summary: proposal.summary
               };
             }
