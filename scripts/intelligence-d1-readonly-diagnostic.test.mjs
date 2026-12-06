@@ -5,8 +5,8 @@ import { runIntelligenceD1ReadOnlySelfDiagnostic } from "./intelligence-d1-reado
 const schema = {
   intelligence_work_packages: ["id","status","scope_json","updated_at"],
   intelligence_tasks: ["id","work_package_id","status","agent_claimed_at","requires_approval","assigned_to","action_type","attempts","max_attempts","updated_at"],
-  intelligence_patch_proposals: ["id","status"],
-  intelligence_patch_generation_requests: ["id","status"],
+  intelligence_patch_proposals: ["proposal_id","status","created_at"],
+  intelligence_patch_generation_requests: ["request_id","status","created_at","updated_at"],
   intelligence_task_events: ["id","work_package_id","task_id","event_type"]
 };
 
