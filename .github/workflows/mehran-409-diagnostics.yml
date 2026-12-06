@@ -48,8 +48,22 @@ jobs:
           let data;
           try { data = JSON.parse(raw); }
           catch { throw new Error("Diagnostics endpoint returned non-JSON HTTP " + response.status); }
-          if (!response.ok || data.success !== true || data.readOnly !== true || data.aggregateOnly !== false) {
-            throw new Error("Read-only production diagnostics contract failed; HTTP " + response.status);
+          console.log("[production-409-diagnostics-contract] " + JSON.stringify({
+            httpStatus: response.status,
+            success: data.success === true,
+            readOnly: data.readOnly === true,
+            aggregateOnly: data.aggregateOnly === true,
+            partial: data.partial === true,
+            diagnostic: data.diagnostic && {
+              stage: String(data.diagnostic.stage || "unknown").slice(0, 48),
+              code: String(data.diagnostic.code || "unknown").slice(0, 48)
+            }
+          }));
+          if (!response.ok || data.success !== true || data.readOnly !== true || data.aggregateOnly !== false || data.partial === true) {
+            throw new Error("Read-only production diagnostics contract failed; HTTP " + response.status +
+              "; partial=" + (data.partial === true) +
+              "; stage=" + String(data.diagnostic?.stage || "none") +
+              "; code=" + String(data.diagnostic?.code || "none"));
           }
           const report = {
             readOnly: data.readOnly,
