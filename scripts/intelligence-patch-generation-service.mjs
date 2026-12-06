@@ -413,10 +413,7 @@ export async function generatePatchArtifact({
       env, baseSha, objective, targetPaths, reserveBudget, runAI, fetchImpl, now, proposalId
     });
   }
-  if (!deterministicMode && !env) return fail("ai_unavailable");
-  if (!deterministicMode && !runAI && (!env.AI || typeof env.AI.run !== "function")) return fail("ai_unavailable");
   if (!isAllowedPatchPath(targetPath)) return fail("path_not_allowed");
-  if (!deterministicMode && !runAI && typeof reserveBudget !== "function") return fail("budget_guard_unavailable");
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) return fail("invalid_base_sha");
 
   const mainCommit = await fetchCurrentMainCommit(fetchImpl);
@@ -436,17 +433,25 @@ export async function generatePatchArtifact({
   const source = await readBoundedText(sourceResponse, MAX_SOURCE_BYTES);
   if (source === null || !source.trim()) return fail("source_size_invalid");
 
+  // Route every single-file request through deterministic rules first.
+  // Only an unambiguous objective + exactly one safe source match can bypass
+  // inference; all other eligible requests continue to the quota-guarded AI path.
+  let selectedDeterministicRuleId = null;
+  if (deterministicMode && !listDeterministicRepairRules().includes(deterministicRuleId)) {
+    return fail("unknown_deterministic_rule");
+  }
+  const route = planIntelligenceRepairRoute({ baseSha, targetPath, source, objective });
   if (deterministicMode) {
-    if (!listDeterministicRepairRules().includes(deterministicRuleId)) {
-      return fail("unknown_deterministic_rule");
-    }
-    // Defense in depth: reject a contradictory objective before inspecting
-    // the source pattern or constructing any deterministic patch.
-    const route = planIntelligenceRepairRoute({ baseSha, targetPath, source, objective });
     if (route.mode !== "deterministic_no_ai" || route.repairRuleId !== deterministicRuleId) {
       return fail("deterministic_objective_mismatch");
     }
-    const deterministic = buildDeterministicRepairPatch({ ruleId: deterministicRuleId, baseSha, targetPath, source });
+    selectedDeterministicRuleId = deterministicRuleId;
+  } else if (route.mode === "deterministic_no_ai") {
+    selectedDeterministicRuleId = route.repairRuleId;
+  }
+
+  if (selectedDeterministicRuleId) {
+    const deterministic = buildDeterministicRepairPatch({ ruleId: selectedDeterministicRuleId, baseSha, targetPath, source });
     if (!deterministic.ok) return deterministic;
     const finalMainCommit = await fetchCurrentMainCommit(fetchImpl);
     if (!finalMainCommit.ok) return fail("main_commit_recheck_failed");
@@ -475,6 +480,11 @@ export async function generatePatchArtifact({
       mode: "deterministic_no_ai"
     };
   }
+
+  // AI is admitted only after deterministic routing declines the request.
+  if (!env && !runAI) return fail("ai_unavailable");
+  if (!runAI && (!env.AI || typeof env.AI.run !== "function")) return fail("ai_unavailable");
+  if (!runAI && typeof reserveBudget !== "function") return fail("budget_guard_unavailable");
 
   const prompt = buildPatchGenerationPrompt({ baseSha, objective, source, targetPath });
   if (!prompt.ok) return prompt;
