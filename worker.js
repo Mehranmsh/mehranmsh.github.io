@@ -9221,11 +9221,11 @@ export default {
           ).all());
           diagnosticStage = "package_scope_authorization";
           const packageAuthorizationRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
-            "SELECT id,status,scope_json FROM intelligence_work_packages ORDER BY updated_at DESC LIMIT 5000"
+            "SELECT id,status,scope_json FROM intelligence_work_packages ORDER BY updated_at DESC LIMIT 50"
           ).all());
           diagnosticStage = "package_task_authorization";
           const taskAuthorizationRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
-            "SELECT work_package_id,action_type FROM intelligence_tasks WHERE work_package_id IS NOT NULL ORDER BY updated_at DESC LIMIT 20000"
+            "SELECT work_package_id,action_type FROM intelligence_tasks WHERE work_package_id IS NOT NULL ORDER BY updated_at DESC LIMIT 200"
           ).all());
           const taskActionsByPackage = new Map();
           for (const taskRow of taskAuthorizationRows.results || []) {
