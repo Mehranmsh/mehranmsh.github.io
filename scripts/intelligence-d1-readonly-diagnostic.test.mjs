@@ -23,7 +23,6 @@ function makeDb({ failAt = "", missingTable = "", missingColumn = "" } = {}) {
           if (failAt === "connectivity" && sql.startsWith("SELECT 1")) throw new Error("D1_ERROR: internal database error");
           if (failAt === "table_lookup" && sql.includes("sqlite_master")) throw new Error("database is locked");
           if (sql.startsWith("SELECT 1")) return { ok: 1 };
-          if (sql.includes("sqlite_master")) return value === missingTable ? null : { name: value };
           return null;
         },
         async all() {
@@ -44,7 +43,8 @@ test("read-only D1 probe verifies connectivity and the allowlisted schemas", asy
   assert.equal(result.readOnly, true);
   assert.equal(result.diagnostic.category, "healthy");
   assert.equal(result.tables.length, 5);
-  assert.ok(db.calls.every(sql => /^(SELECT 1|SELECT name FROM sqlite_master|PRAGMA table_info)/.test(sql)));
+  assert.ok(db.calls.every(sql => /^(SELECT 1|PRAGMA table_info)/.test(sql)));
+  assert.ok(!db.calls.some(sql => sql.includes("sqlite_master")));
   assert.ok(!db.calls.some(sql => /INSERT|UPDATE|DELETE|ALTER|CREATE|DROP/i.test(sql)));
 });
 
