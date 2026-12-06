@@ -1,0 +1,59 @@
+name: Apply D1 quota softfail
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Patch outer catch for D1 free-tier message
+        run: |
+          set -euo pipefail
+          git config user.name "Mehranmsh"
+          git config user.email "mehran79mehran@gmail.com"
+          python3 <<'PY'
+          from pathlib import Path
+          import subprocess
+          path = Path('worker.js')
+          src = path.read_text()
+          marker = 'return error("Internal service error", 500);'
+          idx = src.rfind('MEHRAN MSH Worker error:')
+          if idx < 0:
+              raise SystemExit('worker error log missing')
+          ridx = src.find(marker, idx)
+          if ridx < 0:
+              raise SystemExit('outer 500 return missing')
+          if 'd1_free_tier_row_read_limit' in src[idx:ridx+200]:
+              print('already patched')
+          else:
+              injection = '''if (/exceeded D1.s free tier daily row read limit|daily row read limit/i.test(String(err?.message || err || ""))) {
+        return json({
+          success: false,
+          error: "D1 free tier daily row read limit exceeded",
+          diagnostic: { stage: "d1_quota", code: "d1_free_tier_row_read_limit", retryAfter: "utc_midnight" }
+        }, 503);
+      }
+
+      '''
+              src = src[:ridx] + injection + src[ridx:]
+              path.write_text(src)
+              print('patched outer catch')
+          r = subprocess.run(['node','--check','worker.js'], capture_output=True, text=True)
+          if r.returncode != 0:
+              raise SystemExit(r.stderr or 'syntax fail')
+          print('syntax ok')
+          PY
+          git add worker.js
+          if git diff --cached --quiet; then
+            echo no changes
+          else
+            git commit -m "fix(intelligence): return 503 for D1 free-tier row-read exhaustion"
+            git push origin HEAD:main
+          fi
