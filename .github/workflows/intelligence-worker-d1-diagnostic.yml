@@ -39,6 +39,43 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Probe remote D1 directly through Wrangler (read-only)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { execFileSync } from "node:child_process";
+          const probes = [
+            ["connectivity", "SELECT 1 AS ok"],
+            ["control_table_read", "SELECT 1 AS present FROM intelligence_work_packages LIMIT 1"],
+            ["task_table_read", "SELECT 1 AS present FROM intelligence_tasks LIMIT 1"],
+            ["task_table_count", "SELECT COUNT(*) AS row_count FROM intelligence_tasks"]
+          ];
+          for (const [stage, sql] of probes) {
+            try {
+              execFileSync("npx", [
+                "--yes", "wrangler@4", "d1", "execute", "mehran-msh-db",
+                "--remote", "--yes", "--json", "--command", sql
+              ], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 45000 });
+              console.log("remote-d1-read-probe " + JSON.stringify({ stage, success: true }));
+            } catch (error) {
+              const detail = String(error?.stderr || error?.message || "");
+              const category =
+                /401|403|unauthori[sz]ed|forbidden|api.?token/i.test(detail) ? "auth_or_permission_error" :
+                /no such table/i.test(detail) ? "table_missing" :
+                /no such column/i.test(detail) ? "column_missing" :
+                /locked|busy|SQLITE_BUSY/i.test(detail) ? "database_busy" :
+                /D1_ERROR|database error|internal error/i.test(detail) ? "database_internal_error" :
+                "remote_query_failed";
+              console.log("remote-d1-read-probe " + JSON.stringify({ stage, success: false, category }));
+              process.exitCode = 1;
+              break;
+            }
+          }
+          NODE
+
       - name: Run owner-authenticated read-only D1 self-diagnostic
         env:
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
