@@ -731,6 +731,7 @@ jobs:
                 baseSha,
                 targetPath: proposal.targetPath,
                 ...(targetPaths.length > 1 ? { targetPaths } : {}),
+                repairRuleId: generationPayload.repairRuleId || "ai",
                 validationMode: proposal.validationMode,
                 summary: proposal.summary
               };
@@ -1318,8 +1319,9 @@ jobs:
               try {
                 const patchReport = JSON.parse(savedCheckpoint.result || "null");
                 const payload = typeof task.actionPayload === "string" ? JSON.parse(task.actionPayload || "{}") : (task.actionPayload || {});
+                const checkpointTargetPaths = Array.isArray(payload?.targetPaths) ? payload.targetPaths : [payload?.targetPath];
                 const expectedDigest = createHash("sha256")
-                  .update(String(patchReport?.baseSha || "") + "\n" + String(payload?.objective || "").trim() + "\n" + String(payload?.targetPath || ""))
+                  .update(String(patchReport?.baseSha || "") + "\n" + String(payload?.objective || "").trim() + "\n" + checkpointTargetPaths.join("\n") + "\n" + String(patchReport?.repairRuleId || ""))
                   .digest("base64url");
                 checkpointMatchesCurrentSchema = checkpointMatchesCurrentSchema && patchReport?.type === "propose_code_patch" &&
                   patchReport?.requestId === buildPatchGenerationRequestId(task.id, patchReport?.baseSha) && patchReport?.targetPath === payload?.targetPath && patchReport?.applied === false &&
