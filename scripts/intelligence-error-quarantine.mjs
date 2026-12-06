@@ -7,11 +7,12 @@ function hasRetryableEmptyGeneratedDiff(message) {
   try {
     const diagnostic = JSON.parse(match[1]);
     const shape = diagnostic?.diffShape;
+    const correctiveRetryAttempted = diagnostic?.correctiveRetryAttempted === true || shape?.correctiveRetryAttempted === true;
     return diagnostic?.actionType === "propose_code_patch" &&
       diagnostic?.stage === "generated_diff_validation" &&
       diagnostic?.diagnosticCode === "generated_diff_validation_failed" &&
       diagnostic?.validationReason === "contains_non_addition" &&
-      diagnostic?.correctiveRetryAttempted === true &&
+      correctiveRetryAttempted &&
       shape?.exactPath === true &&
       shape?.thirdLineLooksLikeHunk === true &&
       shape?.additions === 0 &&
