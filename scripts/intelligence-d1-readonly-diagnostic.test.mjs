@@ -25,6 +25,7 @@ function makeDb({ failAt = "", missingTable = "", missingColumn = "" } = {}) {
           return null;
         },
         async all() {
+          if (failAt === "claim_recovery_query" && sql.startsWith("SELECT id,work_package_id,action_type FROM intelligence_tasks")) throw new Error("D1_ERROR: internal database error");
           if (failAt === "table_schema_lookup" && sql.startsWith("PRAGMA table_info")) throw new Error("database is locked");
           if (failAt === "column_lookup") throw new Error("no such column: broken");
           const table = sql.match(/^PRAGMA table_info\(([a-z_]+)\)$/)?.[1];
@@ -76,4 +77,23 @@ test("classifies query and schema errors using safe categories", async () => {
   assert.equal(locked.diagnostic.category, "database_busy");
   const broken = await runIntelligenceD1ReadOnlySelfDiagnostic(makeDb({ failAt: "column_lookup" }));
   assert.equal(broken.diagnostic.category, "column_missing");
+});
+
+
+test("preflights the exact expired-claim recovery SELECT without mutating D1", async () => {
+  const db = makeDb();
+  const result = await runIntelligenceD1ReadOnlySelfDiagnostic(db);
+  assert.equal(result.success, true);
+  const probe = db.calls.find(sql => sql.startsWith("SELECT id,work_package_id,action_type FROM intelligence_tasks"));
+  assert.ok(probe);
+  assert.match(probe, /COALESCE\(attempts,0\)>=COALESCE\(max_attempts,3\)/);
+  assert.ok(db.calls.every(sql => /^(SELECT 1|PRAGMA table_info|SELECT id,work_package_id,action_type FROM intelligence_tasks)/.test(sql)));
+});
+
+test("reports a failure in the exact expired-claim recovery SELECT", async () => {
+  const result = await runIntelligenceD1ReadOnlySelfDiagnostic(makeDb({ failAt: "claim_recovery_query" }));
+  assert.equal(result.success, false);
+  assert.equal(result.readOnly, true);
+  assert.equal(result.diagnostic.stage, "claim_recovery_preflight");
+  assert.equal(result.diagnostic.category, "database_internal_error");
 });
