@@ -1,6 +1,11 @@
 name: MEHRAN INTELLIGENCE autonomous verified PR runner
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/intelligence-proposal-pr-runner.yml"
+      - "scripts/intelligence-proposal-pr-runner.mjs"
   workflow_run:
     workflows:
       - "MEHRAN INTELLIGENCE private work-package runner"
