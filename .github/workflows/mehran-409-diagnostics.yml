@@ -56,7 +56,9 @@ jobs:
             partial: data.partial === true,
             diagnostic: data.diagnostic && {
               stage: String(data.diagnostic.stage || "unknown").slice(0, 48),
-              code: String(data.diagnostic.code || "unknown").slice(0, 48)
+              code: String(data.diagnostic.code || "unknown").slice(0, 48),
+              errorName: String(data.diagnostic.errorName || "unknown").slice(0, 40),
+              detail: String(data.diagnostic.detail || "not_available").slice(0, 80)
             }
           }));
           if (!response.ok || data.success !== true || data.readOnly !== true || data.aggregateOnly !== false || data.partial === true) {
