@@ -72,7 +72,6 @@ jobs:
             }));
           }
 
-          // Direct D1 connectivity (no Worker path)
           const cfToken = process.env.CLOUDFLARE_API_TOKEN || "";
           const accountId = process.env.CLOUDFLARE_ACCOUNT_ID || "";
           const databaseId = "2ee71f12-042b-4dba-8bf0-a0b577ace519";
@@ -82,7 +81,7 @@ jobs:
               {
                 method: "POST",
                 headers: {
-                  Authorization: "Bearer " + cfTokenToken,
+                  Authorization: "Bearer " + cfToken,
                   "Content-Type": "application/json"
                 },
                 body: JSON.stringify({
