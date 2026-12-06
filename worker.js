@@ -7190,7 +7190,8 @@ export function verifyIntelligenceReport(actionType, report) {
         !proposalPathMatchesId || typeof report.artifactSha256 !== "string" || !/^[a-f0-9]{64}$/.test(report.artifactSha256) ||
         typeof report.diffSha256 !== "string" || !/^[a-f0-9]{64}$/.test(report.diffSha256) ||
         typeof report.baseSha !== "string" || !/^[a-f0-9]{40}$/.test(report.baseSha) ||
-        !isAllowedPatchPath(report.targetPath) || !validTargetPaths || report.status !== "stored" ||
+        !isAllowedPatchPath(report.targetPath) || !validTargetPaths ||
+        (report.repairRuleId !== "ai" && !listDeterministicRepairRules().includes(report.repairRuleId)) || report.status !== "stored" ||
         typeof report.summary !== "string" || report.summary.trim().length < 12 || report.summary.length > 500 ||
         !isoDate(report.generatedAt)) {
       return { passed: false, checks: [...checks, "patch_proposal_schema"] };
@@ -9757,10 +9758,15 @@ export default {
                 expectedPayload = JSON.parse(before.action_payload || "{}");
                 checkpoint = JSON.parse(before.checkpoint_json || "{}");
               } catch { return error("Stored patch-task payload or checkpoint is invalid.",422); }
-              const expectedHash = await sha256(parsedReport.baseSha + "\n" + String(expectedPayload.objective || "").trim() + "\n" + String(expectedPayload.targetPath || ""));
+              const expectedTargetPaths = Array.isArray(expectedPayload.targetPaths) ? expectedPayload.targetPaths : [expectedPayload.targetPath];
+              const reportedTargetPaths = Array.isArray(parsedReport.targetPaths) ? parsedReport.targetPaths : [parsedReport.targetPath];
+              const repairRuleId = parsedReport.repairRuleId;
+              const expectedHash = await sha256(parsedReport.baseSha + "\n" + String(expectedPayload.objective || "").trim() + "\n" + expectedTargetPaths.join("\n") + "\n" + repairRuleId);
               const expectedRequestId = await buildIntelligencePatchGenerationRequestId(id, parsedReport.baseSha);
               if (!expectedPayload || typeof expectedPayload.objective !== "string" ||
-                  parsedReport.requestId !== expectedRequestId || parsedReport.targetPath !== expectedPayload.targetPath || checkpoint.baseSha !== parsedReport.baseSha ||
+                  !Array.isArray(expectedTargetPaths) || JSON.stringify(reportedTargetPaths) !== JSON.stringify(expectedTargetPaths) ||
+                  !["ai", ...listDeterministicRepairRules()].includes(repairRuleId) ||
+                  parsedReport.requestId !== expectedRequestId || parsedReport.targetPath !== expectedTargetPaths[0] || checkpoint.baseSha !== parsedReport.baseSha ||
                   parsedReport.requestHash !== expectedHash) {
                 return error("Patch proposal report does not match the immutable task objective, ID, and base commit.",422);
               }
