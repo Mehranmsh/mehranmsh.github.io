@@ -1,5 +1,6 @@
 const OPERATION_POLICIES = Object.freeze({
   root_cause_analysis: { priority: "critical", maxTokens: 1200, maxInputChars: 16000, reservationCredits: 160 },
+  repository_analysis: { priority: "critical", maxTokens: 1200, maxInputChars: 16000, reservationCredits: 200 },
   security_audit: { priority: "critical", maxTokens: 1200, maxInputChars: 16000, reservationCredits: 160 },
   recovery_decision: { priority: "critical", maxTokens: 900, maxInputChars: 8000, reservationCredits: 120 },
   self_repair_validation: { priority: "critical", maxTokens: 1200, maxInputChars: 16000, reservationCredits: 160 },
@@ -27,8 +28,13 @@ export function planIntelligenceAIBudget(input = {}) {
     250,
     Number.isInteger(requestedCredits) && requestedCredits > 0 ? requestedCredits : policy.reservationCredits
   ));
+  const inferenceAllowed = new Set([
+    "root_cause_analysis", "security_audit", "recovery_decision",
+    "self_repair_validation", "patch_proposal", "mission_plan", "repository_analysis"
+  ]).has(operation);
   return Object.freeze({
     operation,
+    inferenceAllowed,
     priority: policy.priority,
     maxTokens,
     maxInputChars: policy.maxInputChars,
