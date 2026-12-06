@@ -1,25 +1,25 @@
 /**
  * GitHub-native autonomy tick (no Cloudflare D1 required).
  *
- * Purpose: keep MEHRAN INTELLIGENCE able to observe, decide, and report
- * even when external D1 quota is exhausted. State and evidence live in
- * GitHub (workflow logs, step summary, optional issue comment).
- *
- * This path is intentionally deterministic and read-mostly against the
- * repository checkout. It does not call Workers AI and does not query D1.
+ * 1) Observe repository independence signals
+ * 2) Enqueue self-repair mission when findings exist
+ * 3) Execute at most one queued mission deterministically
  */
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import {
+  buildGithubNativeSelfRepairMission,
+  enqueueGithubNativeMission,
+  claimNextGithubNativeMission,
+  executeGithubNativeMission,
+  githubNativeQueueDigest,
+  listGithubNativeMissions
+} from "./intelligence-github-native-queue.mjs";
 
 function runGit(args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
-}
-
-function fileSha256(path) {
-  const buf = readFileSync(path);
-  return createHash("sha256").update(buf).digest("hex");
 }
 
 function safeReadJson(path) {
@@ -30,29 +30,16 @@ function safeReadJson(path) {
   }
 }
 
-/**
- * Bounded repository self-check without any network or database.
- */
-export function runGithubNativeIntelligenceTick(options = {}) {
-  const startedAt = new Date().toISOString();
-  const baseSha = (options.baseSha || runGit(["rev-parse", "HEAD"])).toLowerCase();
-  if (!/^[a-f0-9]{40}$/.test(baseSha)) {
-    return {
-      success: false,
-      mode: "github_native",
-      reason: "invalid_base_sha",
-      startedAt,
-      finishedAt: new Date().toISOString()
-    };
-  }
-
+export function observeGithubNativeFindings() {
   const criticalPaths = [
     "worker.js",
     "wrangler.jsonc",
     ".github/workflows/mehran-intelligence-runner.yml",
+    ".github/workflows/intelligence-github-native.yml",
     "scripts/intelligence-self-improvement.mjs",
     "scripts/intelligence-routine-planner.mjs",
-    "scripts/intelligence-ai-policy.mjs"
+    "scripts/intelligence-ai-policy.mjs",
+    "scripts/intelligence-github-native-queue.mjs"
   ];
 
   const inventory = [];
@@ -61,12 +48,12 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       inventory.push({ path: rel, present: false });
       continue;
     }
-    const stat = readFileSync(rel);
+    const buf = readFileSync(rel);
     inventory.push({
       path: rel,
       present: true,
-      bytes: stat.length,
-      sha256: createHash("sha256").update(stat).digest("hex").slice(0, 16)
+      bytes: buf.length,
+      sha256: createHash("sha256").update(buf).digest("hex").slice(0, 16)
     });
   }
 
@@ -75,16 +62,6 @@ export function runGithubNativeIntelligenceTick(options = {}) {
   const automaticAi =
     wrangler?.vars?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
   const cron = Array.isArray(wrangler?.triggers?.crons) ? wrangler.triggers.crons : [];
-
-  // Independence signals: no D1 call is made here; this is pure repo evidence.
-  const independence = {
-    d1RequiredForThisTick: false,
-    cloudflareWorkerRequiredForThisTick: false,
-    aiRequiredForThisTick: false,
-    storageBackend: "github_checkout",
-    automaticAiEnabledInConfig: automaticAi,
-    workerCrons: cron
-  };
 
   const findings = [];
   if (missing.length) {
@@ -109,7 +86,67 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     });
   }
 
-  const healthy = findings.every(item => item.severity !== "high");
+  return {
+    inventory,
+    findings,
+    independence: {
+      d1RequiredForThisTick: false,
+      cloudflareWorkerRequiredForThisTick: false,
+      aiRequiredForThisTick: false,
+      storageBackend: "github_checkout",
+      automaticAiEnabledInConfig: automaticAi,
+      workerCrons: cron
+    }
+  };
+}
+
+export function runGithubNativeIntelligenceTick(options = {}) {
+  const startedAt = new Date().toISOString();
+  const baseSha = (options.baseSha || runGit(["rev-parse", "HEAD"])).toLowerCase();
+  if (!/^[a-f0-9]{40}$/.test(baseSha)) {
+    return {
+      success: false,
+      mode: "github_native",
+      reason: "invalid_base_sha",
+      startedAt,
+      finishedAt: new Date().toISOString()
+    };
+  }
+
+  const observed = observeGithubNativeFindings();
+  const healthy = observed.findings.every(item => item.severity !== "high");
+
+  // Self-repair enqueue: only if queue empty and findings exist
+  let enqueueResult = { skipped: true, reason: "not_attempted" };
+  const queued = listGithubNativeMissions("queued");
+  if (!queued.length) {
+    const planned = buildGithubNativeSelfRepairMission({
+      baseSha,
+      findings: observed.findings,
+      runId: options.runId || ""
+    });
+    if (planned.skipped) {
+      enqueueResult = planned;
+    } else {
+      const enqueued = enqueueGithubNativeMission(planned.mission);
+      enqueueResult = { skipped: false, ...enqueued };
+    }
+  } else {
+    enqueueResult = {
+      skipped: true,
+      reason: "active_work_package_exists",
+      queued: queued.length
+    };
+  }
+
+  // Execute at most one mission
+  let execution = null;
+  const next = claimNextGithubNativeMission();
+  if (next) {
+    execution = executeGithubNativeMission(next, { baseSha });
+  }
+
+  const digest = githubNativeQueueDigest();
   const result = {
     success: true,
     mode: "github_native",
@@ -117,11 +154,14 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     baseSha,
     startedAt,
     finishedAt: new Date().toISOString(),
-    independence,
-    inventory,
-    findings,
+    independence: observed.independence,
+    inventory: observed.inventory,
+    findings: observed.findings,
+    selfRepair: enqueueResult,
+    execution,
+    queue: digest,
     nextActions: healthy
-      ? ["continue_github_native_schedule", "use_d1_only_when_quota_available"]
+      ? ["continue_github_native_schedule", "optional_d1_when_quota_available"]
       : ["repair_critical_paths", "keep_ai_automatic_off", "keep_worker_cron_hourly_or_less"]
   };
 
@@ -133,7 +173,8 @@ export function runGithubNativeIntelligenceTick(options = {}) {
 
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("intelligence-github-native-tick.mjs")) {
   const result = runGithubNativeIntelligenceTick({
-    outputPath: process.env.GITHUB_NATIVE_TICK_OUT || undefined
+    outputPath: process.env.GITHUB_NATIVE_TICK_OUT || undefined,
+    runId: process.env.GITHUB_RUN_ID || ""
   });
   console.log(JSON.stringify(result, null, 2));
   if (result.success !== true) process.exitCode = 1;

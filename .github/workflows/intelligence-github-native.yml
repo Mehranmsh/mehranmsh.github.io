@@ -1,6 +1,6 @@
 name: MEHRAN INTELLIGENCE GitHub-native autonomy
 # Independent path: no Cloudflare D1, no Worker API, no AI quota.
-# Keeps intelligence observable and self-checking while external DB is unavailable.
+# Mission queue + self-repair live as JSON under intelligence/github-native/.
 
 on:
   schedule:
@@ -11,30 +11,33 @@ on:
     paths:
       - ".github/workflows/intelligence-github-native.yml"
       - "scripts/intelligence-github-native-tick.mjs"
+      - "scripts/intelligence-github-native-queue.mjs"
       - "wrangler.jsonc"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: mehran-intelligence-github-native
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   github-native-tick:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - name: Check out main
         uses: actions/checkout@v4
         with:
           ref: main
-          persist-credentials: false
+          persist-credentials: true
 
-      - name: Run GitHub-native intelligence tick (no D1)
+      - name: Run GitHub-native tick (queue + self-repair + one mission)
+        id: tick
         env:
           GITHUB_NATIVE_TICK_OUT: ${{ runner.temp }}/github-native-tick.json
+          GITHUB_RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
           node scripts/intelligence-github-native-tick.mjs
@@ -43,6 +46,25 @@ jobs:
           echo '```json' >> "$GITHUB_STEP_SUMMARY"
           cat "$GITHUB_NATIVE_TICK_OUT" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Persist queue/results on main when state changes
+        run: |
+          set -euo pipefail
+          git config user.name "Mehranmsh"
+          git config user.email "mehran79mehran@gmail.com"
+          mkdir -p intelligence/github-native/queue intelligence/github-native/completed intelligence/github-native/failed
+          # Keep folders visible even when empty
+          for d in queue completed failed; do
+            f="intelligence/github-native/$d/.gitkeep"
+            if [ ! -f "$f" ]; then echo "" > "$f"; fi
+          done
+          git add intelligence/github-native
+          if git diff --cached --quiet; then
+            echo "No queue state changes to commit"
+          else
+            git commit -m "chore(intelligence): github-native queue state update"
+            git push origin HEAD:main
+          fi
 
       - name: Upload evidence artifact
         uses: actions/upload-artifact@v4
