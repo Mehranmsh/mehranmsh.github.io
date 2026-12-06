@@ -846,22 +846,31 @@ jobs:
               const files = [];
               let totalBytes = 0;
               for (const path of paths) {
-                const apiPath = path.split("/").map(encodeURIComponent).join("/");
+                // Read the exact allowlisted blob from the immutable checkout. This avoids
+                // Contents-API 404s caused by token visibility while keeping the read pinned
+                // to the same commit whose SHA was verified above.
                 activeExecutorStage = "repository_inspection_source_fetch";
-                const response = await fetchGitHubWithRetry(
-                  `https://api.github.com/repos/${repository}/contents/${apiPath}?ref=${commit.sha}`,
-                  `GitHub source read failed for allowlisted path ${path}:`
-                );
-                const file = await readJsonResponse(response, 1024 * 1024);
-                if (file.type !== "file" || file.path !== path || file.encoding !== "base64" ||
-                    typeof file.content !== "string" || typeof file.sha !== "string" || !/^[a-f0-9]{40}$/i.test(file.sha) ||
-                    !Number.isInteger(file.size) || file.size < 0 || file.size > 700000) {
-                  throw new Error(`GitHub returned an invalid or oversized source file for ${path}.`);
+                const blobSpec = `${checkedOutMainSha}:${path}`;
+                let blobSha;
+                let source;
+                try {
+                  blobSha = execFileSync("git", ["rev-parse", blobSpec], {
+                    encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
+                  }).trim().toLowerCase();
+                  if (!/^[a-f0-9]{40}$/i.test(blobSha)) throw new Error("invalid blob SHA");
+                  const objectType = execFileSync("git", ["cat-file", "-t", blobSha], {
+                    encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
+                  }).trim();
+                  if (objectType !== "blob") throw new Error("source object is not a blob");
+                  source = execFileSync("git", ["cat-file", "blob", blobSha], {
+                    encoding: "utf8", maxBuffer: 1024 * 1024, stdio: ["ignore", "pipe", "pipe"]
+                  });
+                } catch {
+                  throw new Error(`Checked-out immutable source file is unavailable for allowlisted path ${path}.`);
                 }
                 activeExecutorStage = "repository_inspection_source_decode";
-                const source = Buffer.from(file.content.replace(/\n/g, ""), "base64").toString("utf8");
                 const bytes = Buffer.byteLength(source, "utf8");
-                if (bytes !== file.size) throw new Error(`GitHub source size verification failed for ${path}.`);
+                if (bytes > 700000) throw new Error(`GitHub source file exceeds the 700 KB limit for ${path}.`);
                 totalBytes += bytes;
                 if (totalBytes > 750000) throw new Error("Inspection exceeded the 750 KB aggregate source limit.");
                 const symbols = new Set();
@@ -875,7 +884,7 @@ jobs:
                 }
                 files.push({
                   path,
-                  blobSha: file.sha,
+                  blobSha,
                   bytes,
                   lineCount: source.length ? source.split(/\r\n|\n|\r/).length : 0,
                   symbols: [...symbols].map(symbol => symbol.slice(0, 60))

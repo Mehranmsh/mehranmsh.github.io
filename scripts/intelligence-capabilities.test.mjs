@@ -246,7 +246,9 @@ test("repository inspection is fully deterministic and does not call the semanti
   assert.ok(inspectStart >= 0 && inspectEnd > inspectStart);
   const inspect = runnerSource.slice(inspectStart, inspectEnd);
   assert.ok(inspect.includes("bounded_read_only_repository_inspection"));
-  assert.ok(inspect.includes("blobSha: file.sha"));
+  assert.ok(inspect.includes("blobSha,"));
+  assert.ok(inspect.includes('execFileSync("git", ["cat-file", "blob", blobSha]'));
+  assert.ok(inspect.includes('execFileSync("git", ["rev-parse", blobSpec]'));
   assert.ok(inspect.includes("lineCount:"));
   assert.ok(inspect.includes("symbols:"));
   assert.ok(inspect.includes("Deterministic repository inventory completed"));
