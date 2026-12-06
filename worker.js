@@ -7183,7 +7183,7 @@ export function verifyIntelligenceReport(actionType, report) {
         report.targetPaths[0] === report.targetPath &&
         report.targetPaths.every(isAllowedPatchPath) &&
         report.validationMode === "multi_file_validate_only"
-      : report.validationMode === "bounded_single_file_validate_only";
+      : ["bounded_single_file_validate_only", "append_only_validate_only"].includes(report.validationMode);
     if (report.applied !== false || typeof report.requestId !== "string" || report.requestId.length < 8 || report.requestId.length > 160 ||
         typeof report.requestHash !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(report.requestHash) ||
         typeof report.proposalId !== "string" || !/^[a-f0-9-]{36}$/.test(report.proposalId) ||
