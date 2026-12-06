@@ -217,9 +217,10 @@ for (const proposal of proposals) {
         }
         appliedChanges = appliedSet.changes;
       } else {
+        const source = readSafeSource(targetPath);
         const applied = applyValidatedPatchInMemory({
           baseSha, expectedBaseSha: baseSha,
-          source: readSafeSource(targetPath), targetPath,
+          source, targetPath,
           summary: String(artifact.summary || ""), diff: artifact.diff
         });
         if (!applied.ok || typeof applied.content !== "string") {
