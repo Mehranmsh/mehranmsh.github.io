@@ -1,0 +1,53 @@
+name: MEHRAN INTELLIGENCE GitHub-native autonomy
+# Independent path: no Cloudflare D1, no Worker API, no AI quota.
+# Keeps intelligence observable and self-checking while external DB is unavailable.
+
+on:
+  schedule:
+    - cron: "20 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/intelligence-github-native.yml"
+      - "scripts/intelligence-github-native-tick.mjs"
+      - "wrangler.jsonc"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mehran-intelligence-github-native
+  cancel-in-progress: true
+
+jobs:
+  github-native-tick:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Run GitHub-native intelligence tick (no D1)
+        env:
+          GITHUB_NATIVE_TICK_OUT: ${{ runner.temp }}/github-native-tick.json
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-github-native-tick.mjs
+          echo "## GitHub-native autonomy (no D1)" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_NATIVE_TICK_OUT" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload evidence artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: github-native-tick
+          path: ${{ runner.temp }}/github-native-tick.json
+          if-no-files-found: warn
+          retention-days: 7
