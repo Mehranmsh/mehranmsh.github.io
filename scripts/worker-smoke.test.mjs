@@ -803,7 +803,7 @@ test("Agent API stale-claim recovery includes package-bound allowlisted tasks", 
   const route = workerSource.slice(start, end);
   assert.equal((route.match(/UPDATE intelligence_tasks SET status='blocked'/g) || []).length, 1);
   assert.equal((route.match(/UPDATE intelligence_tasks SET status='accepted'/g) || []).length, 1);
-  assert.match(route, /datetime\(agent_claimed_at\)\s*<\s*datetime\('now','-15 minutes'\)/);
+  assert.match(route, /agent_claimed_at\s*<\s*datetime\('now','-15 minutes'\)/);
   assert.match(route, /action_type IN \('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch'\)/);
   assert.match(workerSource, /function parseIntelligencePackageAllowedActions\(scopeJson\)/);
   assert.match(workerSource, /async function resolveIntelligenceAuthorizedTaskIds\(env, taskRows\)/);
@@ -1648,7 +1648,7 @@ test("MEHRAN Intelligence Agent API is enabled only behind its dedicated bearer 
   assert.ok(route.includes("resolveIntelligenceAuthorizedTaskIds(env, taskRows)"),
     "package scope must be checked in bounded JavaScript before claim writes");
   assert.match(route, /claimMode === "all"[\s\S]*?"'repository_quality_check'/);
-  assert.match(route, /agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\)\s*<\s*datetime\('now','-15 minutes'\)/);
+  assert.match(route, /agent_claimed_at IS NOT NULL AND agent_claimed_at\s*<\s*datetime\('now','-15 minutes'\)/);
   assert.match(route, /agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\)>=datetime\('now','-15 minutes'\)/);
   assert.doesNotMatch(route, /work_package_id IS NULL AND agent_claimed_at IS NOT NULL/,
     "agent API recovery must also release expired claims from durable work packages");
@@ -1710,7 +1710,7 @@ test("scheduled Intelligence runner is single-flight, secret-backed and restrict
     "each scheduled tick must bound both task count and execution time");
   assert.match(runner, /remaining eligible tasks stay queued for the next scheduled tick/,
     "unclaimed work must remain queued when the execution budget is reached");
-  assert.match(workerSource, /datetime\(agent_claimed_at\)\s*<\s*datetime\('now','-15 minutes'\)/,
+  assert.match(workerSource, /agent_claimed_at\s*<\s*datetime\('now','-15 minutes'\)/,
     "claim recovery must use the documented 15-minute ownership window");
   assert.match(runner, /if: github\.ref == 'refs\/heads\/main'/);
   assert.match(runner, /permissions:\s*contents:\s*read/,
@@ -3740,7 +3740,7 @@ test("Agent task claim tokens fence checkpoint and result commits to the current
   const schedulerRecoveryEnd = workerSource.indexOf('// Repair only stale approval labels', schedulerRecoveryStart);
   const schedulerRecovery = workerSource.slice(schedulerRecoveryStart, schedulerRecoveryEnd);
   assert.match(schedulerRecovery, /SET status=\?,agent_claimed_at=NULL,agent_claim_token_hash=''/);
-  assert.match(schedulerRecovery, /WHERE id=\? AND work_package_id IS \? AND action_type=\? AND status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime\(agent_claimed_at\)\s*<\s*datetime\('now','-15 minutes'\)/,
+  assert.match(schedulerRecovery, /WHERE id=\? AND work_package_id IS \? AND action_type=\? AND status='in_progress' AND agent_claimed_at IS NOT NULL AND agent_claimed_at\s*<\s*datetime\('now','-15 minutes'\)/,
     "scheduler recovery must re-check stale ownership atomically before revoking a claim");
   assert.ok(schedulerRecovery.includes("resolveIntelligenceAuthorizedTaskIds(env, staleClaimRows.results || [])"),
     "scheduled recovery must authorize package tasks in bounded JavaScript before updates");
@@ -4869,4 +4869,13 @@ test("production D1 diagnostics compare direct remote reads with Worker-bound re
   assert.match(d1DiagnosticWorkflow, /SELECT 1 AS present FROM intelligence_work_packages LIMIT 1/);
   assert.match(d1DiagnosticWorkflow, /SELECT 1 AS present FROM intelligence_tasks LIMIT 1/);
   assert.doesNotMatch(d1DiagnosticWorkflow, /INSERT INTO intelligence_tasks|UPDATE intelligence_tasks|DELETE FROM intelligence_tasks/);
+});
+
+
+test("D1 claim recovery uses indexed timestamp predicates and bounded claim indexes", () => {
+  assert.match(workerSource, /idx_intelligence_tasks_stale_claim ON intelligence_tasks\(status,assigned_to,agent_claimed_at\)/);
+  assert.match(workerSource, /idx_intelligence_tasks_claimable ON intelligence_tasks\(status,assigned_to,requires_approval,action_type,created_at\)/);
+  assert.match(workerSource, /agent_claimed_at < datetime\('now','-15 minutes'\)/);
+  assert.match(workerSource, /t\.agent_claimed_at < datetime\('now','-15 minutes'\)/);
+  assert.doesNotMatch(workerSource, /datetime\(agent_claimed_at\)<datetime\('now','-15 minutes'\)/);
 });
