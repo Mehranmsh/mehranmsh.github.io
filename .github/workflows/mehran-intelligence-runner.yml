@@ -703,7 +703,9 @@ jobs:
                 requestIdMatches: proposal.requestId === patchRequestId,
                 storedStatus: proposal.status === "stored",
                 targetPathMatches: proposal.targetPath === targetPath,
-                validationModeMatches: proposal.validationMode === expectedValidationMode,
+                validationModeMatches: targetPaths.length > 1
+                  ? proposal.validationMode === expectedValidationMode
+                  : [expectedValidationMode, "append_only_validate_only"].includes(proposal.validationMode),
                 requestHashValid: /^[A-Za-z0-9_-]{43}$/.test(proposal.requestHash || ""),
                 proposalIdValid: /^[a-f0-9-]{36}$/.test(proposal.proposalId || ""),
                 artifactSha256Valid: /^[a-f0-9]{64}$/.test(proposal.artifactSha256 || ""),
