@@ -5,13 +5,13 @@
  * The Actions runner is the executor; Git is the durable store.
  */
 
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
-  renameSync,
+  unlinkSync,
   writeFileSync
 } from "node:fs";
 import { join } from "node:path";
@@ -121,7 +121,10 @@ export function enqueueGithubNativeMission(mission) {
   if (!mission?.id || typeof mission.id !== "string") {
     throw new TypeError("mission.id is required");
   }
-  const name = `${mission.created_at?.slice(0, 19).replace(/[:T]/g, "") || Date.now()}_${mission.id.slice(0, 8)}.json`;
+  const stamp = (mission.created_at || new Date().toISOString())
+    .slice(0, 19)
+    .replace(/[-:T]/g, "");
+  const name = `${stamp}_${mission.id.slice(0, 8)}.json`;
   const path = join(GITHUB_NATIVE_QUEUE_DIR, name);
   writeJson(path, { ...mission, status: "queued" });
   return { path, name, missionId: mission.id };
@@ -209,18 +212,8 @@ export function executeGithubNativeMission(entry, { baseSha } = {}) {
     status: outcome.success ? "completed" : "failed",
     outcome
   });
-  // Remove from queue after durable write
-  try {
-    renameSync(entry.path, join(targetDir, `processed_${entry.name}`));
-  } catch {
-    // if rename across dirs fails on some FS, write+unlink pattern already has target written
-    try {
-      writeJson(entry.path.replace(GITHUB_NATIVE_QUEUE_DIR, targetDir), {
-        ...mission,
-        status: outcome.success ? "completed" : "failed",
-        outcome
-      });
-    } catch {}
+  if (existsSync(entry.path)) {
+    unlinkSync(entry.path);
   }
 
   return outcome;
