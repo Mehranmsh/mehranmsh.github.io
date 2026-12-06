@@ -9211,336 +9211,61 @@ export default {
           return json({success:true,status:finalStatus},200);
         }
         if (path === "/agent/v1/work-packages/scope-diagnostics" && method === "GET") {
+          // ROUTINE path only: aggregate status counts. No AI. No large ledger scans.
           let diagnosticStage = "package_status_summary";
           try {
-            return await runIntelligenceD1OperationWithRetry(async () => {
-          // Aggregate-only owner diagnostic: never return package IDs, task payloads, scope contents, or secrets.
-          diagnosticStage = "package_status_summary";
-          const diagnostics = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
-            "SELECT status,COUNT(*) AS package_count FROM intelligence_work_packages GROUP BY status ORDER BY status LIMIT 20"
-          ).all());
-          diagnosticStage = "package_scope_authorization";
-          const packageAuthorizationRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
-            "SELECT id,status,scope_json FROM intelligence_work_packages ORDER BY updated_at DESC LIMIT 50"
-          ).all());
-          diagnosticStage = "package_task_authorization";
-          const taskAuthorizationRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
-            "SELECT work_package_id,action_type FROM intelligence_tasks WHERE work_package_id IS NOT NULL ORDER BY updated_at DESC LIMIT 200"
-          ).all());
-          const taskActionsByPackage = new Map();
-          for (const taskRow of taskAuthorizationRows.results || []) {
-            const packageId = String(taskRow.work_package_id || "");
-            const actionType = String(taskRow.action_type || "");
-            if (!packageId || !actionType) continue;
-            if (!taskActionsByPackage.has(packageId)) taskActionsByPackage.set(packageId, []);
-            taskActionsByPackage.get(packageId).push(actionType);
-          }
-          const explicitlyAuthorizedByStatus = new Map();
-          const allowedActionsByPackage = new Map();
-          for (const packageRow of packageAuthorizationRows.results || []) {
-            const packageId = String(packageRow.id || "");
-            const status = cleanText(packageRow.status, 40) || "unknown";
-            const allowedActions = parseIntelligencePackageAllowedActions(packageRow.scope_json);
-            if (allowedActions && packageId) allowedActionsByPackage.set(packageId, allowedActions);
-            const taskActions = taskActionsByPackage.get(packageId) || [];
-            if (!allowedActions || taskActions.length === 0 || !taskActions.every(action => allowedActions.includes(action))) continue;
-            explicitlyAuthorizedByStatus.set(status, (explicitlyAuthorizedByStatus.get(status) || 0) + 1);
-          }
-          const authorizationDetailsTruncated =
-            (packageAuthorizationRows.results || []).length === 5000 ||
-            (taskAuthorizationRows.results || []).length === 20000;
-          const rows = (diagnostics.results || []).map(row => {
-            const packageCount = Math.max(0, Number(row.package_count) || 0);
-            const explicitlyAuthorizedCount = Math.max(0, Number(explicitlyAuthorizedByStatus.get(cleanText(row.status, 40) || "unknown")) || 0);
-            return {
+            const diagnostics = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+              "SELECT status,COUNT(*) AS package_count FROM intelligence_work_packages GROUP BY status ORDER BY status LIMIT 20"
+            ).all());
+            const byStatus = (diagnostics.results || []).map(row => ({
               status: cleanText(row.status, 40) || "unknown",
-              packageCount,
-              explicitlyAuthorizedCount,
-              reviewRequiredCount: Math.max(0, packageCount - explicitlyAuthorizedCount),
-              reviewRequiredCountExact: !authorizationDetailsTruncated,
-              authorizationDetailsTruncated
-            };
-          });
-          // Read-only breakdown for attention-required packages. Group by lifecycle state,
-          // deferred AI-only work, and bounded error codes; never expose task payloads or IDs.
-          diagnosticStage = "attention_task_breakdown";
-          const attentionTaskBreakdown = await env.DB.prepare(
-            "SELECT t.status AS task_status,CASE WHEN t.action_type='propose_code_patch' AND t.status IN ('queued','accepted','retry_wait') THEN 'deferred_ai_patch' WHEN t.status='awaiting_approval' THEN 'awaiting_approval' WHEN t.status IN ('blocked','failed','cancelled') THEN 'terminal_problem' WHEN t.status='in_progress' THEN 'active_execution' WHEN t.status IN ('queued','accepted','retry_wait') THEN 'pending_execution' WHEN t.status='completed' THEN 'completed' ELSE 'other' END AS category,CASE WHEN t.last_error_code IN ('dependency_terminal','dependency_missing','dependency_cross_package','attempt_limit_reached','unsupported_action','action_not_in_package_scope','approval_required','claim_expired_max_attempts','claim_expired_retry','transient_execution_error','retry_limit_reached','execution_blocked') THEN t.last_error_code WHEN t.last_error_code IS NULL OR t.last_error_code='' THEN 'no_error_code' WHEN length(t.last_error_code)<=48 AND t.last_error_code NOT GLOB '*[^a-z0-9_]*' THEN t.last_error_code ELSE 'other' END AS cause,COUNT(*) AS task_count FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status='attention_required' GROUP BY t.status,category,cause ORDER BY category,t.status,cause LIMIT 40"
-          ).all();
-          const attentionTaskBreakdownSummary = (attentionTaskBreakdown.results || []).map(row => ({
-            taskStatus: cleanText(row.task_status, 40) || "unknown",
-            category: cleanText(row.category, 40) || "other",
-            cause: cleanText(row.cause, 48) || "unknown",
-            taskCount: Math.max(0, Number(row.task_count) || 0)
-          }));
-          // Read-only audit of legacy attention-required packages missing acceptance criteria.
-          // We derive candidate criteria only from executor-owned report contracts and
-          // count a package as backfillable only when every criterion already verifies.
-          diagnosticStage = "legacy_objective_rows";
-          const legacyObjectiveRows = await env.DB.prepare(
-            "SELECT wp.id AS package_id,t.id,t.action_type,t.action_payload,t.status,t.result_text FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status='attention_required' AND (json_type(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END,'$.acceptanceCriteria') IS NULL OR json_array_length(CASE WHEN json_valid(wp.scope_json) THEN wp.scope_json ELSE '{}' END,'$.acceptanceCriteria')=0) ORDER BY wp.updated_at ASC,t.created_at ASC LIMIT 2000"
-          ).all();
-          const legacyTasksByPackage = new Map();
-          for (const row of legacyObjectiveRows.results || []) {
-            const packageId = String(row.package_id || "");
-            if (!packageId) continue;
-            if (!legacyTasksByPackage.has(packageId)) legacyTasksByPackage.set(packageId, []);
-            legacyTasksByPackage.get(packageId).push(row);
-          }
-          const legacyBackfillSummary = { inspected: legacyTasksByPackage.size, eligible: 0, notEligible: 0, reasons: {} };
-          for (const tasks of legacyTasksByPackage.values()) {
-            const candidate = assessLegacyObjectiveBackfillCandidate(tasks);
-            if (candidate.eligible) legacyBackfillSummary.eligible++;
-            else {
-              legacyBackfillSummary.notEligible++;
-              const reason = cleanText(candidate.reason, 80) || "unknown";
-              legacyBackfillSummary.reasons[reason] = (legacyBackfillSummary.reasons[reason] || 0) + 1;
-            }
-          }
-          legacyBackfillSummary.truncated = (legacyObjectiveRows.results || []).length === 2000;
-          diagnosticStage = "attention_objective_verification";
-          const attentionObjectiveVerification = await env.DB.prepare(
-            "SELECT COALESCE(json_extract(CASE WHEN json_valid(report_json) THEN report_json ELSE '{}' END,'$.objectiveVerification.reason'),'not_recorded') AS reason,COUNT(*) AS package_count,SUM(COALESCE(json_extract(CASE WHEN json_valid(report_json) THEN report_json ELSE '{}' END,'$.objectiveVerification.passed'),0)) AS criteria_passed,SUM(COALESCE(json_extract(CASE WHEN json_valid(report_json) THEN report_json ELSE '{}' END,'$.objectiveVerification.total'),0)) AS criteria_total FROM intelligence_work_packages WHERE status='attention_required' GROUP BY reason ORDER BY package_count DESC,reason LIMIT 20"
-          ).all();
-          diagnosticStage = "attention_objective_report_shapes";
-          const attentionObjectiveReportShapes = await env.DB.prepare(
-            "SELECT report_json FROM intelligence_work_packages WHERE status='attention_required'"
-          ).all();
-          const objectiveReportShapeSummary = {};
-          for (const row of attentionObjectiveReportShapes.results || []) {
-            const shape = classifyIntelligenceObjectiveReportShape(row.report_json);
-            objectiveReportShapeSummary[shape] = (objectiveReportShapeSummary[shape] || 0) + 1;
-          }
-          const attentionObjectiveVerificationSummary = (attentionObjectiveVerification.results || []).map(row => ({
-            reason: cleanText(row.reason, 80) || "not_recorded",
-            packageCount: Math.max(0, Number(row.package_count) || 0),
-            criteriaPassed: Math.max(0, Number(row.criteria_passed) || 0),
-            criteriaTotal: Math.max(0, Number(row.criteria_total) || 0)
-          }));
-          diagnosticStage = "task_ledger";
-          const taskLedger = await env.DB.prepare(
-            "SELECT wp.status AS package_status,t.status AS task_status,COUNT(*) AS task_count FROM intelligence_work_packages wp LEFT JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status IN ('queued','in_progress','waiting_retry','attention_required') GROUP BY wp.status,t.status ORDER BY wp.status,t.status LIMIT 30"
-          ).all();
-          const taskLedgerSummary = (taskLedger.results || []).map(row => ({
-            packageStatus: cleanText(row.package_status, 40) || "unknown",
-            taskStatus: cleanText(row.task_status, 40) || "no_tasks",
-            taskCount: Math.max(0, Number(row.task_count) || 0)
-          }));
-          diagnosticStage = "blocked_task_causes";
-          const blockedTaskCauses = await env.DB.prepare(
-            "SELECT CASE WHEN t.last_error_code IN ('dependency_terminal','dependency_missing','dependency_cross_package','attempt_limit_reached','unsupported_action','action_not_in_package_scope','approval_required','claim_expired_max_attempts','claim_expired_retry','transient_execution_error','retry_limit_reached','execution_blocked') THEN t.last_error_code ELSE CASE WHEN t.last_error_code IS NULL OR t.last_error_code='' THEN 'no_error_code' WHEN length(t.last_error_code)<=48 AND t.last_error_code NOT GLOB '*[^a-z0-9_]*' THEN t.last_error_code ELSE 'other' END END AS cause, COUNT(*) AS task_count FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status IN ('queued','in_progress','waiting_retry','attention_required') AND t.status IN ('blocked','failed','cancelled') GROUP BY cause ORDER BY cause LIMIT 20"
-          ).all();
-          const blockedTaskCauseSummary = (blockedTaskCauses.results || []).map(row => ({
-            cause: cleanText(row.cause, 48) || "unknown",
-            taskCount: Math.max(0, Number(row.task_count) || 0)
-          }));
-          // Read-only classification of non-retryable agent failures. Return only
-          // allowlisted categories and counts; never expose task IDs or result text.
-          diagnosticStage = "non_retryable_failures";
-          const nonRetryableRows = await env.DB.prepare(
-            "SELECT t.action_type,t.result_text FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status='attention_required' AND t.status IN ('blocked','failed','cancelled') AND t.last_error_code='non_retryable_agent_error' ORDER BY t.updated_at ASC LIMIT 250"
-          ).all();
-          const failureCategoryCounts = new Map();
-          for (const row of nonRetryableRows.results || []) {
-            const message = String(row.result_text || "").slice(0, 3000);
-            const structuredCode = /"failureCode"\s*:\s*"([a-z0-9_]+)"/i.exec(message)?.[1] || "";
-            const structuredCategories = new Set(["http_400_bad_request","http_401_unauthorized","http_403_forbidden","http_404_route_missing","http_409_conflict","http_422_unprocessable","http_429_rate_limited","http_5xx_server_error","http_authorization","http_input_rejected","http_route_missing","http_conflict_or_stale_claim","http_conflict_retryable","rate_limited","upstream_unavailable","timeout","aborted","network_transport","module_resolution","json_parse","invalid_json","test_assertion","schema_mismatch","executor_precondition_failed","unsupported_action","invalid_input","immutable_evidence_mismatch","acceptance_or_schema_verification","patch_request_contract_rejected","patch_generation_rejected","unclassified_executor_error","executor_unknown_error"]);
-            const category = structuredCategories.has(structuredCode) ? structuredCode : /acceptance verification failed/i.test(message) ? "acceptance_verification_failed"
-              : /failed independent schema verification/i.test(message) ? "schema_verification_failed"
-              : /unsupported action/i.test(message) ? "unsupported_action"
-              : /invalid (?:json|payload|task|report|checkpoint)/i.test(message) ? "invalid_input"
-              : /does not match the immutable/i.test(message) ? "immutable_evidence_mismatch"
-              : /not authorized|approval required/i.test(message) ? "authorization_blocker"
-              : /HTTP 400(?:\s|$)/i.test(message) ? "http_400_bad_request"
-              : /HTTP 401(?:\s|$)/i.test(message) ? "http_401_unauthorized"
-              : /HTTP 403(?:\s|$)/i.test(message) ? "http_403_forbidden"
-              : /HTTP 404(?:\s|$)/i.test(message) ? "http_404_route_missing"
-              : /HTTP 409(?:\s|$)/i.test(message) ? "http_409_conflict"
-              : /HTTP 422(?:\s|$)/i.test(message) ? "http_422_unprocessable"
-              : /HTTP 429(?:\s|$)/i.test(message) ? "http_429_rate_limited"
-              : /HTTP 5\d\d(?:\s|$)/i.test(message) ? "http_5xx_server_error"
-              : /HTTP (?:400|401|403|404|409|422|429|5\d\d)(?:\s|$)/i.test(message) ? "http_client_error"
-              : "other_non_retryable";
-            const action = ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(row.action_type)
-              ? row.action_type : "other";
-            const key = action + "|" + category;
-            failureCategoryCounts.set(key, (failureCategoryCounts.get(key) || 0) + 1);
-          }
-          const nonRetryableFailureDiagnostics = [...failureCategoryCounts.entries()]
-            .map(([key, taskCount]) => {
-              const [actionType, category] = key.split("|");
-              return { actionType, category, taskCount };
-            })
-            .sort((a,b) => b.taskCount-a.taskCount || a.actionType.localeCompare(b.actionType) || a.category.localeCompare(b.category));
-          const failureFingerprints = buildIntelligenceFailureFingerprints(nonRetryableRows.results || []);
-          diagnosticStage = "task_eligibility";
-          const taskEligibilityRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
-            "SELECT t.id,t.work_package_id,t.action_type,t.status,t.requires_approval,t.assigned_to,t.attempts,t.max_attempts,t.next_attempt_at FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status IN ('queued','in_progress','waiting_retry','attention_required') AND t.status IN ('queued','accepted','retry_wait') ORDER BY t.updated_at DESC LIMIT 5000"
-          ).all());
-          diagnosticStage = "task_eligibility_dependencies";
-          const dependencyRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
-            "SELECT d.task_id,d.depends_on_task_id,p.id AS dependency_id,p.work_package_id AS dependency_package_id,p.status AS dependency_status FROM intelligence_task_dependencies d LEFT JOIN intelligence_tasks p ON p.id=d.depends_on_task_id ORDER BY d.task_id LIMIT 10000"
-          ).all());
-          const dependenciesByTask = new Map();
-          for (const dependency of dependencyRows.results || []) {
-            const taskId = String(dependency.task_id || "");
-            if (!taskId) continue;
-            if (!dependenciesByTask.has(taskId)) dependenciesByTask.set(taskId, []);
-            dependenciesByTask.get(taskId).push(dependency);
-          }
-          const taskEligibilityCounts = new Map();
-          for (const task of taskEligibilityRows.results || []) {
-            const taskId = String(task.id || "");
-            const packageId = String(task.work_package_id || "");
-            const allowedActions = allowedActionsByPackage.get(packageId);
-            const dependencies = dependenciesByTask.get(taskId) || [];
-            let eligibility = "eligible";
-            if (Number(task.requires_approval) !== 0) eligibility = "approval_required";
-            else if (!["mehran_intelligence","shared"].includes(String(task.assigned_to || ""))) eligibility = "not_assigned_to_runner";
-            else if (!INTELLIGENCE_PACKAGE_ACTION_ALLOWLIST.has(String(task.action_type || ""))) eligibility = "unsupported_action";
-            else if (Number(task.attempts || 0) >= Number(task.max_attempts || 3)) eligibility = "attempt_limit_reached";
-            else if (task.next_attempt_at && Number.isFinite(Date.parse(task.next_attempt_at)) && Date.parse(task.next_attempt_at) > Date.now()) eligibility = "retry_not_due";
-            else if (!allowedActions || !allowedActions.includes(String(task.action_type || ""))) eligibility = "action_not_in_package_scope";
-            else if (dependencies.some(item => !item.dependency_id)) eligibility = "dependency_missing";
-            else if (dependencies.some(item => String(item.dependency_package_id || "") !== packageId)) eligibility = "dependency_cross_package";
-            else if (dependencies.some(item => ["blocked","failed","cancelled"].includes(String(item.dependency_status || "")))) eligibility = "dependency_terminal";
-            else if (dependencies.some(item => String(item.dependency_status || "") !== "completed")) eligibility = "dependency_pending";
-            taskEligibilityCounts.set(eligibility, (taskEligibilityCounts.get(eligibility) || 0) + 1);
-          }
-          const taskEligibilitySummary = [...taskEligibilityCounts.entries()].sort(([a],[b]) => a.localeCompare(b)).map(([eligibility,taskCount]) => ({
-            eligibility: cleanText(eligibility, 48) || "unknown",
-            taskCount: Math.max(0, Number(taskCount) || 0)
-          }));
-          // Owner-only, bounded blocker details make a generator 409 actionable.
-          // Never return task payloads, scope contents, user data, or credentials.
-          diagnosticStage = "blocker_rows";
-          const blockerRows = await env.DB.prepare(
-            "SELECT wp.id,wp.title,wp.status,wp.updated_at," +
-            "(SELECT COUNT(*) FROM intelligence_tasks t WHERE t.work_package_id=wp.id AND t.status='queued') AS queued_tasks," +
-            "(SELECT COUNT(*) FROM intelligence_tasks t WHERE t.work_package_id=wp.id AND t.status='accepted') AS accepted_tasks," +
-            "(SELECT COUNT(*) FROM intelligence_tasks t WHERE t.work_package_id=wp.id AND t.status='in_progress') AS in_progress_tasks," +
-            "(SELECT COUNT(*) FROM intelligence_tasks t WHERE t.work_package_id=wp.id AND t.status='retry_wait') AS retry_wait_tasks," +
-            "(SELECT COUNT(*) FROM intelligence_tasks t WHERE t.work_package_id=wp.id AND t.status='awaiting_approval') AS approval_tasks," +
-            "(SELECT COUNT(*) FROM intelligence_tasks t WHERE t.work_package_id=wp.id AND t.status IN ('blocked','failed','cancelled')) AS terminal_problem_tasks " +
-            "FROM intelligence_work_packages wp WHERE wp.status IN ('queued','in_progress','waiting_retry') " +
-            "ORDER BY CASE wp.status WHEN 'in_progress' THEN 0 WHEN 'waiting_retry' THEN 1 ELSE 2 END,wp.updated_at ASC LIMIT 10"
-          ).all();
-          diagnosticStage = "blocker_task_diagnostics";
-          const blockerTaskDiagnostics = await env.DB.prepare(
-            "SELECT t.work_package_id," +
-            "CASE WHEN t.action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') THEN t.action_type ELSE 'other' END AS action_type," +
-            "CASE WHEN t.last_error_code IN ('dependency_terminal','dependency_missing','dependency_cross_package','attempt_limit_reached','unsupported_action','action_not_in_package_scope','approval_required','claim_expired_max_attempts','claim_expired_retry','transient_execution_error','retry_limit_reached','execution_blocked','non_retryable_agent_error') THEN t.last_error_code WHEN t.last_error_code IS NULL OR t.last_error_code='' THEN 'no_error_code' WHEN length(t.last_error_code)<=48 AND t.last_error_code NOT GLOB '*[^a-z0-9_]*' THEN t.last_error_code ELSE 'other' END AS cause," +
-            "COUNT(*) AS task_count FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id " +
-            "WHERE wp.status IN ('queued','in_progress','waiting_retry') AND t.status IN ('blocked','failed','cancelled') " +
-            "GROUP BY t.work_package_id,action_type,cause ORDER BY t.work_package_id,action_type,cause LIMIT 120"
-          ).all();
-          const blockerCauseRows = (blockerTaskDiagnostics.results || []).map(row => ({
-            packageId: cleanText(row.work_package_id, 100),
-            actionType: ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(row.action_type) ? row.action_type : "other",
-            cause: /^[a-z0-9_]{1,48}$/.test(String(row.cause || "")) ? row.cause : "other",
-            taskCount: Math.max(0, Number(row.task_count) || 0)
-          }));
-          const blockers = (blockerRows.results || []).map(row => ({
-            id: cleanText(row.id, 100),
-            title: cleanText(row.title, 120),
-            status: cleanText(row.status, 40),
-            updatedAt: row.updated_at || null,
-            tasks: {
-              queued: Math.max(0, Number(row.queued_tasks) || 0),
-              accepted: Math.max(0, Number(row.accepted_tasks) || 0),
-              inProgress: Math.max(0, Number(row.in_progress_tasks) || 0),
-              retryWaiting: Math.max(0, Number(row.retry_wait_tasks) || 0),
-              awaitingApproval: Math.max(0, Number(row.approval_tasks) || 0),
-              terminalProblem: Math.max(0, Number(row.terminal_problem_tasks) || 0)
-            },
-            terminalCauses: blockerCauseRows.filter(item => item.packageId === cleanText(row.id, 100)).map(({actionType,cause,taskCount}) => ({actionType,cause,taskCount}))
-          }));
-          diagnosticStage = "generator_lock";
-          const generatorLock = await env.DB.prepare(
-            "SELECT status,expires_at,updated_at,CASE WHEN datetime(expires_at)>datetime('now') THEN 1 ELSE 0 END AS lease_active FROM intelligence_mission_generator_lock WHERE id=1"
-          ).first();
-          return json({
-            success: true,
-            readOnly: true,
-            aggregateOnly: false,
-            packages: {
-              total: rows.reduce((sum, row) => sum + row.packageCount, 0),
-              explicitlyAuthorized: rows.reduce((sum, row) => sum + row.explicitlyAuthorizedCount, 0),
-              reviewRequired: rows.reduce((sum, row) => sum + row.reviewRequiredCount, 0),
-              blockerCount: rows.filter(row => ["queued","in_progress","waiting_retry"].includes(row.status)).reduce((sum,row) => sum + row.packageCount, 0),
-              attentionRequiredCount: rows.filter(row => row.status === "attention_required").reduce((sum,row) => sum + row.packageCount, 0),
-              byStatus: rows,
-              blockers,
-              blockersTruncated: blockers.length === 10
-            },
-            taskLedger: taskLedgerSummary,
-            attentionRequiredDiagnostics: {
-              taskBreakdown: attentionTaskBreakdownSummary,
-              objectiveVerification: attentionObjectiveVerificationSummary,
-              objectiveReportShapes: objectiveReportShapeSummary,
-              legacyObjectiveBackfill: legacyBackfillSummary
-            },
-            blockedTaskCauses: blockedTaskCauseSummary,
-            nonRetryableFailureDiagnostics: {
-              inspected: (nonRetryableRows.results || []).length,
-              truncated: (nonRetryableRows.results || []).length === 250,
-              categories: nonRetryableFailureDiagnostics,
-              failureFingerprints
-            },
-            remediationPlan: buildIntelligenceRemediationPlan({
-              nonRetryableFailureDiagnostics: { categories: nonRetryableFailureDiagnostics },
-              failureFingerprints,
-              blockedTaskCauses: blockedTaskCauseSummary,
-              taskEligibility: taskEligibilitySummary
-            }),
-            taskEligibility: taskEligibilitySummary,
-            generatorLock: generatorLock ? {
-              status: cleanText(generatorLock.status, 24) || "unknown",
-              leaseActive: Number(generatorLock.lease_active) === 1,
-              expiresAt: generatorLock.expires_at || null,
-              updatedAt: generatorLock.updated_at || null
-            } : { status: "absent", leaseActive: false, expiresAt: null, updatedAt: null }
-          });
+              packageCount: Math.max(0, Number(row.package_count) || 0)
+            }));
+            const total = byStatus.reduce((sum, row) => sum + row.packageCount, 0);
+            const attentionRequiredCount = byStatus
+              .filter(row => row.status === "attention_required")
+              .reduce((sum, row) => sum + row.packageCount, 0);
+            return json({
+              success: true,
+              readOnly: true,
+              partial: true,
+              routineOnly: true,
+              packages: { total, attentionRequiredCount, byStatus },
+              taskLedger: [],
+              blockedTaskCauses: [],
+              nonRetryableFailureDiagnostics: { inspected: 0, truncated: false, categories: [], failureFingerprints: [] },
+              attentionRequiredDiagnostics: { taskBreakdown: [], objectiveVerification: [], objectiveReportShapes: {} },
+              taskEligibility: [],
+              generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }
             });
           } catch (diagnosticError) {
-  let safeStage = "unknown";
-  let safeCode = "unknown";
-  let safeErrorName = "Error";
-  let safeD1Detail = "";
-  try {
-    if (/^[a-z0-9_]{1,48}$/.test(String(diagnosticStage || ""))) safeStage = String(diagnosticStage);
-  } catch {}
-  try {
-    safeCode = classifyIntelligenceTaskNextError(diagnosticError);
-    if (typeof safeCode !== "string" || !/^[a-z0-9_]{1,64}$/.test(safeCode)) safeCode = "unknown";
-  } catch { safeCode = "classifier_failed"; }
-  try {
-    const n = diagnosticError && diagnosticError.name;
-    if (typeof n === "string" && /^[A-Za-z0-9_]{1,40}$/.test(n)) safeErrorName = n;
-  } catch {}
-  try {
-    const msg = String(diagnosticError && (diagnosticError.message || diagnosticError) || "").slice(0, 120);
-    safeD1Detail = msg.replace(/[^a-zA-Z0-9_ .:\-]/g, "").slice(0, 80);
-  } catch {}
-  try {
-    console.error("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE", {
-      stage: safeStage, code: safeCode, errorName: safeErrorName, detail: safeD1Detail
-    });
-  } catch {}
-  return json({
-    success: true,
-    readOnly: true,
-    partial: true,
-    diagnostic: { stage: safeStage, code: safeCode, errorName: safeErrorName, detail: safeD1Detail },
-    packages: { total: 0, attentionRequiredCount: 0, byStatus: [] },
-    taskLedger: [],
-    blockedTaskCauses: [],
-    nonRetryableFailureDiagnostics: { inspected: 0, truncated: false, categories: [], failureFingerprints: [] },
-    attentionRequiredDiagnostics: { taskBreakdown: [], objectiveVerification: [], objectiveReportShapes: {} },
-    taskEligibility: [],
-    generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }
-  });
-}
+            let safeStage = "unknown";
+            let safeCode = "unknown";
+            try {
+              if (/^[a-z0-9_]{1,48}$/.test(String(diagnosticStage || ""))) safeStage = String(diagnosticStage);
+            } catch {}
+            try {
+              safeCode = classifyIntelligenceTaskNextError(diagnosticError);
+              if (typeof safeCode !== "string" || !/^[a-z0-9_]{1,64}$/.test(safeCode)) safeCode = "unknown";
+            } catch { safeCode = "classifier_failed"; }
+            try {
+              console.error("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE", { stage: safeStage, code: safeCode });
+            } catch {}
+            return json({
+              success: true,
+              readOnly: true,
+              partial: true,
+              routineOnly: true,
+              diagnostic: { stage: safeStage, code: safeCode },
+              packages: { total: 0, attentionRequiredCount: 0, byStatus: [] },
+              taskLedger: [],
+              blockedTaskCauses: [],
+              nonRetryableFailureDiagnostics: { inspected: 0, truncated: false, categories: [], failureFingerprints: [] },
+              attentionRequiredDiagnostics: { taskBreakdown: [], objectiveVerification: [], objectiveReportShapes: {} },
+              taskEligibility: [],
+              generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }
+            });
+          }
         }
         if (path === "/agent/v1/work-packages/pending-finalization" && method === "GET") {
 
