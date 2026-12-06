@@ -388,6 +388,16 @@ async function generateMultiFilePatchArtifact({
   };
 }
 
+export function buildPatchGenerationRequestHashPayload({ baseSha, objective, targetPath, targetPaths, repairRuleId }) {
+  const paths = Array.isArray(targetPaths) && targetPaths.length ? targetPaths : [targetPath];
+  return [
+    String(baseSha || ""),
+    String(objective || "").trim(),
+    paths.join("\n"),
+    String(repairRuleId || "ai")
+  ].join("\n");
+}
+
 export async function generatePatchArtifact({
   env,
   baseSha,
