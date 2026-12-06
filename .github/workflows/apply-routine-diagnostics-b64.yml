@@ -13,28 +13,47 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Replace scope-diagnostics with routine-only handler
+      - name: Patch outer catch for D1 free-tier message
         run: |
           set -euo pipefail
           git config user.name "Mehranmsh"
           git config user.email "mehran79mehran@gmail.com"
           python3 <<'PY'
           from pathlib import Path
-          import base64, subprocess
+          import subprocess
           path = Path('worker.js')
           src = path.read_text()
-          start = src.find('if (path === "/agent/v1/work-packages/scope-diagnostics" && method === "GET")')
-          end = src.find('if (path === "/agent/v1/work-packages/pending-finalization"', start)
-          if start < 0 or end < 0:
-              raise SystemExit(f'markers missing start={start} end={end}')
-          b64 = "aWYgKHBhdGggPT09ICIvYWdlbnQvdjEvd29yay1wYWNrYWdlcy9zY29wZS1kaWFnbm9zdGljcyIgJiYgbWV0aG9kID09PSAiR0VUIikgewogICAgICAgICAgLy8gUk9VVElORSBwYXRoIG9ubHk6IGFnZ3JlZ2F0ZSBzdGF0dXMgY291bnRzLiBObyBBSS4gTm8gbGFyZ2UgbGVkZ2VyIHNjYW5zLgogICAgICAgICAgbGV0IGRpYWdub3N0aWNTdGFnZSA9ICJwYWNrYWdlX3N0YXR1c19zdW1tYXJ5IjsKICAgICAgICAgIHRyeSB7CiAgICAgICAgICAgIGNvbnN0IGRpYWdub3N0aWNzID0gYXdhaXQgcnVuSW50ZWxsaWdlbmNlRDFPcGVyYXRpb25XaXRoUmV0cnkoKCkgPT4gZW52LkRCLnByZXBhcmUoCiAgICAgICAgICAgICAgIlNFTEVDVCBzdGF0dXMsQ09VTlQoKikgQVMgcGFja2FnZV9jb3VudCBGUk9NIGludGVsbGlnZW5jZV93b3JrX3BhY2thZ2VzIEdST1VQIEJZIHN0YXR1cyBPUkRFUiBCWSBzdGF0dXMgTElNSVQgMjAiCiAgICAgICAgICAgICkuYWxsKCkpOwogICAgICAgICAgICBjb25zdCBieVN0YXR1cyA9IChkaWFnbm9zdGljcy5yZXN1bHRzIHx8IFtdKS5tYXAocm93ID0+ICh7CiAgICAgICAgICAgICAgc3RhdHVzOiBjbGVhblRleHQocm93LnN0YXR1cywgNDApIHx8ICJ1bmtub3duIiwKICAgICAgICAgICAgICBwYWNrYWdlQ291bnQ6IE1hdGgubWF4KDAsIE51bWJlcihyb3cucGFja2FnZV9jb3VudCkgfHwgMCkKICAgICAgICAgICAgfSkpOwogICAgICAgICAgICBjb25zdCB0b3RhbCA9IGJ5U3RhdHVzLnJlZHVjZSgoc3VtLCByb3cpID0+IHN1bSArIHJvdy5wYWNrYWdlQ291bnQsIDApOwogICAgICAgICAgICBjb25zdCBhdHRlbnRpb25SZXF1aXJlZENvdW50ID0gYnlTdGF0dXMKICAgICAgICAgICAgICAuZmlsdGVyKHJvdyA9PiByb3cuc3RhdHVzID09PSAiYXR0ZW50aW9uX3JlcXVpcmVkIikKICAgICAgICAgICAgICAucmVkdWNlKChzdW0sIHJvdykgPT4gc3VtICsgcm93LnBhY2thZ2VDb3VudCwgMCk7CiAgICAgICAgICAgIHJldHVybiBqc29uKHsKICAgICAgICAgICAgICBzdWNjZXNzOiB0cnVlLAogICAgICAgICAgICAgIHJlYWRPbmx5OiB0cnVlLAogICAgICAgICAgICAgIHBhcnRpYWw6IHRydWUsCiAgICAgICAgICAgICAgcm91dGluZU9ubHk6IHRydWUsCiAgICAgICAgICAgICAgcGFja2FnZXM6IHsgdG90YWwsIGF0dGVudGlvblJlcXVpcmVkQ291bnQsIGJ5U3RhdHVzIH0sCiAgICAgICAgICAgICAgdGFza0xlZGdlcjogW10sCiAgICAgICAgICAgICAgYmxvY2tlZFRhc2tDYXVzZXM6IFtdLAogICAgICAgICAgICAgIG5vblJldHJ5YWJsZUZhaWx1cmVEaWFnbm9zdGljczogeyBpbnNwZWN0ZWQ6IDAsIHRydW5jYXRlZDogZmFsc2UsIGNhdGVnb3JpZXM6IFtdLCBmYWlsdXJlRmluZ2VycHJpbnRzOiBbXSB9LAogICAgICAgICAgICAgIGF0dGVudGlvblJlcXVpcmVkRGlhZ25vc3RpY3M6IHsgdGFza0JyZWFrZG93bjogW10sIG9iamVjdGl2ZVZlcmlmaWNhdGlvbjogW10sIG9iamVjdGl2ZVJlcG9ydFNoYXBlczoge30gfSwKICAgICAgICAgICAgICB0YXNrRWxpZ2liaWxpdHk6IFtdLAogICAgICAgICAgICAgIGdlbmVyYXRvckxvY2s6IHsgc3RhdHVzOiAidW5rbm93biIsIGxlYXNlQWN0aXZlOiBmYWxzZSwgZXhwaXJlc0F0OiBudWxsLCB1cGRhdGVkQXQ6IG51bGwgfQogICAgICAgICAgICB9KTsKICAgICAgICAgIH0gY2F0Y2ggKGRpYWdub3N0aWNFcnJvcikgewogICAgICAgICAgICBsZXQgc2FmZVN0YWdlID0gInVua25vd24iOwogICAgICAgICAgICBsZXQgc2FmZUNvZGUgPSAidW5rbm93biI7CiAgICAgICAgICAgIHRyeSB7CiAgICAgICAgICAgICAgaWYgKC9eW2EtejAtOV9dezEsNDh9JC8udGVzdChTdHJpbmcoZGlhZ25vc3RpY1N0YWdlIHx8ICIiKSkpIHNhZmVTdGFnZSA9IFN0cmluZyhkaWFnbm9zdGljU3RhZ2UpOwogICAgICAgICAgICB9IGNhdGNoIHt9CiAgICAgICAgICAgIHRyeSB7CiAgICAgICAgICAgICAgc2FmZUNvZGUgPSBjbGFzc2lmeUludGVsbGlnZW5jZVRhc2tOZXh0RXJyb3IoZGlhZ25vc3RpY0Vycm9yKTsKICAgICAgICAgICAgICBpZiAodHlwZW9mIHNhZmVDb2RlICE9PSAic3RyaW5nIiB8fCAhL15bYS16MC05X117MSw2NH0kLy50ZXN0KHNhZmVDb2RlKSkgc2FmZUNvZGUgPSAidW5rbm93biI7CiAgICAgICAgICAgIH0gY2F0Y2ggeyBzYWZlQ29kZSA9ICJjbGFzc2lmaWVyX2ZhaWxlZCI7IH0KICAgICAgICAgICAgdHJ5IHsKICAgICAgICAgICAgICBjb25zb2xlLmVycm9yKCJJTlRFTExJR0VOQ0VfU0NPUEVfRElBR05PU1RJQ1NfRkFJTFVSRSIsIHsgc3RhZ2U6IHNhZmVTdGFnZSwgY29kZTogc2FmZUNvZGUgfSk7CiAgICAgICAgICAgIH0gY2F0Y2gge30KICAgICAgICAgICAgcmV0dXJuIGpzb24oewogICAgICAgICAgICAgIHN1Y2Nlc3M6IHRydWUsCiAgICAgICAgICAgICAgcmVhZE9ubHk6IHRydWUsCiAgICAgICAgICAgICAgcGFydGlhbDogdHJ1ZSwKICAgICAgICAgICAgICByb3V0aW5lT25seTogdHJ1ZSwKICAgICAgICAgICAgICBkaWFnbm9zdGljOiB7IHN0YWdlOiBzYWZlU3RhZ2UsIGNvZGU6IHNhZmVDb2RlIH0sCiAgICAgICAgICAgICAgcGFja2FnZXM6IHsgdG90YWw6IDAsIGF0dGVudGlvblJlcXVpcmVkQ291bnQ6IDAsIGJ5U3RhdHVzOiBbXSB9LAogICAgICAgICAgICAgIHRhc2tMZWRnZXI6IFtdLAogICAgICAgICAgICAgIGJsb2NrZWRUYXNrQ2F1c2VzOiBbXSwKICAgICAgICAgICAgICBub25SZXRyeWFibGVGYWlsdXJlRGlhZ25vc3RpY3M6IHsgaW5zcGVjdGVkOiAwLCB0cnVuY2F0ZWQ6IGZhbHNlLCBjYXRlZ29yaWVzOiBbXSwgZmFpbHVyZUZpbmdlcnByaW50czogW10gfSwKICAgICAgICAgICAgICBhdHRlbnRpb25SZXF1aXJlZERpYWdub3N0aWNzOiB7IHRhc2tCcmVha2Rvd246IFtdLCBvYmplY3RpdmVWZXJpZmljYXRpb246IFtdLCBvYmplY3RpdmVSZXBvcnRTaGFwZXM6IHt9IH0sCiAgICAgICAgICAgICAgdGFza0VsaWdpYmlsaXR5OiBbXSwKICAgICAgICAgICAgICBnZW5lcmF0b3JMb2NrOiB7IHN0YXR1czogInVua25vd24iLCBsZWFzZUFjdGl2ZTogZmFsc2UsIGV4cGlyZXNBdDogbnVsbCwgdXBkYXRlZEF0OiBudWxsIH0KICAgICAgICAgICAgfSk7CiAgICAgICAgICB9CiAgICAgICAgfQogICAgICAgIA=="
-          handler = base64.b64decode(b64).decode()
-          path.write_text(src[:start] + handler + src[end:])
-          r = subprocess.run(['node','--check','worker.js'], capture_output=True, text=True)
+          marker = 'return error("Internal service error", 500);'
+          idx = src.rfind('MEHRAN MSH Worker error:')
+          if idx < 0:
+              raise SystemExit('worker error log missing')
+          ridx = src.find(marker, idx)
+          if ridx < 0:
+              raise SystemExit('outer 500 return missing')
+          if 'd1_free_tier_row_read_limit' in src[idx:ridx + 400]:
+              print('already patched')
+          else:
+              injection = '''if (/exceeded D1.s free tier daily row read limit|daily row read limit/i.test(String(err?.message || err || ""))) {
+        return json({
+          success: false,
+          error: "D1 free tier daily row read limit exceeded",
+          diagnostic: { stage: "d1_quota", code: "d1_free_tier_row_read_limit", retryAfter: "utc_midnight" }
+        }, 503);
+      }
+
+      '''
+              src = src[:ridx] + injection + src[ridx:]
+              path.write_text(src)
+              print('patched outer catch')
+          r = subprocess.run(['node', '--check', 'worker.js'], capture_output=True, text=True)
           if r.returncode != 0:
               raise SystemExit(r.stderr or 'syntax fail')
-          print('routine-only diagnostics applied')
+          print('syntax ok')
           PY
           git add worker.js
-          git commit -m "fix(intelligence): routine-only scope-diagnostics (status counts only, no AI)"
-          git push origin HEAD:main
+          if git diff --cached --quiet; then
+            echo no changes
+          else
+            git commit -m "fix(intelligence): return 503 for D1 free-tier row-read exhaustion"
+            git push origin HEAD:main
+          fi
