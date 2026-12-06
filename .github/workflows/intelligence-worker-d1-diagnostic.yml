@@ -33,6 +33,29 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Run owner-authenticated read-only D1 self-diagnostic
+        env:
+          MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const token = process.env.MEHRAN_ORCHESTRATOR_TOKEN || "";
+          if (token.length < 40) throw new Error("Owner orchestration token is not configured.");
+          const endpoint = "https://mehran-msh-auth.mehran79mehran.workers.dev/agent/v1/d1/self-diagnostics";
+          let response;
+          let payload;
+          for (let attempt = 1; attempt <= 12; attempt++) {
+            response = await fetch(endpoint, { headers: { Authorization: "Bearer " + token } });
+            payload = await response.json().catch(() => ({ success: false, diagnostic: { category: "invalid_json_response" } }));
+            if (response.status !== 404) break;
+            await new Promise(resolve => setTimeout(resolve, 10000));
+          }
+          console.log("D1 self-diagnostic safe result: " + JSON.stringify(payload));
+          if (!response || response.status !== 200 || payload.success !== true || payload.readOnly !== true) {
+            process.exitCode = 1;
+          }
+          NODE
+
       - name: Capture sanitized live Worker error
         env:
           CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -95,26 +118,5 @@ jobs:
           }));
           NODE
 
-      - name: Run owner-authenticated read-only D1 self-diagnostic
-        env:
-          MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
-        run: |
-          set -euo pipefail
-          node --input-type=module <<'NODE'
-          const token = process.env.MEHRAN_ORCHESTRATOR_TOKEN || "";
-          if (token.length < 40) throw new Error("Owner orchestration token is not configured.");
-          const endpoint = "https://mehran-msh-auth.mehran79mehran.workers.dev/agent/v1/d1/self-diagnostics";
-          let response;
-          let payload;
-          for (let attempt = 1; attempt <= 12; attempt++) {
-            response = await fetch(endpoint, { headers: { Authorization: "Bearer " + token } });
-            payload = await response.json().catch(() => ({ success: false, diagnostic: { category: "invalid_json_response" } }));
-            if (response.status !== 404) break;
-            await new Promise(resolve => setTimeout(resolve, 10000));
-          }
-          console.log("D1 self-diagnostic safe result: " + JSON.stringify(payload));
-          if (!response || response.status !== 200 || payload.success !== true || payload.readOnly !== true) {
-            process.exitCode = 1;
-          }
-          NODE
+
 
