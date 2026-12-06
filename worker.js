@@ -9239,33 +9239,44 @@ export default {
               generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }
             });
           } catch (diagnosticError) {
-            let safeStage = "unknown";
-            let safeCode = "unknown";
-            try {
-              if (/^[a-z0-9_]{1,48}$/.test(String(diagnosticStage || ""))) safeStage = String(diagnosticStage);
-            } catch {}
-            try {
-              safeCode = classifyIntelligenceTaskNextError(diagnosticError);
-              if (typeof safeCode !== "string" || !/^[a-z0-9_]{1,64}$/.test(safeCode)) safeCode = "unknown";
-            } catch { safeCode = "classifier_failed"; }
-            try {
-              console.error("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE", { stage: safeStage, code: safeCode });
-            } catch {}
-            return json({
-              success: true,
-              readOnly: true,
-              partial: true,
-              routineOnly: true,
-              diagnostic: { stage: safeStage, code: safeCode },
-              packages: { total: 0, attentionRequiredCount: 0, byStatus: [] },
-              taskLedger: [],
-              blockedTaskCauses: [],
-              nonRetryableFailureDiagnostics: { inspected: 0, truncated: false, categories: [], failureFingerprints: [] },
-              attentionRequiredDiagnostics: { taskBreakdown: [], objectiveVerification: [], objectiveReportShapes: {} },
-              taskEligibility: [],
-              generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }
-            });
-          }
+  let safeStage = "unknown";
+  let safeCode = "unknown";
+  let safeErrorName = "Error";
+  let safeD1Detail = "";
+  try {
+    if (/^[a-z0-9_]{1,48}$/.test(String(diagnosticStage || ""))) safeStage = String(diagnosticStage);
+  } catch {}
+  try {
+    safeCode = classifyIntelligenceTaskNextError(diagnosticError);
+    if (typeof safeCode !== "string" || !/^[a-z0-9_]{1,64}$/.test(safeCode)) safeCode = "unknown";
+  } catch { safeCode = "classifier_failed"; }
+  try {
+    const n = diagnosticError && diagnosticError.name;
+    if (typeof n === "string" && /^[A-Za-z0-9_]{1,40}$/.test(n)) safeErrorName = n;
+  } catch {}
+  try {
+    const msg = String(diagnosticError && (diagnosticError.message || diagnosticError) || "").slice(0, 120);
+    safeD1Detail = msg.replace(/[^a-zA-Z0-9_ .:\-]/g, "").slice(0, 80);
+  } catch {}
+  try {
+    console.error("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE", {
+      stage: safeStage, code: safeCode, errorName: safeErrorName, detail: safeD1Detail
+    });
+  } catch {}
+  return json({
+    success: true,
+    readOnly: true,
+    partial: true,
+    diagnostic: { stage: safeStage, code: safeCode, errorName: safeErrorName, detail: safeD1Detail },
+    packages: { total: 0, attentionRequiredCount: 0, byStatus: [] },
+    taskLedger: [],
+    blockedTaskCauses: [],
+    nonRetryableFailureDiagnostics: { inspected: 0, truncated: false, categories: [], failureFingerprints: [] },
+    attentionRequiredDiagnostics: { taskBreakdown: [], objectiveVerification: [], objectiveReportShapes: {} },
+    taskEligibility: [],
+    generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }
+  });
+}
         }
         if (path === "/agent/v1/work-packages/pending-finalization" && method === "GET") {
 
