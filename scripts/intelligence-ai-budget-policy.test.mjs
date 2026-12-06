@@ -44,3 +44,19 @@ test("explicit reservation requests and output sizes are clamped", () => {
   assert.equal(plan.maxTokens, 1400);
   assert.equal(plan.maxInputChars, 24000);
 });
+
+
+test("only complex analysis and bounded code-repair operations are admitted to inference", () => {
+  for (const operation of [
+    "root_cause_analysis", "security_audit", "recovery_decision",
+    "self_repair_validation", "patch_proposal", "mission_plan", "repository_analysis"
+  ]) {
+    assert.equal(planIntelligenceAIBudget({ operation }).inferenceAllowed, true, operation);
+  }
+});
+
+test("routine, conversational, and unknown operations are denied before provider inference", () => {
+  for (const operation of ["routine_summary", "answer", "owner_chat", "unknown", ""]) {
+    assert.equal(planIntelligenceAIBudget({ operation }).inferenceAllowed, false, operation);
+  }
+});
