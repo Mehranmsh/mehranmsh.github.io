@@ -27,6 +27,7 @@ function makeDb({ failAt = "", missingTable = "", missingColumn = "" } = {}) {
         async all() {
           if (failAt === "claim_recovery_query" && sql.includes("COALESCE(attempts,0)>=COALESCE(max_attempts,3)") && sql.includes("ORDER BY agent_claimed_at ASC LIMIT 100")) throw new Error("D1_ERROR: internal database error");
           if (failAt === "claim_recovery_datetime" && sql.includes("datetime(agent_claimed_at)")) throw new Error("D1_ERROR: internal database error");
+          if (failAt === "claim_recovery_count" && sql.startsWith("SELECT COUNT(*) AS row_count FROM intelligence_tasks")) throw new Error("D1_ERROR: internal database error");
           if (failAt === "table_schema_lookup" && sql.startsWith("PRAGMA table_info")) throw new Error("database is locked");
           if (failAt === "column_lookup") throw new Error("no such column: broken");
           const table = sql.match(/^PRAGMA table_info\(([a-z_]+)\)$/)?.[1];
@@ -105,5 +106,14 @@ test("isolates the live claim-recovery datetime predicate as a bounded read-only
   assert.equal(result.success, false);
   assert.equal(result.readOnly, true);
   assert.equal(result.diagnostic.stage, "claim_recovery_probe_datetime");
+  assert.equal(result.diagnostic.category, "database_internal_error");
+});
+
+
+test("isolates a task-table aggregate failure without exposing row counts", async () => {
+  const result = await runIntelligenceD1ReadOnlySelfDiagnostic(makeDb({ failAt: "claim_recovery_count" }));
+  assert.equal(result.success, false);
+  assert.equal(result.readOnly, true);
+  assert.equal(result.diagnostic.stage, "claim_recovery_probe_count");
   assert.equal(result.diagnostic.category, "database_internal_error");
 });
