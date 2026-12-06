@@ -100,3 +100,46 @@ test("runner retry flag is enabled only for blocked transient failures", () => {
   assert.equal(shouldRetryIntelligenceTaskResult("blocked", JSON.stringify({ failureCode: "executor_unknown_error" })), false);
   assert.equal(shouldRetryIntelligenceTaskResult("completed", JSON.stringify({ failureCode: "http_5xx_server_error" })), false);
 });
+
+
+test("retries one corrected context-only generated diff when the safe shape evidence is exact", () => {
+  const result = classifyIntelligenceFailure("Bounded runner failed: http_input_rejected. Safe diagnostic: " + JSON.stringify({
+    actionType: "propose_code_patch",
+    stage: "generated_diff_validation",
+    diagnosticCode: "generated_diff_validation_failed",
+    validationReason: "contains_non_addition",
+    correctiveRetryAttempted: true,
+    diffShape: {
+      exactPath: true,
+      thirdLineLooksLikeHunk: true,
+      additions: 0,
+      deletions: 0,
+      contexts: 1
+    }
+  }));
+  assert.equal(result.kind, "transient");
+  assert.equal(result.quarantine, false);
+});
+
+test("does not retry generated diff failures without exact context-only evidence", () => {
+  const base = {
+    actionType: "propose_code_patch",
+    stage: "generated_diff_validation",
+    diagnosticCode: "generated_diff_validation_failed",
+    validationReason: "contains_non_addition",
+    correctiveRetryAttempted: true,
+    diffShape: { exactPath: true, thirdLineLooksLikeHunk: true, additions: 0, deletions: 0, contexts: 1 }
+  };
+  const cases = [
+    { ...base, correctiveRetryAttempted: false },
+    { ...base, actionType: "inspect_repository" },
+    { ...base, diffShape: { ...base.diffShape, exactPath: false } },
+    { ...base, diffShape: { ...base.diffShape, additions: 1 } },
+    { ...base, validationReason: "path_mismatch" }
+  ];
+  for (const diagnostic of cases) {
+    const result = classifyIntelligenceFailure("Safe diagnostic: " + JSON.stringify(diagnostic));
+    assert.equal(result.kind, "known_permanent");
+    assert.equal(result.quarantine, false);
+  }
+});
