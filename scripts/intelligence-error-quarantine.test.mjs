@@ -121,6 +121,34 @@ test("retries one corrected context-only generated diff when the safe shape evid
   assert.equal(result.quarantine, false);
 });
 
+
+test("retries the actual runner diagnostic shape with correctiveRetryAttempted nested under diffShape", () => {
+  const result = classifyIntelligenceFailure("Bounded runner failed: http_input_rejected. Safe diagnostic: " + JSON.stringify({
+    version: 1,
+    actionType: "propose_code_patch",
+    phase: "execute",
+    stage: "generated_diff_validation",
+    failureCode: "http_input_rejected",
+    diagnosticCode: "generated_diff_validation_failed",
+    validationReason: "contains_non_addition",
+    diffShape: {
+      lineCount: 10,
+      exactPath: true,
+      thirdLineLooksLikeHunk: true,
+      additions: 0,
+      deletions: 0,
+      contexts: 7,
+      canonicalizerApplied: false,
+      correctiveRetryAttempted: true
+    },
+    httpStatus: 400,
+    apiOperation: "agent_api",
+    retryable: true
+  }));
+  assert.equal(result.kind, "transient");
+  assert.equal(result.quarantine, false);
+});
+
 test("does not retry generated diff failures without exact context-only evidence", () => {
   const base = {
     actionType: "propose_code_patch",
@@ -132,6 +160,7 @@ test("does not retry generated diff failures without exact context-only evidence
   };
   const cases = [
     { ...base, correctiveRetryAttempted: false },
+    { ...base, correctiveRetryAttempted: undefined, diffShape: { ...base.diffShape, correctiveRetryAttempted: false } },
     { ...base, actionType: "inspect_repository" },
     { ...base, diffShape: { ...base.diffShape, exactPath: false } },
     { ...base, diffShape: { ...base.diffShape, additions: 1 } },
