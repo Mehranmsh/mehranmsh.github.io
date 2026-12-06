@@ -110,7 +110,7 @@ jobs:
                 ...context.repo, issue_number: alert.number, state: "closed"
               });
             }
-            core.info("MEHRAN Worker, D1 binding, AI binding, and MCP health checks passed.");
+            console.log("MEHRAN Worker, D1 binding, AI binding, and MCP health checks passed.");
 
   # Independent heartbeat fallback: this workflow's schedule has continued
   # running even when the dedicated schedule-guard trigger was absent.
@@ -150,7 +150,7 @@ jobs:
             .filter(run => ["queued", "in_progress", "waiting", "pending", "requested"].includes(run.status))
             .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
           if (active) {
-            core.info(`Runner #${active.run_number} is ${active.status}; no duplicate dispatch.`);
+            console.log(`Runner #${active.run_number} is ${active.status}; no duplicate dispatch.`);
             process.exit(0);
           }
           const ownerTicks = recentRuns
@@ -161,10 +161,10 @@ jobs:
             ? (Date.now() - Date.parse(latest.created_at)) / 60000
             : Number.POSITIVE_INFINITY;
           if (latest && ageMinutes < 18) {
-            core.info(`Runner heartbeat #${latest.run_number} is ${Math.floor(ageMinutes)} minutes old; no dispatch.`);
+            console.log(`Runner heartbeat #${latest.run_number} is ${Math.floor(ageMinutes)} minutes old; no dispatch.`);
             process.exit(0);
           }
-          core.warning("Runner heartbeat is stale; dispatching one bounded run.");
+          console.warn("Runner heartbeat is stale; dispatching one bounded run.");
           const dispatch = await fetch(
             `${api}/actions/workflows/${workflowId}/dispatches`,
             {
@@ -180,7 +180,7 @@ jobs:
               : "GitHub returned no safe error message";
             throw new Error(`Runner dispatch failed (HTTP ${dispatch.status}): ${detail}`);
           }
-          core.info("Bounded runner workflow_dispatch submitted.");
+          console.log("Bounded runner workflow_dispatch submitted.");
           NODE
 
   workflow-failure-alert:
