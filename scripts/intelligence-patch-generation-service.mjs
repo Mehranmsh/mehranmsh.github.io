@@ -177,12 +177,14 @@ export function canonicalizeAppendOnlyHunkHeader(diff, sourceLineCount, targetPa
   const replacement = `+++ b/${targetPath}`;
   if (lines.length < 4 || lines[0] !== target || lines[1] !== replacement) return diff;
   const payload = lines.slice(3);
-  // Model output commonly includes unchanged context lines even though this
-  // capability is additions-only. Context is safe to discard; deletions,
-  // metadata, blank payload lines, and extra file headers remain a hard stop.
+  // Model output commonly includes unchanged context and unprefixed blank
+  // separators even though this capability is additions-only. Context and
+  // malformed blank separators are discarded; deletions, metadata, and extra
+  // file headers remain a hard stop. An intentional added blank line must be
+  // encoded as "+" and is preserved as an addition.
   if (!payload.length || payload.some(line =>
-    line.startsWith("-") || line.startsWith("+++") || line.length === 0 ||
-    (!line.startsWith("+") && !line.startsWith(" "))
+    line.startsWith("-") || line.startsWith("+++") ||
+    (line.length > 0 && !line.startsWith("+") && !line.startsWith(" "))
   )) return diff;
   const additions = payload.filter(line => line.startsWith("+"));
   if (!additions.length) return diff;
