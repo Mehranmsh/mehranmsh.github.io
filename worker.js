@@ -9638,13 +9638,15 @@ export default {
           // Recover only claims made by this agent API; never reset manually managed in-progress tasks.
           const authorizedTaskIds = async taskRows => resolveIntelligenceAuthorizedTaskIds(env, taskRows);
 
-          diagnosticStage = "recover_expired_max_attempts";
+          diagnosticStage = "recover_expired_max_attempts_select";
           const expiredMaxRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
             "SELECT id,work_package_id,action_type FROM intelligence_tasks WHERE status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)<datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND COALESCE(attempts,0)>=COALESCE(max_attempts,3) ORDER BY agent_claimed_at ASC LIMIT 100"
           ).all());
+          diagnosticStage = "recover_expired_max_attempts_authorize";
           const expiredMaxAuthorized = await authorizedTaskIds(expiredMaxRows.results || []);
           const expiredMaxIds = [...expiredMaxAuthorized];
           if (expiredMaxIds.length) {
+            diagnosticStage = "recover_expired_max_attempts_update";
             const placeholders = expiredMaxIds.map(() => "?").join(",");
             await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
               "UPDATE intelligence_tasks SET status='blocked',agent_claimed_at=NULL,agent_claim_token_hash='',last_error_code='claim_expired_max_attempts',result_text='Agent claim expired and retry limit was reached.',updated_at=CURRENT_TIMESTAMP WHERE id IN (" + placeholders + ") AND status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)<datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND COALESCE(attempts,0)>=COALESCE(max_attempts,3)"
@@ -9707,7 +9709,7 @@ export default {
           return json({success:true,task:row?{...formatIntelligenceTask(row),claimToken}:null});
           } catch (err) {
             const safeStage = [
-              "validate_claim_mode", "recover_expired_max_attempts",
+              "validate_claim_mode", "recover_expired_max_attempts_select", "recover_expired_max_attempts_authorize", "recover_expired_max_attempts_update",
               "recover_expired_retryable_claims", "repair_stale_approval_labels",
               "select_candidate", "generate_claim_token", "claim_candidate",
               "load_claimed_task", "record_claim_event"
