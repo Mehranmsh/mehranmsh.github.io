@@ -24,6 +24,7 @@ import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-saf
 import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";
 import { runIntelligenceD1Migration, runIntelligenceD1OperationWithRetry } from "./scripts/intelligence-d1-retry.mjs";
 import { runIntelligenceD1SchemaOnce } from "./scripts/intelligence-d1-schema-cache.mjs";
+import { runIntelligenceD1ReadOnlySelfDiagnostic } from "./scripts/intelligence-d1-readonly-diagnostic.mjs";
 
 const INTELLIGENCE_PACKAGE_ACTION_ALLOWLIST = new Set([
   "service_health_report", "repository_quality_check", "source_security_audit",
@@ -8457,7 +8458,7 @@ export default {
       }
 
       if (path.startsWith("/agent/v1/")) {
-        const ownerOrchestrationRoute = (path === "/agent/v1/patch-proposals/pending" && method === "GET") || (path === "/agent/v1/patch-proposals/claim" && method === "POST") || (path === "/agent/v1/patch-proposals/complete" && method === "POST") || (path === "/agent/v1/repository/analyze" && method === "POST") || (path === "/agent/v1/missions/plan" && method === "POST") || (path === "/agent/v1/missions/generate" && method === "POST") || (path === "/agent/v1/work-packages" && method === "POST") || (path === "/agent/v1/work-packages/pending-finalization" && method === "GET") || (path.startsWith("/agent/v1/work-packages/") && method === "GET") || (path === "/agent/v1/notifications/next" && method === "GET") || (path === "/agent/v1/notifications/status" && method === "GET") || (path.startsWith("/agent/v1/notifications/") && method === "POST");
+        const ownerOrchestrationRoute = (path === "/agent/v1/d1/self-diagnostics" && method === "GET") || (path === "/agent/v1/patch-proposals/pending" && method === "GET") || (path === "/agent/v1/patch-proposals/claim" && method === "POST") || (path === "/agent/v1/patch-proposals/complete" && method === "POST") || (path === "/agent/v1/repository/analyze" && method === "POST") || (path === "/agent/v1/missions/plan" && method === "POST") || (path === "/agent/v1/missions/generate" && method === "POST") || (path === "/agent/v1/work-packages" && method === "POST") || (path === "/agent/v1/work-packages/pending-finalization" && method === "GET") || (path.startsWith("/agent/v1/work-packages/") && method === "GET") || (path === "/agent/v1/notifications/next" && method === "GET") || (path === "/agent/v1/notifications/status" && method === "GET") || (path.startsWith("/agent/v1/notifications/") && method === "POST");
         const configuredToken = ownerOrchestrationRoute
           ? (typeof env.MEHRAN_ORCHESTRATOR_TOKEN === "string" ? env.MEHRAN_ORCHESTRATOR_TOKEN : "")
           : (typeof env.MEHRAN_AGENT_TOKEN === "string" ? env.MEHRAN_AGENT_TOKEN : "");
@@ -8472,6 +8473,10 @@ export default {
           mismatch |= (expectedHash.charCodeAt(i) || 0) ^ (suppliedHash.charCodeAt(i) || 0);
         }
         if (mismatch !== 0) return error(ownerOrchestrationRoute ? "Owner orchestration authentication required." : "Agent authentication required.", 401);
+        if (path === "/agent/v1/d1/self-diagnostics" && method === "GET") {
+          const diagnostic = await runIntelligenceD1ReadOnlySelfDiagnostic(env.DB);
+          return json(diagnostic, diagnostic.success ? 200 : 503);
+        }
         await runIntelligenceD1OperationWithRetry(() => ensureIntelligenceTaskTable(env));
         await runIntelligenceD1OperationWithRetry(() => ensureIntelligenceProtocolTables(env));
         if (path === "/agent/v1/ai-diagnostics/archive" && method === "POST") {
