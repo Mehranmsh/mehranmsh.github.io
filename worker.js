@@ -23,6 +23,7 @@ import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-polic
 import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";
 import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";
 import { runIntelligenceD1Migration, runIntelligenceD1OperationWithRetry } from "./scripts/intelligence-d1-retry.mjs";
+import { runIntelligenceD1SchemaOnce } from "./scripts/intelligence-d1-schema-cache.mjs";
 
 const INTELLIGENCE_PACKAGE_ACTION_ALLOWLIST = new Set([
   "service_health_report", "repository_quality_check", "source_security_audit",
@@ -5704,6 +5705,7 @@ async function seedIntelligenceOwnerMemory(env, ownerUid) {
 }
 
 async function ensureIntelligenceTaskTable(env) {
+  return runIntelligenceD1SchemaOnce(env.DB, "task-table", async () => {
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS intelligence_tasks(
       id TEXT PRIMARY KEY,
@@ -5751,9 +5753,12 @@ async function ensureIntelligenceTaskTable(env) {
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_intelligence_task_quarantine_status ON intelligence_task_quarantine(status,created_at)").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_intelligence_tasks_queue ON intelligence_tasks(status,assigned_to,created_at)").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_intelligence_tasks_package ON intelligence_tasks(work_package_id,status)").run();
+  });
 }
 
+
 async function ensureIntelligenceProtocolTables(env) {
+  return runIntelligenceD1SchemaOnce(env.DB, "protocol-tables", async () => {
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS intelligence_mission_generator_lock(
       id INTEGER PRIMARY KEY CHECK(id=1),
@@ -5844,7 +5849,9 @@ async function ensureIntelligenceProtocolTables(env) {
   `).run();
   try { await env.DB.prepare("ALTER TABLE intelligence_notification_outbox ADD COLUMN lease_token TEXT NOT NULL DEFAULT ''").run(); } catch {}
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_intelligence_outbox_delivery ON intelligence_notification_outbox(status,next_attempt_at,created_at)").run();
+  });
 }
+
 
 async function ensureIntelligencePatchGenerationRequestsTable(env) {
   await env.DB.prepare(`
