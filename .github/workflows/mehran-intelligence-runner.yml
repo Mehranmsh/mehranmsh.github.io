@@ -696,14 +696,14 @@ jobs:
                 body: JSON.stringify(generationPayload)
               }, agentHeaders, 90000);
               activeExecutorStage = "patch_proposal_result_validation";
-              const expectedValidationMode = targetPaths.length > 1
-                ? "multi_file_validate_only"
-                : "bounded_single_file_validate_only";
+              const validationModeMatches = targetPaths.length > 1
+                ? proposal.validationMode === "multi_file_validate_only"
+                : ["bounded_single_file_validate_only", "append_only_validate_only"].includes(proposal.validationMode);
               const proposalMetadataChecks = {
                 requestIdMatches: proposal.requestId === patchRequestId,
                 storedStatus: proposal.status === "stored",
                 targetPathMatches: proposal.targetPath === targetPath,
-                validationModeMatches: proposal.validationMode === expectedValidationMode,
+                validationModeMatches,
                 requestHashValid: /^[A-Za-z0-9_-]{43}$/.test(proposal.requestHash || ""),
                 proposalIdValid: /^[a-f0-9-]{36}$/.test(proposal.proposalId || ""),
                 artifactSha256Valid: /^[a-f0-9]{64}$/.test(proposal.artifactSha256 || ""),
