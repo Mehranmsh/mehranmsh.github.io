@@ -26,6 +26,7 @@ function makeDb({ failAt = "", missingTable = "", missingColumn = "" } = {}) {
         },
         async all() {
           if (failAt === "claim_recovery_query" && sql.startsWith("SELECT id,work_package_id,action_type FROM intelligence_tasks")) throw new Error("D1_ERROR: internal database error");
+          if (failAt === "claim_recovery_datetime" && sql.includes("datetime(agent_claimed_at)")) throw new Error("D1_ERROR: internal database error");
           if (failAt === "table_schema_lookup" && sql.startsWith("PRAGMA table_info")) throw new Error("database is locked");
           if (failAt === "column_lookup") throw new Error("no such column: broken");
           const table = sql.match(/^PRAGMA table_info\(([a-z_]+)\)$/)?.[1];
@@ -95,5 +96,14 @@ test("reports a failure in the exact expired-claim recovery SELECT", async () =>
   assert.equal(result.success, false);
   assert.equal(result.readOnly, true);
   assert.equal(result.diagnostic.stage, "claim_recovery_preflight");
+  assert.equal(result.diagnostic.category, "database_internal_error");
+});
+
+
+test("isolates the live claim-recovery datetime predicate as a bounded read-only stage", async () => {
+  const result = await runIntelligenceD1ReadOnlySelfDiagnostic(makeDb({ failAt: "claim_recovery_datetime" }));
+  assert.equal(result.success, false);
+  assert.equal(result.readOnly, true);
+  assert.equal(result.diagnostic.stage, "claim_recovery_probe_datetime");
   assert.equal(result.diagnostic.category, "database_internal_error");
 });
