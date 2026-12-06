@@ -81,7 +81,7 @@ jobs:
           const raw = readFileSync(path, "utf8");
           const stderr = readFileSync(process.env.RUNNER_TEMP + "/worker-tail.stderr", "utf8");
           const allowedStages = [
-            "validate_claim_mode", "recover_expired_max_attempts", "recover_expired_retryable_claims",
+            "validate_claim_mode", "recover_expired_max_attempts_select", "recover_expired_max_attempts_authorize",\n            "recover_expired_max_attempts_update", "recover_expired_retryable_claims",
             "repair_stale_approval_labels", "select_candidate", "generate_claim_token",
             "claim_candidate", "load_claimed_task", "record_claim_event"
           ];
