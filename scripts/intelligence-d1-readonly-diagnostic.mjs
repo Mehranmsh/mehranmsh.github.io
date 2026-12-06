@@ -97,17 +97,27 @@ export async function runIntelligenceD1ReadOnlySelfDiagnostic(db) {
     }
   }
 
-  try {
-    // Mirror the failing expired-claim SELECT without exposing returned task rows.
-    // This is read-only and verifies the exact production query shape against live D1.
-    await (await runStatement(db, "SELECT id,work_package_id,action_type FROM intelligence_tasks WHERE status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)<datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND COALESCE(attempts,0)>=COALESCE(max_attempts,3) ORDER BY agent_claimed_at ASC LIMIT 100")).all();
-  } catch (error) {
-    return {
-      success: false,
-      readOnly: true,
-      diagnostic: { stage: "claim_recovery_preflight", category: classifyD1ProbeFailure(error) },
-      tables
-    };
+  const claimRecoveryProbes = [
+    { stage: "claim_recovery_probe_base", sql: "SELECT id,work_package_id,action_type FROM intelligence_tasks LIMIT 1" },
+    { stage: "claim_recovery_probe_status", sql: "SELECT id,work_package_id,action_type FROM intelligence_tasks WHERE status='in_progress' AND agent_claimed_at IS NOT NULL LIMIT 1" },
+    { stage: "claim_recovery_probe_datetime", sql: "SELECT id FROM intelligence_tasks WHERE agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)<datetime('now','-15 minutes') LIMIT 1" },
+    { stage: "claim_recovery_probe_owner", sql: "SELECT id FROM intelligence_tasks WHERE status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)<datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') LIMIT 1" },
+    { stage: "claim_recovery_probe_action_types", sql: "SELECT id FROM intelligence_tasks WHERE status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)<datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') LIMIT 1" },
+    { stage: "claim_recovery_probe_attempts", sql: "SELECT id FROM intelligence_tasks WHERE status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)<datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND COALESCE(attempts,0)>=COALESCE(max_attempts,3) LIMIT 1" },
+    { stage: "claim_recovery_preflight", sql: "SELECT id,work_package_id,action_type FROM intelligence_tasks WHERE status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)<datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND COALESCE(attempts,0)>=COALESCE(max_attempts,3) ORDER BY agent_claimed_at ASC LIMIT 100" }
+  ];
+  for (const probe of claimRecoveryProbes) {
+    try {
+      // Discard all rows: this probe is read-only and never exposes task data.
+      await (await runStatement(db, probe.sql)).all();
+    } catch (error) {
+      return {
+        success: false,
+        readOnly: true,
+        diagnostic: { stage: probe.stage, category: classifyD1ProbeFailure(error) },
+        tables
+      };
+    }
   }
 
   return {
