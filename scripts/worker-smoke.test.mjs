@@ -4870,3 +4870,12 @@ test("production D1 diagnostics compare direct remote reads with Worker-bound re
   assert.match(d1DiagnosticWorkflow, /SELECT 1 AS present FROM intelligence_tasks LIMIT 1/);
   assert.doesNotMatch(d1DiagnosticWorkflow, /INSERT INTO intelligence_tasks|UPDATE intelligence_tasks|DELETE FROM intelligence_tasks/);
 });
+
+
+test("D1 claim recovery uses indexed timestamp predicates and bounded claim indexes", () => {
+  assert.match(workerSource, /idx_intelligence_tasks_stale_claim ON intelligence_tasks\(status,assigned_to,agent_claimed_at\)/);
+  assert.match(workerSource, /idx_intelligence_tasks_claimable ON intelligence_tasks\(status,assigned_to,requires_approval,action_type,created_at\)/);
+  assert.match(workerSource, /agent_claimed_at < datetime\('now','-15 minutes'\)/);
+  assert.match(workerSource, /t\.agent_claimed_at < datetime\('now','-15 minutes'\)/);
+  assert.doesNotMatch(workerSource, /datetime\(agent_claimed_at\)<datetime\('now','-15 minutes'\)/);
+});
