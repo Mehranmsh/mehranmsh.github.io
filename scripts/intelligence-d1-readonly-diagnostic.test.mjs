@@ -45,7 +45,7 @@ test("read-only D1 probe verifies connectivity and the allowlisted schemas", asy
   assert.equal(result.readOnly, true);
   assert.equal(result.diagnostic.category, "healthy");
   assert.equal(result.tables.length, 5);
-  assert.ok(db.calls.every(sql => /^(SELECT 1|PRAGMA table_info|SELECT id,work_package_id,action_type FROM intelligence_tasks)/.test(sql)));
+  assert.ok(db.calls.every(sql => /^(SELECT 1|PRAGMA table_info|SELECT id,work_package_id,action_type FROM intelligence_tasks|SELECT id FROM intelligence_tasks)/.test(sql)));
   assert.ok(!db.calls.some(sql => sql.includes("sqlite_master")));
   assert.ok(!db.calls.some(sql => /INSERT|UPDATE|DELETE|ALTER|CREATE|DROP/i.test(sql)));
 });
