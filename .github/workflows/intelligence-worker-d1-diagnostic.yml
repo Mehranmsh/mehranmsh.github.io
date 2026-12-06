@@ -68,18 +68,18 @@ jobs:
                 /D1_ERROR|database error|internal error/i.test(detail) ? "database_internal_error" :
                 "cloudflare_api_query_failed";
               const codes = errors.map(item => Number(item.code || 0)).filter(Boolean);
-              throw Object.assign(new Error(category), { category, httpStatus: response.status, errorCodes: codes });
+              throw Object.assign(new Error(category), { category, httpStatus: response.status, errorCodes: codes, safeDetail: detail.slice(0, 180).replaceAll(token, "[redacted]") });
             }
             const first = payload.result?.[0];
             if (!first?.success) throw Object.assign(new Error("d1_statement_failed"), { category: "d1_statement_failed" });
             return first.results || [];
           }
           try {
-            const objects = await query("SELECT type,name FROM sqlite_master WHERE type IN ('table','view') ORDER BY type,name");
+            const objects = await query("SELECT type,name,sql FROM sqlite_master WHERE type IN ('table','view') ORDER BY type,name");
             const names = objects.map(row => String(row.name || ""));
             const required = ["intelligence_work_packages","intelligence_tasks"];
             const missing = required.filter(name => !names.includes(name));
-            console.log("remote-d1-schema-inventory " + JSON.stringify({ success: true, requiredTables: required.map(name => ({ name, present: names.includes(name) })), intelligenceTables: names.filter(name => name.startsWith("intelligence_")) }));
+            console.log("remote-d1-schema-inventory " + JSON.stringify({ success: true, requiredTables: required.map(name => ({ name, present: names.includes(name) })), intelligenceTables: objects.filter(row => String(row.name || "").startsWith("intelligence_")).map(row => ({ type: row.type, name: row.name, schema: String(row.sql || "").slice(0, 500) })) }));
             if (missing.length) {
               console.log("remote-d1-read-probe " + JSON.stringify({ stage: "schema_inventory", success: false, category: "table_missing", missing }));
               process.exitCode = 1;
@@ -95,14 +95,14 @@ jobs:
                   await query(sql);
                   console.log("remote-d1-read-probe " + JSON.stringify({ stage, success: true }));
                 } catch (error) {
-                  console.log("remote-d1-read-probe " + JSON.stringify({ stage, success: false, category: error.category || "remote_query_failed", httpStatus: error.httpStatus || 0, errorCodes: error.errorCodes || [] }));
+                  console.log("remote-d1-read-probe " + JSON.stringify({ stage, success: false, category: error.category || "remote_query_failed", httpStatus: error.httpStatus || 0, errorCodes: error.errorCodes || [], safeDetail: error.safeDetail || "" }));
                   process.exitCode = 1;
                   break;
                 }
               }
             }
           } catch (error) {
-            console.log("remote-d1-schema-inventory " + JSON.stringify({ success: false, category: error.category || "remote_query_failed", httpStatus: error.httpStatus || 0, errorCodes: error.errorCodes || [] }));
+            console.log("remote-d1-schema-inventory " + JSON.stringify({ success: false, category: error.category || "remote_query_failed", httpStatus: error.httpStatus || 0, errorCodes: error.errorCodes || [], safeDetail: error.safeDetail || "" }));
             process.exitCode = 1;
           }
           NODE
