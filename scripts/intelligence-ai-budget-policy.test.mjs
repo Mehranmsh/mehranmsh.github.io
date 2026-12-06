@@ -4,59 +4,58 @@ import {
   INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP,
   INTELLIGENCE_AI_NORMAL_DAILY_CREDIT_CAP,
   INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE,
+  classifyIntelligenceAIComplexity,
   planIntelligenceAIBudget
 } from "./intelligence-ai-budget-policy.mjs";
 
 test("normal operations preserve a protected reserve for critical Intelligence work", () => {
-  const plan = planIntelligenceAIBudget({ operation: "mission_plan", maxTokens: 5000 });
-  assert.equal(plan.priority, "normal");
+  const plan = planIntelligenceAIBudget({ operation: "routine_summary" });
+  assert.equal(plan.priority, "low");
   assert.equal(plan.dailyCreditCap, 4500);
-  assert.equal(plan.maxTokens, 1200);
-  assert.equal(plan.maxInputChars, 16000);
   assert.equal(plan.protectedCriticalReserve, 2500);
   assert.equal(INTELLIGENCE_AI_NORMAL_DAILY_CREDIT_CAP + INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP);
 });
 
-test("critical analysis can use the protected reserve but remains capped", () => {
-  const plan = planIntelligenceAIBudget({ operation: "root_cause_analysis", maxTokens: 5000 });
-  assert.equal(plan.priority, "critical");
-  assert.equal(plan.dailyCreditCap, 7000);
-  assert.equal(plan.maxTokens, 1200);
-  assert.equal(plan.maxInputChars, 16000);
-  assert.equal(plan.reservationCredits, 160);
+test("complex owner chat is admitted based on the latest user message", () => {
+  const plan = planIntelligenceAIBudget({ operation: "owner_chat", messages: [
+    { role: "user", content: "hello" },
+    { role: "assistant", content: "Hi" },
+    { role: "user", content: "لطفاً تحلیل پیچیده معماری سیستم و وابستگی‌ها را انجام بده" }
+  ] });
+  assert.equal(plan.inferenceAllowed, true);
+  assert.equal(plan.complexityReason, "explicit_complexity_signal");
 });
 
-test("routine operations use small bounded requests", () => {
-  const plan = planIntelligenceAIBudget({ operation: "routine_summary" });
-  assert.equal(plan.priority, "low");
-  assert.equal(plan.maxTokens, 512);
-  assert.equal(plan.maxInputChars, 6000);
-  assert.equal(plan.reservationCredits, 30);
+test("simple owner chat and short questions do not consume inference quota", () => {
+  for (const content of ["سلام", "وضعیت چطوره؟", "لطفاً خلاصه کن"]) {
+    assert.equal(planIntelligenceAIBudget({ operation: "owner_chat", messages: [{ role: "user", content }] }).inferenceAllowed, false);
+  }
 });
 
-test("explicit reservation requests and output sizes are clamped", () => {
-  const plan = planIntelligenceAIBudget({
-    operation: "patch_proposal",
-    cloudflareReservation: 9000,
-    maxTokens: 9000
-  });
+test("routine deterministic tasks are not admitted to inference", () => {
+  for (const operation of ["routine_summary", "answer", "unknown", ""]) {
+    assert.equal(planIntelligenceAIBudget({ operation, messages: [{ role: "user", content: "service health check" }] }).inferenceAllowed, false);
+  }
+});
+
+test("multi-file repository evidence is admitted even when operation label is generic", () => {
+  const messages = [{ role: "user", content: JSON.stringify({ files: [{path:"a.js"},{path:"b.js"}] }) }];
+  assert.equal(classifyIntelligenceAIComplexity({ operation: "owner_chat", messages }).complex, true);
+});
+
+test("analysis operation names alone do not bypass complexity classification", () => {
+  for (const operation of ["root_cause_analysis", "security_audit", "recovery_decision", "patch_proposal", "mission_plan", "repository_analysis"]) {
+    assert.equal(planIntelligenceAIBudget({ operation, messages: [{ role: "user", content: "check this" }] }).inferenceAllowed, false, operation);
+  }
+});
+
+test("explicit complex analysis in Persian or English is admitted", () => {
+  assert.equal(planIntelligenceAIBudget({ operation: "answer", messages: [{ role: "user", content: "Perform a root-cause analysis across the service dependencies" }] }).inferenceAllowed, true);
+  assert.equal(planIntelligenceAIBudget({ operation: "answer", messages: [{ role: "user", content: "تحلیل ریشه‌یابی چندمرحله‌ای انجام بده" }] }).inferenceAllowed, true);
+});
+
+test("explicit reservation requests and output sizes remain clamped", () => {
+  const plan = planIntelligenceAIBudget({ operation: "patch_proposal", cloudflareReservation: 9000, maxTokens: 9000, messages: [{role:"user",content:"simple"}] });
   assert.equal(plan.reservationCredits, 250);
   assert.equal(plan.maxTokens, 1400);
-  assert.equal(plan.maxInputChars, 24000);
-});
-
-
-test("only complex analysis and bounded code-repair operations are admitted to inference", () => {
-  for (const operation of [
-    "root_cause_analysis", "security_audit", "recovery_decision",
-    "self_repair_validation", "patch_proposal", "mission_plan", "repository_analysis"
-  ]) {
-    assert.equal(planIntelligenceAIBudget({ operation }).inferenceAllowed, true, operation);
-  }
-});
-
-test("routine, conversational, and unknown operations are denied before provider inference", () => {
-  for (const operation of ["routine_summary", "answer", "owner_chat", "unknown", ""]) {
-    assert.equal(planIntelligenceAIBudget({ operation }).inferenceAllowed, false, operation);
-  }
 });
