@@ -1,0 +1,55 @@
+name: Bound routine diagnostics D1 reads once
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Shrink routine diagnostics SELECT limits
+        run: |
+          set -euo pipefail
+          git config user.name "Mehranmsh"
+          git config user.email "mehran79mehran@gmail.com"
+          python3 <<'PY'
+          from pathlib import Path
+          path = Path('worker.js')
+          src = path.read_text()
+          # Routine owner diagnostics must not scan the full task ledger.
+          # Complex analysis remains a separate, explicitly selected path.
+          replacements = [
+            (
+              'SELECT id,status,scope_json FROM intelligence_work_packages ORDER BY updated_at DESC LIMIT 5000',
+              'SELECT id,status,scope_json FROM intelligence_work_packages ORDER BY updated_at DESC LIMIT 50'
+            ),
+            (
+              'SELECT work_package_id,action_type FROM intelligence_tasks WHERE work_package_id IS NOT NULL ORDER BY updated_at DESC LIMIT 20000',
+              'SELECT work_package_id,action_type FROM intelligence_tasks WHERE work_package_id IS NOT NULL ORDER BY updated_at DESC LIMIT 200'
+            ),
+          ]
+          for old, new in replacements:
+              c = src.count(old)
+              if c != 1:
+                  raise SystemExit(f'expected 1 match for limit change, got {c}: {old[:60]}')
+              src = src.replace(old, new, 1)
+              print('replaced', old[-30:], '->', new[-20:])
+          # Ensure truncation disclosure stays honest when samples are bounded
+          if 'authorizationDetailsTruncated' not in src:
+              print('note: authorizationDetailsTruncated marker absent')
+          path.write_text(src)
+          import subprocess
+          r = subprocess.run(['node', '--check', 'worker.js'], capture_output=True, text=True)
+          if r.returncode != 0:
+              raise SystemExit(r.stderr or 'syntax fail')
+          print('syntax ok')
+          PY
+          git add worker.js
+          git commit -m "fix(intelligence): bound routine diagnostics D1 reads (50 packages / 200 tasks)"
+          git push origin HEAD:main
