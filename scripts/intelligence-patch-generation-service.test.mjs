@@ -524,7 +524,7 @@ test("single-file generation automatically routes a unique safe deterministic re
         `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`,
         { status: 200 }
       );
-      if (value.includes("/src/app.js")) return new Response("function run() {\\n  debugger;\\n  return true;\\n}\\n", { status: 200 });
+      if (value.includes("/src/app.js")) return new Response("function run() {\n  debugger;\n  return true;\n}\n", { status: 200 });
       return new Response("not found", { status: 404 });
     }
   });
