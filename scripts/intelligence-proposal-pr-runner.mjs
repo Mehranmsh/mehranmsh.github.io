@@ -205,7 +205,15 @@ for (const proposal of proposals) {
           summary: String(artifact.summary || ""), files
         });
         if (!appliedSet.ok) {
-          throw new Error("Patch set rejected by bounded multi-file policy: " + String(appliedSet.code || "unknown"));
+          const rejectedFile = files.find(file => !file.source.endsWith("\n") ||
+            new TextEncoder().encode(file.source).byteLength > 128 * 1024 ||
+            file.source.split("\n").length - 1 > 20000);
+          const sourceEvidence = rejectedFile ? " target=" + rejectedFile.targetPath +
+            " bytes=" + new TextEncoder().encode(rejectedFile.source).byteLength +
+            " lines=" + (rejectedFile.source.split("\n").length - 1) +
+            " final_newline=" + String(rejectedFile.source.endsWith("\n")) : "";
+          throw new Error("Patch set rejected by bounded multi-file policy: " +
+            String(appliedSet.code || "unknown") + sourceEvidence);
         }
         appliedChanges = appliedSet.changes;
       } else {
@@ -215,7 +223,14 @@ for (const proposal of proposals) {
           summary: String(artifact.summary || ""), diff: artifact.diff
         });
         if (!applied.ok || typeof applied.content !== "string") {
-          throw new Error("Patch application rejected by the bounded single-file policy: " + String(applied.code || "unknown"));
+          const sourceBytes = new TextEncoder().encode(source).byteLength;
+          const sourceLines = source.split("\n").length - 1;
+          const sourceEvidence = applied.code === "invalid_source"
+            ? " target=" + targetPath + " bytes=" + sourceBytes +
+              " lines=" + sourceLines + " final_newline=" + String(source.endsWith("\n"))
+            : "";
+          throw new Error("Patch application rejected by the bounded single-file policy: " +
+            String(applied.code || "unknown") + sourceEvidence);
         }
         appliedChanges = [{ targetPath, content: applied.content, additions: applied.additions, deletions: applied.deletions }];
       }
