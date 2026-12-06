@@ -97,6 +97,19 @@ export async function runIntelligenceD1ReadOnlySelfDiagnostic(db) {
     }
   }
 
+  try {
+    // Mirror the failing expired-claim SELECT without exposing returned task rows.
+    // This is read-only and verifies the exact production query shape against live D1.
+    await (await runStatement(db, "SELECT id,work_package_id,action_type FROM intelligence_tasks WHERE status='in_progress' AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)<datetime('now','-15 minutes') AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared') AND action_type IN ('repository_quality_check','service_health_report','source_security_audit','inspect_repository','run_repository_tests','propose_code_patch') AND COALESCE(attempts,0)>=COALESCE(max_attempts,3) ORDER BY agent_claimed_at ASC LIMIT 100")).all();
+  } catch (error) {
+    return {
+      success: false,
+      readOnly: true,
+      diagnostic: { stage: "claim_recovery_preflight", category: classifyD1ProbeFailure(error) },
+      tables
+    };
+  }
+
   return {
     success: true,
     readOnly: true,
