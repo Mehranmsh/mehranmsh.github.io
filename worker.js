@@ -9503,26 +9503,31 @@ export default {
           });
             });
           } catch (diagnosticError) {
-            const safeStage = /^[a-z0-9_]{1,48}$/.test(diagnosticStage) ? diagnosticStage : "unknown";
-            const safeCode = classifyIntelligenceTaskNextError(diagnosticError);
-            const rawMessage = String(diagnosticError?.message || diagnosticError || "").slice(0, 500);
-            const safeD1Detail = /no such table:\s*[a-z_][a-z0-9_]*/i.test(rawMessage)
-              ? rawMessage.match(/no such table:\s*[a-z_][a-z0-9_]*/i)[0].toLowerCase()
-              : /no such column:\s*(?:[a-z_][a-z0-9_]*\.)?[a-z_][a-z0-9_]*/i.test(rawMessage)
-                ? rawMessage.match(/no such column:\s*(?:[a-z_][a-z0-9_]*\.)?[a-z_][a-z0-9_]*/i)[0].toLowerCase()
-                : /syntax error|incomplete input|unrecognized token/i.test(rawMessage)
-                  ? rawMessage.match(/syntax error|incomplete input|unrecognized token/i)[0].toLowerCase()
-                  : /database is locked|sqlite_busy|busy timeout/i.test(rawMessage)
-                    ? "database_busy"
-                    : /d1_error|database error|internal (?:database|service) error/i.test(rawMessage)
-                      ? "cloudflare_d1_internal_error"
-                      : "unclassified_d1_failure";
-            const safeErrorName = /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(String(diagnosticError?.name || ""))
-              ? String(diagnosticError.name) : "Error";
-            console.error("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE", {
-              stage: safeStage, code: safeCode, errorName: safeErrorName, detail: safeD1Detail
-            });
-            return json({
+  let safeStage = "unknown";
+  let safeCode = "unknown";
+  let safeErrorName = "Error";
+  let safeD1Detail = "";
+  try {
+    if (/^[a-z0-9_]{1,48}$/.test(String(diagnosticStage || ""))) safeStage = String(diagnosticStage);
+  } catch {}
+  try {
+    safeCode = classifyIntelligenceTaskNextError(diagnosticError);
+    if (typeof safeCode !== "string" || !/^[a-z0-9_]{1,64}$/.test(safeCode)) safeCode = "unknown";
+  } catch { safeCode = "classifier_failed"; }
+  try {
+    const n = diagnosticError && diagnosticError.name;
+    if (typeof n === "string" && /^[A-Za-z0-9_]{1,40}$/.test(n)) safeErrorName = n;
+  } catch {}
+  try {
+    const msg = String(diagnosticError && (diagnosticError.message || diagnosticError) || "").slice(0, 120);
+    safeD1Detail = msg.replace(/[^a-zA-Z0-9_ .:\-]/g, "").slice(0, 80);
+  } catch {}
+  try {
+    console.error("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE", {
+      stage: safeStage, code: safeCode, errorName: safeErrorName, detail: safeD1Detail
+    });
+  } catch {}
+  return json({
     success: true,
     readOnly: true,
     partial: true,
@@ -9535,7 +9540,7 @@ export default {
     taskEligibility: [],
     generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }
   });
-          }
+}
         }
         if (path === "/agent/v1/work-packages/pending-finalization" && method === "GET") {
 
