@@ -16,6 +16,7 @@ const workerSource = await readFile(new URL("../worker.js", import.meta.url), "u
 const indexSource = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const runnerSource = await readFile(new URL("../.github/workflows/mehran-intelligence-runner.yml", import.meta.url), "utf8");
 const workerDeployWorkflow = await readFile(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
+const d1DiagnosticWorkflow = await readFile(new URL("../.github/workflows/intelligence-worker-d1-diagnostic.yml", import.meta.url), "utf8");
 const proposalPrRunnerSource = await readFile(new URL("./intelligence-proposal-pr-runner.mjs", import.meta.url), "utf8");
 const intelligenceAgentSource = await readFile(new URL("./intelligence-agent.mjs", import.meta.url), "utf8");
 const musicStudioSource = await readFile(new URL("../music-studio.html", import.meta.url), "utf8");
@@ -4851,4 +4852,10 @@ test("main scheduled runner routes deterministic repairs from an immutable sourc
 
 test("production Worker deploys when its imported D1 diagnostic module changes", () => {
   assert.match(workerDeployWorkflow, /paths:[\s\S]*"scripts\/intelligence-d1-readonly-diagnostic\.mjs"/);
+});
+
+
+test("live D1 diagnostics run after a successful production Worker deployment", () => {
+  assert.match(d1DiagnosticWorkflow, /workflow_run:[\s\S]*workflows: \["Deploy Cloudflare Worker"\]/);
+  assert.match(d1DiagnosticWorkflow, /github\.event\.workflow_run\.conclusion == 'success'/);
 });
