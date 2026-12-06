@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: mehran-worker-d1-diagnostic
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   capture:
