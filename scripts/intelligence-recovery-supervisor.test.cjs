@@ -173,12 +173,8 @@ test("historical objective-verification aggregates do not block a clean current 
       }
     }
   });
-  assert.equal(result, "task-outcome-unhealthy");
-  assert.equal(h.calls.created.length, 1);
-  assert.match(h.calls.created[0].body, /Packages with unproven acceptance evidence: 2/);
-  assert.match(h.calls.created[0].body, /Objective verification acceptance_criteria_unproven: 2 \(1\/3 criteria\)/);
-  assert.match(h.calls.created[0].body, /Objective report shape objective_verification_missing: 2/);
-  assert.match(h.calls.created[0].body, /Objective report shape unknown: 99/);
+  assert.equal(result, "healthy");
+  assert.equal(h.calls.created.length, 0);
 });
 
 test("verified objective evidence uses the Worker reason contract, not a package status label", () => {
@@ -329,7 +325,7 @@ test("unhealthy alert includes bounded safe failure fingerprints for root-cause 
   const h = harness();
   const result = await superviseRunner({
     run: { ...baseRun, conclusion: "success" }, repository, ...h,
-    outcome: cleanOutcome,
+    outcome: { ...cleanOutcome, taskStatuses: ["blocked"], packageStatuses: ["attention_required"] },
     diagnostics: {
       ...cleanDiagnostics,
       packages: {
