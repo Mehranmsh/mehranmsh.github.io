@@ -9231,6 +9231,42 @@ export default {
             const attentionRequiredCount = byStatus
               .filter(row => row.status === "attention_required")
               .reduce((sum, row) => sum + row.packageCount, 0);
+
+            // One bounded, read-only sample of non-completed tasks from attention-required
+            // packages. Read at most 50 result strings, extract only allowlisted diagnostic
+            // enums, and return grouped counts; never return task IDs or raw result text.
+            diagnosticStage = "attention_task_failure_summary";
+            const attentionFailureRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+              "SELECT t.status AS task_status,t.action_type,t.last_error_code,t.result_text FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status='attention_required' AND t.status IN ('blocked','failed','cancelled','retry_wait') ORDER BY t.updated_at DESC LIMIT 50"
+            ).all());
+            const allowedActionTypes = new Set(["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"]);
+            const allowedFailureCodes = new Set(["http_input_rejected","http_client_error","patch_generation_rejected","executor_precondition_failed","invalid_input","schema_mismatch","timeout","network_transport","rate_limited","upstream_unavailable"]);
+            const allowedDiagnosticCodes = new Set(["generated_diff_validation_failed","model_output_invalid","request_contract_invalid","request_id_payload_mismatch","request_already_processing","processing_attempt_expired","artifact_not_found","artifact_id_conflict","invalid_artifact_lookup","retry_claim_conflict","terminal_request_or_retry_limit","request_concurrently_reserved","request_reservation_failed","request_state_conflict","proposal_digest_mismatch","proposal_metadata_mismatch","ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid","model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","model_returned_error","model_output_not_json","model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed","generation_failed","input_budget_exceeded"]);
+            const allowedValidationReasons = new Set(["eligible_for_header_repair","path_mismatch","missing_hunk_or_payload","extra_file_header","contains_non_addition"]);
+            const attentionFailureGroups = new Map();
+            for (const row of attentionFailureRows.results || []) {
+              const resultText = String(row.result_text || "").slice(0, 3000);
+              const diagnosticCodeRaw = /"diagnosticCode"\\s*:\\s*"([a-z0-9_]+)"/i.exec(resultText)?.[1] || "";
+              const validationReasonRaw = /"validationReason"\\s*:\\s*"([a-z0-9_]+)"/i.exec(resultText)?.[1] || "";
+              const failureCodeRaw = /"failureCode"\\s*:\\s*"([a-z0-9_]+)"/i.exec(resultText)?.[1] || "";
+              const diagnosticCode = allowedDiagnosticCodes.has(diagnosticCodeRaw) ? diagnosticCodeRaw : "";
+              const validationReason = allowedValidationReasons.has(validationReasonRaw) ? validationReasonRaw : "";
+              const failureCode = allowedFailureCodes.has(failureCodeRaw) ? failureCodeRaw : "";
+              const actionType = allowedActionTypes.has(row.action_type) ? row.action_type : "other";
+              const taskStatus = ["blocked","failed","cancelled","retry_wait"].includes(row.task_status) ? row.task_status : "other";
+              const rawCause = String(row.last_error_code || "");
+              const cause = /^[a-z0-9_]{1,48}$/.test(rawCause) ? rawCause : "other";
+              if (!diagnosticCode && !validationReason && !failureCode && cause === "other") continue;
+              const key = [taskStatus,actionType,failureCode,diagnosticCode,validationReason,cause].join("|");
+              attentionFailureGroups.set(key,(attentionFailureGroups.get(key)||0)+1);
+            }
+            const attentionTaskBreakdownSummary = [...attentionFailureGroups.entries()]
+              .map(([key,taskCount]) => {
+                const [taskStatus,actionType,failureCode,diagnosticCode,validationReason,cause] = key.split("|");
+                return { taskStatus,actionType,failureCode,diagnosticCode,validationReason,cause,taskCount };
+              })
+              .sort((a,b) => b.taskCount-a.taskCount || a.actionType.localeCompare(b.actionType) || a.cause.localeCompare(b.cause))
+              .slice(0,20);
             return json({
               success: true,
               readOnly: true,
@@ -9240,7 +9276,7 @@ export default {
               taskLedger: [],
               blockedTaskCauses: [],
               nonRetryableFailureDiagnostics: { inspected: 0, truncated: false, categories: [], failureFingerprints: [] },
-              attentionRequiredDiagnostics: { taskBreakdown: [], objectiveVerification: [], objectiveReportShapes: {} },
+              attentionRequiredDiagnostics: { taskBreakdown: attentionTaskBreakdownSummary, objectiveVerification: [], objectiveReportShapes: {} },
               taskEligibility: [],
               generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }
             });
