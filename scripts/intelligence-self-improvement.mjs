@@ -4,10 +4,10 @@ export function isSafeIntelligenceSelfRepairOutcome(result = {}) {
   if (result?.success === true && typeof result.workPackageId === "string" && result.workPackageId.length > 0) {
     return true;
   }
-  // Keep the deterministic runner available when Worker diagnostics or planning degrade.
-  // A degraded skip is reported as a skip; it is never evidence that self-repair completed.
-  if (result?.skipped === true || result?.degraded === true) return true;
-  return false;
+  // Only expected, explicit no-op outcomes are safe. Missing identity or planner errors
+  // must leave this step failed so the runner cannot mistake them for a completed repair.
+  return result?.skipped === true &&
+    ["active_work_package_exists", "no_actionable_failures"].includes(result.reason);
 }
 
 export function shouldRunIntelligenceSelfRepair({ eventName, now = new Date() } = {}) {
