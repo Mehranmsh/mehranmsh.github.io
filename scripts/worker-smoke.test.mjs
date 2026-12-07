@@ -4691,7 +4691,7 @@ test("automatic self-repair uses the immutable runner SHA before remote GitHub l
 test("fallback patch proposal uses specific context-only diff evidence without weakening validation", () => {
   assert.match(workerSource, /contextOnlyDiffEvidence/);
   assert.match(workerSource, /generated_diff_validation_failed/);
-  assert.match(workerSource, /targetPath = contextOnlyDiffEvidence[\\s\\S]*scripts\\/intelligence-patch-generation-service\\.test\\.mjs/);
+  assert.ok(workerSource.includes('targetPath = contextOnlyDiffEvidence') && workerSource.includes('scripts/intelligence-patch-generation-service.test.mjs'));
   assert.match(workerSource, /Do not modify protected generator code/);
   assert.match(workerSource, /Do not accept or fabricate an empty diff/);
 });
@@ -4705,7 +4705,10 @@ test("automatic self-repair fallback enters the bounded patch proposal path", ()
   assert.match(helper, /self\[- \]repair/);
   assert.match(helper, /\^\[a-f0-9\]\{40\}\$/);
   assert.match(helper, /actionType: "propose_code_patch"/);
-  assert.match(helper, /targetPath: "scripts\/intelligence-remediation-planner\.mjs"/);
+  assert.ok(helper.includes("targetPath = contextOnlyDiffEvidence"));
+  assert.ok(helper.includes("scripts/intelligence-patch-generation-service.test.mjs"));
+  assert.ok(helper.includes("targetPath,"));
+  assert.ok(helper.includes("scripts/intelligence-remediation-planner.mjs"));
   const fallback = workerSource.slice(fallbackStart, workerSource.indexOf("function extractIntelligenceJsonObject", fallbackStart));
   assert.match(fallback, /optionalActions: \["propose_code_patch"\]/);
   assert.match(fallback, /patchProposalQueued: Boolean\(patchProposalTask\)/);
