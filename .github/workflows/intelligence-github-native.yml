@@ -13,11 +13,13 @@ on:
       - "scripts/intelligence-github-native-tick.mjs"
       - "scripts/intelligence-github-native-queue.mjs"
       - "scripts/intelligence-github-native-inbox-bridge.mjs"
+      - "scripts/intelligence-github-native-self-repair.mjs"
       - "scripts/intelligence-inbox-schema.mjs"
       - "wrangler.jsonc"
 
 permissions:
   contents: write
+  pull-requests: write
 
 concurrency:
   group: mehran-intelligence-github-native
@@ -66,6 +68,22 @@ jobs:
           cat "$GITHUB_NATIVE_TICK_OUT" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Apply bounded deterministic repair and open draft PR
+        id: self_repair
+        if: steps.tick.outcome == 'success'
+        env:
+          GITHUB_NATIVE_TICK_OUT: ${{ runner.temp }}/github-native-tick.json
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-github-native-self-repair.mjs | tee "$RUNNER_TEMP/self-repair.json"
+          echo "## Bounded self-repair" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/self-repair.json" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
       - name: Persist queue/results on main when state changes
         run: |
           set -euo pipefail
@@ -91,5 +109,6 @@ jobs:
           path: |
             ${{ runner.temp }}/github-native-tick.json
             ${{ runner.temp }}/inbox-bridge.json
+            ${{ runner.temp }}/self-repair.json
           if-no-files-found: warn
           retention-days: 7
