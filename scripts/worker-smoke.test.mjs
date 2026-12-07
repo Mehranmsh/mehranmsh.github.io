@@ -4885,3 +4885,9 @@ test("D1 claim recovery uses indexed timestamp predicates and bounded claim inde
   assert.match(workerSource, /t\.agent_claimed_at < datetime\('now','-15 minutes'\)/);
   assert.doesNotMatch(workerSource, /datetime\(agent_claimed_at\)<datetime\('now','-15 minutes'\)/);
 });
+
+test("non-AI patch policy denial is surfaced as an explicit owner-policy block", () => {
+  assert.match(workerSource, /generated\.code === "ai_patch_generation_disabled_by_owner_policy" \? 403/);
+  assert.match(workerSource, /"ai_patch_generation_disabled_by_owner_policy"/);
+  assert.match(workerSource, /const safeGenerationCodes = new Set\([\s\S]*"ai_patch_generation_disabled_by_owner_policy"/);
+});
