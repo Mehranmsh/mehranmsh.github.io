@@ -126,6 +126,21 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
     };
   }, 12).filter(item => item.count > 0);
 
+  const requestFailures = safeRows(data.requestFailures, item => {
+    const status = Number.isInteger(item?.httpStatus) && item.httpStatus >= 100 && item.httpStatus <= 599 ? item.httpStatus : null;
+    const transportCode = ["ECONNRESET", "ECONNREFUSED", "EPIPE", "ENOTFOUND", "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET", "ABORT_ERR"].includes(item?.transportCode) ? item.transportCode : null;
+    if (!(status >= 500 && status <= 599) && !transportCode) return null;
+    return {
+      httpStatus: status,
+      transportCode,
+      apiOperation: safeLabel(item?.apiOperation ?? item?.operation, "unknown_operation", 48),
+      httpMethod: ["GET", "POST", "PUT", "PATCH", "DELETE", "OTHER"].includes(item?.httpMethod) ? item.httpMethod : "OTHER",
+      stage: safeLabel(item?.stage ?? item?.failureStage, "unknown_stage", 48),
+      requestAttempt: Number.isInteger(item?.requestAttempt) && item.requestAttempt >= 1 && item.requestAttempt <= 3 ? item.requestAttempt : null,
+      apiElapsedMs: Number.isInteger(item?.apiElapsedMs) && item.apiElapsedMs >= 0 ? Math.min(item.apiElapsedMs, 600000) : null,
+      errorName: SAFE_ERROR_NAMES.has(item?.errorName) ? item.errorName : null
+    };
+  }, 30);
   const failureCategories = safeRows(data.nonRetryableFailureDiagnostics?.categories, item => {
     const count = countFrom(item);
     return count < 0 ? null : {
@@ -216,6 +231,7 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
     attentionTaskBreakdown,
     objectiveVerification,
     failureCategories,
+    requestFailures,
     attentionRequiredPackages,
     activePackages,
     retryWaitingPackages,
@@ -240,7 +256,8 @@ function missionText(summary, plan) {
     taskEligibility: summary.taskEligibility,
     attentionTaskBreakdown: summary.attentionTaskBreakdown,
     objectiveVerification: summary.objectiveVerification,
-    failureCategories: summary.failureCategories
+    failureCategories: summary.failureCategories,
+    requestFailures: summary.requestFailures
   };
   const proposalItems = (Array.isArray(plan?.items) ? plan.items : []).map(item => ({
     ...item,
@@ -338,7 +355,8 @@ export async function runIntelligenceSelfRepair({
   }
 
   if (!summary.failureFingerprints.length && !summary.blockedTasks.length &&
-      !summary.failureCategories.length && !summary.objectiveVerification.length) {
+      !summary.failureCategories.length && !summary.objectiveVerification.length &&
+      !summary.requestFailures.length) {
     return { skipped: true, reason: "no_actionable_failures" };
   }
 
