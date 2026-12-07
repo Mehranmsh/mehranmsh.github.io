@@ -1110,6 +1110,7 @@ test("Workers AI patch generation validates and envelopes only an append-only di
     }
   };
   const result = await generatePatchArtifact({
+    allowAiFallback: true,
     env, baseSha,
     objective: "Add a regression test for the generation boundary",
     reserveBudget: async amount => { budgetAmount = amount; return { allowed: true }; },
@@ -1147,6 +1148,7 @@ test("Workers AI patch generation rejects a main-branch race after the model ret
     return new Response("const original = true;\n", { status: 200 });
   };
   const result = await generatePatchArtifact({
+    allowAiFallback: true,
     baseSha,
     objective: "Add a regression test for the final main SHA race",
     env: { AI: { async run() {
@@ -1175,6 +1177,7 @@ test("Workers AI patch generation fails closed on budget denial and unsafe model
     ? new Response(JSON.stringify({ sha: baseSha }), { status: 200 })
     : new Response("const original = true;\n", { status: 200 });
   const base = {
+    allowAiFallback: true,
     baseSha,
     objective: "Add a regression test for unsafe model output",
     fetchImpl
@@ -1774,6 +1777,7 @@ test("patch generation uses the approved provider router without a second budget
     return new Response(source, { status: 200 });
   };
   const result = await generatePatchArtifact({
+    allowAiFallback: true,
     env: {},
     baseSha,
     objective: "Add regression coverage through the approved AI provider router",
