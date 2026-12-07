@@ -5,28 +5,25 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   restore:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
     steps:
-      - name: Check out feature branch with history needed for recovery
+      - name: Check out feature branch
         uses: actions/checkout@v4
         with:
           ref: feat/bounded-github-self-repair
           fetch-depth: 0
-          persist-credentials: false
+          token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Restore runner workflow and apply mission-generation gate
-        env:
-          GH_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
+      - name: Restore runner workflow with GITHUB_TOKEN
         run: |
           set -euo pipefail
-          if [ -z "${GH_TOKEN}" ] || [ "${#GH_TOKEN}" -lt 20 ]; then
-            echo "MEHRAN_REPORTS_GITHUB_TOKEN missing"
-            exit 1
-          fi
-
           curl -fsSL "https://raw.githubusercontent.com/Mehranmsh/mehranmsh.github.io/388df6fa26038db8497f5c6c5291cbbe9fffeeba/.github/workflows/mehran-intelligence-runner.yml" \
             -o .github/workflows/mehran-intelligence-runner.yml
 
@@ -34,7 +31,7 @@ jobs:
           from pathlib import Path
           path = Path('.github/workflows/mehran-intelligence-runner.yml')
           text = path.read_text()
-          if text.strip() == 'PLACEHOLDER' or len(text) < 1000:
+          if len(text) < 1000:
               raise SystemExit('runner recovery failed')
           old = (
               'const missionGenerationRequested = process.env.GITHUB_EVENT_NAME === "push" && '
@@ -54,14 +51,12 @@ jobs:
               raise SystemExit('missionGenerationRequested line not found')
           PY
 
-          git config user.name "Mehranmsh"
-          git config user.email "mehran79mehran@gmail.com"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add .github/workflows/mehran-intelligence-runner.yml
           if git diff --cached --quiet; then
             echo "no changes"
             exit 0
           fi
           git commit -m "fix(intelligence): require successful self-repair before fallback mission generation"
-
-          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/Mehranmsh/mehranmsh.github.io.git"
           git push origin HEAD:feat/bounded-github-self-repair
