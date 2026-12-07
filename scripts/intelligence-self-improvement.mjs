@@ -254,7 +254,7 @@ function scheduledIdempotencyKey(date) {
 
 function missionText(summary, plan) {
   const evidence = {
-    failureFingerprints: summary.failureFingerprints,
+    failureFingerprints: summary.failureFingerprints.map(({ recommendation, ...item }) => item),
     blockedTasks: summary.blockedTasks,
     taskEligibility: summary.taskEligibility,
     attentionTaskBreakdown: summary.attentionTaskBreakdown,
