@@ -34,12 +34,12 @@ jobs:
               print('already patched')
           else:
               injection = '''if (/exceeded D1.s free tier daily row read limit|daily row read limit/i.test(String(err?.message || err || ""))) {
-        return json({
-          success: false,
-          error: "D1 free tier daily row read limit exceeded",
-          diagnostic: { stage: "d1_quota", code: "d1_free_tier_row_read_limit", retryAfter: "utc_midnight" }
-        }, 503);
-      }
+                  return json({
+                    success: false,
+                    error: "D1 free tier daily row read limit exceeded",
+                    diagnostic: { stage: "d1_quota", code: "d1_free_tier_row_read_limit", retryAfter: "utc_midnight" }
+                  }, 503);
+                }
 
       '''
               src = src[:ridx] + injection + src[ridx:]
