@@ -305,7 +305,7 @@ test("manual dispatch uses unique run-scoped keys and scheduled recovery advance
   await runIntelligenceSelfRepair({ ...common, eventName: "workflow_dispatch", runId: "464900001" });
   await runIntelligenceSelfRepair({ ...common, eventName: "workflow_dispatch", runId: "464900002" });
   await runIntelligenceSelfRepair({ ...common, eventName: "schedule", runId: "464900003" });
-  await runIntelligenceSelfRepair({ ...common, eventName: "schedule", runId: "464900004", now: new Date("2026-11-30T09:22:00.000Z") });
+  await runIntelligenceSelfRepair({ ...common, eventName: "schedule", runId: "464900004", now: new Date("2026-11-30T12:07:00.000Z") });
   assert.deepEqual(submittedKeys, [
     "intelligence-self-repair:manual-464900001",
     "intelligence-self-repair:manual-464900002",
@@ -441,7 +441,7 @@ test("self-repair reports the actual task count and planner for an existing dupl
     ownerToken: "x".repeat(48),
     baseSha: "b".repeat(40),
     eventName: "schedule",
-    now: new Date("2026-11-30T09:07:00.000Z"),
+    now: new Date("2026-11-30T08:07:00.000Z"),
     fetchImpl
   });
   assert.equal(result.duplicate, true);
