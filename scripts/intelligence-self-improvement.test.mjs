@@ -461,6 +461,41 @@ test("self-repair preserves every bounded work-package validation code", async (
   }
 });
 
+test("self-repair mission planning errors expose only bounded diagnostic codes", async () => {
+  let calls = 0;
+  const fetchImpl = async (url) => {
+    calls++;
+    if (url.endsWith("/agent/v1/work-packages/scope-diagnostics")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, partial: true, routineOnly: true, packages: { total: 1, attentionRequiredCount: 1, byStatus: [{ status: "attention_required", packageCount: 1 }] } })
+      };
+    }
+    return {
+      ok: false,
+      status: 400,
+      json: async () => ({
+        success: false,
+        error: "Mission planning failed.",
+        diagnostic: { stage: "workers_ai_inference", operation: "mission_plan", traceId: "trace_123", code: "ai_budget_exhausted", message: "do not surface raw details" },
+        code: -32602,
+        plannerValidationCode: "task_action_invalid"
+      })
+    };
+  };
+  await assert.rejects(() => runIntelligenceSelfRepair({
+    baseUrl: "https://worker.example",
+    ownerToken: "x".repeat(48),
+    baseSha: "d".repeat(40),
+    eventName: "schedule",
+    runId: "123456",
+    now: new Date("2026-11-30T09:22:00.000Z"),
+    fetchImpl
+  }), /Self-repair mission planning HTTP 400: Mission planning failed\. stage=workers_ai_inference code=ai_budget_exhausted traceId=trace_123 plannerCode=-32602 plannerValidationCode=task_action_invalid/);
+  assert.equal(calls, 2);
+});
+
 test("self-repair surfaces only safe diagnostics stage and code when scope diagnostics fail", async () => {
   const fetchImpl = async () => ({
     ok: false,

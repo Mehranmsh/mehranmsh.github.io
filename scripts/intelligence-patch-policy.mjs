@@ -66,4 +66,16 @@ export function isAllowedInspectionPath(path) {
   return true;
 }
 
+export function normalizeInspectionPaths(paths) {
+  const candidates = Array.isArray(paths) ? paths : [];
+  const normalized = [];
+  for (const path of candidates) {
+    if (isAllowedInspectionPath(path) && !normalized.includes(path)) {
+      normalized.push(path);
+      if (normalized.length === 6) break;
+    }
+  }
+  return normalized.length ? normalized : ["@app-inventory"];
+}
+
 export const PATCH_PROPOSAL_POLICY=Object.freeze({maxPatchBytes:MAX_PATCH_BYTES,maxChangedLines:MAX_CHANGED_LINES,allowedPaths:Object.freeze([...ALLOWED_ROOT_FILES,...ALLOWED_PREFIXES]),allowedRootFiles:Object.freeze([...ALLOWED_ROOT_FILES]),allowedPrefixes:ALLOWED_PREFIXES,forbiddenPathPattern:FORBIDDEN_PATH.source,appliesChanges:false,createsBranches:false,createsPullRequests:false});

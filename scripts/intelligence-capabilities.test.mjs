@@ -56,13 +56,13 @@ test("patch-generation provider failures preserve only sanitized diagnostics", (
   assert.doesNotMatch(patchGenerationSource, /error\.message|error\.stack|Authorization|Bearer /);
 });
 
-test("automatic Workers AI is configured for complexity-gated analysis while AI patch tasks stay disabled", () => {
+test("automatic Workers AI is configured for complexity-gated analysis and patch proposals", () => {
   assert.equal(isAutomaticIntelligenceAIEnabled({}), false);
   assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \\$\\{\\{ vars\\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \\|\\| 'true' \\}\\}/);
   assert.match(wranglerSource, /"MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED": "true"/);
   assert.equal(isAutomaticIntelligenceAIEnabled({ MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "TRUE" }), false);
   assert.equal(isAutomaticIntelligenceAIEnabled({ MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }), true);
-  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: 'false'/);
+  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: \\$\\{\\{ vars\\.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED \\|\\| 'true' \\}\\}/);
   assert.equal(areAutomaticIntelligenceAIPatchTasksEnabled({
     MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: "true",
     MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true"
@@ -420,7 +420,8 @@ test("AI mission planner uses JSON mode and extracts one complete balanced objec
 
 test("AI planner strips schema-optional fields that are invalid for another action", () => {
   assert.match(workerSource, /const normalizedTasks = plan\.tasks\.map\(item =>/);
-  assert.match(workerSource, /if \(normalized\.actionType !== "inspect_repository"\) delete normalized\.paths/);
+  assert.match(workerSource, /normalized\.paths = normalizeInspectionPaths\(normalized\.paths\)/);
+  assert.match(workerSource, /else \{\s*delete normalized\.paths;/);
   assert.match(workerSource, /if \(normalized\.actionType !== "run_repository_tests" && normalized\.actionType !== "propose_code_patch"\) delete normalized\.baseSha/);
   assert.match(workerSource, /if \(normalized\.actionType !== "propose_code_patch"\) \{ delete normalized\.objective; delete normalized\.targetPath; \}/);
   assert.match(workerSource, /const acceptedTaskIds = new Set\(\)/);
@@ -1886,7 +1887,7 @@ test("routine missions are routed through the deterministic planner before any A
 test("runner schedules bounded autonomous self-repair while keeping repository writes isolated", () => {
   assert.match(runnerSource, /runIntelligenceSelfRepair/);
   assert.match(runnerSource, /github\.event_name == 'schedule'/);
-  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: 'false'/);
+  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: \\$\\{\\{ vars\\.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED \\|\\| 'true' \\}\\}/);
   assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \$\{\{ vars\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \|\| 'true' \}\}/);
   assert.match(runnerSource, /^permissions:\s*\n\s*contents: read/m, "workflow-wide default remains read-only");
   assert.match(runnerSource, /execute-safe-reports:\s*\n\s*# Grant write access only to the bounded execution job; all other jobs keep read-only permissions\.\s*\n\s*permissions:\s*\n\s*contents: write\s*\n\s*pull-requests: write/, "only the bounded execution job receives repository write permissions");

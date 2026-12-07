@@ -3,7 +3,7 @@ import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from
 import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";
 import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";
 import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";
-import { isAllowedPatchPath, isAllowedInspectionPath } from "./scripts/intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedInspectionPath, normalizeInspectionPaths } from "./scripts/intelligence-patch-policy.mjs";
 import { validatePrivateIntelligenceMission, classifyPrivateIntelligenceMission, resolvePrivateIntelligenceInspectionPaths } from "./scripts/intelligence-inbox-schema.mjs";
 import { selectMemoryContext } from "./scripts/intelligence-memory-ranking.mjs";
 // Shared owner-scoped feedback analysis; Worker persists proposals but never applies them.
@@ -6995,7 +6995,13 @@ async function planIntelligenceMission(env, input) {
   const acceptedTaskIds = new Set();
   const normalizedTasks = plan.tasks.map(item => {
     const normalized = { ...item };
-    if (normalized.actionType !== "inspect_repository") delete normalized.paths;
+    if (normalized.actionType === "inspect_repository") {
+      // Model paths are untrusted: retain only unique allowlisted paths, cap at six,
+      // and fall back to the fixed app inventory when none survive validation.
+      normalized.paths = normalizeInspectionPaths(normalized.paths);
+    } else {
+      delete normalized.paths;
+    }
     if (normalized.actionType !== "run_repository_tests" && normalized.actionType !== "propose_code_patch") delete normalized.baseSha;
     if (normalized.actionType !== "propose_code_patch") { delete normalized.objective; delete normalized.targetPath; }
     // Enforce a valid acyclic dependency graph at the model trust boundary.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isAllowedPatchPath, validatePatchProposal } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedInspectionPath, normalizeInspectionPaths, validatePatchProposal } from "./intelligence-patch-policy.mjs";
 
 const path = "scripts/intelligence-capabilities.test.mjs";
 const base = {
@@ -21,6 +21,32 @@ test("accepts bounded application and Worker implementation paths while excludin
   for (const path of ["wrangler.toml", "wrangler.jsonc", ".github/workflows/runner.yml", ".env", "scripts/secrets.json", "src/auth-session.js", "scripts/intelligence-patch-policy.mjs"]) {
     assert.equal(isAllowedPatchPath(path), false, path);
   }
+});
+
+test("normalizes AI-selected inspection paths to the strict allowlist and fixed fallback", () => {
+  assert.deepEqual(normalizeInspectionPaths([
+    "../../.env",
+    "worker.js",
+    "worker.js",
+    "scripts/intelligence-agent.mjs",
+    ".github/workflows/runner.yml",
+    "src/app.mjs",
+    "pages/home.html",
+    "components/card.jsx",
+    "modules/core.ts",
+    "assets/js/app.js",
+    "public/js/app.js"
+  ]), [
+    "worker.js",
+    "scripts/intelligence-agent.mjs",
+    "src/app.mjs",
+    "pages/home.html",
+    "components/card.jsx",
+    "modules/core.ts"
+  ]);
+  assert.deepEqual(normalizeInspectionPaths(["../../.env", ".github/workflows/runner.yml", 42]), ["@app-inventory"]);
+  assert.deepEqual(normalizeInspectionPaths(null), ["@app-inventory"]);
+  assert.equal(isAllowedInspectionPath("@app-inventory"), true);
 });
 
 test("rejects unsafe or excessive hunk line positions", () => {
