@@ -12,7 +12,6 @@ on:
     paths:
       - ".github/workflows/mehran-intelligence-runner.yml"
       - "scripts/intelligence-routine-planner.mjs"
-      - "scripts/intelligence-mission-base-sha.mjs"
       - "scripts/intelligence-mission-base-sha.test.mjs"
       - "scripts/intelligence-remediation-planner.mjs"
       - "scripts/intelligence-remediation-planner.test.mjs"
