@@ -12,7 +12,7 @@ test("D1-backed self-repair diagnostics run once per four-hour window while task
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T08:07:00.000Z" }), true);
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T12:07:00.000Z" }), true);
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T20:07:00.000Z" }), true);
-  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T08:07:00.000Z" }), false);
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T09:07:00.000Z" }), false);
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T08:22:00.000Z" }), false);
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T08:37:00.000Z" }), false);
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T08:52:00.000Z" }), false);
