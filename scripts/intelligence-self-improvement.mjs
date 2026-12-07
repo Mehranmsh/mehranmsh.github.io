@@ -287,9 +287,10 @@ export async function runIntelligenceSelfRepair({
     "Bounded diagnostic counters and codes (read-only context): " + JSON.stringify(routineEvidence)
   ].join("\n");
 
+  const traceId = ("self-repair-" + missionKey).replace(/[^A-Za-z0-9._:-]/g, "").slice(0, 100);
   const response = await fetchImpl(baseUrl + "/agent/v1/missions/plan", {
     method: "POST",
-    headers: { ...headers, "Content-Type": "application/json" },
+    headers: { ...headers, "Content-Type": "application/json", "X-Intelligence-Trace-Id": traceId },
     body: JSON.stringify({
       mission,
       baseSha,
@@ -300,7 +301,25 @@ export async function runIntelligenceSelfRepair({
     signal: AbortSignal.timeout(45000)
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error("Self-repair mission planning HTTP " + response.status + ": " + String(result.error || "request failed").slice(0, 180));
+  if (!response.ok) {
+    const message = String(result.error || result.message || result.reason || "request_failed").slice(0, 180);
+    const rawDiagnostic = result.diagnostic && typeof result.diagnostic === "object" ? result.diagnostic : {};
+    const stage = /^[a-z0-9_]{1,48}$/.test(String(rawDiagnostic.stage || "")) ? String(rawDiagnostic.stage) : "";
+    const code = /^[a-z0-9_]{1,64}$/.test(String(rawDiagnostic.code || "")) ? String(rawDiagnostic.code) : "";
+    const diagnosticTrace = typeof rawDiagnostic.traceId === "string"
+      ? rawDiagnostic.traceId.replace(/[^A-Za-z0-9._:-]/g, "").slice(0, 100)
+      : "";
+    const validationCode = /^[a-z0-9_]{1,64}$/.test(String(result.plannerValidationCode || ""))
+      ? String(result.plannerValidationCode)
+      : "";
+    const details = [
+      stage ? "stage=" + stage : "",
+      code ? "code=" + code : "",
+      diagnosticTrace ? "traceId=" + diagnosticTrace : "traceId=" + traceId,
+      validationCode ? "plannerValidationCode=" + validationCode : ""
+    ].filter(Boolean).join(" ");
+    throw new Error("Self-repair mission planning HTTP " + response.status + ": " + message + (details ? " " + details : ""));
+  }
   const allowedPlannerValidationCodes = new Set([
     "package_identity_invalid", "priority_invalid", "scope_size_limit",
     "scope_actions_invalid", "optional_actions_invalid", "task_definition_invalid",
