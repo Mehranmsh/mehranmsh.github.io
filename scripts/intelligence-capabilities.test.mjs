@@ -420,7 +420,8 @@ test("AI mission planner uses JSON mode and extracts one complete balanced objec
 
 test("AI planner strips schema-optional fields that are invalid for another action", () => {
   assert.match(workerSource, /const normalizedTasks = plan\.tasks\.map\(item =>/);
-  assert.match(workerSource, /if \(normalized\.actionType !== "inspect_repository"\) delete normalized\.paths/);
+  assert.match(workerSource, /normalized\.paths = normalizeInspectionPaths\(normalized\.paths\)/);
+  assert.match(workerSource, /else \{\s*delete normalized\.paths;/);
   assert.match(workerSource, /if \(normalized\.actionType !== "run_repository_tests" && normalized\.actionType !== "propose_code_patch"\) delete normalized\.baseSha/);
   assert.match(workerSource, /if \(normalized\.actionType !== "propose_code_patch"\) \{ delete normalized\.objective; delete normalized\.targetPath; \}/);
   assert.match(workerSource, /const acceptedTaskIds = new Set\(\)/);
