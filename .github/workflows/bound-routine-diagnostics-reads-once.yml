@@ -20,7 +20,7 @@ jobs:
           git config user.email "mehran79mehran@gmail.com"
           python3 <<'PY'
           from pathlib import Path
-          import subprocess
+          import subprocess, textwrap
           path = Path('worker.js')
           src = path.read_text()
           replacements = [
@@ -44,15 +44,16 @@ jobs:
           idx = src.rfind('MEHRAN MSH Worker error:')
           ridx = src.find(marker, idx) if idx >= 0 else -1
           if ridx >= 0 and 'd1_free_tier_row_read_limit' not in src[idx:ridx+400]:
-              injection = '''if (/exceeded D1.s free tier daily row read limit|daily row read limit/i.test(String(err?.message || err || ""))) {
-        return json({
-          success: false,
-          error: "D1 free tier daily row read limit exceeded",
-          diagnostic: { stage: "d1_quota", code: "d1_free_tier_row_read_limit", retryAfter: "utc_midnight" }
-        }, 503);
-      }
+              injection = textwrap.dedent("""\\
+              if (/exceeded D1.s free tier daily row read limit|daily row read limit/i.test(String(err?.message || err || ""))) {
+                return json({
+                  success: false,
+                  error: "D1 free tier daily row read limit exceeded",
+                  diagnostic: { stage: "d1_quota", code: "d1_free_tier_row_read_limit", retryAfter: "utc_midnight" }
+                }, 503);
+              }
 
-      '''
+              """)
               src = src[:ridx] + injection + src[ridx:]
               changed += 1
               print('quota soft-fail added')
