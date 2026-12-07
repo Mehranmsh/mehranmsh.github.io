@@ -56,7 +56,7 @@ test("patch-generation provider failures preserve only sanitized diagnostics", (
 
 test("automatic Workers AI is disabled by default and patch proposals require both explicit gates", () => {
   assert.equal(isAutomaticIntelligenceAIEnabled({}), false);
-  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \\$\\{\\{ vars\\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \\|\\| 'true' \\}\\}/);
+  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \\$\\{\\{ vars\\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \\|\\| 'false' \\}\\}/);
   assert.equal(isAutomaticIntelligenceAIEnabled({ MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "TRUE" }), false);
   assert.equal(isAutomaticIntelligenceAIEnabled({ MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }), true);
   assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: \\$\\{\\{ vars\\.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED \\|\\| 'false' \\}\\}/);
