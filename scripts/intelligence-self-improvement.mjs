@@ -229,7 +229,7 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
 function scheduledIdempotencyKey(date) {
   const slot = new Date(date.getTime());
   slot.setUTCMinutes(Math.floor(slot.getUTCMinutes() / 15) * 15, 0, 0);
-  const stamp = slot.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z").replace("T", "T").replace("Z", "");
+  const stamp = slot.toISOString().slice(0, 16).replace(/[-:]/g, "");
   return "intelligence-self-repair:" + stamp;
 }
 
@@ -270,6 +270,8 @@ function missionText(summary, plan) {
 export async function runIntelligenceSelfRepair({
   baseUrl,
   ownerToken,
+  agentToken,
+  diagnostics: suppliedDiagnostics,
   baseSha,
   eventName,
   runId,
@@ -285,12 +287,14 @@ export async function runIntelligenceSelfRepair({
     return { skipped: true, reason: "owner_or_repository_identity_unavailable" };
   }
 
-  const headers = { Authorization: "Bearer " + ownerToken, Accept: "application/json" };
+  const ownerHeaders = { Authorization: "Bearer " + ownerToken, Accept: "application/json" };
+  const diagnosticIdentity = typeof agentToken === "string" && agentToken.length >= 40 ? agentToken : ownerToken;
+  const agentHeaders = { Authorization: "Bearer " + diagnosticIdentity, Accept: "application/json" };
   const diagnosticsUrl = baseUrl.replace(/\/$/, "") + "/agent/v1/work-packages/scope-diagnostics";
 
   async function readDiagnostics() {
     const response = await fetchImpl(diagnosticsUrl, {
-      headers,
+      headers: agentHeaders,
       signal: AbortSignal.timeout(15000)
     });
     const payload = await response.json().catch(() => ({}));
@@ -305,7 +309,9 @@ export async function runIntelligenceSelfRepair({
     return payload;
   }
 
-  let diagnostics = await readDiagnostics();
+  let diagnostics = suppliedDiagnostics && typeof suppliedDiagnostics === "object"
+    ? suppliedDiagnostics
+    : await readDiagnostics();
   let summary = summarizeIntelligenceDiagnostics(diagnostics);
   if (summary.partial) {
     return { skipped: true, degraded: true, reason: "diagnostics_partial_or_routine_only" };
@@ -321,48 +327,14 @@ export async function runIntelligenceSelfRepair({
   }
 
   if (summary.activePackages > 0) {
-    const stale = summary.activePackagesAreStale && summary.reconcilableBlockers.length > 0;
-    if (!stale) {
-      return {
-        skipped: true,
-        reason: "active_work_package_exists",
-        activePackages: summary.activePackages,
-        generatorLockActive: false
-      };
-    }
-
-    // Only reconcile packages whose explicit task counters or task ledger prove they are empty/terminal.
-    for (const blocker of summary.reconcilableBlockers.slice(0, 5)) {
-      const reconcileResponse = await fetchImpl(
-        baseUrl.replace(/\/$/, "") + "/agent/v1/work-packages/" + encodeURIComponent(blocker.id),
-        {
-          method: "PATCH",
-          headers: { ...headers, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            status: "attention_required",
-            reason: "self_repair_reconciled_stale_terminal_package"
-          }),
-          signal: AbortSignal.timeout(15000)
-        }
-      );
-      if (!reconcileResponse.ok) {
-        return { skipped: true, degraded: true, reason: "stale_package_reconciliation_failed" };
-      }
-    }
-
-    diagnostics = await readDiagnostics();
-    summary = summarizeIntelligenceDiagnostics(diagnostics);
-    if (summary.partial) {
-      return { skipped: true, degraded: true, reason: "diagnostics_partial_or_routine_only" };
-    }
-    if (summary.generatorLockActive || summary.activePackages > 0) {
-      return {
-        skipped: true,
-        reason: "active_work_package_exists",
-        activePackages: summary.activePackages,
-        generatorLockActive: summary.generatorLockActive
-      };
-    }
+    // The deployed Worker exposes no safe package-status mutation route.
+    // Never attempt an undocumented PATCH to reconcile stale packages.
+    return {
+      skipped: true,
+      reason: "active_work_package_exists",
+      activePackages: summary.activePackages,
+      generatorLockActive: false
+    };
   }
 
   if (!summary.failureFingerprints.length && !summary.blockedTasks.length &&
@@ -373,6 +345,7 @@ export async function runIntelligenceSelfRepair({
   const plan = buildIntelligenceRemediationPlan({
     nonRetryableFailureDiagnostics: { categories: summary.failureCategories },
     failureFingerprints: summary.failureFingerprints,
+    requestFailures: summary.requestFailures,
     blockedTaskCauses: summary.blockedTasks,
     taskEligibility: summary.taskEligibility,
     objectiveVerification: summary.objectiveVerification
@@ -384,7 +357,7 @@ export async function runIntelligenceSelfRepair({
 
   const response = await fetchImpl(baseUrl.replace(/\/$/, "") + "/agent/v1/missions/plan", {
     method: "POST",
-    headers: { ...headers, "Content-Type": "application/json" },
+    headers: { ...ownerHeaders, "Content-Type": "application/json" },
     body: JSON.stringify({
       ownerUid: "mehran_intelligence",
       automatic: true,
