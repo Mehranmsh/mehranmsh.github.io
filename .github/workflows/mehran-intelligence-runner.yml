@@ -1716,6 +1716,7 @@ jobs:
 # Post-PR-441 deployed Worker diagnostics verification tick 2026-11-29.
 
       - name: Publish sanitized failure diagnostics
+        id: publish_diagnostics
         if: always()
         env:
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
@@ -1852,7 +1853,7 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, ["## Sanitized read-only failure diagnostics", "", "```json", output, "```", ""].join(String.fromCharCode(10)));
           NODE
       - name: Plan bounded self-repair from sanitized post-run evidence
-        if: always() && steps.execute_runner.outcome == 'success'
+        if: always() && steps.execute_runner.outcome == 'success' && steps.publish_diagnostics.outcome == 'success'
         timeout-minutes: 2
         env:
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
@@ -1861,10 +1862,14 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
         run: |
           node --input-type=module <<'NODE'
-          import { readFileSync, appendFileSync } from "node:fs";
+          import { readFileSync, appendFileSync, existsSync } from "node:fs";
           import { execFileSync } from "node:child_process";
           import { runIntelligenceSelfRepair, isSafeIntelligenceSelfRepairOutcome } from "./scripts/intelligence-self-improvement.mjs";
           const diagnosticsPath = process.env.RUNNER_TEMP + "/intelligence-diagnostics.json";
+          if (!existsSync(diagnosticsPath)) {
+            console.log("[self-repair] skipped: sanitized diagnostics artifact was not produced.");
+            process.exit(0);
+          }
           const diagnostics = JSON.parse(readFileSync(diagnosticsPath, "utf8"));
           const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
           const result = await runIntelligenceSelfRepair({
