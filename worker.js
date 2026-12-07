@@ -8706,6 +8706,7 @@ export default {
             // and this request is intentionally not regenerable. HTTP 503 is reserved
             // for prepared-artifact recovery/storage interruptions, which are idempotent.
             const status = generated.code === "stale_base_sha" ? 409 :
+              generated.code === "ai_patch_generation_disabled_by_owner_policy" ? 403 :
               generated.code === "ai_budget_exhausted" ? 429 :
               ["ai_unavailable","budget_guard_unavailable","ai_budget_guard_failed","main_commit_lookup_failed","source_fetch_failed","model_request_failed","model_returned_error","model_output_not_json","model_output_invalid"].includes(generated.code) ? 502 : 400;
             const safeGenerationCodes = new Set([
@@ -8713,7 +8714,8 @@ export default {
               "main_commit_lookup_failed","source_fetch_failed","source_size_invalid",
               "model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","main_commit_recheck_failed",
               "model_returned_error","model_output_invalid","model_output_not_json",
-              "model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed","input_budget_exceeded"
+              "model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed","input_budget_exceeded",
+              "ai_patch_generation_disabled_by_owner_policy"
             ]);
             const persistedFailureCode = safeGenerationCodes.has(generated.code) ? generated.code : "generation_failed";
             await env.DB.prepare(
@@ -9253,7 +9255,7 @@ export default {
             ).all());
             const allowedActionTypes = new Set(["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"]);
             const allowedFailureCodes = new Set(["http_input_rejected","http_client_error","patch_generation_rejected","executor_precondition_failed","invalid_input","schema_mismatch","timeout","network_transport","rate_limited","upstream_unavailable"]);
-            const allowedDiagnosticCodes = new Set(["generated_diff_validation_failed","model_output_invalid","request_contract_invalid","request_id_payload_mismatch","request_already_processing","processing_attempt_expired","artifact_not_found","artifact_id_conflict","invalid_artifact_lookup","retry_claim_conflict","terminal_request_or_retry_limit","request_concurrently_reserved","request_reservation_failed","request_state_conflict","proposal_digest_mismatch","proposal_metadata_mismatch","ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid","model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","model_returned_error","model_output_not_json","model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed","generation_failed","input_budget_exceeded"]);
+            const allowedDiagnosticCodes = new Set(["generated_diff_validation_failed","model_output_invalid","request_contract_invalid","request_id_payload_mismatch","request_already_processing","processing_attempt_expired","artifact_not_found","artifact_id_conflict","invalid_artifact_lookup","retry_claim_conflict","terminal_request_or_retry_limit","request_concurrently_reserved","request_reservation_failed","request_state_conflict","proposal_digest_mismatch","proposal_metadata_mismatch","ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid","model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","model_returned_error","model_output_not_json","model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed","generation_failed","input_budget_exceeded","ai_patch_generation_disabled_by_owner_policy"]);
             const allowedValidationReasons = new Set(["eligible_for_header_repair","path_mismatch","missing_hunk_or_payload","extra_file_header","contains_non_addition"]);
             const attentionFailureGroups = new Map();
             for (const row of attentionFailureRows.results || []) {

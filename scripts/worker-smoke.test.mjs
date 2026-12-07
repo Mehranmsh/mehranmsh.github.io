@@ -4895,3 +4895,9 @@ test("read-only 409 diagnostics accepts only the bounded routine-only partial co
   assert.doesNotMatch(workflow, /data\.aggregateOnly !== false/);
   assert.doesNotMatch(workflow, /\|\| data\.partial === true/);
 });
+
+test("non-AI patch policy denial is surfaced as an explicit owner-policy block", () => {
+  assert.match(workerSource, /generated\.code === "ai_patch_generation_disabled_by_owner_policy" \? 403/);
+  assert.match(workerSource, /"ai_patch_generation_disabled_by_owner_policy"/);
+  assert.match(workerSource, /const safeGenerationCodes = new Set\([\s\S]*"ai_patch_generation_disabled_by_owner_policy"/);
+});
