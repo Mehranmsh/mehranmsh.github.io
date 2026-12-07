@@ -24,6 +24,7 @@ test("patch generation preserves only safe structural diagnostics for empty mode
     env,
     baseSha,
     objective: "Add a focused regression test for a verified edge case",
+    allowAiFallback: true,
     runAI: async () => ({
       ok: false,
       code: "model_output_invalid",
@@ -212,6 +213,7 @@ test("multi-file patch generation fails closed when oversized files have no safe
     baseSha,
     targetPaths,
     objective: "Update two coordinated application modules and keep their behavior consistent",
+    allowAiFallback: true,
     runAI: async () => { aiCalls++; throw new Error("AI must not run for oversized input"); },
     fetchImpl: async url => {
       const value = String(url);
@@ -297,6 +299,7 @@ test("single-file generation ignores extra model metadata while strictly validat
     baseSha,
     targetPath: "src/app.js",
     objective: "Add one safe regression note to the app module",
+    allowAiFallback: true,
     runAI: async () => {
       aiCalls++;
       return {
@@ -335,6 +338,7 @@ test("single-file generation canonicalizes model context and unprefixed blank se
     baseSha,
     targetPath: "src/app.js",
     objective: "Add one safe regression note to the app module",
+    allowAiFallback: true,
     runAI: async () => {
       aiCalls++;
       return {
@@ -404,6 +408,7 @@ test("single-file generation retries one malformed JSON response with a bounded 
     baseSha,
     targetPath: "src/app.js",
     objective: "Add a focused regression assertion for the app readiness flag",
+    allowAiFallback: true,
     runAI: async ({ messages }) => {
       aiCalls++;
       if (aiCalls === 2) retrySystem = messages[0].content;
@@ -444,6 +449,7 @@ test("single-file generation fails closed after one malformed JSON corrective re
     baseSha,
     targetPath: "src/app.js",
     objective: "Add a focused regression assertion for the app readiness flag",
+    allowAiFallback: true,
     runAI: async () => {
       aiCalls++;
       return { ok: true, text: "not valid JSON" };
@@ -475,6 +481,7 @@ test("single-file generation retries one context-only response with bounded corr
     baseSha,
     targetPath: "src/app.js",
     objective: "Add a focused regression assertion for the app readiness flag",
+    allowAiFallback: true,
     runAI: async ({ messages, maxTokens }) => {
       aiCalls++;
       assert.equal(maxTokens, 2200);
@@ -518,6 +525,7 @@ test("deterministic repair creates a proposal without AI or budget reservation",
     targetPath: "src/app.js",
     deterministicRuleId: "remove-standalone-debugger-v1",
     objective: "Remove the confirmed standalone debugger statement",
+    allowAiFallback: true,
     runAI: async () => { aiCalls++; throw new Error("AI must not run"); },
     reserveBudget: async () => { budgetCalls++; throw new Error("budget must not be reserved"); },
     now: () => "2026-12-03T12:00:00.000Z",
@@ -550,6 +558,7 @@ test("single-file generation automatically routes a unique safe deterministic re
     baseSha,
     targetPath: "src/app.js",
     objective: "Remove the confirmed standalone debugger statement",
+    allowAiFallback: true,
     runAI: async () => { aiCalls++; throw new Error("AI must not run"); },
     reserveBudget: async () => { budgetCalls++; throw new Error("budget must not be reserved"); },
     now: () => "2026-12-06T10:00:00.000Z",
@@ -584,6 +593,7 @@ test("deterministic repair service rejects a direct rule request that contradict
     targetPath: "src/app.js",
     deterministicRuleId: "remove-standalone-debugger-v1",
     objective: "Don't remove the debugger statement",
+    allowAiFallback: true,
     runAI: async () => { aiCalls++; throw new Error("AI must not run"); },
     reserveBudget: async () => { budgetCalls++; throw new Error("budget must not be reserved"); },
     fetchImpl: async url => {
@@ -611,6 +621,7 @@ test("deterministic repair rejects unknown rules without invoking AI or budget",
     baseSha,
     targetPath: "src/app.js",
     deterministicRuleId: "unknown-rule",
+    allowAiFallback: true,
     runAI: async () => { aiCalls++; },
     reserveBudget: async () => { budgetCalls++; },
     fetchImpl: async url => {
@@ -661,7 +672,8 @@ test("all added deterministic rules create review-only artifacts without AI or b
       targetPath: "src/app.js",
       deterministicRuleId: item.ruleId,
       objective: item.objective,
-      runAI: async () => { aiCalls++; throw new Error("AI must not run"); },
+      allowAiFallback: true,
+    runAI: async () => { aiCalls++; throw new Error("AI must not run"); },
       reserveBudget: async () => { budgetCalls++; throw new Error("budget must not be reserved"); },
       now: () => "2026-12-03T12:00:00.000Z",
       proposalId: () => "123e4567-e89b-42d3-a456-42661417400" + index,
@@ -701,6 +713,7 @@ test("multi-file generation binds every requested source and returns a verified 
     objective: "Update two coordinated application modules and keep their behavior consistent",
     now: () => "2026-12-04T02:00:00.000Z",
     proposalId: () => "123e4567-e89b-42d3-a456-426614174000",
+    allowAiFallback: true,
     runAI: async ({ messages, maxTokens }) => {
       promptText = messages[1].content;
       assert.equal(maxTokens, 4500);
@@ -747,6 +760,7 @@ test("multi-file generation rejects duplicate or unsafe target paths before infe
     baseSha,
     targetPaths: ["src/app.js", "src/app.js"],
     objective: "Update coordinated modules safely",
+    allowAiFallback: true,
     runAI: async () => { aiCalls++; throw new Error("must not run"); },
     fetchImpl: async url => {
       if (String(url).includes("/commits/main")) return Response.json({ sha: baseSha });
@@ -769,6 +783,7 @@ test("transient source network failures are classified separately from permanent
     baseSha,
     objective: "Add a focused regression test for a verified edge case",
     reserveBudget: async () => ({ allowed: true }),
+    allowAiFallback: true,
     runAI: async () => { throw new Error("AI must not run when source retrieval fails"); }
   };
   const lookup = async url => {
@@ -814,3 +829,55 @@ test("transient source network failures are classified separately from permanent
   });
   assert.equal(permanentFailure.code, "source_fetch_failed");
 });
+
+test("non-deterministic single-file patch generation never spends AI quota by default", async () => {
+  let aiCalls = 0;
+  let budgetCalls = 0;
+  const result = await generatePatchArtifact({
+    env,
+    baseSha,
+    targetPath: "src/app.js",
+    objective: "Refactor the app readiness controller to handle multiple asynchronous states",
+    runAI: async () => { aiCalls++; throw new Error("AI must remain disabled"); },
+    reserveBudget: async () => { budgetCalls++; return { allowed: true }; },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.endsWith("/src/app.js")) return new Response("export const ready = false;\n", { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.deepEqual(result, { ok: false, code: "ai_patch_generation_disabled_by_owner_policy" });
+  assert.equal(aiCalls, 0);
+  assert.equal(budgetCalls, 0);
+});
+
+test("multi-file patch generation is blocked before source fetch or AI quota use by default", async () => {
+  let aiCalls = 0;
+  let budgetCalls = 0;
+  let sourceFetches = 0;
+  const result = await generatePatchArtifact({
+    env,
+    baseSha,
+    targetPaths: ["src/app.js", "src/state.js"],
+    objective: "Coordinate the app and state modules to support a consistent asynchronous lifecycle",
+    runAI: async () => { aiCalls++; throw new Error("AI must remain disabled"); },
+    reserveBudget: async () => { budgetCalls++; return { allowed: true }; },
+    fetchImpl: async url => {
+      sourceFetches++;
+      if (String(url).includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (String(url).includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      return new Response("export const value = true;\n", { status: 200 });
+    }
+  });
+  assert.deepEqual(result, { ok: false, code: "ai_patch_generation_disabled_by_owner_policy" });
+  assert.equal(aiCalls, 0);
+  assert.equal(budgetCalls, 0);
+  assert.equal(sourceFetches, 0);
+});
+
