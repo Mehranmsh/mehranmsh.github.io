@@ -585,7 +585,7 @@ test("private runner processes queued work without automatically seeding baselin
   assert.match(workerSource, /claimMode === "patch-proposals-only"/);
   assert.match(workerSource, /claimableActionTypes/);
   assert.match(runnerSource, /Automatic baseline, AI self-improvement, and fixed-test package seeding is intentionally disabled/);
-  assert.match(runnerSource, /cron: "7,22,37,52 \* \* \* \*"/, "runner must retain four staggered 15-minute ticks per hour");
+  assert.match(runnerSource, /cron: "7 \*\/4 \* \* \*"/, "D1-backed runner must retain the low-frequency four-hour cadence");
   assert.doesNotMatch(runnerSource, /create-review-pr-from-verified-patch/);
   assert.match(runnerSource, /^permissions:\s*\n\s*contents: read/m, "workflow-wide default remains read-only");
   assert.match(runnerSource, /execute-safe-reports:\s*\n\s*# Grant write access only to the bounded execution job; all other jobs keep read-only permissions\.\s*\n\s*permissions:\s*\n\s*contents: write\s*\n\s*pull-requests: write/, "repository write permissions are scoped to the bounded execution job");
