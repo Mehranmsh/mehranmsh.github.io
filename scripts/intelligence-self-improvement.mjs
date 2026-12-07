@@ -312,10 +312,14 @@ export async function runIntelligenceSelfRepair({
     const validationCode = /^[a-z0-9_]{1,64}$/.test(String(result.plannerValidationCode || ""))
       ? String(result.plannerValidationCode)
       : "";
+    const plannerCode = Number.isInteger(result.code) && result.code >= -32099 && result.code <= -32000
+      ? "plannerCode=" + result.code
+      : "";
     const details = [
       stage ? "stage=" + stage : "",
       code ? "code=" + code : "",
       diagnosticTrace ? "traceId=" + diagnosticTrace : "traceId=" + traceId,
+      plannerCode,
       validationCode ? "plannerValidationCode=" + validationCode : ""
     ].filter(Boolean).join(" ");
     throw new Error("Self-repair mission planning HTTP " + response.status + ": " + message + (details ? " " + details : ""));
