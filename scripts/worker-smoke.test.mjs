@@ -3167,9 +3167,14 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
   assert.ok(scopeDiagnostics.includes("packages: { total, attentionRequiredCount, byStatus }"),
     "routine diagnostics must preserve attention-required package counts");
   assert.ok(scopeDiagnostics.includes("taskLedger: []") && scopeDiagnostics.includes("blockedTaskCauses: []") &&
-    scopeDiagnostics.includes("taskEligibility: []") && scopeDiagnostics.includes("attentionRequiredDiagnostics: { taskBreakdown: []"),
-    "routine diagnostics must not imply task-level evidence that it did not inspect");
-  assert.doesNotMatch(scopeDiagnostics, /FROM intelligence_tasks/, "routine diagnostics must not scan the task ledger or consume D1 quota");
+    scopeDiagnostics.includes("taskEligibility: []") && scopeDiagnostics.includes("attentionRequiredDiagnostics: { taskBreakdown: attentionTaskBreakdownSummary"),
+    "routine diagnostics must keep the full ledger and raw task details private");
+  assert.match(scopeDiagnostics, /FROM intelligence_work_packages wp JOIN intelligence_tasks t[\\s\\S]*LIMIT 50/,
+    "routine diagnostics may inspect only a bounded sample of non-completed attention tasks");
+  assert.match(scopeDiagnostics, /diagnosticCodeRaw[\\s\\S]*validationReasonRaw[\\s\\S]*attentionTaskBreakdownSummary/,
+    "routine diagnostics must reduce failure evidence to allowlisted codes and aggregate counts");
+  assert.doesNotMatch(scopeDiagnostics, /SELECT t\\.id|t\\.action_payload/,
+    "routine diagnostics must not expose task IDs or action payloads");
   assert.ok(scopeDiagnostics.includes("generatorLock: { status: \"unknown\", leaseActive: false"),
     "routine diagnostics must mark uninspected generator state as unknown");
 
