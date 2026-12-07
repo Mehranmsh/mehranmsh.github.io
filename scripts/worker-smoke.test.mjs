@@ -3156,28 +3156,17 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
   assert.ok(route.includes('diagnostic: { stage: safeStage, code: safeCode }'), "proposal queue failures must expose only allowlisted stage and code");
   assert.ok(route.includes('let diagnosticStage = "package_status_summary"') && route.includes("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE"), "scope diagnostics must expose a sanitized D1 failure stage instead of an opaque 500");
   assert.ok(route.includes('diagnostic: { stage: safeStage, code: safeCode }'), "scope diagnostics failures must return only allowlisted stage and error codes");
-  assert.ok(route.includes('packages: {') && route.includes('aggregateOnly: false') && route.includes('reviewRequiredCount'), "scope diagnostics must retain aggregate counts while exposing bounded blocker details");
-  assert.ok(route.includes('blockersTruncated: blockers.length === 10') && route.includes('LIMIT 10'), "scope diagnostics must cap blocker detail at ten packages");
-  assert.ok(route.includes('terminalProblem: Math.max(0, Number(row.terminal_problem_tasks) || 0)'), "scope diagnostics must expose task lifecycle counts without task payloads");
-  assert.ok(route.includes("const blockerTaskDiagnostics = await env.DB.prepare(") && route.includes("terminalCauses: blockerCauseRows.filter"), "active blockers must expose per-package allowlisted terminal failure causes without raw task data");
-  assert.ok(route.includes("non_retryable_agent_error") && route.includes("taskCount: Math.max(0, Number(row.task_count) || 0)"), "blocker failure diagnostics must expose only bounded cause codes and counts");
-  assert.ok(route.includes("blockerCount") && route.includes("attentionRequiredCount"), "scope diagnostics must distinguish package blockers from attention-required packages");
-  assert.ok(route.includes("attentionRequiredDiagnostics:") && route.includes("taskBreakdown: attentionTaskBreakdownSummary"), "scope diagnostics must expose the bounded attention-required task breakdown");
-  assert.ok(route.includes("deferred_ai_patch") && route.includes("terminal_problem") && route.includes("awaiting_approval"), "attention-required tasks must be categorized without retrying or mutating them");
-  assert.ok(route.includes("attentionObjectiveVerificationSummary") && route.includes("$.objectiveVerification.reason"), "scope diagnostics must summarize acceptance-criteria verification reasons");
-  assert.ok(route.includes("WHERE wp.status='attention_required'") && route.includes("LIMIT 40") && route.includes("LIMIT 20"), "attention-required diagnostics must be scoped and bounded");
-  assert.ok(route.includes("generatorLock") && route.includes("leaseActive") && route.includes("expiresAt"), "scope diagnostics must expose only bounded generator lease metadata");
-  assert.ok(route.includes("parseIntelligencePackageAllowedActions(packageRow.scope_json)"), "scope diagnostics must validate package authorization in bounded JavaScript");
-  const packageSummaryStart = route.indexOf('diagnosticStage = "package_status_summary"');
-  const packageSummaryEnd = route.indexOf("// Read-only breakdown for attention-required packages.", packageSummaryStart);
-  assert.ok(packageSummaryStart >= 0 && packageSummaryEnd > packageSummaryStart);
-  assert.doesNotMatch(route.slice(packageSummaryStart, packageSummaryEnd), /json_each\(/, "package authorization summary must avoid nested D1 JSON table functions");
-  assert.ok(route.includes("taskActions.every(action => allowedActions.includes(action))"), "scope diagnostics must compare every sampled task action with its package scope");
-  assert.ok(route.includes("authorizationDetailsTruncated"), "scope diagnostics must disclose when bounded authorization sampling is truncated");
-  assert.doesNotMatch(route, /json_each\(/, "all scope diagnostics queries must avoid nested D1 JSON table functions");
-  assert.ok(route.includes("taskEligibilityCounts") && route.includes("dependenciesByTask"), "task eligibility must be classified from bounded D1 rows in JavaScript");
-  assert.ok(route.includes("taskActionsByPackage") && route.includes("taskActions.length === 0"), "empty legacy packages must be flagged for review");
-  assert.ok(route.includes("GROUP BY status ORDER BY status LIMIT 20"), "scope diagnostics must bound grouped output");
+  assert.ok(route.includes("partial: true") && route.includes("routineOnly: true") && route.includes("readOnly: true"),
+    "the routine diagnostics endpoint must explicitly identify its bounded partial contract");
+  assert.ok(route.includes("packages: { total, attentionRequiredCount, byStatus }"),
+    "routine diagnostics must retain aggregate package status counts");
+  assert.ok(route.includes("taskLedger: []") && route.includes("blockedTaskCauses: []"),
+    "routine diagnostics must not perform expensive task-ledger scans");
+  assert.ok(route.includes("GROUP BY status ORDER BY status LIMIT 20"),
+    "routine diagnostics must bound grouped output");
+  assert.doesNotMatch(route, /blockerTaskDiagnostics|attentionObjectiveVerificationSummary|taskEligibilityCounts/,
+    "routine diagnostics must not silently expand into expensive blocker scans");
+  assert.doesNotMatch(route, /json_each\\(/, "scope diagnostics must not use nested D1 JSON table functions");
   assert.ok(route.includes("const ownerOrchestrationRoute =") && route.includes('path === "/agent/v1/work-packages/scope-diagnostics" && method === "GET"'), "scope diagnostics must use owner orchestration authentication");
   assert.ok(route.includes('const structuredCode = /"failureCode"\\s*:\\s*"([a-z0-9_]+)"/i'), "structured failure codes must be extracted from JSON with whitespace-aware matching");
   assert.ok(!route.includes('const structuredCode = /"failureCode"\\\\s*:\\\\s*'), "structured failure-code extraction must not match literal backslash-s sequences");
