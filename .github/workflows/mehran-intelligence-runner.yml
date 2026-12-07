@@ -12,6 +12,8 @@ on:
     paths:
       - ".github/workflows/mehran-intelligence-runner.yml"
       - "scripts/intelligence-routine-planner.mjs"
+      - "scripts/intelligence-mission-base-sha.mjs"
+      - "scripts/intelligence-mission-base-sha.test.mjs"
       - "scripts/intelligence-remediation-planner.mjs"
       - "scripts/intelligence-remediation-planner.test.mjs"
       - "scripts/intelligence-inspection-policy.mjs"
@@ -551,7 +553,7 @@ jobs:
                 "--cpus", "1", "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=64m",
                 "--mount", `type=bind,src=${workspace},dst=/workspace,readonly`,
                 "--workdir", "/workspace", image, "sh", "-c",
-                "node --check worker.js && node --check scripts/intelligence-capabilities.mjs && node --check scripts/intelligence-patch-policy.mjs && node --check scripts/intelligence-inbox-schema.mjs && node --test --test-reporter=tap scripts/intelligence-capabilities.test.mjs scripts/intelligence-inbox-schema.test.mjs scripts/intelligence-routine-planner.test.mjs scripts/intelligence-request-retry.test.mjs"
+                "node --check worker.js && node --check scripts/intelligence-capabilities.mjs && node --check scripts/intelligence-patch-policy.mjs && node --check scripts/intelligence-inbox-schema.mjs && node --test --test-reporter=tap scripts/intelligence-capabilities.test.mjs scripts/intelligence-inbox-schema.test.mjs scripts/intelligence-routine-planner.test.mjs scripts/intelligence-request-retry.test.mjs scripts/intelligence-mission-base-sha.test.mjs"
               ];
               activeExecutorStage = "repository_tests_container";
               const result = spawnSync("docker", args, { encoding: "utf8", timeout: 240000, maxBuffer: 1024 * 1024 });
