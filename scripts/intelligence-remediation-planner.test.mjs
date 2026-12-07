@@ -454,3 +454,33 @@ test("request-boundary failures retain route, stage, attempt, and latency in rem
   assert.equal(plan.items.some(row => row.apiOperation === "unknown-secret-route"), false);
   assert.ok(plan.items.every(row => row.automaticExecution === false && row.requiresReview === true));
 });
+
+test("classifies context-only generated patch diffs without weakening validation", () => {
+  const plan = buildIntelligenceRemediationPlan({
+    attentionTaskBreakdown: [{
+      taskStatus: "retry_wait",
+      actionType: "propose_code_patch",
+      diagnosticCode: "generated_diff_validation_failed",
+      failureCode: "http_input_rejected",
+      validationReason: "contains_non_addition",
+      additions: 0,
+      deletions: 0,
+      contexts: 7,
+      correctiveRetryAttempted: true,
+      count: 1
+    }]
+  });
+  assert.equal(plan.status, "actionable_plan_available");
+  const item = plan.items.find(row => row.id === "repair_context_only_patch_generation");
+  assert.ok(item);
+  assert.equal(item.source, "attention_task_diagnostic");
+  assert.equal(item.count, 1);
+  assert.equal(item.additions, 0);
+  assert.equal(item.deletions, 0);
+  assert.equal(item.contexts, 7);
+  assert.match(item.rootCause, /only unchanged context lines/);
+  assert.match(item.plan, /at least one addition or deletion/);
+  assert.equal(item.automaticExecution, false);
+  assert.equal(item.requiresReview, true);
+});
+
