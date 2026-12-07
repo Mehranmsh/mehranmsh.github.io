@@ -18,6 +18,6 @@
     ]
   },
   "vars": {
-    "MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED": "false"
+    "MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED": "true"
   }
 }

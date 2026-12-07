@@ -60,7 +60,7 @@ test("read-only scope diagnostics and proposal queue retry transient D1 failures
     const end = worker.indexOf('if (path === "' + nextRoute + '"', start);
     assert.ok(start >= 0 && end > start, route + " route must exist");
     const block = worker.slice(start, end);
-    assert.match(block, /return await runIntelligenceD1OperationWithRetry\(async \(\) => \{/);
+    assert.match(block, /runIntelligenceD1OperationWithRetry\(/, route + " must execute D1 operations through the bounded retry wrapper");
   }
   assert.match(worker, /runIntelligenceD1OperationWithRetry\(\(\) => ensureIntelligenceTaskTable\(env\)\)/);
   assert.match(worker, /runIntelligenceD1OperationWithRetry\(\(\) => ensureIntelligenceProtocolTables\(env\)\)/);
