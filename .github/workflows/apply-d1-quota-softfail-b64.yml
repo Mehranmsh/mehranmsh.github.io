@@ -41,7 +41,7 @@ jobs:
                   }, 503);
                 }
 
-      '''
+          '''
               src = src[:ridx] + injection + src[ridx:]
               path.write_text(src)
               print('patched outer catch')
