@@ -13,7 +13,7 @@ export function isSafeIntelligenceSelfRepairOutcome(result = {}) {
 export function shouldRunIntelligenceSelfRepair({ eventName, now = new Date() } = {}) {
   const date = now instanceof Date ? now : new Date(now);
   if (!Number.isFinite(date.getTime())) return false;
-  // The workflow schedules four ticks per hour (:07, :22, :37, :52).
+  // The D1-backed runner schedules one bounded tick every four hours at minute 7 UTC.
   // Accept every scheduled tick; the hourly idempotency key prevents duplicate
   // mission creation while allowing a later tick to recover from a missed/failed
   // earlier tick. Manual dispatch remains immediate.
