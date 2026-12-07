@@ -190,7 +190,7 @@ test("self-repair reconciles a stale empty active package that has no task-ledge
     ownerToken: "x".repeat(48),
     baseSha: "a".repeat(40),
     eventName: "schedule",
-    now: new Date("2026-11-30T09:22:00.000Z"),
+    now: new Date("2026-11-30T08:07:00.000Z"),
     fetchImpl
   });
   assert.equal(result.success, true);
@@ -288,7 +288,7 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
 });
 
 
-test("manual dispatch uses a unique run-scoped key and scheduled recovery advances every 15-minute slot", async () => {
+test("manual dispatch uses unique run-scoped keys and scheduled recovery advances every four-hour window", async () => {
   const submittedKeys = [];
   const fetchImpl = async (url, options = {}) => {
     if (url.endsWith("/scope-diagnostics")) return { ok: true, json: async () => ({
@@ -300,7 +300,7 @@ test("manual dispatch uses a unique run-scoped key and scheduled recovery advanc
   };
   const common = {
     baseUrl: "https://worker.example", ownerToken: "x".repeat(48),
-    baseSha: "c".repeat(40), now: new Date("2026-11-30T09:07:00.000Z"), fetchImpl
+    baseSha: "c".repeat(40), now: new Date("2026-11-30T08:07:00.000Z"), fetchImpl
   };
   await runIntelligenceSelfRepair({ ...common, eventName: "workflow_dispatch", runId: "464900001" });
   await runIntelligenceSelfRepair({ ...common, eventName: "workflow_dispatch", runId: "464900002" });
@@ -309,8 +309,8 @@ test("manual dispatch uses a unique run-scoped key and scheduled recovery advanc
   assert.deepEqual(submittedKeys, [
     "intelligence-self-repair:manual-464900001",
     "intelligence-self-repair:manual-464900002",
-    "intelligence-self-repair:20261130T0900",
-    "intelligence-self-repair:20261130T0915"
+    "intelligence-self-repair:20261130T0800",
+    "intelligence-self-repair:20261130T1200"
   ]);
 });
 
@@ -331,7 +331,7 @@ test("self-repair advances when the only existing package is waiting for a retry
   const result = await runIntelligenceSelfRepair({
     baseUrl: "https://worker.example", ownerToken: "x".repeat(48),
     baseSha: "e".repeat(40), eventName: "schedule",
-    now: new Date("2026-12-04T00:22:00.000Z"), fetchImpl
+    now: new Date("2026-12-04T00:07:00.000Z"), fetchImpl
   });
   assert.equal(result.success, true);
   assert.equal(result.workPackageId, "fresh-cycle");
@@ -371,7 +371,7 @@ test("queued packages with only retry-waiting tasks do not block a fresh self-re
     ownerToken: "x".repeat(48),
     baseSha: "f".repeat(40),
     eventName: "schedule",
-    now: new Date("2026-12-04T03:00:00.000Z"),
+    now: new Date("2026-12-04T04:07:00.000Z"),
     fetchImpl
   });
   assert.equal(result.success, true);
@@ -411,7 +411,7 @@ test("self-repair waits for an active package instead of creating overlapping mi
   const result = await runIntelligenceSelfRepair({
     baseUrl: "https://worker.example", ownerToken: "x".repeat(48),
     baseSha: "d".repeat(40), eventName: "schedule",
-    now: new Date("2026-11-30T09:22:00.000Z"), fetchImpl
+    now: new Date("2026-11-30T08:07:00.000Z"), fetchImpl
   });
   assert.equal(result.skipped, true);
   assert.equal(result.reason, "active_work_package_exists");
@@ -610,7 +610,7 @@ test("self-repair diagnostics request evidence-gated proposals without granting 
     ownerToken: "x".repeat(48),
     baseSha: "a".repeat(40),
     eventName: "schedule",
-    now: new Date("2026-11-30T10:07:00.000Z"),
+    now: new Date("2026-11-30T12:07:00.000Z"),
     fetchImpl
   });
   assert.equal(result.success, true);
