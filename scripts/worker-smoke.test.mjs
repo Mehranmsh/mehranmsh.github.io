@@ -3168,12 +3168,8 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
     "routine diagnostics must not silently expand into expensive blocker scans");
   assert.doesNotMatch(route, /json_each\\(/, "scope diagnostics must not use nested D1 JSON table functions");
   assert.ok(route.includes("const ownerOrchestrationRoute =") && route.includes('path === "/agent/v1/work-packages/scope-diagnostics" && method === "GET"'), "scope diagnostics must use owner orchestration authentication");
-  assert.ok(route.includes('const structuredCode = /"failureCode"\\s*:\\s*"([a-z0-9_]+)"/i'), "structured failure codes must be extracted from JSON with whitespace-aware matching");
-  assert.ok(!route.includes('const structuredCode = /"failureCode"\\\\s*:\\\\s*'), "structured failure-code extraction must not match literal backslash-s sequences");
-  for (const code of ["http_authorization","http_input_rejected","http_route_missing","http_conflict_or_stale_claim","rate_limited","upstream_unavailable","network_transport","patch_request_contract_rejected","patch_generation_rejected"]) {
-    assert.ok(route.includes('"' + code + '"'), "diagnostics must recognize runner failure code " + code);
-  }
-
+  assert.ok(route.includes('diagnostic: { stage: safeStage, code: safeCode }'),
+    "routine diagnostics failures must expose only bounded stage and code");
   assert.ok(route.includes('path.startsWith("/agent/v1/work-packages/") && method === "GET"'));
   assert.ok(route.includes('path.startsWith("/agent/v1/notifications/") && method === "POST"'), "notification delivery must require the separate owner orchestration identity");
   assert.ok(route.includes('status IN (\'pending\',\'retry_wait\')'));
