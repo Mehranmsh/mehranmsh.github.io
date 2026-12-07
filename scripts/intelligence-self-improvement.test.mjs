@@ -49,7 +49,9 @@ test("diagnostic summary keeps only bounded aggregate failure evidence", () => {
   assert.equal(summary.attentionRequiredPackages, 4);
   assert.deepEqual(summary.taskEligibility, [{ eligibility: "dependency_terminal", count: 2 }]);
   assert.deepEqual(summary.attentionTaskBreakdown, [{
-    taskStatus: "queued", category: "deferred_ai_patch", cause: "no_error_code", count: 1
+    taskStatus: "queued", actionType: "other", category: "deferred_ai_patch", cause: "no_error_code",
+    failureCode: "", diagnosticCode: "", validationReason: "", additions: null, deletions: null,
+    contexts: null, correctiveRetryAttempted: false, count: 1
   }]);
   assert.deepEqual(summary.objectiveVerification, [{
     reason: "acceptance_criteria_unproven", packages: 1, criteriaPassed: 2, criteriaTotal: 3
@@ -202,7 +204,15 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
     if (url.endsWith("/scope-diagnostics")) {
       return { ok: true, json: async () => ({
         packages: { total: 20, attentionRequiredCount: 4 },
-        attentionRequiredDiagnostics: { objectiveVerification: [{ reason: "acceptance_criteria_unproven", packageCount: 2, criteriaPassed: 1, criteriaTotal: 3 }] },
+        attentionRequiredDiagnostics: {
+        objectiveVerification: [{ reason: "acceptance_criteria_unproven", packageCount: 2, criteriaPassed: 1, criteriaTotal: 3 }],
+        taskBreakdown: [{
+          taskStatus: "retry_wait", actionType: "propose_code_patch", cause: "http_input_rejected",
+          failureCode: "http_input_rejected", diagnosticCode: "generated_diff_validation_failed",
+          validationReason: "contains_non_addition", additions: 0, deletions: 0, contexts: 7,
+          correctiveRetryAttempted: true, taskCount: 1
+        }]
+      },
         blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 3 }],
         nonRetryableFailureDiagnostics: { inspected: 3, categories: [{ actionType: "inspect_repository", category: "http_400_bad_request", taskCount: 3 }], failureFingerprints: [{ actionType: "inspect_repository", id: "root_cause_http_400_bad_request", priority: "high", rootCause: "The receiver rejected the request shape", recommendation: "Compare producer and consumer schemas", count: 3 }] }
       }) };
@@ -249,6 +259,11 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.match(submitted.mission, /non_retryable_agent_error/);
   assert.match(submitted.mission, /http_400_bad_request/);
   assert.match(submitted.mission, /root_cause_http_400_bad_request/);
+  assert.match(submitted.mission, /repair_context_only_patch_generation/);
+  assert.match(submitted.mission, /generated_diff_validation_failed/);
+  assert.match(submitted.mission, /contains_non_addition/);
+  assert.match(submitted.mission, /"additions":0/);
+  assert.match(submitted.mission, /"contexts":7/);
   assert.match(submitted.mission, /bounded diagnostic codes and counters/);
   assert.match(submitted.mission, /self-repair cycle/i);
   assert.match(submitted.mission, /autonomously generate a bounded patch/);
@@ -535,7 +550,9 @@ test("diagnostic summary accepts the deployed aggregate-count schema", () => {
   assert.deepEqual(summary.blockedTasks, [{ cause: "non_retryable_agent_error", count: 98 }]);
   assert.deepEqual(summary.taskEligibility, [{ eligibility: "dependency_terminal", count: 17 }]);
   assert.deepEqual(summary.attentionTaskBreakdown, [{
-    taskStatus: "blocked", category: "other", cause: "unknown", count: 137
+    taskStatus: "blocked", actionType: "other", category: "other", cause: "unknown",
+    failureCode: "", diagnosticCode: "", validationReason: "", additions: null, deletions: null,
+    contexts: null, correctiveRetryAttempted: false, count: 137
   }]);
   assert.deepEqual(summary.objectiveVerification, [{
     reason: "acceptance_criteria_unproven", packages: 4, criteriaPassed: null, criteriaTotal: null

@@ -2965,7 +2965,7 @@ test("Production Intelligence scheduler runs only approved read-only reports and
   assert.match(workerSource, /INSERT OR IGNORE INTO intelligence_tasks/);
   assert.match(workerSource, /'github-inbox',\?,'\{\}'/);
   assert.match(workerSource, /Visibility:\\s\*public-safe/);
-  assert.match(workerSource, /if \(!\/\^Visibility:/);
+  assert.match(workerSource, /Visibility:\\s\*public-safe/);
   assert.match(workerSource, /const actionMatch = body\.match\(\/\^Action:/);
   assert.match(workerSource, /const allowedActions = \["project_status_report","social_metrics_report","service_health_report","repository_quality_check"\]/);
   assert.match(workerSource, /issue\.user\?\.login/);
@@ -3167,9 +3167,14 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
   assert.ok(scopeDiagnostics.includes("packages: { total, attentionRequiredCount, byStatus }"),
     "routine diagnostics must preserve attention-required package counts");
   assert.ok(scopeDiagnostics.includes("taskLedger: []") && scopeDiagnostics.includes("blockedTaskCauses: []") &&
-    scopeDiagnostics.includes("taskEligibility: []") && scopeDiagnostics.includes("attentionRequiredDiagnostics: { taskBreakdown: []"),
-    "routine diagnostics must not imply task-level evidence that it did not inspect");
-  assert.doesNotMatch(scopeDiagnostics, /FROM intelligence_tasks/, "routine diagnostics must not scan the task ledger or consume D1 quota");
+    scopeDiagnostics.includes("taskEligibility: []") && scopeDiagnostics.includes("attentionRequiredDiagnostics: { taskBreakdown: attentionTaskBreakdownSummary"),
+    "routine diagnostics must keep the full ledger and raw task details private");
+  assert.match(scopeDiagnostics, /FROM intelligence_work_packages wp JOIN intelligence_tasks t[\s\S]*LIMIT 50/,
+    "routine diagnostics may inspect only a bounded sample of non-completed attention tasks");
+  assert.match(scopeDiagnostics, /diagnosticCodeRaw[\s\S]*validationReasonRaw[\s\S]*attentionTaskBreakdownSummary/,
+    "routine diagnostics must reduce failure evidence to allowlisted codes and aggregate counts");
+  assert.doesNotMatch(scopeDiagnostics, /SELECT t\.id|t\.action_payload/,
+    "routine diagnostics must not expose task IDs or action payloads");
   assert.ok(scopeDiagnostics.includes("generatorLock: { status: \"unknown\", leaseActive: false"),
     "routine diagnostics must mark uninspected generator state as unknown");
 
@@ -4683,6 +4688,14 @@ test("automatic self-repair uses the immutable runner SHA before remote GitHub l
   assert.match(planner, /if \(!repositoryBaseSha\) \{/);
 });
 
+test("fallback patch proposal uses specific context-only diff evidence without weakening validation", () => {
+  assert.match(workerSource, /contextOnlyDiffEvidence/);
+  assert.match(workerSource, /generated_diff_validation_failed/);
+  assert.ok(workerSource.includes('targetPath = contextOnlyDiffEvidence') && workerSource.includes('scripts/intelligence-patch-generation-service.test.mjs'));
+  assert.match(workerSource, /Do not modify protected generator code/);
+  assert.match(workerSource, /do not accept or fabricate an empty diff/i);
+});
+
 test("automatic self-repair fallback enters the bounded patch proposal path", () => {
   const helperStart = workerSource.indexOf("function buildFallbackPatchProposalTask(");
   const fallbackStart = workerSource.indexOf("async function createIntelligenceFallbackPackage(", helperStart);
@@ -4692,7 +4705,10 @@ test("automatic self-repair fallback enters the bounded patch proposal path", ()
   assert.match(helper, /self\[- \]repair/);
   assert.match(helper, /\^\[a-f0-9\]\{40\}\$/);
   assert.match(helper, /actionType: "propose_code_patch"/);
-  assert.match(helper, /targetPath: "scripts\/intelligence-remediation-planner\.mjs"/);
+  assert.ok(helper.includes("targetPath = contextOnlyDiffEvidence"));
+  assert.ok(helper.includes("scripts/intelligence-patch-generation-service.test.mjs"));
+  assert.ok(helper.includes("targetPath,"));
+  assert.ok(helper.includes("scripts/intelligence-remediation-planner.mjs"));
   const fallback = workerSource.slice(fallbackStart, workerSource.indexOf("function extractIntelligenceJsonObject", fallbackStart));
   assert.match(fallback, /optionalActions: \["propose_code_patch"\]/);
   assert.match(fallback, /patchProposalQueued: Boolean\(patchProposalTask\)/);

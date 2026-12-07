@@ -281,6 +281,58 @@ export function buildIntelligenceRemediationPlan(input={}){
    requiresReview:true
   });
  }
+ for (const row of (Array.isArray(input.attentionTaskBreakdown) ? input.attentionTaskBreakdown : []).slice(0,20)) {
+  const count = Number(row?.count ?? row?.taskCount);
+  if (!Number.isSafeInteger(count) || count <= 0) continue;
+  const actionType = ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(row?.actionType)
+    ? row.actionType : "other";
+  const diagnosticCode = ["generated_diff_validation_failed","model_output_invalid","model_output_schema_invalid","model_diff_encoding_invalid","patch_request_contract_rejected"].includes(row?.diagnosticCode)
+    ? row.diagnosticCode : "";
+  const validationReason = ["eligible_for_header_repair","path_mismatch","missing_hunk_or_payload","extra_file_header","contains_non_addition"].includes(row?.validationReason)
+    ? row.validationReason : "";
+  if (diagnosticCode === "generated_diff_validation_failed" && actionType === "propose_code_patch") {
+   const additions = Number.isSafeInteger(row?.additions) && row.additions >= 0 ? Math.min(200,row.additions) : null;
+   const deletions = Number.isSafeInteger(row?.deletions) && row.deletions >= 0 ? Math.min(200,row.deletions) : null;
+   const contexts = Number.isSafeInteger(row?.contexts) && row.contexts >= 0 ? Math.min(200,row.contexts) : null;
+   const contextOnly = validationReason === "contains_non_addition" && additions === 0 && deletions === 0 && contexts > 0;
+   items.push({
+    id: contextOnly ? "repair_context_only_patch_generation" : "inspect_generated_diff_validation",
+    priority:"high",
+    source:"attention_task_diagnostic",
+    category:diagnosticCode,
+    diagnosticCode,
+    actionType,
+    count:Math.min(250,count),
+    validationReason,
+    additions,
+    deletions,
+    contexts,
+    rootCause:contextOnly
+      ? "The patch model returned only unchanged context lines; the strict validator correctly rejected a no-op diff."
+      : "A generated patch failed the strict unified-diff validation contract.",
+    plan:contextOnly
+      ? "Inspect the bounded patch proposal objective and corrective retry prompt. Add a focused, evidence-backed failure classification for context-only generated diffs in scripts/intelligence-remediation-planner.mjs. Require a real, allowlisted code change with at least one addition or deletion; preserve strict rejection of no-op diffs and add a regression fixture."
+      : "Inspect the exact generated-diff validation reason and add a focused remediation classification and regression fixture. Do not weaken the patch validator or accept an empty diff.",
+    automaticExecution:false,
+    requiresReview:true
+   });
+  } else if (diagnosticCode) {
+   items.push({
+    id:"inspect_" + diagnosticCode,
+    priority:"medium",
+    source:"attention_task_diagnostic",
+    category:diagnosticCode,
+    diagnosticCode,
+    actionType,
+    count:Math.min(250,count),
+    validationReason,
+    rootCause:"A bounded diagnostic code identifies a rejected patch-generation response.",
+    plan:"Inspect the exact allowlisted diagnostic and add a focused producer/consumer contract test before proposing a change.",
+    automaticExecution:false,
+    requiresReview:true
+   });
+  }
+ }
  for (const fingerprint of (Array.isArray(input.failureFingerprints) ? input.failureFingerprints : []).slice(0,30)) {
   if (!fingerprint || typeof fingerprint.id !== "string" || !Number.isFinite(Number(fingerprint.count)) || Number(fingerprint.count) <= 0) continue;
   items.push({id:"root_cause_" + fingerprint.id,priority:fingerprint.priority === "high" ? "high" : "medium",source:"failure_fingerprint",actionType:fingerprint.actionType,count:Math.min(250,Math.floor(Number(fingerprint.count))),rootCause:fingerprint.rootCause,confidence:fingerprint.confidence,plan:fingerprint.recommendation,automaticExecution:false,requiresReview:true});
