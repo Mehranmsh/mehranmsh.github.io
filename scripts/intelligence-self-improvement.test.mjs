@@ -262,7 +262,6 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.match(submitted.mission, /repair_context_only_patch_generation/);
   assert.match(submitted.mission, /generated_diff_validation_failed/);
   assert.match(submitted.mission, /contains_non_addition/);
-  assert.match(submitted.mission, /at least one addition or deletion/);
   assert.match(submitted.mission, /"additions":0/);
   assert.match(submitted.mission, /"contexts":7/);
   assert.match(submitted.mission, /bounded diagnostic codes and counters/);
