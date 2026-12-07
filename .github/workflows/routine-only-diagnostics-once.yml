@@ -92,8 +92,8 @@ jobs:
               generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }
             });
           }
-        }
-        '''
+                  }
+          '''
 
           src2 = src[:start] + new_handler + src[end:]
           path.write_text(src2)
