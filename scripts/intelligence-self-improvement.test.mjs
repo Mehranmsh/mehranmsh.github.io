@@ -479,6 +479,7 @@ test("self-repair mission planning errors expose only bounded diagnostic codes",
         success: false,
         error: "Mission planning failed.",
         diagnostic: { stage: "workers_ai_inference", operation: "mission_plan", traceId: "trace_123", code: "ai_budget_exhausted", message: "do not surface raw details" },
+        code: -32602,
         plannerValidationCode: "task_action_invalid"
       })
     };
@@ -491,7 +492,7 @@ test("self-repair mission planning errors expose only bounded diagnostic codes",
     runId: "123456",
     now: new Date("2026-11-30T09:22:00.000Z"),
     fetchImpl
-  }), /Self-repair mission planning HTTP 400: Mission planning failed\\. stage=workers_ai_inference code=ai_budget_exhausted traceId=trace_123 plannerValidationCode=task_action_invalid/);
+  }), /Self-repair mission planning HTTP 400: Mission planning failed\. stage=workers_ai_inference code=ai_budget_exhausted traceId=trace_123 plannerCode=-32602 plannerValidationCode=task_action_invalid/);
   assert.equal(calls, 2);
 });
 
