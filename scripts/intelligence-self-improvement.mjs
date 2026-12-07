@@ -100,18 +100,6 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
     0
   );
 
-  const failureFingerprints = safeRows(
-    data.nonRetryableFailureDiagnostics?.failureFingerprints,
-    item => ({
-      actionType: safeLabel(item?.actionType, "other", 48),
-      id: safeLabel(item?.id, "unclassified_failure", 64),
-      priority: item?.priority === "high" ? "high" : "medium",
-      rootCause: safeText(item?.rootCause, 180),
-      recommendation: safeText(item?.recommendation, 240),
-      count: boundedCount(item?.count, 0)
-    }).filter ? null : null,
-    0
-  );
   // Construct aggregate evidence field-by-field; never forward raw diagnostic rows.
   const fingerprints = safeRows(data.nonRetryableFailureDiagnostics?.failureFingerprints, item => ({
     actionType: safeLabel(item?.actionType, "other", 48),
