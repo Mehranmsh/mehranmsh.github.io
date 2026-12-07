@@ -427,7 +427,10 @@ test("self-repair preserves every bounded work-package validation code", async (
   ];
   for (const validationCode of validationCodes) {
     const fetchImpl = async url => url.endsWith("/scope-diagnostics")
-      ? { ok: true, json: async () => ({ packages: { total: 1, attentionRequiredCount: 1 } }) }
+      ? { ok: true, json: async () => ({
+          packages: { total: 1, attentionRequiredCount: 1 },
+          blockedTaskCauses: [{ cause: "execution_blocked", taskCount: 1 }]
+        }) }
       : { ok: true, json: async () => ({
           success: true, workPackageId: "package-1", status: "queued", taskCount: 1,
           fallback: true, fallbackReason: "ai_plan_validation_failed", plannerValidationCode: validationCode
