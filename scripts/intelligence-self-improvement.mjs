@@ -51,10 +51,14 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
       }))
     : [];
   const attentionTaskBreakdown = Array.isArray(data.attentionRequiredDiagnostics?.taskBreakdown)
-    ? data.attentionRequiredDiagnostics.taskBreakdown.slice(0, 8).map(item => ({
+    ? data.attentionRequiredDiagnostics.taskBreakdown.slice(0, 20).map(item => ({
         taskStatus: String(item?.taskStatus || "unknown").slice(0, 32),
+        actionType: ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(item?.actionType) ? item.actionType : "other",
         category: String(item?.category || "other").slice(0, 48),
-        cause: String(item?.cause || "unknown").slice(0, 48),
+        cause: /^[a-z0-9_]{1,48}$/.test(String(item?.cause || "")) ? String(item.cause) : "unknown",
+        failureCode: /^[a-z0-9_]{1,64}$/.test(String(item?.failureCode || "")) ? String(item.failureCode) : "",
+        diagnosticCode: /^[a-z0-9_]{1,64}$/.test(String(item?.diagnosticCode || "")) ? String(item.diagnosticCode) : "",
+        validationReason: /^[a-z0-9_]{1,64}$/.test(String(item?.validationReason || "")) ? String(item.validationReason) : "",
         count: Math.max(0, Number(item?.taskCount ?? item?.count) || 0)
       }))
     : [];
@@ -242,6 +246,7 @@ export async function runIntelligenceSelfRepair({
     nonRetryableFailureDiagnostics: { categories: summary.failureCategories },
     blockedTaskCauses: summary.blockedTasks,
     taskEligibility: summary.taskEligibility,
+    attentionTaskBreakdown: summary.attentionTaskBreakdown,
     objectiveVerification: summary.objectiveVerification,
     failureFingerprints: summary.failureFingerprints
   });
@@ -251,6 +256,11 @@ export async function runIntelligenceSelfRepair({
     attentionRequiredPackages: summary.attentionRequiredPackages,
     totalPackages: summary.totalPackages,
     blockedTasks: summary.blockedTasks.slice(0, 8).map(item => ({ cause: item.cause, count: item.count })),
+    attentionTaskBreakdown: summary.attentionTaskBreakdown.slice(0, 12).map(item => ({
+      taskStatus: item.taskStatus, actionType: item.actionType, cause: item.cause,
+      failureCode: item.failureCode, diagnosticCode: item.diagnosticCode,
+      validationReason: item.validationReason, count: item.count
+    })),
     taskEligibility: summary.taskEligibility.slice(0, 8).map(item => ({ eligibility: item.eligibility, count: item.count })),
     objectiveVerification: summary.objectiveVerification.slice(0, 6).map(item => ({
       reason: item.reason, packages: item.packages, criteriaPassed: item.criteriaPassed, criteriaTotal: item.criteriaTotal
