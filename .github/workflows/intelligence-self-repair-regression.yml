@@ -1,0 +1,40 @@
+name: MEHRAN INTELLIGENCE self-repair regression tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/intelligence-self-improvement.mjs"
+      - "scripts/intelligence-self-improvement.test.mjs"
+      - "scripts/intelligence-remediation-planner.mjs"
+      - "scripts/intelligence-remediation-planner.test.mjs"
+      - ".github/workflows/intelligence-self-repair-regression.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: intelligence-self-repair-regression-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  self-repair-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check out proposed revision without persisted credentials
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate self-repair module syntax
+        run: node --check scripts/intelligence-self-improvement.mjs && node --check scripts/intelligence-remediation-planner.mjs
+
+      - name: Run self-repair and remediation planner regression tests
+        run: node --test --test-reporter=tap scripts/intelligence-self-improvement.test.mjs scripts/intelligence-remediation-planner.test.mjs
