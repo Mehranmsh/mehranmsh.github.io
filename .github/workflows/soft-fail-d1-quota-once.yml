@@ -18,44 +18,8 @@ jobs:
           set -euo pipefail
           git config user.name "Mehranmsh"
           git config user.email "mehran79mehran@gmail.com"
-          # Keep the patch program base64-encoded so embedded JS cannot break YAML indentation.
-          python3 - <<'PY'
-          import base64, pathlib, subprocess, textwrap
-          script = textwrap.dedent(r'''
-          from pathlib import Path
-          import subprocess
-          path = Path("worker.js")
-          src = path.read_text()
-          marker = "return error(\"Internal service error\", 500);"
-          idx = src.rfind("MEHRAN MSH Worker error:")
-          if idx < 0:
-              raise SystemExit("outer error marker missing")
-          ridx = src.find(marker, idx)
-          if ridx < 0:
-              raise SystemExit("outer 500 return missing")
-          if "d1_free_tier_row_read_limit" in src[idx:ridx + 200]:
-              print("already patched")
-          else:
-              injection = """if (/exceeded D1.s free tier daily row read limit|daily row read limit/i.test(String(err?.message || err || ""))) {
-        return json({
-          success: false,
-          error: "D1 free tier daily row read limit exceeded",
-          diagnostic: { stage: "d1_quota", code: "d1_free_tier_row_read_limit", retryAfter: "utc_midnight" }
-        }, 503);
-      }
-
-      """
-              src = src[:ridx] + injection + src[ridx:]
-              path.write_text(src)
-              print("outer catch patched")
-          r = subprocess.run(["node", "--check", "worker.js"], capture_output=True, text=True)
-          if r.returncode != 0:
-              raise SystemExit(r.stderr or "syntax fail")
-          print("syntax ok")
-          ''')
-          pathlib.Path("/tmp/soft_fail_patch.py").write_text(script)
-          subprocess.check_call(["python3", "/tmp/soft_fail_patch.py"])
-          PY
+          echo "CmZyb20gcGF0aGxpYiBpbXBvcnQgUGF0aAppbXBvcnQgc3VicHJvY2VzcwpwYXRoID0gUGF0aCgid29ya2VyLmpzIikKc3JjID0gcGF0aC5yZWFkX3RleHQoKQptYXJrZXIgPSAncmV0dXJuIGVycm9yKCJJbnRlcm5hbCBzZXJ2aWNlIGVycm9yIiwgNTAwKTsnCmlkeCA9IHNyYy5yZmluZCgiTUVIUkFOIE1TSCBXb3JrZXIgZXJyb3I6IikKaWYgaWR4IDwgMDoKICAgIHJhaXNlIFN5c3RlbUV4aXQoIm91dGVyIGVycm9yIG1hcmtlciBtaXNzaW5nIikKcmlkeCA9IHNyYy5maW5kKG1hcmtlciwgaWR4KQppZiByaWR4IDwgMDoKICAgIHJhaXNlIFN5c3RlbUV4aXQoIm91dGVyIDUwMCByZXR1cm4gbWlzc2luZyIpCmlmICJkMV9mcmVlX3RpZXJfcm93X3JlYWRfbGltaXQiIGluIHNyY1tpZHg6cmlkeCArIDIwMF06CiAgICBwcmludCgiYWxyZWFkeSBwYXRjaGVkIikKZWxzZToKICAgIGluamVjdGlvbiA9ICgKICAgICAgICAiaWYgKC9leGNlZWRlZCBEMS5zIGZyZWUgdGllciBkYWlseSByb3cgcmVhZCBsaW1pdHxkYWlseSByb3cgcmVhZCBsaW1pdC9pLnRlc3QoU3RyaW5nKGVycj8ubWVzc2FnZSB8fCBlcnIgfHwgXCJcIikpKSB7XG4iCiAgICAgICAgIiAgICAgICAgcmV0dXJuIGpzb24oe1xuIgogICAgICAgICIgICAgICAgICAgc3VjY2VzczogZmFsc2UsXG4iCiAgICAgICAgIiAgICAgICAgICBlcnJvcjogXCJEMSBmcmVlIHRpZXIgZGFpbHkgcm93IHJlYWQgbGltaXQgZXhjZWVkZWRcIixcbiIKICAgICAgICAiICAgICAgICAgIGRpYWdub3N0aWM6IHsgc3RhZ2U6IFwiZDFfcXVvdGFcIiwgY29kZTogXCJkMV9mcmVlX3RpZXJfcm93X3JlYWRfbGltaXRcIiwgcmV0cnlBZnRlcjogXCJ1dGNfbWlkbmlnaHRcIiB9XG4iCiAgICAgICAgIiAgICAgICAgfSwgNTAzKTtcbiIKICAgICAgICAiICAgICAgfVxuXG4iCiAgICAgICAgIiAgICAgICIKICAgICkKICAgIHNyYyA9IHNyY1s6cmlkeF0gKyBpbmplY3Rpb24gKyBzcmNbcmlkeDpdCiAgICBwYXRoLndyaXRlX3RleHQoc3JjKQogICAgcHJpbnQoIm91dGVyIGNhdGNoIHBhdGNoZWQiKQpyID0gc3VicHJvY2Vzcy5ydW4oWyJub2RlIiwgIi0tY2hlY2siLCAid29ya2VyLmpzIl0sIGNhcHR1cmVfb3V0cHV0PVRydWUsIHRleHQ9VHJ1ZSkKaWYgci5yZXR1cm5jb2RlICE9IDA6CiAgICByYWlzZSBTeXN0ZW1FeGl0KHIuc3RkZXJyIG9yICJzeW50YXggZmFpbCIpCnByaW50KCJzeW50YXggb2siKQo=" | base64 -d > /tmp/soft_fail_patch.py
+          python3 /tmp/soft_fail_patch.py
           git add worker.js
           if git diff --cached --quiet; then
             echo "no changes"
