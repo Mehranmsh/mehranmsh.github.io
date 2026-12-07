@@ -288,7 +288,7 @@ export async function runIntelligenceSelfRepair({
       category: String(item.category || "").slice(0, 64),
       actionType: String(item.actionType || "other").slice(0, 48),
       failureCode: String(item.failureCode || "").slice(0, 64),
-      diagnosticCode: String(item.category || "").slice(0, 64),
+      diagnosticCode: String(item.diagnosticCode || "").slice(0, 64),
       validationReason: String(item.validationReason || "").slice(0, 64),
       additions: Number.isSafeInteger(item.additions) && item.additions >= 0 ? item.additions : null,
       deletions: Number.isSafeInteger(item.deletions) && item.deletions >= 0 ? item.deletions : null,
