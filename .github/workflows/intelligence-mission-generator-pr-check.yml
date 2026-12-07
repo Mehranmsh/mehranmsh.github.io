@@ -12,6 +12,7 @@ on:
       - "scripts/intelligence-mission-generator-policy.test.mjs"
       - "scripts/intelligence-mission-generator-d1.test.mjs"
       - "scripts/intelligence-capabilities.test.mjs"
+      - "scripts/worker-smoke.test.mjs"
       - ".github/workflows/intelligence-mission-generator-pr-check.yml"
 
 permissions:
