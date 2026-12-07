@@ -10,14 +10,14 @@ jobs:
   restore:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out feature branch
+      - name: Check out feature branch with history needed for recovery
         uses: actions/checkout@v4
         with:
           ref: feat/bounded-github-self-repair
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Restore runner workflow from last good blob and apply one-line gate fix
+      - name: Restore runner workflow and apply mission-generation gate
         env:
           GH_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
         run: |
@@ -27,22 +27,31 @@ jobs:
             exit 1
           fi
 
-          # Recover the pre-placeholder version from git history when possible.
-          if git cat-file -e 388df6fa26038db8497f5c6c5291cbbe9fffeeba:.github/workflows/mehran-intelligence-runner.yml 2>/dev/null; then
-            git show 388df6fa26038db8497f5c6c5291cbbe9fffeeba:.github/workflows/mehran-intelligence-runner.yml > .github/workflows/mehran-intelligence-runner.yml
-          elif git cat-file -e e392e20e32b78cbad8e5758063cb26d816977da8:.github/workflows/mehran-intelligence-runner.yml 2>/dev/null; then
-            git show e392e20e32b78cbad8e5758063cb26d816977da8:.github/workflows/mehran-intelligence-runner.yml > .github/workflows/mehran-intelligence-runner.yml
-          else
-            echo "good runner blob not available in shallow history"
-            exit 1
+          git fetch --depth=1 origin 388df6fa26038db8497f5c6c5291cbbe9fffeeba || true
+          git fetch --depth=1 origin e392e20e32b78cbad8e5758063cb26d816977da8 || true
+
+          recovered=0
+          for sha in 388df6fa26038db8497f5c6c5291cbbe9fffeeba e392e20e32b78cbad8e5758063cb26d816977da8; do
+            if git cat-file -e "$sha:.github/workflows/mehran-intelligence-runner.yml" 2>/dev/null; then
+              git show "$sha:.github/workflows/mehran-intelligence-runner.yml" > .github/workflows/mehran-intelligence-runner.yml
+              recovered=1
+              echo "recovered from $sha"
+              break
+            fi
+          done
+          if [ "$recovered" -ne 1 ]; then
+            # Fallback: download from GitHub raw for the known good commit.
+            curl -fsSL "https://raw.githubusercontent.com/Mehranmsh/mehranmsh.github.io/388df6fa26038db8497f5c6c5291cbbe9fffeeba/.github/workflows/mehran-intelligence-runner.yml" \
+              -o .github/workflows/mehran-intelligence-runner.yml
+            echo "recovered from raw 388df6fa"
           fi
 
           python3 - <<'PY'
           from pathlib import Path
           path = Path('.github/workflows/mehran-intelligence-runner.yml')
           text = path.read_text()
-          if text.strip() == 'PLACEHOLDER':
-              raise SystemExit('runner still placeholder')
+          if text.strip() == 'PLACEHOLDER' or len(text) < 1000:
+              raise SystemExit('runner recovery failed')
           old = (
               'const missionGenerationRequested = process.env.GITHUB_EVENT_NAME === "push" && '
               'process.env.SELF_REPAIR_SUBMITTED !== "true" && process.env.SELF_REPAIR_ACTIVE_PACKAGE !== "true";'
