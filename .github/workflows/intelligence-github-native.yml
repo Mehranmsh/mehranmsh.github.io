@@ -130,5 +130,6 @@ jobs:
             [ -f "$f" ] || continue
             node --check "$f"
           done
+          node --test scripts/intelligence-self-improvement.test.mjs
           node -e "JSON.parse(require('node:fs').readFileSync('wrangler.jsonc','utf8'))"
           git diff --check
