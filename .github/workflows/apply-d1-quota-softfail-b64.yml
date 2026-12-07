@@ -21,6 +21,7 @@ jobs:
           python3 <<'PY'
           from pathlib import Path
           import subprocess
+          import textwrap
           path = Path('worker.js')
           src = path.read_text()
           marker = 'return error("Internal service error", 500);'
@@ -33,15 +34,16 @@ jobs:
           if 'd1_free_tier_row_read_limit' in src[idx:ridx+200]:
               print('already patched')
           else:
-              injection = '''if (/exceeded D1.s free tier daily row read limit|daily row read limit/i.test(String(err?.message || err || ""))) {
-        return json({
-          success: false,
-          error: "D1 free tier daily row read limit exceeded",
-          diagnostic: { stage: "d1_quota", code: "d1_free_tier_row_read_limit", retryAfter: "utc_midnight" }
-        }, 503);
-      }
+              injection = textwrap.dedent("""\\
+              if (/exceeded D1.s free tier daily row read limit|daily row read limit/i.test(String(err?.message || err || ""))) {
+                return json({
+                  success: false,
+                  error: "D1 free tier daily row read limit exceeded",
+                  diagnostic: { stage: "d1_quota", code: "d1_free_tier_row_read_limit", retryAfter: "utc_midnight" }
+                }, 503);
+              }
 
-      '''
+              """)
               src = src[:ridx] + injection + src[ridx:]
               path.write_text(src)
               print('patched outer catch')
