@@ -4893,5 +4893,5 @@ test("read-only 409 diagnostics accepts only the bounded routine-only partial co
   assert.match(workflow, /data\.readOnly !== true/);
   assert.match(workflow, /data\.success !== true/);
   assert.doesNotMatch(workflow, /data\.aggregateOnly !== false/);
-  assert.doesNotMatch(workflow, /data\.partial === true\)/);
+  assert.doesNotMatch(workflow, /\|\| data\.partial === true/);
 });
