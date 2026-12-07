@@ -9248,15 +9248,15 @@ export default {
               const resultText = String(row.result_text || "").slice(0, 3000);
               const diagnosticCodeRaw = /"diagnosticCode"\s*:\s*"([a-z0-9_]+)"/i.exec(resultText)?.[1] || "";
               const validationReasonRaw = /"validationReason"\s*:\s*"([a-z0-9_]+)"/i.exec(resultText)?.[1] || "";
-              const failureCodeRaw = /"failureCode"\\s*:\\s*"([a-z0-9_]+)"/i.exec(resultText)?.[1] || "";
+              const failureCodeRaw = /"failureCode"\s*:\s*"([a-z0-9_]+)"/i.exec(resultText)?.[1] || "";
               const readShapeCount = match => {
                 const value = Number(match?.[1]);
                 return Number.isInteger(value) && value >= 0 && value <= 200 ? value : null;
               };
-              const additions = readShapeCount(/"additions"\\s*:\\s*(\\d+)/.exec(resultText));
-              const deletions = readShapeCount(/"deletions"\\s*:\\s*(\\d+)/.exec(resultText));
-              const contexts = readShapeCount(/"contexts"\\s*:\\s*(\\d+)/.exec(resultText));
-              const correctiveRetryAttempted = /"correctiveRetryAttempted"\\s*:\\s*true/i.test(resultText);
+              const additions = readShapeCount(/"additions"\s*:\s*(\d+)/.exec(resultText));
+              const deletions = readShapeCount(/"deletions"\s*:\s*(\d+)/.exec(resultText));
+              const contexts = readShapeCount(/"contexts"\s*:\s*(\d+)/.exec(resultText));
+              const correctiveRetryAttempted = /"correctiveRetryAttempted"\s*:\s*true/i.test(resultText);
               const diagnosticCode = allowedDiagnosticCodes.has(diagnosticCodeRaw) ? diagnosticCodeRaw : "";
               const validationReason = allowedValidationReasons.has(validationReasonRaw) ? validationReasonRaw : "";
               const failureCode = allowedFailureCodes.has(failureCodeRaw) ? failureCodeRaw : "";
