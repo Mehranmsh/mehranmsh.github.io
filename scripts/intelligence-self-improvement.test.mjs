@@ -142,42 +142,26 @@ test("diagnostic summary recognizes stale active package status only when its ta
   assert.equal(unknown.activePackagesAreStale, false);
 });
 
-test("self-repair reconciles a stale empty active package that has no task-ledger rows", async () => {
+test("self-repair fails closed for stale active packages when Worker exposes no safe reconciliation route", async () => {
   const calls = [];
-  let diagnosticsRead = 0;
   const packageId = "42e834b8-5167-4dc6-9eb8-fc7b89d2da86";
   const fetchImpl = async (url, options = {}) => {
     calls.push({ url, options });
-    if (url.endsWith("/scope-diagnostics")) {
-      diagnosticsRead++;
-      if (diagnosticsRead === 1) return {
-        ok: true,
-        json: async () => ({
-          packages: {
-            total: 10, attentionRequiredCount: 2,
-            byStatus: [{ status: "in_progress", packageCount: 1 }],
-            blockers: [{
-              id: packageId, status: "in_progress", updatedAt: "2026-11-30T08:00:00.000Z",
-              tasks: { queued: 0, accepted: 0, inProgress: 0, retryWaiting: 0, awaitingApproval: 0, terminalProblem: 0 }
-            }]
-          },
-          // Empty orphan packages have no task-ledger rows at all.
-          taskLedger: [],
-          blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 2 }]
-        })
-      };
-      return {
-        ok: true,
-        json: async () => ({
-          packages: { total: 10, attentionRequiredCount: 3, byStatus: [{ status: "attention_required", packageCount: 3 }] },
-          blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 2 }]
-        })
-      };
-    }
-    if (url.endsWith("/work-packages/" + packageId)) {
-      return { ok: true, json: async () => ({ success: true, workPackage: { id: packageId, status: "attention_required" } }) };
-    }
-    return { ok: true, json: async () => ({ success: true, workPackageId: "fresh-package", status: "queued", taskCount: 2 }) };
+    return {
+      ok: true,
+      json: async () => ({
+        packages: {
+          total: 10, attentionRequiredCount: 2,
+          byStatus: [{ status: "in_progress", packageCount: 1 }],
+          blockers: [{
+            id: packageId, status: "in_progress", updatedAt: "2026-11-30T08:00:00.000Z",
+            tasks: { queued: 0, accepted: 0, inProgress: 0, retryWaiting: 0, awaitingApproval: 0, terminalProblem: 0 }
+          }]
+        },
+        taskLedger: [],
+        blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 2 }]
+      })
+    };
   };
 
   const result = await runIntelligenceSelfRepair({
@@ -188,11 +172,10 @@ test("self-repair reconciles a stale empty active package that has no task-ledge
     now: new Date("2026-11-30T09:22:00.000Z"),
     fetchImpl
   });
-  assert.equal(result.success, true);
-  assert.equal(result.workPackageId, "fresh-package");
-  assert.equal(diagnosticsRead, 2);
-  assert.equal(calls[1].url, "https://worker.example/agent/v1/work-packages/" + packageId);
-  assert.equal(calls[2].url, "https://worker.example/agent/v1/work-packages/scope-diagnostics");
+  assert.equal(result.skipped, true);
+  assert.equal(result.reason, "active_work_package_exists");
+  assert.equal(calls.length, 1, "the deployed Worker has no documented package reconciliation mutation route");
+  assert.equal(calls.some(call => call.options.method === "PATCH"), false);
 });
 
 test("self-repair submits one idempotent owner-scoped mission from sanitized diagnostics", async () => {
