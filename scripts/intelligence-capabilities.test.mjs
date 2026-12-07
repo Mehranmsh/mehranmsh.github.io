@@ -47,7 +47,7 @@ test("patch-generation provider failures preserve only sanitized diagnostics", (
   const patchGenerationEnd = workerSource.indexOf('if (!generated.ok)', patchGenerationStart);
   assert.ok(patchGenerationStart >= 0 && patchGenerationEnd > patchGenerationStart);
   const patchGenerationSource = workerSource.slice(patchGenerationStart, patchGenerationEnd);
-  assert.match(patchGenerationSource, /Arrayassert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: 'false'/);.isArray\(error\?\.providerAttempts\)/);
+  assert.match(patchGenerationSource, /Array\.isArray\(error\?\.providerAttempts\)/);
   assert.match(patchGenerationSource, /sanitizeIntelligenceProviderAttempts\(providerAttempts\)/);
   assert.match(patchGenerationSource, /recordIntelligenceAIProviderDiagnostics\(env, body\.requestId, providerAttempts\)/);
   assert.match(patchGenerationSource, /stage: "patch_generation_provider"/);
@@ -59,7 +59,7 @@ test("automatic Workers AI is disabled by default and patch proposals require bo
   assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \\$\\{\\{ vars\\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \\|\\| 'true' \\}\\}/);
   assert.equal(isAutomaticIntelligenceAIEnabled({ MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "TRUE" }), false);
   assert.equal(isAutomaticIntelligenceAIEnabled({ MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }), true);
-  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: \\$\\{\\{ vars\\.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED \\|\\| 'false' \\}\\}/);
+  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: 'false'/);
   assert.equal(areAutomaticIntelligenceAIPatchTasksEnabled({
     MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: "true",
     MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true"
