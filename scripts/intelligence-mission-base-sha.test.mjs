@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bindTrustedIntelligenceMissionBaseSha } from "./intelligence-mission-base-sha.mjs";
+import { bindTrustedIntelligenceMissionBaseSha } from "./intelligence-routine-planner.mjs";
 
 const trusted = "a".repeat(40);
 const untrusted = "b".repeat(40);
