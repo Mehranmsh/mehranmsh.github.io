@@ -72,9 +72,9 @@ jobs:
           MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: ${{ vars.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED || 'false' }}
           MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
           GITHUB_TOKEN: ${{ github.token }}
-          SELF_REPAIR_SUBMITTED: ${{ steps.self_repair.outputs.submitted || 'false' }}
-          SELF_REPAIR_ACTIVE_PACKAGE: ${{ steps.self_repair.outputs.active_package_exists || 'false' }}
-          SELF_REPAIR_STEP_OUTCOME: ${{ steps.self_repair.outcome }}
+          SELF_REPAIR_SUBMITTED: 'false'
+          SELF_REPAIR_ACTIVE_PACKAGE: 'false'
+          SELF_REPAIR_STEP_OUTCOME: 'deferred_until_post_run'
           CONTINUATION_DEPTH: ${{ github.event.inputs.continuation_depth || '0' }}
         run: |
           set -o pipefail
@@ -426,7 +426,7 @@ jobs:
           // excludes AI inference. Run it automatically on every scheduled tick and runner
           // workflow/source push; owner authorization and the Worker's D1 reservation remain
           // mandatory. AI-capable task execution stays behind its separate opt-in gate.
-          const missionGenerationRequested = process.env.GITHUB_EVENT_NAME === "push" && process.env.SELF_REPAIR_STEP_OUTCOME === "success" && process.env.SELF_REPAIR_SUBMITTED !== "true" && process.env.SELF_REPAIR_ACTIVE_PACKAGE !== "true";
+          const missionGenerationRequested = process.env.GITHUB_EVENT_NAME === "push" && process.env.SELF_REPAIR_SUBMITTED !== "true" && process.env.SELF_REPAIR_ACTIVE_PACKAGE !== "true";
           if (missionGenerationRequested) {
             if (orchestratorToken.length < 40 || orchestratorToken.length > 200) {
               console.log("[mission-generator] Disabled for this tick: owner orchestration token is unavailable.");
@@ -1632,7 +1632,7 @@ jobs:
         if: always()
         env:
           JOB_STATUS: ${{ job.status }}
-          SELF_REPAIR_STEP_OUTCOME: ${{ steps.self_repair.outcome }}
+          SELF_REPAIR_STEP_OUTCOME: 'deferred_until_post_run'
         run: |
           {
             echo '## MEHRAN INTELLIGENCE runner report'
