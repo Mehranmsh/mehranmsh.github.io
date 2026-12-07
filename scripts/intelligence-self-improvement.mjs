@@ -312,7 +312,7 @@ export async function runIntelligenceSelfRepair({
     const validationCode = /^[a-z0-9_]{1,64}$/.test(String(result.plannerValidationCode || ""))
       ? String(result.plannerValidationCode)
       : "";
-    const plannerCode = Number.isInteger(result.code) && result.code >= -32099 && result.code <= -32000
+    const plannerCode = Number.isInteger(result.code) && result.code >= -32768 && result.code <= 32767
       ? "plannerCode=" + result.code
       : "";
     const details = [
