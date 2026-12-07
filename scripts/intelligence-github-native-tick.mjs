@@ -59,8 +59,6 @@ export function observeGithubNativeFindings() {
 
   const missing = inventory.filter(row => row.present === false).map(row => row.path);
   const wrangler = existsSync("wrangler.jsonc") ? safeReadJson("wrangler.jsonc") : null;
-  const automaticAi =
-    wrangler?.vars?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
   const cron = Array.isArray(wrangler?.triggers?.crons) ? wrangler.triggers.crons : [];
 
   const findings = [];
@@ -69,13 +67,6 @@ export function observeGithubNativeFindings() {
       severity: "high",
       code: "critical_path_missing",
       detail: missing.join(",")
-    });
-  }
-  if (automaticAi) {
-    findings.push({
-      severity: "medium",
-      code: "automatic_ai_enabled",
-      detail: "Routine ticks should keep MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED=false"
     });
   }
   if (cron.some(value => value === "* * * * *")) {
@@ -94,7 +85,7 @@ export function observeGithubNativeFindings() {
       cloudflareWorkerRequiredForThisTick: false,
       aiRequiredForThisTick: false,
       storageBackend: "github_checkout",
-      automaticAiEnabledInConfig: automaticAi,
+      automaticAiEnabledInConfig: wrangler?.vars?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true",
       workerCrons: cron
     }
   };

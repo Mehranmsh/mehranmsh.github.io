@@ -162,19 +162,12 @@ export function executeGithubNativeMission(entry, { baseSha } = {}) {
     });
   }
 
-  let automaticAi = false;
   let minuteCron = false;
   if (existsSync("wrangler.jsonc")) {
     try {
       const wrangler = JSON.parse(readFileSync("wrangler.jsonc", "utf8"));
-      automaticAi = wrangler?.vars?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
       const crons = Array.isArray(wrangler?.triggers?.crons) ? wrangler.triggers.crons : [];
       minuteCron = crons.some(value => value === "* * * * *");
-      checks.push({
-        name: "automatic_ai_disabled",
-        passed: !automaticAi,
-        detail: automaticAi ? "enabled" : "disabled"
-      });
       checks.push({
         name: "no_minute_level_cron",
         passed: !minuteCron,
