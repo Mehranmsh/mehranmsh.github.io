@@ -42,7 +42,9 @@ jobs:
           MEHRAN_REPORTS_GITHUB_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN || secrets.MEHRAN_GITHUB_TOKEN || secrets.GH_REPORTS_TOKEN || github.token }}
           GITHUB_SHA: ${{ github.sha }}
           INBOX_BRIDGE_MAX_ITEMS: "5"
-          INBOX_BRIDGE_MARK_INGESTED: "true"
+          # Keep inbox entries pending until the queued mission is durably committed to main.
+          # Queue/completed/failed records provide idempotent deduplication on later ticks.
+          INBOX_BRIDGE_MARK_INGESTED: "false"
         run: |
           set -euo pipefail
           node scripts/intelligence-github-native-inbox-bridge.mjs | tee "$RUNNER_TEMP/inbox-bridge.json"
