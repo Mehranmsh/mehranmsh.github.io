@@ -4688,6 +4688,13 @@ test("automatic self-repair uses the immutable runner SHA before remote GitHub l
   assert.match(planner, /if \(!repositoryBaseSha\) \{/);
 });
 
+test("fallback patch proposal uses specific context-only diff evidence without weakening validation", () => {
+  assert.match(workerSource, /contextOnlyDiffEvidence/);
+  assert.match(workerSource, /generated_diff_validation_failed/);
+  assert.match(workerSource, /at least one addition or deletion/);
+  assert.match(workerSource, /never accept a context-only diff/);
+});
+
 test("automatic self-repair fallback enters the bounded patch proposal path", () => {
   const helperStart = workerSource.indexOf("function buildFallbackPatchProposalTask(");
   const fallbackStart = workerSource.indexOf("async function createIntelligenceFallbackPackage(", helperStart);
