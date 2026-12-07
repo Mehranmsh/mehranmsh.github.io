@@ -78,9 +78,5 @@ jobs:
             generatorLock: data.generatorLock
           };
           console.log("[production-409-diagnostics] " + JSON.stringify(report));
-          if (data.packages?.blockerCount > 0 || data.generatorLock?.leaseActive === true) {
-            console.log("RESULT: bounded routine diagnostics completed; the full task ledger is intentionally omitted.");
-          } else {
-            console.log("RESULT: bounded routine diagnostics completed; the full task ledger is intentionally omitted.");
-          }
+          console.log("RESULT: bounded routine diagnostics completed; the full task ledger is intentionally omitted.");
           NODE
