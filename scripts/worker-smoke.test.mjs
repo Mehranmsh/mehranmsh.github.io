@@ -4691,8 +4691,9 @@ test("automatic self-repair uses the immutable runner SHA before remote GitHub l
 test("fallback patch proposal uses specific context-only diff evidence without weakening validation", () => {
   assert.match(workerSource, /contextOnlyDiffEvidence/);
   assert.match(workerSource, /generated_diff_validation_failed/);
-  assert.match(workerSource, /at least one addition or deletion/);
-  assert.match(workerSource, /never accept a context-only diff/);
+  assert.match(workerSource, /targetPath = contextOnlyDiffEvidence[\\s\\S]*scripts\\/intelligence-patch-generation-service\\.test\\.mjs/);
+  assert.match(workerSource, /Do not modify protected generator code/);
+  assert.match(workerSource, /Do not accept or fabricate an empty diff/);
 });
 
 test("automatic self-repair fallback enters the bounded patch proposal path", () => {
