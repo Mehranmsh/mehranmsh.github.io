@@ -6634,12 +6634,21 @@ function buildFallbackPatchProposalTask({ mission, baseSha, automatic = false } 
   if (automatic !== true || typeof mission !== "string" ||
       !/self[- ]repair(?: cycle)?/i.test(mission) ||
       typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) return null;
+  const contextOnlyDiffEvidence =
+    /generated_diff_validation_failed/.test(mission) &&
+    /contains_non_addition/.test(mission) &&
+    /"additions":0/.test(mission) &&
+    /"deletions":0/.test(mission) &&
+    /"correctiveRetryAttempted":true/.test(mission);
+  const objective = contextOnlyDiffEvidence
+    ? "The bounded evidence records a context-only generated patch: diagnosticCode generated_diff_validation_failed, validationReason contains_non_addition, additions 0, deletions 0, and correctiveRetryAttempted true. Add one focused deterministic remediation classification for this exact failure in scripts/intelligence-remediation-planner.mjs and a regression fixture. Keep the patch validator strict: never accept a context-only diff or invent a source change. Preserve insufficient_evidence for unknown failures. Do not change permissions, secrets, authentication, security policy, workflows, deployment, wallet, transactions, or user data."
+    : "Inspect the sanitized self-repair failure evidence in this mission and propose at most one focused, evidence-supported improvement to scripts/intelligence-remediation-planner.mjs. Add or refine only a safe failure fingerprint/root-cause classification and a regression test when observed evidence supports it. Preserve insufficient_evidence for unknown failures. Do not change permissions, secrets, authentication, security policy, workflows, deployment, wallet, transactions, or user data.";
   return {
     taskId: "fallback-patch-proposal",
     title: "Propose one evidence-based self-repair patch",
     description: "Use sanitized failure evidence in the owner mission to propose one bounded change to the deterministic remediation classifier. If evidence does not establish a specific defect, do not invent a fix; preserve insufficient_evidence.",
     actionType: "propose_code_patch",
-    objective: "Inspect the sanitized self-repair failure evidence in this mission and propose at most one focused, evidence-supported improvement to scripts/intelligence-remediation-planner.mjs. Add or refine only a safe failure fingerprint/root-cause classification and a regression test when observed evidence supports it. Preserve insufficient_evidence for unknown failures. Do not change permissions, secrets, authentication, security policy, workflows, deployment, wallet, transactions, or user data.",
+    objective,
     baseSha,
     targetPath: "scripts/intelligence-remediation-planner.mjs",
     dependsOn: []
