@@ -305,7 +305,7 @@ test("single-file generation ignores extra model metadata while strictly validat
         provider: "test",
         text: JSON.stringify({
           summary: "Add one safe regression note to the app module",
-          diff: "--- a/src/app.js\\n+++ b/src/app.js\\n@@ -1,0 +2,1 @@\\n+// safe regression note\\n",
+          diff: "--- a/src/app.js\n+++ b/src/app.js\n@@ -1,0 +2,1 @@\n+// safe regression note\n",
           rationale: "Additional descriptive metadata is intentionally ignored"
         })
       };
@@ -318,14 +318,14 @@ test("single-file generation ignores extra model metadata while strictly validat
         "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
         { status: 200 }
       );
-      if (value.endsWith("/src/app.js")) return new Response("const existing = true;\\n", { status: 200 });
+      if (value.endsWith("/src/app.js")) return new Response("const existing = true;\n", { status: 200 });
       return new Response("not found", { status: 404 });
     }
   });
   assert.equal(aiCalls, 1);
   assert.equal(result.ok, true);
   assert.equal(result.validation?.ok, true);
-  assert.equal(result.artifact.diff, "--- a/src/app.js\\n+++ b/src/app.js\\n@@ -1,0 +2,1 @@\\n+// safe regression note\\n");
+  assert.equal(result.artifact.diff, "--- a/src/app.js\n+++ b/src/app.js\n@@ -1,0 +2,1 @@\n+// safe regression note\n");
 });
 
 test("single-file generation canonicalizes model context and unprefixed blank separators", async () => {
