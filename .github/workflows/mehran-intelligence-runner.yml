@@ -1914,7 +1914,7 @@ jobs:
     steps:
       - name: Continue the same mission immediately when eligible work remains
         env:
-          MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
+          MEHRAN_AGENT_TOKEN: ${{ secrets.MEHRAN_AGENT_TOKEN }}
           MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -1924,7 +1924,7 @@ jobs:
           node --input-type=module <<'NODE'
           const repository = process.env.GITHUB_REPOSITORY || "";
           const branch = process.env.GITHUB_REF || "";
-          const ownerToken = process.env.MEHRAN_ORCHESTRATOR_TOKEN || "";
+          const ownerToken = process.env.MEHRAN_AGENT_TOKEN || "";
           const githubToken = process.env.GH_TOKEN || "";
           const base = process.env.MEHRAN_AGENT_URL || "";
           const rawDepth = Number(process.env.CONTINUATION_DEPTH || "0");
