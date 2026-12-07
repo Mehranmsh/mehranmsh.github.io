@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "id": "5bda6290-80f6-4346-bc13-988310890340",
+  "source": "github_native_self_repair",
+  "created_at": "2026-12-07T03:37:03.667Z",
+  "base_sha": "9aefb8044e5a6dbcd6b7f3454399724fc7616f73",
+  "run_id": "47743574961",
+  "objective": "GitHub-native self-repair (no D1). Deterministic repository checks only. Findings: 1. [medium] automatic_ai_enabled: Routine ticks should keep MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED=false",
+  "mode": "read_only_diagnostic",
+  "scope": {
+    "allowed_actions": [
+      "inspect_repository",
+      "repository_quality_check",
+      "source_security_audit",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "source_changes",
+      "patch_application",
+      "branch_creation",
+      "pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "changes_to_production_state",
+      "wallet_operations",
+      "ai_inference"
+    ],
+    "inspect_paths": [
+      "@app-inventory"
+    ]
+  },
+  "findings": [
+    {
+      "severity": "medium",
+      "code": "automatic_ai_enabled",
+      "detail": "Routine ticks should keep MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED=false"
+    }
+  ],
+  "status": "failed",
+  "d1_required": false,
+  "ai_required": false,
+  "outcome": {
+    "mission_id": "5bda6290-80f6-4346-bc13-988310890340",
+    "mode": "github_native",
+    "d1_required": false,
+    "ai_required": false,
+    "base_sha": "9aefb8044e5a6dbcd6b7f3454399724fc7616f73",
+    "started_at": "2026-12-07T03:37:03.667Z",
+    "finished_at": "2026-12-07T03:37:03.667Z",
+    "success": false,
+    "checks": [
+      {
+        "name": "path_exists:worker.js",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:wrangler.jsonc",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-tick.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-queue.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:.github/workflows/intelligence-github-native.yml",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "automatic_ai_disabled",
+        "passed": false,
+        "detail": "enabled"
+      },
+      {
+        "name": "no_minute_level_cron",
+        "passed": true,
+        "detail": "ok"
+      }
+    ],
+    "failed_checks": [
+      "automatic_ai_disabled"
+    ],
+    "objective": "GitHub-native self-repair (no D1). Deterministic repository checks only. Findings: 1. [medium] automatic_ai_enabled: Routine ticks should keep MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED=false"
+  }
+}
