@@ -22,22 +22,20 @@ jobs:
           from pathlib import Path
           path = Path('.github/workflows/mehran-intelligence-runner.yml')
           t = path.read_text()
-          old = '''      - name: Report self-repair failure after safe task execution
+          old = """      - name: Report self-repair failure after safe task execution
         if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') && steps.self_repair.outcome == 'failure'
         run: |
           echo "::error::MEHRAN INTELLIGENCE self-repair failed. The bounded task runner was allowed to finish, but this cycle is not successful."
-          exit 1'''
-          new = '''      - name: Report self-repair failure after safe task execution
+          exit 1"""
+          new = """      - name: Report self-repair failure after safe task execution
         if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') && steps.self_repair.outcome == 'failure'
         run: |
-          # Task execution is the primary cycle. Self-repair may fail when Worker
-          # mission planning is degraded; github-native autonomy covers independent repair.
           if [ "${{ steps.execute_runner.outcome }}" = "success" ]; then
             echo "::warning::MEHRAN INTELLIGENCE self-repair did not complete this cycle; bounded task runner succeeded."
             exit 0
           fi
           echo "::error::MEHRAN INTELLIGENCE self-repair failed and the bounded task runner did not succeed."
-          exit 1'''
+          exit 1"""
           if old not in t:
               raise SystemExit('target step not found')
           path.write_text(t.replace(old, new, 1))
