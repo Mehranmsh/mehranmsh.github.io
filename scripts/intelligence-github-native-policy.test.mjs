@@ -16,7 +16,11 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
       "wrangler.jsonc",
       "scripts/intelligence-github-native-tick.mjs",
       "scripts/intelligence-github-native-queue.mjs",
-      ".github/workflows/intelligence-github-native.yml"
+      ".github/workflows/intelligence-github-native.yml",
+      ".github/workflows/mehran-intelligence-runner.yml",
+      "scripts/intelligence-self-improvement.mjs",
+      "scripts/intelligence-routine-planner.mjs",
+      "scripts/intelligence-ai-policy.mjs"
     ]) {
       mkdirSync(join(root, path, ".."), { recursive: true });
       writeFileSync(join(root, path), path === "wrangler.jsonc"
