@@ -12,7 +12,7 @@ test("D1-backed self-repair diagnostics run once per four-hour window while task
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T08:07:00.000Z" }), true);
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T12:07:00.000Z" }), true);
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T20:07:00.000Z" }), true);
-  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T09:07:00.000Z" }), false);
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T08:07:00.000Z" }), false);
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T08:22:00.000Z" }), false);
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T08:37:00.000Z" }), false);
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T08:52:00.000Z" }), false);
@@ -508,7 +508,7 @@ test("self-repair mission planning errors expose only bounded diagnostic codes",
     baseSha: "d".repeat(40),
     eventName: "schedule",
     runId: "123456",
-    now: new Date("2026-11-30T09:22:00.000Z"),
+    now: new Date("2026-11-30T08:07:00.000Z"),
     fetchImpl
   }), /Self-repair mission planning HTTP 400: Mission planning failed\. stage=workers_ai_inference code=ai_budget_exhausted traceId=trace_123 plannerCode=-32602 plannerValidationCode=task_action_invalid/);
   assert.equal(calls, 2);
@@ -527,7 +527,7 @@ test("self-repair surfaces only safe diagnostics stage and code when scope diagn
     ownerToken: "x".repeat(48),
     baseSha: "c".repeat(40),
     eventName: "schedule",
-    now: new Date("2026-11-30T09:07:00.000Z"),
+    now: new Date("2026-11-30T08:07:00.000Z"),
     fetchImpl
   }), /Self-repair diagnostics HTTP 500 stage=task_ledger code=d1_internal_error/);
 });
