@@ -52,7 +52,7 @@ jobs:
             httpStatus: response.status,
             success: data.success === true,
             readOnly: data.readOnly === true,
-            aggregateOnly: data.aggregateOnly === true,
+            routineOnly: data.routineOnly === true,
             partial: data.partial === true,
             diagnostic: data.diagnostic && {
               stage: String(data.diagnostic.stage || "unknown").slice(0, 48),
@@ -61,7 +61,7 @@ jobs:
               detail: String(data.diagnostic.detail || "not_available").slice(0, 80)
             }
           }));
-          if (!response.ok || data.success !== true || data.readOnly !== true || data.aggregateOnly !== false || data.partial === true) {
+          if (!response.ok || data.success !== true || data.readOnly !== true || data.routineOnly !== true || data.partial !== true || data.diagnostic) {
             throw new Error("Read-only production diagnostics contract failed; HTTP " + response.status +
               "; partial=" + (data.partial === true) +
               "; stage=" + String(data.diagnostic?.stage || "none") +
@@ -69,7 +69,8 @@ jobs:
           }
           const report = {
             readOnly: data.readOnly,
-            aggregateOnly: data.aggregateOnly,
+            routineOnly: data.routineOnly,
+            partial: data.partial,
             packages: data.packages,
             taskLedger: data.taskLedger,
             blockedTaskCauses: data.blockedTaskCauses,
@@ -77,9 +78,5 @@ jobs:
             generatorLock: data.generatorLock
           };
           console.log("[production-409-diagnostics] " + JSON.stringify(report));
-          if (data.packages?.blockerCount > 0 || data.generatorLock?.leaseActive === true) {
-            console.log("RESULT: production still reports at least one active blocker or generator lease.");
-          } else {
-            console.log("RESULT: no active blocker or generator lease is reported by diagnostics.");
-          }
+          console.log("RESULT: bounded routine diagnostics completed; the full task ledger is intentionally omitted.");
           NODE

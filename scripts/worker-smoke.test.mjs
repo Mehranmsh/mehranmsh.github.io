@@ -4885,3 +4885,13 @@ test("D1 claim recovery uses indexed timestamp predicates and bounded claim inde
   assert.match(workerSource, /t\.agent_claimed_at < datetime\('now','-15 minutes'\)/);
   assert.doesNotMatch(workerSource, /datetime\(agent_claimed_at\)<datetime\('now','-15 minutes'\)/);
 });
+
+test("read-only 409 diagnostics accepts only the bounded routine-only partial contract", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/mehran-409-diagnostics.yml", import.meta.url), "utf8");
+  assert.match(workflow, /data\.routineOnly !== true/);
+  assert.match(workflow, /data\.partial !== true/);
+  assert.match(workflow, /data\.readOnly !== true/);
+  assert.match(workflow, /data\.success !== true/);
+  assert.doesNotMatch(workflow, /data\.aggregateOnly !== false/);
+  assert.doesNotMatch(workflow, /\|\| data\.partial === true/);
+});
