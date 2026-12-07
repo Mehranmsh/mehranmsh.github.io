@@ -290,6 +290,44 @@ test("canonicalizes safe context but rejects deletions and a different path", ()
   assert.equal(noOpShape.additions, 0);
   assert.equal(noOpShape.contexts, 1);
 });
+test("single-file generation ignores extra model metadata while strictly validating required patch fields", async () => {
+  let aiCalls = 0;
+  const result = await generatePatchArtifact({
+    env,
+    baseSha,
+    targetPath: "src/app.js",
+    objective: "Add one safe regression note to the app module",
+    runAI: async () => {
+      aiCalls++;
+      return {
+        ok: true,
+        model: "test-model",
+        provider: "test",
+        text: JSON.stringify({
+          summary: "Add one safe regression note to the app module",
+          diff: "--- a/src/app.js\n+++ b/src/app.js\n@@ -1,0 +2,1 @@\n+// safe regression note\n",
+          rationale: "Additional descriptive metadata is intentionally ignored"
+        })
+      };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.endsWith("/src/app.js")) return new Response("const existing = true;\n", { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(aiCalls, 1);
+  assert.equal(result.ok, true);
+  assert.equal(result.validation?.ok, true);
+  assert.equal(result.artifact.diff, "--- a/src/app.js\n+++ b/src/app.js\n@@ -1,0 +2,1 @@\n+// safe regression note\n");
+});
+
 test("single-file generation canonicalizes model context and unprefixed blank separators", async () => {
   let aiCalls = 0;
   const result = await generatePatchArtifact({

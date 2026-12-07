@@ -42,11 +42,13 @@ function parseSingleFileModelOutput(raw) {
   try { generated = JSON.parse(extractJsonObject(raw)); }
   catch { return fail("model_output_not_json"); }
   if (!generated || typeof generated !== "object" || Array.isArray(generated) ||
-      Object.keys(generated).sort().join(",") !== "diff,summary" ||
       typeof generated.summary !== "string" || typeof generated.diff !== "string") {
     return fail("model_output_schema_invalid");
   }
-  return { ok: true, generated };
+  // Some Workers AI JSON-mode responses include extra descriptive properties.
+  // Ignore all unconsumed fields; only the two required strings reach validation
+  // and artifact creation. The downstream diff/path/size checks remain strict.
+  return { ok: true, generated: { summary: generated.summary, diff: generated.diff } };
 }
 
 function extractJsonObject(raw) {
