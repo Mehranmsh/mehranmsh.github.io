@@ -3166,7 +3166,7 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
     "routine diagnostics must bound grouped output");
   assert.doesNotMatch(route, /blockerTaskDiagnostics|attentionObjectiveVerificationSummary|taskEligibilityCounts/,
     "routine diagnostics must not silently expand into expensive blocker scans");
-  assert.doesNotMatch(route, /json_each\\(/, "scope diagnostics must not use nested D1 JSON table functions");
+  assert.doesNotMatch(route, /json_each\(/, "scope diagnostics must not use nested D1 JSON table functions");
   assert.ok(route.includes("const ownerOrchestrationRoute =") && route.includes('path === "/agent/v1/work-packages/scope-diagnostics" && method === "GET"'), "scope diagnostics must use owner orchestration authentication");
   assert.ok(route.includes('diagnostic: { stage: safeStage, code: safeCode }'),
     "routine diagnostics failures must expose only bounded stage and code");
