@@ -412,7 +412,7 @@ test("AI mission planner uses JSON mode and extracts one complete balanced objec
   assert.match(planner, /repositoryBaseSha/);
   assert.match(planner, /commits\/main/);
   assert.match(planner, /baseSha copied exactly from the immutable repository SHA above/);
-  assert.match(workerSource, /actionType !== "run_repository_tests" && normalized\.actionType !== "propose_code_patch/);
+  assert.match(workerSource, /bindTrustedIntelligenceMissionBaseSha\(item, repositoryBaseSha\)/);
   assert.match(workerSource.slice(start, plannerStart), /if \(depth === 0 && start >= 0\) return text\.slice\(start, index \+ 1\)/);
   assert.match(workerSource.slice(start, plannerStart), /if \(escaped\) escaped = false/);
   assert.match(workerSource.slice(start, plannerStart), /raw.length > 12000/);
@@ -422,7 +422,7 @@ test("AI planner strips schema-optional fields that are invalid for another acti
   assert.match(workerSource, /const normalizedTasks = plan\.tasks\.map\(item =>/);
   assert.match(workerSource, /normalized\.paths = normalizeInspectionPaths\(normalized\.paths\)/);
   assert.match(workerSource, /else \{\s*delete normalized\.paths;/);
-  assert.match(workerSource, /if \(normalized\.actionType !== "run_repository_tests" && normalized\.actionType !== "propose_code_patch"\) delete normalized\.baseSha/);
+  assert.match(workerSource, /bindTrustedIntelligenceMissionBaseSha\(item, repositoryBaseSha\)/);
   assert.match(workerSource, /if \(normalized\.actionType !== "propose_code_patch"\) \{ delete normalized\.objective; delete normalized\.targetPath; \}/);
   assert.match(workerSource, /const acceptedTaskIds = new Set\(\)/);
   assert.match(workerSource, /acceptedTaskIds\.has\(dep\)/);
