@@ -6,6 +6,8 @@ on:
   schedule:
     - cron: "20 * * * *"
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
     paths:
@@ -13,11 +15,13 @@ on:
       - "scripts/intelligence-github-native-tick.mjs"
       - "scripts/intelligence-github-native-queue.mjs"
       - "scripts/intelligence-github-native-inbox-bridge.mjs"
+      - "scripts/intelligence-github-native-self-repair.mjs"
       - "scripts/intelligence-inbox-schema.mjs"
       - "wrangler.jsonc"
 
 permissions:
   contents: write
+  pull-requests: write
 
 concurrency:
   group: mehran-intelligence-github-native
@@ -38,7 +42,6 @@ jobs:
       - name: Bridge private inbox → github-native queue (no D1)
         id: inbox_bridge
         env:
-          # Prefer the dedicated reports token (private repo). Fall back to GITHUB_TOKEN only if granted.
           MEHRAN_REPORTS_GITHUB_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN || secrets.MEHRAN_GITHUB_TOKEN || secrets.GH_REPORTS_TOKEN || github.token }}
           GITHUB_SHA: ${{ github.sha }}
           INBOX_BRIDGE_MAX_ITEMS: "5"
@@ -66,6 +69,22 @@ jobs:
           cat "$GITHUB_NATIVE_TICK_OUT" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Apply bounded deterministic repair and open draft PR
+        id: self_repair
+        if: steps.tick.outcome == 'success'
+        env:
+          GITHUB_NATIVE_TICK_OUT: ${{ runner.temp }}/github-native-tick.json
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-github-native-self-repair.mjs | tee "$RUNNER_TEMP/self-repair.json"
+          echo "## Bounded self-repair" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/self-repair.json" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
       - name: Persist queue/results on main when state changes
         run: |
           set -euo pipefail
@@ -91,5 +110,25 @@ jobs:
           path: |
             ${{ runner.temp }}/github-native-tick.json
             ${{ runner.temp }}/inbox-bridge.json
+            ${{ runner.temp }}/self-repair.json
           if-no-files-found: warn
           retention-days: 7
+
+  validate-pull-request:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out proposed changes
+        uses: actions/checkout@v4
+      - name: Validate JavaScript and configuration
+        run: |
+          set -euo pipefail
+          node --check worker.js
+          for f in scripts/*.mjs scripts/*.cjs; do
+            [ -f "$f" ] || continue
+            node --check "$f"
+          done
+          node --test scripts/intelligence-self-improvement.test.mjs
+          node -e "JSON.parse(require('node:fs').readFileSync('wrangler.jsonc','utf8'))"
+          git diff --check
