@@ -401,10 +401,12 @@ export async function generatePatchArtifact({
   fetchImpl = fetch,
   now = () => new Date().toISOString(),
   proposalId = () => crypto.randomUUID(),
-  deterministicRuleId
+  deterministicRuleId,
+  allowAiFallback = false
 } = {}) {
   const deterministicMode = typeof deterministicRuleId === "string" && deterministicRuleId.length > 0;
   if (Array.isArray(targetPaths)) {
+    if (!allowAiFallback) return fail("ai_patch_generation_disabled_by_owner_policy");
     if (deterministicMode) return fail("multi_file_deterministic_unsupported");
     if (!env && !runAI) return fail("ai_unavailable");
     if (!runAI && (!env.AI || typeof env.AI.run !== "function")) return fail("ai_unavailable");
@@ -483,7 +485,9 @@ export async function generatePatchArtifact({
     };
   }
 
-  // AI is admitted only after deterministic routing declines the request.
+  // AI patch generation is opt-in only. Owner policy reserves the automatic AI
+  // allowance for complex repository analysis; deterministic repairs remain available.
+  if (!allowAiFallback) return fail("ai_patch_generation_disabled_by_owner_policy");
   if (!env && !runAI) return fail("ai_unavailable");
   if (!runAI && (!env.AI || typeof env.AI.run !== "function")) return fail("ai_unavailable");
   if (!runAI && typeof reserveBudget !== "function") return fail("budget_guard_unavailable");
