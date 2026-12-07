@@ -52,6 +52,9 @@ jobs:
           cat "$RUNNER_TEMP/inbox-bridge.json" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Verify GitHub-native AI and D1 isolation
+        run: node --test scripts/intelligence-github-native-policy.test.mjs
+
       - name: Run GitHub-native tick (self-repair + execute one mission)
         id: tick
         env:
