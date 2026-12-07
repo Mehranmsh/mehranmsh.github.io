@@ -6,6 +6,8 @@ on:
   schedule:
     - cron: "20 * * * *"
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
     paths:
@@ -112,3 +114,21 @@ jobs:
             ${{ runner.temp }}/self-repair.json
           if-no-files-found: warn
           retention-days: 7
+
+  validate-pull-request:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out proposed changes
+        uses: actions/checkout@v4
+      - name: Validate JavaScript and configuration
+        run: |
+          set -euo pipefail
+          node --check worker.js
+          for f in scripts/*.mjs scripts/*.cjs; do
+            [ -f "$f" ] || continue
+            node --check "$f"
+          done
+          node -e "JSON.parse(require('node:fs').readFileSync('wrangler.jsonc','utf8'))"
+          git diff --check
