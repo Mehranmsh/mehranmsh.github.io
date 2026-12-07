@@ -2964,7 +2964,7 @@ test("Production Intelligence scheduler runs only approved read-only reports and
   assert.ok(scheduledBody.includes("Recover abandoned package claims") && scheduledBody.includes("inspect_repository"), "scheduler may recover stale GitHub-only claims but must not execute them");
   assert.match(workerSource, /INSERT OR IGNORE INTO intelligence_tasks/);
   assert.match(workerSource, /'github-inbox',\?,'\{\}'/);
-  assert.match(workerSource, /Visibility:\\s\*public-safe/);
+  assert.match(workerSource, /Visibility:\s\*public-safe/);
   assert.match(workerSource, /if \(!\/\^Visibility:/);
   assert.match(workerSource, /const actionMatch = body\.match\(\/\^Action:/);
   assert.match(workerSource, /const allowedActions = \["project_status_report","social_metrics_report","service_health_report","repository_quality_check"\]/);
@@ -3169,11 +3169,11 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
   assert.ok(scopeDiagnostics.includes("taskLedger: []") && scopeDiagnostics.includes("blockedTaskCauses: []") &&
     scopeDiagnostics.includes("taskEligibility: []") && scopeDiagnostics.includes("attentionRequiredDiagnostics: { taskBreakdown: attentionTaskBreakdownSummary"),
     "routine diagnostics must keep the full ledger and raw task details private");
-  assert.match(scopeDiagnostics, /FROM intelligence_work_packages wp JOIN intelligence_tasks t[\\s\\S]*LIMIT 50/,
+  assert.match(scopeDiagnostics, /FROM intelligence_work_packages wp JOIN intelligence_tasks t[\s\S]*LIMIT 50/,
     "routine diagnostics may inspect only a bounded sample of non-completed attention tasks");
-  assert.match(scopeDiagnostics, /diagnosticCodeRaw[\\s\\S]*validationReasonRaw[\\s\\S]*attentionTaskBreakdownSummary/,
+  assert.match(scopeDiagnostics, /diagnosticCodeRaw[\s\S]*validationReasonRaw[\s\S]*attentionTaskBreakdownSummary/,
     "routine diagnostics must reduce failure evidence to allowlisted codes and aggregate counts");
-  assert.doesNotMatch(scopeDiagnostics, /SELECT t\\.id|t\\.action_payload/,
+  assert.doesNotMatch(scopeDiagnostics, /SELECT t\.id|t\.action_payload/,
     "routine diagnostics must not expose task IDs or action payloads");
   assert.ok(scopeDiagnostics.includes("generatorLock: { status: \"unknown\", leaseActive: false"),
     "routine diagnostics must mark uninspected generator state as unknown");
