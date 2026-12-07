@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - "worker.js"
+      - "scripts/intelligence-routine-planner.mjs"
       - "scripts/intelligence-mission-base-sha.test.mjs"
       - "scripts/intelligence-mission-generator-policy.mjs"
       - "scripts/intelligence-mission-generator-policy.test.mjs"
