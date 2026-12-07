@@ -45,9 +45,12 @@ function statusCounts(packages) {
 function blockerTaskCounts(blocker) {
   const tasks = blocker?.tasks;
   if (!tasks || typeof tasks !== "object") return null;
-  const keys = ["queued", "accepted", "inProgress", "retryWaiting", "awaitingApproval", "terminalProblem"];
+  const keys = ["queued", "accepted", "inProgress", "retryWaiting", "awaitingApproval"];
   if (!keys.every(key => Number.isSafeInteger(Number(tasks[key])) && Number(tasks[key]) >= 0)) return null;
-  return Object.fromEntries(keys.map(key => [key, boundedCount(tasks[key])]));
+  const counts = Object.fromEntries(keys.map(key => [key, boundedCount(tasks[key])]));
+  counts.terminalProblem = Number.isSafeInteger(Number(tasks.terminalProblem)) && Number(tasks.terminalProblem) >= 0
+    ? boundedCount(tasks.terminalProblem) : 0;
+  return counts;
 }
 
 function isOnlyRetryWaiting(tasks) {
@@ -260,7 +263,16 @@ function missionText(summary, plan) {
     requestFailures: summary.requestFailures
   };
   const proposalItems = (Array.isArray(plan?.items) ? plan.items : []).map(item => ({
-    ...item,
+    id: item.id,
+    priority: item.priority,
+    source: item.source,
+    ...(item.actionType ? { actionType: item.actionType } : {}),
+    ...(item.category ? { category: item.category } : {}),
+    ...(Number.isSafeInteger(item.count) ? { count: item.count } : {}),
+    ...(item.rootCause ? { rootCause: safeText(item.rootCause, 180) } : {}),
+    ...(item.confidence ? { confidence: item.confidence } : {}),
+    ...(Number.isSafeInteger(item.criteriaPassed) ? { criteriaPassed: item.criteriaPassed } : {}),
+    ...(Number.isSafeInteger(item.criteriaTotal) ? { criteriaTotal: item.criteriaTotal } : {}),
     automaticExecution: true,
     requiresReview: false
   }));
@@ -277,7 +289,7 @@ function missionText(summary, plan) {
     "Use a guarded bot-origin, immutable-main-base, allowlisted-path, all-checks-success merge gate.",
     "Automatic execution is authorized for bounded application-code repairs only when the immutable evidence and regression tests establish the defect and the complete validation suite passes.",
     "Do not modify secrets, credentials, authentication material, security-policy and workflow definitions, deployment configuration, or permission boundaries.",
-    "Never weaken tests, bypass acceptance criteria, broaden capabilities, or treat missing evidence as proof. Preserve insufficient_evidence whenever the root cause or safe patch cannot be proven.",
+    "Never weaken tests, bypass acceptance criteria, broaden capabilities, or treat missing evidence as proof; preserve insufficient_evidence whenever the root cause or safe patch cannot be proven.",
     "Use the supplied evidence as the sole repair basis; do not include raw logs, user data, credential values, or unrelated repository files.",
     "Bounded diagnostic evidence: " + JSON.stringify(evidence),
     "Evidence-gated remediation proposal: " + JSON.stringify(proposalPlan)
@@ -305,13 +317,11 @@ export async function runIntelligenceSelfRepair({
   }
 
   const ownerHeaders = { Authorization: "Bearer " + ownerToken, Accept: "application/json" };
-  const diagnosticIdentity = typeof agentToken === "string" && agentToken.length >= 40 ? agentToken : ownerToken;
-  const agentHeaders = { Authorization: "Bearer " + diagnosticIdentity, Accept: "application/json" };
   const diagnosticsUrl = baseUrl.replace(/\/$/, "") + "/agent/v1/work-packages/scope-diagnostics";
 
   async function readDiagnostics() {
     const response = await fetchImpl(diagnosticsUrl, {
-      headers: agentHeaders,
+      headers: ownerHeaders,
       signal: AbortSignal.timeout(15000)
     });
     const payload = await response.json().catch(() => ({}));
