@@ -551,7 +551,9 @@ test("diagnostic summary accepts the deployed aggregate-count schema", () => {
   assert.deepEqual(summary.blockedTasks, [{ cause: "non_retryable_agent_error", count: 98 }]);
   assert.deepEqual(summary.taskEligibility, [{ eligibility: "dependency_terminal", count: 17 }]);
   assert.deepEqual(summary.attentionTaskBreakdown, [{
-    taskStatus: "blocked", category: "other", cause: "unknown", count: 137
+    taskStatus: "blocked", actionType: "other", category: "other", cause: "unknown",
+    failureCode: "", diagnosticCode: "", validationReason: "", additions: null, deletions: null,
+    contexts: null, correctiveRetryAttempted: false, count: 137
   }]);
   assert.deepEqual(summary.objectiveVerification, [{
     reason: "acceptance_criteria_unproven", packages: 4, criteriaPassed: null, criteriaTotal: null
