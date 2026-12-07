@@ -5,6 +5,7 @@ import "./intelligence-task-next-error-classifier.test.mjs";
 import "./intelligence-mission-generator-policy.test.mjs";
 import "./intelligence-mission-generator-d1.test.mjs";
 import "./intelligence-self-improvement.test.mjs";
+import "./intelligence-ai-budget-policy.test.mjs";
 import { applyValidatedPatchInMemory, readBoundedResponse } from "./intelligence-patch-apply.mjs";
 import { buildIntelligenceInspectionExcerpt, INTELLIGENCE_INSPECTION_EXCERPT_POLICY } from "./intelligence-inspection-excerpts.mjs";
 import { buildDeterministicRoutinePlan } from "./intelligence-routine-planner.mjs";
@@ -30,6 +31,7 @@ import "./intelligence-remediation-planner.test.mjs";
 const workerSource = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
 const indexSource = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const runnerSource = readFileSync(new URL("../.github/workflows/mehran-intelligence-runner.yml", import.meta.url), "utf8");
+const wranglerSource = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
 const githubApiRetrySource = readFileSync(new URL("./intelligence-github-api-retry.mjs", import.meta.url), "utf8");
 const inspectionPolicySource = readFileSync(new URL("./intelligence-inspection-policy.mjs", import.meta.url), "utf8");
 const proposalRunnerSource = readFileSync(new URL("./intelligence-proposal-pr-runner.mjs", import.meta.url), "utf8");
@@ -54,9 +56,10 @@ test("patch-generation provider failures preserve only sanitized diagnostics", (
   assert.doesNotMatch(patchGenerationSource, /error\.message|error\.stack|Authorization|Bearer /);
 });
 
-test("automatic Workers AI is disabled by default and patch proposals require both explicit gates", () => {
+test("automatic Workers AI is configured for complexity-gated analysis while AI patch tasks stay disabled", () => {
   assert.equal(isAutomaticIntelligenceAIEnabled({}), false);
   assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \\$\\{\\{ vars\\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \\|\\| 'true' \\}\\}/);
+  assert.match(wranglerSource, /"MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED": "true"/);
   assert.equal(isAutomaticIntelligenceAIEnabled({ MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "TRUE" }), false);
   assert.equal(isAutomaticIntelligenceAIEnabled({ MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }), true);
   assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: 'false'/);
@@ -1883,7 +1886,7 @@ test("routine missions are routed through the deterministic planner before any A
 test("runner schedules bounded autonomous self-repair while keeping repository writes isolated", () => {
   assert.match(runnerSource, /runIntelligenceSelfRepair/);
   assert.match(runnerSource, /github\.event_name == 'schedule'/);
-  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: \$\{\{ vars\.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED \|\| 'true' \}\}/);
+  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: 'false'/);
   assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \$\{\{ vars\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \|\| 'true' \}\}/);
   assert.match(runnerSource, /^permissions:\s*\n\s*contents: read/m, "workflow-wide default remains read-only");
   assert.match(runnerSource, /execute-safe-reports:\s*\n\s*# Grant write access only to the bounded execution job; all other jobs keep read-only permissions\.\s*\n\s*permissions:\s*\n\s*contents: write\s*\n\s*pull-requests: write/, "only the bounded execution job receives repository write permissions");
