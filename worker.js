@@ -7706,7 +7706,7 @@ async function archiveLatestIntelligenceAIProviderDiagnostics(env) {
     if (!response.ok) { if (response.status===404) return false; throw new Error("Private AI diagnostics lookup failed with status "+response.status+"."); }
     const body = await response.json();
     if (body?.encoding!=="base64" || typeof body.content!=="string") throw new Error("Private AI diagnostics content encoding is invalid.");
-    const binary = atob(body.content.replace(/\\s+/g,""));
+    const binary = atob(body.content.replace(/\s+/g,""));
     const existingText = new TextDecoder().decode(Uint8Array.from(binary,ch=>ch.charCodeAt(0)));
     if ((await sha256(existingText)) !== expectedHash) throw new Error("Private AI diagnostics archive conflicts with the stored trace.");
     return true;
@@ -9246,9 +9246,9 @@ export default {
             const attentionFailureGroups = new Map();
             for (const row of attentionFailureRows.results || []) {
               const resultText = String(row.result_text || "").slice(0, 3000);
-              const diagnosticCodeRaw = /"diagnosticCode"\\s*:\\s*"([a-z0-9_]+)"/i.exec(resultText)?.[1] || "";
-              const validationReasonRaw = /"validationReason"\\s*:\\s*"([a-z0-9_]+)"/i.exec(resultText)?.[1] || "";
-              const failureCodeRaw = /"failureCode"\\s*:\\s*"([a-z0-9_]+)"/i.exec(resultText)?.[1] || "";
+              const diagnosticCodeRaw = /"diagnosticCode"\s*:\s*"([a-z0-9_]+)"/i.exec(resultText)?.[1] || "";
+              const validationReasonRaw = /"validationReason"\s*:\s*"([a-z0-9_]+)"/i.exec(resultText)?.[1] || "";
+              const failureCodeRaw = /"failureCode"\s*:\s*"([a-z0-9_]+)"/i.exec(resultText)?.[1] || "";
               const diagnosticCode = allowedDiagnosticCodes.has(diagnosticCodeRaw) ? diagnosticCodeRaw : "";
               const validationReason = allowedValidationReasons.has(validationReasonRaw) ? validationReasonRaw : "";
               const failureCode = allowedFailureCodes.has(failureCodeRaw) ? failureCodeRaw : "";
