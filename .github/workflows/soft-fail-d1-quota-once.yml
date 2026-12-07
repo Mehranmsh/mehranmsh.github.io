@@ -18,72 +18,12 @@ jobs:
           set -euo pipefail
           git config user.name "Mehranmsh"
           git config user.email "mehran79mehran@gmail.com"
-          python3 <<'PY'
-          from pathlib import Path
-          path = Path('worker.js')
-          src = path.read_text()
-          old = '''    } catch (err) {
-      console.error("MEHRAN MSH Worker error:", {
-        path,
-        name: err?.name || "Error",
-        message: String(err?.message || err).slice(0, 500),
-        stack: err?.stack || ""
-      });
-
-      return error("Internal service error", 500);
-    }'''
-          new = '''    } catch (err) {
-      const message = String(err?.message || err || "");
-      console.error("MEHRAN MSH Worker error:", {
-        path,
-        name: err?.name || "Error",
-        message: message.slice(0, 500),
-        stack: err?.stack || ""
-      });
-
-      // Free-tier D1 exhaustion is a hard daily boundary. Do not present it as an unknown 500,
-      // and do not retry paths that would burn more failed reads until UTC reset.
-      if (/exceeded D1.s free tier daily row read limit|daily row read limit/i.test(message)) {
-        return json({
-          success: false,
-          error: "D1 free tier daily row read limit exceeded",
-          diagnostic: { stage: "d1_quota", code: "d1_free_tier_row_read_limit", retryAfter: "utc_midnight" }
-        }, 503);
-      }
-
-      return error("Internal service error", 500);
-    }'''
-          if old not in src:
-              # flexible match on return error only at end of file
-              marker = 'return error("Internal service error", 500);'
-              # find last occurrence near MEHRAN MSH Worker error
-              idx = src.rfind('MEHRAN MSH Worker error:')
-              if idx < 0:
-                  raise SystemExit('outer error marker missing')
-              ridx = src.find(marker, idx)
-              if ridx < 0:
-                  raise SystemExit('outer 500 return missing')
-              replacement = '''if (/exceeded D1.s free tier daily row read limit|daily row read limit/i.test(String(err?.message || err || ""))) {
-        return json({
-          success: false,
-          error: "D1 free tier daily row read limit exceeded",
-          diagnostic: { stage: "d1_quota", code: "d1_free_tier_row_read_limit", retryAfter: "utc_midnight" }
-        }, 503);
-      }
-
-      return error("Internal service error", 500);'''
-              src = src[:ridx] + replacement + src[ridx+len(marker):]
-              print('flexible outer catch patched')
-          else:
-              src = src.replace(old, new, 1)
-              print('exact outer catch patched')
-          path.write_text(src)
-          import subprocess
-          r = subprocess.run(['node','--check','worker.js'], capture_output=True, text=True)
-          if r.returncode != 0:
-              raise SystemExit(r.stderr or 'syntax fail')
-          print('syntax ok')
-          PY
-          git add worker.js wrangler.jsonc
-          git commit -m "fix(intelligence): soft-fail D1 free-tier limit; reduce Worker crons" || true
-          git push origin HEAD:main
+          echo "CmZyb20gcGF0aGxpYiBpbXBvcnQgUGF0aAppbXBvcnQgc3VicHJvY2VzcwpwYXRoID0gUGF0aCgid29ya2VyLmpzIikKc3JjID0gcGF0aC5yZWFkX3RleHQoKQptYXJrZXIgPSAncmV0dXJuIGVycm9yKCJJbnRlcm5hbCBzZXJ2aWNlIGVycm9yIiwgNTAwKTsnCmlkeCA9IHNyYy5yZmluZCgiTUVIUkFOIE1TSCBXb3JrZXIgZXJyb3I6IikKaWYgaWR4IDwgMDoKICAgIHJhaXNlIFN5c3RlbUV4aXQoIm91dGVyIGVycm9yIG1hcmtlciBtaXNzaW5nIikKcmlkeCA9IHNyYy5maW5kKG1hcmtlciwgaWR4KQppZiByaWR4IDwgMDoKICAgIHJhaXNlIFN5c3RlbUV4aXQoIm91dGVyIDUwMCByZXR1cm4gbWlzc2luZyIpCmlmICJkMV9mcmVlX3RpZXJfcm93X3JlYWRfbGltaXQiIGluIHNyY1tpZHg6cmlkeCArIDIwMF06CiAgICBwcmludCgiYWxyZWFkeSBwYXRjaGVkIikKZWxzZToKICAgIGluamVjdGlvbiA9ICgKICAgICAgICAiaWYgKC9leGNlZWRlZCBEMS5zIGZyZWUgdGllciBkYWlseSByb3cgcmVhZCBsaW1pdHxkYWlseSByb3cgcmVhZCBsaW1pdC9pLnRlc3QoU3RyaW5nKGVycj8ubWVzc2FnZSB8fCBlcnIgfHwgXCJcIikpKSB7XG4iCiAgICAgICAgIiAgICAgICAgcmV0dXJuIGpzb24oe1xuIgogICAgICAgICIgICAgICAgICAgc3VjY2VzczogZmFsc2UsXG4iCiAgICAgICAgIiAgICAgICAgICBlcnJvcjogXCJEMSBmcmVlIHRpZXIgZGFpbHkgcm93IHJlYWQgbGltaXQgZXhjZWVkZWRcIixcbiIKICAgICAgICAiICAgICAgICAgIGRpYWdub3N0aWM6IHsgc3RhZ2U6IFwiZDFfcXVvdGFcIiwgY29kZTogXCJkMV9mcmVlX3RpZXJfcm93X3JlYWRfbGltaXRcIiwgcmV0cnlBZnRlcjogXCJ1dGNfbWlkbmlnaHRcIiB9XG4iCiAgICAgICAgIiAgICAgICAgfSwgNTAzKTtcbiIKICAgICAgICAiICAgICAgfVxuXG4iCiAgICAgICAgIiAgICAgICIKICAgICkKICAgIHNyYyA9IHNyY1s6cmlkeF0gKyBpbmplY3Rpb24gKyBzcmNbcmlkeDpdCiAgICBwYXRoLndyaXRlX3RleHQoc3JjKQogICAgcHJpbnQoIm91dGVyIGNhdGNoIHBhdGNoZWQiKQpyID0gc3VicHJvY2Vzcy5ydW4oWyJub2RlIiwgIi0tY2hlY2siLCAid29ya2VyLmpzIl0sIGNhcHR1cmVfb3V0cHV0PVRydWUsIHRleHQ9VHJ1ZSkKaWYgci5yZXR1cm5jb2RlICE9IDA6CiAgICByYWlzZSBTeXN0ZW1FeGl0KHIuc3RkZXJyIG9yICJzeW50YXggZmFpbCIpCnByaW50KCJzeW50YXggb2siKQo=" | base64 -d > /tmp/soft_fail_patch.py
+          python3 /tmp/soft_fail_patch.py
+          git add worker.js
+          if git diff --cached --quiet; then
+            echo "no changes"
+          else
+            git commit -m "fix(intelligence): soft-fail D1 free-tier limit in outer Worker catch"
+            git push origin HEAD:main || true
+          fi
