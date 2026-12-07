@@ -62,7 +62,7 @@ test("automatic Workers AI is configured for complexity-gated analysis and patch
   assert.match(wranglerSource, /"MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED": "true"/);
   assert.equal(isAutomaticIntelligenceAIEnabled({ MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "TRUE" }), false);
   assert.equal(isAutomaticIntelligenceAIEnabled({ MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }), true);
-  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: 'false'/);
+  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: \\$\\{\\{ vars\\.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED \\|\\| 'true' \\}\\}/);
   assert.equal(areAutomaticIntelligenceAIPatchTasksEnabled({
     MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: "true",
     MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true"
