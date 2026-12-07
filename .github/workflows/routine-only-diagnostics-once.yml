@@ -1,135 +1,16 @@
-name: Routine-only diagnostics once
+name: Routine-only diagnostics migration (retired)
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  patch:
+  retired:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-      - name: Make scope-diagnostics a minimal routine path
+      - name: Confirm the migration is already present in worker.js
         run: |
-          set -euo pipefail
-          git config user.name "Mehranmsh"
-          git config user.email "mehran79mehran@gmail.com"
-          python3 <<'PY'
-          from pathlib import Path
-          import re
-          path = Path('worker.js')
-          src = path.read_text()
-
-          # Replace the entire scope-diagnostics handler with a minimal routine path.
-          # Complex aggregate analysis must be a separate explicit owner route later.
-          start = src.find('if (path === "/agent/v1/work-packages/scope-diagnostics" && method === "GET")')
-          if start < 0:
-              raise SystemExit('diagnostics route not found')
-          # Find the next sibling route after this if-block closes
-          # Look for pending-finalization which follows diagnostics
-          end = src.find('if (path === "/agent/v1/work-packages/pending-finalization"', start)
-          if end < 0:
-              raise SystemExit('pending-finalization marker not found')
-
-          new_handler = '''if (path === "/agent/v1/work-packages/scope-diagnostics" && method === "GET") {
-          // ROUTINE path only: aggregate status counts. No AI. No large ledger scans.
-          // Complex analysis is intentionally excluded from this endpoint.
-          let diagnosticStage = "package_status_summary";
-          try {
-            const diagnostics = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
-              "SELECT status,COUNT(*) AS package_count FROM intelligence_work_packages GROUP BY status ORDER BY status LIMIT 20"
-            ).all());
-            const byStatus = (diagnostics.results || []).map(row => ({
-              status: cleanText(row.status, 40) || "unknown",
-              packageCount: Math.max(0, Number(row.package_count) || 0)
-            }));
-            const total = byStatus.reduce((sum, row) => sum + row.packageCount, 0);
-            const attentionRequiredCount = byStatus
-              .filter(row => row.status === "attention_required")
-              .reduce((sum, row) => sum + row.packageCount, 0);
-            return json({
-              success: true,
-              readOnly: true,
-              partial: true,
-              routineOnly: true,
-              packages: { total, attentionRequiredCount, byStatus },
-              taskLedger: [],
-              blockedTaskCauses: [],
-              nonRetryableFailureDiagnostics: { inspected: 0, truncated: false, categories: [], failureFingerprints: [] },
-              attentionRequiredDiagnostics: { taskBreakdown: [], objectiveVerification: [], objectiveReportShapes: {} },
-              taskEligibility: [],
-              generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }
-            });
-          } catch (diagnosticError) {
-            let safeStage = "unknown";
-            let safeCode = "unknown";
-            try {
-              if (/^[a-z0-9_]{1,48}$/.test(String(diagnosticStage || ""))) safeStage = String(diagnosticStage);
-            } catch {}
-            try {
-              safeCode = classifyIntelligenceTaskNextError(diagnosticError);
-              if (typeof safeCode !== "string" || !/^[a-z0-9_]{1,64}$/.test(safeCode)) safeCode = "unknown";
-            } catch { safeCode = "classifier_failed"; }
-            try {
-              console.error("INTELLIGENCE_SCOPE_DIAGNOSTICS_FAILURE", { stage: safeStage, code: safeCode });
-            } catch {}
-            return json({
-              success: true,
-              readOnly: true,
-              partial: true,
-              routineOnly: true,
-              diagnostic: { stage: safeStage, code: safeCode },
-              packages: { total: 0, attentionRequiredCount: 0, byStatus: [] },
-              taskLedger: [],
-              blockedTaskCauses: [],
-              nonRetryableFailureDiagnostics: { inspected: 0, truncated: false, categories: [], failureFingerprints: [] },
-              attentionRequiredDiagnostics: { taskBreakdown: [], objectiveVerification: [], objectiveReportShapes: {} },
-              taskEligibility: [],
-              generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }
-            });
-          }
-        }
-        '''
-
-          src2 = src[:start] + new_handler + src[end:]
-          path.write_text(src2)
-          import subprocess
-          r = subprocess.run(['node', '--check', 'worker.js'], capture_output=True, text=True)
-          if r.returncode != 0:
-              raise SystemExit(r.stderr or 'syntax fail')
-          print('routine diagnostics handler ok')
-          print('routineOnly markers', src2.count('routineOnly: true'))
-          PY
-
-          # Default automatic AI off in runner so routine ticks never consume AI quota.
-          # Explicit repo vars can still enable complex analysis when selected.
-          python3 <<'PY'
-          from pathlib import Path
-          p = Path('.github/workflows/mehran-intelligence-runner.yml')
-          t = p.read_text()
-          old = "MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: ${{ vars.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED || 'true' }}"
-          new = "MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: ${{ vars.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED || 'false' }}"
-          if old in t:
-              p.write_text(t.replace(old, new, 1))
-              print('runner automatic AI default set to false')
-          elif new in t:
-              print('runner already defaults automatic AI to false')
-          else:
-              print('runner AI automatic line not found; skipping')
-          PY
-
-          git add worker.js .github/workflows/mehran-intelligence-runner.yml || true
-          git commit -m "fix(intelligence): routine-only diagnostics; disable automatic AI by default" || echo 'no commit'
-          # Push may reject workflow path without workflows permission; try worker-only fallback.
-          if ! git push origin HEAD:main; then
-            echo 'full push failed; pushing worker-only commit'
-            git reset --soft HEAD~1 || true
-            git checkout -- .github/workflows/mehran-intelligence-runner.yml || true
-            git add worker.js
-            git commit -m "fix(intelligence): routine-only scope-diagnostics (no heavy ledger scans)"
-            git push origin HEAD:main
-          fi
+          grep -q 'routineOnly: true' worker.js
+          echo "Routine-only scope diagnostics are already installed; no mutation is required."
