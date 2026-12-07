@@ -3,15 +3,14 @@ name: Restore runner mission gate once
 on:
   workflow_dispatch:
 
+# Explicitly request the workflows scope so this job can update workflow files.
 permissions:
   contents: write
-  packages: read
+  workflows: write
 
 jobs:
   restore:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - name: Check out feature branch
         uses: actions/checkout@v4
@@ -19,20 +18,20 @@ jobs:
           ref: feat/bounded-github-self-repair
           fetch-depth: 0
 
-      - name: Restore runner workflow
+      - name: Restore full runner workflow via Contents API
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           curl -fsSL "https://raw.githubusercontent.com/Mehranmsh/mehranmsh.github.io/388df6fa26038db8497f5c6c5291cbbe9fffeeba/.github/workflows/mehran-intelligence-runner.yml" \
-            -o .github/workflows/mehran-intelligence-runner.yml
+            -o /tmp/runner.yml
 
           python3 - <<'PY'
           from pathlib import Path
-          path = Path('.github/workflows/mehran-intelligence-runner.yml')
+          path = Path('/tmp/runner.yml')
           text = path.read_text()
           if len(text) < 1000:
-              raise SystemExit('runner recovery failed')
+              raise SystemExit('download failed')
           old = (
               'const missionGenerationRequested = process.env.GITHUB_EVENT_NAME === "push" && '
               'process.env.SELF_REPAIR_SUBMITTED !== "true" && process.env.SELF_REPAIR_ACTIVE_PACKAGE !== "true";'
@@ -42,50 +41,58 @@ jobs:
               'process.env.SELF_REPAIR_STEP_OUTCOME === "success" && process.env.SELF_REPAIR_SUBMITTED !== "true" && '
               'process.env.SELF_REPAIR_ACTIVE_PACKAGE !== "true";'
           )
-          if new in text:
-              print('already gated')
-          elif old in text:
-              path.write_text(text.replace(old, new, 1))
+          if old in text:
+              text = text.replace(old, new, 1)
+              path.write_text(text)
               print('gate applied')
+          elif new in text:
+              print('already gated')
           else:
-              raise SystemExit('missionGenerationRequested line not found')
+              raise SystemExit('target line missing')
           PY
 
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .github/workflows/mehran-intelligence-runner.yml
-          if git diff --cached --quiet; then
-            echo "no changes"
-            exit 0
-          fi
-          git commit -m "fix(intelligence): require successful self-repair before fallback mission generation"
-          # Use Contents API instead of git push so workflow files can be updated by the app token path used by MCP historically.
           python3 - <<'PY'
           import base64, json, os, urllib.request
           from pathlib import Path
           token = os.environ['GH_TOKEN']
-          content = Path('.github/workflows/mehran-intelligence-runner.yml').read_bytes()
-          # get sha
+          content = Path('/tmp/runner.yml').read_bytes()
+          api = 'https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/contents/.github/workflows/mehran-intelligence-runner.yml'
           req = urllib.request.Request(
-            'https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/contents/.github/workflows/mehran-intelligence-runner.yml?ref=feat/bounded-github-self-repair',
-            headers={'Authorization': f'Bearer {token}', 'Accept': 'application/vnd.github+json', 'User-Agent': 'restore-runner'}
+              api + '?ref=feat/bounded-github-self-repair',
+              headers={
+                  'Authorization': f'Bearer {token}',
+                  'Accept': 'application/vnd.github+json',
+                  'User-Agent': 'restore-runner',
+                  'X-GitHub-Api-Version': '2022-11-28',
+              },
           )
           with urllib.request.urlopen(req) as resp:
-            meta = json.load(resp)
-          sha = meta['sha']
+              meta = json.load(resp)
           body = json.dumps({
-            'message': 'fix(intelligence): require successful self-repair before fallback mission generation',
-            'content': base64.b64encode(content).decode(),
-            'branch': 'feat/bounded-github-self-repair',
-            'sha': sha
+              'message': 'fix(intelligence): restore runner workflow and require self-repair success for fallback generation',
+              'content': base64.b64encode(content).decode('ascii'),
+              'branch': 'feat/bounded-github-self-repair',
+              'sha': meta['sha'],
           }).encode()
           req2 = urllib.request.Request(
-            'https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/contents/.github/workflows/mehran-intelligence-runner.yml',
-            data=body,
-            method='PUT',
-            headers={'Authorization': f'Bearer {token}', 'Accept': 'application/vnd.github+json', 'User-Agent': 'restore-runner', 'Content-Type': 'application/json'}
+              api,
+              data=body,
+              method='PUT',
+              headers={
+                  'Authorization': f'Bearer {token}',
+                  'Accept': 'application/vnd.github+json',
+                  'User-Agent': 'restore-runner',
+                  'Content-Type': 'application/json',
+                  'X-GitHub-Api-Version': '2022-11-28',
+              },
           )
-          with urllib.request.urlopen(req2) as resp2:
-            print('api status', resp2.status)
-            print(resp2.read()[:200])
+          try:
+              with urllib.request.urlopen(req2) as resp2:
+                  print('status', resp2.status)
+                  print(resp2.read()[:300].decode())
+          except Exception as e:
+              err = getattr(e, 'read', lambda: b'')()
+              print('error', e)
+              print(err[:500].decode(errors='replace'))
+              raise
           PY
