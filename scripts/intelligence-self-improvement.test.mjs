@@ -8,15 +8,18 @@ import {
   runIntelligenceSelfRepair
 } from "./intelligence-self-improvement.mjs";
 
-test("self-repair planning runs on schedule, manual dispatch, and relevant main pushes", () => {
+test("D1-backed self-repair diagnostics run once per four-hour window while task ticks remain independent", () => {
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T08:07:00.000Z" }), true);
-  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T09:07:00.000Z" }), true);
-  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T09:22:00.000Z" }), true);
-  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T09:37:00.000Z" }), true);
-  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T09:52:00.000Z" }), true);
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T12:07:00.000Z" }), true);
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T20:07:00.000Z" }), true);
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T09:07:00.000Z" }), false);
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T08:22:00.000Z" }), false);
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T08:37:00.000Z" }), false);
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "2026-11-30T08:52:00.000Z" }), false);
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "schedule", now: "invalid-date" }), false);
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "workflow_dispatch", now: "2026-11-30T08:22:00.000Z" }), true);
   assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "push", now: "2026-11-30T08:07:00.000Z" }), true);
+  assert.equal(shouldRunIntelligenceSelfRepair({ eventName: "pull_request", now: "2026-11-30T08:07:00.000Z" }), false);
 });
 
 test("diagnostic summary accepts the deployed attentionRequired field as well as the legacy count field", () => {
@@ -567,6 +570,7 @@ test("self-repair outcome is successful only for a submitted mission or explicit
   assert.equal(isSafeIntelligenceSelfRepairOutcome({ success: true, workPackageId: "" }), false);
   assert.equal(isSafeIntelligenceSelfRepairOutcome({ skipped: true, reason: "active_work_package_exists" }), true);
   assert.equal(isSafeIntelligenceSelfRepairOutcome({ skipped: true, reason: "no_actionable_failures" }), true);
+  assert.equal(isSafeIntelligenceSelfRepairOutcome({ skipped: true, reason: "outside_scheduled_self_repair_window" }), true);
   assert.equal(isSafeIntelligenceSelfRepairOutcome({ skipped: true, reason: "owner_or_repository_identity_unavailable" }), false);
   assert.equal(isSafeIntelligenceSelfRepairOutcome({ success: false, skipped: true, reason: "planner_error" }), false);
   assert.equal(isSafeIntelligenceSelfRepairOutcome({ success: false }), false);
