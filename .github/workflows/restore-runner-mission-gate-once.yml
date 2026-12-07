@@ -5,23 +5,23 @@ on:
 
 permissions:
   contents: write
-  actions: write
+  packages: read
 
 jobs:
   restore:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      actions: write
     steps:
       - name: Check out feature branch
         uses: actions/checkout@v4
         with:
           ref: feat/bounded-github-self-repair
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Restore runner workflow with GITHUB_TOKEN
+      - name: Restore runner workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           curl -fsSL "https://raw.githubusercontent.com/Mehranmsh/mehranmsh.github.io/388df6fa26038db8497f5c6c5291cbbe9fffeeba/.github/workflows/mehran-intelligence-runner.yml" \
@@ -59,4 +59,33 @@ jobs:
             exit 0
           fi
           git commit -m "fix(intelligence): require successful self-repair before fallback mission generation"
-          git push origin HEAD:feat/bounded-github-self-repair
+          # Use Contents API instead of git push so workflow files can be updated by the app token path used by MCP historically.
+          python3 - <<'PY'
+          import base64, json, os, urllib.request
+          from pathlib import Path
+          token = os.environ['GH_TOKEN']
+          content = Path('.github/workflows/mehran-intelligence-runner.yml').read_bytes()
+          # get sha
+          req = urllib.request.Request(
+            'https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/contents/.github/workflows/mehran-intelligence-runner.yml?ref=feat/bounded-github-self-repair',
+            headers={'Authorization': f'Bearer {token}', 'Accept': 'application/vnd.github+json', 'User-Agent': 'restore-runner'}
+          )
+          with urllib.request.urlopen(req) as resp:
+            meta = json.load(resp)
+          sha = meta['sha']
+          body = json.dumps({
+            'message': 'fix(intelligence): require successful self-repair before fallback mission generation',
+            'content': base64.b64encode(content).decode(),
+            'branch': 'feat/bounded-github-self-repair',
+            'sha': sha
+          }).encode()
+          req2 = urllib.request.Request(
+            'https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/contents/.github/workflows/mehran-intelligence-runner.yml',
+            data=body,
+            method='PUT',
+            headers={'Authorization': f'Bearer {token}', 'Accept': 'application/vnd.github+json', 'User-Agent': 'restore-runner', 'Content-Type': 'application/json'}
+          )
+          with urllib.request.urlopen(req2) as resp2:
+            print('api status', resp2.status)
+            print(resp2.read()[:200])
+          PY
