@@ -9248,7 +9248,15 @@ export default {
               const resultText = String(row.result_text || "").slice(0, 3000);
               const diagnosticCodeRaw = /"diagnosticCode"\s*:\s*"([a-z0-9_]+)"/i.exec(resultText)?.[1] || "";
               const validationReasonRaw = /"validationReason"\s*:\s*"([a-z0-9_]+)"/i.exec(resultText)?.[1] || "";
-              const failureCodeRaw = /"failureCode"\s*:\s*"([a-z0-9_]+)"/i.exec(resultText)?.[1] || "";
+              const failureCodeRaw = /"failureCode"\\s*:\\s*"([a-z0-9_]+)"/i.exec(resultText)?.[1] || "";
+              const readShapeCount = match => {
+                const value = Number(match?.[1]);
+                return Number.isInteger(value) && value >= 0 && value <= 200 ? value : null;
+              };
+              const additions = readShapeCount(/"additions"\\s*:\\s*(\\d+)/.exec(resultText));
+              const deletions = readShapeCount(/"deletions"\\s*:\\s*(\\d+)/.exec(resultText));
+              const contexts = readShapeCount(/"contexts"\\s*:\\s*(\\d+)/.exec(resultText));
+              const correctiveRetryAttempted = /"correctiveRetryAttempted"\\s*:\\s*true/i.test(resultText);
               const diagnosticCode = allowedDiagnosticCodes.has(diagnosticCodeRaw) ? diagnosticCodeRaw : "";
               const validationReason = allowedValidationReasons.has(validationReasonRaw) ? validationReasonRaw : "";
               const failureCode = allowedFailureCodes.has(failureCodeRaw) ? failureCodeRaw : "";
@@ -9257,13 +9265,19 @@ export default {
               const rawCause = String(row.last_error_code || "");
               const cause = /^[a-z0-9_]{1,48}$/.test(rawCause) ? rawCause : "other";
               if (!diagnosticCode && !validationReason && !failureCode && cause === "other") continue;
-              const key = [taskStatus,actionType,failureCode,diagnosticCode,validationReason,cause].join("|");
+              const key = [taskStatus,actionType,failureCode,diagnosticCode,validationReason,cause,additions ?? "",deletions ?? "",contexts ?? "",correctiveRetryAttempted ? "1" : "0"].join("|");
               attentionFailureGroups.set(key,(attentionFailureGroups.get(key)||0)+1);
             }
             const attentionTaskBreakdownSummary = [...attentionFailureGroups.entries()]
               .map(([key,taskCount]) => {
-                const [taskStatus,actionType,failureCode,diagnosticCode,validationReason,cause] = key.split("|");
-                return { taskStatus,actionType,failureCode,diagnosticCode,validationReason,cause,taskCount };
+                const [taskStatus,actionType,failureCode,diagnosticCode,validationReason,cause,additions,deletions,contexts,correctiveRetry] = key.split("|");
+                return {
+                  taskStatus,actionType,failureCode,diagnosticCode,validationReason,cause,taskCount,
+                  additions: additions === "" ? null : Number(additions),
+                  deletions: deletions === "" ? null : Number(deletions),
+                  contexts: contexts === "" ? null : Number(contexts),
+                  correctiveRetryAttempted: correctiveRetry === "1"
+                };
               })
               .sort((a,b) => b.taskCount-a.taskCount || a.actionType.localeCompare(b.actionType) || a.cause.localeCompare(b.cause))
               .slice(0,20);
