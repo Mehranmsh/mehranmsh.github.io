@@ -137,6 +137,8 @@ try {
     "--title", "Bounded self-repair: " + actionable.map(item => item.code).join(", "),
     "--body", body
   ], { encoding: "utf8", env: { ...process.env, GH_TOKEN: token } }).trim();
+  // Return to main so the workflow’s later queue-state persistence cannot accidentally push the repair branch to main.
+  git(["switch", "main"]);
   output({
     success: true,
     repaired: true,
