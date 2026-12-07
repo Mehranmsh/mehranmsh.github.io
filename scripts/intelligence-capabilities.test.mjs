@@ -56,7 +56,7 @@ test("patch-generation provider failures preserve only sanitized diagnostics", (
 
 test("automatic Workers AI is disabled by default and patch proposals require both explicit gates", () => {
   assert.equal(isAutomaticIntelligenceAIEnabled({}), false);
-  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \\$\\{\\{ vars\\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \\|\\| 'true' \\}\\}/);
+  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \\$\\{\\{ vars\\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \\|\\| 'false' \\}\\}/);
   assert.equal(isAutomaticIntelligenceAIEnabled({ MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "TRUE" }), false);
   assert.equal(isAutomaticIntelligenceAIEnabled({ MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }), true);
   assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: \\$\\{\\{ vars\\.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED \\|\\| 'false' \\}\\}/);
@@ -1884,7 +1884,7 @@ test("runner schedules bounded autonomous self-repair while keeping repository w
   assert.match(runnerSource, /runIntelligenceSelfRepair/);
   assert.match(runnerSource, /github\.event_name == 'schedule'/);
   assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: \$\{\{ vars\.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED \|\| 'true' \}\}/);
-  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \$\{\{ vars\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \|\| 'true' \}\}/);
+  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \$\{\{ vars\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \|\| 'false' \}\}/);
   assert.match(runnerSource, /^permissions:\s*\n\s*contents: read/m, "workflow-wide default remains read-only");
   assert.match(runnerSource, /execute-safe-reports:\s*\n\s*# Grant write access only to the bounded execution job; all other jobs keep read-only permissions\.\s*\n\s*permissions:\s*\n\s*contents: write\s*\n\s*pull-requests: write/, "only the bounded execution job receives repository write permissions");
 });
