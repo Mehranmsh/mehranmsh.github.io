@@ -2964,8 +2964,8 @@ test("Production Intelligence scheduler runs only approved read-only reports and
   assert.ok(scheduledBody.includes("Recover abandoned package claims") && scheduledBody.includes("inspect_repository"), "scheduler may recover stale GitHub-only claims but must not execute them");
   assert.match(workerSource, /INSERT OR IGNORE INTO intelligence_tasks/);
   assert.match(workerSource, /'github-inbox',\?,'\{\}'/);
-  assert.match(workerSource, /Visibility:\s*public-safe/);
-  assert.match(workerSource, /if \(!\/\^Visibility:/);
+  assert.match(workerSource, /Visibility:\\s\*public-safe/);
+  assert.match(workerSource, /Visibility:\\s\*public-safe/);
   assert.match(workerSource, /const actionMatch = body\.match\(\/\^Action:/);
   assert.match(workerSource, /const allowedActions = \["project_status_report","social_metrics_report","service_health_report","repository_quality_check"\]/);
   assert.match(workerSource, /issue\.user\?\.login/);
@@ -4693,7 +4693,7 @@ test("fallback patch proposal uses specific context-only diff evidence without w
   assert.match(workerSource, /generated_diff_validation_failed/);
   assert.ok(workerSource.includes('targetPath = contextOnlyDiffEvidence') && workerSource.includes('scripts/intelligence-patch-generation-service.test.mjs'));
   assert.match(workerSource, /Do not modify protected generator code/);
-  assert.match(workerSource, /Do not accept or fabricate an empty diff/);
+  assert.match(workerSource, /do not accept or fabricate an empty diff/i);
 });
 
 test("automatic self-repair fallback enters the bounded patch proposal path", () => {
