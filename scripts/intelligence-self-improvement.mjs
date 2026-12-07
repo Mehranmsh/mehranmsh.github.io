@@ -7,17 +7,18 @@ export function isSafeIntelligenceSelfRepairOutcome(result = {}) {
   // Only expected, explicit no-op outcomes are safe. Missing identity or planner errors
   // must leave this step failed so the runner cannot mistake them for a completed repair.
   return result?.skipped === true &&
-    ["active_work_package_exists", "no_actionable_failures"].includes(result.reason);
+    ["active_work_package_exists", "no_actionable_failures", "outside_scheduled_self_repair_window"].includes(result.reason);
 }
 
 export function shouldRunIntelligenceSelfRepair({ eventName, now = new Date() } = {}) {
   const date = now instanceof Date ? now : new Date(now);
   if (!Number.isFinite(date.getTime())) return false;
-  // The workflow schedules four ticks per hour (:07, :22, :37, :52).
-  // Accept every scheduled tick; the hourly idempotency key prevents duplicate
-  // mission creation while allowing a later tick to recover from a missed/failed
-  // earlier tick. Manual dispatch remains immediate.
-  return eventName === "workflow_dispatch" || eventName === "schedule" || eventName === "push";
+  // The D1-backed task runner still executes every 15 minutes, but expensive
+  // self-repair diagnostics run only once every four hours at :07 UTC.
+  // Manual dispatch and relevant main pushes remain immediate.
+  if (eventName === "workflow_dispatch" || eventName === "push") return true;
+  if (eventName !== "schedule") return false;
+  return date.getUTCMinutes() === 7 && date.getUTCHours() % 4 === 0;
 }
 
 export function summarizeIntelligenceDiagnostics(data = {}) {
@@ -236,8 +237,8 @@ export async function runIntelligenceSelfRepair({
   if (!actionable) return { skipped: true, reason: "no_actionable_failures" };
 
   const date = now instanceof Date ? now : new Date(now);
-  // One mission per 15-minute runner slot. A completed-but-ineffective mission must not
-  // suppress the next scheduled recovery attempt for the rest of the hour.
+  // One mission per scheduled recovery window. A completed-but-ineffective mission
+  // must not suppress a later manual or push-triggered recovery cycle.
   const cycleKey = date.toISOString().slice(0, 13).replace(/[-:]/g, "") +
     String(Math.floor(date.getUTCMinutes() / 15) * 15).padStart(2, "0");
   const safeRunId = typeof runId === "string" && /^[0-9]{1,24}$/.test(runId) ? runId : "";
