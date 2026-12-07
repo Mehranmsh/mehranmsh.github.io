@@ -59,6 +59,10 @@ export function summarizeIntelligenceDiagnostics(data = {}) {
         failureCode: /^[a-z0-9_]{1,64}$/.test(String(item?.failureCode || "")) ? String(item.failureCode) : "",
         diagnosticCode: /^[a-z0-9_]{1,64}$/.test(String(item?.diagnosticCode || "")) ? String(item.diagnosticCode) : "",
         validationReason: /^[a-z0-9_]{1,64}$/.test(String(item?.validationReason || "")) ? String(item.validationReason) : "",
+        additions: Number.isSafeInteger(item?.additions) && item.additions >= 0 ? Math.min(200, item.additions) : null,
+        deletions: Number.isSafeInteger(item?.deletions) && item.deletions >= 0 ? Math.min(200, item.deletions) : null,
+        contexts: Number.isSafeInteger(item?.contexts) && item.contexts >= 0 ? Math.min(200, item.contexts) : null,
+        correctiveRetryAttempted: item?.correctiveRetryAttempted === true,
         count: Math.max(0, Number(item?.taskCount ?? item?.count) || 0)
       }))
     : [];
@@ -259,7 +263,8 @@ export async function runIntelligenceSelfRepair({
     attentionTaskBreakdown: summary.attentionTaskBreakdown.slice(0, 12).map(item => ({
       taskStatus: item.taskStatus, actionType: item.actionType, cause: item.cause,
       failureCode: item.failureCode, diagnosticCode: item.diagnosticCode,
-      validationReason: item.validationReason, count: item.count
+      validationReason: item.validationReason, additions: item.additions, deletions: item.deletions,
+      contexts: item.contexts, correctiveRetryAttempted: item.correctiveRetryAttempted, count: item.count
     })),
     taskEligibility: summary.taskEligibility.slice(0, 8).map(item => ({ eligibility: item.eligibility, count: item.count })),
     objectiveVerification: summary.objectiveVerification.slice(0, 6).map(item => ({
@@ -279,6 +284,15 @@ export async function runIntelligenceSelfRepair({
     remediationItems: remediationPlan.items.slice(0, 12).map(item => ({
       id: /^[a-z0-9_]{1,64}$/.test(item.id) ? item.id : "unclassified_remediation",
       priority: item.priority,
+      source: String(item.source || "unknown").slice(0, 40),
+      category: String(item.category || "").slice(0, 64),
+      actionType: String(item.actionType || "other").slice(0, 48),
+      rootCause: String(item.rootCause || "").slice(0, 240),
+      plan: String(item.plan || "").slice(0, 320),
+      validationReason: String(item.validationReason || "").slice(0, 64),
+      additions: Number.isSafeInteger(item.additions) && item.additions >= 0 ? item.additions : null,
+      deletions: Number.isSafeInteger(item.deletions) && item.deletions >= 0 ? item.deletions : null,
+      contexts: Number.isSafeInteger(item.contexts) && item.contexts >= 0 ? item.contexts : null,
       count: Number.isSafeInteger(item.count) && item.count >= 0 ? item.count : 0,
       automaticExecution: true,
       requiresReview: false
