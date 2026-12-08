@@ -2167,4 +2167,7 @@ test("inspection paths resolve against immutable tracked files with unique-basen
   assert.match(runnerSource, /git", \["ls-tree", "-r", "--name-only", checkedOutMainSha\]/);
   assert.match(runnerSource, /resolveExistingInspectionPath\(requestedPath, trackedRepositoryPaths\)/);
   assert.match(runnerSource, /repository_inspection_path_unresolved/);
+  assert.match(runnerSource, /unresolvedPaths\.push\(requestedPath\)/);
+  assert.match(runnerSource, /repository_inspection_no_tracked_paths/);
+  assert.match(runnerSource, /Skipped unresolved planner paths after checking the immutable tree/);
 });
