@@ -147,9 +147,9 @@ export function observeGithubNativeFindings() {
   const importChecks = [];
   for (const sourcePath of importScanTargets) {
     const source = readFileSync(sourcePath, "utf8");
-    const pattern = /\bfrom\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)|\brequire\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
+    const pattern = /\bfrom\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)|\brequire\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
     for (const match of source.matchAll(pattern)) {
-      const specifier = match[1] || match[2] || match[3];
+      const specifier = match[1] || match[2] || match[3] || match[4];
       const target = join(dirname(sourcePath), specifier);
       const present = existsSync(target) ||
         [".mjs", ".js", ".cjs", ".json"].some(ext => existsSync(target + ext)) ||
