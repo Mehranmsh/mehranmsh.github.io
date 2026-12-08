@@ -7048,10 +7048,8 @@ async function planIntelligenceMission(env, input) {
     return normalized;
   }).filter(Boolean);
   if (!normalizedTasks.length) return fallback("ai_plan_no_eligible_tasks");
-  // An automatic self-repair mission may add a fallback patch only when its objective
-  // independently matches one deterministic rule; generic AI-only patches stay deferred.
-  // when the AI planner returns only read-only tasks. Otherwise a successful AI
-  // response could silently suppress the actual repair step.
+  // Keep a fallback proposal only when its objective independently matches
+  // one deterministic repair rule; generic AI-only fallback proposals stay deferred.
   const automaticSelfRepairProposal = buildFallbackPatchProposalTask({
     mission,
     baseSha: repositoryBaseSha,
