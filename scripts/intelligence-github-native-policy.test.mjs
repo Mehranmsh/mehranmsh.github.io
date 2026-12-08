@@ -80,7 +80,7 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
     ]) {
       mkdirSync(join(root, path, ".."), { recursive: true });
       const fixture = path === "worker.js"
-        ? 'const a = "/agent/v1/work-packages/scope-diagnostics"; const b = "/agent/v1/missions/plan"; const db = "env.DB.prepare";\n'
+        ? 'const a = "/agent/v1/work-packages/scope-diagnostics"; const b = "/agent/v1/missions/plan"; const worker = { async scheduled(controller, env, ctx) { if (env.DB) await env.DB.prepare("SELECT 1").first(); } };\n'
         : path === "scripts/intelligence-self-improvement.mjs"
           ? 'const a = "/agent/v1/work-packages/scope-diagnostics"; const b = "/agent/v1/missions/plan";\n'
         : path === "wrangler.jsonc"
@@ -101,6 +101,8 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
     assert.equal(observed.independence.scheduledWorkerQuotaRisk, true);
     assert.equal(observed.independence.cloudflareD1BindingConfigured, true);
     assert.equal(observed.independence.legacyWorkerD1UseConfirmed, true);
+    assert.equal(observed.independence.workerCronD1UseConfirmed, true);
+    assert.ok(observed.operationalRisks.some(item => item.path === "wrangler.jsonc" && item.code === "cloudflare_worker_cron_d1_usage_confirmed"));
     assert.ok(observed.aiBudgetChecks.every(item => item.passed));
     assert.ok(observed.isolationChecks.every(item => item.passed));
     assert.ok(observed.operationalRisks.some(item =>
