@@ -4623,7 +4623,8 @@ test("repository analysis provider failures are sanitized before leaving the Wor
   assert.ok(persistenceStart >= 0 && persistenceEnd > persistenceStart);
   const persistence = workerSource.slice(persistenceStart, persistenceEnd);
   assert.match(persistence, /sanitizeIntelligenceProviderAttempts\(attempts\)/);
-  assert.match(persistence, /item\.errorMessage/);
+  assert.match(persistence, /recordGitHubWorkersAIProviderDiagnostics/);
+  assert.ok(aiBudgetStoreSource.includes("errorMessage: safeText(item.errorMessage, 240)"));
   assert.doesNotMatch(persistence, /item\.errorStack/);
 });
 
