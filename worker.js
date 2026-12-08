@@ -9726,7 +9726,7 @@ export default {
                 aiProviderAttempts.sort((a, b) => (a.provider === "cloudflare" ? 0 : 1) - (b.provider === "cloudflare" ? 0 : 1));
                 aiProvider = aiProviderAttempts.find(item => item.provider === "cloudflare") || aiProviderAttempts[0] || null;
               }
-            } catch {catch {
+            } catch {
               // AI provider diagnostics are initialized on the first recorded failure.
             }
             try {
