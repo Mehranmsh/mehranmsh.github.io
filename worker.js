@@ -9251,8 +9251,30 @@ export default {
             // enums, and return grouped counts; never return task IDs or raw result text.
             diagnosticStage = "attention_task_failure_summary";
             const attentionFailureRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
-              "SELECT t.status AS task_status,t.action_type,t.last_error_code,t.result_text FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status='attention_required' AND t.status IN ('blocked','failed','cancelled','retry_wait') ORDER BY t.updated_at DESC LIMIT 50"
+              "SELECT t.status AS task_status,t.action_type,t.last_error_code,t.result_text FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status='attention_required' AND t.status IN ('blocked','failed','cancelled','retry_wait') ORDER BY t.updated_at DESC LIMIT 100"
             ).all());
+            // Build real, sanitized root-cause fingerprints from the bounded task evidence.
+            // Keep the response explicitly partial: a 100-row sample is not proof that
+            // every historical failure in the database has been inspected.
+            const inspectedFailureRows = attentionFailureRows.results || [];
+            const failureFingerprints = buildIntelligenceFailureFingerprints(inspectedFailureRows);
+            const failureCategoryGroups = new Map();
+            const allowedFailureCategories = new Set([
+              "acceptance_verification_failed","schema_verification_failed","unsupported_action",
+              "invalid_input","immutable_evidence_mismatch","authorization_blocker","http_client_error",
+              "http_400_bad_request","http_401_unauthorized","http_403_forbidden","http_404_route_missing",
+              "http_409_conflict","http_422_unprocessable","http_429_rate_limited","http_5xx_server_error",
+              "timeout","network_transport_error","module_resolution_error","other_non_retryable"
+            ]);
+            for (const fingerprint of failureFingerprints) {
+              const category = allowedFailureCategories.has(fingerprint.id) ? fingerprint.id : "other_non_retryable";
+              const key = [fingerprint.actionType, category].join("|");
+              failureCategoryGroups.set(key, (failureCategoryGroups.get(key) || 0) + fingerprint.count);
+            }
+            const failureCategories = [...failureCategoryGroups.entries()].map(([key, taskCount]) => {
+              const [actionType, category] = key.split("|");
+              return { actionType, category, taskCount };
+            }).slice(0, 30);
             const allowedActionTypes = new Set(["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"]);
             const allowedFailureCodes = new Set(["http_input_rejected","http_client_error","patch_generation_rejected","executor_precondition_failed","invalid_input","schema_mismatch","timeout","network_transport","rate_limited","upstream_unavailable"]);
             const allowedDiagnosticCodes = new Set(["generated_diff_validation_failed","model_output_invalid","request_contract_invalid","request_id_payload_mismatch","request_already_processing","processing_attempt_expired","artifact_not_found","artifact_id_conflict","invalid_artifact_lookup","retry_claim_conflict","terminal_request_or_retry_limit","request_concurrently_reserved","request_reservation_failed","request_state_conflict","proposal_digest_mismatch","proposal_metadata_mismatch","ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid","model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","model_returned_error","model_output_not_json","model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed","generation_failed","input_budget_exceeded","ai_patch_generation_disabled_by_owner_policy"]);
@@ -9303,8 +9325,23 @@ export default {
               packages: { total, attentionRequiredCount, byStatus },
               taskLedger: [],
               blockedTaskCauses: [],
-              nonRetryableFailureDiagnostics: { inspected: 0, truncated: false, categories: [], failureFingerprints: [] },
-              attentionRequiredDiagnostics: { taskBreakdown: attentionTaskBreakdownSummary, objectiveVerification: [], objectiveReportShapes: {} },
+              nonRetryableFailureDiagnostics: {
+                inspected: inspectedFailureRows.length,
+                truncated: inspectedFailureRows.length === 100,
+                categories: failureCategories,
+                failureFingerprints
+              },
+              attentionRequiredDiagnostics: {
+                taskBreakdown: attentionTaskBreakdownSummary,
+                objectiveVerification: [],
+                objectiveReportShapes: {},
+                failureEvidence: {
+                  scope: "attention_required_packages",
+                  sampleLimit: 100,
+                  inspected: inspectedFailureRows.length,
+                  truncated: inspectedFailureRows.length === 100
+                }
+              },
               taskEligibility: [],
               generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }
             });
