@@ -1727,7 +1727,7 @@ test("legacy Intelligence runner is manual-only, single-flight and restricted to
   assert.doesNotMatch(proposalRunnerSource, /response\.text\(\)|response\.json\(\)/,
     "proposal runner must not read unbounded API response bodies");
   assert.match(runner, /workflow_dispatch:/, "legacy runner must remain available for explicit manual recovery");
-  assert.doesNotMatch(runner, /^\\s{2}(?:schedule|push):/m, "legacy Worker-backed runner must not run automatically");
+  assert.doesNotMatch(runner, /^\s{2}(?:schedule|push):/m, "legacy Worker-backed runner must not run automatically");
   assert.match(runner, /concurrency:/);
   assert.match(runner, /cancel-in-progress:\s*false/,
     "an active runner must not be cancelled by a later scheduled tick");
