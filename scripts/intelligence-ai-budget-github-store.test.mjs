@@ -148,11 +148,14 @@ test("reservation release subtracts the requested reservation, not the cumulativ
   const second = await reserveWorkersAIBudget(env, 200, "intelligence", { dailyCreditCap: 4500 });
   assert.equal(second.productReservedCredits, 300);
   assert.equal(second.reservedCredits, 200);
+  assert.equal(typeof second.reservationId, "string");
   assert.equal(await releaseWorkersAIBudget(env, second), true);
+  assert.equal(await releaseWorkersAIBudget(env, second), false);
   const path = [...harness.files.keys()][0];
   const ledger = JSON.parse(harness.files.get(path).text);
   assert.equal(ledger.intelligence_reserved, 100);
   assert.equal(ledger.total_reserved, 100);
+  assert.equal(Object.keys(ledger.reservations).length, 1);
 });
 
 test("GitHub SHA conflicts are retried with the latest ledger before reservation", async t => {
