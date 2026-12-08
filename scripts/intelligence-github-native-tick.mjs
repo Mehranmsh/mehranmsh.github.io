@@ -215,7 +215,7 @@ export function observeGithubNativeFindings() {
     return index >= 0 ? workerSource.slice(index, index + 9000) : "";
   }).join("\n");
   const complexAiBudgetUsesD1 = aiFunctionIndex >= 0 &&
-    /env\.DB\.(?:prepare|batch)|ensureSocialTables|ensureIntelligenceAIProviderDiagnostics/.test(aiBudgetSource);
+    /env\.DB\.(?:prepare|batch|exec)|ensureSocialTables|ensureIntelligenceAIProviderDiagnostics|workers_ai_daily_budget|intelligence_ai_provider_diagnostics/.test(aiBudgetSource);
   if (complexAiBudgetUsesD1) {
     operationalRisks.push({
       code: "complex_ai_budget_reservation_uses_d1",
