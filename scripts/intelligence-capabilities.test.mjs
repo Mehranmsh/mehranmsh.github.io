@@ -999,10 +999,8 @@ test("append-only canonicalizer uses the caller-selected allowlisted target path
   const generated = [
     `--- a/${path}`,
     `+++ b/${path}`,
-    "@@ -4,3 +4,4 @@",
-    " const before = true;",
+    "@@ malformed",
     "+const appended = true;",
-    " const after = false;",
     ""
   ].join("\n");
   const canonical = canonicalizeAppendOnlyHunkHeader(generated, 20, path);
