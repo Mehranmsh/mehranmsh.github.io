@@ -1873,7 +1873,7 @@ test("Workers AI Music, SOCIAL and Intelligence budgets use the GitHub ledger wi
   assert.match(aiBudgetStoreSource, /CUSTOMER_DAILY_CAP = 2000/);
   assert.match(aiBudgetStoreSource, /INTELLIGENCE_GLOBAL_DAILY_CAP = 9000/);
   assert.match(aiBudgetStoreSource, /MAX_CONFLICT_RETRIES = 5/);
-  assert.match(aiBudgetStoreSource, /payload.sha/);
+  assert.ok(aiBudgetStoreSource.includes("...(sha ? { sha } : {})"));
   assert.doesNotMatch(workerSource.slice(workerSource.indexOf("async function reserveSocialWorkersAIBudget"), workerSource.indexOf("const INTELLIGENCE_AI_PROVIDER_ORDER")), /env\.DB/);
   assert.ok(workerSource.includes('reserveSocialWorkersAIBudget(env, structure === "short" ? 250 : 500, "music")'));
   assert.ok(workerSource.includes('reserveSocialWorkersAIBudget(env, 500, "social")'));
