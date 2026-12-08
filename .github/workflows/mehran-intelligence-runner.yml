@@ -1,35 +1,8 @@
 name: MEHRAN INTELLIGENCE private work-package runner
-# Trigger a fresh bounded tick after the verified Worker diagnostics deployment.
-# Manual push trigger for post-deploy verification.
-# Validation tick: exercise the append-only patch-header canonicalizer on the latest main commit.
-# Post-deploy verification: run the deterministic-only inspection path against the deployed Worker.
-# Trigger a fresh owner-only blocker snapshot after PR #413 deployment.
-# Schedule evidence-based autonomous self-repair every four hours; deterministic work remains first.
+# Legacy Cloudflare-backed runner is manual-only.
+# Routine diagnosis and bounded repair run through the GitHub-native workflow.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/mehran-intelligence-runner.yml"
-      - "scripts/intelligence-routine-planner.mjs"
-      - "scripts/intelligence-mission-base-sha.test.mjs"
-      - "scripts/intelligence-remediation-planner.mjs"
-      - "scripts/intelligence-remediation-planner.test.mjs"
-      - "scripts/intelligence-inspection-policy.mjs"
-      - "scripts/intelligence-inspection-policy.test.mjs"
-      - "scripts/intelligence-self-improvement.mjs"
-      - "scripts/intelligence-self-improvement.test.mjs"
-      - "scripts/intelligence-patch-generation.mjs"
-      - "scripts/intelligence-patch-generation-service.mjs"
-      - "scripts/intelligence-patch-generation-service.test.mjs"
-      - "scripts/intelligence-safe-provider-diagnostics.mjs"
-      - "scripts/intelligence-safe-provider-diagnostics.test.mjs"
-      - "scripts/intelligence-capabilities.test.mjs"
-      - "wrangler.jsonc"
-      - "worker.js"
-  schedule:
-    # Stagger quarter-hour ticks away from common cron boundaries.
-    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
     inputs:
       continuation_depth:

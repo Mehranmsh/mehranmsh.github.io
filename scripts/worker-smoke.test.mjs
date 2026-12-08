@@ -1703,7 +1703,7 @@ test("owner approval remains the only way to release approval-gated tasks", () =
   assert.match(workerSource, /status='in_progress' AND agent_claimed_at IS NOT NULL/);
 });
 
-test("scheduled Intelligence runner is single-flight, secret-backed and restricted to read-only reports", async () => {
+test("legacy Intelligence runner is manual-only, single-flight and restricted to read-only reports", async () => {
   const runner = await readFile(new URL("../.github/workflows/mehran-intelligence-runner.yml", import.meta.url), "utf8");
   assert.match(runner, /import \{ readBoundedResponse \} from "\.\/scripts\/intelligence-bounded-response\.mjs"/,
     "scheduled runner must import the shared bounded response reader");
@@ -1726,8 +1726,8 @@ test("scheduled Intelligence runner is single-flight, secret-backed and restrict
     "proposal runner must bound GitHub API responses");
   assert.doesNotMatch(proposalRunnerSource, /response\.text\(\)|response\.json\(\)/,
     "proposal runner must not read unbounded API response bodies");
-  assert.match(runner, /schedule:/);
-  assert.match(runner, /cron: "7,22,37,52 \* \* \* \*"/, "scheduled runner must use four staggered 15-minute ticks per hour");
+  assert.match(runner, /workflow_dispatch:/, "legacy runner must remain available for explicit manual recovery");
+  assert.doesNotMatch(runner, /^\s{2}(?:schedule|push):/m, "legacy Worker-backed runner must not run automatically");
   assert.match(runner, /concurrency:/);
   assert.match(runner, /cancel-in-progress:\s*false/,
     "an active runner must not be cancelled by a later scheduled tick");

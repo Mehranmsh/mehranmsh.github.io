@@ -12,11 +12,6 @@
   "ai": {
     "binding": "AI"
   },
-  "triggers": {
-    "crons": [
-      "17 * * * *"
-    ]
-  },
   "vars": {
     "MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED": "true"
   }
