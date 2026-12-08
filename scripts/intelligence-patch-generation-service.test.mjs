@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff } from "./intelligence-patch-generation-service.mjs";
-import { buildPatchGenerationPrompt, MAX_PATCH_GENERATION_INPUT_CHARS } from "./intelligence-patch-generation.mjs";
+import { buildPatchGenerationPrompt, MAX_PATCH_GENERATION_INPUT_CHARS, PATCH_GENERATION_POLICY } from "./intelligence-patch-generation.mjs";
 
 const baseSha = "a".repeat(40);
 const currentSha = "b".repeat(40);
@@ -163,7 +163,7 @@ test("patch prompt binds a selected app source path to one bounded unified diff 
   assert.match(prompt.system, /additions-only patch/);
   assert.match(prompt.system, /canonicalizer calculates the hunk position and counts/);
   assert.doesNotMatch(prompt.system, /at most two context lines/);
-  assert.equal((await import("./intelligence-patch-generation.mjs")).PATCH_GENERATION_POLICY.appendOnly, true);
+  assert.equal(PATCH_GENERATION_POLICY.appendOnly, true);
   assert.match(prompt.system, /never delete or replace existing lines/);
   assert.match(prompt.system, /do not include context lines, deleted lines, blank separators/);
   assert.match(prompt.system, /each prefixed with \+/);
