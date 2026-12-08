@@ -41,7 +41,7 @@ function objectiveIntent(objective) {
     { ruleId: "trim-single-line-trailing-whitespace-v1", positive: whitespacePositive, negative: whitespaceNegative },
     { ruleId: "remove-standalone-console-debug-v1", positive: CONSOLE_DEBUG_INTENT.test(objective) || PERSIAN_CONSOLE_DEBUG_INTENT.test(objective), negative: NEGATED_CONSOLE_INTENT.test(objective) || PERSIAN_NEGATED_CONSOLE_INTENT.test(objective) },
     { ruleId: "remove-standalone-console-log-v1", positive: CONSOLE_LOG_INTENT.test(objective) || PERSIAN_CONSOLE_LOG_INTENT.test(objective), negative: NEGATED_CONSOLE_INTENT.test(objective) || PERSIAN_NEGATED_CONSOLE_INTENT.test(objective) },
-    ...EXTRA_CONSOLE_INTENTS.map(item => ({ ruleId: item.ruleId, positive: extraConsoleIntent(taskObjective, item.method), negative: NEGATED_CONSOLE_INTENT.test(objective) || PERSIAN_NEGATED_CONSOLE_INTENT.test(objective) }))
+    ...EXTRA_CONSOLE_INTENTS.map(item => ({ ruleId: item.ruleId, positive: extraConsoleIntent(objective, item.method), negative: NEGATED_CONSOLE_INTENT.test(objective) || PERSIAN_NEGATED_CONSOLE_INTENT.test(objective) }))
   ];
 }
 
