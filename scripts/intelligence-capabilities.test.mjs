@@ -1661,7 +1661,7 @@ test("semantic repository analysis is owner-authenticated, bounded, and evidence
 
 test("multi-provider Intelligence routing releases Cloudflare reservations on failed inference", () => {
   assert.ok(workerSource.includes("async function releaseSocialWorkersAIBudget(env, reservation)"));
-  assert.ok(workerSource.includes("SET ${column}=MAX(0,${column}-?)"));
+  assert.ok(workerSource.includes("return releaseGitHubWorkersAIBudget(env, reservation)"));
   const plannerStart = workerSource.indexOf("async function planIntelligenceMission(env, input)");
   const plannerEnd = workerSource.indexOf("export function verifyIntelligenceReport", plannerStart);
   const planner = workerSource.slice(plannerStart, plannerEnd);
@@ -1862,18 +1862,18 @@ test("Cloudflare AI diagnostics distinguish budget reservation failures from inf
   const analysisRoute = workerSource.slice(analysisStart, analysisEnd);
   assert.match(analysisRoute, /recordIntelligenceAIProviderDiagnostics\(env, traceId, providerAttempts, model\)/);
   assert.match(analysisRoute, /providerAttempts:safeAttempts/);
-  assert.match(workerSource, /ORDER BY CASE WHEN provider='cloudflare' THEN 0 ELSE 1 END,id DESC LIMIT 4/);
+  assert.match(workerSource, /readWorkersAIProviderDiagnostics\\(env\\)/);
   assert.match(workerSource, /aiProviderAttempts/);
   const healthStart = workerSource.indexOf('if (path === "/health" && method === "GET")');
   const healthEnd = workerSource.indexOf('if (path.startsWith("/admin/session"))', healthStart);
   const healthRoute = workerSource.slice(healthStart, healthEnd);
   assert.doesNotMatch(healthRoute, /errorMessage:row\.error_message|causeMessage:row\.cause_message/);
-  assert.match(workerSource, /error_stack TEXT NOT NULL DEFAULT ''/);
+  assert.match(aiBudgetStoreSource, /errorStack: safeText\\(item\\.errorStack, 600\\)/);
   assert.match(workerSource, /errorStack: details\.stack/);
   assert.match(workerSource, /path === "\/agent\/v1\/ai-diagnostics\/archive" && method === "POST"/);
   assert.match(workerSource, /archiveLatestIntelligenceAIProviderDiagnostics\(env\)/);
   assert.match(workerSource, /mehran-intelligence-reports\/contents\/\" \+ path/);
-  assert.match(workerSource, /Private AI diagnostics archive write failed/);
+  assert.match(workerSource, /archiveGitHubWorkersAIProviderDiagnostics/);
 });
 
 
