@@ -2,7 +2,7 @@ const REPORTS_REPOSITORY = "Mehranmsh/mehran-intelligence-reports";
 const API_ROOT = "https://api.github.com/repos/" + REPORTS_REPOSITORY + "/contents/";
 const DAILY_LEDGER_ROOT = "intelligence-ai-budget/daily";
 const MAX_CONFLICT_RETRIES = 5;
-const MAX_DIAGNOSTICS = 50;
+const MAX_DIAGNOSTICS = 30;
 const MAX_LEDGER_BYTES = 65536;
 const PRODUCT_CAPS = Object.freeze({
   music: 6000,
@@ -67,7 +67,7 @@ function normalizeLedger(value, dayKey) {
       errorMessage: safeText(row.errorMessage, 240),
       causeName: safeText(row.causeName, 60),
       causeMessage: safeText(row.causeMessage, 240),
-      errorStack: safeText(row.errorStack, 1200)
+      errorStack: safeText(row.errorStack, 600)
     }));
   result.updated_at = typeof value.updated_at === "string" ? value.updated_at.slice(0, 40) : result.updated_at;
   return result;
@@ -266,7 +266,7 @@ export async function recordWorkersAIProviderDiagnostics(env, traceId, attempts,
         errorMessage: safeText(item.errorMessage, 240),
         causeName: safeText(item.causeName, 60),
         causeMessage: safeText(item.causeMessage, 240),
-        errorStack: safeText(item.errorStack, 1200)
+        errorStack: safeText(item.errorStack, 600)
       });
     }
     ledger.diagnostics = ledger.diagnostics.slice(-MAX_DIAGNOSTICS);
@@ -298,10 +298,18 @@ export async function archiveLatestWorkersAIProviderDiagnostics(env) {
   const path = "diagnostics/workers-ai/" + date.slice(0, 4) + "/" + date.slice(5, 7) + "/" + safeTrace + ".json";
   const existing = await readContentsFile(env, path);
   const contentText = JSON.stringify(record, null, 2) + "\n";
-  if (existing.exists) return { stored: true, alreadyExists: true, path };
+  const sameArchive = file => {
+    if (!file.exists) return false;
+    try { return JSON.stringify(JSON.parse(file.text)) === JSON.stringify(record); }
+    catch { return false; }
+  };
+  if (existing.exists) {
+    if (sameArchive(existing)) return { stored: true, alreadyExists: true, path };
+    throw new Error("Private AI diagnostics archive conflicts with the stored trace.");
+  }
   const saved = await writeContentsFile(env, path, contentText, null, "Archive private Workers AI diagnostic " + safeTrace);
   if (saved) return { stored: true, alreadyExists: false, path };
   const afterConflict = await readContentsFile(env, path);
-  if (afterConflict.exists) return { stored: true, alreadyExists: true, path };
+  if (sameArchive(afterConflict)) return { stored: true, alreadyExists: true, path };
   throw new Error("Private AI diagnostics archive could not be committed.");
 }
