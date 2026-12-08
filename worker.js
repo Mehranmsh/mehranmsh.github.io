@@ -9306,11 +9306,11 @@ export default {
             // Bounded dependency diagnostics: aggregate only; never expose task IDs.
             diagnosticStage = "dependency_blocker_summary";
             const dependencyRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
-              "SELECT CASE WHEN parent.id IS NULL THEN 'missing_parent' WHEN parent.work_package_id<>child.work_package_id THEN 'cross_package_parent' WHEN parent.status IN ('blocked','failed','cancelled') THEN 'terminal_parent' WHEN parent.status<>'completed' THEN 'pending_parent' ELSE 'resolved' END AS cause,COUNT(*) AS edge_count FROM intelligence_task_dependencies d JOIN intelligence_tasks child ON child.id=d.task_id LEFT JOIN intelligence_tasks parent ON parent.id=d.depends_on_task_id WHERE child.work_package_id IS NOT NULL GROUP BY cause ORDER BY edge_count DESC LIMIT 10"
+              "SELECT CASE WHEN parent.id IS NULL THEN 'missing_parent' WHEN parent.work_package_id<>child.work_package_id THEN 'cross_package_parent' WHEN parent.status IN ('blocked','failed','cancelled') THEN 'terminal_parent' WHEN parent.status<>'completed' THEN 'pending_parent' ELSE 'resolved' END AS cause,COUNT(DISTINCT child.id) AS task_count FROM intelligence_task_dependencies d JOIN intelligence_tasks child ON child.id=d.task_id LEFT JOIN intelligence_tasks parent ON parent.id=d.depends_on_task_id WHERE child.work_package_id IS NOT NULL GROUP BY cause ORDER BY task_count DESC LIMIT 10"
             ).all());
             const blockedTaskCauses = (dependencyRows.results || []).map(row => ({
               cause: /^[a-z_]{1,40}$/.test(String(row.cause || "")) ? row.cause : "other",
-              edgeCount: Math.max(0, Number(row.edge_count) || 0)
+              taskCount: Math.max(0, Number(row.task_count) || 0)
             }));
 
             // Reuse the executor-owned acceptance verifier against a bounded sample
@@ -9329,19 +9329,23 @@ export default {
                 action_payload: row.action_payload, result_text: row.result_text
               });
             }
-            const objectiveVerification = [];
-            
-            for (const [packageId, item] of objectivePackages) {
+            const objectiveVerificationGroups = new Map();
+            for (const item of objectivePackages.values()) {
               let scope = {};
               try { scope = JSON.parse(item.scopeJson || "{}"); } catch { scope = {}; }
               const verification = verifyIntelligenceObjective(scope.acceptanceCriteria, item.tasks);
-              objectiveVerification.push({
-                verified: verification.verified,
-                passed: Math.max(0, Number(verification.passed) || 0),
-                total: Math.max(0, Number(verification.total) || 0),
-                reason: /^[a-z0-9_]{1,64}$/.test(String(verification.reason || "")) ? verification.reason : "unknown"
-              });
+              const reason = /^[a-z0-9_]{1,64}$/.test(String(verification.reason || "")) ? verification.reason : "unknown";
+              const group = objectiveVerificationGroups.get(reason) || {
+                reason, packageCount: 0, criteriaPassed: 0, criteriaTotal: 0
+              };
+              group.packageCount += 1;
+              group.criteriaPassed += Math.max(0, Number(verification.passed) || 0);
+              group.criteriaTotal += Math.max(0, Number(verification.total) || 0);
+              objectiveVerificationGroups.set(reason, group);
             }
+            const objectiveVerification = [...objectiveVerificationGroups.values()]
+              .sort((a,b) => b.packageCount-a.packageCount || a.reason.localeCompare(b.reason))
+              .slice(0, 30);
             const reportShapeRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
               "SELECT report_json FROM intelligence_work_packages WHERE status='attention_required' ORDER BY updated_at DESC LIMIT 50"
             ).all());
@@ -9371,7 +9375,7 @@ export default {
             }
             const taskEligibility = [...eligibilityGroups.entries()].map(([key, taskCount]) => {
               const [reason, status] = key.split("|");
-              return { reason, status, taskCount };
+              return { eligibility: reason, status, taskCount };
             }).sort((a,b) => b.taskCount-a.taskCount).slice(0, 20);
 
             diagnosticStage = "generator_lock_summary";
