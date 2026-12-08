@@ -1884,7 +1884,7 @@ test("Workers AI daily quota circuit resets at Cloudflare UTC midnight", () => {
   assert.equal(isWorkersAIDailyQuotaCircuitOpen(exhaustedAt, Date.parse("2026-11-25T00:00:00.000Z")), false);
   assert.equal(isWorkersAIDailyQuotaCircuitOpen("not-a-timestamp", Date.parse("2026-11-25T00:00:00.000Z")), false);
   assert.match(workerSource, /function isWorkersAIDailyQuotaCircuitOpen\(attemptedAt, now = Date\.now\(\)\)/);
-  assert.match(workerSource, /isWorkersAIDailyQuotaCircuitOpen\(exhausted\?\.attempted_at\)/);
+  assert.ok(workerSource.includes("getLatestWorkersAIDailyQuotaAt(env)"));
   assert.ok(workerSource.includes("isWorkersAIDailyQuotaCircuitOpen(exhaustedAt)"));
   const cloudflareStart = workerSource.indexOf('if (provider === "cloudflare")');
   const cloudflareEnd = workerSource.indexOf('if (provider === "groq")', cloudflareStart);
