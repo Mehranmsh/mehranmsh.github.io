@@ -7,7 +7,7 @@ const ERROR_CATEGORIES = Object.freeze([
   ["permission_denied", /permission denied|not authorized|unauthorized|forbidden/i],
   ["missing_binding", /binding.*missing|missing.*binding/i],
   ["quota_exceeded", /quota exceeded|daily quota|rate limit|HTTP 429|\b429\b/i],
-  ["timeout", /timeout|timed out|AbortError|deadline exceeded/i],
+  ["timeout", /timeout|timed out|ETIMEDOUT|AbortError|deadline exceeded/i],
   ["network_failure", /fetch failed|ECONNRESET|ECONNREFUSED|EPIPE|socket hang up|network error|TLS|DNS|ENOTFOUND/i]
 ]);
 
