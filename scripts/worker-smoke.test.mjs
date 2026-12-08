@@ -1006,6 +1006,7 @@ test("simultaneous first delivery uses the atomic request reservation as the sin
   assert.equal(created.ok, true);
   const artifactPath = patchStoreModule.getPrivatePatchArtifactPath(created.artifact);
   const state = { request: null, proposal: null, initialReads: 0, generationCalls: 0, budgetReservations: 0, stores: 0 };
+  globalThis.__MEHRAN_AI_BUDGET_TEST_HOOKS = { reserve: async (_env, credits, product) => { state.budgetReservations += 1; return { allowed: true, product, reservedCredits: credits, dayKey: "2026-11-23" }; }, release: async () => true };
   let releaseInitialReads;
   const bothInitialReads = new Promise(resolve => { releaseInitialReads = resolve; });
   const db = {
@@ -1112,6 +1113,7 @@ test("simultaneous first delivery uses the atomic request reservation as the sin
     assert.equal(state.request.status, "stored");
   } finally {
     delete globalThis.__MEHRAN_PATCH_TEST_HOOKS;
+    delete globalThis.__MEHRAN_AI_BUDGET_TEST_HOOKS;
   }
 });
 
@@ -1136,6 +1138,7 @@ test("concurrent duplicate delivery cannot regenerate or reserve AI budget twice
   assert.equal(created.ok, true);
   const artifactPath = patchStoreModule.getPrivatePatchArtifactPath(created.artifact);
   const state = { request: null, proposal: null, generated: 0, budgetReservations: 0, stores: 0 };
+  globalThis.__MEHRAN_AI_BUDGET_TEST_HOOKS = { reserve: async (_env, credits, product) => { state.budgetReservations += 1; return { allowed: true, product, reservedCredits: credits, dayKey: "2026-11-23" }; }, release: async () => true };
   let releaseGeneration;
   let generationStarted;
   const started = new Promise(resolve => { generationStarted = resolve; });
@@ -1248,6 +1251,7 @@ test("concurrent duplicate delivery cannot regenerate or reserve AI budget twice
   } finally {
     releaseGeneration();
     delete globalThis.__MEHRAN_PATCH_TEST_HOOKS;
+    delete globalThis.__MEHRAN_AI_BUDGET_TEST_HOOKS;
   }
 });
 
