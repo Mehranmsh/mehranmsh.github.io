@@ -54,12 +54,14 @@ test("caps provider attempts at four and rejects non-arrays", () => {
 test("preserves allowlisted policy and Cloudflare quota diagnostics", () => {
   const result = sanitizeIntelligenceProviderAttempts([
     { provider: "policy", reason: "automatic_ai_disabled", operation: "private_task" },
+    { provider: "policy", reason: "non_complex_operation_blocked", operation: "patch_proposal" },
     { provider: "policy", reason: "input_budget_exceeded", inputChars: 9000 },
     { provider: "cloudflare", reason: "daily_quota_circuit_open", stage: "inference", status: 0,
       errorName: "AiError", errorCode: "4006", errorMessage: "daily allocation exhausted" }
   ]);
   assert.equal(result[0].reason, "automatic_ai_disabled");
-  assert.equal(result[1].reason, "input_budget_exceeded");
-  assert.equal(result[2].errorName, "AiError");
-  assert.equal(result[2].errorCode, "4006");
+  assert.equal(result[1].reason, "non_complex_operation_blocked");
+  assert.equal(result[2].reason, "input_budget_exceeded");
+  assert.equal(result[3].errorName, "AiError");
+  assert.equal(result[3].errorCode, "4006");
 });
