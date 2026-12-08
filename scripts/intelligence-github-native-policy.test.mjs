@@ -79,12 +79,16 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
       "scripts/intelligence-patch-policy.mjs"
     ]) {
       mkdirSync(join(root, path, ".."), { recursive: true });
-      const fixture = path === "wrangler.jsonc"
-        ? JSON.stringify({ vars: { MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }, triggers: { crons: ["17 * * * *"] } })
+      const fixture = path === "worker.js"
+        ? 'const a = "/agent/v1/work-packages/scope-diagnostics"; const b = "/agent/v1/missions/plan"; const db = "env.DB.prepare";\n'
+        : path === "scripts/intelligence-self-improvement.mjs"
+          ? 'const a = "/agent/v1/work-packages/scope-diagnostics"; const b = "/agent/v1/missions/plan";\n'
+        : path === "wrangler.jsonc"
+        ? JSON.stringify({ d1_databases: [{ binding: "DB" }], vars: { MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }, triggers: { crons: ["17 * * * *"] } })
         : path === "scripts/intelligence-github-native-repair-runner.mjs"
           ? 'const dockerArgs = ["--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m", "--cpus", "1", "--mount", "dst=/workspace,readonly"]; const pathGuard = "isAllowedPatchPath startsWith(root + sep) lstatSync mission.base_sha !== baseSha"; const tests = "node --check worker.js && node --test"; // "pr", "create" --auto timeout: 240000 d1_required: false ai_required: false\n'
           : path.startsWith(".github/workflows/")
-            ? 'name: fixture\non:\n  schedule:\n    - cron: "20 * * * *"\nenv:\n  MEHRAN_AGENT_URL: https://example.workers.dev\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n'
+            ? 'name: fixture\non:\n  schedule:\n    - cron: "20 * * * *"\nenv:\n  MEHRAN_AGENT_URL: https://example.workers.dev\n  SELF_REPAIR: runIntelligenceSelfRepair\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n'
             : "// fixture\n";
       writeFileSync(join(root, path), fixture + (path === ".github/workflows/intelligence-github-native.yml" ? "\nREPORTS_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}\n" : ""));
     }
@@ -95,10 +99,12 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
     assert.equal(observed.independence.aiRequiredForThisTick, false);
     assert.equal(observed.independence.d1RequiredForThisTick, false);
     assert.equal(observed.independence.scheduledWorkerQuotaRisk, true);
+    assert.equal(observed.independence.cloudflareD1BindingConfigured, true);
+    assert.equal(observed.independence.legacyWorkerD1UseConfirmed, true);
     assert.ok(observed.aiBudgetChecks.every(item => item.passed));
     assert.ok(observed.isolationChecks.every(item => item.passed));
     assert.ok(observed.operationalRisks.some(item =>
-      item.path === ".github/workflows/mehran-intelligence-runner.yml"
+      item.path === ".github/workflows/mehran-intelligence-runner.yml" && item.confirmedD1Use === true
     ));
 
     const mission = {
