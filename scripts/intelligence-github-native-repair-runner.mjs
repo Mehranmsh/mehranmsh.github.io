@@ -82,7 +82,14 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     if (typeof targetPath !== "string" || !isAllowedPatchPath(targetPath)) {
       throw new Error("repair_requires_one_allowlisted_target_path");
     }
-    const currentSource = readFileSync(targetPath, "utf8");
+    const checkoutRoot = realpathSync(process.cwd());
+    const checkoutPath = join(checkoutRoot, targetPath);
+    const checkoutRealPath = realpathSync(checkoutPath);
+    const checkoutStat = lstatSync(checkoutPath);
+    if (!checkoutRealPath.startsWith(checkoutRoot + sep) || !checkoutStat.isFile() || checkoutStat.isSymbolicLink()) {
+      throw new Error("target_must_be_regular_file_inside_checkout");
+    }
+    const currentSource = readFileSync(checkoutRealPath, "utf8");
     const route = planIntelligenceRepairRoute({
       baseSha, targetPath, source: currentSource, objective: mission.objective
     });
