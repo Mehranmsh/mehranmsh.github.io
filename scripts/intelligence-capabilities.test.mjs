@@ -8,6 +8,7 @@ import "./intelligence-self-improvement.test.mjs";
 import "./intelligence-ai-budget-policy.test.mjs";
 import { applyValidatedPatchInMemory, readBoundedResponse } from "./intelligence-patch-apply.mjs";
 import { buildIntelligenceInspectionExcerpt, INTELLIGENCE_INSPECTION_EXCERPT_POLICY } from "./intelligence-inspection-excerpts.mjs";
+import { resolveExistingInspectionPath } from "./intelligence-inspection-path-resolution.mjs";
 import { buildDeterministicRoutinePlan } from "./intelligence-routine-planner.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -2152,4 +2153,16 @@ test("immutable inspection blob failures expose only bounded Git operation diagn
   assert.match(runnerSource, /repository_source_blob_type_failed/);
   assert.match(runnerSource, /repository_source_blob_read_failed/);
   assert.doesNotMatch(inspect, /console\.log\([^\n]*(?:stderr|stdout)/);
+});
+
+
+test("inspection paths resolve against immutable tracked files with unique-basename fallback only", () => {
+  assert.equal(resolveExistingInspectionPath("src/index.html", ["index.html", "worker.js"]), "index.html");
+  assert.equal(resolveExistingInspectionPath("src/index.html", ["src/index.html", "index.html"]), "src/index.html");
+  assert.equal(resolveExistingInspectionPath("src/index.html", ["index.html", "pages/index.html"]), null);
+  assert.equal(resolveExistingInspectionPath("../index.html", ["index.html"]), null);
+  assert.equal(isAllowedInspectionPath("index.html"), true);
+  assert.match(runnerSource, /git", \["ls-tree", "-r", "--name-only", checkedOutMainSha\]/);
+  assert.match(runnerSource, /resolveExistingInspectionPath\(requestedPath, trackedRepositoryPaths\)/);
+  assert.match(runnerSource, /repository_inspection_path_unresolved/);
 });
