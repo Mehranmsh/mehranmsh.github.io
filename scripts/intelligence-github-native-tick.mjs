@@ -261,19 +261,56 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       startedAt, finishedAt: new Date().toISOString() };
   }
   const observed = observeGithubNativeFindings();
-  const healthy = observed.findings.length === 0 && observed.operationalRisks.length === 0;
+  let queueReadError = null;
+  let queued = [];
+  try {
+    queued = listGithubNativeMissions("queued");
+  } catch (error) {
+    queueReadError = String(error?.message || error).slice(0, 240);
+    observed.findings.push({ severity: "high", code: "queue_read_failed", detail: queueReadError });
+  }
   let enqueueResult = { skipped: true, reason: "not_attempted" };
-  const queued = listGithubNativeMissions("queued");
-  if (!queued.length) {
+  if (queueReadError) {
+    enqueueResult = { skipped: true, reason: "queue_unreadable" };
+  } else if (!queued.length) {
     const planned = buildGithubNativeSelfRepairMission({ baseSha, findings: observed.findings, runId: options.runId || "" });
     if (planned.skipped) enqueueResult = planned;
-    else enqueueResult = { skipped: false, ...enqueueGithubNativeMission(planned.mission) };
+    else {
+      try { enqueueResult = { skipped: false, ...enqueueGithubNativeMission(planned.mission) }; }
+      catch (error) {
+        const detail = String(error?.message || error).slice(0, 240);
+        observed.findings.push({ severity: "high", code: "queue_enqueue_failed", detail });
+        enqueueResult = { skipped: true, reason: "queue_write_failed", detail };
+      }
+    }
   } else {
     enqueueResult = { skipped: true, reason: "active_work_package_exists", queued: queued.length };
   }
   let execution = null;
-  const next = claimNextGithubNativeMission();
-  if (next) execution = executeGithubNativeMission(next, { baseSha });
+  if (!queueReadError) {
+    try {
+      const next = claimNextGithubNativeMission();
+      if (next) execution = executeGithubNativeMission(next, { baseSha });
+    } catch (error) {
+      const detail = String(error?.message || error).slice(0, 240);
+      observed.findings.push({ severity: "high", code: "queue_execution_failed", detail });
+      execution = { success: false, reason: "queue_execution_failed", error: detail };
+    }
+  }
+  let queue = null;
+  try { queue = githubNativeQueueDigest(); }
+  catch (error) {
+    const detail = String(error?.message || error).slice(0, 240);
+    observed.findings.push({ severity: "high", code: "queue_digest_failed", detail });
+    queue = { available: false, error: detail };
+  }
+  if (execution?.success === false) {
+    observed.findings.push({
+      severity: "high", code: "mission_execution_failed",
+      detail: String(execution.error || execution.reason || "mission_execution_failed").slice(0, 240)
+    });
+  }
+  const healthy = observed.findings.length === 0 && observed.operationalRisks.length === 0;
   const result = {
     success: true, mode: "github_native", healthy, baseSha,
     startedAt, finishedAt: new Date().toISOString(),
@@ -283,7 +320,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity
     },
     findings: observed.findings, selfRepair: enqueueResult, execution,
-    queue: githubNativeQueueDigest(),
+    queue,
     nextActions: observed.findings.length ? ["repair_reported_diagnostic_findings"] : observed.operationalRisks.length ? ["review_scheduled_cloudflare_worker_quota_paths"] : ["continue_github_native_schedule"]
   };
   if (options.outputPath) writeFileSync(options.outputPath, JSON.stringify(result, null, 2));
