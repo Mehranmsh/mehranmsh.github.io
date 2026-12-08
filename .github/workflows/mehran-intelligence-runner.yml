@@ -870,7 +870,7 @@ jobs:
               if (typeof commit.sha !== "string" || !/^[a-f0-9]{40}$/i.test(commit.sha)) throw new Error("GitHub returned an invalid main commit SHA.");
               const trackedRepositoryPaths = execFileSync("git", ["ls-tree", "-r", "--name-only", checkedOutMainSha], {
                 encoding: "utf8", maxBuffer: 2 * 1024 * 1024
-              }).split("\\n").filter(Boolean);
+              }).split("\n").filter(Boolean);
               const files = [];
               let totalBytes = 0;
               for (const requestedPath of paths) {
