@@ -199,6 +199,19 @@ export function observeGithubNativeFindings() {
   const wrangler = existsSync("wrangler.jsonc") ? safeReadJson("wrangler.jsonc") : null;
   if (!wrangler) addFinding(findings, "high", "wrangler_config_invalid", "wrangler.jsonc is missing or is not valid JSON/JSONC-compatible JSON");
   const cron = Array.isArray(wrangler?.triggers?.crons) ? wrangler.triggers.crons : [];
+  const aiFunctionIndex = workerSource.indexOf("async function runIntelligenceAI");
+  const aiFunctionSource = aiFunctionIndex >= 0
+    ? workerSource.slice(aiFunctionIndex, aiFunctionIndex + 14000) : "";
+  const complexAiBudgetUsesD1 = aiFunctionIndex >= 0 &&
+    /env\.DB\.prepare|reserveSocialWorkersAIBudget/.test(aiFunctionSource);
+  if (complexAiBudgetUsesD1) {
+    operationalRisks.push({
+      code: "complex_ai_budget_reservation_uses_d1",
+      path: "worker.js",
+      confirmedD1Use: true,
+      detail: "Complex AI inference is policy-gated, but its quota circuit read/reservation still uses D1. Routine GitHub-native diagnosis does not use this path."
+    });
+  }
   const scheduledHandlerIndex = workerSource.indexOf("async scheduled(controller, env, ctx)");
   const scheduledHandlerSource = scheduledHandlerIndex >= 0
     ? workerSource.slice(scheduledHandlerIndex, scheduledHandlerIndex + 30000) : "";
@@ -288,7 +301,7 @@ export function observeGithubNativeFindings() {
     scheduledWorkerWorkflows: scheduledWorkerWorkflows.map(item => item.path),
     scheduledWorkerQuotaRisk: scheduledWorkerWorkflows.length > 0,
     legacyWorkerD1UseConfirmed: operationalRisks.some(item => item.confirmedD1Use),
-    workerCronD1UseConfirmed,
+    workerCronD1UseConfirmed,\n    complexAiBudgetUsesD1,
     workerCrons: cron
   };
   return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, findings, independence };
