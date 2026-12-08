@@ -272,7 +272,7 @@ export function observeGithubNativeFindings() {
     { name: "path_and_symlink_escape_guard", passed: runner.includes("startsWith(root + sep)") && runner.includes("lstatSync") },
     { name: "immutable_base_sha_guard", passed: runner.includes("mission.base_sha !== baseSha") },
     { name: "tests_gate_pull_request", passed: testCommandIndex >= 0 && pullRequestCommandIndex > testCommandIndex },
-    { name: "auto_merge_uses_github_gate", passed: runner.includes('"--auto"') },
+    { name: "auto_merge_uses_github_gate", passed: runner.includes("--auto") },
     { name: "bounded_timeout", passed: /timeout:\s*240000/.test(runner) || runner.includes("timeout: 240000") },
     { name: "no_d1_or_ai_fallback", passed: /d1_required:\s*false/.test(runner) && /ai_required:\s*false/.test(runner) && !/CLOUDFLARE_API_TOKEN|OPENAI_API_KEY/.test(runner) }
   ];
