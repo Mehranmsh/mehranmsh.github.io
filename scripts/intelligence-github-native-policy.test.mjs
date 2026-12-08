@@ -129,6 +129,7 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
     process.chdir(root);
     const files = [
       "worker.js",
+      "scripts/diagnostic-invalid.py",
       "wrangler.jsonc",
       "scripts/intelligence-github-native-tick.mjs",
       "scripts/intelligence-github-native-queue.mjs",
@@ -149,6 +150,7 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
     for (const path of files) {
       mkdirSync(join(root, path, ".."), { recursive: true });
       const fixture = path === "worker.js" ? "export const = ;\\n"
+        : path.endsWith(".py") ? "def broken(:\\n    pass\\n"
         : path === "scripts/intelligence-github-native-tick.mjs" ? 'import "./missing-module.mjs";\nexport const ok = true;\n'
         : path === "wrangler.jsonc" ? "{}"
         : path.startsWith(".github/workflows/")
@@ -159,6 +161,7 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
     const observed = observeGithubNativeFindings();
     assert.ok(observed.syntaxChecks.length >= 14);
     assert.equal(observed.syntaxChecks.find(item => item.path === "worker.js").passed, false);
+    assert.equal(observed.syntaxChecks.find(item => item.path === "scripts/diagnostic-invalid.py").passed, false);
     assert.ok(observed.findings.some(item =>
       item.code === "critical_source_syntax_invalid" && item.detail.startsWith("worker.js:")
     ));
