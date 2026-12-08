@@ -902,6 +902,8 @@ test("AI patch generation endpoint has a strict bounded request and storage-only
   assert.match(route, /baseSha,objective,repairRuleId,requestId,targetPath/);
   assert.match(route, /listDeterministicRepairRules\(\)\.includes\(body\.repairRuleId\)/);
   assert.match(route, /deterministicRuleId:body\.repairRuleId/);
+  assert.match(route, /allowAiFallback:isAutomaticIntelligenceAIEnabled\(env\)/,
+    "the patch generator must receive the Worker owner AI policy; the inference router enforces it again");
   assert.match(route, /body\.repairRuleId \|\| "ai"/);
   assert.match(route, /checkRateLimit\(env,request,"intelligence-patch-generation",3,86400,86400\)/);
   assert.match(route, /if \(!retryingExistingRequest && !await checkRateLimit\(env,request,"intelligence-patch-generation",3,86400,86400\)\)/,

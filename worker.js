@@ -8671,6 +8671,9 @@ export default {
             targetPath,
             ...(multiRequest ? { targetPaths } : {}),
             deterministicRuleId:body.repairRuleId,
+            // Forward the Worker owner policy into the generator; runIntelligenceAI
+            // independently enforces the same policy and reserves the AI budget.
+            allowAiFallback:isAutomaticIntelligenceAIEnabled(env),
             // Retain the reservation hook for deterministic Worker test hooks and legacy callers.
             // Production inference uses runIntelligenceAI, which owns its own reservation lifecycle.
             reserveBudget:credits => reserveSocialWorkersAIBudget(env,credits,"intelligence"),
