@@ -1193,7 +1193,8 @@ test("Workers AI patch generation fails closed on budget denial and unsafe model
     }) }; } } },
     reserveBudget: async () => ({ allowed: true })
   });
-  assert.equal(unsafe.ok, true);
+  assert.equal(unsafe.ok, false);
+  assert.equal(unsafe.code, "generated_patch_not_append_only");
 });
 
 
