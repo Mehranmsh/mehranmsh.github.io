@@ -31,6 +31,7 @@ function emptyLedger(dayKey) {
     intelligence_reserved: 0,
     total_reserved: 0,
     request_count: 0,
+    reservations: {},
     diagnostics: [],
     updated_at: new Date().toISOString()
   };
@@ -48,6 +49,21 @@ function normalizeLedger(value, dayKey) {
       throw new Error("GitHub AI budget ledger contains an invalid counter.");
     }
     result[key] = count;
+  }
+  if (value.reservations !== undefined && (!value.reservations || typeof value.reservations !== "object" || Array.isArray(value.reservations))) {
+    throw new Error("GitHub AI budget ledger reservations are invalid.");
+  }
+  result.reservations = {};
+  for (const [reservationId, reservation] of Object.entries(value.reservations || {})) {
+    if (!/^[0-9a-f-]{36}$/i.test(reservationId) || !reservation || typeof reservation !== "object" ||
+        !PRODUCT_CAPS[reservation.product] || !Number.isSafeInteger(reservation.reservedCredits) ||
+        reservation.reservedCredits < 1) {
+      throw new Error("GitHub AI budget ledger contains an invalid reservation.");
+    }
+    result.reservations[reservationId] = {
+      product: reservation.product,
+      reservedCredits: reservation.reservedCredits
+    };
   }
   if (value.diagnostics !== undefined && !Array.isArray(value.diagnostics)) {
     throw new Error("GitHub AI budget ledger diagnostics are invalid.");
@@ -212,14 +228,17 @@ export async function reserveWorkersAIBudget(env, reservedCredits, productKey = 
         }
       };
     }
+    const reservationId = crypto.randomUUID();
     ledger[productColumn] += reservedCredits;
     ledger.total_reserved += reservedCredits;
     ledger.request_count += 1;
+    ledger.reservations[reservationId] = { product: productKey, reservedCredits };
     return {
       write: true,
       result: {
         allowed: true,
         product: productKey,
+        reservationId,
         reservedCredits,
         productReservedCredits: ledger[productColumn],
         totalReservedCredits: ledger.total_reserved,
@@ -231,18 +250,20 @@ export async function reserveWorkersAIBudget(env, reservedCredits, productKey = 
 }
 
 export async function releaseWorkersAIBudget(env, reservation) {
-  const productKey = reservation?.product;
-  const productColumn = productKey + "_reserved";
-  const credits = Number(reservation?.reservedCredits);
+  const reservationId = reservation?.reservationId;
   const dayKey = reservation?.dayKey;
-  if (!PRODUCT_CAPS[productKey] || !Number.isInteger(credits) || credits < 1 || !validDayKey(dayKey)) {
+  if (typeof reservationId !== "string" || !/^[0-9a-f-]{36}$/i.test(reservationId) || !validDayKey(dayKey)) {
     return false;
   }
   return mutateLedger(env, dayKey, ledger => {
-    const released = Math.min(credits, ledger[productColumn]);
+    const active = ledger.reservations[reservationId];
+    if (!active) return { write: false, result: false };
+    const productColumn = active.product + "_reserved";
+    const released = Math.min(active.reservedCredits, ledger[productColumn]);
     ledger[productColumn] = Math.max(0, ledger[productColumn] - released);
     ledger.total_reserved = Math.max(0, ledger.total_reserved - released);
-    return { write: released > 0, result: released > 0 };
+    delete ledger.reservations[reservationId];
+    return { write: true, result: released > 0 };
   }, "Release Workers AI daily budget " + dayKey);
 }
 
