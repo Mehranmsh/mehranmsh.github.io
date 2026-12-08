@@ -11,6 +11,8 @@ import { normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } 
 import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } from "./intelligence-analysis-validation.mjs";
 import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
 import { planBoundedProposalRetry, canRetryProposalRequest } from "./intelligence-proposal-retry.mjs";
+import { classifyIntelligenceTaskNextError } from "./intelligence-task-next-error-classifier.mjs";
+import { classifyIntelligenceSchedulerError } from "./intelligence-scheduler-diagnostics.mjs";
 
 const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 const indexSource = await readFile(new URL("../index.html", import.meta.url), "utf8");
@@ -4898,9 +4900,9 @@ test("production Worker deploys when its imported D1 diagnostic module changes",
 });
 
 
-test("live D1 diagnostics run after a successful production Worker deployment", () => {
-  assert.match(d1DiagnosticWorkflow, /workflow_run:[\s\S]*workflows: \["Deploy Cloudflare Worker"\]/);
-  assert.match(d1DiagnosticWorkflow, /github\.event\.workflow_run\.conclusion == 'success'/);
+test("live D1 diagnostics are manual-only to protect the separate D1 read quota", () => {
+  assert.match(d1DiagnosticWorkflow, /workflow_dispatch:/);
+  assert.doesNotMatch(d1DiagnosticWorkflow, /workflow_run:|schedule:|push:/);
 });
 
 
