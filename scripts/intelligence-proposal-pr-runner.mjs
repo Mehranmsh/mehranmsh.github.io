@@ -419,13 +419,6 @@ for (let page = 1; page <= 67; page += 1) {
   if (pageItems.length < 3) break;
 }
 for (const pullRequest of openPullRequests) {
-  const eligible = isEligibleForAutomaticProposalMerge({
-    pullRequest,
-    expectedBaseSha: currentMainSha,
-    repository
-  });
-  if (!eligible) continue;
-
   try {
     const commit = await gh("/repos/" + repository + "/git/commits/" + pullRequest.head.sha);
     if (!Array.isArray(commit.parents) || commit.parents.length !== 1 ||

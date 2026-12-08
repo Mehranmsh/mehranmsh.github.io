@@ -100,6 +100,15 @@ test("proposal runner surfaces only allowlisted Worker queue failure diagnostics
 });
 
 
+test("auto-merge fetches completed check runs before evaluating eligibility", () => {
+  const autoMergeSection = source.slice(source.indexOf("// A separate scheduled pass merges"));
+  const checksIndex = autoMergeSection.indexOf('const checks = await gh("/repos/" + repository + "/commits/" + pullRequest.head.sha + "/check-runs?filter=latest")');
+  const eligibilityIndex = autoMergeSection.indexOf("if (!isEligibleForAutomaticProposalMerge({");
+  assert.ok(checksIndex >= 0, "check runs must be fetched");
+  assert.ok(eligibilityIndex > checksIndex, "eligibility must be evaluated only after check runs are available");
+  assert.doesNotMatch(autoMergeSection, /const eligible = isEligibleForAutomaticProposalMerge/);
+});
+
 test("proposal runner pins proposal and auto-merge checks to the actual checked-out main commit", () => {
   assert.match(source, /currentMainSha = run\("git", \["rev-parse", "HEAD"\]\)\.toLowerCase\(\)/);
   assert.doesNotMatch(source, /const currentMainSha = String\(process\.env\.GITHUB_SHA/);
