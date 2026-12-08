@@ -5,7 +5,7 @@
  */
 import { spawnSync } from "node:child_process";
 import {
-  existsSync, lstatSync, mkdirSync, readFileSync, realpathSync,
+  existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
   renameSync, rmSync, writeFileSync
 } from "node:fs";
 import { tmpdir } from "node:os";
