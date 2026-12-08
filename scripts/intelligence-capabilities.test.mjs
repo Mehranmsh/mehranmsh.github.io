@@ -989,7 +989,7 @@ test("append-only hunk canonicalizer refuses to relocate context-bearing additio
     diff: canonical
   });
   assert.equal(validated.ok, false);
-  assert.equal(validated.code, "invalid_hunk_header");
+  assert.equal(validated.code, "generated_patch_not_append_only");
   const unsafe = generated.replace(" const unchanged = 1;", "-const deleted = 1;");
   assert.equal(canonicalizeAppendOnlyHunkHeader(unsafe, 100), unsafe);
 });
