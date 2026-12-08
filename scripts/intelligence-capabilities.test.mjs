@@ -30,6 +30,7 @@ import {
 
 import "./intelligence-remediation-planner.test.mjs";
 const workerSource = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
+const aiBudgetStoreSource = readFileSync(new URL("./intelligence-ai-budget-github-store.mjs", import.meta.url), "utf8");
 const indexSource = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const runnerSource = readFileSync(new URL("../.github/workflows/mehran-intelligence-runner.yml", import.meta.url), "utf8");
 const wranglerSource = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
@@ -1226,13 +1227,13 @@ test("Workers AI patch generation fails closed on budget denial and unsafe model
 });
 
 
-test("Intelligence owner AI reservation is isolated from combined customer usage", () => {
-  assert.match(workerSource, /WORKERS_AI_INTELLIGENCE_DAILY_RESERVATION_CREDITS = 7000/);
-  assert.match(workerSource, /WORKERS_AI_CUSTOMER_DAILY_RESERVATION_CREDITS = 2000/);
-  assert.match(workerSource, /totalReservationCondition = productKey === "intelligence"/);
-  assert.match(workerSource, /music_reserved\+workers_ai_daily_budget\.social_reserved\+excluded\.total_reserved/);
-  assert.match(workerSource, /intelligence: \{ column: "intelligence_reserved", cap: WORKERS_AI_INTELLIGENCE_DAILY_RESERVATION_CREDITS \}/);
-  assert.match(workerSource, /WORKERS_AI_GLOBAL_DAILY_RESERVATION_CREDITS = 9000/);
+test("Intelligence owner AI reservation is isolated from customer usage in the GitHub ledger", () => {
+  assert.match(aiBudgetStoreSource, /intelligence: 7000/);
+  assert.match(aiBudgetStoreSource, /CUSTOMER_DAILY_CAP = 2000/);
+  assert.match(aiBudgetStoreSource, /INTELLIGENCE_GLOBAL_DAILY_CAP = 9000/);
+  assert.match(aiBudgetStoreSource, /ledger\\.music_reserved \\+ ledger\\.social_reserved \\+ reservedCredits <= CUSTOMER_DAILY_CAP/);
+  assert.match(workerSource, /reserveGitHubWorkersAIBudget/);
+  assert.doesNotMatch(workerSource, /workers_ai_daily_budget/);
   assert.match(workerSource, /cloudflareReservation: 25/);
   assert.match(workerSource, /maxTokens: 1200/);
 });
