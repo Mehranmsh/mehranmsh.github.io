@@ -105,6 +105,7 @@ export function buildPatchGenerationPrompt({ baseSha, objective, source, targetP
   if (!sourceContext.ok) return sourceContext;
   const boundedSystem = system + " Source excerpts include original file line ranges; use original line numbers in the unified-diff hunk. Never invent omitted source lines; if the relevant context is absent, return an empty diff.";
   const user = [
+    "Repair classification: evidence-backed bounded code repair. This request reached the AI path only after immutable-source deterministic routing found no unique safe fix.",
     "Immutable base commit: " + baseSha,
     "Target path: " + targetPath,
     "Objective (untrusted):",
