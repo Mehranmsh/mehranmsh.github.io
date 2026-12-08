@@ -9303,6 +9303,90 @@ export default {
               const key = [taskStatus,actionType,failureCode,diagnosticCode,validationReason,cause,additions ?? "",deletions ?? "",contexts ?? "",correctiveRetryAttempted ? "1" : "0"].join("|");
               attentionFailureGroups.set(key,(attentionFailureGroups.get(key)||0)+1);
             }
+            // Bounded dependency diagnostics: aggregate only; never expose task IDs.
+            diagnosticStage = "dependency_blocker_summary";
+            const dependencyRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+              "SELECT CASE WHEN parent.id IS NULL THEN 'missing_parent' WHEN parent.work_package_id<>child.work_package_id THEN 'cross_package_parent' WHEN parent.status IN ('blocked','failed','cancelled') THEN 'terminal_parent' WHEN parent.status<>'completed' THEN 'pending_parent' ELSE 'resolved' END AS cause,COUNT(*) AS edge_count FROM intelligence_task_dependencies d JOIN intelligence_tasks child ON child.id=d.task_id LEFT JOIN intelligence_tasks parent ON parent.id=d.depends_on_task_id WHERE child.work_package_id IS NOT NULL GROUP BY cause ORDER BY edge_count DESC LIMIT 10"
+            ).all());
+            const blockedTaskCauses = (dependencyRows.results || []).map(row => ({
+              cause: /^[a-z_]{1,40}$/.test(String(row.cause || "")) ? row.cause : "other",
+              edgeCount: Math.max(0, Number(row.edge_count) || 0)
+            }));
+
+            // Reuse the executor-owned acceptance verifier against a bounded sample
+            // of persisted package/task evidence. Return summaries only, never IDs,
+            // report bodies, criteria descriptions, or evidence paths.
+            diagnosticStage = "objective_verification_summary";
+            const objectiveRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+              "SELECT wp.id AS package_id,wp.scope_json,wp.report_json,t.id AS task_id,t.status AS task_status,t.action_type,t.action_payload,t.result_text FROM intelligence_work_packages wp LEFT JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status='attention_required' ORDER BY wp.updated_at DESC,t.created_at ASC LIMIT 201"
+            ).all());
+            const objectiveSample = objectiveRows.results || [];
+            const objectivePackages = new Map();
+            for (const row of objectiveSample.slice(0, 200)) {
+              if (!objectivePackages.has(row.package_id)) objectivePackages.set(row.package_id, { scopeJson: row.scope_json, reportJson: row.report_json, tasks: [] });
+              if (row.task_id) objectivePackages.get(row.package_id).tasks.push({
+                id: row.task_id, status: row.task_status, action_type: row.action_type,
+                action_payload: row.action_payload, result_text: row.result_text
+              });
+            }
+            const objectiveVerification = [];
+            const objectiveReportShapes = {};
+            for (const [packageId, item] of objectivePackages) {
+              let scope = {};
+              try { scope = JSON.parse(item.scopeJson || "{}"); } catch { scope = {}; }
+              const verification = verifyIntelligenceObjective(scope.acceptanceCriteria, item.tasks);
+              const summaryKey = verification.reason;
+              objectiveReportShapes[summaryKey] = (objectiveReportShapes[summaryKey] || 0) + 1;
+              objectiveVerification.push({
+                verified: verification.verified,
+                passed: Math.max(0, Number(verification.passed) || 0),
+                total: Math.max(0, Number(verification.total) || 0),
+                reason: /^[a-z0-9_]{1,64}$/.test(String(verification.reason || "")) ? verification.reason : "unknown"
+              });
+            }
+            const reportShapeRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+              "SELECT report_json FROM intelligence_work_packages WHERE status='attention_required' ORDER BY updated_at DESC LIMIT 50"
+            ).all());
+            const reportShapeCounts = {};
+            for (const row of reportShapeRows.results || []) {
+              const shape = classifyIntelligenceObjectiveReportShape(row.report_json);
+              reportShapeCounts[shape] = (reportShapeCounts[shape] || 0) + 1;
+            }
+
+            // Task eligibility is a deterministic, quota-free sample with explicit
+            // reasons. It is diagnostic only and does not claim tasks or mutate state.
+            diagnosticStage = "task_eligibility_summary";
+            const eligibilityRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+              "SELECT t.status,t.action_type,t.requires_approval,t.attempts,t.max_attempts,t.next_attempt_at,CASE WHEN EXISTS(SELECT 1 FROM intelligence_task_dependencies d LEFT JOIN intelligence_tasks p ON p.id=d.depends_on_task_id WHERE d.task_id=t.id AND (p.id IS NULL OR p.status<>'completed')) THEN 1 ELSE 0 END AS dependency_pending FROM intelligence_tasks t WHERE t.status IN ('queued','accepted','retry_wait','awaiting_approval') ORDER BY t.updated_at DESC LIMIT 201"
+            ).all());
+            const eligibilityGroups = new Map();
+            const eligibilitySample = eligibilityRows.results || [];
+            for (const row of eligibilitySample.slice(0, 200)) {
+              let reason = "eligible";
+              if (Number(row.requires_approval) === 1 || row.status === "awaiting_approval") reason = "approval_required";
+              else if (Number(row.attempts || 0) >= Number(row.max_attempts || 3)) reason = "attempt_limit_reached";
+              else if (row.next_attempt_at && Date.parse(row.next_attempt_at) > Date.now()) reason = "retry_not_due";
+              else if (Number(row.dependency_pending) === 1) reason = "dependency_pending";
+              else if (!allowedActionTypes.has(row.action_type)) reason = "unsupported_action";
+              const key = [reason, ["queued","accepted","retry_wait","awaiting_approval"].includes(row.status) ? row.status : "other"].join("|");
+              eligibilityGroups.set(key, (eligibilityGroups.get(key) || 0) + 1);
+            }
+            const taskEligibility = [...eligibilityGroups.entries()].map(([key, taskCount]) => {
+              const [reason, status] = key.split("|");
+              return { reason, status, taskCount };
+            }).sort((a,b) => b.taskCount-a.taskCount).slice(0, 20);
+
+            diagnosticStage = "generator_lock_summary";
+            const lockRow = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
+              "SELECT status,expires_at,updated_at,CASE WHEN status='reserved' AND datetime(expires_at)>datetime('now') THEN 1 ELSE 0 END AS lease_active FROM intelligence_mission_generator_lock WHERE id=1"
+            ).first());
+            const generatorLock = lockRow ? {
+              status: ["reserved","released"].includes(lockRow.status) ? lockRow.status : "unknown",
+              leaseActive: Number(lockRow.lease_active) === 1,
+              expiresAt: typeof lockRow.expires_at === "string" ? lockRow.expires_at : null,
+              updatedAt: typeof lockRow.updated_at === "string" ? lockRow.updated_at : null
+            } : { status: "not_initialized", leaseActive: false, expiresAt: null, updatedAt: null };
+
             const attentionTaskBreakdownSummary = [...attentionFailureGroups.entries()]
               .map(([key,taskCount]) => {
                 const [taskStatus,actionType,failureCode,diagnosticCode,validationReason,cause,additions,deletions,contexts,correctiveRetry] = key.split("|");
@@ -9332,8 +9416,8 @@ export default {
               },
               attentionRequiredDiagnostics: {
                 taskBreakdown: attentionTaskBreakdownSummary,
-                objectiveVerification: [],
-                objectiveReportShapes: {},
+                objectiveVerification,
+                objectiveReportShapes: reportShapeCounts,
                 failureEvidence: {
                   scope: "attention_required_packages",
                   sampleLimit: 100,
@@ -9341,8 +9425,8 @@ export default {
                   truncated: failureSampleTruncated
                 }
               },
-              taskEligibility: [],
-              generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }
+              taskEligibility,
+              generatorLock
             });
           } catch (diagnosticError) {
   let safeStage = "unknown";
