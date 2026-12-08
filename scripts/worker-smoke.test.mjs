@@ -943,6 +943,10 @@ test("AI patch generation endpoint has a strict bounded request and storage-only
     "generation failures without a detailed validator diagnostic must retain a bounded failure code");
   assert.match(generationFailure, /generated_diff_validation_failed/,
     "structural diff failures must retain a stable allowlisted classification instead of collapsing into generic HTTP 400");
+  assert.match(generationFailure, /validationCode: safePatchValidationCodes\.has\(generated\.code\)/,
+    "only allowlisted patch-validator codes may cross the Worker boundary");
+  assert.match(runnerSource, /validationCode: new Set\(/,
+    "the runner must preserve the bounded validator code in its safe diagnostic");
   assert.match(generationFailure, /main_commit_recheck_failed/,
     "a failed immutable-base recheck must retain its distinct safe diagnostic code");
   assert.match(route, /stage: "patch_request_validation"/,

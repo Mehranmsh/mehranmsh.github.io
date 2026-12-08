@@ -8758,14 +8758,21 @@ export default {
               "model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","main_commit_recheck_failed",
               "model_returned_error","model_output_invalid","model_output_not_json",
               "model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed","input_budget_exceeded",
-              "ai_patch_generation_disabled_by_owner_policy"
+              "ai_patch_generation_disabled_by_owner_policy","repair_route_rejected"
             ]);
             const persistedFailureCode = safeGenerationCodes.has(generated.code) ? generated.code : "generation_failed";
             await env.DB.prepare(
               "UPDATE intelligence_patch_generation_requests SET status='failed',failure_code=?,updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='processing'"
             ).bind(persistedFailureCode,body.requestId).run();
+            const safePatchValidationCodes = new Set([
+              "invalid_hunk_header","invalid_hunk_counts","invalid_hunk_position","hunk_position_mismatch",
+              "truncated_hunk","invalid_hunk_line","hunk_count_mismatch","change_limit_exceeded",
+              "patch_path_mismatch","unsupported_patch_feature","patch_encoding_invalid","patch_size_invalid",
+              "invalid_summary","invalid_target_count","path_not_allowed"
+            ]);
             const safeDiagnostic = generated.diagnostic?.stage === "generated_diff_validation"
-              ? { ...generated.diagnostic, code: "generated_diff_validation_failed" }
+              ? { ...generated.diagnostic, code: "generated_diff_validation_failed",
+                  validationCode: safePatchValidationCodes.has(generated.code) ? generated.code : "unknown" }
               : generated.diagnostic || {
                   stage: "patch_generation",
                   code: persistedFailureCode
