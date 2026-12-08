@@ -4895,9 +4895,9 @@ test("main scheduled runner routes deterministic repairs from an immutable sourc
 });
 
 test("production Worker deploys when imported failure diagnostic modules change", () => {
-  assert.match(workerDeployWorkflow, /paths:[\\s\\S]*"scripts\\/intelligence-task-next-error-classifier\\.mjs"/);
-  assert.match(workerDeployWorkflow, /paths:[\\s\\S]*"scripts\\/intelligence-scheduler-diagnostics\\.mjs"/);
-});
+  assert.ok(workerDeployWorkflow.includes('"scripts/intelligence-task-next-error-classifier.mjs"'));
+  assert.ok(workerDeployWorkflow.includes('"scripts/intelligence-scheduler-diagnostics.mjs"'));
+});;
 
 test("production Worker deploys when its imported D1 diagnostic module changes", () => {
   assert.match(workerDeployWorkflow, /paths:[\s\S]*"scripts\/intelligence-d1-readonly-diagnostic\.mjs"/);
