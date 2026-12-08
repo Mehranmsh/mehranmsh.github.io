@@ -153,6 +153,9 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
     assert.ok(observed.findings.some(item =>
       item.code === "critical_source_syntax_invalid" && item.detail.startsWith("worker.js:")
     ));
+    assert.ok(observed.findings.some(item =>
+      item.code === "relative_import_target_missing" && item.detail.includes("missing-module.mjs")
+    ));
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
