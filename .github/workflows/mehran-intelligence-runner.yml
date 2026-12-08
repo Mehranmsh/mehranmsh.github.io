@@ -65,7 +65,7 @@ jobs:
           persist-credentials: false
       - name: Plan autonomous self-repair from current failure evidence
         id: self_repair
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+        if: github.event_name == 'schedule' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.event.inputs.continuation_depth || '0') == '0')
         timeout-minutes: 2
         continue-on-error: true
         env:

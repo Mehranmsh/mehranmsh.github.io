@@ -4951,3 +4951,16 @@ test("Cloudflare Worker deployment watches the autonomous self-improvement runti
   const workflow = await readFile(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
   assert.ok(workflow.includes('      - "scripts/intelligence-self-improvement.mjs"'));
 });
+
+
+test("self-repair planner runs once per chain and skips bounded continuation ticks", () => {
+  const start = runnerSource.indexOf("- name: Plan autonomous self-repair from current failure evidence");
+  const end = runnerSource.indexOf("- name: Bootstrap bounded work packages and execute approved tasks", start);
+  assert.ok(start >= 0 && end > start, "self-repair planning step must exist before task execution");
+  const step = runnerSource.slice(start, end);
+  assert.ok(step.includes("github.event_name == 'schedule' || github.event_name == 'push'"));
+  assert.ok(step.includes("github.event_name == 'workflow_dispatch' && (github.event.inputs.continuation_depth || '0') == '0'"),
+    "continuation dispatches must not create another AI-planned mission");
+  assert.ok(runnerSource.includes("inputs: { continuation_depth: String(depth + 1) }"),
+    "continuation depth must remain explicitly bounded and incremented");
+});
