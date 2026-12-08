@@ -105,3 +105,11 @@ test("proposal runner pins proposal and auto-merge checks to the actual checked-
   assert.doesNotMatch(source, /const currentMainSha = String\(process\.env\.GITHUB_SHA/);
   assert.match(source, /ref: main/);
 });
+
+ 
+test("proposal runner validates checked-out SHA only after resolving it from git", () => {
+  const assignment = source.indexOf('currentMainSha = run("git", ["rev-parse", "HEAD"]).toLowerCase()');
+  const validation = source.indexOf('if (!/^[a-f0-9]{40}$/.test(currentMainSha))');
+  assert.ok(assignment >= 0 && validation > assignment);
+  assert.doesNotMatch(source.slice(0, assignment), /currentMainSha\)\s*\)\s*\{/);
+});
