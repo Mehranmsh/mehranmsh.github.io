@@ -4534,13 +4534,16 @@ test("private inbox resolves and attaches an immutable base SHA before creating 
 });
 
 
-test("automatic self-repair mission queues only exact deterministic patch tasks", () => {
+test("automatic self-repair keeps simple repairs deterministic and admits explicit complex repairs to the quota-guarded optional queue", () => {
   const start = workerSource.indexOf("async function planIntelligenceMission");
   const end = workerSource.indexOf("export function verifyIntelligenceReport", start);
   const planner = workerSource.slice(start, end);
   assert.match(planner, /input\?\.automatic === true && normalized\.actionType === "propose_code_patch"/);
   assert.match(planner, /selectDeterministicRepairRuleForObjective\(normalized\.objective\)/);
-  assert.match(planner, /normalized\.deterministicOnly = true/);
+  assert.match(planner, /if \(deterministicRule\)[\s\S]*normalized\.deterministicOnly = true/);
+  assert.match(planner, /normalized\.deterministicOnly === false/);
+  assert.match(planner, /eligibleQuotaGuardedAiPatch/);
+  assert.match(planner, /explicit_complex_repair_requires_ai_budget/);
   assert.match(planner, /unsupported_or_ambiguous_deterministic_repair/);
   assert.match(planner, /\}\)\.filter\(Boolean\)/);
   assert.match(planner, /if \(!normalizedTasks\.length\) return fallback\("ai_plan_no_eligible_tasks"\)/);
