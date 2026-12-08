@@ -675,7 +675,18 @@ jobs:
                 baseSha, targetPath: file.targetPath, source: file.source, objective
               }));
               if (repairRoutes.some(route => !route.ok)) {
-                throw new Error("Repair routing rejected a target before inference.");
+                const routeReason = String(repairRoutes.find(route => !route.ok)?.reason || "unknown");
+                const allowedRepairRouteReasons = new Set([
+                  "invalid_base_sha", "path_not_allowed", "invalid_source", "unsupported_source_encoding",
+                  "deterministic_pattern_not_found", "deterministic_pattern_ambiguous", "objective_not_matched"
+                ]);
+                const routeError = new Error("Repair routing rejected a target before inference.");
+                routeError.safeDiagnostic = {
+                  stage: "patch_proposal_generation",
+                  code: "repair_route_rejected",
+                  repairRouteReason: allowedRepairRouteReasons.has(routeReason) ? routeReason : "unknown"
+                };
+                throw routeError;
               }
               if (targetPaths.length > 1 && repairRoutes.some(route => route.mode !== "quota_guarded_ai_fallback")) {
                 throw new Error("Multi-file proposals require the AI-validated route; deterministic single-file rules cannot be combined.");
@@ -683,7 +694,13 @@ jobs:
               const repairRoute = repairRoutes[0];
               if (payload.deterministicOnly === true &&
                   (targetPaths.length !== 1 || repairRoute.mode !== "deterministic_no_ai")) {
-                throw new Error("Deterministic-only proposal did not match one safe single-file repair rule; no AI request was made.");
+                const routeError = new Error("Deterministic-only proposal did not match one safe single-file repair rule; no AI request was made.");
+                routeError.safeDiagnostic = {
+                  stage: "patch_proposal_generation",
+                  code: "deterministic_route_mismatch",
+                  repairRouteReason: "deterministic_only_contract_mismatch"
+                };
+                throw routeError;
               }
               activeExecutorStage = "patch_proposal_generation";
               const patchRequestId = buildPatchGenerationRequestId(task.id, baseSha);
@@ -1257,6 +1274,14 @@ jobs:
             let retryable = false;
             let resumedFromCheckpoint = false;
             let savedCheckpoint = {};
+            activeExecutorStage = ({
+              run_repository_tests: "repository_tests_input",
+              propose_code_patch: "patch_proposal_input",
+              service_health_report: "service_health_validation",
+              repository_quality_check: "repository_quality_metadata_fetch",
+              inspect_repository: "repository_inspection_input",
+              source_security_audit: "source_security_audit_source_fetch"
+            })[task.actionType] || "execute";
             try {
               savedCheckpoint = typeof task.checkpoint === "string" ? JSON.parse(task.checkpoint || "{}") : (task.checkpoint || {});
             } catch {
@@ -1410,7 +1435,9 @@ jobs:
                 [/immutable.*(?:objective|commit)|does not match the immutable/i, "immutable_evidence_mismatch"],
                 [/acceptance verification failed|independent schema verification/i, "acceptance_or_schema_verification"],
                 [/requires one bounded objective|assignment, approval, or status validation/i, "executor_precondition_failed"],
-                [/Patch generation API returned incomplete or unverified proposal metadata/i, "patch_proposal_metadata_incomplete"]
+                [/Patch generation API returned incomplete or unverified proposal metadata/i, "patch_proposal_metadata_incomplete"],
+                [/Repair routing rejected a target before inference/i, "repair_route_rejected"],
+                [/Deterministic-only proposal did not match one safe single-file repair rule/i, "deterministic_route_mismatch"]
               ];
               const matched = safeCodes.find(([pattern]) => pattern.test(errorMessage));
               const failureCode = matched ? matched[1] : "unclassified_executor_error";
@@ -1455,7 +1482,7 @@ jobs:
                 "eligible_for_header_repair", "path_mismatch", "missing_hunk_or_payload",
                 "extra_file_header", "contains_non_addition"
               ]);
-              const allowedDiagnosticCodes = new Set(["generated_diff_validation_failed","model_output_invalid","request_contract_invalid","request_id_payload_mismatch","request_already_processing","processing_attempt_expired","artifact_not_found","artifact_id_conflict","invalid_artifact_lookup","retry_claim_conflict","terminal_request_or_retry_limit","request_concurrently_reserved","request_reservation_failed","request_state_conflict","proposal_digest_mismatch","proposal_metadata_mismatch","ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid","model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","model_returned_error","model_output_not_json","model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed","generation_failed","input_budget_exceeded"]);
+              const allowedDiagnosticCodes = new Set(["generated_diff_validation_failed","model_output_invalid","request_contract_invalid","request_id_payload_mismatch","request_already_processing","processing_attempt_expired","artifact_not_found","artifact_id_conflict","invalid_artifact_lookup","retry_claim_conflict","terminal_request_or_retry_limit","request_concurrently_reserved","request_reservation_failed","request_state_conflict","proposal_digest_mismatch","proposal_metadata_mismatch","ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid","model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","model_returned_error","model_output_not_json","model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed","generation_failed","input_budget_exceeded","repair_route_rejected","deterministic_route_mismatch"]);
               const allowedErrorNames = new Set(["Error","TypeError","RangeError","SyntaxError","TimeoutError","AbortError"]);
               const safeDiagnostic = {
                 version: 1,
@@ -1467,6 +1494,7 @@ jobs:
                   "repository_inspection_commit_lookup","repository_inspection_source_fetch",
                   "repository_inspection_source_decode","repository_inspection_output_validation",
                   "source_security_audit_source_fetch","patch_proposal_base_lookup",
+                  "patch_proposal_source_verification","patch_proposal_generation",
                   "patch_proposal_result_validation"
                 ].includes(activeExecutorStage) ? activeExecutorStage : null,
                 operation: stage === "agent_api" ? operation : null,
@@ -1485,6 +1513,8 @@ jobs:
                 })(),
                 transportCode: allowedTransportCodes.has(error?.code) ? error.code : null,
                 diagnosticCode: allowedDiagnosticCodes.has(detail.code) ? detail.code : null,
+                repairRouteReason: ["invalid_base_sha", "path_not_allowed", "invalid_source", "unsupported_source_encoding", "deterministic_pattern_not_found", "deterministic_pattern_ambiguous", "objective_not_matched", "deterministic_only_contract_mismatch", "unknown"].includes(detail.repairRouteReason)
+                  ? detail.repairRouteReason : null,
                 validationReason: allowedValidationReasons.has(detail.reason) ? detail.reason : null,
                 diffShape: stage === "generated_diff_validation" ? {
                   lineCount: Number.isInteger(detail.lineCount) && detail.lineCount >= 0 ? Math.min(detail.lineCount, 500) : null,
