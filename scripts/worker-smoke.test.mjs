@@ -3167,16 +3167,36 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
   assert.ok(scopeDiagnostics.includes("packages: { total, attentionRequiredCount, byStatus }"),
     "routine diagnostics must preserve attention-required package counts");
   assert.ok(scopeDiagnostics.includes("taskLedger: []") && scopeDiagnostics.includes("blockedTaskCauses: []") &&
-    scopeDiagnostics.includes("taskEligibility: []") && scopeDiagnostics.includes("attentionRequiredDiagnostics: { taskBreakdown: attentionTaskBreakdownSummary"),
+    scopeDiagnostics.includes("taskEligibility,") && scopeDiagnostics.includes("taskBreakdown: attentionTaskBreakdownSummary") &&
+    scopeDiagnostics.includes("objectiveVerification,") && scopeDiagnostics.includes("objectiveReportShapes: reportShapeCounts") &&
+    scopeDiagnostics.includes("blockedTaskCauses,"),
     "routine diagnostics must keep the full ledger and raw task details private");
-  assert.match(scopeDiagnostics, /FROM intelligence_work_packages wp JOIN intelligence_tasks t[\s\S]*LIMIT 50/,
-    "routine diagnostics may inspect only a bounded sample of non-completed attention tasks");
+  assert.match(scopeDiagnostics, /FROM intelligence_work_packages wp JOIN intelligence_tasks t[\s\S]*LIMIT 101/,
+    "routine diagnostics may fetch at most 101 rows to inspect a precise sample of 100 attention tasks");
+  assert.ok(scopeDiagnostics.includes("sampledFailureRows.slice(0, 100)") &&
+    scopeDiagnostics.includes("failureSampleTruncated = sampledFailureRows.length > 100"),
+    "routine diagnostics must distinguish exactly 100 inspected rows from a truncated sample");
   assert.match(scopeDiagnostics, /diagnosticCodeRaw[\s\S]*validationReasonRaw[\s\S]*attentionTaskBreakdownSummary/,
     "routine diagnostics must reduce failure evidence to allowlisted codes and aggregate counts");
-  assert.doesNotMatch(scopeDiagnostics, /SELECT t\.id|t\.action_payload/,
-    "routine diagnostics must not expose task IDs or action payloads");
-  assert.ok(scopeDiagnostics.includes("generatorLock: { status: \"unknown\", leaseActive: false"),
-    "routine diagnostics must mark uninspected generator state as unknown");
+  const diagnosticsResponseStart = scopeDiagnostics.indexOf("return json({");
+  const diagnosticsResponseEnd = scopeDiagnostics.indexOf("});", diagnosticsResponseStart);
+  const diagnosticsResponse = scopeDiagnostics.slice(diagnosticsResponseStart, diagnosticsResponseEnd);
+  assert.doesNotMatch(diagnosticsResponse, /task_id|action_payload|result_text|package_id/,
+    "routine diagnostics must never return task identifiers, package identifiers, payloads, or raw reports");
+  assert.ok(scopeDiagnostics.includes("SELECT status,expires_at,updated_at,CASE WHEN status='reserved'") &&
+    scopeDiagnostics.includes("generatorLock"));
+  assert.ok(scopeDiagnostics.includes("dependency_blocker_summary") &&
+    scopeDiagnostics.includes("objective_verification_summary") &&
+    scopeDiagnostics.includes("task_eligibility_summary"),
+    "routine diagnostics must connect real dependency, objective, and eligibility evidence");
+  assert.ok(scopeDiagnostics.includes("COUNT(DISTINCT child.id) AS task_count") &&
+    scopeDiagnostics.includes("taskCount: Math.max(0, Number(row.task_count) || 0)"),
+    "dependency diagnostics must report distinct blocked tasks in the runner's taskCount contract");
+  assert.ok(scopeDiagnostics.includes("packageCount: 0, criteriaPassed: 0, criteriaTotal: 0") &&
+    scopeDiagnostics.includes("criteriaTotal += Math.max(0, Number(verification.total) || 0)"),
+    "objective verification diagnostics must aggregate into the runner's packageCount/criteria contract");
+  assert.ok(scopeDiagnostics.includes("return { eligibility: reason, status, taskCount };"),
+    "task eligibility diagnostics must use the eligibility field consumed by continuation and remediation");
 
 
   assert.ok(route.includes('path.startsWith("/agent/v1/work-packages/") && method === "GET"'));
