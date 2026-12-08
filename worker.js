@@ -8764,8 +8764,15 @@ export default {
             await env.DB.prepare(
               "UPDATE intelligence_patch_generation_requests SET status='failed',failure_code=?,updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='processing'"
             ).bind(persistedFailureCode,body.requestId).run();
+            const safePatchValidationCodes = new Set([
+              "invalid_hunk_header","invalid_hunk_counts","invalid_hunk_position","hunk_position_mismatch",
+              "truncated_hunk","invalid_hunk_line","hunk_count_mismatch","change_limit_exceeded",
+              "patch_path_mismatch","unsupported_patch_feature","patch_encoding_invalid","patch_size_invalid",
+              "invalid_summary","invalid_target_count","path_not_allowed"
+            ]);
             const safeDiagnostic = generated.diagnostic?.stage === "generated_diff_validation"
-              ? { ...generated.diagnostic, code: "generated_diff_validation_failed" }
+              ? { ...generated.diagnostic, code: "generated_diff_validation_failed",
+                  validationCode: safePatchValidationCodes.has(generated.code) ? generated.code : "unknown" }
               : generated.diagnostic || {
                   stage: "patch_generation",
                   code: persistedFailureCode
