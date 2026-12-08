@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync, writeFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
+import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
 import {
   buildGithubNativeSelfRepairMission, enqueueGithubNativeMission,
   claimNextGithubNativeMission, executeGithubNativeMission,
@@ -195,14 +196,46 @@ export function observeGithubNativeFindings() {
 
   const runnerPath = "scripts/intelligence-github-native-repair-runner.mjs";
   const runner = existsSync(runnerPath) ? readFileSync(runnerPath, "utf8") : "";
+  const testCommandIndex = runner.indexOf("node --check worker.js && node --test");
+  const pullRequestCommandIndex = runner.indexOf('"pr", "create"');
   const isolationChecks = [
     { name: "network_disabled", passed: runner.includes('"--network", "none"') },
     { name: "read_only_container", passed: runner.includes('"--read-only"') },
+    { name: "all_capabilities_dropped", passed: runner.includes('"--cap-drop", "ALL"') },
+    { name: "no_new_privileges", passed: runner.includes('"no-new-privileges"') },
+    { name: "bounded_process_count", passed: runner.includes('"--pids-limit", "64"') },
+    { name: "bounded_memory", passed: runner.includes('"--memory", "768m"') },
+    { name: "bounded_cpu", passed: runner.includes('"--cpus", "1"') },
+    { name: "read_only_workspace_mount", passed: runner.includes('dst=/workspace,readonly') },
+    { name: "allowlisted_patch_target", passed: runner.includes("isAllowedPatchPath") },
+    { name: "path_and_symlink_escape_guard", passed: runner.includes("startsWith(root + sep)") && runner.includes("lstatSync") },
+    { name: "immutable_base_sha_guard", passed: runner.includes("mission.base_sha !== baseSha") },
+    { name: "tests_gate_pull_request", passed: testCommandIndex >= 0 && pullRequestCommandIndex > testCommandIndex },
+    { name: "auto_merge_uses_github_gate", passed: runner.includes('"--auto"') },
     { name: "bounded_timeout", passed: /timeout:\s*240000/.test(runner) || runner.includes("timeout: 240000") },
     { name: "no_d1_or_ai_fallback", passed: /d1_required:\s*false/.test(runner) && /ai_required:\s*false/.test(runner) && !/CLOUDFLARE_API_TOKEN|OPENAI_API_KEY/.test(runner) }
   ];
   for (const check of isolationChecks) {
     if (!check.passed) addFinding(findings, "high", "repair_isolation_contract_broken", check.name);
+  }
+
+
+  const routineBudget = planIntelligenceAIBudget({
+    operation: "routine_summary",
+    messages: [{ role: "user", content: "Summarize this routine GitHub tick." }]
+  });
+  const complexBudget = planIntelligenceAIBudget({
+    operation: "root_cause_analysis",
+    messages: [{ role: "user", content: "Perform a root cause analysis across the failing modules and explain the causal chain." }]
+  });
+  const aiBudgetChecks = [
+    { name: "routine_analysis_does_not_consume_ai", passed: routineBudget.inferenceAllowed === false },
+    { name: "complex_analysis_can_use_ai", passed: complexBudget.inferenceAllowed === true },
+    { name: "daily_credit_cap_is_bounded", passed: Number.isFinite(INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP) && INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP > 0 },
+    { name: "critical_reserve_is_protected", passed: Number.isFinite(INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE) && INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE > 0 && INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE < INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP }
+  ];
+  for (const check of aiBudgetChecks) {
+    if (!check.passed) addFinding(findings, "high", "ai_budget_policy_invalid", check.name);
   }
 
   const queueIntegrity = inspectQueueIntegrity(findings);
@@ -217,7 +250,7 @@ export function observeGithubNativeFindings() {
     scheduledWorkerQuotaRisk: scheduledWorkerWorkflows.length > 0,
     workerCrons: cron
   };
-  return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, queueIntegrity, findings, independence };
+  return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, findings, independence };
 }
 
 export function runGithubNativeIntelligenceTick(options = {}) {
