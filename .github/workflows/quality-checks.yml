@@ -67,6 +67,9 @@ jobs:
       - name: Run syntax checks
         run: python scripts/quality-check.py
 
+      - name: Run GitHub-native quota isolation diagnostics tests
+        run: node --check scripts/intelligence-github-native-tick.mjs && node --test scripts/intelligence-github-native-policy.test.mjs
+
       - name: Verify runner package tracking declaration
         run: |
           node --input-type=module <<'NODE'
