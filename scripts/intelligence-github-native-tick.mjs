@@ -280,7 +280,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     independence: observed.independence, inventory: observed.inventory,
     diagnostics: {
       sourceScan: observed.sourceScan, syntaxChecks: observed.syntaxChecks, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
-      isolationChecks: observed.isolationChecks, queueIntegrity: observed.queueIntegrity
+      isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity
     },
     findings: observed.findings, selfRepair: enqueueResult, execution,
     queue: githubNativeQueueDigest(),
