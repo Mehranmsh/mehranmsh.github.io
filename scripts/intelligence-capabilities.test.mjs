@@ -1852,8 +1852,8 @@ test("Cloudflare AI diagnostics distinguish budget reservation failures from inf
   assert.match(cloudflare, /await env\.AI\.run\(model/);
   assert.match(workerSource, /stage: provider === "cloudflare" \? "inference" : "provider_request"/);
   assert.match(cloudflare, /reason:"daily_quota_circuit_open"/);
-  assert.match(cloudflare, /isWorkersAIDailyQuotaCircuitOpen\(exhausted\?\.attempted_at\)/);
-  assert.doesNotMatch(cloudflare, /24 \* 60 \* 60 \* 1000/);
+  assert.ok(cloudflare.includes("getLatestWorkersAIDailyQuotaAt(env)"));
+  assert.ok(cloudflare.includes("isWorkersAIDailyQuotaCircuitOpen(exhaustedAt)"));
   assert.match(workerSource, /used up your daily free allocation of 10,000 neurons/);
   assert.match(workerSource, /daily_quota_circuit_open/);
   assert.match(workerSource, /quotaRelevantAttempts/);
@@ -1862,13 +1862,13 @@ test("Cloudflare AI diagnostics distinguish budget reservation failures from inf
   const analysisRoute = workerSource.slice(analysisStart, analysisEnd);
   assert.match(analysisRoute, /recordIntelligenceAIProviderDiagnostics\(env, traceId, providerAttempts, model\)/);
   assert.match(analysisRoute, /providerAttempts:safeAttempts/);
-  assert.match(workerSource, /readWorkersAIProviderDiagnostics\\(env\\)/);
+  assert.ok(workerSource.includes("readWorkersAIProviderDiagnostics(env)"));
   assert.match(workerSource, /aiProviderAttempts/);
   const healthStart = workerSource.indexOf('if (path === "/health" && method === "GET")');
   const healthEnd = workerSource.indexOf('if (path.startsWith("/admin/session"))', healthStart);
   const healthRoute = workerSource.slice(healthStart, healthEnd);
   assert.doesNotMatch(healthRoute, /errorMessage:row\.error_message|causeMessage:row\.cause_message/);
-  assert.match(aiBudgetStoreSource, /errorStack: safeText\\(item\\.errorStack, 600\\)/);
+  assert.ok(aiBudgetStoreSource.includes("errorStack: safeText(item.errorStack, 600)"));
   assert.match(workerSource, /errorStack: details\.stack/);
   assert.match(workerSource, /path === "\/agent\/v1\/ai-diagnostics\/archive" && method === "POST"/);
   assert.match(workerSource, /archiveLatestIntelligenceAIProviderDiagnostics\(env\)/);
@@ -1885,7 +1885,7 @@ test("Workers AI daily quota circuit resets at Cloudflare UTC midnight", () => {
   assert.equal(isWorkersAIDailyQuotaCircuitOpen("not-a-timestamp", Date.parse("2026-11-25T00:00:00.000Z")), false);
   assert.match(workerSource, /function isWorkersAIDailyQuotaCircuitOpen\(attemptedAt, now = Date\.now\(\)\)/);
   assert.match(workerSource, /isWorkersAIDailyQuotaCircuitOpen\(exhausted\?\.attempted_at\)/);
-  const cloudflareStart = workerSource.indexOf('if (provider === "cloudflare")');
+  assert.ok(workerSource.includes("isWorkersAIDailyQuotaCircuitOpen(exhaustedAt)"));
   const cloudflareEnd = workerSource.indexOf('if (provider === "groq")', cloudflareStart);
   const cloudflare = workerSource.slice(cloudflareStart, cloudflareEnd);
   assert.doesNotMatch(cloudflare, /24 \* 60 \* 60 \* 1000/);
