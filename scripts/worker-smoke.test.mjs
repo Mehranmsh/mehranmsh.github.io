@@ -1874,10 +1874,10 @@ test("Workers AI Music, SOCIAL and Intelligence budgets use the GitHub ledger wi
   assert.match(aiBudgetStoreSource, /INTELLIGENCE_GLOBAL_DAILY_CAP = 9000/);
   assert.match(aiBudgetStoreSource, /MAX_CONFLICT_RETRIES = 5/);
   assert.match(aiBudgetStoreSource, /payload.sha/);
-  assert.doesNotMatch(workerSource.slice(workerSource.indexOf("async function reserveSocialWorkersAIBudget"), workerSource.indexOf("const INTELLIGENCE_AI_PROVIDER_ORDER")), /env\\.DB/);
-  assert.match(workerSource, /reserveSocialWorkersAIBudget\\(env, structure === "short" \\? 250 : 500, "music"\\)/);
-  assert.match(workerSource, /reserveSocialWorkersAIBudget\\(env, 500, "social"\\)/);
-  assert.match(workerSource, /reserveSocialWorkersAIBudget\\(env, budgetPolicy\\.reservationCredits, "intelligence", budgetPolicy\\)/);
+  assert.doesNotMatch(workerSource.slice(workerSource.indexOf("async function reserveSocialWorkersAIBudget"), workerSource.indexOf("const INTELLIGENCE_AI_PROVIDER_ORDER")), /env\.DB/);
+  assert.ok(workerSource.includes('reserveSocialWorkersAIBudget(env, structure === "short" ? 250 : 500, "music")'));
+  assert.ok(workerSource.includes('reserveSocialWorkersAIBudget(env, 500, "social")'));
+  assert.ok(workerSource.includes("reserveSocialWorkersAIBudget(env, budgetPolicy.reservationCredits, \"intelligence\", budgetPolicy)"));
 });
 
 
@@ -2574,7 +2574,7 @@ test("MEHRAN MUSIC STUDIO keeps drafts local and separates free lyric AI from di
   assert.match(musicStudioSource, /No automatic paid fallback/);
   assert.match(workerSource, /async function musicGenerateLyrics\(/);
   assert.match(workerSource, /path === "\/music\/lyrics\/generate"/);
-  assert.match(workerSource, /reserveSocialWorkersAIBudget\(env, structure === "short" \? 250 : 500, "music"\)/);
+  assert.ok(workerSource.includes('reserveSocialWorkersAIBudget(env, structure === "short" ? 250 : 500, "music")'));
   assert.match(workerSource, /Paid external AI providers are disabled/);
   assert.match(workerSource, /WORKERS_AI_GLOBAL_DAILY_RESERVATION_CREDITS = 9000/);
 });
