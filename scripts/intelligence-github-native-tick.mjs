@@ -34,7 +34,7 @@ function inspectQueueIntegrity(findings) {
       addFinding(findings, "high", "queue_directory_unreadable", status + ": " + error.message);
       continue;
     }
-    result[status === "queue" ? "queued" : status]++;
+    result[status === "queue" ? "queued" : status] += names.length;
     for (const name of names) {
       try {
         const value = safeReadJson(join(dir, name));
@@ -84,7 +84,7 @@ export function observeGithubNativeFindings() {
       sha256: createHash("sha256").update(buf).digest("hex").slice(0, 16) };
   });
 
-  const syntaxTargets = criticalPaths.filter(path => /\\.(?:mjs|js)$/.test(path));
+  const syntaxTargets = criticalPaths.filter(path => /\.(?:mjs|js)$/.test(path));
   const syntaxChecks = syntaxTargets.map(path => {
     try {
       execFileSync(process.execPath, ["--check", path], {
@@ -93,7 +93,7 @@ export function observeGithubNativeFindings() {
       return { path, passed: true };
     } catch (error) {
       const detail = String(error?.stderr || error?.message || "syntax_check_failed")
-        .replace(/\\s+/g, " ").slice(0, 180);
+        .replace(/\s+/g, " ").slice(0, 180);
       addFinding(findings, "high", "critical_source_syntax_invalid", path + ": " + detail);
       return { path, passed: false, detail };
     }
@@ -113,12 +113,12 @@ export function observeGithubNativeFindings() {
     workflowChecks.push({ name, passed, detail: passed ? "ok" : detail });
     if (!passed) addFinding(findings, "high", "github_native_workflow_invalid", name + ": " + detail);
   };
-  workflowCheck("scheduled_trigger", /schedule:[\\s\\S]{0,180}cron:/m.test(workflow), "hourly schedule trigger missing");
-  workflowCheck("bounded_timeout", /timeout-minutes:\\s*(?:[1-9]|1[0-5])\\b/.test(workflow), "job timeout must be bounded to 1-15 minutes");
-  workflowCheck("serialized_runs", /concurrency:[\\s\\S]{0,180}cancel-in-progress:\\s*false/.test(workflow), "workflow concurrency guard missing");
-  workflowCheck("contents_write_permission", /permissions:[\\s\\S]{0,120}contents:\\s*write/.test(workflow), "contents write permission missing for queue persistence");
-  workflowCheck("pull_request_write_permission", /permissions:[\\s\\S]{0,160}pull-requests:\\s*write/.test(workflow), "pull request permission missing");
-  workflowCheck("routine_has_no_cloudflare_credentials", !/CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID|wrangler\\s+deploy/i.test(workflow), "routine workflow references Cloudflare credentials or deployment");
+  workflowCheck("scheduled_trigger", /schedule:[\s\S]{0,180}cron:/m.test(workflow), "hourly schedule trigger missing");
+  workflowCheck("bounded_timeout", /timeout-minutes:\s*(?:[1-9]|1[0-5])\b/.test(workflow), "job timeout must be bounded to 1-15 minutes");
+  workflowCheck("serialized_runs", /concurrency:[\s\S]{0,180}cancel-in-progress:\s*false/.test(workflow), "workflow concurrency guard missing");
+  workflowCheck("contents_write_permission", /permissions:[\s\S]{0,120}contents:\s*write/.test(workflow), "contents write permission missing for queue persistence");
+  workflowCheck("pull_request_write_permission", /permissions:[\s\S]{0,160}pull-requests:\s*write/.test(workflow), "pull request permission missing");
+  workflowCheck("routine_has_no_cloudflare_credentials", !/CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID|wrangler\s+deploy/i.test(workflow), "routine workflow references Cloudflare credentials or deployment");
   workflowCheck("routine_has_no_ai_provider_credentials", !/(?:OPENAI_API_KEY|ANTHROPIC_API_KEY|CLOUDFLARE_AI_TOKEN)/i.test(workflow), "routine workflow references an AI provider credential");
 
   const runnerPath = "scripts/intelligence-github-native-repair-runner.mjs";
@@ -126,8 +126,8 @@ export function observeGithubNativeFindings() {
   const isolationChecks = [
     { name: "network_disabled", passed: runner.includes('"--network", "none"') },
     { name: "read_only_container", passed: runner.includes('"--read-only"') },
-    { name: "bounded_timeout", passed: /timeout:\\s*240000/.test(runner) || runner.includes("timeout: 240000") },
-    { name: "no_d1_or_ai_fallback", passed: /d1_required:\\s*false/.test(runner) && /ai_required:\\s*false/.test(runner) && !/CLOUDFLARE_API_TOKEN|OPENAI_API_KEY/.test(runner) }
+    { name: "bounded_timeout", passed: /timeout:\s*240000/.test(runner) || runner.includes("timeout: 240000") },
+    { name: "no_d1_or_ai_fallback", passed: /d1_required:\s*false/.test(runner) && /ai_required:\s*false/.test(runner) && !/CLOUDFLARE_API_TOKEN|OPENAI_API_KEY/.test(runner) }
   ];
   for (const check of isolationChecks) {
     if (!check.passed) addFinding(findings, "high", "repair_isolation_contract_broken", check.name);
