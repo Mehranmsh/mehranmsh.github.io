@@ -23,7 +23,7 @@ export function selectPrivateInboxCandidates(entries, { maxScanItems = 100 } = {
   const limit = Number.isSafeInteger(maxScanItems) ? Math.max(1, Math.min(500, maxScanItems)) : 100;
   return (Array.isArray(entries) ? entries : [])
     .filter(entry => entry && entry.type === "file" && typeof entry.name === "string" &&
-      /^[a-z0-9][a-z0-9._-]{2,120}\\.json$/i.test(entry.name))
+      /^[a-z0-9][a-z0-9._-]{2,120}\.json$/i.test(entry.name))
     .sort((a, b) => a.name.localeCompare(b.name))
     .slice(0, limit);
 }
