@@ -98,3 +98,10 @@ test("proposal runner surfaces only allowlisted Worker queue failure diagnostics
   assert.match(source, /diagnosticSuffix/);
   assert.match(source, /stage=\" \+ diagnosticStage \+ \" code=\" \+ diagnosticCode/);
 });
+
+
+test("proposal runner pins proposal and auto-merge checks to the actual checked-out main commit", () => {
+  assert.match(source, /currentMainSha = run\("git", \["rev-parse", "HEAD"\]\)\.toLowerCase\(\)/);
+  assert.doesNotMatch(source, /const currentMainSha = String\(process\.env\.GITHUB_SHA/);
+  assert.match(source, /ref: main/);
+});
