@@ -227,6 +227,7 @@ export function observeGithubNativeFindings() {
       code: "cloudflare_worker_cron_d1_usage_confirmed",
       path: "wrangler.jsonc",
       schedule: cron,
+      handlerModes: workerCronModes,
       confirmedD1Use: true,
       detail: "An active Wrangler Cron invokes the Worker scheduled handler, which references env.DB and performs D1-backed scheduler/intake work."
     });
@@ -307,6 +308,7 @@ export function observeGithubNativeFindings() {
     scheduledWorkerQuotaRisk: scheduledWorkerWorkflows.length > 0,
     legacyWorkerD1UseConfirmed: operationalRisks.some(item => item.confirmedD1Use),
     workerCronD1UseConfirmed,
+    workerCronModes,
     complexAiBudgetUsesD1,
     workerCrons: cron
   };
