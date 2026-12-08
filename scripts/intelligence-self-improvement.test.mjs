@@ -61,6 +61,86 @@ test("diagnostic summary keeps only bounded aggregate failure evidence", () => {
   }]);
   assert.equal(summary.failureFingerprints[0].count, 3);
   assert.equal("privateUserData" in summary, false);
+
+test("diagnostic summary preserves bounded request-boundary evidence for remediation", () => {
+  const summary = summarizeIntelligenceDiagnostics({
+    nonRetryableFailureDiagnostics: {
+      failureFingerprints: [{
+        actionType: "propose_code_patch",
+        id: "patch_input_budget_exceeded",
+        priority: "high",
+        rootCause: "Input budget exceeded",
+        recommendation: "Reduce the bounded input",
+        failureStage: "patch_generation",
+        phase: "execute",
+        operation: "agent_api",
+        apiOperation: "repository_analyze",
+        httpMethod: "POST",
+        requestAttempt: 2,
+        apiElapsedMs: 17441,
+        httpStatus: 400,
+        errorName: "TypeError",
+        transportCode: "ETIMEDOUT",
+        confidence: "high",
+        providerAttempts: [{ provider: "cloudflare", reason: "daily_quota", stage: "provider_request", status: 429 }],
+        count: 2,
+        rawError: "PRIVATE_TOKEN"
+      }]
+    }
+  });
+  const item = summary.failureFingerprints[0];
+  assert.equal(item.failureStage, "patch_generation");
+  assert.equal(item.phase, "execute");
+  assert.equal(item.operation, "agent_api");
+  assert.equal(item.apiOperation, "repository_analyze");
+  assert.equal(item.httpMethod, "POST");
+  assert.equal(item.requestAttempt, 2);
+  assert.equal(item.apiElapsedMs, 17441);
+  assert.equal(item.httpStatus, 400);
+  assert.equal(item.errorName, "TypeError");
+  assert.equal(item.transportCode, "ETIMEDOUT");
+  assert.equal(item.confidence, "high");
+  assert.deepEqual(item.providerAttempts, [{ provider: "cloudflare", reason: "daily_quota", stage: "provider_request", status: 429 }]);
+  assert.equal(JSON.stringify(summary).includes("PRIVATE_TOKEN"), false);
+});
+
+test("diagnostic summary rejects unallowlisted request metadata", () => {
+  const summary = summarizeIntelligenceDiagnostics({
+    nonRetryableFailureDiagnostics: {
+      failureFingerprints: [{
+        actionType: "delete_user_records",
+        id: "bad code; token",
+        failureStage: "private stage",
+        phase: "read_secret",
+        operation: "exfiltrate",
+        apiOperation: "private_route",
+        httpMethod: "TRACE",
+        requestAttempt: 99,
+        apiElapsedMs: -1,
+        httpStatus: 999,
+        errorName: "PrivateError",
+        transportCode: "PRIVATE_SOCKET",
+        providerAttempts: [{ provider: "private-provider", reason: "secret" }],
+        count: 1
+      }]
+    }
+  });
+  const item = summary.failureFingerprints[0];
+  assert.equal(item.actionType, "other");
+  assert.equal(item.id, "unclassified_failure");
+  assert.equal(item.failureStage, "unknown_stage");
+  assert.equal(item.phase, null);
+  assert.equal(item.operation, null);
+  assert.equal(item.apiOperation, null);
+  assert.equal(item.httpMethod, null);
+  assert.equal(item.requestAttempt, null);
+  assert.equal(item.apiElapsedMs, null);
+  assert.equal(item.httpStatus, null);
+  assert.equal(item.errorName, null);
+  assert.equal(item.transportCode, null);
+  assert.deepEqual(item.providerAttempts, []);
+});
+
   assert.equal("rawPayload" in summary.failureFingerprints[0], false);
 });
 
