@@ -877,20 +877,28 @@ jobs:
                 const blobSpec = `${checkedOutMainSha}:${path}`;
                 let blobSha;
                 let source;
+                let sourceFetchOperation = "git_rev_parse_blob";
                 try {
                   blobSha = execFileSync("git", ["rev-parse", blobSpec], {
                     encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
                   }).trim().toLowerCase();
                   if (!/^[a-f0-9]{40}$/i.test(blobSha)) throw new Error("invalid blob SHA");
+                  sourceFetchOperation = "git_cat_file_type";
                   const objectType = execFileSync("git", ["cat-file", "-t", blobSha], {
                     encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
                   }).trim();
                   if (objectType !== "blob") throw new Error("source object is not a blob");
+                  sourceFetchOperation = "git_cat_file_blob";
                   source = execFileSync("git", ["cat-file", "blob", blobSha], {
                     encoding: "utf8", maxBuffer: 1024 * 1024, stdio: ["ignore", "pipe", "pipe"]
                   });
-                } catch {
-                  throw new Error(`Checked-out immutable source file is unavailable for allowlisted path ${path}.`);
+                } catch (sourceError) {
+                  const failureKind = sourceError?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER"
+                    ? "output_limit"
+                    : sourceError?.code === "ENOENT" ? "git_binary_missing" : "git_command_failed";
+                  const exitCode = Number.isInteger(sourceError?.status) && sourceError.status >= 0 && sourceError.status <= 255
+                    ? String(sourceError.status) : "unknown";
+                  throw new Error(`repository_inspection_source_fetch:${sourceFetchOperation}:${failureKind}:exit_${exitCode}:path=${path}`);
                 }
                 activeExecutorStage = "repository_inspection_source_decode";
                 const bytes = Buffer.byteLength(source, "utf8");
@@ -1442,6 +1450,9 @@ jobs:
                 [/requires one bounded objective|assignment, approval, or status validation/i, "executor_precondition_failed"],
                 [/Patch generation API returned incomplete or unverified proposal metadata/i, "patch_proposal_metadata_incomplete"],
                 [/Repair routing rejected a target before inference/i, "repair_route_rejected"],
+                [/repository_inspection_source_fetch:git_rev_parse_blob:/i, "repository_source_blob_lookup_failed"],
+                [/repository_inspection_source_fetch:git_cat_file_type:/i, "repository_source_blob_type_failed"],
+                [/repository_inspection_source_fetch:git_cat_file_blob:/i, "repository_source_blob_read_failed"],
                 [/Deterministic-only proposal did not match one safe single-file repair rule/i, "deterministic_route_mismatch"]
               ];
               const matched = safeCodes.find(([pattern]) => pattern.test(errorMessage));
@@ -1489,6 +1500,7 @@ jobs:
               ]);
               const allowedDiagnosticCodes = new Set(["generated_diff_validation_failed","model_output_invalid","request_contract_invalid","request_id_payload_mismatch","request_already_processing","processing_attempt_expired","artifact_not_found","artifact_id_conflict","invalid_artifact_lookup","retry_claim_conflict","terminal_request_or_retry_limit","request_concurrently_reserved","request_reservation_failed","request_state_conflict","proposal_digest_mismatch","proposal_metadata_mismatch","ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid","model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","model_returned_error","model_output_not_json","model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed","generation_failed","input_budget_exceeded","repair_route_rejected","deterministic_route_mismatch"]);
               const allowedErrorNames = new Set(["Error","TypeError","RangeError","SyntaxError","TimeoutError","AbortError"]);
+              const inspectionSourceFailure = errorMessage.match(/^repository_inspection_source_fetch:(git_rev_parse_blob|git_cat_file_type|git_cat_file_blob):(git_command_failed|git_binary_missing|output_limit):exit_(unknown|[0-9]{1,3}):path=([A-Za-z0-9_./-]{1,240})$/);
               const safeDiagnostic = {
                 version: 1,
                 actionType: ["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"].includes(task.actionType) ? task.actionType : "other",
@@ -1504,6 +1516,10 @@ jobs:
                 ].includes(activeExecutorStage) ? activeExecutorStage : null,
                 operation: stage === "agent_api" ? operation : null,
                 failureCode: normalizedFailureCode,
+                sourceFetchOperation: inspectionSourceFailure?.[1] || null,
+                sourceFetchFailureKind: inspectionSourceFailure?.[2] || null,
+                sourceFetchExitCode: inspectionSourceFailure?.[3] === "unknown" ? null : Number(inspectionSourceFailure?.[3]),
+                sourcePath: inspectionSourceFailure?.[4] || null,
                 errorName: allowedErrorNames.has(error?.name) ? error.name : "Error",
                 errorSignature: (() => {
                   const message = errorMessage.toLowerCase();
@@ -1512,6 +1528,7 @@ jobs:
                   if (message.includes("github read retry rejected a url")) return "github_read_url_rejected";
                   if (message.includes("github returned an invalid")) return "github_response_invalid";
                   if (message.includes("remote api returned invalid or oversized json")) return "remote_json_invalid";
+                  if (inspectionSourceFailure) return "repository_source_git_object_unavailable";
                   if (/fetch failed|network|socket|econn|timeout/i.test(message)) return "network_or_timeout";
                   if (message.includes("github main commit lookup")) return "github_main_commit_lookup_failed";
                   return "unclassified_error";
