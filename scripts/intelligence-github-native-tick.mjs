@@ -301,7 +301,8 @@ export function observeGithubNativeFindings() {
     scheduledWorkerWorkflows: scheduledWorkerWorkflows.map(item => item.path),
     scheduledWorkerQuotaRisk: scheduledWorkerWorkflows.length > 0,
     legacyWorkerD1UseConfirmed: operationalRisks.some(item => item.confirmedD1Use),
-    workerCronD1UseConfirmed,\n    complexAiBudgetUsesD1,
+    workerCronD1UseConfirmed,
+    complexAiBudgetUsesD1,
     workerCrons: cron
   };
   return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, findings, independence };
