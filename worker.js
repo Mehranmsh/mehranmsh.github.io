@@ -8758,7 +8758,7 @@ export default {
               "model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","main_commit_recheck_failed",
               "model_returned_error","model_output_invalid","model_output_not_json",
               "model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed","input_budget_exceeded",
-              "ai_patch_generation_disabled_by_owner_policy"
+              "ai_patch_generation_disabled_by_owner_policy","repair_route_rejected"
             ]);
             const persistedFailureCode = safeGenerationCodes.has(generated.code) ? generated.code : "generation_failed";
             await env.DB.prepare(
