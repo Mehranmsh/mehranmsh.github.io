@@ -59,7 +59,15 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
       ".github/workflows/mehran-intelligence-runner.yml",
       "scripts/intelligence-self-improvement.mjs",
       "scripts/intelligence-routine-planner.mjs",
-      "scripts/intelligence-ai-policy.mjs"
+      "scripts/intelligence-ai-policy.mjs",
+      "scripts/intelligence-ai-budget-policy.mjs",
+      "scripts/intelligence-github-native-inbox-bridge.mjs",
+      "scripts/intelligence-inbox-schema.mjs",
+      "scripts/intelligence-github-native-repair-runner.mjs",
+      "scripts/intelligence-repair-routing.mjs",
+      "scripts/intelligence-deterministic-repair.mjs",
+      "scripts/intelligence-patch-apply.mjs",
+      "scripts/intelligence-patch-policy.mjs"
     ]) {
       mkdirSync(join(root, path, ".."), { recursive: true });
       writeFileSync(join(root, path), path === "wrangler.jsonc"
@@ -109,16 +117,26 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
       "scripts/intelligence-deterministic-repair.mjs",
       "scripts/intelligence-patch-apply.mjs",
       "scripts/intelligence-patch-policy.mjs",
-      ".github/workflows/intelligence-github-native.yml"
+      "scripts/intelligence-self-improvement.mjs",
+      "scripts/intelligence-routine-planner.mjs",
+      "scripts/intelligence-ai-policy.mjs",
+      "scripts/intelligence-ai-budget-policy.mjs",
+      "scripts/intelligence-github-native-inbox-bridge.mjs",
+      "scripts/intelligence-inbox-schema.mjs",
+      ".github/workflows/intelligence-github-native.yml",
+      ".github/workflows/mehran-intelligence-runner.yml"
     ];
     for (const path of files) {
       mkdirSync(join(root, path, ".."), { recursive: true });
-      writeFileSync(join(root, path), path === "worker.js"
-        ? "export const = ;\\n"
-        : path === "wrangler.jsonc" ? "{}" : "// valid fixture\\n");
+      const fixture = path === "worker.js" ? "export const = ;\\n"
+        : path === "wrangler.jsonc" ? "{}"
+        : path.startsWith(".github/workflows/")
+          ? 'name: fixture\\non:\\n  schedule:\\n    - cron: "20 * * * *"\\npermissions:\\n  contents: write\\n  pull-requests: write\\nconcurrency:\\n  cancel-in-progress: false\\njobs:\\n  run:\\n    timeout-minutes: 10\\n'
+          : "// valid fixture\\n";
+      writeFileSync(join(root, path), fixture);
     }
     const observed = observeGithubNativeFindings();
-    assert.equal(observed.syntaxChecks.length, 8);
+    assert.equal(observed.syntaxChecks.length, 14);
     assert.equal(observed.syntaxChecks.find(item => item.path === "worker.js").passed, false);
     assert.ok(observed.findings.some(item =>
       item.code === "critical_source_syntax_invalid" && item.detail.startsWith("worker.js:")
