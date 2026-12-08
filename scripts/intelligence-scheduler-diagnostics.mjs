@@ -6,7 +6,7 @@ const ERROR_CATEGORIES = Object.freeze([
   ["database_internal", /D1_ERROR|database error|internal database error|SQLITE_CORRUPT/i],
   ["permission_denied", /permission denied|not authorized|unauthorized|forbidden/i],
   ["missing_binding", /binding.*missing|missing.*binding/i],
-  ["quota_exceeded", /quota exceeded|daily quota|rate limit|HTTP 429|\\b429\\b/i],
+  ["quota_exceeded", /quota exceeded|daily quota|rate limit|HTTP 429|\b429\b/i],
   ["timeout", /timeout|timed out|AbortError|deadline exceeded/i],
   ["network_failure", /fetch failed|ECONNRESET|ECONNREFUSED|EPIPE|socket hang up|network error|TLS|DNS|ENOTFOUND/i]
 ]);
@@ -36,6 +36,6 @@ const ERROR_STAGES = Object.freeze([
 /** Extract only a known scheduler stage from a private diagnostic prefix. */
 export function classifyIntelligenceSchedulerStage(value) {
   const message = typeof value === "string" ? value : "";
-  const match = message.match(/(?:^|;\\s*)stage=([a-z_]+)/);
+  const match = message.match(/(?:^|;\s*)stage=([a-z_]+)/);
   return match && ERROR_STAGES.includes(match[1]) ? match[1] : "unknown";
 }
