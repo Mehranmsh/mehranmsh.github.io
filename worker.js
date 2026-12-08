@@ -605,12 +605,6 @@ async function createSocialTables(db) {
       blocked_until INTEGER
     )`,
 
-    `CREATE TABLE IF NOT EXISTS social_ai_daily_budget(
-      day_key TEXT PRIMARY KEY,
-      reserved_neurons INTEGER NOT NULL DEFAULT 0,
-      request_count INTEGER NOT NULL DEFAULT 0,
-      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`,
     `CREATE TABLE IF NOT EXISTS music_project_transfers(
       token_hash TEXT PRIMARY KEY,
       payload_json TEXT NOT NULL,
@@ -9727,7 +9721,7 @@ export default {
                 aiProvider = aiProviderAttempts.find(item => item.provider === "cloudflare") || aiProviderAttempts[0] || null;
               }
             } catch {
-              // AI provider diagnostics are initialized on the first recorded failure.
+              // Private GitHub AI diagnostics are initialized on the first recorded failure.
             }
             try {
               const inbox = await env.DB.prepare(
