@@ -213,7 +213,8 @@ export function observeGithubNativeFindings() {
     storageBackend: "github_checkout",
     automaticAiEnabledInConfig: wrangler?.vars?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true",
     cloudflareD1BindingConfigured: Array.isArray(wrangler?.d1_databases) && wrangler.d1_databases.length > 0,
-    scheduledWorkerWorkflows: scheduledWorkerWorkflows.map(item => item.path),\n    scheduledWorkerQuotaRisk: scheduledWorkerWorkflows.length > 0,
+    scheduledWorkerWorkflows: scheduledWorkerWorkflows.map(item => item.path),
+    scheduledWorkerQuotaRisk: scheduledWorkerWorkflows.length > 0,
     workerCrons: cron
   };
   return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, queueIntegrity, findings, independence };
