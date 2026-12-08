@@ -20,6 +20,21 @@ const RULES = Object.freeze({
     summary: "Remove one explicit standalone console.log statement",
     match: line => /^[\t ]*console\.log\([^()\r\n]*\);?[\t ]*$/.test(line),
     replacement: ""
+  }),
+  "remove-standalone-console-info-v1": Object.freeze({
+    summary: "Remove one explicit standalone console.info statement",
+    match: line => /^[\t ]*console\.info\([^()\r\n]*\);?[\t ]*$/.test(line),
+    replacement: ""
+  }),
+  "remove-standalone-console-warn-v1": Object.freeze({
+    summary: "Remove one explicit standalone console.warn statement",
+    match: line => /^[\t ]*console\.warn\([^()\r\n]*\);?[\t ]*$/.test(line),
+    replacement: ""
+  }),
+  "remove-standalone-console-error-v1": Object.freeze({
+    summary: "Remove one explicit standalone console.error statement",
+    match: line => /^[\t ]*console\.error\([^()\r\n]*\);?[\t ]*$/.test(line),
+    replacement: ""
   })
 });
 
