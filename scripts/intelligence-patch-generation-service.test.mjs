@@ -711,8 +711,8 @@ test("multi-file generation binds every requested source and returns a verified 
         text: JSON.stringify({
           summary: "Update two coordinated modules with matching values",
           files: [
-            { targetPath: targetPaths[0], diff: "--- a/src/app.js\n+++ b/src/app.js\n@@ -1 +1 @@\n-const before = 1;\n+const after = 1;\n" },
-            { targetPath: targetPaths[1], diff: "--- a/scripts/example.test.mjs\n+++ b/scripts/example.test.mjs\n@@ -1 +1 @@\n-const before = 2;\n+const after = 2;\n" }
+            { targetPath: targetPaths[0], diff: "--- a/src/app.js\\n+++ b/src/app.js\\n@@ malformed\\n+const after = 1;\\n" },
+            { targetPath: targetPaths[1], diff: "--- a/scripts/example.test.mjs\\n+++ b/scripts/example.test.mjs\\n@@ malformed\\n+const after = 2;\\n" }
           ]
         })
       };
