@@ -102,6 +102,7 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
     assert.equal(observed.independence.cloudflareD1BindingConfigured, true);
     assert.equal(observed.independence.legacyWorkerD1UseConfirmed, true);
     assert.equal(observed.independence.workerCronD1UseConfirmed, true);
+    assert.equal(observed.independence.workerCronModes[0].handlerMode, "full_scheduler_fallback");
     assert.equal(observed.independence.complexAiBudgetUsesD1, true);
     assert.ok(observed.operationalRisks.some(item => item.code === "complex_ai_budget_reservation_uses_d1"));
     assert.ok(observed.operationalRisks.some(item => item.path === "wrangler.jsonc" && item.code === "cloudflare_worker_cron_d1_usage_confirmed"));
