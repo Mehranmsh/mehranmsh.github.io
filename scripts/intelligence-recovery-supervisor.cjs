@@ -236,6 +236,14 @@ module.exports = async function superviseRunner({
       return "task-outcome-unhealthy";
     }
 
+    // An idle tick proves only that this runner had no claimable work. It cannot
+    // resolve an existing alert about an incomplete package from an earlier run.
+    if (alert && outcome.taskStatuses.length === 0 &&
+        outcome.packageStatuses.length === 0 && outcome.noEligibleTasks === true) {
+      core.setFailed("Runner was idle; no run-scoped completion evidence exists. The existing recovery alert remains open.");
+      return "idle-alert-retained";
+    }
+
     if (alert) {
       await github.rest.issues.createComment({
         ...repository,
