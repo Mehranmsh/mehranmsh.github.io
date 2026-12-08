@@ -158,3 +158,10 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("GitHub-native diagnosis resolves every relative import in the checked-in core", () => {
+  const observed = observeGithubNativeFindings();
+  const missing = observed.importChecks.filter(item => item.present !== true);
+  assert.deepEqual(missing, []);
+});
