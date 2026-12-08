@@ -61,6 +61,8 @@ test("diagnostic summary keeps only bounded aggregate failure evidence", () => {
   }]);
   assert.equal(summary.failureFingerprints[0].count, 3);
   assert.equal("privateUserData" in summary, false);
+  assert.equal("rawPayload" in summary.failureFingerprints[0], false);
+});
 
 test("diagnostic summary preserves bounded request-boundary evidence for remediation", () => {
   const summary = summarizeIntelligenceDiagnostics({
@@ -141,8 +143,6 @@ test("diagnostic summary rejects unallowlisted request metadata", () => {
   assert.deepEqual(item.providerAttempts, []);
 });
 
-  assert.equal("rawPayload" in summary.failureFingerprints[0], false);
-});
 
 
 
