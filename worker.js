@@ -9251,7 +9251,7 @@ export default {
             // enums, and return grouped counts; never return task IDs or raw result text.
             diagnosticStage = "attention_task_failure_summary";
             const attentionFailureRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
-              "SELECT t.status AS task_status,t.action_type,t.last_error_code,t.result_text FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status='attention_required' AND t.status IN ('blocked','failed','cancelled','retry_wait') ORDER BY t.updated_at DESC LIMIT 101"
+              "SELECT t.status AS task_status,t.action_type,t.last_error_code,t.result_text FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE t.status IN ('blocked','failed','cancelled','retry_wait') ORDER BY t.updated_at DESC LIMIT 101"
             ).all());
             // Build real, sanitized root-cause fingerprints from the bounded task evidence.
             // Keep the response explicitly partial: a 100-row sample is not proof that
@@ -9330,13 +9330,11 @@ export default {
               });
             }
             const objectiveVerification = [];
-            const objectiveReportShapes = {};
+            
             for (const [packageId, item] of objectivePackages) {
               let scope = {};
               try { scope = JSON.parse(item.scopeJson || "{}"); } catch { scope = {}; }
               const verification = verifyIntelligenceObjective(scope.acceptanceCriteria, item.tasks);
-              const summaryKey = verification.reason;
-              objectiveReportShapes[summaryKey] = (objectiveReportShapes[summaryKey] || 0) + 1;
               objectiveVerification.push({
                 verified: verification.verified,
                 passed: Math.max(0, Number(verification.passed) || 0),
@@ -9419,7 +9417,7 @@ export default {
                 objectiveVerification,
                 objectiveReportShapes: reportShapeCounts,
                 failureEvidence: {
-                  scope: "attention_required_packages",
+                  scope: "all_work_packages",
                   sampleLimit: 100,
                   inspected: inspectedFailureRows.length,
                   truncated: failureSampleTruncated
