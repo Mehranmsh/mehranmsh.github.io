@@ -501,6 +501,8 @@ test("single-file generation retries one context-only response with bounded corr
   assert.equal(aiCalls, 2);
   assert.match(retrySystem, /exact immutable-source validation/);
   assert.match(retrySystem, /one valid hunk/);
+  assert.match(retrySystem, /contains_non_addition/);
+  assert.match(retrySystem, /\"contexts\":1/);
   assert.match(result.artifact.diff, /\+\/\/ readiness regression assertion/);
 });
 
