@@ -57,9 +57,9 @@ export function classifyIntelligenceTaskNextError(error) {
     const column = columnMatch[1].toLowerCase();
     const qualifiedTable = message.match(/(?:no such column:\s*|has no column named\s*)([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)/i)?.[1]?.toLowerCase();
     if (qualifiedTable && TABLE_COLUMNS[qualifiedTable]?.has(column)) return "missing_column_" + qualifiedTable + "_" + column;
+    if (column === "work_package_id" || column === "action_type" || column === "agent_claimed_at" || column === "requires_approval") return "missing_task_column_" + column;
     const matchingTables = Object.entries(TABLE_COLUMNS).filter(([, columns]) => columns.has(column)).map(([table]) => table);
     if (matchingTables.length === 1) return "missing_column_" + matchingTables[0] + "_" + column;
-    if (column === "work_package_id" || column === "action_type" || column === "agent_claimed_at" || column === "requires_approval") return "missing_task_column_" + column;
     return "missing_column";
   }
   if (/d1_error|database error|internal database error/i.test(message) || code === "d1_internal_error" || status >= 500) return "d1_internal_error";
