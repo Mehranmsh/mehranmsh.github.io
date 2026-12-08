@@ -27,6 +27,7 @@ const patchStoreImport = 'import { storePrivatePatchArtifact, verifyPrivatePatch
 const patchPolicyImport = 'import { isAllowedPatchPath, isAllowedInspectionPath, normalizeInspectionPaths } from "./scripts/intelligence-patch-policy.mjs";';
 const patchGenerationImport = 'import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";';
 const deterministicRepairImport = 'import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";';
+const repairRoutingImport = 'import { selectDeterministicRepairRuleForObjective } from "./scripts/intelligence-repair-routing.mjs";';
 const inboxSchemaImport = 'import { validatePrivateIntelligenceMission, classifyPrivateIntelligenceMission, resolvePrivateIntelligenceInspectionPaths } from "./scripts/intelligence-inbox-schema.mjs";';
 const routinePlannerImport = 'import { buildDeterministicRoutinePlan, bindTrustedIntelligenceMissionBaseSha } from "./scripts/intelligence-routine-planner.mjs";';
 const memoryRankingImport = 'import { selectMemoryContext } from "./scripts/intelligence-memory-ranking.mjs";';
