@@ -935,7 +935,7 @@ test("patch generation prompt treats source as untrusted and fixes the narrow ou
   assert.equal(prompt.ok, true);
   assert.match(prompt.system, /untrusted data/);
   assert.match(prompt.system, /single allowlisted MEHRAN MSH application source file/);
-  assert.match(prompt.system, /exactly one @@ hunk/);
+  assert.match(prompt.system, /exactly one bounded @@ hunk/);
   assert.match(prompt.system, /160 changed lines/);
   assert.doesNotMatch(prompt.system, /\+NEW_LINE,1/);
   assert.ok(prompt.system.includes("scripts/intelligence-capabilities.test.mjs"));
@@ -943,7 +943,8 @@ test("patch generation prompt treats source as untrusted and fixes the narrow ou
   assert.match(prompt.user, /const example = true/);
   assert.equal(buildPatchGenerationPrompt({ baseSha: "bad", objective: "A valid objective here", source }).code, "invalid_base_sha");
   assert.equal(buildPatchGenerationPrompt({ baseSha: "a".repeat(40), objective: "short", source }).code, "invalid_objective");
-  assert.equal(PATCH_GENERATION_POLICY.appendOnly, true);
+  assert.equal(PATCH_GENERATION_POLICY.appendOnly, false);
+  assert.equal(PATCH_GENERATION_POLICY.boundedHunks, true);
   assert.equal(PATCH_GENERATION_POLICY.appliesChanges, false);
 });
 
@@ -996,7 +997,7 @@ test("append-only hunk canonicalizer refuses to relocate context-bearing additio
   assert.equal(canonicalizeAppendOnlyHunkHeader(unsafe, 100), unsafe);
 });
 
-test("append-only canonicalizer uses the caller-selected allowlisted target path", () => {
+test("patch hunk preservation keeps caller-selected path and model coordinates", () => {
   const path = "scripts/intelligence-remediation-planner.mjs";
   const generated = [
     `--- a/${path}`,
@@ -1006,13 +1007,7 @@ test("append-only canonicalizer uses the caller-selected allowlisted target path
     ""
   ].join("\n");
   const canonical = canonicalizeAppendOnlyHunkHeader(generated, 20, path);
-  assert.equal(canonical, [
-    `--- a/${path}`,
-    `+++ b/${path}`,
-    "@@ -20,0 +21,1 @@",
-    "+const appended = true;",
-    ""
-  ].join("\n"));
+  assert.equal(canonical, generated);
   assert.equal(canonicalizeAppendOnlyHunkHeader(generated, 20, "worker.js"), generated);
 });
 
@@ -1029,6 +1024,35 @@ test("generated patch validator rejects replacements, non-EOF hunks, and extra f
   assert.equal(validateGeneratedPatch({ ...base, diff: replacement }).code, "generated_patch_not_append_only");
   assert.equal(validateGeneratedPatch({ ...base, diff: nonEof }).code, "generated_patch_not_at_eof");
   assert.equal(validateGeneratedPatch({ ...base, diff: nonEof.replace(path, "worker.js") }).code, "patch_path_mismatch");
+});
+
+test("generated bounded hunks verify exact source lines and anchor non-EOF insertions", () => {
+  const path = "src/app.js";
+  const source = "const first = true;\nconst second = true;\n";
+  const base = {
+    baseSha: "c".repeat(40),
+    source,
+    sourceLineCount: 2,
+    targetPath: path,
+    summary: "Replace a verified application flag"
+  };
+  const replacement = [
+    `--- a/${path}`, `+++ b/${path}`, "@@ -1,1 +1,1 @@",
+    "-const first = true;", "+const first = false;", ""
+  ].join("\n");
+  const valid = validateGeneratedPatch({ ...base, diff: replacement });
+  assert.equal(valid.ok, true);
+  assert.equal(valid.mode, "bounded_hunk_validate_only");
+  assert.equal(valid.additions, 1);
+  assert.equal(valid.deletions, 1);
+  assert.equal(Object.hasOwn(valid, "content"), false);
+  const mismatch = replacement.replace("-const first = true;", "-const missing = true;");
+  assert.equal(validateGeneratedPatch({ ...base, diff: mismatch }).code, "deletion_mismatch");
+  const unanchoredInsertion = [
+    `--- a/${path}`, `+++ b/${path}`, "@@ -1,0 +2,1 @@",
+    "+const inserted = true;", ""
+  ].join("\n");
+  assert.equal(validateGeneratedPatch({ ...base, diff: unanchoredInsertion }).code, "unanchored_insertion");
 });
 
 test("Workers AI patch generation rejects stale bases before budget or model use", async () => {
@@ -1065,7 +1089,7 @@ test("Workers AI patch generation bounds streamed source before budget or model 
   assert.equal(modelCalls, 0);
 });
 
-test("Workers AI patch generation validates and envelopes only an append-only diff", async () => {
+test("Workers AI patch generation validates and envelopes a bounded source-verified diff", async () => {
   const source = "const original = true;\n";
   const baseSha = "d".repeat(40);
   let budgetAmount = 0;
@@ -1195,8 +1219,9 @@ test("Workers AI patch generation fails closed on budget denial and unsafe model
     }) }; } } },
     reserveBudget: async () => ({ allowed: true })
   });
-  assert.equal(unsafe.ok, false);
-  assert.equal(unsafe.code, "generated_patch_not_append_only");
+  assert.equal(unsafe.ok, true);
+  assert.equal(unsafe.validation.mode, "bounded_hunk_validate_only");
+  assert.equal(unsafe.validation.deletions, 1);
 });
 
 
@@ -1706,7 +1731,7 @@ test("proposal PR runner imports the patch applier from its own scripts director
   assert.ok(!runnerSource.includes(["from", '"./scripts/intelligence-patch-apply.mjs"'].join(" ")));
 });
 
-test("patch application is in-memory only and rejects stale or non-append-only patches", () => {
+test("patch application is in-memory only and supports exact-source replacements while rejecting stale bases", () => {
   const baseSha = "a".repeat(40);
   const targetPath = "scripts/intelligence-capabilities.test.mjs";
   const source = "const existing = true;\n";

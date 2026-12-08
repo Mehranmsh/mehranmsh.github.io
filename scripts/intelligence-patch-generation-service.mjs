@@ -173,23 +173,9 @@ async function readBoundedText(response, maxBytes) {
  * The returned artifact is validated but not stored or applied.
  */
 export function canonicalizeAppendOnlyHunkHeader(diff, sourceLineCount, targetPath = "scripts/intelligence-capabilities.test.mjs") {
-  if (typeof diff !== "string" || !Number.isInteger(sourceLineCount) || sourceLineCount < 1 || !isAllowedPatchPath(targetPath)) return diff;
-  const lines = diff.endsWith("\n") ? diff.slice(0, -1).split("\n") : diff.split("\n");
-  const target = `--- a/${targetPath}`;
-  const replacement = `+++ b/${targetPath}`;
-  if (lines.length < 4 || lines[0] !== target || lines[1] !== replacement) return diff;
-  const payload = lines.slice(3);
-  // Added blank lines must be encoded as "+"; context and unprefixed blanks
-  // are rejected so additions are never silently moved to a different location.
-  // Never relocate model-authored additions by stripping context. Context can
-  // indicate an intended mid-file insertion; moving it to EOF would change
-  // semantics. Ask the bounded corrective retry to return pure additions.
-  if (!payload.length || payload.some(line => !line.startsWith("+"))) return diff;
-  const additions = payload;
-  if (!additions.length) return diff;
-  lines.splice(3, lines.length - 3, ...additions);
-  lines[2] = `@@ -${sourceLineCount},0 +${sourceLineCount + 1},${additions.length} @@`;
-  return lines.join("\n") + "\n";
+  // Preserve model-authored coordinates and context. Validation applies the hunk
+  // against the exact immutable source; never relocate edits to EOF.
+  return diff;
 }
 
 export function inspectGeneratedDiffShape(diff, targetPath = "scripts/intelligence-capabilities.test.mjs") {
@@ -274,7 +260,7 @@ async function generateMultiFilePatchArtifact({
       "Return exactly one JSON object with string summary and files array. Each files item must contain exactly targetPath and diff.",
       "Include exactly one item for every requested path, in the same order, with no duplicates or extra paths.",
       "Each diff must change exactly its named file, begin with --- a/PATH and +++ b/PATH, and contain exactly one @@ hunk.",
-      "Every generated diff must be additions-only at the exact end of its immutable source file: add one or more lines, never delete or replace, and do not include context lines or unprefixed blank separators. The trusted canonicalizer computes the EOF hunk coordinates and counts. If a safe additive change cannot satisfy the objective, return an empty files array.",
+      "Every generated diff must contain one bounded hunk that may add, delete, or replace lines only as required by the objective. Context and deleted lines must exactly match the immutable source; use the original line numbers shown in the source excerpts. Keep each hunk fully inside one supplied original line range. If exact context is absent or ambiguous, return an empty files array.",
       "No diff --git, index, rename, binary, mode, metadata, or additional file headers inside a diff.",
       "Each file may change at most 160 lines; the entire set may change at most 240 lines and contain at most 32768 UTF-8 bytes of diff data.",
       "Do not access or alter secrets, credentials, wallet data, user-private data, auth/security/identity/payment/transaction code, Worker control plane, protected Intelligence executor/policy files, workflows, dependencies, or deployment configuration.",
@@ -364,7 +350,7 @@ async function generateMultiFilePatchArtifact({
     const canonicalDiff = canonicalizeAppendOnlyHunkHeader(normalized, sourceLineCount, sourceFile.targetPath);
     const checked = validateGeneratedPatch({
       baseSha, targetPath: sourceFile.targetPath, summary: generated.summary,
-      sourceLineCount, diff: canonicalDiff
+      source: sourceFile.source, sourceLineCount, diff: canonicalDiff
     });
     if (!checked.ok) return {
       ...checked,
@@ -591,51 +577,43 @@ export async function generatePatchArtifact({
     baseSha,
     targetPath,
     summary: generated.summary,
+    source,
     sourceLineCount,
     diff: canonicalDiff
   });
   let correctiveRetryAttempted = false;
-  if (!validated.ok) {
-    const shape = inspectGeneratedDiffShape(canonicalDiff, targetPath);
-    const contextOnly = shape.exactPath === true && shape.additions === 0 &&
-      shape.deletions === 0 && shape.contexts > 0;
-    const malformedAdditionsOnly = shape.exactPath === true && shape.additions > 0 &&
-      (shape.deletions > 0 || shape.contexts > 0 || shape.blankPayloadLines > 0 ||
-        shape.metadataLines > 0 || shape.reason !== "eligible_for_header_repair");
-    if ((contextOnly || malformedAdditionsOnly) && typeof runAI === "function") {
-      correctiveRetryAttempted = true;
-      const retryReason = contextOnly
-        ? "the previous response contained only unchanged context and zero added/deleted lines"
-        : "the previous response was not a valid additions-only patch";
-      const retryMessages = [
-        { role: "system", content: prompt.system + " IMPORTANT CORRECTION: " + retryReason + ". This retry must contain one or more real added source lines and no deletions, context lines, blank separators, or metadata. Every payload line must start with +. If no safe additive change is justified, return an empty diff." },
-        { role: "user", content: prompt.user + "\n\nCorrection: the previous diff was rejected. Return a minimal additions-only patch: exactly one hunk, no context, no deletions, no blank separators, and every payload line prefixed with +. The hunk header must match the added line count. Return the required JSON schema." }
-      ];
-      let retryInference;
-      try {
-        retryInference = await runAI({ messages: retryMessages, maxTokens: 2200, temperature: 0.1 });
-      } catch {
-        return fail("model_request_failed");
-      }
-      if (!retryInference?.ok) return {
-        ok: false,
-        code: retryInference?.code || "model_request_failed",
-        ...(retryInference?.diagnostic && typeof retryInference.diagnostic === "object" ? { diagnostic: retryInference.diagnostic } : {})
-      };
-      parsed = parseSingleFileModelOutput(retryInference.text);
-      if (!parsed.ok) return parsed;
-      generated = parsed.generated;
-      normalizedDiff = normalizeGeneratedDiff(generated.diff);
-      if (normalizedDiff === null) return fail("model_diff_encoding_invalid");
-      canonicalDiff = canonicalizeAppendOnlyHunkHeader(normalizedDiff, sourceLineCount, targetPath);
-      validated = validateGeneratedPatch({
-        baseSha,
-        targetPath,
-        summary: generated.summary,
-        sourceLineCount,
-        diff: canonicalDiff
-      });
+  if (!validated.ok && typeof runAI === "function" && typeof generated.diff === "string" && generated.diff.trim()) {
+    correctiveRetryAttempted = true;
+    const retryReason = "the previous unified diff failed exact immutable-source validation (" + validated.code + ")";
+    const retryMessages = [
+      { role: "system", content: prompt.system + " IMPORTANT CORRECTION: " + retryReason + ". Return one valid hunk using exact original lines and coordinates from the supplied source. Replacements must show the exact old line prefixed with - and the new line prefixed with +; unchanged context lines must be prefixed with one space. Do not move changes to another location. If the objective cannot be met safely, return an empty diff." },
+      { role: "user", content: prompt.user + "\n\nCorrection: the previous diff did not validate against the immutable source. Rebuild the smallest exact one-hunk diff with correct original line numbers, exact context/deletion lines, and only the requested change. Return the required JSON schema." }
+    ];
+    let retryInference;
+    try {
+      retryInference = await runAI({ messages: retryMessages, maxTokens: 2200, temperature: 0.1 });
+    } catch {
+      return fail("model_request_failed");
     }
+    if (!retryInference?.ok) return {
+      ok: false,
+      code: retryInference?.code || "model_request_failed",
+      ...(retryInference?.diagnostic && typeof retryInference.diagnostic === "object" ? { diagnostic: retryInference.diagnostic } : {})
+    };
+    parsed = parseSingleFileModelOutput(retryInference.text);
+    if (!parsed.ok) return parsed;
+    generated = parsed.generated;
+    normalizedDiff = normalizeGeneratedDiff(generated.diff);
+    if (normalizedDiff === null) return fail("model_diff_encoding_invalid");
+    canonicalDiff = canonicalizeAppendOnlyHunkHeader(normalizedDiff, sourceLineCount, targetPath);
+    validated = validateGeneratedPatch({
+      baseSha,
+      targetPath,
+      summary: generated.summary,
+      source,
+      sourceLineCount,
+      diff: canonicalDiff
+    });
   }
 
   const finalMainCommit = await fetchCurrentMainCommit(fetchImpl);
