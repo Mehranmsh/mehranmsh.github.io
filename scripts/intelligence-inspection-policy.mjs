@@ -5,6 +5,7 @@
  * size guards before reading source.
  */
 const ALLOWED_PATHS = new Set([
+  "index.html",
   "worker.js",
   "scripts/intelligence-agent.mjs",
   "scripts/intelligence-capabilities.mjs",
