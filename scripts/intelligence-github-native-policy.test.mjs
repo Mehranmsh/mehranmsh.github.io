@@ -63,6 +63,7 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
       "worker.js",
       "wrangler.jsonc",
       "scripts/intelligence-github-native-tick.mjs",
+      "scripts/worker-smoke.test.mjs",
       "scripts/intelligence-github-native-queue.mjs",
       ".github/workflows/intelligence-github-native.yml",
       ".github/workflows/mehran-intelligence-runner.yml",
@@ -81,6 +82,8 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
       mkdirSync(join(root, path, ".."), { recursive: true });
       const fixture = path === "worker.js"
         ? 'const a = "/agent/v1/work-packages/scope-diagnostics"; const b = "/agent/v1/missions/plan"; const worker = { async scheduled(controller, env, ctx) { if (env.DB) await env.DB.prepare("SELECT 1").first(); } }; async function runIntelligenceAI(env, options) { if (env.DB) await env.DB.prepare("SELECT 1").first(); await reserveSocialWorkersAIBudget(env); }\n'
+        : path === "scripts/worker-smoke.test.mjs"
+          ? '// import "./scripts/not-real.mjs";\n'
         : path === "scripts/intelligence-self-improvement.mjs"
           ? 'const a = "/agent/v1/work-packages/scope-diagnostics"; const b = "/agent/v1/missions/plan";\n'
         : path === "wrangler.jsonc"
@@ -95,6 +98,8 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
 
     const observed = observeGithubNativeFindings();
     assert.deepEqual(observed.findings, []);
+    assert.ok(observed.importScan.excludedTestFiles >= 1);
+    assert.ok(observed.importChecks.every(item => item.source !== "scripts/worker-smoke.test.mjs"));
     assert.equal(observed.independence.automaticAiEnabledInConfig, true);
     assert.equal(observed.independence.aiRequiredForThisTick, false);
     assert.equal(observed.independence.d1RequiredForThisTick, false);
