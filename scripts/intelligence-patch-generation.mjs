@@ -129,7 +129,7 @@ export function buildPatchGenerationPrompt({ baseSha, objective, source, targetP
 export function validateGeneratedPatch({ baseSha, summary, diff, source, sourceLineCount, targetPath = "scripts/intelligence-capabilities.test.mjs" }) {
   if (typeof source !== "string" || !source.trim() ||
       new TextEncoder().encode(source).byteLength > 128 * 1024) return fail("invalid_source");
-  const actualLineCount = source.split("\\n").length - (source.endsWith("\\n") ? 1 : 0);
+  const actualLineCount = source.split("\n").length - (source.endsWith("\n") ? 1 : 0);
   if (!Number.isSafeInteger(sourceLineCount) || sourceLineCount < 1 || sourceLineCount > 20000 ||
       actualLineCount !== sourceLineCount) return fail("invalid_source_line_count");
   const applied = applyValidatedPatchInMemory({
