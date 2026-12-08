@@ -1,18 +1,9 @@
 name: MEHRAN INTELLIGENCE one-shot Worker D1 diagnostic
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/intelligence-worker-d1-diagnostic.yml"
-      - "worker.js"
-      - "scripts/intelligence-d1-readonly-diagnostic.mjs"
-      - "scripts/intelligence-d1-readonly-diagnostic.test.mjs"
+  # Deliberately manual-only: routine pushes and deployments must not probe D1
+  # or consume its separate read quota.
   workflow_dispatch:
-  workflow_run:
-    workflows: ["Deploy Cloudflare Worker"]
-    types: [completed]
-    branches: [main]
 
 permissions:
   contents: read
