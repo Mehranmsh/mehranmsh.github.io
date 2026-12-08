@@ -209,3 +209,24 @@ test("GitHub-native diagnosis resolves every relative import in the checked-in c
   assert.ok(observed.workflowInventory.length > 0);
   assert.ok(observed.queueIntegrity && Array.isArray(observed.queueIntegrity.malformed));
 });
+
+
+test("GitHub-native diagnosis still flags an AI budget helper that directly uses D1", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-ai-budget-d1-diagnostic-"));
+  try {
+    process.chdir(root);
+    writeFileSync("worker.js", [
+      "async function runIntelligenceAI(env) { return reserveSocialWorkersAIBudget(env, 100, \"intelligence\"); }",
+      "async function reserveSocialWorkersAIBudget(env) { return env.DB.prepare(\"SELECT 1\").first(); }"
+    ].join("\\n"));
+    writeFileSync("wrangler.jsonc", JSON.stringify({ triggers: { crons: [] } }));
+    const observed = observeGithubNativeFindings();
+    assert.equal(observed.independence.complexAiBudgetUsesD1, true);
+    assert.equal(observed.independence.aiBudgetStorage, "cloudflare_d1");
+    assert.ok(observed.operationalRisks.some(item => item.code === "complex_ai_budget_reservation_uses_d1"));
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
