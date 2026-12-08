@@ -60,7 +60,7 @@ export function classifyIntelligenceTaskNextError(error) {
     if (TABLE_COLUMNS.intelligence_tasks.has(column)) return "missing_task_column_" + column;
     const matchingTables = Object.entries(TABLE_COLUMNS).filter(([, columns]) => columns.has(column)).map(([table]) => table);
     if (matchingTables.length === 1) return "missing_column_" + matchingTables[0] + "_" + column;
-    return "missing_column";
+    return matchingTables.length > 1 ? "missing_column" : "unknown_database_error";
   }
   if (/d1_error|database error|internal database error/i.test(message) || code === "d1_internal_error" || status >= 500) return "d1_internal_error";
   if (/binding.*missing|missing.*binding/i.test(message)) return "missing_binding";
