@@ -21,13 +21,9 @@ test("GitHub-native executor never marks an unimplemented bounded repair as comp
       mkdirSync(join(root, path, ".."), { recursive: true });
       const fixture = path === "wrangler.jsonc"
         ? JSON.stringify({ vars: { MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }, triggers: { crons: [] } })
-        : path === "scripts/intelligence-github-native-repair-runner.mjs"
-          ? 'const dockerArgs = ["--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m", "--cpus", "1", "--mount", "dst=/workspace,readonly"]; const pathGuard = "isAllowedPatchPath startsWith(root + sep) lstatSync mission.base_sha !== baseSha"; const tests = "node --check worker.js && node --test"; const auto = "--auto"; // "pr", "create" timeout: 240000 d1_required: false ai_required: false\n'
-          : path === ".github/workflows/mehran-intelligence-runner.yml"
-          ? 'name: legacy runner\non:\n  workflow_dispatch:\nenv:\n  MEHRAN_AGENT_URL: https://example.workers.dev\n'
-          : path.startsWith(".github/workflows/")
-            ? 'name: fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n'
-            : "// fixture\n";
+        : path === ".github/workflows/intelligence-github-native.yml"
+          ? 'name: native fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n'
+        : "// fixture\n";
       writeFileSync(join(root, path), fixture + (path === ".github/workflows/intelligence-github-native.yml" ? "\nREPORTS_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}\n" : ""));
     }
     const mission = {
@@ -90,8 +86,12 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
         ? JSON.stringify({ d1_databases: [{ binding: "DB" }], vars: { MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }, triggers: { crons: [] } })
         : path === "scripts/intelligence-github-native-repair-runner.mjs"
           ? 'const dockerArgs = ["--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m", "--cpus", "1", "--mount", "dst=/workspace,readonly"]; const pathGuard = "isAllowedPatchPath startsWith(root + sep) lstatSync mission.base_sha !== baseSha"; const tests = "node --check worker.js && node --test"; // "pr", "create" --auto timeout: 240000 d1_required: false ai_required: false\n'
-          : path.startsWith(".github/workflows/")
-            ? 'name: fixture\non:\n  schedule:\n    - cron: "20 * * * *"\nenv:\n  MEHRAN_AGENT_URL: https://example.workers.dev\n  SELF_REPAIR: runIntelligenceSelfRepair\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n'
+        : path === ".github/workflows/mehran-intelligence-runner.yml"
+          ? 'name: legacy runner\non:\n  workflow_dispatch:\nenv:\n  MEHRAN_AGENT_URL: https://example.workers.dev\n'
+        : path === ".github/workflows/intelligence-github-native.yml"
+          ? 'name: native fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n'
+        : path.startsWith(".github/workflows/")
+          ? 'name: fixture\non:\n  workflow_dispatch:\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n'
             : "// fixture\n";
       writeFileSync(join(root, path), fixture + (path === ".github/workflows/intelligence-github-native.yml" ? "\nREPORTS_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}\n" : ""));
     }
@@ -165,7 +165,7 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
     ];
     for (const path of files) {
       mkdirSync(join(root, path, ".."), { recursive: true });
-      const fixture = path === "worker.js" ? "export const = ;\\n"
+      const fixture = path === "worker.js" ? "const = ;\\n"
         : path.endsWith(".py") ? "def broken(:\\n    pass\\n"
         : path === "scripts/intelligence-github-native-tick.mjs" ? 'import "./missing-module.mjs";\nexport const ok = true;\n'
         : path === "wrangler.jsonc" ? "{}"

@@ -309,7 +309,7 @@ export function observeGithubNativeFindings() {
     cloudflareD1BindingConfigured: Array.isArray(wrangler?.d1_databases) && wrangler.d1_databases.length > 0,
     scheduledWorkerWorkflows: scheduledWorkerWorkflows.map(item => item.path),
     scheduledWorkerQuotaRisk: scheduledWorkerWorkflows.length > 0,
-    legacyWorkerD1UseConfirmed: operationalRisks.some(item => item.confirmedD1Use),
+    legacyWorkerD1UseConfirmed: operationalRisks.some(item => item.code === "scheduled_cloudflare_worker_d1_usage_confirmed"),
     workerCronD1UseConfirmed,
     workerCronModes,
     complexAiBudgetUsesD1,
