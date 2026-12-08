@@ -599,11 +599,17 @@ export async function generatePatchArtifact({
     const shape = inspectGeneratedDiffShape(canonicalDiff, targetPath);
     const contextOnly = shape.exactPath === true && shape.additions === 0 &&
       shape.deletions === 0 && shape.contexts > 0;
-    if (contextOnly && typeof runAI === "function") {
+    const malformedAdditionsOnly = shape.exactPath === true && shape.additions > 0 &&
+      (shape.deletions > 0 || shape.contexts > 0 || shape.blankPayloadLines > 0 ||
+        shape.metadataLines > 0 || shape.reason !== "eligible_for_header_repair");
+    if ((contextOnly || malformedAdditionsOnly) && typeof runAI === "function") {
       correctiveRetryAttempted = true;
+      const retryReason = contextOnly
+        ? "the previous response contained only unchanged context and zero added/deleted lines"
+        : "the previous response was not a valid additions-only patch";
       const retryMessages = [
-        { role: "system", content: prompt.system + " IMPORTANT CORRECTION: the previous response contained only unchanged context and zero added/deleted lines, so it was not a patch. This retry must contain at least one real added or deleted source line. Do not return context-only output. If no safe change is justified, return an empty diff." },
-        { role: "user", content: prompt.user + "\n\nCorrection: the prior output was rejected because it contained zero additions and zero deletions. Produce a real, minimal change that directly satisfies the objective, using only the supplied source and original line numbers. Return the required JSON schema." }
+        { role: "system", content: prompt.system + " IMPORTANT CORRECTION: " + retryReason + ". This retry must contain one or more real added source lines and no deletions, context lines, blank separators, or metadata. Every payload line must start with +. If no safe additive change is justified, return an empty diff." },
+        { role: "user", content: prompt.user + "\n\nCorrection: the previous diff was rejected. Return a minimal additions-only patch: exactly one hunk, no context, no deletions, no blank separators, and every payload line prefixed with +. The hunk header must match the added line count. Return the required JSON schema." }
       ];
       let retryInference;
       try {
