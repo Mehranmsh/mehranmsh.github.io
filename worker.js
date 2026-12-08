@@ -3,6 +3,7 @@ import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from
 import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";
 import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";
 import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";
+import { selectDeterministicRepairRuleForObjective } from "./scripts/intelligence-repair-routing.mjs";
 import { isAllowedPatchPath, isAllowedInspectionPath, normalizeInspectionPaths } from "./scripts/intelligence-patch-policy.mjs";
 import { validatePrivateIntelligenceMission, classifyPrivateIntelligenceMission, resolvePrivateIntelligenceInspectionPaths } from "./scripts/intelligence-inbox-schema.mjs";
 import { selectMemoryContext } from "./scripts/intelligence-memory-ranking.mjs";
@@ -6420,6 +6421,11 @@ export function validateIntelligenceWorkPackage(input) {
     const patchBaseSha = actionType === "propose_code_patch" ? item?.baseSha : undefined;
     const validPatchBaseSha = actionType !== "propose_code_patch" || (typeof patchBaseSha === "string" && /^[a-f0-9]{40}$/.test(patchBaseSha));
     const deterministicOnly = actionType === "propose_code_patch" ? item?.deterministicOnly : undefined;
+    // Promote only a uniquely recognized, non-negated objective into the deterministic queue.
+    // The runner still verifies the immutable source and exact repair rule before generation.
+    const inferredDeterministicOnly = actionType === "propose_code_patch" &&
+      deterministicOnly === undefined && patchTargetPaths?.length === 1 &&
+      selectDeterministicRepairRuleForObjective(patchObjective) !== null;
     const validDeterministicOnly = actionType !== "propose_code_patch" ||
       deterministicOnly === undefined || typeof deterministicOnly === "boolean";
     if (!taskId || !/^[A-Za-z0-9._:-]{1,80}$/.test(taskId) || known.has(taskId) || !taskTitle) {
@@ -6456,7 +6462,7 @@ export function validateIntelligenceWorkPackage(input) {
       return fail("Required tasks cannot depend on deferred optional AI tasks.");
     }
     known.add(taskId);
-    normalized.push({ taskId, title: taskTitle, description, actionType, dependencies, ...(paths ? { paths } : {}), ...(baseSha ? { baseSha } : {}), ...(patchBaseSha ? { baseSha: patchBaseSha } : {}), ...(patchObjective ? { objective: patchObjective.trim() } : {}), ...(actionType === "propose_code_patch" ? (patchTargetPaths.length === 1 ? { targetPath: patchTargetPaths[0] } : { targetPaths: patchTargetPaths }) : {}), ...(typeof deterministicOnly === "boolean" ? { deterministicOnly } : {}) });
+    normalized.push({ taskId, title: taskTitle, description, actionType, dependencies, ...(paths ? { paths } : {}), ...(baseSha ? { baseSha } : {}), ...(patchBaseSha ? { baseSha: patchBaseSha } : {}), ...(patchObjective ? { objective: patchObjective.trim() } : {}), ...(actionType === "propose_code_patch" ? (patchTargetPaths.length === 1 ? { targetPath: patchTargetPaths[0] } : { targetPaths: patchTargetPaths }) : {}), ...(typeof deterministicOnly === "boolean" ? { deterministicOnly } : inferredDeterministicOnly ? { deterministicOnly: true } : {}) });
   }
   return { ok: true, idempotencyKey, title, objective, priority, scope, scopeJson, tasks: normalized };
 }

@@ -46,6 +46,17 @@ function objectiveIntent(objective) {
 }
 
 /**
+ * Identify a unique, non-negated deterministic intent before queue selection.
+ * Source matching remains mandatory in the runner before any patch is generated.
+ */
+export function selectDeterministicRepairRuleForObjective(objective) {
+  const candidates = objectiveIntent(String(objective || ""));
+  const positive = candidates.filter(candidate => candidate.positive);
+  if (positive.length !== 1 || positive[0].negative) return null;
+  return positive[0].ruleId;
+}
+
+/**
  * Choose a repair path only when one deterministic rule matches both the
  * immutable source and the stated objective. Ambiguous or unrelated tasks
  * stay on the quota-guarded AI path; unsafe inputs remain blocked.

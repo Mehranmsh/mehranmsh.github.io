@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
+import { planIntelligenceRepairRoute, selectDeterministicRepairRuleForObjective } from "./intelligence-repair-routing.mjs";
 
 const baseSha = "a".repeat(40);
 const targetPath = "scripts/example.js";
@@ -190,4 +190,13 @@ test("does not remove console.error when Persian objective says preserve it", ()
     source: 'console.error("keep");\n'
   });
   assert.equal(route.mode, "quota_guarded_ai_fallback");
+});
+
+
+test("identifies unique deterministic repair intents for queue routing", () => {
+  assert.equal(selectDeterministicRepairRuleForObjective("Remove the standalone debugger statement"), "remove-standalone-debugger-v1");
+  assert.equal(selectDeterministicRepairRuleForObjective("دستور console.warn را حذف کن"), "remove-standalone-console-warn-v1");
+  assert.equal(selectDeterministicRepairRuleForObjective("Do not remove console.log; preserve it"), null);
+  assert.equal(selectDeterministicRepairRuleForObjective("Remove debugger and trim trailing whitespace"), null);
+  assert.equal(selectDeterministicRepairRuleForObjective("Investigate why the patch failed and improve the planner"), null);
 });

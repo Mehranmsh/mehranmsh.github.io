@@ -27,6 +27,7 @@ const patchStoreImport = 'import { storePrivatePatchArtifact, verifyPrivatePatch
 const patchPolicyImport = 'import { isAllowedPatchPath, isAllowedInspectionPath, normalizeInspectionPaths } from "./scripts/intelligence-patch-policy.mjs";';
 const patchGenerationImport = 'import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";';
 const deterministicRepairImport = 'import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";';
+const repairRoutingImport = 'import { selectDeterministicRepairRuleForObjective } from "./scripts/intelligence-repair-routing.mjs";';
 const inboxSchemaImport = 'import { validatePrivateIntelligenceMission, classifyPrivateIntelligenceMission, resolvePrivateIntelligenceInspectionPaths } from "./scripts/intelligence-inbox-schema.mjs";';
 const routinePlannerImport = 'import { buildDeterministicRoutinePlan, bindTrustedIntelligenceMissionBaseSha } from "./scripts/intelligence-routine-planner.mjs";';
 const memoryRankingImport = 'import { selectMemoryContext } from "./scripts/intelligence-memory-ranking.mjs";';
@@ -49,7 +50,7 @@ const schemaCacheImport = 'import { runIntelligenceD1SchemaOnce } from "./script
 const d1SelfDiagnosticImport = 'import { runIntelligenceD1ReadOnlySelfDiagnostic } from "./scripts/intelligence-d1-readonly-diagnostic.mjs";';
 const packageCompletionImport = 'import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";';
 if (!workerSource.includes(capabilityImport) || !workerSource.includes(patchStoreImport) || !workerSource.includes(patchPolicyImport) ||
-    !workerSource.includes(patchGenerationImport) || !workerSource.includes(deterministicRepairImport) || !workerSource.includes(inboxSchemaImport) ||
+    !workerSource.includes(patchGenerationImport) || !workerSource.includes(deterministicRepairImport) || !workerSource.includes(repairRoutingImport) || !workerSource.includes(inboxSchemaImport) ||
     !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(githubApiErrorsImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(taskNextErrorClassifierImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport) || !workerSource.includes(aiBudgetPolicyImport) || !workerSource.includes(providerDiagnosticsImport) || !workerSource.includes(packageCompletionImport) || !workerSource.includes(d1RetryImport) || !workerSource.includes(schemaCacheImport) || !workerSource.includes(d1SelfDiagnosticImport)) {
   throw new Error("Worker capability, patch storage, or private inbox schema imports were not found");
 }
@@ -59,6 +60,7 @@ const patchStoreSource = await readFile(new URL("./intelligence-private-patch-st
 const patchGenerationPromptSource = await readFile(new URL("./intelligence-patch-generation.mjs", import.meta.url), "utf8");
 const patchGenerationServiceSource = await readFile(new URL("./intelligence-patch-generation-service.mjs", import.meta.url), "utf8");
 const deterministicRepairSource = await readFile(new URL("./intelligence-deterministic-repair.mjs", import.meta.url), "utf8");
+const repairRoutingSource = await readFile(new URL("./intelligence-repair-routing.mjs", import.meta.url), "utf8");
 const inboxSchemaSource = await readFile(new URL("./intelligence-inbox-schema.mjs", import.meta.url), "utf8");
 const knowledgeGraphSource = (await readFile(new URL("./intelligence-knowledge-graph.mjs", import.meta.url), "utf8"))
   .replace('export function buildIntelligenceKnowledgeGraph', 'function buildIntelligenceKnowledgeGraph');
@@ -134,6 +136,7 @@ const patchGenerationPromptUrl = moduleUrl(patchGenerationPromptSource.replace(
   `from "${policyUrl}"`
 ));
 const deterministicRepairUrl = moduleUrl(deterministicRepairSource.replace('from "./intelligence-patch-policy.mjs"', `from "${policyUrl}"`));
+const repairRoutingUrl = moduleUrl(repairRoutingSource.replace('from "./intelligence-deterministic-repair.mjs"', `from "${deterministicRepairUrl}"`));
 const patchGenerationServiceUrl = moduleUrl(patchGenerationServiceSource
   .replace('from "./intelligence-patch-generation.mjs"', `from "${patchGenerationPromptUrl}"`)
   .replace('from "./intelligence-patch-artifact.mjs"', `from "${artifactUrl}"`)
@@ -172,6 +175,7 @@ const workerRest = workerSource.replace(taskNextErrorClassifierImport, "")
   .replace(patchPolicyImport, "")
   .replace(patchGenerationImport, "")
   .replace(deterministicRepairImport, "")
+  .replace(repairRoutingImport, "")
   .replace(inboxSchemaImport, "")
   .replace(routinePlannerImport, "")
   .replace(memoryRankingImport, "")
@@ -193,7 +197,7 @@ const workerRest = workerSource.replace(taskNextErrorClassifierImport, "")
   .replace(packageCompletionImport, packageCompletionSource)
   .replace(githubApiErrorsImport, `import { classifyGitHubApiFailure } from "${githubApiErrorsUrl}";`);
 const objectiveVerificationUrl = moduleUrl(objectiveVerificationSource);
-const workerSourceForTest = `function listDeterministicRepairRules() { return ["remove-standalone-debugger-v1"]; }\n` + taskNextErrorClassifierSource + "\n" + knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + providerDiagnosticsSource + "\n" + remediationPlannerSource + "\n" + schemaCacheSource + "\n" + d1RetrySource + "\n" + d1SelfDiagnosticSource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
+const workerSourceForTest = `function listDeterministicRepairRules() { return ["remove-standalone-debugger-v1"]; }\n` + `import { selectDeterministicRepairRuleForObjective } from "${repairRoutingUrl}";\n` + taskNextErrorClassifierSource + "\n" + knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + providerDiagnosticsSource + "\n" + remediationPlannerSource + "\n" + schemaCacheSource + "\n" + d1RetrySource + "\n" + d1SelfDiagnosticSource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
 import { generatePatchArtifact } from "${patchGenerationTestUrl}";
 import { validatePrivateIntelligenceMission } from "${inboxSchemaUrl}";
 const INTELLIGENCE_ACTION_TYPES = ${JSON.stringify(INTELLIGENCE_ACTION_TYPES)};
@@ -716,6 +720,8 @@ test("proposal-only work-package tasks require a bounded objective", () => {
   });
   assert.equal(deterministicOnly.ok, true);
   assert.equal(deterministicOnly.tasks[0].deterministicOnly, true);
+  assert.ok(workerSource.includes("selectDeterministicRepairRuleForObjective(patchObjective) !== null"),
+    "unique deterministic objectives must be eligible for the deterministic proposal queue");
   assert.ok(workerSource.includes("...(item.deterministicOnly === true ? { deterministicOnly: true } : {})"),
     "work-package persistence must carry deterministic-only routing into action_payload");
   assert.equal(validateIntelligenceWorkPackage({
