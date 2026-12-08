@@ -716,6 +716,8 @@ test("proposal-only work-package tasks require a bounded objective", () => {
   });
   assert.equal(deterministicOnly.ok, true);
   assert.equal(deterministicOnly.tasks[0].deterministicOnly, true);
+  assert.ok(workerSource.includes("selectDeterministicRepairRuleForObjective(patchObjective) !== null"),
+    "unique deterministic objectives must be eligible for the deterministic proposal queue");
   assert.ok(workerSource.includes("...(item.deterministicOnly === true ? { deterministicOnly: true } : {})"),
     "work-package persistence must carry deterministic-only routing into action_payload");
   assert.equal(validateIntelligenceWorkPackage({
