@@ -374,7 +374,7 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.match(submitted.mission, /per-request budget reservation/);
   assert.match(submitted.mission, /if the AI task gate is disabled, the quota is exhausted/);
   assert.match(submitted.mission, /review-only/);
-  assert.match(submitted.mission, /one standalone console\\.debug/);
+  assert.match(submitted.mission, /one standalone console\.debug/);
   assert.match(submitted.mission, /verified proposal workflow/);
   assert.match(submitted.mission, /guarded bot-origin, immutable-main-base, allowlisted-path, all-checks-success merge gate/);
   assert.match(submitted.mission, /secrets, credentials, authentication material, security-policy and workflow definitions/);
