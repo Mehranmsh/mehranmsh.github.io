@@ -160,14 +160,15 @@ test("patch prompt binds a selected app source path to one bounded unified diff 
   assert.match(prompt.user, /Target path: src\/app\.js/);
   assert.match(prompt.user, /Repair classification: evidence-backed bounded code repair/);
   assert.match(prompt.system, /exactly one @@ hunk/);
-  assert.match(prompt.system, /additions-only patch/);
-  assert.match(prompt.system, /canonicalizer calculates the hunk position and counts/);
+  assert.match(prompt.system, /bounded @@ hunk/);
+  assert.match(prompt.system, /exact unchanged context lines/);
   assert.doesNotMatch(prompt.system, /at most two context lines/);
-  assert.equal(PATCH_GENERATION_POLICY.appendOnly, true);
-  assert.match(prompt.system, /never delete or replace existing lines/);
-  assert.match(prompt.system, /do not include context lines, deleted lines, blank separators/);
-  assert.match(prompt.system, /each prefixed with \+/);
-  assert.match(prompt.system, /append-only hunk/);
+  assert.equal(PATCH_GENERATION_POLICY.appendOnly, false);
+  assert.equal(PATCH_GENERATION_POLICY.boundedHunks, true);
+  assert.match(prompt.system, /may add, delete, or replace existing lines/);
+  assert.match(prompt.system, /every context and deleted line must match the immutable source/);
+  assert.match(prompt.system, /original file line numbers from the supplied excerpts/);
+  assert.match(prompt.system, /fully contained within one supplied original line range/);
   assert.match(prompt.system, /160 changed lines/);
 });
 
@@ -249,7 +250,7 @@ test("generated patch normalization rejects bare carriage returns", () => {
   assert.equal(normalizeGeneratedDiff("--- a/file\r+++ b/file"), null);
 });
 
-test("canonicalizes only malformed hunk counts for exact-path additions-only patches", () => {
+test("hunk canonicalizer preserves malformed model coordinates instead of relocating edits", () => {
   const input = [
     "--- a/scripts/intelligence-capabilities.test.mjs",
     "+++ b/scripts/intelligence-capabilities.test.mjs",
@@ -259,7 +260,7 @@ test("canonicalizes only malformed hunk counts for exact-path additions-only pat
     ""
   ].join("\n");
   const output = canonicalizeAppendOnlyHunkHeader(input, 42);
-  assert.equal(output.split("\n")[2], "@@ -42,0 +43,2 @@");
+  assert.equal(output, input);
   assert.equal(output.split("\n").slice(3).join("\n"), input.split("\n").slice(3).join("\n"));
 });
 
@@ -333,7 +334,7 @@ test("single-file generation ignores extra model metadata while strictly validat
   assert.equal(result.artifact.diff, "--- a/src/app.js\n+++ b/src/app.js\n@@ -1,0 +2,1 @@\n+// safe regression note\n");
 });
 
-test("single-file generation retries rather than relocating context-bearing additions", async () => {
+test("single-file generation accepts a bounded context-bearing hunk when it matches immutable source", async () => {
   let aiCalls = 0;
   const result = await generatePatchArtifact({
     env, baseSha, targetPath: "src/app.js",
@@ -341,11 +342,10 @@ test("single-file generation retries rather than relocating context-bearing addi
     allowAiFallback: true,
     runAI: async () => {
       aiCalls++;
-      const diff = aiCalls === 1
-        ? ["--- a/src/app.js", "+++ b/src/app.js", "@@ -1,1 +1,2 @@",
-           " const existing = true;", "+// safe regression note", " const following = true;"].join("\n")
-        : ["--- a/src/app.js", "+++ b/src/app.js", "@@ malformed",
-           "+// safe regression note"].join("\n");
+      const diff = [
+        "--- a/src/app.js", "+++ b/src/app.js", "@@ -1,2 +1,3 @@",
+        " const existing = true;", "+// safe regression note", " const following = true;", ""
+      ].join("\n");
       return { ok: true, model: "test-model", provider: "test",
         text: JSON.stringify({ summary: "Add one safe regression note to the app module", diff }) };
     },
@@ -359,11 +359,11 @@ test("single-file generation retries rather than relocating context-bearing addi
       return new Response("not found", { status: 404 });
     }
   });
-  assert.equal(aiCalls, 2);
+  assert.equal(aiCalls, 1);
   assert.equal(result.ok, true);
   assert.equal(result.validation.additions, 1);
   assert.equal(result.validation.deletions, 0);
-  assert.equal(result.artifact.diff, "--- a/src/app.js\n+++ b/src/app.js\n@@ -2,0 +3,1 @@\n+// safe regression note\n");
+  assert.equal(result.artifact.diff, "--- a/src/app.js\n+++ b/src/app.js\n@@ -1,2 +1,3 @@\n const existing = true;\n+// safe regression note\n const following = true;\n");
 });
 
 test("diff diagnostics expose only structural metadata and identify unsafe payload shapes", () => {
@@ -499,7 +499,8 @@ test("single-file generation retries one context-only response with bounded corr
   });
   assert.equal(result.ok, true);
   assert.equal(aiCalls, 2);
-  assert.match(retryUser, /additions-only patch/);
+  assert.match(retryUser, /exact immutable-source validation/);
+  assert.match(retryUser, /one-hunk diff/);
   assert.match(result.artifact.diff, /\+\/\/ readiness regression assertion/);
 });
 
@@ -711,8 +712,8 @@ test("multi-file generation binds every requested source and returns a verified 
         text: JSON.stringify({
           summary: "Update two coordinated modules with matching values",
           files: [
-            { targetPath: targetPaths[0], diff: "--- a/src/app.js\n+++ b/src/app.js\n@@ malformed\n+const after = 1;\n" },
-            { targetPath: targetPaths[1], diff: "--- a/scripts/example.test.mjs\n+++ b/scripts/example.test.mjs\n@@ malformed\n+const after = 2;\n" }
+            { targetPath: targetPaths[0], diff: "--- a/src/app.js\n+++ b/src/app.js\n@@ -1,0 +2,1 @@\n+const after = 1;\n" },
+            { targetPath: targetPaths[1], diff: "--- a/scripts/example.test.mjs\n+++ b/scripts/example.test.mjs\n@@ -1,0 +2,1 @@\n+const after = 2;\n" }
           ]
         })
       };
