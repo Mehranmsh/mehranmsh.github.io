@@ -35,13 +35,13 @@ function collectRepositorySourceFiles() {
         if (entry.name === ".git" || entry.name === "node_modules" || entry.name === "dist") continue;
         const child = join(path, entry.name);
         if (entry.isDirectory()) visit(child);
-        else if (entry.isFile() && /\.(?:mjs|cjs|js)$/.test(entry.name)) found.push(child);
+        else if (entry.isFile() && /\.(?:mjs|cjs|js|py)$/.test(entry.name)) found.push(child);
       }
     } catch {}
   };
   for (const root of roots) {
     if (!existsSync(root)) continue;
-    if (/\.(?:mjs|cjs|js)$/.test(root)) found.push(root);
+    if (/\.(?:mjs|cjs|js|py)$/.test(root)) found.push(root);
     else visit(root);
   }
   return [...new Set(found)].sort();
@@ -126,15 +126,18 @@ export function observeGithubNativeFindings() {
     "Repository source inventory exceeded the bounded scan limit of " + sourceScanLimit);
   const syntaxChecks = syntaxTargets.map(path => {
     try {
-      execFileSync(process.execPath, ["--check", path], {
-        encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"]
-      });
-      return { path, passed: true };
+      const python = /\.py$/.test(path);
+      execFileSync(python ? "python3" : process.execPath,
+        python
+          ? ["-c", "import ast,pathlib,sys; ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'), filename=sys.argv[1])", path]
+          : ["--check", path],
+        { encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"] });
+      return { path, language: python ? "python" : "javascript", passed: true };
     } catch (error) {
       const detail = String(error?.stderr || error?.message || "syntax_check_failed")
         .replace(/\s+/g, " ").slice(0, 180);
       addFinding(findings, "high", "critical_source_syntax_invalid", path + ": " + detail);
-      return { path, passed: false, detail };
+      return { path, language: /\.py$/.test(path) ? "python" : "javascript", passed: false, detail };
     }
   });
 
