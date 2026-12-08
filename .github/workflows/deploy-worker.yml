@@ -17,6 +17,7 @@ on:
       - "scripts/intelligence-d1-retry.mjs"
       - "scripts/intelligence-task-next-error-classifier.mjs"
       - "scripts/intelligence-scheduler-diagnostics.mjs"
+      - "scripts/intelligence-self-improvement.mjs"
       - "wrangler.jsonc"
   workflow_dispatch:
 
