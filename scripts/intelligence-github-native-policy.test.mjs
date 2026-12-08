@@ -82,6 +82,8 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
       mkdirSync(join(root, path, ".."), { recursive: true });
       const fixture = path === "worker.js"
         ? 'const a = "/agent/v1/work-packages/scope-diagnostics"; const b = "/agent/v1/missions/plan"; const worker = { async scheduled(controller, env, ctx) { if (env.DB) await env.DB.prepare("SELECT 1").first(); } }; async function runIntelligenceAI(env, options) { if (env.DB) await env.DB.prepare("SELECT 1").first(); await reserveSocialWorkersAIBudget(env); }\n'
+        : path === "scripts/worker-smoke.test.mjs"
+          ? 'const embedded = \`import "./scripts/not-real.mjs";\`;\n'
         : path === "scripts/intelligence-self-improvement.mjs"
           ? 'const a = "/agent/v1/work-packages/scope-diagnostics"; const b = "/agent/v1/missions/plan";\n'
         : path === "wrangler.jsonc"
