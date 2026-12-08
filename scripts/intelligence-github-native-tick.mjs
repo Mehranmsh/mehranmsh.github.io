@@ -142,7 +142,7 @@ export function observeGithubNativeFindings() {
   });
 
   const importScanTargets = syntaxTargets.filter(path =>
-    !/(?:\\.test\\.|\\.spec\\.|(?:^|\\/)test-[^/]+\\.)/i.test(path)
+    !/(?:\.test\.|\.spec\.|(?:^|\/)test-[^/]+\.)/i.test(path)
   );
   const importChecks = [];
   for (const sourcePath of importScanTargets) {
