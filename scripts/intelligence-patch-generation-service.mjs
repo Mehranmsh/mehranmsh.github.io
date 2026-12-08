@@ -179,11 +179,8 @@ export function canonicalizeAppendOnlyHunkHeader(diff, sourceLineCount, targetPa
   const replacement = `+++ b/${targetPath}`;
   if (lines.length < 4 || lines[0] !== target || lines[1] !== replacement) return diff;
   const payload = lines.slice(3);
-  // Model output commonly includes unchanged context and unprefixed blank
-  // separators even though this capability is additions-only. Context and
-  // malformed blank separators are discarded; deletions, metadata, and extra
-  // file headers remain a hard stop. An intentional added blank line must be
-  // encoded as "+" and is preserved as an addition.
+  // Added blank lines must be encoded as "+"; context and unprefixed blanks
+  // are rejected so additions are never silently moved to a different location.
   // Never relocate model-authored additions by stripping context. Context can
   // indicate an intended mid-file insertion; moving it to EOF would change
   // semantics. Ask the bounded corrective retry to return pure additions.
