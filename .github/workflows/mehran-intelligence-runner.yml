@@ -242,6 +242,7 @@ jobs:
                         failure.safeDiagnostic = {
                           stage: "generated_diff_validation",
                           code: "generated_diff_validation_failed",
+                          validationCode: new Set(["invalid_hunk_header","invalid_hunk_counts","invalid_hunk_position","hunk_position_mismatch","truncated_hunk","invalid_hunk_line","hunk_count_mismatch","change_limit_exceeded","patch_path_mismatch","unsupported_patch_feature","patch_encoding_invalid","patch_size_invalid","invalid_summary","invalid_target_count","path_not_allowed"]).has(payload.diagnostic.validationCode) ? payload.diagnostic.validationCode : "unknown",
                           reason: allowedReasons.has(shape.reason) ? shape.reason : "unknown",
                           lineCount: Number.isInteger(shape.lineCount) && shape.lineCount >= 0 ? Math.min(shape.lineCount, 500) : null,
                           exactPath: shape.exactPath === true,
