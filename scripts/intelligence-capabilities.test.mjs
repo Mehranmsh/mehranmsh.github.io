@@ -967,7 +967,7 @@ test("generated patches accept only pure additions at exact end-of-file", () => 
   assert.equal(result.mode, "append_only_validate_only");
 });
 
-test("append-only hunk canonicalizer removes unchanged model context and rebuilds exact counts", () => {
+test("append-only hunk canonicalizer refuses to relocate context-bearing additions", () => {
   const path = "scripts/intelligence-capabilities.test.mjs";
   const generated = [
     `--- a/${path}`,
@@ -981,22 +981,15 @@ test("append-only hunk canonicalizer removes unchanged model context and rebuild
     ""
   ].join("\n");
   const canonical = canonicalizeAppendOnlyHunkHeader(generated, 100);
-  assert.equal(canonical, [
-    `--- a/${path}`,
-    `+++ b/${path}`,
-    "@@ -100,0 +101,1 @@",
-    "+test(\"context-heavy model output is canonicalized\", () => {});",
-    ""
-  ].join("\n"));
+  assert.equal(canonical, generated);
   const validated = validateGeneratedPatch({
     baseSha: "d".repeat(40),
     sourceLineCount: 100,
-    summary: "Canonicalize a context-heavy append-only model patch",
+    summary: "Reject a context-bearing generated patch",
     diff: canonical
   });
-  assert.equal(validated.ok, true);
-  assert.equal(validated.additions, 1);
-  assert.equal(validated.deletions, 0);
+  assert.equal(validated.ok, false);
+  assert.equal(validated.code, "invalid_hunk_header");
   const unsafe = generated.replace(" const unchanged = 1;", "-const deleted = 1;");
   assert.equal(canonicalizeAppendOnlyHunkHeader(unsafe, 100), unsafe);
 });
@@ -1033,8 +1026,8 @@ test("generated patch validator rejects replacements, non-EOF hunks, and extra f
     `--- a/${path}`, `+++ b/${path}`, "@@ -99,0 +100,1 @@", "+test(\"x\",()=>{});", ""
   ].join("\n");
   const base = { baseSha: "c".repeat(40), sourceLineCount: 100, summary: "Reject unsafe generated patch mutations" };
-  assert.equal(validateGeneratedPatch({ ...base, diff: replacement }).ok, true);
-  assert.equal(validateGeneratedPatch({ ...base, diff: nonEof }).ok, true);
+  assert.equal(validateGeneratedPatch({ ...base, diff: replacement }).code, "generated_patch_not_append_only");
+  assert.equal(validateGeneratedPatch({ ...base, diff: nonEof }).code, "generated_patch_not_at_eof");
   assert.equal(validateGeneratedPatch({ ...base, diff: nonEof.replace(path, "worker.js") }).code, "patch_path_mismatch");
 });
 
