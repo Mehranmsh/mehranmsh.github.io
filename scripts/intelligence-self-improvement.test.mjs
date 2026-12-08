@@ -304,7 +304,7 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
         }]
       },
         blockedTaskCauses: [{ cause: "non_retryable_agent_error", taskCount: 3 }],
-        nonRetryableFailureDiagnostics: { inspected: 3, categories: [{ actionType: "inspect_repository", category: "http_400_bad_request", taskCount: 3 }], failureFingerprints: [{ actionType: "inspect_repository", id: "root_cause_http_400_bad_request", priority: "high", rootCause: "The receiver rejected the request shape", recommendation: "Compare producer and consumer schemas", count: 3 }] }
+        nonRetryableFailureDiagnostics: { inspected: 3, categories: [{ actionType: "inspect_repository", category: "http_400_bad_request", taskCount: 3 }], failureFingerprints: [{ actionType: "inspect_repository", id: "root_cause_http_400_bad_request", priority: "high", rootCause: "The receiver rejected the request shape", recommendation: "Compare producer and consumer schemas", failureStage: "agent_api", phase: "execute", operation: "agent_api", apiOperation: "repository_analyze", httpMethod: "POST", requestAttempt: 2, apiElapsedMs: 17441, httpStatus: 400, errorName: "TypeError", transportCode: "ETIMEDOUT", confidence: "high", providerAttempts: [{ provider: "cloudflare", reason: "daily_quota", stage: "provider_request", status: 429 }], count: 3 }] }
       }) };
     }
     return { ok: true, json: async () => ({
@@ -349,6 +349,15 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.match(submitted.mission, /non_retryable_agent_error/);
   assert.match(submitted.mission, /http_400_bad_request/);
   assert.match(submitted.mission, /root_cause_http_400_bad_request/);
+  assert.match(submitted.mission, /"apiOperation":"repository_analyze"/);
+  assert.match(submitted.mission, /"httpMethod":"POST"/);
+  assert.match(submitted.mission, /"requestAttempt":2/);
+  assert.match(submitted.mission, /"apiElapsedMs":17441/);
+  assert.match(submitted.mission, /"errorName":"TypeError"/);
+  assert.match(submitted.mission, /"transportCode":"ETIMEDOUT"/);
+  assert.match(submitted.mission, /"confidence":"high"/);
+  assert.match(submitted.mission, /"provider":"cloudflare"/);
+  assert.match(submitted.mission, /"reason":"daily_quota"/);
   assert.match(submitted.mission, /repair_context_only_patch_generation/);
   assert.match(submitted.mission, /generated_diff_validation_failed/);
   assert.match(submitted.mission, /contains_non_addition/);
