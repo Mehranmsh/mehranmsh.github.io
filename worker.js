@@ -6652,6 +6652,7 @@ function buildFallbackPatchProposalTask({ mission, baseSha, automatic = false } 
   const objective = contextOnlyDiffEvidence
     ? "Add one focused regression test to scripts/intelligence-patch-generation-service.test.mjs for the observed context-only patch failure. Exercise generatePatchArtifact when the initial model output and its single corrective retry both contain only unchanged context. Assert the result is rejected with code generated_diff_validation_failed, diagnostic stage generated_diff_validation, validationReason contains_non_addition, zero additions and deletions, positive context count, correctiveRetryAttempted true, and no patch artifact is stored. Do not modify protected generator code, do not weaken validation, and do not accept or fabricate an empty diff."
     : "Inspect the sanitized self-repair failure evidence in this mission and propose at most one focused, evidence-supported improvement to scripts/intelligence-remediation-planner.mjs. Add or refine only a safe failure fingerprint/root-cause classification and a regression test when observed evidence supports it. Preserve insufficient_evidence for unknown failures. Do not change permissions, secrets, authentication, security policy, workflows, deployment, wallet, transactions, or user data.";
+  if (selectDeterministicRepairRuleForObjective(objective) === null) return null;
   return {
     taskId: "fallback-patch-proposal",
     title: "Propose one evidence-based self-repair patch",
@@ -6660,6 +6661,7 @@ function buildFallbackPatchProposalTask({ mission, baseSha, automatic = false } 
     objective,
     baseSha,
     targetPath,
+    deterministicOnly: true,
     dependsOn: []
   };
 }
@@ -7027,14 +7029,27 @@ async function planIntelligenceMission(env, input) {
     const seenDependencies = new Set();
     normalized.dependsOn = (Array.isArray(normalized.dependsOn) ? normalized.dependsOn : [])
       .filter(dep => typeof dep === "string" && acceptedTaskIds.has(dep) && !seenDependencies.has(dep) && seenDependencies.add(dep));
+    if (input?.automatic === true && normalized.actionType === "propose_code_patch") {
+      const deterministicRule = normalized.targetPath && !Array.isArray(normalized.targetPaths)
+        ? selectDeterministicRepairRuleForObjective(normalized.objective)
+        : null;
+      if (!deterministicRule || normalized.deterministicOnly === false) {
+        console.warn("INTELLIGENCE_AUTOMATIC_PATCH_TASK_DEFERRED", JSON.stringify({
+          traceId,
+          reason: "unsupported_or_ambiguous_deterministic_repair"
+        }));
+        return null;
+      }
+      normalized.deterministicOnly = true;
+    }
     if (typeof normalized.taskId === "string" && /^[A-Za-z0-9._:-]{1,80}$/.test(normalized.taskId)) {
       acceptedTaskIds.add(normalized.taskId);
     }
     return normalized;
-  });
-  // An automatic self-repair mission must attempt one bounded patch proposal even
-  // when the AI planner returns only read-only tasks. Otherwise a successful AI
-  // response could silently suppress the actual repair step.
+  }).filter(Boolean);
+  if (!normalizedTasks.length) return fallback("ai_plan_no_eligible_tasks");
+  // Keep a fallback proposal only when its objective independently matches
+  // one deterministic repair rule; generic AI-only fallback proposals stay deferred.
   const automaticSelfRepairProposal = buildFallbackPatchProposalTask({
     mission,
     baseSha: repositoryBaseSha,
@@ -7060,7 +7075,9 @@ async function planIntelligenceMission(env, input) {
     return fallback("ai_acceptance_criteria_invalid", objectiveCriteria.reason);
   }
   scope.acceptanceCriteria = objectiveCriteria.criteria;
-  scope.optionalActions = normalizedTasks.some(task => task.actionType === "propose_code_patch") ? ["propose_code_patch"] : [];
+  scope.optionalActions = normalizedTasks.some(task =>
+    task.actionType === "propose_code_patch" && task.deterministicOnly !== true
+  ) ? ["propose_code_patch"] : [];
   const created = await createIntelligenceWorkPackage(env, {
     idempotencyKey,
     title: cleanText(plan.title, 160) || "MEHRAN INTELLIGENCE owner mission",
