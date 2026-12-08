@@ -9247,7 +9247,7 @@ export default {
               .reduce((sum, row) => sum + row.packageCount, 0);
 
             // One bounded, read-only sample of non-completed tasks from attention-required
-            // packages. Read at most 50 result strings, extract only allowlisted diagnostic
+            // packages. Read at most 101 rows and inspect at most 100 result strings, extract only allowlisted diagnostic
             // enums, and return grouped counts; never return task IDs or raw result text.
             diagnosticStage = "attention_task_failure_summary";
             const attentionFailureRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
@@ -9338,7 +9338,7 @@ export default {
                   scope: "attention_required_packages",
                   sampleLimit: 100,
                   inspected: inspectedFailureRows.length,
-                  truncated: inspectedFailureRows.length === 100
+                  truncated: failureSampleTruncated
                 }
               },
               taskEligibility: [],
