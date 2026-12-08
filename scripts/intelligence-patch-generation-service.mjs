@@ -274,6 +274,7 @@ async function generateMultiFilePatchArtifact({
       "Return exactly one JSON object with string summary and files array. Each files item must contain exactly targetPath and diff.",
       "Include exactly one item for every requested path, in the same order, with no duplicates or extra paths.",
       "Each diff must change exactly its named file, begin with --- a/PATH and +++ b/PATH, and contain exactly one @@ hunk.",
+      "Every generated diff must be additions-only at the exact end of its immutable source file: add one or more lines, never delete or replace, and do not include context lines or unprefixed blank separators. The trusted canonicalizer computes the EOF hunk coordinates and counts. If a safe additive change cannot satisfy the objective, return an empty files array.",
       "No diff --git, index, rename, binary, mode, metadata, or additional file headers inside a diff.",
       "Each file may change at most 160 lines; the entire set may change at most 240 lines and contain at most 32768 UTF-8 bytes of diff data.",
       "Do not access or alter secrets, credentials, wallet data, user-private data, auth/security/identity/payment/transaction code, Worker control plane, protected Intelligence executor/policy files, workflows, dependencies, or deployment configuration.",
