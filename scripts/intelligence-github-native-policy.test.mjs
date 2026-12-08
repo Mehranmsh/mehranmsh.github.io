@@ -63,6 +63,7 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
       "worker.js",
       "wrangler.jsonc",
       "scripts/intelligence-github-native-tick.mjs",
+      "scripts/worker-smoke.test.mjs",
       "scripts/intelligence-github-native-queue.mjs",
       ".github/workflows/intelligence-github-native.yml",
       ".github/workflows/mehran-intelligence-runner.yml",
@@ -95,6 +96,8 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
 
     const observed = observeGithubNativeFindings();
     assert.deepEqual(observed.findings, []);
+    assert.ok(observed.importScan.excludedTestFiles >= 1);
+    assert.ok(observed.importChecks.every(item => item.source !== "scripts/worker-smoke.test.mjs"));
     assert.equal(observed.independence.automaticAiEnabledInConfig, true);
     assert.equal(observed.independence.aiRequiredForThisTick, false);
     assert.equal(observed.independence.d1RequiredForThisTick, false);
