@@ -52,10 +52,10 @@ export function classifyIntelligenceTaskNextError(error) {
     if (table && INTELLIGENCE_TABLES.has(table)) return "missing_table_" + table;
     return "missing_table";
   }
-  const columnMatch = message.match(/(?:no such column:\s*|has no column named\s*)(?:[a-z_][a-z0-9_]*\\.)?([a-z_][a-z0-9_]*)/i);
+  const columnMatch = message.match(/(?:no such column:\s*|has no column named\s*)(?:[a-z_][a-z0-9_]*\.)?([a-z_][a-z0-9_]*)/i);
   if (columnMatch) {
     const column = columnMatch[1].toLowerCase();
-    const qualifiedTable = message.match(/(?:no such column:\s*|has no column named\s*)([a-z_][a-z0-9_]*)\\.([a-z_][a-z0-9_]*)/i)?.[1]?.toLowerCase();
+    const qualifiedTable = message.match(/(?:no such column:\s*|has no column named\s*)([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)/i)?.[1]?.toLowerCase();
     if (qualifiedTable && TABLE_COLUMNS[qualifiedTable]?.has(column)) return "missing_column_" + qualifiedTable + "_" + column;
     const matchingTables = Object.entries(TABLE_COLUMNS).filter(([, columns]) => columns.has(column)).map(([table]) => table);
     if (matchingTables.length === 1) return "missing_column_" + matchingTables[0] + "_" + column;
