@@ -199,6 +199,20 @@ export function observeGithubNativeFindings() {
   const wrangler = existsSync("wrangler.jsonc") ? safeReadJson("wrangler.jsonc") : null;
   if (!wrangler) addFinding(findings, "high", "wrangler_config_invalid", "wrangler.jsonc is missing or is not valid JSON/JSONC-compatible JSON");
   const cron = Array.isArray(wrangler?.triggers?.crons) ? wrangler.triggers.crons : [];
+  const scheduledHandlerIndex = workerSource.indexOf("async scheduled(controller, env, ctx)");
+  const scheduledHandlerSource = scheduledHandlerIndex >= 0
+    ? workerSource.slice(scheduledHandlerIndex, scheduledHandlerIndex + 30000) : "";
+  const workerCronD1UseConfirmed = cron.length > 0 && scheduledHandlerIndex >= 0 &&
+    /env\.DB(?:\.prepare|\.batch)?|ingestPrivateIntelligenceInbox/.test(scheduledHandlerSource);
+  if (workerCronD1UseConfirmed) {
+    operationalRisks.push({
+      code: "cloudflare_worker_cron_d1_usage_confirmed",
+      path: "wrangler.jsonc",
+      schedule: cron,
+      confirmedD1Use: true,
+      detail: "An active Wrangler Cron invokes the Worker scheduled handler, which references env.DB and performs D1-backed scheduler/intake work."
+    });
+  }
   if (cron.some(value => value === "* * * * *")) {
     addFinding(findings, "high", "high_frequency_worker_cron", "Minute-level Worker cron can cause unnecessary external service and quota use");
   }
@@ -273,7 +287,7 @@ export function observeGithubNativeFindings() {
     cloudflareD1BindingConfigured: Array.isArray(wrangler?.d1_databases) && wrangler.d1_databases.length > 0,
     scheduledWorkerWorkflows: scheduledWorkerWorkflows.map(item => item.path),
     scheduledWorkerQuotaRisk: scheduledWorkerWorkflows.length > 0,
-    legacyWorkerD1UseConfirmed: operationalRisks.some(item => item.confirmedD1Use),
+    legacyWorkerD1UseConfirmed: operationalRisks.some(item => item.confirmedD1Use),\n    workerCronD1UseConfirmed,
     workerCrons: cron
   };
   return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, findings, independence };
