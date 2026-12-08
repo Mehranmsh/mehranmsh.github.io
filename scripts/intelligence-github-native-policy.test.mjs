@@ -79,7 +79,7 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
     ]) {
       mkdirSync(join(root, path, ".."), { recursive: true });
       const fixture = path === "worker.js"
-        ? 'const a = "/agent/v1/work-packages/scope-diagnostics"; const b = "/agent/v1/missions/plan"; const worker = { async scheduled(controller, env, ctx) { if (env.DB) await env.DB.prepare("SELECT 1").first(); } }; async function runIntelligenceAI(env, options) { if (env.DB) await env.DB.prepare("SELECT 1").first(); await reserveSocialWorkersAIBudget(env); }\n'
+        ? 'const a = "/agent/v1/work-packages/scope-diagnostics"; const b = "/agent/v1/missions/plan"; const worker = { async scheduled(controller, env, ctx) { if (env.DB) await env.DB.prepare("SELECT 1").first(); } }; async function runIntelligenceAI(env, options) { await reserveSocialWorkersAIBudget(env); }\\n'
         : path === "scripts/worker-smoke.test.mjs"
           ? '// import "./scripts/not-real.mjs";\n'
         : path === "scripts/intelligence-self-improvement.mjs"
@@ -115,8 +115,9 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
     assert.equal(observed.independence.legacyWorkerD1UseConfirmed, false);
     assert.equal(observed.independence.workerCronD1UseConfirmed, false);
     assert.deepEqual(observed.independence.workerCronModes, []);
-    assert.equal(observed.independence.complexAiBudgetUsesD1, true);
-    assert.ok(observed.operationalRisks.some(item => item.code === "complex_ai_budget_reservation_uses_d1"));
+    assert.equal(observed.independence.complexAiBudgetUsesD1, false);
+    assert.equal(observed.independence.aiBudgetStorage, "github_contents_api");
+    assert.ok(!observed.operationalRisks.some(item => item.code === "complex_ai_budget_reservation_uses_d1"));
     assert.ok(!observed.operationalRisks.some(item => item.path === "wrangler.jsonc" && item.code === "cloudflare_worker_cron_d1_usage_confirmed"));
     assert.ok(observed.aiBudgetChecks.every(item => item.passed));
     assert.ok(observed.isolationChecks.every(item => item.passed));
