@@ -9251,7 +9251,7 @@ export default {
             // enums, and return grouped counts; never return task IDs or raw result text.
             diagnosticStage = "attention_task_failure_summary";
             const attentionFailureRows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare(
-              "SELECT t.status AS task_status,t.action_type,t.last_error_code,t.result_text FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status='attention_required' AND t.status IN ('blocked','failed','cancelled','retry_wait') ORDER BY t.updated_at DESC LIMIT 100"
+              "SELECT t.status AS task_status,t.action_type,t.last_error_code,t.result_text FROM intelligence_work_packages wp JOIN intelligence_tasks t ON t.work_package_id=wp.id WHERE wp.status='attention_required' AND t.status IN ('blocked','failed','cancelled','retry_wait') ORDER BY t.updated_at DESC LIMIT 101"
             ).all());
             // Build real, sanitized root-cause fingerprints from the bounded task evidence.
             // Keep the response explicitly partial: a 100-row sample is not proof that
@@ -9279,7 +9279,7 @@ export default {
               return { actionType, category, taskCount };
             }).slice(0, 30);
             const attentionFailureGroups = new Map();
-            for (const row of attentionFailureRows.results || []) {
+            for (const row of inspectedFailureRows) {
               const resultText = String(row.result_text || "").slice(0, 3000);
               const diagnosticCodeRaw = /"diagnosticCode"\s*:\s*"([a-z0-9_]+)"/i.exec(resultText)?.[1] || "";
               const validationReasonRaw = /"validationReason"\s*:\s*"([a-z0-9_]+)"/i.exec(resultText)?.[1] || "";
