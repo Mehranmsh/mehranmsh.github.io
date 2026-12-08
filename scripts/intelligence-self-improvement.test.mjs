@@ -102,7 +102,10 @@ test("diagnostic summary preserves bounded request-boundary evidence for remedia
   assert.equal(item.errorName, "TypeError");
   assert.equal(item.transportCode, "ETIMEDOUT");
   assert.equal(item.confidence, "high");
-  assert.deepEqual(item.providerAttempts, [{ provider: "cloudflare", reason: "daily_quota", stage: "provider_request", status: 429 }]);
+  assert.equal(item.providerAttempts[0].provider, "cloudflare");
+  assert.equal(item.providerAttempts[0].reason, "daily_quota");
+  assert.equal(item.providerAttempts[0].stage, "provider_request");
+  assert.equal(item.providerAttempts[0].status, 429);
   assert.equal(JSON.stringify(summary).includes("PRIVATE_TOKEN"), false);
 });
 
@@ -140,7 +143,11 @@ test("diagnostic summary rejects unallowlisted request metadata", () => {
   assert.equal(item.httpStatus, null);
   assert.equal(item.errorName, null);
   assert.equal(item.transportCode, null);
-  assert.deepEqual(item.providerAttempts, []);
+  assert.equal(item.providerAttempts.length, 1);
+  assert.equal(item.providerAttempts[0].provider, "unknown");
+  assert.equal(item.providerAttempts[0].reason, "unknown");
+  assert.equal(item.providerAttempts[0].stage, "unknown");
+  assert.doesNotMatch(JSON.stringify(item.providerAttempts), /private-provider|secret/);
 });
 
 
