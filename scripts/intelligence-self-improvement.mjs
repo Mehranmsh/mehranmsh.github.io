@@ -1,4 +1,5 @@
 import { buildIntelligenceRemediationPlan } from "./intelligence-remediation-planner.mjs";
+import { sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provider-diagnostics.mjs";
 
 export function isSafeIntelligenceSelfRepairOutcome(result = {}) {
   if (result?.success === true && typeof result.workPackageId === "string" && result.workPackageId.length > 0) {
@@ -22,13 +23,43 @@ export function shouldRunIntelligenceSelfRepair({ eventName, now = new Date() } 
 }
 
 export function summarizeIntelligenceDiagnostics(data = {}) {
+  const allowedActions = new Set([
+    "repository_quality_check", "service_health_report", "source_security_audit",
+    "inspect_repository", "run_repository_tests", "propose_code_patch"
+  ]);
+  const allowedPhases = new Set([
+    "task_claim", "load_claimed_task", "record_claim_event", "execute", "checkpoint",
+    "verify_report", "commit_task_result", "record_task_failure", "refresh_package_snapshot", "finalize_run"
+  ]);
+  const allowedOperations = new Set([
+    "mission_plan", "mission_generate", "repository_analyze", "task_claim",
+    "task_result", "package_finalize", "worker_health", "agent_api"
+  ]);
+  const allowedMethods = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "OTHER"]);
+  const allowedErrorNames = new Set(["Error", "TypeError", "RangeError", "SyntaxError", "TimeoutError", "AbortError"]);
+  const allowedTransportCodes = new Set([
+    "ECONNRESET", "ECONNREFUSED", "EPIPE", "ENOTFOUND", "ETIMEDOUT",
+    "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET", "ABORT_ERR"
+  ]);
   const fingerprints = Array.isArray(data.nonRetryableFailureDiagnostics?.failureFingerprints)
     ? data.nonRetryableFailureDiagnostics.failureFingerprints.slice(0, 8).map(item => ({
-        actionType: String(item?.actionType || "other").slice(0, 48),
-        id: String(item?.id || "unclassified_failure").slice(0, 64),
+        actionType: allowedActions.has(item?.actionType) ? item.actionType : "other",
+        id: /^[a-z0-9_]{1,64}$/.test(String(item?.id || "")) ? String(item.id) : "unclassified_failure",
         priority: item?.priority === "high" ? "high" : "medium",
         rootCause: String(item?.rootCause || "").slice(0, 180),
         recommendation: String(item?.recommendation || "").slice(0, 240),
+        failureStage: /^[a-z0-9_]{1,48}$/.test(String(item?.failureStage || "")) ? String(item.failureStage) : "unknown_stage",
+        phase: allowedPhases.has(item?.phase) ? item.phase : null,
+        operation: allowedOperations.has(item?.operation) ? item.operation : null,
+        apiOperation: allowedOperations.has(item?.apiOperation) ? item.apiOperation : null,
+        httpMethod: allowedMethods.has(item?.httpMethod) ? item.httpMethod : null,
+        requestAttempt: Number.isInteger(item?.requestAttempt) && item.requestAttempt >= 1 && item.requestAttempt <= 3 ? item.requestAttempt : null,
+        apiElapsedMs: Number.isInteger(item?.apiElapsedMs) && item.apiElapsedMs >= 0 ? Math.min(item.apiElapsedMs, 600000) : null,
+        httpStatus: Number.isInteger(item?.httpStatus) && item.httpStatus >= 100 && item.httpStatus <= 599 ? item.httpStatus : null,
+        errorName: allowedErrorNames.has(item?.errorName) ? item.errorName : null,
+        transportCode: allowedTransportCodes.has(item?.transportCode) ? item.transportCode : null,
+        confidence: item?.confidence === "high" ? "high" : "insufficient_evidence",
+        providerAttempts: sanitizeIntelligenceProviderAttempts(item?.providerAttempts),
         count: Math.max(0, Number(item?.count) || 0)
       }))
     : [];
