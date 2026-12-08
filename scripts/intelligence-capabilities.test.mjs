@@ -526,8 +526,9 @@ test("bounded patch proposals and verified ready PR creation are pre-authorized 
   }
 });
 
-test("ready PR automation is isolated, main-only, test-gated, and never merges or deploys", () => {
-  assert.match(proposalWorkflowSource, /schedule:/);
+test("ready PR automation is event-driven, main-only, test-gated, and never merges or deploys", () => {
+  assert.doesNotMatch(proposalWorkflowSource, /^\\s{2}schedule:/m, "proposal polling must not run on a timer");
+  assert.match(proposalWorkflowSource, /workflow_run:/);
   assert.match(proposalWorkflowSource, /workflow_dispatch:/);
   assert.ok(proposalWorkflowSource.includes("if: github.ref == 'refs/heads/main'"));
   assert.ok(proposalWorkflowSource.includes("contents: read"));
