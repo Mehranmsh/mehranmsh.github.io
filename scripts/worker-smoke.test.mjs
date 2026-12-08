@@ -4964,3 +4964,14 @@ test("self-repair planner runs once per chain and skips bounded continuation tic
   assert.ok(runnerSource.includes("inputs: { continuation_depth: String(depth + 1) }"),
     "continuation depth must remain explicitly bounded and incremented");
 });
+
+
+test("one-time runner recovery workflow uses supported permissions and stays branch-scoped", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/restore-runner-mission-gate-once.yml", import.meta.url), "utf8");
+  assert.match(workflow, /permissions:\\s*\\n\\s*contents: write/);
+  assert.doesNotMatch(workflow, /^\\s+workflows: write$/m, "unsupported workflow permission must not be declared");
+  assert.match(workflow, /secrets\\.MEHRAN_REPORTS_GITHUB_TOKEN/);
+  assert.match(workflow, /ref: feat\\/bounded-github-self-repair/);
+  assert.match(workflow, /HEAD:feat\\/bounded-github-self-repair/);
+  assert.doesNotMatch(workflow, /HEAD:main/, "the recovery helper must never push to main");
+});
