@@ -114,7 +114,7 @@ for (const method of ["info", "warn", "error"]) {
     const result = buildDeterministicRepairPatch({
       ruleId: "remove-standalone-console-" + method + "-v1",
       baseSha, targetPath,
-      source: 'console.' + method + '("temporary trace");\\n'
+      source: 'console.' + method + '("temporary trace");\n'
     });
     assert.equal(result.ok, true);
     assert.equal(result.mode, "deterministic_no_ai");
