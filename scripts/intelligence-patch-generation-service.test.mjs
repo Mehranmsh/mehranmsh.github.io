@@ -462,7 +462,7 @@ test("single-file generation fails closed after one malformed JSON corrective re
 
 test("single-file generation retries one context-only response with bounded corrective instructions", async () => {
   let aiCalls = 0;
-  let retryUser = "";
+  let retrySystem = "";
   const result = await generatePatchArtifact({
     env,
     baseSha,
@@ -472,7 +472,7 @@ test("single-file generation retries one context-only response with bounded corr
     runAI: async ({ messages, maxTokens }) => {
       aiCalls++;
       assert.equal(maxTokens, 2200);
-      if (aiCalls === 2) retryUser = messages[1].content;
+      if (aiCalls === 2) retrySystem = messages[0].content;
       return {
         ok: true,
         model: "test-model",
@@ -499,8 +499,8 @@ test("single-file generation retries one context-only response with bounded corr
   });
   assert.equal(result.ok, true);
   assert.equal(aiCalls, 2);
-  assert.match(retryUser, /exact immutable-source validation/);
-  assert.match(retryUser, /one-hunk diff/);
+  assert.match(retrySystem, /exact immutable-source validation/);
+  assert.match(retrySystem, /one valid hunk/);
   assert.match(result.artifact.diff, /\+\/\/ readiness regression assertion/);
 });
 
