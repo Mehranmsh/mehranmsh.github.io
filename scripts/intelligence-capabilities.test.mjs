@@ -632,6 +632,7 @@ test("isolated test workflow runs one fixed suite without secrets or network acc
     "node:test",
     "./intelligence-patch-apply.mjs",
     "./intelligence-inspection-excerpts.mjs",
+    "./intelligence-inspection-path-resolution.mjs",
     "./intelligence-routine-planner.mjs",
     "node:assert/strict",
     "node:fs",
@@ -2148,7 +2149,8 @@ test("immutable inspection blob failures expose only bounded Git operation diagn
   assert.match(runnerSource, /sourceFetchOperation: inspectionSourceFailure\?\.\[1\] \|\| null/);
   assert.match(runnerSource, /sourceFetchFailureKind: inspectionSourceFailure\?\.\[2\] \|\| null/);
   assert.match(runnerSource, /sourceFetchExitCode:/);
-  assert.match(runnerSource, /sourcePath: inspectionSourceFailure\?\.\[4\] \|\| null/);
+  assert.match(runnerSource, /sourcePath: inspectionSourceFailure\?\.\[4\] \|\| inspectionPathUnresolved\?\.\[1\] \|\| null/);
+  assert.match(runnerSource, /repository_source_path_not_tracked/);
   assert.match(runnerSource, /repository_source_blob_lookup_failed/);
   assert.match(runnerSource, /repository_source_blob_type_failed/);
   assert.match(runnerSource, /repository_source_blob_read_failed/);
