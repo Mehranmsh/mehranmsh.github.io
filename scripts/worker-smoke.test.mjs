@@ -4788,17 +4788,16 @@ test("scheduled repository quality checks retry transient GitHub reads with a st
 });
 
 test("GitHub-native Actions own the autonomous runner cadence without scheduled Worker calls", () => {
-  assert.match(nativeRunnerWorkflowSource, /schedule:/);
-  assert.match(nativeRunnerWorkflowSource, /cron: "20 \\* \\* \\* \\*"/);
-  assert.match(scheduleGuardWorkflowSource, /RUNNER_WORKFLOW_ID: "443383960"/);
-  assert.match(scheduleGuardWorkflowSource, /actions\\/workflows\\/443383960\\/runs/);
-  assert.match(runnerSource, /workflow_dispatch:/);
-  assert.doesNotMatch(runnerSource, /^\\s{2}schedule:/m);
-  assert.doesNotMatch(errorWatchdogWorkflowSource, /^\\s{2}schedule:/m);
-  assert.match(errorWatchdogWorkflowSource, /RUNNER_WORKFLOW_ID: "443383960"/);
-  assert.doesNotMatch(proposalPrRunnerWorkflowSource, /^\\s{2}schedule:/m);
-  assert.match(proposalPrRunnerWorkflowSource, /workflow_run:/);
-  assert.doesNotMatch(wranglerSource, /^\\s*"triggers":/m);
+  assert.ok(nativeRunnerWorkflowSource.includes('cron: "20 * * * *"'));
+  assert.ok(scheduleGuardWorkflowSource.includes('RUNNER_WORKFLOW_ID: "443383960"'));
+  assert.ok(scheduleGuardWorkflowSource.includes("actions/workflows/443383960/runs"));
+  assert.ok(runnerSource.includes("workflow_dispatch:"));
+  assert.equal(runnerSource.includes("\\n  schedule:"), false);
+  assert.equal(errorWatchdogWorkflowSource.includes("\\n  schedule:"), false);
+  assert.ok(errorWatchdogWorkflowSource.includes('RUNNER_WORKFLOW_ID: "443383960"'));
+  assert.equal(proposalPrRunnerWorkflowSource.includes("\\n  schedule:"), false);
+  assert.ok(proposalPrRunnerWorkflowSource.includes("workflow_run:"));
+  assert.equal(wranglerSource.includes('"triggers"'), false);
 });
 
 test("scheduled and Worker-dispatched runner ticks are serialized", () => {
