@@ -162,10 +162,13 @@ export function observeGithubNativeFindings() {
   const scheduledWorkerWorkflows = workflowInventory.filter(item =>
     item.scheduled && item.referencesCloudflareWorker
   );
-  for (const item of scheduledWorkerWorkflows) {
-    addFinding(findings, "medium", "scheduled_cloudflare_worker_path_present",
-      item.path + " is scheduled and references a Cloudflare Worker; verify it is not consuming D1 for routine work");
-  }
+  const operationalRisks = scheduledWorkerWorkflows.map(item => ({
+    code: "scheduled_cloudflare_worker_path_present",
+    path: item.path,
+    d1ReferencePresent: item.referencesD1,
+    aiReferencePresent: item.referencesAi,
+    detail: "Scheduled workflow calls/references a Cloudflare Worker; routine calls may consume Worker/D1 quota and must be separated from GitHub-native tasks."
+  }));
 
   const wrangler = existsSync("wrangler.jsonc") ? safeReadJson("wrangler.jsonc") : null;
   if (!wrangler) addFinding(findings, "high", "wrangler_config_invalid", "wrangler.jsonc is missing or is not valid JSON/JSONC-compatible JSON");
@@ -210,10 +213,10 @@ export function observeGithubNativeFindings() {
     storageBackend: "github_checkout",
     automaticAiEnabledInConfig: wrangler?.vars?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true",
     cloudflareD1BindingConfigured: Array.isArray(wrangler?.d1_databases) && wrangler.d1_databases.length > 0,
-    scheduledWorkerWorkflows: scheduledWorkerWorkflows.map(item => item.path),
+    scheduledWorkerWorkflows: scheduledWorkerWorkflows.map(item => item.path),\n    scheduledWorkerQuotaRisk: scheduledWorkerWorkflows.length > 0,
     workerCrons: cron
   };
-  return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importChecks, workflowInventory, workflowChecks, isolationChecks, queueIntegrity, findings, independence };
+  return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, queueIntegrity, findings, independence };
 }
 
 export function runGithubNativeIntelligenceTick(options = {}) {
@@ -224,7 +227,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       startedAt, finishedAt: new Date().toISOString() };
   }
   const observed = observeGithubNativeFindings();
-  const healthy = observed.findings.length === 0;
+  const healthy = observed.findings.length === 0 && observed.operationalRisks.length === 0;
   let enqueueResult = { skipped: true, reason: "not_attempted" };
   const queued = listGithubNativeMissions("queued");
   if (!queued.length) {
@@ -242,12 +245,12 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     startedAt, finishedAt: new Date().toISOString(),
     independence: observed.independence, inventory: observed.inventory,
     diagnostics: {
-      sourceScan: observed.sourceScan, syntaxChecks: observed.syntaxChecks, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, workflowChecks: observed.workflowChecks,
+      sourceScan: observed.sourceScan, syntaxChecks: observed.syntaxChecks, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
       isolationChecks: observed.isolationChecks, queueIntegrity: observed.queueIntegrity
     },
     findings: observed.findings, selfRepair: enqueueResult, execution,
     queue: githubNativeQueueDigest(),
-    nextActions: healthy ? ["continue_github_native_schedule"] : ["repair_reported_diagnostic_findings"]
+    nextActions: observed.findings.length ? ["repair_reported_diagnostic_findings"] : observed.operationalRisks.length ? ["review_scheduled_cloudflare_worker_quota_paths"] : ["continue_github_native_schedule"]
   };
   if (options.outputPath) writeFileSync(options.outputPath, JSON.stringify(result, null, 2));
   return result;
