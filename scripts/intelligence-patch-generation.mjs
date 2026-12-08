@@ -125,10 +125,22 @@ export function buildPatchGenerationPrompt({ baseSha, objective, source, targetP
   }
   return { ok: true, system: boundedSystem, user, sourceContextTruncated: sourceContext.truncated === true };
 }
-export function validateGeneratedPatch({ baseSha, summary, diff, targetPath = "scripts/intelligence-capabilities.test.mjs" }) {
+export function validateGeneratedPatch({ baseSha, summary, diff, sourceLineCount, targetPath = "scripts/intelligence-capabilities.test.mjs" }) {
+  if (!Number.isSafeInteger(sourceLineCount) || sourceLineCount < 1 || sourceLineCount > 20000) {
+    return fail("invalid_source_line_count");
+  }
   const checked = validatePatchProposal({ baseSha, summary, targetPaths: [targetPath], diff });
   if (!checked.ok) return checked;
-  return { ...checked, mode: checked.deletions === 0 ? "append_only_validate_only" : "bounded_single_file_validate_only" };
+  if (checked.deletions !== 0) return fail("generated_patch_not_append_only");
+  const lines = diff.slice(0, -1).split("\n");
+  const header = /^@@ -(\\d+),0 \\+(\\d+),(\\d+) @@$/.exec(lines[2] || "");
+  if (!header) return fail("generated_patch_not_append_only");
+  const oldStart = Number(header[1]);
+  const newStart = Number(header[2]);
+  const addedLines = Number(header[3]);
+  if (oldStart !== sourceLineCount || newStart !== sourceLineCount + 1 ||
+      addedLines !== checked.additions) return fail("generated_patch_not_at_eof");
+  return { ...checked, mode: "append_only_validate_only" };
 }
 export const PATCH_GENERATION_POLICY = Object.freeze({
   maxObjectiveLength: MAX_OBJECTIVE_LENGTH,
