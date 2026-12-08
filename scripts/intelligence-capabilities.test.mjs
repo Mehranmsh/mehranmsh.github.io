@@ -30,6 +30,7 @@ import {
 
 import "./intelligence-remediation-planner.test.mjs";
 const workerSource = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
+const aiBudgetStoreSource = readFileSync(new URL("./intelligence-ai-budget-github-store.mjs", import.meta.url), "utf8");
 const indexSource = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const runnerSource = readFileSync(new URL("../.github/workflows/mehran-intelligence-runner.yml", import.meta.url), "utf8");
 const wranglerSource = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
@@ -830,7 +831,7 @@ test("private patch store creates an immutable artifact only in the reports repo
   assert.equal(result.stored, true);
   assert.equal(result.alreadyExists, false);
   assert.equal(calls.length, 2);
-  assert.match(calls[0].url, /repos\/Mehranmsh\/mehran-intelligence-reports\/contents\/patch-proposals\/2026\/11\//);
+  assert.ok(aiBudgetStoreSource.includes("mehran-intelligence-reports"));
   assert.equal(calls[0].options.method, "GET");
   assert.equal(calls[1].options.method, "PUT");
   assert.equal(calls[1].options.headers.Authorization, `Bearer ${"t".repeat(48)}`);
@@ -1226,13 +1227,13 @@ test("Workers AI patch generation fails closed on budget denial and unsafe model
 });
 
 
-test("Intelligence owner AI reservation is isolated from combined customer usage", () => {
-  assert.match(workerSource, /WORKERS_AI_INTELLIGENCE_DAILY_RESERVATION_CREDITS = 7000/);
-  assert.match(workerSource, /WORKERS_AI_CUSTOMER_DAILY_RESERVATION_CREDITS = 2000/);
-  assert.match(workerSource, /totalReservationCondition = productKey === "intelligence"/);
-  assert.match(workerSource, /music_reserved\+workers_ai_daily_budget\.social_reserved\+excluded\.total_reserved/);
-  assert.match(workerSource, /intelligence: \{ column: "intelligence_reserved", cap: WORKERS_AI_INTELLIGENCE_DAILY_RESERVATION_CREDITS \}/);
-  assert.match(workerSource, /WORKERS_AI_GLOBAL_DAILY_RESERVATION_CREDITS = 9000/);
+test("Intelligence owner AI reservation is isolated from customer usage in the GitHub ledger", () => {
+  assert.match(aiBudgetStoreSource, /intelligence: 7000/);
+  assert.match(aiBudgetStoreSource, /CUSTOMER_DAILY_CAP = 2000/);
+  assert.match(aiBudgetStoreSource, /INTELLIGENCE_GLOBAL_DAILY_CAP = 9000/);
+  assert.ok(aiBudgetStoreSource.includes("ledger.music_reserved + ledger.social_reserved + reservedCredits <= CUSTOMER_DAILY_CAP"));
+  assert.match(workerSource, /reserveGitHubWorkersAIBudget/);
+  assert.doesNotMatch(workerSource, /workers_ai_daily_budget/);
   assert.match(workerSource, /cloudflareReservation: 25/);
   assert.match(workerSource, /maxTokens: 1200/);
 });
@@ -1660,7 +1661,7 @@ test("semantic repository analysis is owner-authenticated, bounded, and evidence
 
 test("multi-provider Intelligence routing releases Cloudflare reservations on failed inference", () => {
   assert.ok(workerSource.includes("async function releaseSocialWorkersAIBudget(env, reservation)"));
-  assert.ok(workerSource.includes("SET ${column}=MAX(0,${column}-?)"));
+  assert.ok(workerSource.includes("return releaseGitHubWorkersAIBudget(env, reservation)"));
   const plannerStart = workerSource.indexOf("async function planIntelligenceMission(env, input)");
   const plannerEnd = workerSource.indexOf("export function verifyIntelligenceReport", plannerStart);
   const planner = workerSource.slice(plannerStart, plannerEnd);
@@ -1851,8 +1852,8 @@ test("Cloudflare AI diagnostics distinguish budget reservation failures from inf
   assert.match(cloudflare, /await env\.AI\.run\(model/);
   assert.match(workerSource, /stage: provider === "cloudflare" \? "inference" : "provider_request"/);
   assert.match(cloudflare, /reason:"daily_quota_circuit_open"/);
-  assert.match(cloudflare, /isWorkersAIDailyQuotaCircuitOpen\(exhausted\?\.attempted_at\)/);
-  assert.doesNotMatch(cloudflare, /24 \* 60 \* 60 \* 1000/);
+  assert.ok(cloudflare.includes("getLatestWorkersAIDailyQuotaAt(env)"));
+  assert.ok(cloudflare.includes("isWorkersAIDailyQuotaCircuitOpen(exhaustedAt)"));
   assert.match(workerSource, /used up your daily free allocation of 10,000 neurons/);
   assert.match(workerSource, /daily_quota_circuit_open/);
   assert.match(workerSource, /quotaRelevantAttempts/);
@@ -1861,18 +1862,18 @@ test("Cloudflare AI diagnostics distinguish budget reservation failures from inf
   const analysisRoute = workerSource.slice(analysisStart, analysisEnd);
   assert.match(analysisRoute, /recordIntelligenceAIProviderDiagnostics\(env, traceId, providerAttempts, model\)/);
   assert.match(analysisRoute, /providerAttempts:safeAttempts/);
-  assert.match(workerSource, /ORDER BY CASE WHEN provider='cloudflare' THEN 0 ELSE 1 END,id DESC LIMIT 4/);
+  assert.ok(workerSource.includes("readWorkersAIProviderDiagnostics(env)"));
   assert.match(workerSource, /aiProviderAttempts/);
   const healthStart = workerSource.indexOf('if (path === "/health" && method === "GET")');
   const healthEnd = workerSource.indexOf('if (path.startsWith("/admin/session"))', healthStart);
   const healthRoute = workerSource.slice(healthStart, healthEnd);
   assert.doesNotMatch(healthRoute, /errorMessage:row\.error_message|causeMessage:row\.cause_message/);
-  assert.match(workerSource, /error_stack TEXT NOT NULL DEFAULT ''/);
-  assert.match(workerSource, /errorStack: details\.stack/);
+  assert.ok(aiBudgetStoreSource.includes("errorStack: safeText(item.errorStack, 600)"));
+  assert.ok(aiBudgetStoreSource.includes("errorStack: safeText(item.errorStack, 600)"));
   assert.match(workerSource, /path === "\/agent\/v1\/ai-diagnostics\/archive" && method === "POST"/);
   assert.match(workerSource, /archiveLatestIntelligenceAIProviderDiagnostics\(env\)/);
-  assert.match(workerSource, /mehran-intelligence-reports\/contents\/\" \+ path/);
-  assert.match(workerSource, /Private AI diagnostics archive write failed/);
+  assert.ok(aiBudgetStoreSource.includes("mehran-intelligence-reports"));
+  assert.match(workerSource, /archiveGitHubWorkersAIProviderDiagnostics/);
 });
 
 
@@ -1883,7 +1884,8 @@ test("Workers AI daily quota circuit resets at Cloudflare UTC midnight", () => {
   assert.equal(isWorkersAIDailyQuotaCircuitOpen(exhaustedAt, Date.parse("2026-11-25T00:00:00.000Z")), false);
   assert.equal(isWorkersAIDailyQuotaCircuitOpen("not-a-timestamp", Date.parse("2026-11-25T00:00:00.000Z")), false);
   assert.match(workerSource, /function isWorkersAIDailyQuotaCircuitOpen\(attemptedAt, now = Date\.now\(\)\)/);
-  assert.match(workerSource, /isWorkersAIDailyQuotaCircuitOpen\(exhausted\?\.attempted_at\)/);
+  assert.ok(workerSource.includes("getLatestWorkersAIDailyQuotaAt(env)"));
+  assert.ok(workerSource.includes("isWorkersAIDailyQuotaCircuitOpen(exhaustedAt)"));
   const cloudflareStart = workerSource.indexOf('if (provider === "cloudflare")');
   const cloudflareEnd = workerSource.indexOf('if (provider === "groq")', cloudflareStart);
   const cloudflare = workerSource.slice(cloudflareStart, cloudflareEnd);

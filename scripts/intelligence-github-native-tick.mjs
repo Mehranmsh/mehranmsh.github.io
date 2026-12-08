@@ -203,10 +203,19 @@ export function observeGithubNativeFindings() {
   if (!wrangler) addFinding(findings, "high", "wrangler_config_invalid", "wrangler.jsonc is missing or is not valid JSON/JSONC-compatible JSON");
   const cron = Array.isArray(wrangler?.triggers?.crons) ? wrangler.triggers.crons : [];
   const aiFunctionIndex = workerSource.indexOf("async function runIntelligenceAI");
-  const aiFunctionSource = aiFunctionIndex >= 0
-    ? workerSource.slice(aiFunctionIndex, aiFunctionIndex + 14000) : "";
+  const aiBudgetFunctionNames = [
+    "runIntelligenceAI",
+    "reserveSocialWorkersAIBudget",
+    "releaseSocialWorkersAIBudget",
+    "recordIntelligenceAIProviderDiagnostics",
+    "archiveLatestIntelligenceAIProviderDiagnostics"
+  ];
+  const aiBudgetSource = aiBudgetFunctionNames.map(name => {
+    const index = workerSource.indexOf("async function " + name);
+    return index >= 0 ? workerSource.slice(index, index + 9000) : "";
+  }).join("\n");
   const complexAiBudgetUsesD1 = aiFunctionIndex >= 0 &&
-    /env\.DB\.prepare|reserveSocialWorkersAIBudget/.test(aiFunctionSource);
+    /env\.DB\.(?:prepare|batch|exec)|ensureSocialTables|ensureIntelligenceAIProviderDiagnostics|workers_ai_daily_budget|intelligence_ai_provider_diagnostics/.test(aiBudgetSource);
   if (complexAiBudgetUsesD1) {
     operationalRisks.push({
       code: "complex_ai_budget_reservation_uses_d1",
@@ -313,6 +322,7 @@ export function observeGithubNativeFindings() {
     workerCronD1UseConfirmed,
     workerCronModes,
     complexAiBudgetUsesD1,
+    aiBudgetStorage: complexAiBudgetUsesD1 ? "cloudflare_d1" : "github_contents_api",
     workerCrons: cron
   };
   return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importScan: { filesChecked: importScanTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, findings, independence };

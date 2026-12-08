@@ -17,6 +17,11 @@ import { classifyIntelligenceSchedulerError } from "./intelligence-scheduler-dia
 const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 const indexSource = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const runnerSource = await readFile(new URL("../.github/workflows/mehran-intelligence-runner.yml", import.meta.url), "utf8");
+const nativeRunnerWorkflowSource = await readFile(new URL("../.github/workflows/intelligence-github-native.yml", import.meta.url), "utf8");
+const scheduleGuardWorkflowSource = await readFile(new URL("../.github/workflows/intelligence-runner-schedule-guard.yml", import.meta.url), "utf8");
+const errorWatchdogWorkflowSource = await readFile(new URL("../.github/workflows/intelligence-error-watchdog.yml", import.meta.url), "utf8");
+const proposalPrRunnerWorkflowSource = await readFile(new URL("../.github/workflows/intelligence-proposal-pr-runner.yml", import.meta.url), "utf8");
+const wranglerSource = await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8");
 const workerDeployWorkflow = await readFile(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
 const d1DiagnosticWorkflow = await readFile(new URL("../.github/workflows/intelligence-worker-d1-diagnostic.yml", import.meta.url), "utf8");
 const proposalPrRunnerSource = await readFile(new URL("./intelligence-proposal-pr-runner.mjs", import.meta.url), "utf8");
@@ -44,6 +49,7 @@ const analysisValidationImport = 'import { discardFindingsWithUnknownEvidencePat
 const objectiveVerificationImport = 'import { assessLegacyObjectiveBackfillCandidate, buildIntelligenceAcceptanceCriteria, classifyIntelligenceObjectiveReportShape, getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";';
 const remediationPlannerImport = 'import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";';
 const aiBudgetPolicyImport = 'import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";';
+const aiBudgetStoreImport = 'import { reserveWorkersAIBudget as reserveGitHubWorkersAIBudget, releaseWorkersAIBudget as releaseGitHubWorkersAIBudget, recordWorkersAIProviderDiagnostics as recordGitHubWorkersAIProviderDiagnostics, readWorkersAIProviderDiagnostics, getLatestWorkersAIDailyQuotaAt, archiveLatestWorkersAIProviderDiagnostics as archiveGitHubWorkersAIProviderDiagnostics } from "./scripts/intelligence-ai-budget-github-store.mjs";';
 const providerDiagnosticsImport = 'import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";';
 const d1RetryImport = 'import { runIntelligenceD1Migration, runIntelligenceD1OperationWithRetry } from "./scripts/intelligence-d1-retry.mjs";';
 const schemaCacheImport = 'import { runIntelligenceD1SchemaOnce } from "./scripts/intelligence-d1-schema-cache.mjs";';
@@ -51,9 +57,10 @@ const d1SelfDiagnosticImport = 'import { runIntelligenceD1ReadOnlySelfDiagnostic
 const packageCompletionImport = 'import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";';
 if (!workerSource.includes(capabilityImport) || !workerSource.includes(patchStoreImport) || !workerSource.includes(patchPolicyImport) ||
     !workerSource.includes(patchGenerationImport) || !workerSource.includes(deterministicRepairImport) || !workerSource.includes(repairRoutingImport) || !workerSource.includes(inboxSchemaImport) ||
-    !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(githubApiErrorsImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(taskNextErrorClassifierImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport) || !workerSource.includes(aiBudgetPolicyImport) || !workerSource.includes(providerDiagnosticsImport) || !workerSource.includes(packageCompletionImport) || !workerSource.includes(d1RetryImport) || !workerSource.includes(schemaCacheImport) || !workerSource.includes(d1SelfDiagnosticImport)) {
+    !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(githubApiErrorsImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(taskNextErrorClassifierImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport) || !workerSource.includes(aiBudgetPolicyImport) || !workerSource.includes(aiBudgetStoreImport) || !workerSource.includes(providerDiagnosticsImport) || !workerSource.includes(packageCompletionImport) || !workerSource.includes(d1RetryImport) || !workerSource.includes(schemaCacheImport) || !workerSource.includes(d1SelfDiagnosticImport)) {
   throw new Error("Worker capability, patch storage, or private inbox schema imports were not found");
 }
+const aiBudgetStoreSource = await readFile(new URL("./intelligence-ai-budget-github-store.mjs", import.meta.url), "utf8");
 const policySource = await readFile(new URL("./intelligence-patch-policy.mjs", import.meta.url), "utf8");
 const artifactSource = await readFile(new URL("./intelligence-patch-artifact.mjs", import.meta.url), "utf8");
 const patchStoreSource = await readFile(new URL("./intelligence-private-patch-store.mjs", import.meta.url), "utf8");
@@ -190,6 +197,7 @@ const workerRest = workerSource.replace(taskNextErrorClassifierImport, "")
   .replace(objectiveVerificationImport, "")
   .replace(remediationPlannerImport, "")
   .replace(aiBudgetPolicyImport, "")
+  .replace(aiBudgetStoreImport, "")
   .replace(providerDiagnosticsImport, "")
   .replace(d1RetryImport, "")
   .replace(schemaCacheImport, "")
@@ -197,7 +205,8 @@ const workerRest = workerSource.replace(taskNextErrorClassifierImport, "")
   .replace(packageCompletionImport, packageCompletionSource)
   .replace(githubApiErrorsImport, `import { classifyGitHubApiFailure } from "${githubApiErrorsUrl}";`);
 const objectiveVerificationUrl = moduleUrl(objectiveVerificationSource);
-const workerSourceForTest = `function listDeterministicRepairRules() { return ["remove-standalone-debugger-v1"]; }\n` + `import { selectDeterministicRepairRuleForObjective } from "${repairRoutingUrl}";\n` + taskNextErrorClassifierSource + "\n" + knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + providerDiagnosticsSource + "\n" + remediationPlannerSource + "\n" + schemaCacheSource + "\n" + d1RetrySource + "\n" + d1SelfDiagnosticSource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
+const aiBudgetStoreTestStubs = `async function reserveGitHubWorkersAIBudget(env, credits, productKey, budgetPolicy) { const hook = globalThis.__MEHRAN_AI_BUDGET_TEST_HOOKS?.reserve; if (typeof hook === "function") return hook(env, credits, productKey, budgetPolicy); return { allowed: true, product: productKey, reservedCredits: credits, productReservedCredits: credits, totalReservedCredits: credits, requestCount: 1, dayKey: new Date().toISOString().slice(0,10) }; }\nasync function releaseGitHubWorkersAIBudget(env, reservation) { const hook = globalThis.__MEHRAN_AI_BUDGET_TEST_HOOKS?.release; if (typeof hook === "function") return hook(env, reservation); return true; }\nasync function recordGitHubWorkersAIProviderDiagnostics() { return true; }\nasync function readWorkersAIProviderDiagnostics() { return []; }\nasync function getLatestWorkersAIDailyQuotaAt() { return null; }\nasync function archiveGitHubWorkersAIProviderDiagnostics() { return { stored: false, reason: "no_ai_failure_diagnostics" }; }\n`;
+const workerSourceForTest = aiBudgetStoreTestStubs + `function listDeterministicRepairRules() { return ["remove-standalone-debugger-v1"]; }\n` + `import { selectDeterministicRepairRuleForObjective } from "${repairRoutingUrl}";\n` + taskNextErrorClassifierSource + "\n" + knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + providerDiagnosticsSource + "\n" + remediationPlannerSource + "\n" + schemaCacheSource + "\n" + d1RetrySource + "\n" + d1SelfDiagnosticSource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
 import { generatePatchArtifact } from "${patchGenerationTestUrl}";
 import { validatePrivateIntelligenceMission } from "${inboxSchemaUrl}";
 const INTELLIGENCE_ACTION_TYPES = ${JSON.stringify(INTELLIGENCE_ACTION_TYPES)};
@@ -997,6 +1006,7 @@ test("simultaneous first delivery uses the atomic request reservation as the sin
   assert.equal(created.ok, true);
   const artifactPath = patchStoreModule.getPrivatePatchArtifactPath(created.artifact);
   const state = { request: null, proposal: null, initialReads: 0, generationCalls: 0, budgetReservations: 0, stores: 0 };
+  globalThis.__MEHRAN_AI_BUDGET_TEST_HOOKS = { reserve: async (_env, credits, product) => { state.budgetReservations += 1; return { allowed: true, product, reservedCredits: credits, dayKey: "2026-11-23" }; }, release: async () => true };
   let releaseInitialReads;
   const bothInitialReads = new Promise(resolve => { releaseInitialReads = resolve; });
   const db = {
@@ -1103,6 +1113,7 @@ test("simultaneous first delivery uses the atomic request reservation as the sin
     assert.equal(state.request.status, "stored");
   } finally {
     delete globalThis.__MEHRAN_PATCH_TEST_HOOKS;
+    delete globalThis.__MEHRAN_AI_BUDGET_TEST_HOOKS;
   }
 });
 
@@ -1127,6 +1138,7 @@ test("concurrent duplicate delivery cannot regenerate or reserve AI budget twice
   assert.equal(created.ok, true);
   const artifactPath = patchStoreModule.getPrivatePatchArtifactPath(created.artifact);
   const state = { request: null, proposal: null, generated: 0, budgetReservations: 0, stores: 0 };
+  globalThis.__MEHRAN_AI_BUDGET_TEST_HOOKS = { reserve: async (_env, credits, product) => { state.budgetReservations += 1; return { allowed: true, product, reservedCredits: credits, dayKey: "2026-11-23" }; }, release: async () => true };
   let releaseGeneration;
   let generationStarted;
   const started = new Promise(resolve => { generationStarted = resolve; });
@@ -1239,6 +1251,7 @@ test("concurrent duplicate delivery cannot regenerate or reserve AI budget twice
   } finally {
     releaseGeneration();
     delete globalThis.__MEHRAN_PATCH_TEST_HOOKS;
+    delete globalThis.__MEHRAN_AI_BUDGET_TEST_HOOKS;
   }
 });
 
@@ -1858,27 +1871,22 @@ test("MEHRAN Intelligence tool calling is limited to safe reads and owner-approv
 });
 
 // Intelligence has its own bounded reservation cap within the shared global ceiling.
-test("Workers AI has separate Music, SOCIAL and MEHRAN INTELLIGENCE budgets under one fail-closed ceiling", () => {
-  assert.match(workerSource, /WORKERS_AI_GLOBAL_DAILY_RESERVATION_CREDITS = 9000/);
-  assert.match(workerSource, /WORKERS_AI_MUSIC_DAILY_RESERVATION_CREDITS = 6000/);
-  assert.match(workerSource, /WORKERS_AI_SOCIAL_DAILY_RESERVATION_CREDITS = 3000/);
-  assert.match(workerSource, /CREATE TABLE IF NOT EXISTS workers_ai_daily_budget/);
-  assert.match(workerSource, /WORKERS_AI_INTELLIGENCE_DAILY_RESERVATION_CREDITS = 7000/);
-  assert.match(workerSource, /intelligence: \{ column: "intelligence_reserved", cap: WORKERS_AI_INTELLIGENCE_DAILY_RESERVATION_CREDITS \}/);
-  assert.match(workerSource, /ensureColumn\("workers_ai_daily_budget", "intelligence_reserved"/);
-  assert.match(workerSource, /total_reserved/);
-  assert.match(workerSource, /music_reserved/);
-  assert.match(workerSource, /social_reserved/);
-  assert.match(workerSource, /intelligence_reserved/);
-  assert.match(workerSource, /reserveSocialWorkersAIBudget\(env, structure === "short" \? 250 : 500, "music"\)/);
-  assert.match(workerSource, /reserveSocialWorkersAIBudget\(env, 500, "social"\)/);
-  assert.match(workerSource, /reserveSocialWorkersAIBudget\(env, budgetPolicy\.reservationCredits, "intelligence", budgetPolicy\)/);
-  assert.match(workerSource, /WORKERS_AI_CUSTOMER_DAILY_RESERVATION_CREDITS = 2000/);
-  assert.match(workerSource, /const totalReservationCondition = productKey === "intelligence"/);
-  assert.match(workerSource, /workers_ai_daily_budget\.total_reserved\+excluded\.total_reserved<=\?/);
-  assert.match(workerSource, /workers_ai_daily_budget\.music_reserved\+workers_ai_daily_budget\.social_reserved\+excluded\.total_reserved/);
-  assert.match(workerSource, /totalReservationCap,productCap/);
-  assert.doesNotMatch(workerSource, /intelligence_ai_daily_budget/);
+test("Workers AI Music, SOCIAL and Intelligence budgets use the GitHub ledger without D1", () => {
+  assert.match(workerSource, /reserveGitHubWorkersAIBudget/);
+  assert.match(workerSource, /releaseGitHubWorkersAIBudget/);
+  assert.doesNotMatch(workerSource, /workers_ai_daily_budget/);
+  assert.doesNotMatch(workerSource, /intelligence_ai_provider_diagnostics/);
+  assert.match(aiBudgetStoreSource, /music: 6000/);
+  assert.match(aiBudgetStoreSource, /social: 3000/);
+  assert.match(aiBudgetStoreSource, /intelligence: 7000/);
+  assert.match(aiBudgetStoreSource, /CUSTOMER_DAILY_CAP = 2000/);
+  assert.match(aiBudgetStoreSource, /INTELLIGENCE_GLOBAL_DAILY_CAP = 9000/);
+  assert.match(aiBudgetStoreSource, /MAX_CONFLICT_RETRIES = 5/);
+  assert.ok(aiBudgetStoreSource.includes("...(sha ? { sha } : {})"));
+  assert.doesNotMatch(workerSource.slice(workerSource.indexOf("async function reserveSocialWorkersAIBudget"), workerSource.indexOf("const INTELLIGENCE_AI_PROVIDER_ORDER")), /env\.DB/);
+  assert.ok(workerSource.includes('reserveSocialWorkersAIBudget(env, structure === "short" ? 250 : 500, "music")'));
+  assert.ok(workerSource.includes('reserveSocialWorkersAIBudget(env, 500, "social")'));
+  assert.ok(workerSource.includes("reserveSocialWorkersAIBudget(env, budgetPolicy.reservationCredits, \"intelligence\", budgetPolicy)"));
 });
 
 
@@ -2575,9 +2583,9 @@ test("MEHRAN MUSIC STUDIO keeps drafts local and separates free lyric AI from di
   assert.match(musicStudioSource, /No automatic paid fallback/);
   assert.match(workerSource, /async function musicGenerateLyrics\(/);
   assert.match(workerSource, /path === "\/music\/lyrics\/generate"/);
-  assert.match(workerSource, /reserveSocialWorkersAIBudget\(env, structure === "short" \? 250 : 500, "music"\)/);
+  assert.ok(workerSource.includes('reserveSocialWorkersAIBudget(env, structure === "short" ? 250 : 500, "music")'));
   assert.match(workerSource, /Paid external AI providers are disabled/);
-  assert.match(workerSource, /WORKERS_AI_GLOBAL_DAILY_RESERVATION_CREDITS = 9000/);
+  assert.match(aiBudgetStoreSource, /INTELLIGENCE_GLOBAL_DAILY_CAP = 9000/);
 });
 
 test("MEHRAN MUSIC STUDIO supports new projects without overwriting the previously edited draft", () => {
@@ -2631,7 +2639,7 @@ test("SOCIAL AI never falls back to paid external providers", () => {
   const request = workerSource.slice(requestStart, requestEnd);
   assert.match(request, /provider !== "cloudflare"/);
   assert.match(request, /Paid external AI providers are disabled/);
-  assert.match(workerSource, /const WORKERS_AI_GLOBAL_DAILY_RESERVATION_CREDITS = 9000/);
+  assert.match(aiBudgetStoreSource, /INTELLIGENCE_GLOBAL_DAILY_CAP = 9000/);
   assert.match(workerSource, /Only the capped Cloudflare free allowance is available/);
   assert.match(workerSource, /Free image analysis currently supports one image per message/);
 });
@@ -4615,7 +4623,8 @@ test("repository analysis provider failures are sanitized before leaving the Wor
   assert.ok(persistenceStart >= 0 && persistenceEnd > persistenceStart);
   const persistence = workerSource.slice(persistenceStart, persistenceEnd);
   assert.match(persistence, /sanitizeIntelligenceProviderAttempts\(attempts\)/);
-  assert.match(persistence, /item\.errorMessage/);
+  assert.match(persistence, /recordGitHubWorkersAIProviderDiagnostics/);
+  assert.ok(aiBudgetStoreSource.includes("errorMessage: safeText(item.errorMessage, 240)"));
   assert.doesNotMatch(persistence, /item\.errorStack/);
 });
 
@@ -4778,30 +4787,17 @@ test("scheduled repository quality checks retry transient GitHub reads with a st
   assert.match(executor, /Retry-After/);
 });
 
-test("Cloudflare Cron independently wakes the bounded autonomous GitHub runner", () => {
-  const dispatchStart = workerSource.indexOf("async function triggerIntelligenceRunner");
-  const dispatchEnd = workerSource.indexOf("async function ensureIntelligenceAIProviderDiagnostics", dispatchStart);
-  assert.ok(dispatchStart >= 0 && dispatchEnd > dispatchStart, "runner dispatch bridge must exist");
-  const dispatch = workerSource.slice(dispatchStart, dispatchEnd);
-  assert.ok(dispatch.includes("reserveIntelligenceRunnerDispatch(env)"), "dispatches must be rate-limited");
-  assert.ok(dispatch.includes("actions/workflows/426834000/runs?branch=main&per_page=20"),
-    "the bridge must inspect existing runner executions before dispatch");
-  assert.ok(dispatch.includes('new Set(["queued","in_progress","waiting","pending","requested"])'),
-    "the bridge must avoid overlapping active runner executions");
-  assert.ok(dispatch.includes("actions/workflows/mehran-intelligence-runner.yml/dispatches"),
-    "the bridge must dispatch the bounded runner workflow");
-  const reservationStart = workerSource.indexOf("async function reserveIntelligenceRunnerDispatch");
-  const reservationEnd = workerSource.indexOf("async function triggerIntelligenceRunner", reservationStart);
-  const reservation = workerSource.slice(reservationStart, reservationEnd);
-  assert.ok(reservation.includes("datetime('now','-4 minutes')"),
-    "concurrent cron and inbox wakeups must share a short D1 reservation");
-  const scheduledStart = workerSource.indexOf("async scheduled(controller, env, ctx)");
-  const scheduledEnd = workerSource.indexOf("async fetch(request, env)", scheduledStart);
-  const scheduled = workerSource.slice(scheduledStart, scheduledEnd);
-  assert.ok(scheduled.includes("scheduledDate.getUTCMinutes() % 15 === 0"),
-    "the independent wakeup must run only on the 15-minute owner cadence");
-  assert.ok(scheduled.includes("await triggerIntelligenceRunner(env)"),
-    "the Cloudflare Cron must wake the GitHub runner after mission intake");
+test("GitHub-native Actions own the autonomous runner cadence without scheduled Worker calls", () => {
+  assert.ok(nativeRunnerWorkflowSource.includes('cron: "20 * * * *"'));
+  assert.ok(scheduleGuardWorkflowSource.includes('RUNNER_WORKFLOW_ID: "443383960"'));
+  assert.ok(scheduleGuardWorkflowSource.includes("actions/workflows/${workflowId}/runs"));
+  assert.ok(runnerSource.includes("workflow_dispatch:"));
+  assert.equal(runnerSource.includes("\n  schedule:"), false);
+  assert.equal(errorWatchdogWorkflowSource.includes("\n  schedule:"), false);
+  assert.ok(errorWatchdogWorkflowSource.includes('RUNNER_WORKFLOW_ID: "443383960"'));
+  assert.equal(proposalPrRunnerWorkflowSource.includes("\n  schedule:"), false);
+  assert.ok(proposalPrRunnerWorkflowSource.includes("workflow_run:"));
+  assert.equal(wranglerSource.includes('"triggers"'), false);
 });
 
 test("scheduled and Worker-dispatched runner ticks are serialized", () => {
