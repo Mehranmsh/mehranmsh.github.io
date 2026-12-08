@@ -454,6 +454,10 @@ export async function generatePatchArtifact({
     selectedDeterministicRuleId = route.repairRuleId;
   }
 
+  if (!selectedDeterministicRuleId && route.mode !== "quota_guarded_ai_fallback") {
+    return fail("repair_route_rejected");
+  }
+
   if (selectedDeterministicRuleId) {
     const deterministic = buildDeterministicRepairPatch({ ruleId: selectedDeterministicRuleId, baseSha, targetPath, source });
     if (!deterministic.ok) return deterministic;
