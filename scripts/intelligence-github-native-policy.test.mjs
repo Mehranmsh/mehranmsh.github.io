@@ -63,6 +63,8 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
       "scripts/intelligence-github-native-queue.mjs",
       ".github/workflows/intelligence-github-native.yml",
       ".github/workflows/mehran-intelligence-runner.yml",
+      ".github/workflows/intelligence-error-watchdog.yml",
+      ".github/workflows/intelligence-proposal-pr-runner.yml",
       "scripts/intelligence-self-improvement.mjs",
       "scripts/intelligence-routine-planner.mjs",
       "scripts/intelligence-ai-policy.mjs",
@@ -88,6 +90,10 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
           ? 'const dockerArgs = ["--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m", "--cpus", "1", "--mount", "dst=/workspace,readonly"]; const pathGuard = "isAllowedPatchPath startsWith(root + sep) lstatSync mission.base_sha !== baseSha"; const tests = "node --check worker.js && node --test"; // "pr", "create" --auto timeout: 240000 d1_required: false ai_required: false\n'
         : path === ".github/workflows/mehran-intelligence-runner.yml"
           ? 'name: legacy runner\non:\n  workflow_dispatch:\nenv:\n  MEHRAN_AGENT_URL: https://example.workers.dev\n'
+        : path === ".github/workflows/intelligence-error-watchdog.yml"
+          ? 'name: watchdog fixture\non:\n  workflow_dispatch:\n'
+        : path === ".github/workflows/intelligence-proposal-pr-runner.yml"
+          ? 'name: proposal runner fixture\non:\n  workflow_dispatch:\n  workflow_run:\n    workflows: ["legacy"]\n    types: [completed]\n'
         : path === ".github/workflows/intelligence-github-native.yml"
           ? 'name: native fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n'
         : path.startsWith(".github/workflows/")
@@ -104,6 +110,7 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
     assert.equal(observed.independence.aiRequiredForThisTick, false);
     assert.equal(observed.independence.d1RequiredForThisTick, false);
     assert.equal(observed.independence.scheduledWorkerQuotaRisk, false);
+    assert.deepEqual(observed.independence.scheduledWorkerWorkflows, []);
     assert.equal(observed.independence.cloudflareD1BindingConfigured, true);
     assert.equal(observed.independence.legacyWorkerD1UseConfirmed, false);
     assert.equal(observed.independence.workerCronD1UseConfirmed, false);
