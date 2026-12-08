@@ -584,7 +584,19 @@ export async function generatePatchArtifact({
   let correctiveRetryAttempted = false;
   if (!validated.ok && typeof runAI === "function" && typeof generated.diff === "string" && generated.diff.trim()) {
     correctiveRetryAttempted = true;
-    const retryReason = "the previous unified diff failed exact immutable-source validation (" + validated.code + ")";
+    const retryShape = inspectGeneratedDiffShape(canonicalDiff, targetPath);
+    const retryShapeSummary = {
+      reason: retryShape.reason,
+      exactPath: retryShape.exactPath === true,
+      thirdLineLooksLikeHunk: retryShape.thirdLineLooksLikeHunk === true,
+      additions: Number(retryShape.additions) || 0,
+      deletions: Number(retryShape.deletions) || 0,
+      contexts: Number(retryShape.contexts) || 0,
+      blankPayloadLines: Number(retryShape.blankPayloadLines) || 0,
+      metadataLines: Number(retryShape.metadataLines) || 0
+    };
+    const retryReason = "the previous unified diff failed exact immutable-source validation (" +
+      validated.code + "); safe structural diagnosis: " + JSON.stringify(retryShapeSummary);
     const retryMessages = [
       { role: "system", content: prompt.system + " IMPORTANT CORRECTION: " + retryReason + ". Return one valid hunk using exact original lines and coordinates from the supplied source. Replacements must show the exact old line prefixed with - and the new line prefixed with +; unchanged context lines must be prefixed with one space. Do not move changes to another location. If the objective cannot be met safely, return an empty diff." },
       { role: "user", content: prompt.user + "\n\nCorrection: the previous diff did not validate against the immutable source. Rebuild the smallest exact one-hunk diff with correct original line numbers, exact context/deletion lines, and only the requested change. Return the required JSON schema." }
