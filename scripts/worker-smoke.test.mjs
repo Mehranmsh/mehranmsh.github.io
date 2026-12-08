@@ -3167,10 +3167,14 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
   assert.ok(scopeDiagnostics.includes("packages: { total, attentionRequiredCount, byStatus }"),
     "routine diagnostics must preserve attention-required package counts");
   assert.ok(scopeDiagnostics.includes("taskLedger: []") && scopeDiagnostics.includes("blockedTaskCauses: []") &&
-    scopeDiagnostics.includes("taskEligibility: []") && scopeDiagnostics.includes("attentionRequiredDiagnostics: { taskBreakdown: attentionTaskBreakdownSummary"),
+    scopeDiagnostics.includes("taskEligibility: []") && scopeDiagnostics.includes("taskBreakdown: attentionTaskBreakdownSummary") &&
+    scopeDiagnostics.includes("objectiveVerification: []") && scopeDiagnostics.includes("objectiveReportShapes: {}"),
     "routine diagnostics must keep the full ledger and raw task details private");
-  assert.match(scopeDiagnostics, /FROM intelligence_work_packages wp JOIN intelligence_tasks t[\s\S]*LIMIT 50/,
-    "routine diagnostics may inspect only a bounded sample of non-completed attention tasks");
+  assert.match(scopeDiagnostics, /FROM intelligence_work_packages wp JOIN intelligence_tasks t[\s\S]*LIMIT 101/,
+    "routine diagnostics may fetch at most 101 rows to inspect a precise sample of 100 attention tasks");
+  assert.ok(scopeDiagnostics.includes("sampledFailureRows.slice(0, 100)") &&
+    scopeDiagnostics.includes("failureSampleTruncated = sampledFailureRows.length > 100"),
+    "routine diagnostics must distinguish exactly 100 inspected rows from a truncated sample");
   assert.match(scopeDiagnostics, /diagnosticCodeRaw[\s\S]*validationReasonRaw[\s\S]*attentionTaskBreakdownSummary/,
     "routine diagnostics must reduce failure evidence to allowlisted codes and aggregate counts");
   assert.doesNotMatch(scopeDiagnostics, /SELECT t\.id|t\.action_payload/,
