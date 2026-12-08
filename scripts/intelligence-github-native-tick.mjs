@@ -57,6 +57,34 @@ export function observeGithubNativeFindings() {
     });
   }
 
+  const syntaxTargets = [
+    "worker.js",
+    "scripts/intelligence-github-native-tick.mjs",
+    "scripts/intelligence-github-native-queue.mjs",
+    "scripts/intelligence-github-native-repair-runner.mjs",
+    "scripts/intelligence-repair-routing.mjs",
+    "scripts/intelligence-deterministic-repair.mjs",
+    "scripts/intelligence-patch-apply.mjs",
+    "scripts/intelligence-patch-policy.mjs"
+  ];
+  const syntaxChecks = syntaxTargets.map(path => {
+    try {
+      execFileSync(process.execPath, ["--check", path], {
+        encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"]
+      });
+      return { path, passed: true };
+    } catch (error) {
+      const detail = String(error?.stderr || error?.message || "syntax_check_failed")
+        .replace(/\\s+/g, " ").slice(0, 180);
+      findings.push({
+        severity: "high",
+        code: "critical_source_syntax_invalid",
+        detail: path + ": " + detail
+      });
+      return { path, passed: false, detail };
+    }
+  });
+
   const missing = inventory.filter(row => row.present === false).map(row => row.path);
   const wrangler = existsSync("wrangler.jsonc") ? safeReadJson("wrangler.jsonc") : null;
   const cron = Array.isArray(wrangler?.triggers?.crons) ? wrangler.triggers.crons : [];
@@ -79,6 +107,7 @@ export function observeGithubNativeFindings() {
 
   return {
     inventory,
+    syntaxChecks,
     findings,
     independence: {
       d1RequiredForThisTick: false,
