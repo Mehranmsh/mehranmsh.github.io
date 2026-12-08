@@ -139,7 +139,7 @@ test("routes Persian console.info cleanup without AI", () => {
   const route = planIntelligenceRepairRoute({
     baseSha, targetPath,
     objective: "دستور console.info را حذف کن",
-    source: 'console.info("temporary trace");\\n'
+    source: 'console.info("temporary trace");\n'
   });
   assert.equal(route.mode, "deterministic_no_ai");
   assert.equal(route.repairRuleId, "remove-standalone-console-info-v1");
@@ -149,7 +149,7 @@ test("does not remove console.info when Persian objective says preserve it", () 
   const route = planIntelligenceRepairRoute({
     baseSha, targetPath,
     objective: "console.info را حذف نکن و حفظ کن",
-    source: 'console.info("keep");\\n'
+    source: 'console.info("keep");\n'
   });
   assert.equal(route.mode, "quota_guarded_ai_fallback");
 });
@@ -158,7 +158,7 @@ test("routes Persian console.warn cleanup without AI", () => {
   const route = planIntelligenceRepairRoute({
     baseSha, targetPath,
     objective: "دستور console.warn را حذف کن",
-    source: 'console.warn("temporary trace");\\n'
+    source: 'console.warn("temporary trace");\n'
   });
   assert.equal(route.mode, "deterministic_no_ai");
   assert.equal(route.repairRuleId, "remove-standalone-console-warn-v1");
@@ -168,7 +168,7 @@ test("does not remove console.warn when Persian objective says preserve it", () 
   const route = planIntelligenceRepairRoute({
     baseSha, targetPath,
     objective: "console.warn را حذف نکن و حفظ کن",
-    source: 'console.warn("keep");\\n'
+    source: 'console.warn("keep");\n'
   });
   assert.equal(route.mode, "quota_guarded_ai_fallback");
 });
@@ -177,7 +177,7 @@ test("routes Persian console.error cleanup without AI", () => {
   const route = planIntelligenceRepairRoute({
     baseSha, targetPath,
     objective: "دستور console.error را حذف کن",
-    source: 'console.error("temporary trace");\\n'
+    source: 'console.error("temporary trace");\n'
   });
   assert.equal(route.mode, "deterministic_no_ai");
   assert.equal(route.repairRuleId, "remove-standalone-console-error-v1");
@@ -187,7 +187,7 @@ test("does not remove console.error when Persian objective says preserve it", ()
   const route = planIntelligenceRepairRoute({
     baseSha, targetPath,
     objective: "console.error را حذف نکن و حفظ کن",
-    source: 'console.error("keep");\\n'
+    source: 'console.error("keep");\n'
   });
   assert.equal(route.mode, "quota_guarded_ai_fallback");
 });
