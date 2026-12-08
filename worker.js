@@ -8380,12 +8380,12 @@ export default {
           const diagnostic = await runIntelligenceD1ReadOnlySelfDiagnostic(env.DB);
           return json(diagnostic, diagnostic.success ? 200 : 503);
         }
-        await runIntelligenceD1OperationWithRetry(() => ensureIntelligenceTaskTable(env));
-        await runIntelligenceD1OperationWithRetry(() => ensureIntelligenceProtocolTables(env));
         if (path === "/agent/v1/ai-diagnostics/archive" && method === "POST") {
           const archived = await archiveLatestIntelligenceAIProviderDiagnostics(env);
           return json({success:true,...archived},archived.stored?200:202);
         }
+        await runIntelligenceD1OperationWithRetry(() => ensureIntelligenceTaskTable(env));
+        await runIntelligenceD1OperationWithRetry(() => ensureIntelligenceProtocolTables(env));
         if (path === "/agent/v1/runner/heartbeat" && method === "POST") {
           const body = await readBody(request);
           if (!body || !["started","finished","failed"].includes(body.phase) ||
