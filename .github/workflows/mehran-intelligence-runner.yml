@@ -1469,6 +1469,7 @@ jobs:
                 [/requires one bounded objective|assignment, approval, or status validation/i, "executor_precondition_failed"],
                 [/Patch generation API returned incomplete or unverified proposal metadata/i, "patch_proposal_metadata_incomplete"],
                 [/Repair routing rejected a target before inference/i, "repair_route_rejected"],
+                [/repository_inspection_no_tracked_paths/i, "repository_inspection_no_tracked_paths"],
                 [/repository_inspection_path_unresolved:/i, "repository_inspection_path_unresolved"],
                 [/repository_inspection_source_fetch:git_rev_parse_blob:/i, "repository_source_blob_lookup_failed"],
                 [/repository_inspection_source_fetch:git_cat_file_type:/i, "repository_source_blob_type_failed"],
@@ -1551,6 +1552,7 @@ jobs:
                   if (message.includes("remote api returned invalid or oversized json")) return "remote_json_invalid";
                   if (inspectionSourceFailure) return "repository_source_git_object_unavailable";
                   if (inspectionPathUnresolved) return "repository_source_path_not_tracked";
+                  if (message.includes("repository_inspection_no_tracked_paths")) return "repository_no_tracked_source_paths";
                   if (/fetch failed|network|socket|econn|timeout/i.test(message)) return "network_or_timeout";
                   if (message.includes("github main commit lookup")) return "github_main_commit_lookup_failed";
                   return "unclassified_error";
