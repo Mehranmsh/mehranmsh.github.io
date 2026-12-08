@@ -3178,8 +3178,11 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
     "routine diagnostics must distinguish exactly 100 inspected rows from a truncated sample");
   assert.match(scopeDiagnostics, /diagnosticCodeRaw[\s\S]*validationReasonRaw[\s\S]*attentionTaskBreakdownSummary/,
     "routine diagnostics must reduce failure evidence to allowlisted codes and aggregate counts");
-  assert.doesNotMatch(scopeDiagnostics, /SELECT t\.id|t\.action_payload/,
-    "routine diagnostics must not expose task IDs or action payloads");
+  const diagnosticsResponseStart = scopeDiagnostics.indexOf("return json({");
+  const diagnosticsResponseEnd = scopeDiagnostics.indexOf("});", diagnosticsResponseStart);
+  const diagnosticsResponse = scopeDiagnostics.slice(diagnosticsResponseStart, diagnosticsResponseEnd);
+  assert.doesNotMatch(diagnosticsResponse, /task_id|action_payload|result_text|package_id/,
+    "routine diagnostics must never return task identifiers, package identifiers, payloads, or raw reports");
   assert.ok(scopeDiagnostics.includes("SELECT status,expires_at,updated_at,CASE WHEN status='reserved'") &&
     scopeDiagnostics.includes("generatorLock"));
   assert.ok(scopeDiagnostics.includes("dependency_blocker_summary") &&
