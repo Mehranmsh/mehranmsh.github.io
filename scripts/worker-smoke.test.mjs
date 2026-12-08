@@ -3189,6 +3189,14 @@ test("MEHRAN INTELLIGENCE owner notification outbox is authenticated and lease-b
     scopeDiagnostics.includes("objective_verification_summary") &&
     scopeDiagnostics.includes("task_eligibility_summary"),
     "routine diagnostics must connect real dependency, objective, and eligibility evidence");
+  assert.ok(scopeDiagnostics.includes("COUNT(DISTINCT child.id) AS task_count") &&
+    scopeDiagnostics.includes("taskCount: Math.max(0, Number(row.task_count) || 0)"),
+    "dependency diagnostics must report distinct blocked tasks in the runner's taskCount contract");
+  assert.ok(scopeDiagnostics.includes("packageCount: 0, criteriaPassed: 0, criteriaTotal: 0") &&
+    scopeDiagnostics.includes("criteriaTotal += Math.max(0, Number(verification.total) || 0)"),
+    "objective verification diagnostics must aggregate into the runner's packageCount/criteria contract");
+  assert.ok(scopeDiagnostics.includes("return { eligibility: reason, status, taskCount };"),
+    "task eligibility diagnostics must use the eligibility field consumed by continuation and remediation");
 
 
   assert.ok(route.includes('path.startsWith("/agent/v1/work-packages/") && method === "GET"'));
