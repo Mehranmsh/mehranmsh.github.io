@@ -174,7 +174,8 @@ export function observeGithubNativeFindings() {
     path, scheduled: /\bschedule\s*:/.test(source),
     referencesCloudflareWorker: /workers\.dev|MEHRAN_AGENT_URL/i.test(source),
     referencesD1: /\bD1\b|d1_required/i.test(source),
-    referencesAi: /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED|MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED|AI\.run/i.test(source),\n    referencesSelfImprovement: /runIntelligenceSelfRepair|intelligence-self-improvement\.mjs/.test(source)
+    referencesAi: /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED|MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED|AI\.run/i.test(source),
+    referencesSelfImprovement: /runIntelligenceSelfRepair|intelligence-self-improvement\.mjs/.test(source)
   }));
   const scheduledWorkerWorkflows = workflowInventory.filter(item =>
     item.scheduled && item.referencesCloudflareWorker
@@ -271,7 +272,8 @@ export function observeGithubNativeFindings() {
     automaticAiEnabledInConfig: wrangler?.vars?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true",
     cloudflareD1BindingConfigured: Array.isArray(wrangler?.d1_databases) && wrangler.d1_databases.length > 0,
     scheduledWorkerWorkflows: scheduledWorkerWorkflows.map(item => item.path),
-    scheduledWorkerQuotaRisk: scheduledWorkerWorkflows.length > 0,\n    legacyWorkerD1UseConfirmed: operationalRisks.some(item => item.confirmedD1Use),
+    scheduledWorkerQuotaRisk: scheduledWorkerWorkflows.length > 0,
+    legacyWorkerD1UseConfirmed: operationalRisks.some(item => item.confirmedD1Use),
     workerCrons: cron
   };
   return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, findings, independence };
