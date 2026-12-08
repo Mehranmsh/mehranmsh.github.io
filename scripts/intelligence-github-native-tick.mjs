@@ -215,6 +215,11 @@ export function observeGithubNativeFindings() {
   const scheduledHandlerIndex = workerSource.indexOf("async scheduled(controller, env, ctx)");
   const scheduledHandlerSource = scheduledHandlerIndex >= 0
     ? workerSource.slice(scheduledHandlerIndex, scheduledHandlerIndex + 30000) : "";
+  const workerCronModes = cron.map(value => ({
+    cron: value,
+    handlerMode: value === "* * * * *" ? "minute_inbox_fast_lane" :
+      value === "*/5 * * * *" ? "five_minute_scheduler" : "full_scheduler_fallback"
+  }));
   const workerCronD1UseConfirmed = cron.length > 0 && scheduledHandlerIndex >= 0 &&
     /env\.DB(?:\.prepare|\.batch)?|ingestPrivateIntelligenceInbox/.test(scheduledHandlerSource);
   if (workerCronD1UseConfirmed) {
