@@ -1778,6 +1778,10 @@ test("scheduled Intelligence runner is single-flight, secret-backed and restrict
   assert.match(runner, /activeExecutorStage = "repository_inspection_source_fetch"/, "repository inspection must expose its exact source-fetch boundary");
   assert.match(runner, /activeExecutorStage = "repository_tests_container"/, "repository tests must expose their isolated container boundary");
   assert.match(runner, /activeExecutorStage = "source_security_audit_document_fetch"/, "security audit must expose its documentation-fetch boundary");
+  assert.match(runner, /activeExecutorStage = \(\{[\s\S]*?propose_code_patch: "patch_proposal_input"/, "claimed patch tasks must establish an executor stage before checkpoint validation");
+  assert.match(runner, /"patch_proposal_source_verification",\s*"patch_proposal_generation"/, "patch diagnostics must preserve source-verification and generation boundaries");
+  assert.match(runner, /repair_route_rejected/, "repair routing rejection must retain a bounded diagnostic code");
+  assert.match(runner, /deterministic_route_mismatch/, "deterministic-only contract mismatches must retain a bounded diagnostic code");
   assert.match(runner, /apiElapsedMs: elapsedMs/, "API failures must retain bounded request latency");
   assert.match(runner, /httpMethod: allowedMethods\.has\(method\) \? method : "OTHER"/, "API failures must retain an allowlisted HTTP method");
   assert.match(runner, /operation: stage === "agent_api" \? operation : null/, "runner must preserve only allowlisted Agent API operation names");
