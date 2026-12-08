@@ -160,12 +160,12 @@ test("patch prompt binds a selected app source path to one bounded unified diff 
   assert.match(prompt.user, /Target path: src\/app\.js/);
   assert.match(prompt.user, /Repair classification: evidence-backed bounded code repair/);
   assert.match(prompt.system, /exactly one @@ hunk/);
-  assert.match(prompt.system, /at most two context lines total/);
+  assert.match(prompt.system, /additions-only patch/);
   assert.match(prompt.system, /hunk header old\/new counts must exactly match/);
-  assert.match(prompt.system, /never return a hunk containing only unchanged context lines/);
-  assert.match(prompt.system, /At least one line must be added or deleted/);
-  assert.match(prompt.system, /never emit an unprefixed blank line/);
-  assert.match(prompt.system, /blank context line as one space/);
+  assert.match(prompt.system, /never delete or replace existing lines/);
+  assert.match(prompt.system, /do not include context lines, deleted lines, blank separators/);
+  assert.match(prompt.system, /each prefixed with \+/);
+  assert.match(prompt.system, /append-only hunk/);
   assert.match(prompt.system, /160 changed lines/);
 });
 
@@ -515,7 +515,7 @@ test("single-file generation retries one context-only response with bounded corr
   });
   assert.equal(result.ok, true);
   assert.equal(aiCalls, 2);
-  assert.match(retryUser, /zero additions and zero deletions/);
+  assert.match(retryUser, /additions-only patch/);
   assert.match(result.artifact.diff, /\+\/\/ readiness regression assertion/);
 });
 
