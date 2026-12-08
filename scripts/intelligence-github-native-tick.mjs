@@ -103,7 +103,7 @@ export function observeGithubNativeFindings() {
   for (const sourcePath of syntaxTargets) {
     if (!existsSync(sourcePath)) continue;
     const source = readFileSync(sourcePath, "utf8");
-    const pattern = /\\bfrom\\s*["'](\\.{1,2}\\/[^"']+)["']|\\bimport\\s*\\(\\s*["'](\\.{1,2}\\/[^"']+)["']\\s*\\)/g;
+    const pattern = /\bfrom\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
     for (const match of source.matchAll(pattern)) {
       const specifier = match[1] || match[2];
       const target = join(dirname(sourcePath), specifier);
