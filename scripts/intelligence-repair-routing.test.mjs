@@ -104,3 +104,33 @@ test("ambiguous console matches stay out of deterministic repair", () => {
   assert.equal(route.repairRuleId, null);
   assert.equal(route.reason, "deterministic_pattern_ambiguous");
 });
+
+test("routes Persian console.debug cleanup objectives without AI", () => {
+  const route = planIntelligenceRepairRoute({
+    baseSha, targetPath,
+    objective: "دستور console.debug را حذف کن",
+    source: 'console.debug("temporary trace");\\n'
+  });
+  assert.equal(route.mode, "deterministic_no_ai");
+  assert.equal(route.repairRuleId, "remove-standalone-console-debug-v1");
+});
+
+test("routes Persian console.log cleanup objectives without AI", () => {
+  const route = planIntelligenceRepairRoute({
+    baseSha, targetPath,
+    objective: "دستور console.log را پاک کن",
+    source: 'console.log("temporary trace");\\n'
+  });
+  assert.equal(route.mode, "deterministic_no_ai");
+  assert.equal(route.repairRuleId, "remove-standalone-console-log-v1");
+});
+
+test("does not remove console.log when Persian objective says to preserve it", () => {
+  const route = planIntelligenceRepairRoute({
+    baseSha, targetPath,
+    objective: "console.log را حذف نکن و حفظ کن",
+    source: 'console.log("keep");\\n'
+  });
+  assert.equal(route.mode, "quota_guarded_ai_fallback");
+  assert.equal(route.reason, "objective_not_matched");
+});
