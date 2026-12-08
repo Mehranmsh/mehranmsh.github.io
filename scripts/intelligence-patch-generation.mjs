@@ -127,11 +127,30 @@ export function buildPatchGenerationPrompt({ baseSha, objective, source, targetP
   return { ok: true, system: boundedSystem, user, sourceContextTruncated: sourceContext.truncated === true };
 }
 export function validateGeneratedPatch({ baseSha, summary, diff, source, sourceLineCount, targetPath = "scripts/intelligence-capabilities.test.mjs" }) {
+  if (!Number.isSafeInteger(sourceLineCount) || sourceLineCount < 1 || sourceLineCount > 20000) {
+    return fail("invalid_source_line_count");
+  }
+  // Legacy callers without a source snapshot remain append-only. The live
+  // generation service always supplies the immutable source and uses bounded
+  // hunk validation below.
+  if (source === undefined) {
+    const checked = validatePatchProposal({ baseSha, summary, targetPaths: [targetPath], diff });
+    if (!checked.ok) return checked;
+    if (checked.deletions !== 0) return fail("generated_patch_not_append_only");
+    const lines = diff.slice(0, -1).split("\n");
+    const header = /^@@ -(\d+),0 \+(\d+),(\d+) @@$/.exec(lines[2] || "");
+    if (!header) return fail("generated_patch_not_append_only");
+    const oldStart = Number(header[1]);
+    const newStart = Number(header[2]);
+    const addedLines = Number(header[3]);
+    if (oldStart !== sourceLineCount || newStart !== sourceLineCount + 1 ||
+        addedLines !== checked.additions) return fail("generated_patch_not_at_eof");
+    return { ...checked, mode: "append_only_validate_only" };
+  }
   if (typeof source !== "string" || !source.trim() ||
       new TextEncoder().encode(source).byteLength > 128 * 1024) return fail("invalid_source");
   const actualLineCount = source.split("\n").length - (source.endsWith("\n") ? 1 : 0);
-  if (!Number.isSafeInteger(sourceLineCount) || sourceLineCount < 1 || sourceLineCount > 20000 ||
-      actualLineCount !== sourceLineCount) return fail("invalid_source_line_count");
+  if (actualLineCount !== sourceLineCount) return fail("invalid_source_line_count");
   const applied = applyValidatedPatchInMemory({
     baseSha, expectedBaseSha: baseSha, source, targetPath, summary, diff
   });
