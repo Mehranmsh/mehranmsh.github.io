@@ -98,6 +98,7 @@ export function observeGithubNativeFindings() {
     "scripts/intelligence-routine-planner.mjs",
     "scripts/intelligence-ai-policy.mjs",
     "scripts/intelligence-ai-budget-policy.mjs",
+    "scripts/intelligence-ai-budget-github-store.mjs",
     "scripts/intelligence-github-native-tick.mjs",
     "scripts/intelligence-github-native-queue.mjs",
     "scripts/intelligence-github-native-inbox-bridge.mjs",
@@ -210,12 +211,32 @@ export function observeGithubNativeFindings() {
     "recordIntelligenceAIProviderDiagnostics",
     "archiveLatestIntelligenceAIProviderDiagnostics"
   ];
-  const aiBudgetSource = aiBudgetFunctionNames.map(name => {
-    const index = workerSource.indexOf("async function " + name);
-    return index >= 0 ? workerSource.slice(index, index + 9000) : "";
-  }).join("\n");
-  const complexAiBudgetUsesD1 = aiFunctionIndex >= 0 &&
-    /env\.DB\.(?:prepare|batch|exec)|ensureSocialTables|ensureIntelligenceAIProviderDiagnostics|workers_ai_daily_budget|intelligence_ai_provider_diagnostics/.test(aiBudgetSource);
+  const extractTopLevelFunctionSource = (source, name) => {
+    const start = source.indexOf("async function " + name + "(");
+    if (start < 0) return "";
+    const nextAsync = source.indexOf("\nasync function ", start + 1);
+    const nextPlain = source.indexOf("\nfunction ", start + 1);
+    const boundaries = [nextAsync, nextPlain].filter(index => index >= 0);
+    const end = boundaries.length ? Math.min(...boundaries) : source.length;
+    return source.slice(start, end);
+  };
+  const aiBudgetSource = aiBudgetFunctionNames
+    .map(name => extractTopLevelFunctionSource(workerSource, name))
+    .join("\n");
+  const githubBudgetStorePath = "scripts/intelligence-ai-budget-github-store.mjs";
+  const githubBudgetStoreSource = existsSync(githubBudgetStorePath)
+    ? readFileSync(githubBudgetStorePath, "utf8") : "";
+  const githubBudgetStoreUsesD1 =
+    /env\.DB\.(?:prepare|batch|exec)|\b(?:FROM|INTO|UPDATE|DELETE FROM)\s+(?:workers_ai_daily_budget|intelligence_ai_provider_diagnostics)\b/i.test(githubBudgetStoreSource);
+  const githubBudgetStoreWired = !githubBudgetStoreSource ||
+    (/reserveWorkersAIBudget\s+as\s+reserveGitHubWorkersAIBudget/.test(workerSource) &&
+     /releaseWorkersAIBudget\s+as\s+releaseGitHubWorkersAIBudget/.test(workerSource) &&
+     /reserveGitHubWorkersAIBudget\(env/.test(aiBudgetSource) &&
+     /releaseGitHubWorkersAIBudget\(env/.test(aiBudgetSource));
+  const complexAiBudgetUsesD1 = aiFunctionIndex >= 0 && (
+    /env\.DB\.(?:prepare|batch|exec)|ensureSocialTables|ensureIntelligenceAIProviderDiagnostics|workers_ai_daily_budget|intelligence_ai_provider_diagnostics/.test(aiBudgetSource) ||
+    githubBudgetStoreUsesD1 || !githubBudgetStoreWired
+  );
   if (complexAiBudgetUsesD1) {
     operationalRisks.push({
       code: "complex_ai_budget_reservation_uses_d1",
