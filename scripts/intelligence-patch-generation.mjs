@@ -97,7 +97,7 @@ export function buildPatchGenerationPrompt({ baseSha, objective, source, targetP
     "Return exactly one JSON object with string fields summary and diff.",
     "The diff must change exactly this file: " + targetPath + ". First lines must be --- a/" + targetPath + " and +++ b/" + targetPath + ".",
     "Use exactly one @@ hunk and an additions-only patch: add one or more lines and never delete or replace existing lines. This generator canonicalizes additions into a safe append-only hunk, so emit only added source lines, each prefixed with +; do not include context lines, deleted lines, blank separators, or unchanged source lines. If no safe additive change directly satisfies the objective, return an empty diff. No diff --git, index, rename, binary, mode, metadata, or additional file.",
-    "Keep the hunk minimal: use at most two context lines total (prefer one before and one after). The hunk header old/new counts must exactly match the actual payload line counts. Never add blank separator lines inside or after the hunk.",
+    "Do not include context lines: this is an append-only hunk at the end of the source file. The canonicalizer calculates the hunk position and counts from the immutable source; do not calculate or invent hunk coordinates. Never add blank separator lines inside or after the hunk.",
     "Keep total additions plus deletions at or below 160 changed lines and diff below 16384 UTF-8 bytes.",
     "Do not access or alter secrets, credentials, wallet data, user-private data, auth/security/identity/payment/transaction code, the Worker control plane, protected Intelligence executor/policy files, workflows, dependencies, or deployment configuration.",
     "Preserve existing behavior outside the requested objective. If unsafe or unclear, return an empty diff."
@@ -137,7 +137,7 @@ export const PATCH_GENERATION_POLICY = Object.freeze({
   maxPatchBytes: 16384,
   maxChangedLines: 160,
   oneAllowlistedFile: true,
-  appendOnly: false,
+  appendOnly: true,
   appliesChanges: false,
   createsBranches: false,
   createsPullRequests: false
