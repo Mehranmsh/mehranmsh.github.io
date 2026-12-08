@@ -18,7 +18,8 @@ const agentToken = process.env.MEHRAN_AGENT_TOKEN || "";
 const ownerToken = process.env.MEHRAN_ORCHESTRATOR_TOKEN || "";
 const githubToken = process.env.GITHUB_TOKEN || "";
 const runId = String(process.env.GITHUB_RUN_ID || "");
-const currentMainSha = String(process.env.GITHUB_SHA || "").toLowerCase();
+// checkout explicitly pins ref: main; use that immutable checked-out commit, not the triggering event SHA.
+let currentMainSha = "";
 const repository = "Mehranmsh/mehranmsh.github.io";
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const apiRoot = "https://api.github.com";
@@ -94,6 +95,8 @@ const run = (command, args, timeout = 120000) => {
   if (result.error || result.status !== 0) throw new Error(command + " failed: " + String(result.error?.message || result.stderr || result.stdout || "unknown").slice(0,240));
   return String(result.stdout || "").trim();
 };
+currentMainSha = run("git", ["rev-parse", "HEAD"]).toLowerCase();
+if (!/^[a-f0-9]{40}$/.test(currentMainSha)) throw new Error("Checked-out main commit SHA is invalid.");
 
 const queue = await workerRequest("/agent/v1/patch-proposals/pending", ownerToken);
 const proposals = Array.isArray(queue.proposals) ? queue.proposals.slice(0,3) : [];
