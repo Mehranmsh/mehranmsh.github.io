@@ -372,7 +372,7 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.match(submitted.mission, /remove one standalone console\\.debug, console\\.log, console\\.info, console\\.warn, or console\\.error statement/);
   assert.match(submitted.mission, /verified-proposal pipeline/);
   assert.match(submitted.mission, /guarded bot-origin, immutable-main-base, allowlisted-path, all-checks-success merge gate/);
-  assert.match(submitted.mission, /Automatic execution is authorized for bounded application-code repairs/);
+  assert.match(submitted.mission, /Automatic source patches in this runner are deterministic-only/);
   assert.match(submitted.mission, /secrets, credentials, authentication material, security-policy and workflow definitions/);
   assert.doesNotMatch(submitted.mission, /Never write source directly, apply patches, create branches or pull requests, merge, deploy/);
   assert.match(submitted.mission, /preserve insufficient_evidence/);
