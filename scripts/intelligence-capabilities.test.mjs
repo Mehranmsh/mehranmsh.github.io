@@ -1026,6 +1026,34 @@ test("generated patch validator rejects replacements, non-EOF hunks, and extra f
   assert.equal(validateGeneratedPatch({ ...base, diff: nonEof.replace(path, "worker.js") }).code, "patch_path_mismatch");
 });
 
+test("generated bounded hunks verify exact source lines and anchor non-EOF insertions", () => {
+  const path = "src/app.js";
+  const source = "const first = true;\nconst second = true;\n";
+  const base = {
+    baseSha: "c".repeat(40),
+    source,
+    sourceLineCount: 2,
+    targetPath: path,
+    summary: "Replace a verified application flag"
+  };
+  const replacement = [
+    `--- a/${path}`, `+++ b/${path}`, "@@ -1,1 +1,1 @@",
+    "-const first = true;", "+const first = false;", ""
+  ].join("\n");
+  const valid = validateGeneratedPatch({ ...base, diff: replacement });
+  assert.equal(valid.ok, true);
+  assert.equal(valid.mode, "bounded_hunk_validate_only");
+  assert.equal(valid.additions, 1);
+  assert.equal(valid.deletions, 1);
+  const mismatch = replacement.replace("-const first = true;", "-const missing = true;");
+  assert.equal(validateGeneratedPatch({ ...base, diff: mismatch }).code, "deletion_mismatch");
+  const unanchoredInsertion = [
+    `--- a/${path}`, `+++ b/${path}`, "@@ -1,0 +2,1 @@",
+    "+const inserted = true;", ""
+  ].join("\n");
+  assert.equal(validateGeneratedPatch({ ...base, diff: unanchoredInsertion }).code, "unanchored_insertion");
+});
+
 test("Workers AI patch generation rejects stale bases before budget or model use", async () => {
   let budgetCalls = 0;
   let modelCalls = 0;
