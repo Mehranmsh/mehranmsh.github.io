@@ -15,6 +15,7 @@ on:
       - "scripts/intelligence-github-native-inbox-bridge.mjs"
       - "scripts/intelligence-github-native-repair-runner.mjs"
       - "scripts/intelligence-github-native-repair-runner.test.mjs"
+      - "scripts/intelligence-github-native-policy.test.mjs"
       - "scripts/intelligence-inbox-schema.mjs"
       - "wrangler.jsonc"
 
