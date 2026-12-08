@@ -218,7 +218,7 @@ test("optional AI tasks are deferred without blocking required deterministic wor
   assert.match(snapshot, /deferredOptionalActions/);
 
   const planner = workerSource.slice(workerSource.indexOf("scope.acceptanceCriteria = objectiveCriteria.criteria"));
-  assert.match(planner, /scope\.optionalActions = normalizedTasks\.some\(task => task\.actionType === "propose_code_patch"\)/);
+  assert.match(planner, /scope\.optionalActions = normalizedTasks\.some\(task =>\s*task\.actionType === "propose_code_patch" && task\.deterministicOnly !== true\s*\)/);
   assert.match(workerSource, /scope\.optionalActions may contain only the explicitly authorized optional AI patch capability/);
 
   const packageRouteStart = workerSource.indexOf('if (packageMatch && method === "GET")');
