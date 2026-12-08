@@ -4534,19 +4534,17 @@ test("private inbox resolves and attaches an immutable base SHA before creating 
 });
 
 
-test("automatic self-repair plans always include one bounded patch proposal when AI omits it", () => {
+test("automatic self-repair mission queues only exact deterministic patch tasks", () => {
   const start = workerSource.indexOf("async function planIntelligenceMission");
   const end = workerSource.indexOf("export function verifyIntelligenceReport", start);
   const planner = workerSource.slice(start, end);
-  const proposalGate = planner.indexOf("const automaticSelfRepairProposal = buildFallbackPatchProposalTask");
-  const acceptanceGate = planner.indexOf("buildIntelligenceAcceptanceCriteria(normalizedTasks)");
-  assert.ok(proposalGate >= 0 && acceptanceGate > proposalGate,
-    "automatic self-repair proposal must be added before acceptance criteria are derived");
-  assert.match(planner, /automatic: input\?\.automatic === true/);
-  assert.match(planner, /!normalizedTasks\.some\(task => task\.actionType === "propose_code_patch"\)/);
-  assert.match(planner, /normalizedTasks\.push\(automaticSelfRepairProposal\)/);
-  assert.match(planner, /normalizedTasks\.length >= 5/);
-  assert.match(planner, /fallback\("ai_self_repair_patch_task_missing"\)/);
+  assert.match(planner, /input\?\.automatic === true && normalized\.actionType === "propose_code_patch"/);
+  assert.match(planner, /selectDeterministicRepairRuleForObjective\(normalized\.objective\)/);
+  assert.match(planner, /normalized\.deterministicOnly = true/);
+  assert.match(planner, /unsupported_or_ambiguous_deterministic_repair/);
+  assert.match(planner, /\}\)\.filter\(Boolean\)/);
+  assert.match(planner, /if \(!normalizedTasks\.length\) return fallback\("ai_plan_no_eligible_tasks"\)/);
+  assert.match(planner, /task\.actionType === "propose_code_patch" && task\.deterministicOnly !== true/);
 });
 
 test("AI mission plans use deterministic executor-backed acceptance criteria before package creation", () => {
@@ -4737,29 +4735,22 @@ test("automatic self-repair uses the immutable runner SHA before remote GitHub l
   assert.match(planner, /if \(!repositoryBaseSha\) \{/);
 });
 
-test("fallback patch proposal uses specific context-only diff evidence without weakening validation", () => {
-  assert.match(workerSource, /contextOnlyDiffEvidence/);
-  assert.match(workerSource, /generated_diff_validation_failed/);
-  assert.ok(workerSource.includes('targetPath = contextOnlyDiffEvidence') && workerSource.includes('scripts/intelligence-patch-generation-service.test.mjs'));
-  assert.match(workerSource, /Do not modify protected generator code/);
-  assert.match(workerSource, /do not accept or fabricate an empty diff/i);
+test("automatic fallback patch proposals are created only for an exact deterministic repair rule", () => {
+  const helperStart = workerSource.indexOf("function buildFallbackPatchProposalTask(");
+  const helperEnd = workerSource.indexOf("async function createIntelligenceFallbackPackage(", helperStart);
+  const helper = workerSource.slice(helperStart, helperEnd);
+  assert.match(helper, /selectDeterministicRepairRuleForObjective\(objective\) === null\) return null/);
+  assert.match(helper, /deterministicOnly: true/);
 });
 
-test("automatic self-repair fallback enters the bounded patch proposal path", () => {
+test("automatic fallback does not enqueue unsupported AI-only patch tasks", () => {
   const helperStart = workerSource.indexOf("function buildFallbackPatchProposalTask(");
   const fallbackStart = workerSource.indexOf("async function createIntelligenceFallbackPackage(", helperStart);
   assert.ok(helperStart >= 0 && fallbackStart > helperStart, "fallback proposal gate must exist before package creation");
   const helper = workerSource.slice(helperStart, fallbackStart);
-  assert.match(helper, /automatic !== true/);
-  assert.match(helper, /self\[- \]repair/);
-  assert.match(helper, /\^\[a-f0-9\]\{40\}\$/);
-  assert.match(helper, /actionType: "propose_code_patch"/);
-  assert.ok(helper.includes("targetPath = contextOnlyDiffEvidence"));
-  assert.ok(helper.includes("scripts/intelligence-patch-generation-service.test.mjs"));
-  assert.ok(helper.includes("targetPath,"));
-  assert.ok(helper.includes("scripts/intelligence-remediation-planner.mjs"));
+  assert.match(helper, /selectDeterministicRepairRuleForObjective\(objective\) === null\) return null/);
+  assert.match(helper, /deterministicOnly: true/);
   const fallback = workerSource.slice(fallbackStart, workerSource.indexOf("function extractIntelligenceJsonObject", fallbackStart));
-  assert.match(fallback, /optionalActions: \["propose_code_patch"\]/);
   assert.match(fallback, /patchProposalQueued: Boolean\(patchProposalTask\)/);
   assert.match(workerSource, /automatic: input\?\.automatic === true/);
 });
