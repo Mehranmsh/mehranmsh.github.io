@@ -156,6 +156,19 @@ export function observeGithubNativeFindings() {
     }
   }
 
+  const workerSource = existsSync("worker.js") ? readFileSync("worker.js", "utf8") : "";
+  const selfImprovementSource = existsSync("scripts/intelligence-self-improvement.mjs")
+    ? readFileSync("scripts/intelligence-self-improvement.mjs", "utf8") : "";
+  const d1BackedWorkerRoutes = [
+    "/agent/v1/work-packages/scope-diagnostics",
+    "/agent/v1/missions/plan"
+  ].filter(route => {
+    const index = workerSource.indexOf(route);
+    return index >= 0 && /env\.DB\.prepare|runIntelligenceD1OperationWithRetry/.test(workerSource.slice(index, index + 18000));
+  });
+  const selfImprovementCallsD1BackedRoutes = d1BackedWorkerRoutes.some(route =>
+    selfImprovementSource.includes(route)
+  );
   const workflowFiles = collectWorkflowFiles();
   const workflowInventory = workflowFiles.map(({ path, source }) => ({
     path, scheduled: /\bschedule\s*:/.test(source),
@@ -166,13 +179,21 @@ export function observeGithubNativeFindings() {
   const scheduledWorkerWorkflows = workflowInventory.filter(item =>
     item.scheduled && item.referencesCloudflareWorker
   );
-  const operationalRisks = scheduledWorkerWorkflows.map(item => ({
-    code: "scheduled_cloudflare_worker_path_present",
-    path: item.path,
-    d1ReferencePresent: item.referencesD1,
-    aiReferencePresent: item.referencesAi,
-    detail: "Scheduled workflow calls/references a Cloudflare Worker; routine calls may consume Worker/D1 quota and must be separated from GitHub-native tasks."
-  }));
+  const operationalRisks = scheduledWorkerWorkflows.map(item => {
+    const confirmedD1Use = d1BackedWorkerRoutes.length > 0 &&
+      selfImprovementCallsD1BackedRoutes && /runIntelligenceSelfRepair/.test(item.path === ".github/workflows/mehran-intelligence-runner.yml" ? readFileSync(item.path, "utf8") : "");
+    return {
+      code: confirmedD1Use ? "scheduled_cloudflare_worker_d1_usage_confirmed" : "scheduled_cloudflare_worker_path_present",
+      path: item.path,
+      d1ReferencePresent: item.referencesD1 || confirmedD1Use,
+      confirmedD1Use,
+      d1BackedRoutes: confirmedD1Use ? d1BackedWorkerRoutes.filter(route => selfImprovementSource.includes(route)) : [],
+      aiReferencePresent: item.referencesAi,
+      detail: confirmedD1Use
+        ? "Scheduled legacy runner calls the self-improvement client; its Worker endpoints execute D1-backed queries. This is a confirmed D1 quota path outside the GitHub-native tick."
+        : "Scheduled workflow calls/references a Cloudflare Worker; routine calls may consume Worker/D1 quota and must be separated from GitHub-native tasks."
+    };
+  });
 
   const wrangler = existsSync("wrangler.jsonc") ? safeReadJson("wrangler.jsonc") : null;
   if (!wrangler) addFinding(findings, "high", "wrangler_config_invalid", "wrangler.jsonc is missing or is not valid JSON/JSONC-compatible JSON");
@@ -250,7 +271,7 @@ export function observeGithubNativeFindings() {
     automaticAiEnabledInConfig: wrangler?.vars?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true",
     cloudflareD1BindingConfigured: Array.isArray(wrangler?.d1_databases) && wrangler.d1_databases.length > 0,
     scheduledWorkerWorkflows: scheduledWorkerWorkflows.map(item => item.path),
-    scheduledWorkerQuotaRisk: scheduledWorkerWorkflows.length > 0,
+    scheduledWorkerQuotaRisk: scheduledWorkerWorkflows.length > 0,\n    legacyWorkerD1UseConfirmed: operationalRisks.some(item => item.confirmedD1Use),
     workerCrons: cron
   };
   return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, findings, independence };
