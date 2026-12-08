@@ -1045,6 +1045,7 @@ test("generated bounded hunks verify exact source lines and anchor non-EOF inser
   assert.equal(valid.mode, "bounded_hunk_validate_only");
   assert.equal(valid.additions, 1);
   assert.equal(valid.deletions, 1);
+  assert.equal(Object.hasOwn(valid, "content"), false);
   const mismatch = replacement.replace("-const first = true;", "-const missing = true;");
   assert.equal(validateGeneratedPatch({ ...base, diff: mismatch }).code, "deletion_mismatch");
   const unanchoredInsertion = [
@@ -1730,7 +1731,7 @@ test("proposal PR runner imports the patch applier from its own scripts director
   assert.ok(!runnerSource.includes(["from", '"./scripts/intelligence-patch-apply.mjs"'].join(" ")));
 });
 
-test("patch application is in-memory only and rejects stale or non-append-only patches", () => {
+test("patch application is in-memory only and supports exact-source replacements while rejecting stale bases", () => {
   const baseSha = "a".repeat(40);
   const targetPath = "scripts/intelligence-capabilities.test.mjs";
   const source = "const existing = true;\n";
