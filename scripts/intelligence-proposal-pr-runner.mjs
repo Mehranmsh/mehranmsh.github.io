@@ -24,7 +24,7 @@ const repository = "Mehranmsh/mehranmsh.github.io";
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const apiRoot = "https://api.github.com";
 if (!baseUrl || agentToken.length < 40 || ownerToken.length < 40 || githubToken.length < 40 ||
-    !/^[0-9]{1,24}$/.test(runId) || !/^[a-f0-9]{40}$/.test(currentMainSha)) {
+    !/^[0-9]{1,24}$/.test(runId)) {
   throw new Error("Verified proposal runner configuration is incomplete.");
 }
 const readJsonResponse = async (response, maxBytes) => {
