@@ -161,7 +161,9 @@ test("patch prompt binds a selected app source path to one bounded unified diff 
   assert.match(prompt.user, /Repair classification: evidence-backed bounded code repair/);
   assert.match(prompt.system, /exactly one @@ hunk/);
   assert.match(prompt.system, /additions-only patch/);
-  assert.match(prompt.system, /canonicalizer calculates the hunk position and counts/);\n  assert.doesNotMatch(prompt.system, /at most two context lines/);\n  assert.equal((await import("./intelligence-patch-generation.mjs")).PATCH_GENERATION_POLICY.appendOnly, true);
+  assert.match(prompt.system, /canonicalizer calculates the hunk position and counts/);
+  assert.doesNotMatch(prompt.system, /at most two context lines/);
+  assert.equal((await import("./intelligence-patch-generation.mjs")).PATCH_GENERATION_POLICY.appendOnly, true);
   assert.match(prompt.system, /never delete or replace existing lines/);
   assert.match(prompt.system, /do not include context lines, deleted lines, blank separators/);
   assert.match(prompt.system, /each prefixed with \+/);
