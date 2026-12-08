@@ -21,6 +21,7 @@ import { discardFindingsWithUnknownEvidencePaths, validateRepositoryAnalysis } f
 import { assessLegacyObjectiveBackfillCandidate, buildIntelligenceAcceptanceCriteria, classifyIntelligenceObjectiveReportShape, getIntelligenceAcceptanceEvidenceContract, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "./scripts/intelligence-objective-verification.mjs";
 import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";
 import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";
+import { reserveWorkersAIBudget as reserveGitHubWorkersAIBudget, releaseWorkersAIBudget as releaseGitHubWorkersAIBudget, recordWorkersAIProviderDiagnostics as recordGitHubWorkersAIProviderDiagnostics, readWorkersAIProviderDiagnostics, getLatestWorkersAIDailyQuotaAt, archiveLatestWorkersAIProviderDiagnostics as archiveGitHubWorkersAIProviderDiagnostics } from "./scripts/intelligence-ai-budget-github-store.mjs";
 import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";
 import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";
 import { runIntelligenceD1Migration, runIntelligenceD1OperationWithRetry } from "./scripts/intelligence-d1-retry.mjs";
@@ -386,82 +387,14 @@ function safeWorkersAIErrorDetails(err) {
 // Cloudflare Free's account-level hard limit remains a separate final ceiling.
 // The owner gets a dedicated 7,000-credit reservation; all customer products
 // share a separate 2,000-credit ceiling and cannot consume the owner's reserve.
-const WORKERS_AI_INTELLIGENCE_DAILY_RESERVATION_CREDITS = 7000;
-const WORKERS_AI_CUSTOMER_DAILY_RESERVATION_CREDITS = 2000;
-const WORKERS_AI_GLOBAL_DAILY_RESERVATION_CREDITS = 9000;
-const WORKERS_AI_MUSIC_DAILY_RESERVATION_CREDITS = 6000;
-const WORKERS_AI_SOCIAL_DAILY_RESERVATION_CREDITS = 3000;
+// AI budget reservations and provider diagnostics are stored in the private GitHub reports ledger.
+// This keeps the Intelligence/AI quota path independent of Cloudflare D1.
 async function reserveSocialWorkersAIBudget(env, reservedCredits, productKey = "social", budgetPolicy = {}) {
-  const budgetColumns = {
-    music: { column: "music_reserved", cap: WORKERS_AI_MUSIC_DAILY_RESERVATION_CREDITS },
-    social: { column: "social_reserved", cap: WORKERS_AI_SOCIAL_DAILY_RESERVATION_CREDITS },
-    intelligence: { column: "intelligence_reserved", cap: WORKERS_AI_INTELLIGENCE_DAILY_RESERVATION_CREDITS }
-  };
-  const selected = budgetColumns[productKey];
-  if (!env?.DB || !Number.isInteger(reservedCredits) || reservedCredits < 1 || !selected) {
-    throw new Error("Workers AI budget guard is unavailable.");
-  }
-  await ensureSocialTables(env);
-  const dayKey = new Date().toISOString().slice(0, 10);
-  const column = selected.column;
-  const totalReservationCondition = productKey === "intelligence"
-    ? "workers_ai_daily_budget.total_reserved+excluded.total_reserved<=?"
-    : "(workers_ai_daily_budget.music_reserved+workers_ai_daily_budget.social_reserved+excluded.total_reserved)<=?";
-  const totalReservationCap = productKey === "intelligence"
-    ? WORKERS_AI_GLOBAL_DAILY_RESERVATION_CREDITS
-    : WORKERS_AI_CUSTOMER_DAILY_RESERVATION_CREDITS;
-  const requestedProductCap = Number(budgetPolicy?.dailyCreditCap);
-  const normalIntelligenceCap = WORKERS_AI_INTELLIGENCE_DAILY_RESERVATION_CREDITS - 2500;
-  const productCap = productKey === "intelligence"
-    ? Math.min(selected.cap, Number.isInteger(requestedProductCap) && requestedProductCap > 0 ? requestedProductCap : normalIntelligenceCap)
-    : selected.cap;
-  const row = await env.DB.prepare(`
-    INSERT INTO workers_ai_daily_budget(day_key,${column},total_reserved,request_count)
-    VALUES(?,?,?,1)
-    ON CONFLICT(day_key) DO UPDATE SET
-      ${column}=workers_ai_daily_budget.${column}+excluded.${column},
-      total_reserved=workers_ai_daily_budget.total_reserved+excluded.total_reserved,
-      request_count=workers_ai_daily_budget.request_count+1,
-      updated_at=CURRENT_TIMESTAMP
-    WHERE ${totalReservationCondition}
-      AND workers_ai_daily_budget.${column}+excluded.${column}<=?
-    RETURNING ${column} AS product_reserved,total_reserved,request_count
-  `).bind(dayKey,reservedCredits,reservedCredits,totalReservationCap,productCap).first();
-  return {
-    allowed: !!row,
-    product: productKey,
-    reservedCredits: row ? Number(row.product_reserved) : null,
-    totalReservedCredits: row ? Number(row.total_reserved) : null,
-    requestCount: row ? Number(row.request_count) : null,
-    dayKey
-  };
+  return reserveGitHubWorkersAIBudget(env, reservedCredits, productKey, budgetPolicy);
 }
-
-// Failed inference attempts must not permanently consume daily reservation capacity.
-// The decrement is atomic and clamped to zero so repeated cleanup is harmless.
 async function releaseSocialWorkersAIBudget(env, reservation) {
-  const budgetColumns = {
-    music: "music_reserved",
-    social: "social_reserved",
-    intelligence: "intelligence_reserved"
-  };
-  const column = budgetColumns[reservation?.product];
-  const credits = Number(reservation?.reservedCredits);
-  const dayKey = reservation?.dayKey;
-  if (!env?.DB || !column || !Number.isInteger(credits) || credits < 1 ||
-      typeof dayKey !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dayKey)) {
-    return false;
-  }
-  await env.DB.prepare(`
-    UPDATE workers_ai_daily_budget
-    SET ${column}=MAX(0,${column}-?),
-        total_reserved=MAX(0,total_reserved-?),
-        updated_at=CURRENT_TIMESTAMP
-    WHERE day_key=?
-  `).bind(credits,credits,dayKey).run();
-  return true;
+  return releaseGitHubWorkersAIBudget(env, reservation);
 }
-
 
 const INTELLIGENCE_AI_PROVIDER_ORDER = Object.freeze(["cloudflare"]);
 const INTELLIGENCE_AI_PURPOSES = Object.freeze(["mission_planning", "patch_generation", "repository_analysis", "owner_chat"]);
@@ -512,24 +445,19 @@ async function runIntelligenceAI(env, options) {
         const configuredModel = cleanText(options.model || env.MEHRAN_INTELLIGENCE_MODEL, 120);
         // JSON Mode must use a model explicitly verified for structured responses; do not let an env override silently select an incompatible model.
         const model = options.jsonMode ? DEFAULT_INTELLIGENCE_MODEL : (configuredModel || DEFAULT_INTELLIGENCE_MODEL);
-        if (env.DB) {
-          try {
-            await ensureIntelligenceAIProviderDiagnostics(env);
-            const exhausted = await env.DB.prepare(
-              "SELECT attempted_at FROM intelligence_ai_provider_diagnostics WHERE provider='cloudflare' AND reason='daily_quota' ORDER BY id DESC LIMIT 1"
-            ).first();
-            if (isWorkersAIDailyQuotaCircuitOpen(exhausted?.attempted_at)) {
-              attempts.push({
-                provider,reason:"daily_quota_circuit_open",stage:"inference",status:0,
-                errorName:"AiError",errorCode:"4006",
-                errorMessage:"Cloudflare Workers AI calls are paused until the next daily allocation reset at 00:00 UTC.",
-                model
-              });
-              continue;
-            }
-          } catch (diagnosticReadError) {
-            console.warn("INTELLIGENCE_AI_QUOTA_GUARD_READ_FAILED",String(diagnosticReadError?.message || "database_error").slice(0,120));
+        try {
+          const exhaustedAt = await getLatestWorkersAIDailyQuotaAt(env);
+          if (isWorkersAIDailyQuotaCircuitOpen(exhaustedAt)) {
+            attempts.push({
+              provider,reason:"daily_quota_circuit_open",stage:"inference",status:0,
+              errorName:"AiError",errorCode:"4006",
+              errorMessage:"Cloudflare Workers AI calls are paused until the next daily allocation reset at 00:00 UTC.",
+              model
+            });
+            continue;
           }
+        } catch (diagnosticReadError) {
+          console.warn("INTELLIGENCE_AI_QUOTA_GUARD_READ_FAILED",String(diagnosticReadError?.message || "github_ledger_error").slice(0,120));
         }
         let reservation;
         try {
@@ -688,15 +616,6 @@ async function createSocialTables(db) {
       payload_json TEXT NOT NULL,
       expires_at INTEGER NOT NULL,
       created_at INTEGER NOT NULL
-    )`,
-    `CREATE TABLE IF NOT EXISTS workers_ai_daily_budget(
-      day_key TEXT PRIMARY KEY,
-      music_reserved INTEGER NOT NULL DEFAULT 0,
-      social_reserved INTEGER NOT NULL DEFAULT 0,
-      intelligence_reserved INTEGER NOT NULL DEFAULT 0,
-      total_reserved INTEGER NOT NULL DEFAULT 0,
-      request_count INTEGER NOT NULL DEFAULT 0,
-      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`,
 
     `CREATE TABLE IF NOT EXISTS social_users(
@@ -1091,7 +1010,6 @@ async function createSocialTables(db) {
       }
     }
   };
-  await ensureColumn("workers_ai_daily_budget", "intelligence_reserved", "INTEGER NOT NULL DEFAULT 0");
   await ensureColumn("social_users", "last_seen_at", "TEXT");
   await ensureColumn("social_users", "pi_uid", "TEXT");
   await db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_social_users_pi_uid ON social_users(pi_uid) WHERE pi_uid IS NOT NULL AND pi_uid<>''").run();
@@ -7686,94 +7604,25 @@ async function triggerIntelligenceRunner(env) {
   }
 }
 
-async function ensureIntelligenceAIProviderDiagnostics(env) {
-  await env.DB.prepare(`
-    CREATE TABLE IF NOT EXISTS intelligence_ai_provider_diagnostics(
-      id INTEGER PRIMARY KEY AUTOINCREMENT, trace_id TEXT NOT NULL, attempted_at TEXT NOT NULL,
-      provider TEXT NOT NULL, reason TEXT NOT NULL, model TEXT NOT NULL DEFAULT '',
-      error_name TEXT NOT NULL DEFAULT '', error_code TEXT NOT NULL DEFAULT '', http_status INTEGER,
-      error_message TEXT NOT NULL DEFAULT '', cause_name TEXT NOT NULL DEFAULT '', cause_message TEXT NOT NULL DEFAULT '',
-      error_stack TEXT NOT NULL DEFAULT ''
-    )
-  `).run();
-  try { await env.DB.prepare("ALTER TABLE intelligence_ai_provider_diagnostics ADD COLUMN error_stack TEXT NOT NULL DEFAULT ''").run(); } catch {}
-  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_intelligence_ai_provider_diagnostics_time ON intelligence_ai_provider_diagnostics(attempted_at DESC)").run();
-}
 async function recordIntelligenceAIProviderDiagnostics(env, traceId, attempts, model = "") {
-  if (!env?.DB || !Array.isArray(attempts) || !attempts.length) return false;
+  if (!Array.isArray(attempts) || !attempts.length) return false;
   try {
     const safeAttempts = sanitizeIntelligenceProviderAttempts(attempts);
     if (!safeAttempts.length) return false;
-    await ensureIntelligenceAIProviderDiagnostics(env);
-    const now = new Date().toISOString();
-    const statements = safeAttempts.map(item => env.DB.prepare(`
-      INSERT INTO intelligence_ai_provider_diagnostics(
-        trace_id,attempted_at,provider,reason,model,error_name,error_code,http_status,error_message,cause_name,cause_message,error_stack
-      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-    `).bind(
-      String(traceId || "").slice(0,100),now,item.provider,item.reason,
-      String(model || "").slice(0,120),item.errorName,item.errorCode,
-      item.status,item.errorMessage,item.causeName,item.causeMessage,""
-    ));
-    await env.DB.batch(statements);
-    await env.DB.prepare("DELETE FROM intelligence_ai_provider_diagnostics WHERE id NOT IN (SELECT id FROM intelligence_ai_provider_diagnostics ORDER BY id DESC LIMIT 50)").run();
-    return true;
+    return await recordGitHubWorkersAIProviderDiagnostics(env, traceId, safeAttempts, model);
   } catch (diagnosticError) {
-    console.error("INTELLIGENCE_AI_DIAGNOSTICS_WRITE_FAILED",String(diagnosticError?.message || "database_error").slice(0,120));
+    console.error("INTELLIGENCE_AI_DIAGNOSTICS_WRITE_FAILED",String(diagnosticError?.message || "github_ledger_error").slice(0,120));
     return false;
   }
 }
 
 async function archiveLatestIntelligenceAIProviderDiagnostics(env) {
-  const token = typeof env.MEHRAN_REPORTS_GITHUB_TOKEN === "string" ? env.MEHRAN_REPORTS_GITHUB_TOKEN.trim() : "";
-  if (token.length < 40) return {stored:false,reason:"private_archive_not_configured"};
-  await ensureIntelligenceAIProviderDiagnostics(env);
-  const latest = await env.DB.prepare(
-    "SELECT trace_id,attempted_at FROM intelligence_ai_provider_diagnostics ORDER BY id DESC LIMIT 1"
-  ).first();
-  if (!latest?.trace_id) return {stored:false,reason:"no_ai_failure_diagnostics"};
-  const rows = await env.DB.prepare(`
-    SELECT trace_id,attempted_at,provider,reason,model,error_name,error_code,http_status,error_message,cause_name,cause_message,error_stack
-    FROM intelligence_ai_provider_diagnostics WHERE trace_id=? ORDER BY id ASC LIMIT 8
-  `).bind(latest.trace_id).all();
-  const attempts = (rows.results || []).map(row => ({
-    provider:row.provider,reason:row.reason,model:row.model || null,
-    errorName:row.error_name || null,errorCode:row.error_code || null,
-    httpStatus:row.http_status===null?null:Number(row.http_status),
-    errorMessage:row.error_message || null,causeName:row.cause_name || null,
-    causeMessage:row.cause_message || null,errorStack:row.error_stack || null,
-    attemptedAt:row.attempted_at
-  }));
-  const record = {schema_version:1,trace_id:latest.trace_id,attempts};
-  const safeTrace = String(latest.trace_id).replace(/[^A-Za-z0-9._-]/g,"_").slice(0,100);
-  const date = String(latest.attempted_at || new Date().toISOString());
-  const path = "diagnostics/workers-ai/" + date.slice(0,4) + "/" + date.slice(5,7) + "/" + safeTrace + ".json";
-  const apiUrl = "https://api.github.com/repos/Mehranmsh/mehran-intelligence-reports/contents/" + path;
-  const headers = {"Accept":"application/vnd.github+json","Authorization":"Bearer "+token,
-    "X-GitHub-Api-Version":"2022-11-28","User-Agent":"MEHRAN-INTELLIGENCE-Private-AI-Diagnostics"};
-  const contentText = JSON.stringify(record,null,2) + "\n";
-  const expectedHash = await sha256(contentText);
-  async function verifyExisting() {
-    const response = await fetch(apiUrl,{method:"GET",headers});
-    if (!response.ok) { if (response.status===404) return false; throw new Error("Private AI diagnostics lookup failed with status "+response.status+"."); }
-    const body = await response.json();
-    if (body?.encoding!=="base64" || typeof body.content!=="string") throw new Error("Private AI diagnostics content encoding is invalid.");
-    const binary = atob(body.content.replace(/\s+/g,""));
-    const existingText = new TextDecoder().decode(Uint8Array.from(binary,ch=>ch.charCodeAt(0)));
-    if ((await sha256(existingText)) !== expectedHash) throw new Error("Private AI diagnostics archive conflicts with the stored trace.");
-    return true;
+  try {
+    return await archiveGitHubWorkersAIProviderDiagnostics(env);
+  } catch (archiveError) {
+    console.error("INTELLIGENCE_AI_DIAGNOSTICS_ARCHIVE_FAILED",String(archiveError?.message || "github_archive_error").slice(0,120));
+    return { stored: false, reason: "private_archive_failed" };
   }
-  if (await verifyExisting()) return {stored:true,alreadyExists:true,path,artifactSha256:expectedHash};
-  const bytes = new TextEncoder().encode(contentText);
-  let binary = "";
-  for (let offset=0;offset<bytes.length;offset+=0x8000) binary += String.fromCharCode(...bytes.subarray(offset,offset+0x8000));
-  const response = await fetch(apiUrl,{method:"PUT",headers:{...headers,"Content-Type":"application/json"},
-    body:JSON.stringify({message:"Archive private Workers AI diagnostic "+safeTrace,content:btoa(binary)})});
-  if (!response.ok) {
-    if ([409,422].includes(response.status) && await verifyExisting()) return {stored:true,alreadyExists:true,path,artifactSha256:expectedHash};
-    throw new Error("Private AI diagnostics archive write failed with status "+response.status+".");
-  }
-  return {stored:true,alreadyExists:false,path,artifactSha256:expectedHash};
 }
 
 async function ensurePrivateIntelligenceInboxDiagnostics(env) {
@@ -9857,26 +9706,27 @@ export default {
               if (dispatch) runnerDispatch = {attemptedAt:dispatch.attempted_at,httpStatus:Number(dispatch.http_status||0),outcome:dispatch.outcome};
             } catch {}
             try {
-              await ensureIntelligenceAIProviderDiagnostics(env);
-              const latestTrace = await env.DB.prepare(
-                "SELECT trace_id FROM intelligence_ai_provider_diagnostics ORDER BY id DESC LIMIT 1"
-              ).first();
-              if (latestTrace?.trace_id) {
-                const latestRows = await env.DB.prepare(`
-                  SELECT trace_id,attempted_at,provider,reason,model,error_name,error_code,http_status,error_message,cause_name,cause_message
-                  FROM intelligence_ai_provider_diagnostics WHERE trace_id=?
-                  ORDER BY CASE WHEN provider='cloudflare' THEN 0 ELSE 1 END,id DESC LIMIT 4
-                `).bind(latestTrace.trace_id).all();
-                aiProviderAttempts = (latestRows.results || []).map(row => ({
-                  traceId:row.trace_id,attemptedAt:row.attempted_at,
-                  provider:row.provider,reason:row.reason,model:row.model || null,
-                  errorName:row.error_name || null,errorCode:row.error_code || null,
-                  httpStatus:row.http_status===null?null:Number(row.http_status),
-                  causeName:row.cause_name || null
-                }));
+              const latestRows = await readWorkersAIProviderDiagnostics(env);
+              const latestTraceId = latestRows[0]?.traceId;
+              if (latestTraceId) {
+                aiProviderAttempts = latestRows
+                  .filter(row => row.traceId === latestTraceId)
+                  .slice(0, 4)
+                  .map(row => ({
+                    traceId: row.traceId,
+                    attemptedAt: row.attemptedAt,
+                    provider: row.provider,
+                    reason: row.reason,
+                    model: row.model || null,
+                    errorName: row.errorName || null,
+                    errorCode: row.errorCode || null,
+                    httpStatus: row.httpStatus === null ? null : Number(row.httpStatus),
+                    causeName: row.causeName || null
+                  }));
+                aiProviderAttempts.sort((a, b) => (a.provider === "cloudflare" ? 0 : 1) - (b.provider === "cloudflare" ? 0 : 1));
                 aiProvider = aiProviderAttempts.find(item => item.provider === "cloudflare") || aiProviderAttempts[0] || null;
               }
-            } catch {
+            } catch {catch {
               // AI provider diagnostics are initialized on the first recorded failure.
             }
             try {
