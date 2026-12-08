@@ -176,4 +176,9 @@ test("GitHub-native diagnosis resolves every relative import in the checked-in c
   const observed = observeGithubNativeFindings();
   const missing = observed.importChecks.filter(item => item.present !== true);
   assert.deepEqual(missing, []);
+  assert.equal(observed.sourceScan.truncated, false);
+  assert.equal(observed.sourceScan.filesDiscovered, observed.sourceScan.filesChecked);
+  assert.ok(observed.syntaxChecks.every(item => item.passed === true));
+  assert.ok(observed.workflowInventory.length > 0);
+  assert.ok(observed.queueIntegrity && Array.isArray(observed.queueIntegrity.malformed));
 });
