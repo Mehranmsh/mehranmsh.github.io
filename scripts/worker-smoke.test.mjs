@@ -4945,3 +4945,9 @@ test("non-AI patch policy denial is surfaced as an explicit owner-policy block",
   assert.match(workerSource, /"ai_patch_generation_disabled_by_owner_policy"/);
   assert.match(workerSource, /const safeGenerationCodes = new Set\([\s\S]*"ai_patch_generation_disabled_by_owner_policy"/);
 });
+
+
+test("Cloudflare Worker deployment watches the autonomous self-improvement runtime module", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
+  assert.ok(workflow.includes('      - "scripts/intelligence-self-improvement.mjs"'));
+});
