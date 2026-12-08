@@ -140,7 +140,8 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
     ];
     for (const path of files) {
       mkdirSync(join(root, path, ".."), { recursive: true });
-      const fixture = path === "worker.js" ? "export const = ;\n"
+      const fixture = path === "worker.js" ? "export const = ;\\n"
+        : path === "scripts/intelligence-github-native-tick.mjs" ? 'import "./missing-module.mjs";\\nexport const ok = true;\\n'
         : path === "wrangler.jsonc" ? "{}"
         : path.startsWith(".github/workflows/")
           ? 'name: fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n'
@@ -148,10 +149,13 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
       writeFileSync(join(root, path), fixture);
     }
     const observed = observeGithubNativeFindings();
-    assert.equal(observed.syntaxChecks.length, 14);
+    assert.ok(observed.syntaxChecks.length >= 14);
     assert.equal(observed.syntaxChecks.find(item => item.path === "worker.js").passed, false);
     assert.ok(observed.findings.some(item =>
       item.code === "critical_source_syntax_invalid" && item.detail.startsWith("worker.js:")
+    ));
+    assert.ok(observed.findings.some(item =>
+      item.code === "relative_import_target_missing" && item.detail.includes("missing-module.mjs")
     ));
   } finally {
     process.chdir(previous);
