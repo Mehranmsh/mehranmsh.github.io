@@ -941,7 +941,7 @@ test("patch generation prompt treats source as untrusted and fixes the narrow ou
   assert.match(prompt.user, /const example = true/);
   assert.equal(buildPatchGenerationPrompt({ baseSha: "bad", objective: "A valid objective here", source }).code, "invalid_base_sha");
   assert.equal(buildPatchGenerationPrompt({ baseSha: "a".repeat(40), objective: "short", source }).code, "invalid_objective");
-  assert.equal(PATCH_GENERATION_POLICY.appendOnly, false);
+  assert.equal(PATCH_GENERATION_POLICY.appendOnly, true);
   assert.equal(PATCH_GENERATION_POLICY.appliesChanges, false);
 });
 
