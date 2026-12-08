@@ -6,6 +6,45 @@ import { join } from "node:path";
 import { executeGithubNativeMission } from "./intelligence-github-native-queue.mjs";
 import { observeGithubNativeFindings } from "./intelligence-github-native-tick.mjs";
 
+test("GitHub-native executor never marks an unimplemented bounded repair as completed", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-github-native-repair-guard-"));
+  try {
+    process.chdir(root);
+    for (const path of [
+      "worker.js",
+      "wrangler.jsonc",
+      "scripts/intelligence-github-native-tick.mjs",
+      "scripts/intelligence-github-native-queue.mjs",
+      ".github/workflows/intelligence-github-native.yml"
+    ]) {
+      mkdirSync(join(root, path, ".."), { recursive: true });
+      writeFileSync(join(root, path), path === "wrangler.jsonc" ? "{}" : "// fixture\\n");
+    }
+    const mission = {
+      id: "native-bounded-repair-test",
+      mode: "bounded_app_repair",
+      scope: { mode: "bounded_app_repair", allowed_actions: ["propose_code_patch"] },
+      objective: "Repair an allowlisted application source file",
+      base_sha: "b".repeat(40)
+    };
+    const outcome = executeGithubNativeMission({
+      name: "native-bounded-repair-test.json",
+      path: join(root, "queue", "native-bounded-repair-test.json"),
+      mission
+    }, { baseSha: "b".repeat(40) });
+    assert.equal(outcome.success, false);
+    assert.ok(outcome.failed_checks.includes("bounded_repair_executor"));
+    assert.ok(outcome.checks.some(item =>
+      item.name === "bounded_repair_executor" &&
+      item.detail === "proposal_generation_and_isolated_pr_execution_not_implemented"
+    ));
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("GitHub-native routine checks stay independent when AI is enabled for complex analysis", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-github-native-policy-"));

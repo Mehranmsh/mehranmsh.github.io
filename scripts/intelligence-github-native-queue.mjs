@@ -144,6 +144,19 @@ export function executeGithubNativeMission(entry, { baseSha } = {}) {
   const mission = entry.mission;
   const startedAt = new Date().toISOString();
   const checks = [];
+  const repairRequested = mission?.mode === "bounded_app_repair" ||
+    mission?.mode === "auto_classify" ||
+    mission?.scope?.mode === "bounded_app_repair" ||
+    mission?.scope?.mode === "auto_classify" ||
+    (Array.isArray(mission?.scope?.allowed_actions) &&
+      mission.scope.allowed_actions.includes("propose_code_patch"));
+  if (repairRequested) {
+    checks.push({
+      name: "bounded_repair_executor",
+      passed: false,
+      detail: "proposal_generation_and_isolated_pr_execution_not_implemented"
+    });
+  }
 
   const criticalPaths = [
     "worker.js",
