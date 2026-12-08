@@ -263,7 +263,7 @@ test("canonicalizes only malformed hunk counts for exact-path additions-only pat
   assert.equal(output.split("\n").slice(3).join("\n"), input.split("\n").slice(3).join("\n"));
 });
 
-test("canonicalizes safe context but rejects deletions and a different path", () => {
+test("refuses to relocate context-bearing additions and rejects deletions or a different path", () => {
   const context = "--- a/scripts/intelligence-capabilities.test.mjs\n+++ b/scripts/intelligence-capabilities.test.mjs\n@@ broken\n context\n+addition\n";
   const deletion = "--- a/scripts/intelligence-capabilities.test.mjs\n+++ b/scripts/intelligence-capabilities.test.mjs\n@@ broken\n-deletion\n+addition\n";
   const wrongPath = "--- a/other.js\n+++ b/other.js\n@@ broken\n+addition\n";
@@ -280,10 +280,7 @@ test("canonicalizes safe context but rejects deletions and a different path", ()
     "",
     " more context"
   ].join("\n");
-  assert.equal(
-    canonicalizeAppendOnlyHunkHeader(contextWithBlankSeparators, 42),
-    "--- a/scripts/intelligence-capabilities.test.mjs\n+++ b/scripts/intelligence-capabilities.test.mjs\n@@ -42,0 +43,1 @@\n+addition\n"
-  );
+  assert.equal(canonicalizeAppendOnlyHunkHeader(contextWithBlankSeparators, 42), contextWithBlankSeparators);
   const contextOnly = [
     "--- a/scripts/intelligence-capabilities.test.mjs",
     "+++ b/scripts/intelligence-capabilities.test.mjs",
@@ -336,48 +333,33 @@ test("single-file generation ignores extra model metadata while strictly validat
   assert.equal(result.artifact.diff, "--- a/src/app.js\n+++ b/src/app.js\n@@ -1,0 +2,1 @@\n+// safe regression note\n");
 });
 
-test("single-file generation canonicalizes model context and unprefixed blank separators", async () => {
+test("single-file generation retries rather than relocating context-bearing additions", async () => {
   let aiCalls = 0;
   const result = await generatePatchArtifact({
-    env,
-    baseSha,
-    targetPath: "src/app.js",
+    env, baseSha, targetPath: "src/app.js",
     objective: "Add one safe regression note to the app module",
     allowAiFallback: true,
     runAI: async () => {
       aiCalls++;
-      return {
-        ok: true,
-        model: "test-model",
-        provider: "test",
-        text: JSON.stringify({
-          summary: "Add one safe regression note to the app module",
-          diff: [
-            "--- a/src/app.js",
-            "+++ b/src/app.js",
-            "@@ -1,1 +1,2 @@",
-            " const existing = true;",
-            "",
-            "+// safe regression note",
-            "",
-            " const following = true;"
-          ].join("\n")
-        })
-      };
+      const diff = aiCalls === 1
+        ? ["--- a/src/app.js", "+++ b/src/app.js", "@@ -1,1 +1,2 @@",
+           " const existing = true;", "+// safe regression note", " const following = true;"].join("\n")
+        : ["--- a/src/app.js", "+++ b/src/app.js", "@@ malformed",
+           "+// safe regression note"].join("\n");
+      return { ok: true, model: "test-model", provider: "test",
+        text: JSON.stringify({ summary: "Add one safe regression note to the app module", diff }) };
     },
     fetchImpl: async url => {
       const value = String(url);
       if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
       if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
       if (value.includes("commits/main.atom")) return new Response(
-        `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`,
-        { status: 200 }
-      );
+        `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`, { status: 200 });
       if (value.endsWith("/src/app.js")) return new Response("const existing = true;\nconst following = true;\n", { status: 200 });
       return new Response("not found", { status: 404 });
     }
   });
-  assert.equal(aiCalls, 1);
+  assert.equal(aiCalls, 2);
   assert.equal(result.ok, true);
   assert.equal(result.validation.additions, 1);
   assert.equal(result.validation.deletions, 0);
