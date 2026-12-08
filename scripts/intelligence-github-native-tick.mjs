@@ -6,7 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync, writeFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import {
   buildGithubNativeSelfRepairMission, enqueueGithubNativeMission,
   claimNextGithubNativeMission, executeGithubNativeMission,
@@ -99,6 +99,20 @@ export function observeGithubNativeFindings() {
     }
   });
 
+  const importChecks = [];
+  for (const sourcePath of syntaxTargets) {
+    if (!existsSync(sourcePath)) continue;
+    const source = readFileSync(sourcePath, "utf8");
+    const pattern = /\\bfrom\\s*["'](\\.{1,2}\\/[^"']+)["']|\\bimport\\s*\\(\\s*["'](\\.{1,2}\\/[^"']+)["']\\s*\\)/g;
+    for (const match of source.matchAll(pattern)) {
+      const specifier = match[1] || match[2];
+      const target = join(dirname(sourcePath), specifier);
+      const present = existsSync(target) || [".mjs", ".js", ".json"].some(ext => existsSync(target + ext));
+      importChecks.push({ source: sourcePath, target: specifier, present });
+      if (!present) addFinding(findings, "high", "relative_import_target_missing", sourcePath + " -> " + specifier);
+    }
+  }
+
   const wrangler = existsSync("wrangler.jsonc") ? safeReadJson("wrangler.jsonc") : null;
   if (!wrangler) addFinding(findings, "high", "wrangler_config_invalid", "wrangler.jsonc is missing or is not valid JSON/JSONC-compatible JSON");
   const cron = Array.isArray(wrangler?.triggers?.crons) ? wrangler.triggers.crons : [];
@@ -142,7 +156,7 @@ export function observeGithubNativeFindings() {
     automaticAiEnabledInConfig: wrangler?.vars?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true",
     workerCrons: cron
   };
-  return { inventory, syntaxChecks, workflowChecks, isolationChecks, queueIntegrity, findings, independence };
+  return { inventory, syntaxChecks, importChecks, workflowChecks, isolationChecks, queueIntegrity, findings, independence };
 }
 
 export function runGithubNativeIntelligenceTick(options = {}) {
@@ -153,7 +167,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       startedAt, finishedAt: new Date().toISOString() };
   }
   const observed = observeGithubNativeFindings();
-  const healthy = observed.findings.every(item => item.severity !== "high");
+  const healthy = observed.findings.length === 0;
   let enqueueResult = { skipped: true, reason: "not_attempted" };
   const queued = listGithubNativeMissions("queued");
   if (!queued.length) {
@@ -171,7 +185,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     startedAt, finishedAt: new Date().toISOString(),
     independence: observed.independence, inventory: observed.inventory,
     diagnostics: {
-      syntaxChecks: observed.syntaxChecks, workflowChecks: observed.workflowChecks,
+      syntaxChecks: observed.syntaxChecks, importChecks: observed.importChecks, workflowChecks: observed.workflowChecks,
       isolationChecks: observed.isolationChecks, queueIntegrity: observed.queueIntegrity
     },
     findings: observed.findings, selfRepair: enqueueResult, execution,
