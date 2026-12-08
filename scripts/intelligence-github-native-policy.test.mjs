@@ -19,7 +19,16 @@ test("GitHub-native executor never marks an unimplemented bounded repair as comp
       ".github/workflows/intelligence-github-native.yml"
     ]) {
       mkdirSync(join(root, path, ".."), { recursive: true });
-      writeFileSync(join(root, path), path === "wrangler.jsonc" ? "{}" : "// fixture\\n");
+      const fixture = path === "wrangler.jsonc"
+        ? JSON.stringify({ vars: { MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }, triggers: { crons: ["17 * * * *"] } })
+        : path === "scripts/intelligence-github-native-repair-runner.mjs"
+          ? 'const dockerArgs = ["--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m", "--cpus", "1", "--mount", "dst=/workspace,readonly"]; const pathGuard = "isAllowedPatchPath startsWith(root + sep) lstatSync mission.base_sha !== baseSha"; const tests = "node --check worker.js && node --test"; // "pr", "create" --auto timeout: 240000 d1_required: false ai_required: false\n'
+          : path === ".github/workflows/mehran-intelligence-runner.yml"
+          ? 'name: legacy runner\non:\n  schedule:\n    - cron: "7,22,37,52 * * * *"\nenv:\n  MEHRAN_AGENT_URL: https://example.workers.dev\n'
+          : path.startsWith(".github/workflows/")
+            ? 'name: fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n'
+            : "// fixture\n";
+      writeFileSync(join(root, path), fixture + (path === ".github/workflows/intelligence-github-native.yml" ? "\nREPORTS_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}\n" : ""));
     }
     const mission = {
       id: "native-bounded-repair-test",
@@ -59,12 +68,29 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
       ".github/workflows/mehran-intelligence-runner.yml",
       "scripts/intelligence-self-improvement.mjs",
       "scripts/intelligence-routine-planner.mjs",
-      "scripts/intelligence-ai-policy.mjs"
+      "scripts/intelligence-ai-policy.mjs",
+      "scripts/intelligence-ai-budget-policy.mjs",
+      "scripts/intelligence-github-native-inbox-bridge.mjs",
+      "scripts/intelligence-inbox-schema.mjs",
+      "scripts/intelligence-github-native-repair-runner.mjs",
+      "scripts/intelligence-repair-routing.mjs",
+      "scripts/intelligence-deterministic-repair.mjs",
+      "scripts/intelligence-patch-apply.mjs",
+      "scripts/intelligence-patch-policy.mjs"
     ]) {
       mkdirSync(join(root, path, ".."), { recursive: true });
-      writeFileSync(join(root, path), path === "wrangler.jsonc"
-        ? JSON.stringify({ vars: { MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }, triggers: { crons: ["17 * * * *"] } })
-        : "// fixture\n");
+      const fixture = path === "worker.js"
+        ? 'const a = "/agent/v1/work-packages/scope-diagnostics"; const b = "/agent/v1/missions/plan"; const worker = { async scheduled(controller, env, ctx) { if (env.DB) await env.DB.prepare("SELECT 1").first(); } }; async function runIntelligenceAI(env, options) { if (env.DB) await env.DB.prepare("SELECT 1").first(); await reserveSocialWorkersAIBudget(env); }\n'
+        : path === "scripts/intelligence-self-improvement.mjs"
+          ? 'const a = "/agent/v1/work-packages/scope-diagnostics"; const b = "/agent/v1/missions/plan";\n'
+        : path === "wrangler.jsonc"
+        ? JSON.stringify({ d1_databases: [{ binding: "DB" }], vars: { MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }, triggers: { crons: ["17 * * * *"] } })
+        : path === "scripts/intelligence-github-native-repair-runner.mjs"
+          ? 'const dockerArgs = ["--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m", "--cpus", "1", "--mount", "dst=/workspace,readonly"]; const pathGuard = "isAllowedPatchPath startsWith(root + sep) lstatSync mission.base_sha !== baseSha"; const tests = "node --check worker.js && node --test"; // "pr", "create" --auto timeout: 240000 d1_required: false ai_required: false\n'
+          : path.startsWith(".github/workflows/")
+            ? 'name: fixture\non:\n  schedule:\n    - cron: "20 * * * *"\nenv:\n  MEHRAN_AGENT_URL: https://example.workers.dev\n  SELF_REPAIR: runIntelligenceSelfRepair\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n'
+            : "// fixture\n";
+      writeFileSync(join(root, path), fixture + (path === ".github/workflows/intelligence-github-native.yml" ? "\nREPORTS_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}\n" : ""));
     }
 
     const observed = observeGithubNativeFindings();
@@ -72,6 +98,19 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
     assert.equal(observed.independence.automaticAiEnabledInConfig, true);
     assert.equal(observed.independence.aiRequiredForThisTick, false);
     assert.equal(observed.independence.d1RequiredForThisTick, false);
+    assert.equal(observed.independence.scheduledWorkerQuotaRisk, true);
+    assert.equal(observed.independence.cloudflareD1BindingConfigured, true);
+    assert.equal(observed.independence.legacyWorkerD1UseConfirmed, true);
+    assert.equal(observed.independence.workerCronD1UseConfirmed, true);
+    assert.equal(observed.independence.workerCronModes[0].handlerMode, "full_scheduler_fallback");
+    assert.equal(observed.independence.complexAiBudgetUsesD1, true);
+    assert.ok(observed.operationalRisks.some(item => item.code === "complex_ai_budget_reservation_uses_d1"));
+    assert.ok(observed.operationalRisks.some(item => item.path === "wrangler.jsonc" && item.code === "cloudflare_worker_cron_d1_usage_confirmed"));
+    assert.ok(observed.aiBudgetChecks.every(item => item.passed));
+    assert.ok(observed.isolationChecks.every(item => item.passed));
+    assert.ok(observed.operationalRisks.some(item =>
+      item.path === ".github/workflows/mehran-intelligence-runner.yml" && item.confirmedD1Use === true
+    ));
 
     const mission = {
       id: "native-policy-test",
@@ -91,4 +130,69 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+
+test("GitHub-native diagnosis detects invalid syntax in critical source files", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-github-native-syntax-"));
+  try {
+    process.chdir(root);
+    const files = [
+      "worker.js",
+      "scripts/diagnostic-invalid.py",
+      "wrangler.jsonc",
+      "scripts/intelligence-github-native-tick.mjs",
+      "scripts/intelligence-github-native-queue.mjs",
+      "scripts/intelligence-github-native-repair-runner.mjs",
+      "scripts/intelligence-repair-routing.mjs",
+      "scripts/intelligence-deterministic-repair.mjs",
+      "scripts/intelligence-patch-apply.mjs",
+      "scripts/intelligence-patch-policy.mjs",
+      "scripts/intelligence-self-improvement.mjs",
+      "scripts/intelligence-routine-planner.mjs",
+      "scripts/intelligence-ai-policy.mjs",
+      "scripts/intelligence-ai-budget-policy.mjs",
+      "scripts/intelligence-github-native-inbox-bridge.mjs",
+      "scripts/intelligence-inbox-schema.mjs",
+      ".github/workflows/intelligence-github-native.yml",
+      ".github/workflows/mehran-intelligence-runner.yml"
+    ];
+    for (const path of files) {
+      mkdirSync(join(root, path, ".."), { recursive: true });
+      const fixture = path === "worker.js" ? "export const = ;\\n"
+        : path.endsWith(".py") ? "def broken(:\\n    pass\\n"
+        : path === "scripts/intelligence-github-native-tick.mjs" ? 'import "./missing-module.mjs";\nexport const ok = true;\n'
+        : path === "wrangler.jsonc" ? "{}"
+        : path.startsWith(".github/workflows/")
+          ? 'name: fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n'
+          : "// valid fixture\n";
+      writeFileSync(join(root, path), fixture);
+    }
+    const observed = observeGithubNativeFindings();
+    assert.ok(observed.syntaxChecks.length >= 14);
+    assert.equal(observed.syntaxChecks.find(item => item.path === "worker.js").passed, false);
+    assert.equal(observed.syntaxChecks.find(item => item.path === "scripts/diagnostic-invalid.py").passed, false);
+    assert.ok(observed.findings.some(item =>
+      item.code === "critical_source_syntax_invalid" && item.detail.startsWith("worker.js:")
+    ));
+    assert.ok(observed.findings.some(item =>
+      item.code === "relative_import_target_missing" && item.detail.includes("missing-module.mjs")
+    ));
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("GitHub-native diagnosis resolves every relative import in the checked-in core", () => {
+  const observed = observeGithubNativeFindings();
+  const missing = observed.importChecks.filter(item => item.present !== true);
+  assert.deepEqual(missing, []);
+  assert.equal(observed.sourceScan.truncated, false);
+  assert.equal(observed.sourceScan.filesDiscovered, observed.sourceScan.filesChecked);
+  assert.ok(observed.syntaxChecks.every(item => item.passed === true));
+  assert.ok(observed.workflowInventory.length > 0);
+  assert.ok(observed.queueIntegrity && Array.isArray(observed.queueIntegrity.malformed));
 });

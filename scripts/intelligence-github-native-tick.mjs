@@ -1,167 +1,393 @@
 /**
- * GitHub-native autonomy tick (no Cloudflare D1 required).
- *
- * 1) Observe repository independence signals
- * 2) Enqueue self-repair mission when findings exist
- * 3) Execute at most one queued mission deterministically
+ * GitHub-native autonomy tick (routine diagnosis never uses D1 or AI quota).
+ * Diagnosis covers source syntax, required paths, runtime configuration,
+ * workflow permissions/scheduling, queue integrity, and repair isolation.
  */
-
 import { execFileSync } from "node:child_process";
-import { readFileSync, existsSync, writeFileSync } from "node:fs";
+import { readFileSync, existsSync, writeFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { join, dirname } from "node:path";
+import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
 import {
-  buildGithubNativeSelfRepairMission,
-  enqueueGithubNativeMission,
-  claimNextGithubNativeMission,
-  executeGithubNativeMission,
-  githubNativeQueueDigest,
-  listGithubNativeMissions
+  buildGithubNativeSelfRepairMission, enqueueGithubNativeMission,
+  claimNextGithubNativeMission, executeGithubNativeMission,
+  githubNativeQueueDigest, listGithubNativeMissions
 } from "./intelligence-github-native-queue.mjs";
 
 function runGit(args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
-
 function safeReadJson(path) {
-  try {
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    return null;
+  try { return JSON.parse(readFileSync(path, "utf8")); } catch { return null; }
+}
+function addFinding(findings, severity, code, detail) {
+  findings.push({ severity, code, detail: String(detail || "").slice(0, 240) });
+}
+
+function collectRepositorySourceFiles() {
+  const found = [];
+  const roots = ["worker.js", "instrument-sampler.js", "scripts", "engine", "ai-singer"];
+  const visit = (path) => {
+    if (!existsSync(path)) return;
+    try {
+      const entries = readdirSync(path, { withFileTypes: true });
+      for (const entry of entries) {
+        if (entry.name === ".git" || entry.name === "node_modules" || entry.name === "dist") continue;
+        const child = join(path, entry.name);
+        if (entry.isDirectory()) visit(child);
+        else if (entry.isFile() && /\.(?:mjs|cjs|js|py)$/.test(entry.name)) found.push(child);
+      }
+    } catch {}
+  };
+  for (const root of roots) {
+    if (!existsSync(root)) continue;
+    if (/\.(?:mjs|cjs|js|py)$/.test(root)) found.push(root);
+    else visit(root);
   }
+  return [...new Set(found)].sort();
+}
+function collectWorkflowFiles() {
+  const dir = ".github/workflows";
+  if (!existsSync(dir)) return [];
+  try {
+    return readdirSync(dir).filter(name => /\.ya?ml$/i.test(name)).sort().map(name => ({
+      path: join(dir, name), source: readFileSync(join(dir, name), "utf8")
+    }));
+  } catch { return []; }
+}
+
+function inspectQueueIntegrity(findings) {
+  const root = "intelligence/github-native";
+  const result = { queued: 0, completed: 0, failed: 0, malformed: [], statusMismatches: [] };
+  for (const status of ["queue", "completed", "failed"]) {
+    const dir = join(root, status);
+    if (!existsSync(dir)) continue;
+    let names = [];
+    try { names = readdirSync(dir).filter(name => name.endsWith(".json")).sort().slice(0, 100); }
+    catch (error) {
+      addFinding(findings, "high", "queue_directory_unreadable", status + ": " + error.message);
+      continue;
+    }
+    result[status === "queue" ? "queued" : status] += names.length;
+    for (const name of names) {
+      try {
+        const value = safeReadJson(join(dir, name));
+        if (!value || typeof value !== "object" || Array.isArray(value) || typeof value.id !== "string") {
+          result.malformed.push(status + "/" + name);
+          continue;
+        }
+        const expected = status === "queue" ? "queued" : status;
+        if (value.status !== expected) result.statusMismatches.push(status + "/" + name);
+      } catch {
+        result.malformed.push(status + "/" + name);
+      }
+    }
+  }
+  if (result.malformed.length) addFinding(findings, "high", "queue_json_corrupt", result.malformed.slice(0, 5).join(","));
+  if (result.statusMismatches.length) addFinding(findings, "medium", "queue_status_mismatch", result.statusMismatches.slice(0, 5).join(","));
+  return result;
 }
 
 export function observeGithubNativeFindings() {
+  const findings = [];
   const criticalPaths = [
-    "worker.js",
-    "wrangler.jsonc",
+    "worker.js", "wrangler.jsonc",
     ".github/workflows/mehran-intelligence-runner.yml",
     ".github/workflows/intelligence-github-native.yml",
     "scripts/intelligence-self-improvement.mjs",
     "scripts/intelligence-routine-planner.mjs",
     "scripts/intelligence-ai-policy.mjs",
-    "scripts/intelligence-github-native-queue.mjs"
+    "scripts/intelligence-ai-budget-policy.mjs",
+    "scripts/intelligence-github-native-tick.mjs",
+    "scripts/intelligence-github-native-queue.mjs",
+    "scripts/intelligence-github-native-inbox-bridge.mjs",
+    "scripts/intelligence-inbox-schema.mjs",
+    "scripts/intelligence-github-native-repair-runner.mjs",
+    "scripts/intelligence-repair-routing.mjs",
+    "scripts/intelligence-deterministic-repair.mjs",
+    "scripts/intelligence-patch-apply.mjs",
+    "scripts/intelligence-patch-policy.mjs"
   ];
-
-  const inventory = [];
-  for (const rel of criticalPaths) {
-    if (!existsSync(rel)) {
-      inventory.push({ path: rel, present: false });
-      continue;
+  const inventory = criticalPaths.map(path => {
+    if (!existsSync(path)) {
+      addFinding(findings, "high", "critical_path_missing", path);
+      return { path, present: false };
     }
-    const buf = readFileSync(rel);
-    inventory.push({
-      path: rel,
-      present: true,
-      bytes: buf.length,
-      sha256: createHash("sha256").update(buf).digest("hex").slice(0, 16)
-    });
+    const buf = readFileSync(path);
+    return { path, present: true, bytes: buf.length,
+      sha256: createHash("sha256").update(buf).digest("hex").slice(0, 16) };
+  });
+
+  const sourceFiles = collectRepositorySourceFiles();
+  const sourceScanLimit = 300;
+  const sourceScanTruncated = sourceFiles.length > sourceScanLimit;
+  const syntaxTargets = sourceFiles.slice(0, sourceScanLimit);
+  if (sourceScanTruncated) addFinding(findings, "high", "source_scan_limit_exceeded",
+    "Repository source inventory exceeded the bounded scan limit of " + sourceScanLimit);
+  const syntaxChecks = syntaxTargets.map(path => {
+    try {
+      const python = /\.py$/.test(path);
+      execFileSync(python ? "python3" : process.execPath,
+        python
+          ? ["-c", "import ast,pathlib,sys; ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'), filename=sys.argv[1])", path]
+          : ["--check", path],
+        { encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"] });
+      return { path, language: python ? "python" : "javascript", passed: true };
+    } catch (error) {
+      const detail = String(error?.stderr || error?.message || "syntax_check_failed")
+        .replace(/\s+/g, " ").slice(0, 180);
+      addFinding(findings, "high", "critical_source_syntax_invalid", path + ": " + detail);
+      return { path, language: /\.py$/.test(path) ? "python" : "javascript", passed: false, detail };
+    }
+  });
+
+  const importChecks = [];
+  for (const sourcePath of syntaxTargets) {
+    const source = readFileSync(sourcePath, "utf8");
+    const pattern = /\bfrom\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)|\brequire\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
+    for (const match of source.matchAll(pattern)) {
+      const specifier = match[1] || match[2] || match[3];
+      const target = join(dirname(sourcePath), specifier);
+      const present = existsSync(target) ||
+        [".mjs", ".js", ".cjs", ".json"].some(ext => existsSync(target + ext)) ||
+        [".mjs", ".js", ".cjs"].some(ext => existsSync(join(target, "index" + ext)));
+      importChecks.push({ source: sourcePath, target: specifier, present });
+      if (!present) addFinding(findings, "high", "relative_import_target_missing", sourcePath + " -> " + specifier);
+    }
   }
 
-  const missing = inventory.filter(row => row.present === false).map(row => row.path);
-  const wrangler = existsSync("wrangler.jsonc") ? safeReadJson("wrangler.jsonc") : null;
-  const cron = Array.isArray(wrangler?.triggers?.crons) ? wrangler.triggers.crons : [];
+  const workerSource = existsSync("worker.js") ? readFileSync("worker.js", "utf8") : "";
+  const selfImprovementSource = existsSync("scripts/intelligence-self-improvement.mjs")
+    ? readFileSync("scripts/intelligence-self-improvement.mjs", "utf8") : "";
+  const d1BackedWorkerRoutes = [
+    "/agent/v1/work-packages/scope-diagnostics",
+    "/agent/v1/missions/plan"
+  ].filter(route => {
+    const index = workerSource.indexOf(route);
+    return index >= 0 && /env\.DB\.prepare|runIntelligenceD1OperationWithRetry/.test(workerSource.slice(index, index + 18000));
+  });
+  const selfImprovementCallsD1BackedRoutes = d1BackedWorkerRoutes.some(route =>
+    selfImprovementSource.includes(route)
+  );
+  const workflowFiles = collectWorkflowFiles();
+  const workflowInventory = workflowFiles.map(({ path, source }) => ({
+    path, scheduled: /\bschedule\s*:/.test(source),
+    referencesCloudflareWorker: /workers\.dev|MEHRAN_AGENT_URL/i.test(source),
+    referencesD1: /\bD1\b|d1_required/i.test(source),
+    referencesAi: /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED|MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED|AI\.run/i.test(source),
+    referencesSelfImprovement: /runIntelligenceSelfRepair|intelligence-self-improvement\.mjs/.test(source)
+  }));
+  const scheduledWorkerWorkflows = workflowInventory.filter(item =>
+    item.scheduled && item.referencesCloudflareWorker
+  );
+  const operationalRisks = scheduledWorkerWorkflows.map(item => {
+    const confirmedD1Use = d1BackedWorkerRoutes.length > 0 &&
+      selfImprovementCallsD1BackedRoutes && item.referencesSelfImprovement;
+    return {
+      code: confirmedD1Use ? "scheduled_cloudflare_worker_d1_usage_confirmed" : "scheduled_cloudflare_worker_path_present",
+      path: item.path,
+      d1ReferencePresent: item.referencesD1 || confirmedD1Use,
+      confirmedD1Use,
+      d1BackedRoutes: confirmedD1Use ? d1BackedWorkerRoutes.filter(route => selfImprovementSource.includes(route)) : [],
+      aiReferencePresent: item.referencesAi,
+      detail: confirmedD1Use
+        ? "Scheduled legacy runner calls the self-improvement client; its Worker endpoints execute D1-backed queries. This is a confirmed D1 quota path outside the GitHub-native tick."
+        : "Scheduled workflow calls/references a Cloudflare Worker; routine calls may consume Worker/D1 quota and must be separated from GitHub-native tasks."
+    };
+  });
 
-  const findings = [];
-  if (missing.length) {
-    findings.push({
-      severity: "high",
-      code: "critical_path_missing",
-      detail: missing.join(",")
+  const wrangler = existsSync("wrangler.jsonc") ? safeReadJson("wrangler.jsonc") : null;
+  if (!wrangler) addFinding(findings, "high", "wrangler_config_invalid", "wrangler.jsonc is missing or is not valid JSON/JSONC-compatible JSON");
+  const cron = Array.isArray(wrangler?.triggers?.crons) ? wrangler.triggers.crons : [];
+  const aiFunctionIndex = workerSource.indexOf("async function runIntelligenceAI");
+  const aiFunctionSource = aiFunctionIndex >= 0
+    ? workerSource.slice(aiFunctionIndex, aiFunctionIndex + 14000) : "";
+  const complexAiBudgetUsesD1 = aiFunctionIndex >= 0 &&
+    /env\.DB\.prepare|reserveSocialWorkersAIBudget/.test(aiFunctionSource);
+  if (complexAiBudgetUsesD1) {
+    operationalRisks.push({
+      code: "complex_ai_budget_reservation_uses_d1",
+      path: "worker.js",
+      confirmedD1Use: true,
+      detail: "Complex AI inference is policy-gated, but its quota circuit read/reservation still uses D1. Routine GitHub-native diagnosis does not use this path."
+    });
+  }
+  const scheduledHandlerIndex = workerSource.indexOf("async scheduled(controller, env, ctx)");
+  const scheduledHandlerSource = scheduledHandlerIndex >= 0
+    ? workerSource.slice(scheduledHandlerIndex, scheduledHandlerIndex + 30000) : "";
+  const workerCronModes = cron.map(value => ({
+    cron: value,
+    handlerMode: value === "* * * * *" ? "minute_inbox_fast_lane" :
+      value === "*/5 * * * *" ? "five_minute_scheduler" : "full_scheduler_fallback"
+  }));
+  const workerCronD1UseConfirmed = cron.length > 0 && scheduledHandlerIndex >= 0 &&
+    /env\.DB(?:\.prepare|\.batch)?|ingestPrivateIntelligenceInbox/.test(scheduledHandlerSource);
+  if (workerCronD1UseConfirmed) {
+    operationalRisks.push({
+      code: "cloudflare_worker_cron_d1_usage_confirmed",
+      path: "wrangler.jsonc",
+      schedule: cron,
+      handlerModes: workerCronModes,
+      confirmedD1Use: true,
+      detail: "An active Wrangler Cron invokes the Worker scheduled handler, which references env.DB and performs D1-backed scheduler/intake work."
     });
   }
   if (cron.some(value => value === "* * * * *")) {
-    findings.push({
-      severity: "high",
-      code: "high_frequency_worker_cron",
-      detail: "Minute-level Worker cron burns external DB quota quickly"
-    });
+    addFinding(findings, "high", "high_frequency_worker_cron", "Minute-level Worker cron can cause unnecessary external service and quota use");
   }
 
-  return {
-    inventory,
-    findings,
-    independence: {
-      d1RequiredForThisTick: false,
-      cloudflareWorkerRequiredForThisTick: false,
-      aiRequiredForThisTick: false,
-      storageBackend: "github_checkout",
-      automaticAiEnabledInConfig: wrangler?.vars?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true",
-      workerCrons: cron
-    }
+  const workflowPath = ".github/workflows/intelligence-github-native.yml";
+  const workflow = existsSync(workflowPath) ? readFileSync(workflowPath, "utf8") : "";
+  const workflowChecks = [];
+  const workflowCheck = (name, passed, detail) => {
+    workflowChecks.push({ name, passed, detail: passed ? "ok" : detail });
+    if (!passed) addFinding(findings, "high", "github_native_workflow_invalid", name + ": " + detail);
   };
+  workflowCheck("scheduled_trigger", /schedule:[\s\S]{0,180}cron:/m.test(workflow), "hourly schedule trigger missing");
+  workflowCheck("bounded_timeout", /timeout-minutes:\s*(?:[1-9]|1[0-5])\b/.test(workflow), "job timeout must be bounded to 1-15 minutes");
+  workflowCheck("serialized_runs", /concurrency:[\s\S]{0,180}cancel-in-progress:\s*false/.test(workflow), "workflow concurrency guard missing");
+  workflowCheck("contents_write_permission", /permissions:[\s\S]{0,120}contents:\s*write/.test(workflow), "contents write permission missing for queue persistence");
+  workflowCheck("pull_request_write_permission", /permissions:[\s\S]{0,160}pull-requests:\s*write/.test(workflow), "pull request permission missing");
+  workflowCheck("routine_has_no_cloudflare_credentials", !/CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID|wrangler\s+deploy/i.test(workflow), "routine workflow references Cloudflare credentials or deployment");
+  workflowCheck("routine_has_no_ai_provider_credentials", !/(?:OPENAI_API_KEY|ANTHROPIC_API_KEY|CLOUDFLARE_AI_TOKEN)/i.test(workflow), "routine workflow references an AI provider credential");
+  workflowCheck("private_inbox_uses_dedicated_token", /secrets\.MEHRAN_REPORTS_GITHUB_TOKEN/.test(workflow), "dedicated private-reports token reference missing");
+
+  const runnerPath = "scripts/intelligence-github-native-repair-runner.mjs";
+  const runner = existsSync(runnerPath) ? readFileSync(runnerPath, "utf8") : "";
+  const testCommandIndex = runner.indexOf("node --check worker.js && node --test");
+  const pullRequestCommandIndex = runner.indexOf('"pr", "create"');
+  const isolationChecks = [
+    { name: "network_disabled", passed: runner.includes('"--network", "none"') },
+    { name: "read_only_container", passed: runner.includes('"--read-only"') },
+    { name: "all_capabilities_dropped", passed: runner.includes('"--cap-drop", "ALL"') },
+    { name: "no_new_privileges", passed: runner.includes('"no-new-privileges"') },
+    { name: "bounded_process_count", passed: runner.includes('"--pids-limit", "64"') },
+    { name: "bounded_memory", passed: runner.includes('"--memory", "768m"') },
+    { name: "bounded_cpu", passed: runner.includes('"--cpus", "1"') },
+    { name: "read_only_workspace_mount", passed: runner.includes('dst=/workspace,readonly') },
+    { name: "allowlisted_patch_target", passed: runner.includes("isAllowedPatchPath") },
+    { name: "path_and_symlink_escape_guard", passed: runner.includes("startsWith(root + sep)") && runner.includes("lstatSync") },
+    { name: "immutable_base_sha_guard", passed: runner.includes("mission.base_sha !== baseSha") },
+    { name: "tests_gate_pull_request", passed: testCommandIndex >= 0 && pullRequestCommandIndex > testCommandIndex },
+    { name: "auto_merge_uses_github_gate", passed: runner.includes('"--auto"') },
+    { name: "bounded_timeout", passed: /timeout:\s*240000/.test(runner) || runner.includes("timeout: 240000") },
+    { name: "no_d1_or_ai_fallback", passed: /d1_required:\s*false/.test(runner) && /ai_required:\s*false/.test(runner) && !/CLOUDFLARE_API_TOKEN|OPENAI_API_KEY/.test(runner) }
+  ];
+  for (const check of isolationChecks) {
+    if (!check.passed) addFinding(findings, "high", "repair_isolation_contract_broken", check.name);
+  }
+
+
+  const routineBudget = planIntelligenceAIBudget({
+    operation: "routine_summary",
+    messages: [{ role: "user", content: "Summarize this routine GitHub tick." }]
+  });
+  const complexBudget = planIntelligenceAIBudget({
+    operation: "root_cause_analysis",
+    messages: [{ role: "user", content: "Perform a root cause analysis across the failing modules and explain the causal chain." }]
+  });
+  const aiBudgetChecks = [
+    { name: "routine_analysis_does_not_consume_ai", passed: routineBudget.inferenceAllowed === false },
+    { name: "complex_analysis_can_use_ai", passed: complexBudget.inferenceAllowed === true },
+    { name: "daily_credit_cap_is_bounded", passed: Number.isFinite(INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP) && INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP > 0 },
+    { name: "critical_reserve_is_protected", passed: Number.isFinite(INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE) && INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE > 0 && INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE < INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP }
+  ];
+  for (const check of aiBudgetChecks) {
+    if (!check.passed) addFinding(findings, "high", "ai_budget_policy_invalid", check.name);
+  }
+
+  const queueIntegrity = inspectQueueIntegrity(findings);
+  const independence = {
+    d1RequiredForThisTick: false,
+    cloudflareWorkerRequiredForThisTick: false,
+    aiRequiredForThisTick: false,
+    storageBackend: "github_checkout",
+    automaticAiEnabledInConfig: wrangler?.vars?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true",
+    cloudflareD1BindingConfigured: Array.isArray(wrangler?.d1_databases) && wrangler.d1_databases.length > 0,
+    scheduledWorkerWorkflows: scheduledWorkerWorkflows.map(item => item.path),
+    scheduledWorkerQuotaRisk: scheduledWorkerWorkflows.length > 0,
+    legacyWorkerD1UseConfirmed: operationalRisks.some(item => item.confirmedD1Use),
+    workerCronD1UseConfirmed,
+    workerCronModes,
+    complexAiBudgetUsesD1,
+    workerCrons: cron
+  };
+  return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, findings, independence };
 }
 
 export function runGithubNativeIntelligenceTick(options = {}) {
   const startedAt = new Date().toISOString();
   const baseSha = (options.baseSha || runGit(["rev-parse", "HEAD"])).toLowerCase();
   if (!/^[a-f0-9]{40}$/.test(baseSha)) {
-    return {
-      success: false,
-      mode: "github_native",
-      reason: "invalid_base_sha",
-      startedAt,
-      finishedAt: new Date().toISOString()
-    };
+    return { success: false, mode: "github_native", reason: "invalid_base_sha",
+      startedAt, finishedAt: new Date().toISOString() };
   }
-
   const observed = observeGithubNativeFindings();
-  const healthy = observed.findings.every(item => item.severity !== "high");
-
-  // Self-repair enqueue: only if queue empty and findings exist
+  let queueReadError = null;
+  let queued = [];
+  try {
+    queued = listGithubNativeMissions("queued");
+  } catch (error) {
+    queueReadError = String(error?.message || error).slice(0, 240);
+    observed.findings.push({ severity: "high", code: "queue_read_failed", detail: queueReadError });
+  }
   let enqueueResult = { skipped: true, reason: "not_attempted" };
-  const queued = listGithubNativeMissions("queued");
-  if (!queued.length) {
-    const planned = buildGithubNativeSelfRepairMission({
-      baseSha,
-      findings: observed.findings,
-      runId: options.runId || ""
-    });
-    if (planned.skipped) {
-      enqueueResult = planned;
-    } else {
-      const enqueued = enqueueGithubNativeMission(planned.mission);
-      enqueueResult = { skipped: false, ...enqueued };
+  if (queueReadError) {
+    enqueueResult = { skipped: true, reason: "queue_unreadable" };
+  } else if (!queued.length) {
+    const planned = buildGithubNativeSelfRepairMission({ baseSha, findings: observed.findings, runId: options.runId || "" });
+    if (planned.skipped) enqueueResult = planned;
+    else {
+      try { enqueueResult = { skipped: false, ...enqueueGithubNativeMission(planned.mission) }; }
+      catch (error) {
+        const detail = String(error?.message || error).slice(0, 240);
+        observed.findings.push({ severity: "high", code: "queue_enqueue_failed", detail });
+        enqueueResult = { skipped: true, reason: "queue_write_failed", detail };
+      }
     }
   } else {
-    enqueueResult = {
-      skipped: true,
-      reason: "active_work_package_exists",
-      queued: queued.length
-    };
+    enqueueResult = { skipped: true, reason: "active_work_package_exists", queued: queued.length };
   }
-
-  // Execute at most one mission
   let execution = null;
-  const next = claimNextGithubNativeMission();
-  if (next) {
-    execution = executeGithubNativeMission(next, { baseSha });
+  if (!queueReadError) {
+    try {
+      const next = claimNextGithubNativeMission();
+      if (next) execution = executeGithubNativeMission(next, { baseSha });
+    } catch (error) {
+      const detail = String(error?.message || error).slice(0, 240);
+      observed.findings.push({ severity: "high", code: "queue_execution_failed", detail });
+      execution = { success: false, reason: "queue_execution_failed", error: detail };
+    }
   }
-
-  const digest = githubNativeQueueDigest();
+  let queue = null;
+  try { queue = githubNativeQueueDigest(); }
+  catch (error) {
+    const detail = String(error?.message || error).slice(0, 240);
+    observed.findings.push({ severity: "high", code: "queue_digest_failed", detail });
+    queue = { available: false, error: detail };
+  }
+  if (execution?.success === false) {
+    observed.findings.push({
+      severity: "high", code: "mission_execution_failed",
+      detail: String(execution.error || execution.reason || "mission_execution_failed").slice(0, 240)
+    });
+  }
+  const healthy = observed.findings.length === 0 && observed.operationalRisks.length === 0;
   const result = {
-    success: true,
-    mode: "github_native",
-    healthy,
-    baseSha,
-    startedAt,
-    finishedAt: new Date().toISOString(),
-    independence: observed.independence,
-    inventory: observed.inventory,
-    findings: observed.findings,
-    selfRepair: enqueueResult,
-    execution,
-    queue: digest,
-    nextActions: healthy
-      ? ["continue_github_native_schedule", "optional_d1_when_quota_available"]
-      : ["repair_critical_paths", "keep_ai_automatic_off", "keep_worker_cron_hourly_or_less"]
+    success: true, mode: "github_native", healthy, baseSha,
+    startedAt, finishedAt: new Date().toISOString(),
+    independence: observed.independence, inventory: observed.inventory,
+    diagnostics: {
+      sourceScan: observed.sourceScan, syntaxChecks: observed.syntaxChecks, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
+      isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity
+    },
+    findings: observed.findings, selfRepair: enqueueResult, execution,
+    queue,
+    nextActions: observed.findings.length ? ["repair_reported_diagnostic_findings"] : observed.operationalRisks.length ? ["review_scheduled_cloudflare_worker_quota_paths"] : ["continue_github_native_schedule"]
   };
-
-  if (options.outputPath) {
-    writeFileSync(options.outputPath, JSON.stringify(result, null, 2));
-  }
+  if (options.outputPath) writeFileSync(options.outputPath, JSON.stringify(result, null, 2));
   return result;
 }
-
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("intelligence-github-native-tick.mjs")) {
   const result = runGithubNativeIntelligenceTick({
     outputPath: process.env.GITHUB_NATIVE_TICK_OUT || undefined,
