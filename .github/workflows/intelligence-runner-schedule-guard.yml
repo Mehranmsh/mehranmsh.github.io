@@ -8,7 +8,7 @@ on:
       - ".github/workflows/mehran-intelligence-runner.yml"
       - ".github/workflows/intelligence-worker-d1-diagnostic.yml"
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "*/15 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -32,7 +32,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          RUNNER_WORKFLOW_ID: "426834000"
+          RUNNER_WORKFLOW_ID: "443383960"
         run: |
           node --input-type=module <<'NODE'
           const repository = process.env.REPOSITORY;
@@ -72,7 +72,7 @@ jobs:
           const ageMinutes = latest
             ? (Date.now() - Date.parse(latest.created_at)) / 60000
             : Number.POSITIVE_INFINITY;
-          if (latest && ageMinutes < 18) {
+          if (latest && ageMinutes < 75) {
             console.log(`Self-repair runner tick is present: run #${latest.run_number}, ${Math.floor(ageMinutes)} minutes old, ${latest.status}.`);
             await import("node:fs").then(({ appendFileSync }) =>
               appendFileSync(process.env.GITHUB_STEP_SUMMARY,
