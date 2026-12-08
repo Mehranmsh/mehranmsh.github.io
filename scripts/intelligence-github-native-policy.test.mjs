@@ -165,7 +165,7 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
     ];
     for (const path of files) {
       mkdirSync(join(root, path, ".."), { recursive: true });
-      const fixture = path === "worker.js" ? "export const = ;\\n"
+      const fixture = path === "worker.js" ? "const = ;\\n"
         : path.endsWith(".py") ? "def broken(:\\n    pass\\n"
         : path === "scripts/intelligence-github-native-tick.mjs" ? 'import "./missing-module.mjs";\nexport const ok = true;\n'
         : path === "wrangler.jsonc" ? "{}"
