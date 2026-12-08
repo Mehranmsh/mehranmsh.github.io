@@ -133,7 +133,7 @@ export function validateGeneratedPatch({ baseSha, summary, diff, sourceLineCount
   if (!checked.ok) return checked;
   if (checked.deletions !== 0) return fail("generated_patch_not_append_only");
   const lines = diff.slice(0, -1).split("\n");
-  const header = /^@@ -(\\d+),0 \\+(\\d+),(\\d+) @@$/.exec(lines[2] || "");
+  const header = /^@@ -(\d+),0 \+(\d+),(\d+) @@$/.exec(lines[2] || "");
   if (!header) return fail("generated_patch_not_append_only");
   const oldStart = Number(header[1]);
   const newStart = Number(header[2]);
