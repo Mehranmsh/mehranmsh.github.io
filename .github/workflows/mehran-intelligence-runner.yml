@@ -1466,7 +1466,7 @@ jobs:
                   "repository_quality_metadata_fetch","repository_quality_commit_fetch",
                   "repository_inspection_commit_lookup","repository_inspection_source_fetch",
                   "repository_inspection_source_decode","repository_inspection_output_validation",
-                  "source_security_audit_source_fetch","patch_proposal_base_lookup",
+                  "source_security_audit_source_fetch","patch_proposal_base_lookup","patch_proposal_generation",
                   "patch_proposal_result_validation"
                 ].includes(activeExecutorStage) ? activeExecutorStage : null,
                 operation: stage === "agent_api" ? operation : null,
