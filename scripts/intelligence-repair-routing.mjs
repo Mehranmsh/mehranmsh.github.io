@@ -15,7 +15,7 @@ const NEGATED_TRAILING_SPACE_INTENT = /\b(?:do not|don't|must not|should not|nev
 const PERSIAN_NEGATED_TRAILING_SPACE_INTENT = /(?:حذف\s*نکن|پاک\s*نکن|دست\s*نزن|نگه\s*دار|حفظ\s*کن)[\s\S]{0,80}(?:فاصله(?:‌?های)?\s+اضافی|فاصله(?:‌?های)?\s+انتهای\s+خط)|(?:فاصله(?:‌?های)?\s+اضافی|فاصله(?:‌?های)?\s+انتهای\s+خط)[\s\S]{0,80}(?:حذف\s*نکن|پاک\s*نکن|دست\s*نزن|نگه\s*دار|حفظ\s*کن)/i;
 const CONSOLE_DEBUG_INTENT = /\b(?:remove|delete|strip|eliminate)\b[\s\S]{0,60}\bconsole\.debug\b|\bconsole\.debug\b[\s\S]{0,60}\b(?:remove|delete|strip|eliminate)\b/i;
 const CONSOLE_LOG_INTENT = /\b(?:remove|delete|strip|eliminate)\b[\s\S]{0,60}\bconsole\.log\b|\bconsole\.log\b[\s\S]{0,60}\b(?:remove|delete|strip|eliminate)\b/i;
-const NEGATED_CONSOLE_INTENT = /\b(?:do not|don't|must not|should not|never|avoid|preserve|keep)\b[\s\S]{0,80}\bconsole\.(?:debug|log)\b|\bconsole\.(?:debug|log)\b[\s\S]{0,80}\b(?:do not|don't|must not|should not|never|avoid|preserve|keep)\b/i;
+const NEGATED_CONSOLE_INTENT = /\b(?:do not|don't|must not|should not|never|avoid|preserve|keep)\b[\s\S]{0,80}\bconsole\.(?:debug|log|info|warn|error)\b|\bconsole\.(?:debug|log|info|warn|error)\b[\s\S]{0,80}\b(?:do not|don't|must not|should not|never|avoid|preserve|keep)\b/i;
 const EXTRA_CONSOLE_INTENTS = [
   { method: "info", ruleId: "remove-standalone-console-info-v1" },
   { method: "warn", ruleId: "remove-standalone-console-warn-v1" },
@@ -29,7 +29,7 @@ function extraConsoleIntent(objective, method) {
 }
 const PERSIAN_CONSOLE_DEBUG_INTENT = /(?:حذف|پاک|بردار)[\s\S]{0,60}console\.debug|console\.debug[\s\S]{0,60}(?:حذف|پاک|بردار)/i;
 const PERSIAN_CONSOLE_LOG_INTENT = /(?:حذف|پاک|بردار)[\s\S]{0,60}console\.log|console\.log[\s\S]{0,60}(?:حذف|پاک|بردار)/i;
-const PERSIAN_NEGATED_CONSOLE_INTENT = /(?:حذف\s*نکن|پاک\s*نکن|دست\s*نزن|نگه\s*دار|حفظ\s*کن)[\s\S]{0,80}console\.(?:debug|log)|console\.(?:debug|log)[\s\S]{0,80}(?:حذف\s*نکن|پاک\s*نکن|دست\s*نزن|نگه\s*دار|حفظ\s*کن)/i;
+const PERSIAN_NEGATED_CONSOLE_INTENT = /(?:حذف\s*نکن|پاک\s*نکن|دست\s*نزن|نگه\s*دار|حفظ\s*کن)[\s\S]{0,80}console\.(?:debug|log|info|warn|error)|console\.(?:debug|log|info|warn|error)[\s\S]{0,80}(?:حذف\s*نکن|پاک\s*نکن|دست\s*نزن|نگه\s*دار|حفظ\s*کن)/i;
 
 function objectiveIntent(objective) {
   const debuggerPositive = DEBUGGER_INTENT.test(objective) || PERSIAN_DEBUGGER_INTENT.test(objective);
