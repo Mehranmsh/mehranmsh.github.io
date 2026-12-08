@@ -182,7 +182,7 @@ async function mutateLedger(env, dayKey, update, message) {
 
 export async function reserveWorkersAIBudget(env, reservedCredits, productKey = "social", budgetPolicy = {}) {
   const selectedCap = PRODUCT_CAPS[productKey];
-  if (!selectedCap || !Number.isInteger(reservedCredits) || reservedCredits < 1 || reservedCredits > 500) {
+  if (!selectedCap || !Number.isInteger(reservedCredits) || reservedCredits < 1 || reservedCredits > (productKey === "intelligence" ? INTELLIGENCE_GLOBAL_DAILY_CAP : CUSTOMER_DAILY_CAP)) {
     throw new Error("Workers AI budget reservation request is invalid.");
   }
   const dayKey = new Date().toISOString().slice(0, 10);
