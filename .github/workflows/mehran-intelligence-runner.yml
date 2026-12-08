@@ -872,6 +872,7 @@ jobs:
                 encoding: "utf8", maxBuffer: 2 * 1024 * 1024
               }).split("\n").filter(Boolean);
               const files = [];
+              const unresolvedPaths = [];
               let totalBytes = 0;
               for (const requestedPath of paths) {
                 // Planner paths are advisory, not proof that a file exists. Resolve exact
@@ -879,7 +880,10 @@ jobs:
                 // in the immutable tree (e.g. src/index.html -> the actual root index.html).
                 activeExecutorStage = "repository_inspection_source_fetch";
                 const path = resolveExistingInspectionPath(requestedPath, trackedRepositoryPaths);
-                if (!path) throw new Error("repository_inspection_path_unresolved:path=" + requestedPath);
+                if (!path) {
+                  unresolvedPaths.push(requestedPath);
+                  continue;
+                }
                 // Read the exact allowlisted blob from the immutable checkout. This avoids
                 // Contents-API 404s caused by token visibility while keeping the read pinned
                 // to the same commit whose SHA was verified above.
@@ -931,7 +935,11 @@ jobs:
                   symbols: [...symbols].map(symbol => symbol.slice(0, 60))
                 });
               }
+              if (!files.length) throw new Error("repository_inspection_no_tracked_paths");
               activeExecutorStage = "repository_inspection_output_validation";
+              const unresolvedPathNote = unresolvedPaths.length
+                ? "Skipped unresolved planner paths after checking the immutable tree: " + unresolvedPaths.slice(0, 3).join(", ").slice(0, 180)
+                : null;
               return {
                 type: task.actionType,
                 generatedAt: new Date().toISOString(),
@@ -947,14 +955,16 @@ jobs:
                     "This task inventories allowlisted source files and metadata only; it does not claim semantic code review.",
                     "The @app-inventory token expands to a fixed five-file core slice, not a complete repository-wide inventory.",
                     "Source contents are treated as untrusted data and are never executed or followed as instructions.",
-                    "No tests, source changes, or production changes are claimed by this inspection task."
+                    "No tests, source changes, or production changes are claimed by this inspection task.",
+                    ...(unresolvedPathNote ? [unresolvedPathNote] : [])
                   ]
                 },
                 limitations: [
                   "Inspection is deterministic and read-only; no AI provider or owner orchestration request is required.",
                   "Only exact allowlisted paths are read from the immutable main commit.",
                   "The @app-inventory alias selects five fixed core files; broader application coverage requires additional bounded inventory batches.",
-                  "No tests or code changes are claimed by this inspection task."
+                  "No tests or code changes are claimed by this inspection task.",
+                  ...(unresolvedPathNote ? [unresolvedPathNote] : [])
                 ]
               };
             }
