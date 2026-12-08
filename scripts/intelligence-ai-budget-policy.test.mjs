@@ -54,6 +54,15 @@ test("explicit complex analysis in Persian or English is admitted", () => {
   assert.equal(planIntelligenceAIBudget({ operation: "answer", messages: [{ role: "user", content: "تحلیل ریشه‌یابی چندمرحله‌ای انجام بده" }] }).inferenceAllowed, true);
 });
 
+test("evidence-backed bounded patch repair is admitted only for the patch proposal operation", () => {
+  const messages = [{ role: "user", content: "Repair classification: evidence-backed bounded code repair. Immutable base commit: " + "a".repeat(40) + ". Target path: src/app.js. Existing source context: verified failure evidence." }];
+  const patch = planIntelligenceAIBudget({ operation: "patch_proposal", messages });
+  assert.equal(patch.inferenceAllowed, true);
+  assert.equal(patch.complexityReason, "evidence_backed_bounded_code_repair");
+  const chat = planIntelligenceAIBudget({ operation: "owner_chat", messages });
+  assert.equal(chat.inferenceAllowed, false);
+});
+
 test("explicit reservation requests and output sizes remain clamped", () => {
   const plan = planIntelligenceAIBudget({ operation: "patch_proposal", cloudflareReservation: 9000, maxTokens: 9000, messages: [{role:"user",content:"simple"}] });
   assert.equal(plan.reservationCredits, 250);
