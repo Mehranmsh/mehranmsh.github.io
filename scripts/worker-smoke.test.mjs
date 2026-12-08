@@ -4792,10 +4792,10 @@ test("GitHub-native Actions own the autonomous runner cadence without scheduled 
   assert.ok(scheduleGuardWorkflowSource.includes('RUNNER_WORKFLOW_ID: "443383960"'));
   assert.ok(scheduleGuardWorkflowSource.includes("actions/workflows/443383960/runs"));
   assert.ok(runnerSource.includes("workflow_dispatch:"));
-  assert.equal(runnerSource.includes("\\n  schedule:"), false);
-  assert.equal(errorWatchdogWorkflowSource.includes("\\n  schedule:"), false);
+  assert.equal(runnerSource.includes("\n  schedule:"), false);
+  assert.equal(errorWatchdogWorkflowSource.includes("\n  schedule:"), false);
   assert.ok(errorWatchdogWorkflowSource.includes('RUNNER_WORKFLOW_ID: "443383960"'));
-  assert.equal(proposalPrRunnerWorkflowSource.includes("\\n  schedule:"), false);
+  assert.equal(proposalPrRunnerWorkflowSource.includes("\n  schedule:"), false);
   assert.ok(proposalPrRunnerWorkflowSource.includes("workflow_run:"));
   assert.equal(wranglerSource.includes('"triggers"'), false);
 });
