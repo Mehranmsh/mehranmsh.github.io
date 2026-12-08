@@ -206,6 +206,6 @@ if (process.argv[1]?.endsWith("intelligence-github-native-repair-runner.mjs")) {
   const outcome = await executeNextGithubNativeRepair({
     baseSha, runId: process.env.GITHUB_RUN_ID || ""
   });
+  // Persist failed mission outcomes in the later queue-state step; do not abort the workflow here.
   console.log(JSON.stringify(outcome, null, 2));
-  if (outcome.success !== true) process.exitCode = 1;
 }
