@@ -45,12 +45,14 @@ export function classifyIntelligenceAIComplexity(input = {}) {
     "root_cause_analysis", "repository_analysis", "security_audit",
     "recovery_decision", "self_repair_validation", "patch_proposal", "mission_plan"
   ].includes(operation);
-  const complex = hasComplexLanguage || multiFileEvidence ||
+  const evidenceBackedPatch = operation === "patch_proposal" &&
+    /Repair classification: evidence-backed bounded code repair/i.test(userText);
+  const complex = evidenceBackedPatch || hasComplexLanguage || multiFileEvidence ||
     (recognizedAnalysis && substantialReasoningRequest);
   return Object.freeze({
     complex,
     reason: complex
-      ? (hasComplexLanguage ? "explicit_complexity_signal" : multiFileEvidence ? "multi_file_analysis" : "substantial_analysis_request")
+      ? (evidenceBackedPatch ? "evidence_backed_bounded_code_repair" : hasComplexLanguage ? "explicit_complexity_signal" : multiFileEvidence ? "multi_file_analysis" : "substantial_analysis_request")
       : "routine_or_insufficient_complexity_evidence",
     operation
   });

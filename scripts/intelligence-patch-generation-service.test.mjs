@@ -158,6 +158,7 @@ test("patch prompt binds a selected app source path to one bounded unified diff 
   });
   assert.equal(prompt.ok, true);
   assert.match(prompt.user, /Target path: src\/app\.js/);
+  assert.match(prompt.user, /Repair classification: evidence-backed bounded code repair/);
   assert.match(prompt.system, /exactly one @@ hunk/);
   assert.match(prompt.system, /never return a hunk containing only unchanged context lines/);
   assert.match(prompt.system, /At least one line must be added or deleted/);
@@ -828,6 +829,28 @@ test("transient source network failures are classified separately from permanent
     }
   });
   assert.equal(permanentFailure.code, "source_fetch_failed");
+});
+
+test("unsupported source encoding is rejected before AI patch inference", async () => {
+  let aiCalls = 0;
+  const result = await generatePatchArtifact({
+    env,
+    baseSha,
+    targetPath: "src/app.js",
+    objective: "Refactor the app readiness controller to handle multiple asynchronous states",
+    allowAiFallback: true,
+    runAI: async () => { aiCalls++; throw new Error("AI must not run for a rejected repair route"); },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.endsWith("/src/app.js")) return new Response("export const ready = true;\r\n", { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "repair_route_rejected");
+  assert.equal(aiCalls, 0);
 });
 
 test("non-deterministic single-file patch generation never spends AI quota by default", async () => {

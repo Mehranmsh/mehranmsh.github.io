@@ -1,6 +1,6 @@
 const PROVIDERS = new Set(["cloudflare", "groq", "gemini", "openrouter", "policy"]);
 const REASONS = new Set([
-  "not_configured", "input_budget_exceeded", "automatic_ai_disabled", "daily_quota_circuit_open", "budget_reservation_error",
+  "not_configured", "input_budget_exceeded", "automatic_ai_disabled", "non_complex_operation_blocked", "daily_quota_circuit_open", "budget_reservation_error",
   "daily_quota", "quota_or_rate_limit", "authentication_failed",
   "provider_error", "non_free_model_blocked"
 ]);
