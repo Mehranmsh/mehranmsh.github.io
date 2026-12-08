@@ -9,8 +9,12 @@ export function countEligibleIntelligenceTasks(snapshot) {
 
 export function shouldContinueIntelligenceMission({
   executionBudgetCandidate = false,
+  claimedTaskCount = 0,
   postFinalizationEligibleTaskCount = 0
 } = {}) {
+  const processedTasks = Number.isSafeInteger(claimedTaskCount) && claimedTaskCount > 0;
   return executionBudgetCandidate === true ||
-    (Number.isSafeInteger(postFinalizationEligibleTaskCount) && postFinalizationEligibleTaskCount > 0);
+    (processedTasks &&
+      Number.isSafeInteger(postFinalizationEligibleTaskCount) &&
+      postFinalizationEligibleTaskCount > 0);
 }
