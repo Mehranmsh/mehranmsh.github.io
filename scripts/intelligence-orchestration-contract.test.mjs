@@ -44,7 +44,7 @@ test("self-repair planner owns recurring mission creation and avoids duplicate a
 });
 
 test("proposal validation uses isolated tests and permits at most one evidence-based retry", () => {
-  assert.doesNotMatch(proposalRunner, /^\\s{2}schedule:/m, "verified proposal polling must not run on a timer");
+  assert.doesNotMatch(proposalRunner, /^\s{2}schedule:/m, "verified proposal polling must not run on a timer");
   assert.match(proposalScript, /for \(const proposal of proposals\)/);
   assert.match(proposalScript, /--network", "none"/);
   assert.match(proposalScript, /--read-only/);
