@@ -305,6 +305,23 @@ test("scheduled scheduler declares its own diagnostic stage before recovery bran
   assert.ok(workerSource.includes("classifyIntelligenceSchedulerStage(latest.error_text)"));
 });
 
+test("D1 classifier identifies allowlisted schema, SQL, quota, and nested-cause failures", () => {
+  assert.equal(classifyIntelligenceTaskNextError(new Error("no such table: intelligence_work_packages")), "missing_table_intelligence_work_packages");
+  assert.equal(classifyIntelligenceTaskNextError(new Error("no such column: intelligence_tasks.last_error_code")), "missing_column_intelligence_tasks_last_error_code");
+  assert.equal(classifyIntelligenceTaskNextError(new Error("no such column: t.action_type")), "missing_task_column_action_type");
+  assert.equal(classifyIntelligenceTaskNextError(new Error("too many SQL variables")), "sql_variable_limit");
+  assert.equal(classifyIntelligenceTaskNextError({ message: "request failed", cause: { message: "database is locked" } }), "database_busy");
+  assert.equal(classifyIntelligenceTaskNextError(new Error("unrecognized token near '?'")), "sql_syntax_error");
+});
+
+test("scheduler classifier distinguishes database, quota, timeout, and nested network failures", () => {
+  assert.equal(classifyIntelligenceSchedulerError("no such column: status"), "database_schema");
+  assert.equal(classifyIntelligenceSchedulerError("D1_ERROR: internal database error"), "database_internal");
+  assert.equal(classifyIntelligenceSchedulerError("Workers AI daily quota exceeded"), "quota_exceeded");
+  assert.equal(classifyIntelligenceSchedulerError({ message: "request failed", cause: { message: "ETIMEDOUT" } }), "timeout");
+  assert.equal(classifyIntelligenceSchedulerError({ message: "request failed", cause: { message: "ECONNRESET" } }), "network_failure");
+});
+
 test("health endpoint reports online and confirms the database binding", async () => {
   const response = await request("/health", {}, { DB: mockDb() });
   assert.equal(response.status, 200);
