@@ -1638,6 +1638,7 @@ jobs:
           }
           const continuationCandidate = shouldContinueIntelligenceMission({
             executionBudgetCandidate: executionBudgetContinuationCandidate,
+            claimedTaskCount,
             postFinalizationEligibleTaskCount
           });
           if (process.env.GITHUB_OUTPUT) {

@@ -74,6 +74,7 @@ test("post-finalization eligibility catches a retry that becomes due after the c
   assert.equal(eligible, 1);
   assert.equal(shouldContinueIntelligenceMission({
     executionBudgetCandidate: false,
+    claimedTaskCount: 1,
     postFinalizationEligibleTaskCount: eligible
   }), true);
 });
@@ -82,6 +83,11 @@ test("post-finalization continuation remains fail-closed for invalid or not-yet-
   assert.equal(countEligibleIntelligenceTasks({ readOnly: false, taskEligibility: [{ eligibility: "eligible", taskCount: 1 }] }), 0);
   assert.equal(countEligibleIntelligenceTasks({ readOnly: true, taskEligibility: [{ eligibility: "retry_wait", taskCount: 1 }] }), 0);
   assert.equal(shouldContinueIntelligenceMission({ executionBudgetCandidate: false, postFinalizationEligibleTaskCount: 0 }), false);
+  assert.equal(shouldContinueIntelligenceMission({
+    executionBudgetCandidate: false,
+    claimedTaskCount: 0,
+    postFinalizationEligibleTaskCount: 17
+  }), false, "stale aggregate eligibility must not trigger an empty continuation tick");
   assert.equal(shouldContinueIntelligenceMission({ executionBudgetCandidate: true, postFinalizationEligibleTaskCount: 0 }), true);
 });
 
