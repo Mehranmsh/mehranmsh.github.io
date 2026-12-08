@@ -365,7 +365,11 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.match(submitted.mission, /"contexts":7/);
   assert.match(submitted.mission, /bounded diagnostic codes and counters/);
   assert.match(submitted.mission, /self-repair cycle/i);
-  assert.match(submitted.mission, /autonomously generate a bounded patch/);
+  assert.match(submitted.mission, /deterministic-only/);
+  assert.match(submitted.mission, /set deterministicOnly=true/);
+  assert.match(submitted.mission, /exactly one targetPath/);
+  assert.match(submitted.mission, /do not route unsupported work to AI patch generation/);
+  assert.match(submitted.mission, /remove one standalone console\\.debug, console\\.log, console\\.info, console\\.warn, or console\\.error statement/);
   assert.match(submitted.mission, /verified-proposal pipeline/);
   assert.match(submitted.mission, /guarded bot-origin, immutable-main-base, allowlisted-path, all-checks-success merge gate/);
   assert.match(submitted.mission, /Automatic execution is authorized for bounded application-code repairs/);
