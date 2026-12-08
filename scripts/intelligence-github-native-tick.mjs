@@ -54,7 +54,8 @@ function collectWorkflowFiles() {
     }));
   } catch { return []; }
 }
-\nfunction inspectQueueIntegrity(findings) {
+
+function inspectQueueIntegrity(findings) {
   const root = "intelligence/github-native";
   const result = { queued: 0, completed: 0, failed: 0, malformed: [], statusMismatches: [] };
   for (const status of ["queue", "completed", "failed"]) {
@@ -155,9 +156,9 @@ export function observeGithubNativeFindings() {
   const workflowFiles = collectWorkflowFiles();
   const workflowInventory = workflowFiles.map(({ path, source }) => ({
     path, scheduled: /\bschedule\s*:/.test(source),
-    referencesCloudflareWorker: /workers\\.dev|MEHRAN_AGENT_URL/i.test(source),
-    referencesD1: /\\bD1\\b|d1_required/i.test(source),
-    referencesAi: /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED|MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED|AI\\.run/i.test(source)
+    referencesCloudflareWorker: /workers\.dev|MEHRAN_AGENT_URL/i.test(source),
+    referencesD1: /\bD1\b|d1_required/i.test(source),
+    referencesAi: /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED|MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED|AI\.run/i.test(source)
   }));
   const scheduledWorkerWorkflows = workflowInventory.filter(item =>
     item.scheduled && item.referencesCloudflareWorker
