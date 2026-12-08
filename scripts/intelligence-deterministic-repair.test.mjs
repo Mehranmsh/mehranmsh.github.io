@@ -10,7 +10,10 @@ test("deterministic rule catalog is explicit and bounded", () => {
     "remove-standalone-debugger-v1",
     "trim-single-line-trailing-whitespace-v1",
     "remove-standalone-console-debug-v1",
-    "remove-standalone-console-log-v1"
+    "remove-standalone-console-log-v1",
+    "remove-standalone-console-info-v1",
+    "remove-standalone-console-warn-v1",
+    "remove-standalone-console-error-v1"
   ]);
 });
 
@@ -105,3 +108,17 @@ test("console cleanup rejects nested calls and multiple matching lines", () => {
   });
   assert.equal(multiple.code, "deterministic_pattern_ambiguous");
 });
+
+for (const method of ["info", "warn", "error"]) {
+  test("removes one simple standalone console." + method + " statement", () => {
+    const result = buildDeterministicRepairPatch({
+      ruleId: "remove-standalone-console-" + method + "-v1",
+      baseSha, targetPath,
+      source: 'console.' + method + '("temporary trace");\n'
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.mode, "deterministic_no_ai");
+    assert.equal(result.validation.deletions, 1);
+    assert.equal(result.validation.additions, 0);
+  });
+}
