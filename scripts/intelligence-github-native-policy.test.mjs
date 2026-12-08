@@ -23,6 +23,8 @@ test("GitHub-native executor never marks an unimplemented bounded repair as comp
         ? JSON.stringify({ vars: { MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }, triggers: { crons: ["17 * * * *"] } })
         : path === "scripts/intelligence-github-native-repair-runner.mjs"
           ? 'const args = ["--network", "none", "--read-only"]; const outcome = { d1_required: false, ai_required: false }; // timeout: 240000\n'
+          : path === ".github/workflows/mehran-intelligence-runner.yml"
+          ? 'name: legacy runner\non:\n  schedule:\n    - cron: "7,22,37,52 * * * *"\nenv:\n  MEHRAN_AGENT_URL: https://example.workers.dev\n'
           : path.startsWith(".github/workflows/")
             ? 'name: fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n'
             : "// fixture\n";
@@ -92,6 +94,10 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
     assert.equal(observed.independence.automaticAiEnabledInConfig, true);
     assert.equal(observed.independence.aiRequiredForThisTick, false);
     assert.equal(observed.independence.d1RequiredForThisTick, false);
+    assert.equal(observed.independence.scheduledWorkerQuotaRisk, true);
+    assert.ok(observed.operationalRisks.some(item =>
+      item.path === ".github/workflows/mehran-intelligence-runner.yml"
+    ));
 
     const mission = {
       id: "native-policy-test",
@@ -141,7 +147,7 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
     for (const path of files) {
       mkdirSync(join(root, path, ".."), { recursive: true });
       const fixture = path === "worker.js" ? "export const = ;\\n"
-        : path === "scripts/intelligence-github-native-tick.mjs" ? 'import "./missing-module.mjs";\\nexport const ok = true;\\n'
+        : path === "scripts/intelligence-github-native-tick.mjs" ? 'import "./missing-module.mjs";\nexport const ok = true;\n'
         : path === "wrangler.jsonc" ? "{}"
         : path.startsWith(".github/workflows/")
           ? 'name: fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n'
