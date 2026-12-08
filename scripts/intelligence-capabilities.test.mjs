@@ -997,7 +997,7 @@ test("append-only hunk canonicalizer refuses to relocate context-bearing additio
   assert.equal(canonicalizeAppendOnlyHunkHeader(unsafe, 100), unsafe);
 });
 
-test("append-only canonicalizer uses the caller-selected allowlisted target path", () => {
+test("patch hunk preservation keeps caller-selected path and model coordinates", () => {
   const path = "scripts/intelligence-remediation-planner.mjs";
   const generated = [
     `--- a/${path}`,
@@ -1007,13 +1007,7 @@ test("append-only canonicalizer uses the caller-selected allowlisted target path
     ""
   ].join("\n");
   const canonical = canonicalizeAppendOnlyHunkHeader(generated, 20, path);
-  assert.equal(canonical, [
-    `--- a/${path}`,
-    `+++ b/${path}`,
-    "@@ -20,0 +21,1 @@",
-    "+const appended = true;",
-    ""
-  ].join("\n"));
+  assert.equal(canonical, generated);
   assert.equal(canonicalizeAppendOnlyHunkHeader(generated, 20, "worker.js"), generated);
 });
 
