@@ -98,7 +98,6 @@ export function observeGithubNativeFindings() {
     "scripts/intelligence-routine-planner.mjs",
     "scripts/intelligence-ai-policy.mjs",
     "scripts/intelligence-ai-budget-policy.mjs",
-    "scripts/intelligence-ai-budget-github-store.mjs",
     "scripts/intelligence-github-native-tick.mjs",
     "scripts/intelligence-github-native-queue.mjs",
     "scripts/intelligence-github-native-inbox-bridge.mjs",
