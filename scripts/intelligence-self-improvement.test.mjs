@@ -365,16 +365,22 @@ test("self-repair submits one idempotent owner-scoped mission from sanitized dia
   assert.match(submitted.mission, /"contexts":7/);
   assert.match(submitted.mission, /bounded diagnostic codes and counters/);
   assert.match(submitted.mission, /self-repair cycle/i);
-  assert.match(submitted.mission, /deterministic-only/);
+  assert.match(submitted.mission, /prefer an exact deterministic repair/);
+  assert.match(submitted.mission, /quota-guarded AI patch proposal/);
   assert.match(submitted.mission, /set deterministicOnly=true/);
-  assert.match(submitted.mission, /exactly one targetPath/);
-  assert.match(submitted.mission, /do not route unsupported work to AI patch generation/);
+  assert.match(submitted.mission, /set deterministicOnly=false/);
+  assert.match(submitted.mission, /one to four allowlisted targetPaths/);
+  assert.match(submitted.mission, /exact 40-character baseSha/);
+  assert.match(submitted.mission, /per-request budget reservation/);
+  assert.match(submitted.mission, /if the AI task gate is disabled, the quota is exhausted/);
+  assert.match(submitted.mission, /review-only/);
   assert.match(submitted.mission, /remove one standalone console/);
-  assert.match(submitted.mission, /verified-proposal pipeline/);
+  assert.match(submitted.mission, /verified proposal workflow/);
   assert.match(submitted.mission, /guarded bot-origin, immutable-main-base, allowlisted-path, all-checks-success merge gate/);
-  assert.match(submitted.mission, /Automatic source patches in this runner are deterministic-only/);
   assert.match(submitted.mission, /secrets, credentials, authentication material, security-policy and workflow definitions/);
   assert.doesNotMatch(submitted.mission, /Never write source directly, apply patches, create branches or pull requests, merge, deploy/);
+  assert.doesNotMatch(submitted.mission, /do not set deterministicOnly=false/);
+  assert.doesNotMatch(submitted.mission, /Automatic source patches in this runner are deterministic-only/);
   assert.match(submitted.mission, /preserve insufficient_evidence/);
   assert.equal(buildDeterministicRoutinePlan(submitted.mission, { baseSha: "a".repeat(40) }), null,
     "proposal intent must route through the AI planner instead of the read-only routine planner");
