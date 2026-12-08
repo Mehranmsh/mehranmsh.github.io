@@ -943,7 +943,8 @@ test("patch generation prompt treats source as untrusted and fixes the narrow ou
   assert.match(prompt.user, /const example = true/);
   assert.equal(buildPatchGenerationPrompt({ baseSha: "bad", objective: "A valid objective here", source }).code, "invalid_base_sha");
   assert.equal(buildPatchGenerationPrompt({ baseSha: "a".repeat(40), objective: "short", source }).code, "invalid_objective");
-  assert.equal(PATCH_GENERATION_POLICY.appendOnly, true);
+  assert.equal(PATCH_GENERATION_POLICY.appendOnly, false);
+  assert.equal(PATCH_GENERATION_POLICY.boundedHunks, true);
   assert.equal(PATCH_GENERATION_POLICY.appliesChanges, false);
 });
 
@@ -1065,7 +1066,7 @@ test("Workers AI patch generation bounds streamed source before budget or model 
   assert.equal(modelCalls, 0);
 });
 
-test("Workers AI patch generation validates and envelopes only an append-only diff", async () => {
+test("Workers AI patch generation validates and envelopes a bounded source-verified diff", async () => {
   const source = "const original = true;\n";
   const baseSha = "d".repeat(40);
   let budgetAmount = 0;
@@ -1195,8 +1196,9 @@ test("Workers AI patch generation fails closed on budget denial and unsafe model
     }) }; } } },
     reserveBudget: async () => ({ allowed: true })
   });
-  assert.equal(unsafe.ok, false);
-  assert.equal(unsafe.code, "generated_patch_not_append_only");
+  assert.equal(unsafe.ok, true);
+  assert.equal(unsafe.validation.mode, "bounded_hunk_validate_only");
+  assert.equal(unsafe.validation.deletions, 1);
 });
 
 
