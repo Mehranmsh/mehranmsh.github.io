@@ -22,7 +22,7 @@ test("GitHub-native executor never marks an unimplemented bounded repair as comp
       const fixture = path === "wrangler.jsonc"
         ? JSON.stringify({ vars: { MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }, triggers: { crons: ["17 * * * *"] } })
         : path === "scripts/intelligence-github-native-repair-runner.mjs"
-          ? 'const dockerArgs = ["--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m", "--cpus", "1", "--mount", "dst=/workspace,readonly"]; const pathGuard = "isAllowedPatchPath startsWith(root + sep) lstatSync mission.base_sha !== baseSha"; const tests = "node --check worker.js && node --test"; // "pr", "create" --auto timeout: 240000 d1_required: false ai_required: false\n'
+          ? 'const dockerArgs = ["--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m", "--cpus", "1", "--mount", "dst=/workspace,readonly"]; const pathGuard = "isAllowedPatchPath startsWith(root + sep) lstatSync mission.base_sha !== baseSha"; const tests = "node --check worker.js && node --test"; const auto = "--auto"; // "pr", "create" timeout: 240000 d1_required: false ai_required: false\n'
           : path === ".github/workflows/mehran-intelligence-runner.yml"
           ? 'name: legacy runner\non:\n  schedule:\n    - cron: "7,22,37,52 * * * *"\nenv:\n  MEHRAN_AGENT_URL: https://example.workers.dev\n'
           : path.startsWith(".github/workflows/")
