@@ -4,8 +4,6 @@ on:
   push:
     paths:
       - ".github/workflows/intelligence-error-watchdog.yml"
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
   workflow_run:
     workflows: ["MEHRAN INTELLIGENCE private work-package runner"]
@@ -126,7 +124,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          RUNNER_WORKFLOW_ID: "426834000"
+          RUNNER_WORKFLOW_ID: "443383960"
         run: |
           node --input-type=module <<'NODE'
           const repository = process.env.REPOSITORY;
@@ -160,7 +158,7 @@ jobs:
           const ageMinutes = latest
             ? (Date.now() - Date.parse(latest.created_at)) / 60000
             : Number.POSITIVE_INFINITY;
-          if (latest && ageMinutes < 18) {
+          if (latest && ageMinutes < 75) {
             console.log(`Runner heartbeat #${latest.run_number} is ${Math.floor(ageMinutes)} minutes old; no dispatch.`);
             process.exit(0);
           }

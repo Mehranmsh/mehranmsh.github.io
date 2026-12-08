@@ -10,8 +10,6 @@ on:
     workflows:
       - "MEHRAN INTELLIGENCE private work-package runner"
     types: [completed]
-  schedule:
-    - cron: "*/15 * * * *"
   workflow_dispatch:
 
 permissions:
