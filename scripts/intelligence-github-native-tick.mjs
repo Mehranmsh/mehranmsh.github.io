@@ -28,21 +28,19 @@ function collectRepositorySourceFiles() {
   const roots = ["worker.js", "instrument-sampler.js", "scripts", "engine", "ai-singer"];
   const visit = (path) => {
     if (!existsSync(path)) return;
-    let stat;
-    try { stat = (awaitStat => awaitStat)(null); } catch {}
     try {
       const entries = readdirSync(path, { withFileTypes: true });
       for (const entry of entries) {
         if (entry.name === ".git" || entry.name === "node_modules" || entry.name === "dist") continue;
         const child = join(path, entry.name);
         if (entry.isDirectory()) visit(child);
-        else if (entry.isFile() && /\\.(?:mjs|cjs|js)$/.test(entry.name)) found.push(child);
+        else if (entry.isFile() && /\.(?:mjs|cjs|js)$/.test(entry.name)) found.push(child);
       }
     } catch {}
   };
   for (const root of roots) {
     if (!existsSync(root)) continue;
-    if (/\\.(?:mjs|cjs|js)$/.test(root)) found.push(root);
+    if (/\.(?:mjs|cjs|js)$/.test(root)) found.push(root);
     else visit(root);
   }
   return [...new Set(found)].sort();
@@ -51,7 +49,7 @@ function collectWorkflowFiles() {
   const dir = ".github/workflows";
   if (!existsSync(dir)) return [];
   try {
-    return readdirSync(dir).filter(name => /\\.ya?ml$/i.test(name)).sort().map(name => ({
+    return readdirSync(dir).filter(name => /\.ya?ml$/i.test(name)).sort().map(name => ({
       path: join(dir, name), source: readFileSync(join(dir, name), "utf8")
     }));
   } catch { return []; }
@@ -142,7 +140,7 @@ export function observeGithubNativeFindings() {
   const importChecks = [];
   for (const sourcePath of syntaxTargets) {
     const source = readFileSync(sourcePath, "utf8");
-    const pattern = /\\bfrom\\s*["'](\\.{1,2}\\/[^"']+)["']|\\bimport\\s*\\(\\s*["'](\\.{1,2}\\/[^"']+)["']\\s*\\)|\\brequire\\s*\\(\\s*["'](\\.{1,2}\\/[^"']+)["']\\s*\\)/g;
+    const pattern = /\bfrom\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)|\brequire\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
     for (const match of source.matchAll(pattern)) {
       const specifier = match[1] || match[2] || match[3];
       const target = join(dirname(sourcePath), specifier);
@@ -156,7 +154,7 @@ export function observeGithubNativeFindings() {
 
   const workflowFiles = collectWorkflowFiles();
   const workflowInventory = workflowFiles.map(({ path, source }) => ({
-    path, scheduled: /\\bschedule\\s*:/.test(source),
+    path, scheduled: /\bschedule\s*:/.test(source),
     referencesCloudflareWorker: /workers\\.dev|MEHRAN_AGENT_URL/i.test(source),
     referencesD1: /\\bD1\\b|d1_required/i.test(source),
     referencesAi: /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED|MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED|AI\\.run/i.test(source)
