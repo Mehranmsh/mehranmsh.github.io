@@ -1231,7 +1231,7 @@ test("Intelligence owner AI reservation is isolated from customer usage in the G
   assert.match(aiBudgetStoreSource, /intelligence: 7000/);
   assert.match(aiBudgetStoreSource, /CUSTOMER_DAILY_CAP = 2000/);
   assert.match(aiBudgetStoreSource, /INTELLIGENCE_GLOBAL_DAILY_CAP = 9000/);
-  assert.match(aiBudgetStoreSource, /ledger\\.music_reserved \\+ ledger\\.social_reserved \\+ reservedCredits <= CUSTOMER_DAILY_CAP/);
+  assert.ok(aiBudgetStoreSource.includes("ledger.music_reserved + ledger.social_reserved + reservedCredits <= CUSTOMER_DAILY_CAP"));
   assert.match(workerSource, /reserveGitHubWorkersAIBudget/);
   assert.doesNotMatch(workerSource, /workers_ai_daily_budget/);
   assert.match(workerSource, /cloudflareReservation: 25/);
