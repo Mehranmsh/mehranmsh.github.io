@@ -18,6 +18,8 @@ on:
       - "scripts/intelligence-github-native-policy.test.mjs"
       - "scripts/intelligence-ai-budget-github-store.mjs"
       - "scripts/intelligence-ai-budget-github-store.test.mjs"
+      - "scripts/intelligence-ai-budget-github-store.mjs"
+      - "scripts/intelligence-ai-budget-github-store.test.mjs"
       - "scripts/intelligence-inbox-schema.mjs"
       - "wrangler.jsonc"
 
