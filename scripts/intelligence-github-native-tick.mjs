@@ -174,14 +174,14 @@ export function observeGithubNativeFindings() {
     path, scheduled: /\bschedule\s*:/.test(source),
     referencesCloudflareWorker: /workers\.dev|MEHRAN_AGENT_URL/i.test(source),
     referencesD1: /\bD1\b|d1_required/i.test(source),
-    referencesAi: /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED|MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED|AI\.run/i.test(source)
+    referencesAi: /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED|MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED|AI\.run/i.test(source),\n    referencesSelfImprovement: /runIntelligenceSelfRepair|intelligence-self-improvement\.mjs/.test(source)
   }));
   const scheduledWorkerWorkflows = workflowInventory.filter(item =>
     item.scheduled && item.referencesCloudflareWorker
   );
   const operationalRisks = scheduledWorkerWorkflows.map(item => {
     const confirmedD1Use = d1BackedWorkerRoutes.length > 0 &&
-      selfImprovementCallsD1BackedRoutes && /runIntelligenceSelfRepair/.test(item.path === ".github/workflows/mehran-intelligence-runner.yml" ? readFileSync(item.path, "utf8") : "");
+      selfImprovementCallsD1BackedRoutes && item.referencesSelfImprovement;
     return {
       code: confirmedD1Use ? "scheduled_cloudflare_worker_d1_usage_confirmed" : "scheduled_cloudflare_worker_path_present",
       path: item.path,
