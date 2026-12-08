@@ -37,11 +37,35 @@ test("rejects stale bases and oversized source input", () => {
   }).code, "invalid_source");
 });
 
-test("rejects source without a final newline and excessive source line counts", () => {
-  assert.equal(applyValidatedPatchInMemory({
-    baseSha, expectedBaseSha: baseSha, source: "missing newline", targetPath,
+test("preserves source files that do not end with a final newline", () => {
+  const noFinalNewline = "const existing = true;";
+  const result = applyValidatedPatchInMemory({
+    baseSha, expectedBaseSha: baseSha, source: noFinalNewline, targetPath,
     summary: "Append a focused regression test", diff
-  }).code, "invalid_source");
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.content, noFinalNewline + '\n' + 'test("safe append", () => {});');
+  assert.equal(result.content.endsWith("\n"), false);
+});
+
+test("preserves a missing final newline when replacing the final source line", () => {
+  const noFinalNewline = "const existing = true;";
+  const replacement = `--- a/${targetPath}
++++ b/${targetPath}
+@@ -1 +1 @@
+-const existing = true;
++const updated = true;
+`;
+  const result = applyValidatedPatchInMemory({
+    baseSha, expectedBaseSha: baseSha, source: noFinalNewline, targetPath,
+    summary: "Replace the confirmed source value", diff: replacement
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.content, "const updated = true;");
+  assert.equal(result.content.endsWith("\n"), false);
+});
+
+test("rejects excessive source line counts", () => {
   const manyLines = "x\n".repeat(20001);
   assert.equal(applyValidatedPatchInMemory({
     baseSha, expectedBaseSha: baseSha, source: manyLines, targetPath,
@@ -50,7 +74,8 @@ test("rejects source without a final newline and excessive source line counts", 
 });
 
 test("applies a validated deletion and rejects a patch targeting another file", () => {
-  const deletion = diff.replace("@@ -1,0 +2,1 @@", "@@ -1,1 +1,0 @@").replace("+test(\"safe append\", () => {});", "-const existing = true;");
+  const deletion = diff.replace("@@ -1,0 +2,1 @@", "@@ -1,1 +1,0 @@")
+    .replace('+test("safe append", () => {});', "-const existing = true;");
   const deleted = applyValidatedPatchInMemory({
     baseSha, expectedBaseSha: baseSha, source, targetPath,
     summary: "Append a focused regression test", diff: deletion
