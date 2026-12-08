@@ -159,6 +159,15 @@ test("GitHub SHA conflicts are retried with the latest ledger before reservation
   const previous = globalThis.fetch;
   t.after(() => { globalThis.fetch = previous; });
   const harness = createGitHubHarness({ conflictNextPut: true });
+  const dayKey = new Date().toISOString().slice(0, 10);
+  const path = "intelligence-ai-budget/daily/" + dayKey + ".json";
+  harness.files.set(path, {
+    sha: "sha-seed",
+    text: JSON.stringify({
+      schema_version: 1, day_key: dayKey, music_reserved: 0, social_reserved: 0,
+      intelligence_reserved: 0, total_reserved: 0, request_count: 0, diagnostics: []
+    }, null, 2) + "\n"
+  });
   const result = await reserveWorkersAIBudget(envWithNoDatabase(), 100, "intelligence", { dailyCreditCap: 4500 });
   assert.equal(result.allowed, true);
   const ledger = JSON.parse([...harness.files.values()][0].text);
