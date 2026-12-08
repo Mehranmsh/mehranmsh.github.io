@@ -140,6 +140,7 @@ jobs:
           import { countEligibleIntelligenceTasks, shouldContinueIntelligenceMission } from "./scripts/intelligence-continuation-candidate.mjs";
           import { resolveIntelligenceFailureStage } from "./scripts/intelligence-failure-stage.mjs";
           import { buildIntelligenceInspectionExcerpt } from "./scripts/intelligence-inspection-excerpts.mjs";
+          import { resolveExistingInspectionPath } from "./scripts/intelligence-inspection-path-resolution.mjs";
           import { shouldRetryIntelligenceHttpResponse, shouldRetryIntelligenceNetworkFailure, intelligenceHttpRetryDelayMs } from "./scripts/intelligence-request-retry.mjs";
           import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";
           import { extractIntelligenceRequestFailures } from "./scripts/intelligence-request-failure-sanitizer.mjs";
@@ -867,13 +868,21 @@ jobs:
               );
               const commit = await readJsonResponse(commitResponse, 65536);
               if (typeof commit.sha !== "string" || !/^[a-f0-9]{40}$/i.test(commit.sha)) throw new Error("GitHub returned an invalid main commit SHA.");
+              const trackedRepositoryPaths = execFileSync("git", ["ls-tree", "-r", "--name-only", checkedOutMainSha], {
+                encoding: "utf8", maxBuffer: 2 * 1024 * 1024
+              }).split("\\n").filter(Boolean);
               const files = [];
               let totalBytes = 0;
-              for (const path of paths) {
+              for (const requestedPath of paths) {
+                // Planner paths are advisory, not proof that a file exists. Resolve exact
+                // tracked paths first; permit a basename fallback only when it is unique
+                // in the immutable tree (e.g. src/index.html -> the actual root index.html).
+                activeExecutorStage = "repository_inspection_source_fetch";
+                const path = resolveExistingInspectionPath(requestedPath, trackedRepositoryPaths);
+                if (!path) throw new Error("repository_inspection_path_unresolved:path=" + requestedPath);
                 // Read the exact allowlisted blob from the immutable checkout. This avoids
                 // Contents-API 404s caused by token visibility while keeping the read pinned
                 // to the same commit whose SHA was verified above.
-                activeExecutorStage = "repository_inspection_source_fetch";
                 const blobSpec = `${checkedOutMainSha}:${path}`;
                 let blobSha;
                 let source;
