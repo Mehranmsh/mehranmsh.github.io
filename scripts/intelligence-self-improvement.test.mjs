@@ -719,7 +719,7 @@ test("self-repair diagnostics request evidence-gated proposals without granting 
   const deterministicPlan = buildDeterministicRoutinePlan(submitted.mission, { baseSha: "a".repeat(40) });
   assert.equal(deterministicPlan, null, "proposal intent must route through the evidence-aware AI planner");
   assert.match(submitted.mission, /analysis_output_invalid/);
-  assert.match(submitted.mission, /autonomously generate a bounded patch/);
+  assert.match(submitted.mission, /deterministicOnly=true/);
   assert.match(submitted.mission, /verified-proposal pipeline/);
   assert.match(submitted.mission, /preserve insufficient_evidence/);
   assert.match(submitted.mission, /secrets, credentials, authentication material, security-policy and workflow definitions/);
