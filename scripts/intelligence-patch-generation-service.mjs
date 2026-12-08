@@ -184,11 +184,11 @@ export function canonicalizeAppendOnlyHunkHeader(diff, sourceLineCount, targetPa
   // malformed blank separators are discarded; deletions, metadata, and extra
   // file headers remain a hard stop. An intentional added blank line must be
   // encoded as "+" and is preserved as an addition.
-  if (!payload.length || payload.some(line =>
-    line.startsWith("-") || line.startsWith("+++") ||
-    (line.length > 0 && !line.startsWith("+") && !line.startsWith(" "))
-  )) return diff;
-  const additions = payload.filter(line => line.startsWith("+"));
+  // Never relocate model-authored additions by stripping context. Context can
+  // indicate an intended mid-file insertion; moving it to EOF would change
+  // semantics. Ask the bounded corrective retry to return pure additions.
+  if (!payload.length || payload.some(line => !line.startsWith("+"))) return diff;
+  const additions = payload;
   if (!additions.length) return diff;
   lines.splice(3, lines.length - 3, ...additions);
   lines[2] = `@@ -${sourceLineCount},0 +${sourceLineCount + 1},${additions.length} @@`;
@@ -365,7 +365,8 @@ async function generateMultiFilePatchArtifact({
     const sourceLineCount = sourceFile.source.split("\n").length - (sourceFile.source.endsWith("\n") ? 1 : 0);
     const canonicalDiff = canonicalizeAppendOnlyHunkHeader(normalized, sourceLineCount, sourceFile.targetPath);
     const checked = validateGeneratedPatch({
-      baseSha, targetPath: sourceFile.targetPath, summary: generated.summary, diff: canonicalDiff
+      baseSha, targetPath: sourceFile.targetPath, summary: generated.summary,
+      sourceLineCount, diff: canonicalDiff
     });
     if (!checked.ok) return {
       ...checked,
@@ -592,6 +593,7 @@ export async function generatePatchArtifact({
     baseSha,
     targetPath,
     summary: generated.summary,
+    sourceLineCount,
     diff: canonicalDiff
   });
   let correctiveRetryAttempted = false;
@@ -632,6 +634,7 @@ export async function generatePatchArtifact({
         baseSha,
         targetPath,
         summary: generated.summary,
+        sourceLineCount,
         diff: canonicalDiff
       });
     }
