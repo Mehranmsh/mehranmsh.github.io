@@ -2141,3 +2141,23 @@ test("runner safe diagnostics retain the bounded executor substage for GitHub AP
   assert.ok(runnerSource.includes('"repository_quality_commit_fetch"'));
   assert.ok(runnerSource.includes("].includes(activeExecutorStage) ? activeExecutorStage : null"));
 });
+
+
+test("immutable inspection blob failures expose only bounded Git operation diagnostics", () => {
+  const inspectStart = runnerSource.indexOf('if (task.actionType === "inspect_repository")');
+  const inspectEnd = runnerSource.indexOf('if (task.actionType === "source_security_audit")', inspectStart);
+  assert.ok(inspectStart >= 0 && inspectEnd > inspectStart);
+  const inspect = runnerSource.slice(inspectStart, inspectEnd);
+  assert.match(inspect, /let sourceFetchOperation = "git_rev_parse_blob"/);
+  assert.match(inspect, /sourceFetchOperation = "git_cat_file_type"/);
+  assert.match(inspect, /sourceFetchOperation = "git_cat_file_blob"/);
+  assert.match(inspect, /failureKind = sourceError\?\.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER"/);
+  assert.match(runnerSource, /sourceFetchOperation: inspectionSourceFailure\?\.\[1\] \|\| null/);
+  assert.match(runnerSource, /sourceFetchFailureKind: inspectionSourceFailure\?\.\[2\] \|\| null/);
+  assert.match(runnerSource, /sourceFetchExitCode:/);
+  assert.match(runnerSource, /sourcePath: inspectionSourceFailure\?\.\[4\] \|\| null/);
+  assert.match(runnerSource, /repository_source_blob_lookup_failed/);
+  assert.match(runnerSource, /repository_source_blob_type_failed/);
+  assert.match(runnerSource, /repository_source_blob_read_failed/);
+  assert.doesNotMatch(inspect, /console\.log\([^\n]*(?:stderr|stdout)/);
+});
