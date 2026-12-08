@@ -393,3 +393,42 @@ test("failed self-repair planning does not stop task execution but cannot be rep
   assert.match(h.calls.created[0].body, /self_repair_planning_failed/);
   assert.match(h.calls.created[0].body, /Self-repair planner step: failed or incomplete/);
 });
+
+
+test("successful idle tick cannot close an existing recovery alert without run-scoped completion", async () => {
+  const h = harness({ alert: { pull_request: undefined } });
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success" }, repository, ...h,
+    outcome: {
+      ...cleanOutcome,
+      taskStatuses: [],
+      packageStatuses: [],
+      noEligibleTasks: true
+    },
+    diagnostics: cleanDiagnostics
+  });
+  assert.equal(result, "idle-alert-retained");
+  assert.equal(h.calls.comments.length, 0);
+  assert.equal(h.calls.updated.length, 0, "an idle run must not close or rewrite the unresolved alert");
+  assert.equal(h.calls.created.length, 0);
+  assert.equal(h.calls.failed.length, 1);
+  assert.match(h.calls.failed[0], /no run-scoped completion evidence/);
+});
+
+test("successful idle tick without a pre-existing alert remains healthy", async () => {
+  const h = harness();
+  const result = await superviseRunner({
+    run: { ...baseRun, conclusion: "success" }, repository, ...h,
+    outcome: {
+      ...cleanOutcome,
+      taskStatuses: [],
+      packageStatuses: [],
+      noEligibleTasks: true
+    },
+    diagnostics: cleanDiagnostics
+  });
+  assert.equal(result, "healthy");
+  assert.equal(h.calls.created.length, 0);
+  assert.equal(h.calls.updated.length, 0);
+  assert.equal(h.calls.failed.length, 0);
+});
