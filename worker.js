@@ -9462,7 +9462,7 @@ export default {
     nonRetryableFailureDiagnostics: { inspected: 0, truncated: false, categories: [], failureFingerprints: [] },
     attentionRequiredDiagnostics: { taskBreakdown: [], objectiveVerification: [], objectiveReportShapes: {} },
     taskEligibility: [],
-    generatorLock
+    generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }
   });
 }
         }
