@@ -4790,7 +4790,7 @@ test("scheduled repository quality checks retry transient GitHub reads with a st
 test("GitHub-native Actions own the autonomous runner cadence without scheduled Worker calls", () => {
   assert.ok(nativeRunnerWorkflowSource.includes('cron: "20 * * * *"'));
   assert.ok(scheduleGuardWorkflowSource.includes('RUNNER_WORKFLOW_ID: "443383960"'));
-  assert.ok(scheduleGuardWorkflowSource.includes("actions/workflows/443383960/runs"));
+  assert.ok(scheduleGuardWorkflowSource.includes("actions/workflows/${workflowId}/runs"));
   assert.ok(runnerSource.includes("workflow_dispatch:"));
   assert.equal(runnerSource.includes("\n  schedule:"), false);
   assert.equal(errorWatchdogWorkflowSource.includes("\n  schedule:"), false);
