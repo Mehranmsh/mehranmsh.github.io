@@ -15,6 +15,19 @@ import { enqueueGithubNativeMission, listGithubNativeMissions } from "./intellig
 const REPORTS_REPO = "Mehranmsh/mehran-intelligence-reports";
 const PENDING_PATH = "inbox/pending";
 
+/**
+ * Ingested files remain in inbox/pending for audit. Scan a bounded broad
+ * window so old alphabetically early files cannot starve newer missions.
+ */
+export function selectPrivateInboxCandidates(entries, { maxScanItems = 100 } = {}) {
+  const limit = Number.isSafeInteger(maxScanItems) ? Math.max(1, Math.min(500, maxScanItems)) : 100;
+  return (Array.isArray(entries) ? entries : [])
+    .filter(entry => entry && entry.type === "file" && typeof entry.name === "string" &&
+      /^[a-z0-9][a-z0-9._-]{2,120}\.json$/i.test(entry.name))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .slice(0, limit);
+}
+
 function githubHeaders(token) {
   return {
     Accept: "application/vnd.github+json",
@@ -58,7 +71,8 @@ export async function bridgePrivateInboxToGithubNativeQueue({
   token,
   maxItems = 5,
   markIngested = true,
-  baseSha = null
+  baseSha = null,
+  maxScanItems = 100
 } = {}) {
   if (typeof token !== "string" || token.length < 20) {
     return {
@@ -87,10 +101,7 @@ export async function bridgePrivateInboxToGithubNativeQueue({
     };
   }
 
-  const candidates = listing.payload.filter(entry =>
-    entry && entry.type === "file" && typeof entry.name === "string" &&
-    /^[a-z0-9][a-z0-9._-]{2,120}\.json$/i.test(entry.name)
-  ).sort((a, b) => a.name.localeCompare(b.name));
+  const candidates = selectPrivateInboxCandidates(listing.payload, { maxScanItems });
 
   let scanned = 0;
   let imported = 0;
@@ -99,7 +110,7 @@ export async function bridgePrivateInboxToGithubNativeQueue({
   const importedNames = [];
   const rejections = [];
 
-  for (const entry of candidates.slice(0, Math.max(1, Math.min(20, maxItems * 3)))) {
+  for (const entry of candidates) {
     if (imported >= maxItems) break;
     const fileUrl = `https://api.github.com/repos/${REPORTS_REPO}/contents/${PENDING_PATH}/${encodeURIComponent(entry.name)}?ref=main`;
     const file = await githubJson(fileUrl, token);
