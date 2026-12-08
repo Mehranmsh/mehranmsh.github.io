@@ -92,3 +92,39 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("GitHub-native diagnosis detects invalid syntax in critical source files", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-github-native-syntax-"));
+  try {
+    process.chdir(root);
+    const files = [
+      "worker.js",
+      "wrangler.jsonc",
+      "scripts/intelligence-github-native-tick.mjs",
+      "scripts/intelligence-github-native-queue.mjs",
+      "scripts/intelligence-github-native-repair-runner.mjs",
+      "scripts/intelligence-repair-routing.mjs",
+      "scripts/intelligence-deterministic-repair.mjs",
+      "scripts/intelligence-patch-apply.mjs",
+      "scripts/intelligence-patch-policy.mjs",
+      ".github/workflows/intelligence-github-native.yml"
+    ];
+    for (const path of files) {
+      mkdirSync(join(root, path, ".."), { recursive: true });
+      writeFileSync(join(root, path), path === "worker.js"
+        ? "export const = ;\\n"
+        : path === "wrangler.jsonc" ? "{}" : "// valid fixture\\n");
+    }
+    const observed = observeGithubNativeFindings();
+    assert.equal(observed.syntaxChecks.length, 8);
+    assert.equal(observed.syntaxChecks.find(item => item.path === "worker.js").passed, false);
+    assert.ok(observed.findings.some(item =>
+      item.code === "critical_source_syntax_invalid" && item.detail.startsWith("worker.js:")
+    ));
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
