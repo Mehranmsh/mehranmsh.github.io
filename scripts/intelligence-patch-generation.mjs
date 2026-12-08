@@ -155,8 +155,9 @@ export function validateGeneratedPatch({ baseSha, summary, diff, source, sourceL
     baseSha, expectedBaseSha: baseSha, source, targetPath, summary, diff
   });
   if (!applied.ok) return applied;
+  const { content, ...validation } = applied;
   return {
-    ...applied,
+    ...validation,
     mode: "bounded_hunk_validate_only"
   };
 }
