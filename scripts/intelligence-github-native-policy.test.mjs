@@ -110,7 +110,7 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
     assert.deepEqual(observed.independence.workerCronModes, []);
     assert.equal(observed.independence.complexAiBudgetUsesD1, true);
     assert.ok(observed.operationalRisks.some(item => item.code === "complex_ai_budget_reservation_uses_d1"));
-    assert.ok(observed.operationalRisks.some(item => item.path === "wrangler.jsonc" && item.code === "cloudflare_worker_cron_d1_usage_confirmed"));
+    assert.ok(!observed.operationalRisks.some(item => item.path === "wrangler.jsonc" && item.code === "cloudflare_worker_cron_d1_usage_confirmed"));
     assert.ok(observed.aiBudgetChecks.every(item => item.passed));
     assert.ok(observed.isolationChecks.every(item => item.passed));
     assert.ok(!observed.operationalRisks.some(item =>
