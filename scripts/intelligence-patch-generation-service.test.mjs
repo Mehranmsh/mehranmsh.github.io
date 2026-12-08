@@ -159,7 +159,7 @@ test("patch prompt binds a selected app source path to one bounded unified diff 
   assert.equal(prompt.ok, true);
   assert.match(prompt.user, /Target path: src\/app\.js/);
   assert.match(prompt.user, /Repair classification: evidence-backed bounded code repair/);
-  assert.match(prompt.system, /exactly one @@ hunk/);
+  assert.match(prompt.system, /exactly one bounded @@ hunk/);
   assert.match(prompt.system, /bounded @@ hunk/);
   assert.match(prompt.system, /exact unchanged context lines/);
   assert.doesNotMatch(prompt.system, /at most two context lines/);
