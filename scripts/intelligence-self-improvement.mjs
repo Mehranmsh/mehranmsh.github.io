@@ -311,7 +311,17 @@ export async function runIntelligenceSelfRepair({
       priority: item.priority,
       count: item.count,
       failureStage: item.failureStage,
-      httpStatus: item.httpStatus
+      phase: item.phase,
+      operation: item.operation,
+      apiOperation: item.apiOperation,
+      httpMethod: item.httpMethod,
+      requestAttempt: item.requestAttempt,
+      apiElapsedMs: item.apiElapsedMs,
+      httpStatus: item.httpStatus,
+      errorName: item.errorName,
+      transportCode: item.transportCode,
+      confidence: item.confidence,
+      providerAttempts: item.providerAttempts
     })),
     remediationItems: remediationPlan.items.slice(0, 12).map(item => ({
       id: /^[a-z0-9_]{1,64}$/.test(item.id) ? item.id : "unclassified_remediation",
