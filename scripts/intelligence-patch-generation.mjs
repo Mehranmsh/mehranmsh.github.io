@@ -97,7 +97,7 @@ export function buildPatchGenerationPrompt({ baseSha, objective, source, targetP
     "Return exactly one JSON object with string fields summary and diff.",
     "The diff must change exactly this file: " + targetPath + ". First lines must be --- a/" + targetPath + " and +++ b/" + targetPath + ".",
     "Use exactly one @@ hunk and an additions-only patch: add one or more lines and never delete or replace existing lines. This generator canonicalizes additions into a safe append-only hunk, so emit only added source lines, each prefixed with +; do not include context lines, deleted lines, blank separators, or unchanged source lines. If no safe additive change directly satisfies the objective, return an empty diff. No diff --git, index, rename, binary, mode, metadata, or additional file.",
-    "Keep the hunk minimal: use at most two context lines total (prefer one before and one after). The hunk header old/new counts must exactly match the actual payload line counts. Never add blank separator lines inside or after the hunk.",
+    "Do not include context lines: this is an append-only hunk at the end of the source file. The canonicalizer calculates the hunk position and counts from the immutable source; do not calculate or invent hunk coordinates. Never add blank separator lines inside or after the hunk.",
     "Keep total additions plus deletions at or below 160 changed lines and diff below 16384 UTF-8 bytes.",
     "Do not access or alter secrets, credentials, wallet data, user-private data, auth/security/identity/payment/transaction code, the Worker control plane, protected Intelligence executor/policy files, workflows, dependencies, or deployment configuration.",
     "Preserve existing behavior outside the requested objective. If unsafe or unclear, return an empty diff."
@@ -125,10 +125,22 @@ export function buildPatchGenerationPrompt({ baseSha, objective, source, targetP
   }
   return { ok: true, system: boundedSystem, user, sourceContextTruncated: sourceContext.truncated === true };
 }
-export function validateGeneratedPatch({ baseSha, summary, diff, targetPath = "scripts/intelligence-capabilities.test.mjs" }) {
+export function validateGeneratedPatch({ baseSha, summary, diff, sourceLineCount, targetPath = "scripts/intelligence-capabilities.test.mjs" }) {
+  if (!Number.isSafeInteger(sourceLineCount) || sourceLineCount < 1 || sourceLineCount > 20000) {
+    return fail("invalid_source_line_count");
+  }
   const checked = validatePatchProposal({ baseSha, summary, targetPaths: [targetPath], diff });
   if (!checked.ok) return checked;
-  return { ...checked, mode: checked.deletions === 0 ? "append_only_validate_only" : "bounded_single_file_validate_only" };
+  if (checked.deletions !== 0) return fail("generated_patch_not_append_only");
+  const lines = diff.slice(0, -1).split("\n");
+  const header = /^@@ -(\d+),0 \+(\d+),(\d+) @@$/.exec(lines[2] || "");
+  if (!header) return fail("generated_patch_not_append_only");
+  const oldStart = Number(header[1]);
+  const newStart = Number(header[2]);
+  const addedLines = Number(header[3]);
+  if (oldStart !== sourceLineCount || newStart !== sourceLineCount + 1 ||
+      addedLines !== checked.additions) return fail("generated_patch_not_at_eof");
+  return { ...checked, mode: "append_only_validate_only" };
 }
 export const PATCH_GENERATION_POLICY = Object.freeze({
   maxObjectiveLength: MAX_OBJECTIVE_LENGTH,
@@ -137,7 +149,7 @@ export const PATCH_GENERATION_POLICY = Object.freeze({
   maxPatchBytes: 16384,
   maxChangedLines: 160,
   oneAllowlistedFile: true,
-  appendOnly: false,
+  appendOnly: true,
   appliesChanges: false,
   createsBranches: false,
   createsPullRequests: false
