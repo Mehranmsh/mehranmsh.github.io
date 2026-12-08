@@ -14,6 +14,8 @@ on:
       - "scripts/intelligence-patch-generation.mjs"
       - "scripts/intelligence-patch-generation-service.mjs"
       - "scripts/intelligence-repair-routing.mjs"
+      - "scripts/intelligence-ai-budget-policy.mjs"
+      - "scripts/intelligence-safe-provider-diagnostics.mjs"
       - "scripts/intelligence-d1-readonly-diagnostic.mjs"
       - "scripts/intelligence-d1-retry.mjs"
       - "scripts/intelligence-task-next-error-classifier.mjs"
