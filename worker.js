@@ -9405,7 +9405,7 @@ export default {
               routineOnly: true,
               packages: { total, attentionRequiredCount, byStatus },
               taskLedger: [],
-              blockedTaskCauses: [],
+              blockedTaskCauses,
               nonRetryableFailureDiagnostics: {
                 inspected: inspectedFailureRows.length,
                 truncated: failureSampleTruncated,
@@ -9462,7 +9462,7 @@ export default {
     nonRetryableFailureDiagnostics: { inspected: 0, truncated: false, categories: [], failureFingerprints: [] },
     attentionRequiredDiagnostics: { taskBreakdown: [], objectiveVerification: [], objectiveReportShapes: {} },
     taskEligibility: [],
-    generatorLock: { status: "unknown", leaseActive: false, expiresAt: null, updatedAt: null }
+    generatorLock
   });
 }
         }
