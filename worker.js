@@ -9259,15 +9259,12 @@ export default {
             const inspectedFailureRows = attentionFailureRows.results || [];
             const failureFingerprints = buildIntelligenceFailureFingerprints(inspectedFailureRows);
             const failureCategoryGroups = new Map();
-            const allowedFailureCategories = new Set([
-              "acceptance_verification_failed","schema_verification_failed","unsupported_action",
-              "invalid_input","immutable_evidence_mismatch","authorization_blocker","http_client_error",
-              "http_400_bad_request","http_401_unauthorized","http_403_forbidden","http_404_route_missing",
-              "http_409_conflict","http_422_unprocessable","http_429_rate_limited","http_5xx_server_error",
-              "timeout","network_transport_error","module_resolution_error","other_non_retryable"
-            ]);
             for (const fingerprint of failureFingerprints) {
-              const category = allowedFailureCategories.has(fingerprint.id) ? fingerprint.id : "other_non_retryable";
+              // Fingerprint IDs are emitted only by the local allowlisted classifier.
+              // Preserve each exact safe ID instead of collapsing newer classes into
+              // other_non_retryable and losing diagnostic resolution.
+              const category = /^[a-z0-9_]{1,64}$/.test(String(fingerprint.id || ""))
+                ? fingerprint.id : "unclassified_failure";
               const key = [fingerprint.actionType, category].join("|");
               failureCategoryGroups.set(key, (failureCategoryGroups.get(key) || 0) + fingerprint.count);
             }
@@ -9275,10 +9272,6 @@ export default {
               const [actionType, category] = key.split("|");
               return { actionType, category, taskCount };
             }).slice(0, 30);
-            const allowedActionTypes = new Set(["repository_quality_check","service_health_report","source_security_audit","inspect_repository","run_repository_tests","propose_code_patch"]);
-            const allowedFailureCodes = new Set(["http_input_rejected","http_client_error","patch_generation_rejected","executor_precondition_failed","invalid_input","schema_mismatch","timeout","network_transport","rate_limited","upstream_unavailable"]);
-            const allowedDiagnosticCodes = new Set(["generated_diff_validation_failed","model_output_invalid","request_contract_invalid","request_id_payload_mismatch","request_already_processing","processing_attempt_expired","artifact_not_found","artifact_id_conflict","invalid_artifact_lookup","retry_claim_conflict","terminal_request_or_retry_limit","request_concurrently_reserved","request_reservation_failed","request_state_conflict","proposal_digest_mismatch","proposal_metadata_mismatch","ai_unavailable","budget_guard_unavailable","invalid_base_sha","stale_base_sha","main_commit_lookup_failed","source_fetch_failed","source_size_invalid","model_request_failed","ai_budget_guard_failed","ai_budget_exhausted","model_returned_error","model_output_not_json","model_output_schema_invalid","model_diff_encoding_invalid","artifact_creation_failed","generation_failed","input_budget_exceeded","ai_patch_generation_disabled_by_owner_policy"]);
-            const allowedValidationReasons = new Set(["eligible_for_header_repair","path_mismatch","missing_hunk_or_payload","extra_file_header","contains_non_addition"]);
             const attentionFailureGroups = new Map();
             for (const row of attentionFailureRows.results || []) {
               const resultText = String(row.result_text || "").slice(0, 3000);
