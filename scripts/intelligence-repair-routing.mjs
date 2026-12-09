@@ -95,7 +95,7 @@ export function planIntelligenceRepairRoute({ baseSha, targetPath, source, objec
   if (FALLBACK_CODES.has(fallbackCode)) {
     return {
       ok: true,
-      mode: "quota_guarded_ai_fallback",
+      mode: "manual_review_required",
       repairRuleId: null,
       reason: fallbackCode
     };
