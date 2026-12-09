@@ -38,8 +38,9 @@ export function inspectWorkerD1Inventory(workerSource = "") {
     const name = match[1].toLowerCase();
     if (name !== "select" && name !== "set" && name !== "values") tables.add(name);
   }
+  const isKnownTableName = name => /^(?:intelligence_|social_|admin_|music_)/.test(name) || name === "projects";
   const intelligenceTables = [...tables].filter(name => name.startsWith("intelligence_")).sort();
-  const otherTables = [...tables].filter(name => !name.startsWith("intelligence_")).sort();
+  const otherTables = [...tables].filter(name => isKnownTableName(name) && !name.startsWith("intelligence_")).sort();
   return {
     sourceBytes: new TextEncoder().encode(source).byteLength,
     prepareCalls: count(/\b(?:env\.)?DB\.prepare\s*\(/g),
