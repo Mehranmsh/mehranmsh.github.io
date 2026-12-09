@@ -562,7 +562,8 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
           if (!continued) break;
         }
       }
-      const namesSource = parenthesized && depth > 0 ? "" : importClause.trim();
+      if (parenthesized && depth > 0) continue;
+      const namesSource = importClause.trim();
       const importedNames = namesSource.split(",")
         .map(item => item.trim().split(/\s+as\s+/i, 1)[0].trim())
         .filter(name => /^[A-Za-z_]\w*$/.test(name) && name !== "*");
