@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { executeGithubNativeMission } from "./intelligence-github-native-queue.mjs";
+import { executeGithubNativeMission, dispatchGithubNativeAction } from "./intelligence-github-native-queue.mjs";
 import { observeGithubNativeFindings } from "./intelligence-github-native-tick.mjs";
 import { inspectWorkerD1Inventory } from "./intelligence-github-native-tick.mjs";
 import { inspectWorkerScheduledD1Usage } from "./intelligence-github-native-tick.mjs";
@@ -218,6 +218,10 @@ test("GitHub-native diagnosis resolves every relative import in the checked-in c
   assert.deepEqual(missing, []);
   assert.equal(observed.sourceScan.truncated, false);
   assert.equal(observed.sourceScan.filesDiscovered, observed.sourceScan.filesChecked);
+  assert.equal(observed.securityAudit.summary.status, "passed");
+  assert.equal(dispatchGithubNativeAction("inspect_repository", observed).passed, true);
+  assert.equal(dispatchGithubNativeAction("repository_quality_check", observed).passed, true);
+  assert.equal(dispatchGithubNativeAction("source_security_audit", observed).passed, true);
   assert.ok(observed.syntaxChecks.every(item => item.passed === true));
   assert.ok(observed.workflowInventory.length > 0);
   assert.ok(observed.queueIntegrity && Array.isArray(observed.queueIntegrity.malformed));
@@ -291,4 +295,46 @@ test("scheduled Worker D1 detection separates source dependency from trigger act
     handlerPresent: false,
     referencesD1: false
   });
+});
+
+
+test("GitHub-native action dispatch requires complete evidence for each capability", () => {
+  const evidence = {
+    sourceScan: { filesDiscovered: 12, filesChecked: 12, truncated: false },
+    syntaxChecks: [{ passed: true }, { passed: true }],
+    importScan: { filesChecked: 10, importsChecked: 2 },
+    importChecks: [{ present: true }, { present: true }],
+    workflowChecks: [{ passed: true }],
+    isolationChecks: [{ passed: true }],
+    aiBudgetChecks: [{ passed: true }],
+    queueIntegrity: { malformed: [] },
+    securityAudit: {
+      type: "source_security_audit",
+      mode: "deterministic_read_only_static_audit",
+      summary: { checks: 6, passed: 6, failed: 0, status: "passed" },
+      checks: Array.from({ length: 6 }, () => ({ passed: true }))
+    }
+  };
+  assert.equal(dispatchGithubNativeAction("inspect_repository", evidence).passed, true);
+  assert.equal(dispatchGithubNativeAction("repository_quality_check", evidence).passed, true);
+  assert.equal(dispatchGithubNativeAction("source_security_audit", evidence).passed, true);
+  assert.equal(dispatchGithubNativeAction("run_repository_tests", {
+    repositoryTests: { status: "passed", baseSha: "a".repeat(40), testsPassed: 4, testsFailed: 0 }
+  }, { baseSha: "a".repeat(40) }).passed, true);
+  assert.equal(dispatchGithubNativeAction("run_repository_tests", {
+    repositoryTests: { status: "passed", baseSha: "b".repeat(40), testsPassed: 4, testsFailed: 0 }
+  }, { baseSha: "a".repeat(40) }).passed, false);
+  assert.equal(dispatchGithubNativeAction("unrecognized_action", evidence).passed, false);
+});
+
+test("GitHub-native action dispatch fails closed on truncated or incomplete evidence", () => {
+  const incomplete = {
+    sourceScan: { filesDiscovered: 12, filesChecked: 10, truncated: true },
+    syntaxChecks: [{ passed: true }],
+    importScan: { filesChecked: 8, importsChecked: 1 },
+    importChecks: [{ present: false }]
+  };
+  assert.equal(dispatchGithubNativeAction("inspect_repository", incomplete).passed, false);
+  assert.equal(dispatchGithubNativeAction("repository_quality_check", incomplete).passed, false);
+  assert.equal(dispatchGithubNativeAction("source_security_audit", {}).passed, false);
 });

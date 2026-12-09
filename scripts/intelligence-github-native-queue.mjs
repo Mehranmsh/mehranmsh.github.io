@@ -26,7 +26,7 @@ const ALLOWED_ACTIONS = Object.freeze([
   "inspect_repository",
   "repository_quality_check",
   "source_security_audit",
-  "run_repository_tests"
+  // Repository tests are dispatched only by the isolated repair runner after a real test run.
 ]);
 
 function ensureDirs() {
@@ -143,10 +143,71 @@ export function claimNextGithubNativeMission() {
 }
 
 /**
+ * Convert observed diagnostics into action-specific evidence. No action is
+ * successful merely because a path exists or another action passed.
+ */
+export function dispatchGithubNativeAction(action, diagnostics = {}, { baseSha } = {}) {
+  const completeScan = diagnostics.sourceScan &&
+    diagnostics.sourceScan.truncated === false &&
+    Number.isSafeInteger(diagnostics.sourceScan.filesDiscovered) &&
+    diagnostics.sourceScan.filesDiscovered > 0 &&
+    diagnostics.sourceScan.filesDiscovered === diagnostics.sourceScan.filesChecked;
+  const syntax = Array.isArray(diagnostics.syntaxChecks) &&
+    diagnostics.syntaxChecks.length > 0 &&
+    diagnostics.syntaxChecks.every(item => item?.passed === true);
+  const imports = diagnostics.importScan &&
+    Number.isSafeInteger(diagnostics.importScan.filesChecked) &&
+    diagnostics.importScan.filesChecked > 0 &&
+    Number.isSafeInteger(diagnostics.importScan.importsChecked) &&
+    Array.isArray(diagnostics.importChecks) &&
+    diagnostics.importChecks.every(item => item?.present === true) &&
+    diagnostics.importScan.importsChecked === diagnostics.importChecks.length;
+  const checksPass = list => Array.isArray(list) && list.length > 0 && list.every(item => item?.passed === true);
+  if (action === "inspect_repository") {
+    const passed = Boolean(completeScan && syntax && imports);
+    return { name: "action_dispatch:inspect_repository", passed,
+      detail: passed ? "complete_source_inventory_syntax_and_import_evidence_verified" : "repository_inspection_evidence_incomplete" };
+  }
+  if (action === "repository_quality_check") {
+    const passed = Boolean(completeScan && syntax && imports &&
+      checksPass(diagnostics.workflowChecks) &&
+      checksPass(diagnostics.isolationChecks) &&
+      checksPass(diagnostics.aiBudgetChecks) &&
+      diagnostics.queueIntegrity && Array.isArray(diagnostics.queueIntegrity.malformed) &&
+      diagnostics.queueIntegrity.malformed.length === 0);
+    return { name: "action_dispatch:repository_quality_check", passed,
+      detail: passed ? "deterministic_repository_quality_evidence_verified" : "repository_quality_evidence_incomplete" };
+  }
+  if (action === "source_security_audit") {
+    const audit = diagnostics.securityAudit;
+    const passed = audit?.type === "source_security_audit" &&
+      audit?.mode === "deterministic_read_only_static_audit" &&
+      audit?.summary?.status === "passed" &&
+      audit?.summary?.checks === 6 && audit?.summary?.passed === 6 &&
+      audit?.summary?.failed === 0 &&
+      Array.isArray(audit.checks) && audit.checks.length === 6 &&
+      audit.checks.every(item => item?.passed === true);
+    return { name: "action_dispatch:source_security_audit", passed,
+      detail: passed ? "six_bounded_static_security_checks_passed" : "security_audit_evidence_missing_or_failed" };
+  }
+  if (action === "run_repository_tests") {
+    const tests = diagnostics.repositoryTests;
+    const passed = tests?.status === "passed" &&
+      tests?.baseSha === baseSha &&
+      Number.isSafeInteger(tests?.testsPassed) && tests.testsPassed > 0 &&
+      tests.testsFailed === 0;
+    return { name: "action_dispatch:run_repository_tests", passed,
+      detail: passed ? "same_commit_repository_test_evidence_verified" : "same_commit_test_execution_evidence_missing" };
+  }
+  return { name: `action_dispatch:${String(action).slice(0, 80)}`, passed: false,
+    detail: "unknown_action_or_dispatcher_unavailable" };
+}
+
+/**
  * Execute one deterministic mission against the checked-out repository.
  * No network, no D1, no AI.
  */
-export function executeGithubNativeMission(entry, { baseSha } = {}) {
+export function executeGithubNativeMission(entry, { baseSha, diagnostics = {} } = {}) {
   const mission = entry.mission;
   const startedAt = new Date().toISOString();
   const checks = [];
@@ -164,18 +225,12 @@ export function executeGithubNativeMission(entry, { baseSha } = {}) {
     });
   }
 
-  // Never equate repository path probes with execution of a requested capability.
-  // Until a dedicated dispatcher exists for an action, fail it closed and retain
-  // an explicit outcome instead of completing the mission on unrelated checks.
+  // Each action receives only its own bounded evidence contract.
   const requestedActions = Array.isArray(mission?.scope?.allowed_actions)
     ? [...new Set(mission.scope.allowed_actions)]
     : [];
   for (const action of requestedActions) {
-    checks.push({
-      name: `action_dispatch:${String(action).slice(0, 80)}`,
-      passed: false,
-      detail: "action_dispatch_not_implemented"
-    });
+    checks.push(dispatchGithubNativeAction(action, diagnostics, { baseSha }));
   }
   if (!requestedActions.length) {
     checks.push({

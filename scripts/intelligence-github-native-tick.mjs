@@ -9,6 +9,7 @@ import { readFileSync, existsSync, writeFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
 import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
+import { buildIntelligenceStaticSecurityAudit } from "./intelligence-static-security-audit.mjs";
 import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
 import {
   buildGithubNativeSelfRepairMission, enqueueGithubNativeMission,
@@ -230,6 +231,19 @@ export function observeGithubNativeFindings() {
   }
 
   const workerSource = existsSync("worker.js") ? readFileSync("worker.js", "utf8") : "";
+  const runnerWorkflowPath = ".github/workflows/mehran-intelligence-runner.yml";
+  const runnerWorkflowSource = existsSync(runnerWorkflowPath) ? readFileSync(runnerWorkflowPath, "utf8") : "";
+  const protocolPath = ".github/INTELLIGENCE_EXECUTION_PROTOCOL.md";
+  const protocolSource = existsSync(protocolPath) ? readFileSync(protocolPath, "utf8") : "";
+  const securityAuditResult = buildIntelligenceStaticSecurityAudit({
+    workerSource, runnerSource: runnerWorkflowSource, protocolSource
+  });
+  const securityAudit = securityAuditResult.ok ? securityAuditResult.report : {
+    type: "source_security_audit", mode: "deterministic_read_only_static_audit",
+    summary: { checks: 0, passed: 0, failed: 1, status: "unavailable" },
+    checks: [{ id: securityAuditResult.code || "audit_unavailable", passed: false }],
+    limitations: ["Audit could not run because one or more bounded source snapshots were unavailable."]
+  };
   const workerD1Inventory = inspectWorkerD1Inventory(workerSource);
   const workerScheduledD1Usage = inspectWorkerScheduledD1Usage(workerSource);
   const selfImprovementSource = existsSync("scripts/intelligence-self-improvement.mjs")
@@ -431,7 +445,7 @@ export function observeGithubNativeFindings() {
     aiBudgetStorage: complexAiBudgetUsesD1 ? "cloudflare_d1" : "github_contents_api",
     workerCrons: cron
   };
-  return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importScan: { filesChecked: importScanTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, findings, independence };
+  return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importScan: { filesChecked: importScanTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
 }
 
 export function runGithubNativeIntelligenceTick(options = {}) {
@@ -471,7 +485,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
   if (!queueReadError) {
     try {
       const next = claimNextGithubNativeMission();
-      if (next) execution = executeGithubNativeMission(next, { baseSha });
+      if (next) execution = executeGithubNativeMission(next, { baseSha, diagnostics: observed });
     } catch (error) {
       const detail = String(error?.message || error).slice(0, 240);
       observed.findings.push({ severity: "high", code: "queue_execution_failed", detail });
@@ -499,7 +513,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     diagnostics: {
       sourceScan: observed.sourceScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
       isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity, recentMissionFailures: observed.recentMissionFailures,
-      workerD1Inventory: observed.workerD1Inventory
+      workerD1Inventory: observed.workerD1Inventory, securityAudit: observed.securityAudit
     },
     findings: observed.findings, selfRepair: enqueueResult, execution,
     queue,

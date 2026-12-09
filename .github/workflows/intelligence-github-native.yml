@@ -19,6 +19,9 @@ on:
       - "scripts/intelligence-ai-budget-github-store.mjs"
       - "scripts/intelligence-ai-budget-github-store.test.mjs"
       - "scripts/intelligence-inbox-schema.mjs"
+      - "scripts/intelligence-static-security-audit.mjs"
+      - "scripts/intelligence-static-security-audit.test.mjs"
+      - ".github/INTELLIGENCE_EXECUTION_PROTOCOL.md"
       - "wrangler.jsonc"
 
 permissions:
