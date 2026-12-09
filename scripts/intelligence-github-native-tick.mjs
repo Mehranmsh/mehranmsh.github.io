@@ -357,7 +357,9 @@ export function observeGithubNativeFindings() {
     if (!check.passed) addFinding(findings, "high", "ai_budget_policy_invalid", check.name);
   }
 
-  const queueIntegrity = inspectQueueIntegrity(findings);\n  const recentMissionFailures = readRecentGithubNativeFailures();\n  findings.push(...recentMissionFailures.findings);
+  const queueIntegrity = inspectQueueIntegrity(findings);
+  const recentMissionFailures = readRecentGithubNativeFailures();
+  findings.push(...recentMissionFailures.findings);
   const independence = {
     d1RequiredForThisTick: false,
     cloudflareWorkerRequiredForThisTick: false,
