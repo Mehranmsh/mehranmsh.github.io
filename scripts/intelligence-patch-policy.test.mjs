@@ -76,6 +76,8 @@ test("AI patch targets exclude test fixtures and all Intelligence control-plane 
   for (const path of [
     "scripts/example.test.mjs",
     "scripts/example.spec.js",
+    "scripts/test-example.mjs",
+    "scripts/nested/test-fixtures/example.js",
     "scripts/intelligence-example.mjs",
     "scripts/../src/example.js",
     "src/example.js",
