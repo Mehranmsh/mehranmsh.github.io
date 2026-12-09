@@ -65,9 +65,15 @@ export function inspectWorkerScheduledD1Usage(workerSource = "") {
   const match = /async scheduled\s*\(controller,\s*env,\s*ctx\)\s*\{([\s\S]*?)\n\s*\},\s*\n\s*async fetch\s*\(/.exec(source);
   const fallbackMatch = match || /async scheduled\s*\(controller,\s*env,\s*ctx\)\s*\{([^}]*)\}/.exec(source);
   const handlerSource = fallbackMatch?.[1] || "";
+  const d1Index = handlerSource.search(/\benv\.DB\b|\bDB\.(?:prepare|batch|exec)\s*\(|runIntelligenceD1OperationWithRetry/);
+  const guardIndex = handlerSource.indexOf('MEHRAN_LEGACY_SCHEDULER_ENABLED !== "true"');
+  const schedulingDisabled = guardIndex >= 0 &&
+    /return\s*;/.test(handlerSource.slice(guardIndex, d1Index >= 0 ? d1Index : undefined)) &&
+    (d1Index < 0 || guardIndex < d1Index);
   return {
     handlerPresent: !!fallbackMatch,
-    referencesD1: !!fallbackMatch && /\benv\.DB\b|\bDB\.(?:prepare|batch|exec)\s*\(|runIntelligenceD1OperationWithRetry/.test(handlerSource)
+    referencesD1: !!fallbackMatch && d1Index >= 0,
+    schedulingDisabled
   };
 }
 
@@ -289,7 +295,7 @@ export function observeGithubNativeFindings() {
   const wrangler = existsSync("wrangler.jsonc") ? safeReadJson("wrangler.jsonc") : null;
   if (!wrangler) addFinding(findings, "high", "wrangler_config_invalid", "wrangler.jsonc is missing or is not valid JSON/JSONC-compatible JSON");
   const cron = Array.isArray(wrangler?.triggers?.crons) ? wrangler.triggers.crons : [];
-  if (workerScheduledD1Usage.referencesD1) {
+  if (workerScheduledD1Usage.referencesD1 && !workerScheduledD1Usage.schedulingDisabled) {
     operationalRisks.push({
       code: "legacy_worker_scheduled_handler_d1_dependency",
       path: "worker.js",
@@ -439,6 +445,7 @@ export function observeGithubNativeFindings() {
     scheduledWorkerQuotaRisk: scheduledWorkerWorkflows.length > 0,
     legacyWorkerD1UseConfirmed: operationalRisks.some(item => item.code === "scheduled_cloudflare_worker_d1_usage_confirmed"),
     legacyWorkerScheduledD1DependencyPresent: workerScheduledD1Usage.referencesD1,
+    legacyWorkerScheduledExecutionGuarded: workerScheduledD1Usage.schedulingDisabled,
     legacyWorkerScheduledTriggerConfiguredInWrangler: cron.length > 0,
     workerCronD1UseConfirmed,
     workerCronModes,
