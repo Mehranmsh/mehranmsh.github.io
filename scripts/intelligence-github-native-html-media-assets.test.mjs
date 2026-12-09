@@ -12,8 +12,8 @@ test("discovers local image, media, stylesheet, icon, manifest and srcset target
   ].join("");
   const refs = extractHtmlMediaReferences(["pages/home.html"], () => html);
   assert.deepEqual(refs.map(item => item.targetPath), [
-    "img/hero.webp", "img/small.webp", "img/large.webp", "media/poster.jpg",
-    "pages/clip.mp4", "media/audio.ogg", "pages/movie.webm", "css/site.css",
+    "img/hero.webp", "img/small.webp", "img/large.webp", "pages/clip.mp4",
+    "media/poster.jpg", "media/audio.ogg", "pages/movie.webm", "css/site.css",
     "favicon.svg", "manifest.webmanifest"
   ]);
 });
