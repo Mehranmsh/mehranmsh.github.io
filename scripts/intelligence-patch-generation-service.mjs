@@ -1,5 +1,5 @@
 import { buildPatchGenerationPrompt, buildBoundedPatchSourceContext, validateGeneratedPatch, MAX_PATCH_GENERATION_INPUT_CHARS } from "./intelligence-patch-generation.mjs";
-import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget } from "./intelligence-patch-policy.mjs";
 import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import { buildDeterministicRepairPatch, listDeterministicRepairRules } from "./intelligence-deterministic-repair.mjs";
 import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
@@ -477,8 +477,9 @@ export async function generatePatchArtifact({
     };
   }
 
-  // AI patch generation is opt-in only. Owner policy reserves the automatic AI
-  // allowance for complex repository analysis; deterministic repairs remain available.
+  // AI patch generation is opt-in only and may target application scripts,
+  // never test fixtures or Intelligence control-plane modules.
+  if (!isAllowedAIPatchTarget(targetPath)) return fail("ai_patch_target_not_allowed");
   if (!allowAiFallback) return fail("ai_patch_generation_disabled_by_owner_policy");
   if (!env && !runAI) return fail("ai_unavailable");
   if (!runAI && (!env.AI || typeof env.AI.run !== "function")) return fail("ai_unavailable");
