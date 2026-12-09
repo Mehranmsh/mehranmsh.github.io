@@ -147,7 +147,7 @@ test("historical mission checks classify failed repository tests without exposin
     }
   }], { nowMs: Date.parse("2026-12-09T03:00:00.000Z") });
   assert.deepEqual(result.failures, [{
-    missionId: "testlane1",
+    missionId: "testlane",
     failedChecks: ["repository_tests_failed"]
   }]);
   assert.equal(JSON.stringify(result).includes("private test detail"), false);
