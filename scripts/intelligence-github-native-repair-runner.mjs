@@ -259,6 +259,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
 
     const dockerArgs = [
       "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
+      "--env", "GIT_CONFIG_COUNT=1", "--env", "GIT_CONFIG_KEY_0=safe.directory", "--env", "GIT_CONFIG_VALUE_0=/workspace",
       "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m",
       "--cpus", "1", "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=64m",
       "--mount", "type=bind,src=" + workspace + ",dst=/workspace,readonly",
@@ -272,7 +273,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
       exitCode: Number.isInteger(test.status) ? test.status : 1
     });
     if (!testEvidence.valid || !testEvidence.passed || !testEvidence.summary?.total) {
-      throw new Error("isolated_repository_tests_not_verified_pass");
+      throw new Error("isolated_repository_tests_not_verified_pass:" + JSON.stringify({ exitCode: Number.isInteger(test.status) ? test.status : 1, valid: testEvidence.valid, passed: testEvidence.passed, summary: testEvidence.summary, failureClass: testEvidence.failureClass || null, failedTests: Array.isArray(testEvidence.failedTests) ? testEvidence.failedTests.slice(0, 8) : [] }));
     }
 
     const safeId = String(mission.id).toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 48);
