@@ -9,6 +9,19 @@ const FORBIDDEN_PATCH_PATH = /(?:^|\/)(?:wrangler[^/]*|(?:auth|security|identity
 const PROTECTED_CONTROL_PLANE = /^scripts\/intelligence-(?:agent|capabilities|patch-policy|patch-apply|patch-artifact|patch-generation(?:-service)?|private-patch-store|proposal-pr-runner|proposal-pr-integrity|ai-policy|ai-budget-policy|checkpoint|mission-generator-policy|self-improvement)\.mjs$/i;
 const PROTECTED_RECOVERY_SUPERVISOR = /^scripts\/intelligence-recovery-supervisor(?:\.test)?\.cjs$/i;
 const PROTECTED_QUALITY_GATE = /^scripts\/quality-check\.py$/i;
+export function isTestSourcePath(path) {
+  if (typeof path !== "string") return false;
+  const segments = path.split("/");
+  const filename = segments.at(-1) || "";
+  const extension = [".mjs", ".cjs", ".js", ".py"].some(ext => filename.toLowerCase().endsWith(ext));
+  const stem = extension ? filename.slice(0, filename.lastIndexOf(".")) : "";
+  return segments.some(segment => /^(?:__tests__|tests?|test[-_].*)$/i.test(segment)) ||
+    stem.toLowerCase().startsWith("test-") ||
+    stem.toLowerCase().endsWith(".test") ||
+    stem.toLowerCase().endsWith(".spec") ||
+    stem.toLowerCase().endsWith("-test");
+}
+
 function fail(code) { return { ok: false, code }; }
 export function isAllowedPatchPath(path) {
   if (typeof path !== "string" || !path || path.length > 240 || path.startsWith("/") || !/^[A-Za-z0-9_./-]+$/.test(path) ||
@@ -59,7 +72,7 @@ export function isAllowedAIPatchTarget(path) {
   return typeof path === "string" &&
     /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs)$/i.test(path) &&
     !path.split("/").includes("..") &&
-    !/(?:\.test\.|\.spec\.)/i.test(path) &&
+    !isTestSourcePath(path) &&
     !/^scripts\/intelligence-/i.test(path) &&
     isAllowedPatchPath(path);
 }

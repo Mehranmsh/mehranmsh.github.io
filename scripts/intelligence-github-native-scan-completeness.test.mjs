@@ -8,6 +8,9 @@ import {
   extractInlineHtmlScripts,
   inspectRepositoryJsonFiles,
   inspectWorkflowYamlSyntax,
+  findStandaloneDebuggerStatements,
+  findSingleStandaloneConsoleStatements,
+  findSingleTrailingWhitespaceLines,
   summarizeRepositoryScanCompleteness
 } from "./intelligence-github-native-tick.mjs";
 
@@ -72,6 +75,21 @@ on:
     { path: "invalid.yml", source: "name: [unterminated\n" }
   ]);
   assert.deepEqual(checks.map(item => item.passed), [true, false]);
+});
+
+test("diagnostic repair candidates exclude test fixtures and test-prefixed scripts", () => {
+  const files = [
+    "scripts/app.mjs",
+    "scripts/example.test.mjs",
+    "scripts/example.spec.js",
+    "scripts/test-production-rollout.mjs",
+    "scripts/tests/fixture.js"
+  ];
+  const sources = new Map(files.map(path => [path, "debugger;\nconsole.log(\"trace\");\nconst value = 1;  \n"]));
+  const read = path => sources.get(path);
+  assert.deepEqual(findStandaloneDebuggerStatements(files, read), [{ targetPath: "scripts/app.mjs" }]);
+  assert.deepEqual(findSingleStandaloneConsoleStatements(files, read).map(item => item.targetPath), ["scripts/app.mjs"]);
+  assert.deepEqual(findSingleTrailingWhitespaceLines(files, read), [{ targetPath: "scripts/app.mjs" }]);
 });
 
 test("source scan capacity has bounded headroom above the current 300 checked items", () => {

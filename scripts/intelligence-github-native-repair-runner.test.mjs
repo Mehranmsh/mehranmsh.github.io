@@ -7,11 +7,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   isBoundedGithubNativeRepairMission,
+  isAllowedGithubNativeRepairTarget,
   executeNextGithubNativeRepair,
   fetchGithubNativeAiPatchProposal,
   reconcileAwaitingMergeMissions
 } from "./intelligence-github-native-repair-runner.mjs";
 import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
+
+test("repair runner refuses test fixtures and test directories as autonomous targets", () => {
+  for (const path of [
+    "scripts/example.test.mjs",
+    "scripts/example.spec.js",
+    "scripts/test-example.mjs",
+    "scripts/tests/fixture.js",
+    "scripts/nested/test-fixtures/example.js"
+  ]) assert.equal(isAllowedGithubNativeRepairTarget(path), false, path);
+  assert.equal(isAllowedGithubNativeRepairTarget("scripts/application.mjs"), true);
+});
 
 test("recognizes only bounded repair missions explicitly permitting patch proposals", () => {
   assert.equal(isBoundedGithubNativeRepairMission({ mode: "bounded_app_repair", scope: { allowed_actions: ["inspect_repository", "propose_code_patch"] } }), true);
