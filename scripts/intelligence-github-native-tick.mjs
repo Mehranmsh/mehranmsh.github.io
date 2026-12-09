@@ -569,9 +569,11 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
       const importedNames = namesSource.split(",")
         .map(item => item.trim().split(/\s+as\s+/i, 1)[0].trim())
         .filter(name => /^[A-Za-z_]\w*$/.test(name) && name !== "*");
-      for (const name of importedNames) {
-        const symbolPath = join(modulePath, name);
-        candidates.push(symbolPath + ".py", join(symbolPath, "__init__.py"));
+      if (!beyondPackageRoot) {
+        for (const name of importedNames) {
+          const symbolPath = join(modulePath, name);
+          candidates.push(symbolPath + ".py", join(symbolPath, "__init__.py"));
+        }
       }
     }
     checks.push({
