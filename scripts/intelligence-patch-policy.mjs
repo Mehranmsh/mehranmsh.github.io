@@ -71,7 +71,7 @@ export function isAllowedAIPatchTarget(path) {
   return typeof path === "string" &&
     /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs)$/i.test(path) &&
     !path.split("/").includes("..") &&
-    !/(?:\.test\.|\.spec\.)/i.test(path) &&
+    !isTestSourcePath(path) &&
     !/^scripts\/intelligence-/i.test(path) &&
     isAllowedPatchPath(path);
 }
