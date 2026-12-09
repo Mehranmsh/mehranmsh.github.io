@@ -107,13 +107,13 @@ test("Python relative import diagnostics resolve package and parent-package targ
   assert.deepEqual(checks.map(item => item.present), [true, true, true]);
   const symbolModule = inspectPythonRelativeImports(
     "ai-singer/pkg/worker.py",
-    "from . import constants\\n",
+    "from . import constants\n",
     path => path === "ai-singer/pkg/constants.py"
   );
   assert.equal(symbolModule[0].present, true);
   const missingSymbol = inspectPythonRelativeImports(
     "ai-singer/pkg/worker.py",
-    "from . import missing_constants\\n",
+    "from . import missing_constants\n",
     () => false
   );
   assert.equal(missingSymbol[0].present, false);
