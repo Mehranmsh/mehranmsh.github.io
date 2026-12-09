@@ -14,7 +14,7 @@ import { join, sep } from "node:path";
 import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
 import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
-import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget } from "./intelligence-patch-policy.mjs";
 import { verifyPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import {
   GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR,
@@ -136,9 +136,7 @@ export async function fetchGithubNativeAiPatchProposal({
   const targetPath = mission?.scope?.patch_target_path;
   if (mission?.scope?.ai_patch_allowed !== true || mission?.ai_required !== true ||
       !/^[a-f0-9]{40}$/.test(String(baseSha || "")) ||
-      typeof targetPath !== "string" || !isAllowedPatchPath(targetPath) ||
-      !/^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs)$/i.test(targetPath) ||
-      /^scripts\/intelligence-/i.test(targetPath) ||
+      !isAllowedAIPatchTarget(targetPath) ||
       typeof ownerToken !== "string" || ownerToken.trim().length < 40) {
     throw new Error("ai_patch_request_not_authorized_or_bounded");
   }
