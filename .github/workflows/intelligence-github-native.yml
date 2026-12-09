@@ -33,6 +33,7 @@ on:
       - "scripts/intelligence-static-security-audit.test.mjs"
       - ".github/INTELLIGENCE_EXECUTION_PROTOCOL.md"
       - "wrangler.jsonc"
+      - "intelligence/github-native/**"
 
 permissions:
   contents: write
