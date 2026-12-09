@@ -48,6 +48,10 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Keep all mission intake and repair execution disabled until certified.
+    env:
+      MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: "false"
+      GITHUB_NATIVE_DIAGNOSTICS_ONLY: "true"
     # Keep repair execution disabled until diagnosis and the repair engine are fully verified.
     env:
       MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: "false"
@@ -59,6 +63,7 @@ jobs:
           persist-credentials: true
 
       - name: Bridge private inbox → github-native queue (no D1)
+        if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
         id: inbox_bridge
         env:
           # Prefer the dedicated reports token (private repo). Fall back to GITHUB_TOKEN only if granted.
@@ -78,7 +83,7 @@ jobs:
       - name: Verify GitHub-native AI and D1 isolation
         run: node --test scripts/intelligence-github-native-policy.test.mjs scripts/intelligence-github-native-html-script-assets.test.mjs scripts/intelligence-github-native-css-assets.test.mjs scripts/intelligence-github-native-html-media-assets.test.mjs scripts/intelligence-github-native-scan-completeness.test.mjs scripts/intelligence-github-native-patch-request-store.test.mjs scripts/intelligence-github-native-patch-generation.test.mjs scripts/intelligence-github-native-queue.test.mjs scripts/intelligence-github-native-repair-runner.test.mjs
 
-      - name: Run GitHub-native tick (self-repair + execute one mission)
+      - name: Run GitHub-native tick (diagnostics only; mission execution disabled)
         id: tick
         env:
           GITHUB_NATIVE_TICK_OUT: ${{ runner.temp }}/github-native-tick.json
@@ -93,6 +98,7 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Execute one bounded repair and open a gated PR
+        if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
         if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
         id: deterministic_repair
         env:
