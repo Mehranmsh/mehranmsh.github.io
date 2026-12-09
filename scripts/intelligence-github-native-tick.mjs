@@ -33,7 +33,7 @@ export function inspectWorkerD1Inventory(workerSource = "") {
   const source = String(workerSource || "");
   const count = pattern => [...source.matchAll(pattern)].length;
   const tables = new Set();
-  const tablePattern = /\\b(?:FROM|JOIN|INTO|UPDATE|TABLE(?:\\s+IF\\s+NOT\\s+EXISTS)?)\\s+["'`]?([a-zA-Z_][a-zA-Z0-9_]*)/gi;
+  const tablePattern = /\b(?:FROM|JOIN|INTO|UPDATE|TABLE(?:\s+IF\s+NOT\s+EXISTS)?)\s+["'`]?([a-zA-Z_][a-zA-Z0-9_]*)/gi;
   for (const match of source.matchAll(tablePattern)) {
     const name = match[1].toLowerCase();
     if (name !== "select" && name !== "set" && name !== "values") tables.add(name);
@@ -42,9 +42,9 @@ export function inspectWorkerD1Inventory(workerSource = "") {
   const otherTables = [...tables].filter(name => !name.startsWith("intelligence_")).sort();
   return {
     sourceBytes: new TextEncoder().encode(source).byteLength,
-    prepareCalls: count(/\\b(?:env\\.)?DB\\.prepare\\s*\\(/g),
-    batchCalls: count(/\\b(?:env\\.)?DB\\.batch\\s*\\(/g),
-    execCalls: count(/\\b(?:env\\.)?DB\\.exec\\s*\\(/g),
+    prepareCalls: count(/\b(?:env\.)?DB\.prepare\s*\(/g),
+    batchCalls: count(/\b(?:env\.)?DB\.batch\s*\(/g),
+    execCalls: count(/\b(?:env\.)?DB\.exec\s*\(/g),
     intelligenceTables,
     otherTables,
     note: "Static source references only; this is not a live query count or proof that every reference executes."
