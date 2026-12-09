@@ -57,7 +57,7 @@ test("deterministic repair refuses test source targets", () => {
   ]) {
     const result = buildDeterministicRepairPatch({
       ruleId: "remove-standalone-debugger-v1",
-      baseSha, targetPath: path, source: "debugger;\\n"
+      baseSha, targetPath: path, source: "debugger;\n"
     });
     assert.equal(result.code, "test_target_not_repairable", path);
   }
