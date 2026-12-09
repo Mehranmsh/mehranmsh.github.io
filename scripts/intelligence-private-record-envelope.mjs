@@ -63,7 +63,9 @@ export async function encryptPrivateIntelligenceRecord({
   keyId = assertIdentifier(keyId, "key_id");
   validateKey(keyBytes);
   const crypto = getCrypto(cryptoProvider);
-  const plaintext = new TextEncoder().encode(JSON.stringify(value));
+  const serialized = JSON.stringify(value);
+  if (typeof serialized !== "string") throw new TypeError("private_record_not_json_serializable");
+  const plaintext = new TextEncoder().encode(serialized);
   if (plaintext.byteLength > MAX_PLAINTEXT_BYTES) throw new RangeError("private_record_too_large");
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
   const key = await crypto.subtle.importKey("raw", keyBytes, { name: ALGORITHM }, false, ["encrypt"]);
@@ -91,7 +93,7 @@ export async function decryptPrivateIntelligenceRecord({
   const crypto = getCrypto(cryptoProvider);
   if (!envelope || typeof envelope !== "object" || Array.isArray(envelope) ||
       envelope.format !== FORMAT || envelope.version !== VERSION ||
-      envelope.algorithm !== ALGORITHM || typeof envelope.key_id !== "string" ||
+      envelope.algorithm !== ALGORITHM || typeof envelope.key_id !== "string" || !envelope.key_id.trim() ||
       (expectedKeyId && envelope.key_id !== expectedKeyId)) {
     throw new TypeError("private_record_envelope_invalid");
   }
