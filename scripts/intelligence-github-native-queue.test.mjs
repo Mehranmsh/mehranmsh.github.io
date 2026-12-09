@@ -185,19 +185,19 @@ test("every diagnostic finding has an explicit repairability lane", async () => 
     "embedded_html_script_syntax_invalid", "queue_directory_unreadable", "queue_json_corrupt",
     "queue_status_mismatch", "critical_path_missing", "css_asset_target_missing",
     "html_media_target_missing", "html_script_target_missing", "source_scan_limit_exceeded",
-    "critical_source_syntax_invalid", "standalone_debugger_statement", "single_trailing_whitespace_line", "relative_import_target_missing",
+    "critical_source_syntax_invalid", "standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "relative_import_target_missing",
     "repository_json_invalid", "workflow_yaml_invalid", "wrangler_config_invalid",
     "high_frequency_worker_cron", "github_native_workflow_invalid", "repair_isolation_contract_broken",
     "ai_budget_policy_invalid", "repository_scan_incomplete"
   ];
   const findings = codes.map(code => ({
     severity: "high", code,
-    targetPath: ["critical_source_syntax_invalid", "relative_import_target_missing", "standalone_debugger_statement", "single_trailing_whitespace_line"].includes(code)
+    targetPath: ["critical_source_syntax_invalid", "relative_import_target_missing", "standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug"].includes(code)
       ? "scripts/example.mjs" : "worker.js"
   }));
   const summary = summarizeGithubNativeRepairability(findings);
   assert.equal(summary.total, codes.length);
-  assert.equal(summary.deterministic, 2);
+  assert.equal(summary.deterministic, 3);
   assert.equal(summary.ai_assisted, 2);
   assert.equal(summary.blocked, 12);
   assert.equal(summary.manual_review, 5);
@@ -206,6 +206,31 @@ test("every diagnostic finding has an explicit repairability lane", async () => 
     assert.ok(["deterministic", "ai_assisted", "manual_review", "blocked"].includes(classification.lane), finding.code);
     assert.equal(typeof classification.reason, "string");
   }
+});
+
+test("single standalone console.debug finding becomes a deterministic no-AI repair mission", async () => {
+  const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha: "d".repeat(40),
+    findings: [{ severity: "medium", code: "single_standalone_console_debug", targetPath: "src/example.js", detail: "one simple debug call" }]
+  });
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(result.mission.scope.patch_target_path, "src/example.js");
+  assert.equal(result.mission.ai_required, false);
+  assert.equal(result.mission.d1_required, false);
+  assert.match(result.mission.objective, /console\\.debug/);
+});
+
+test("scanner only reports one simple standalone console.debug call", async () => {
+  const { findSingleStandaloneConsoleDebugStatements } = await import("./intelligence-github-native-tick.mjs");
+  const sources = new Map([
+    ["src/one.js", 'function run() {\\n  console.debug("trace");\\n  return true;\\n}\\n'],
+    ["src/multiple.js", 'console.debug("a");\\nconsole.debug("b");\\n'],
+    ["src/complex.js", 'console.debug(format(value));\\n'],
+    [".github/workflows/blocked.js", 'console.debug("blocked");\\n']
+  ]);
+  const findings = findSingleStandaloneConsoleDebugStatements([...sources.keys()], path => sources.get(path));
+  assert.deepEqual(findings, [{ targetPath: "src/one.js" }]);
 });
 
 test("single trailing-whitespace finding becomes a deterministic no-AI repair mission", async () => {
