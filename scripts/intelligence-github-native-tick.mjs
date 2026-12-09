@@ -451,6 +451,21 @@ export function findStandaloneDebuggerStatements(sourceFiles, readSource = path 
   return findings;
 }
 
+/** Detect one simple, standalone console.debug call in an allowlisted source file. */
+export function findSingleStandaloneConsoleDebugStatements(sourceFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
+  const findings = [];
+  for (const path of sourceFiles) {
+    if (!isAllowedPatchPath(path)) continue;
+    let source = "";
+    try { source = readSource(path); }
+    catch (error) { noteScanReadError(onReadError, path, "read_console_debug_scan_source", error); continue; }
+    const matches = String(source).split("\n")
+      .filter(line => /^[\t ]*console\.debug\([^()\r\n]*\);?[\t ]*$/.test(line));
+    if (matches.length === 1) findings.push({ targetPath: path });
+  }
+  return findings;
+}
+
 /** Detect a single trailing-whitespace line in one allowlisted source file. */
 export function findSingleTrailingWhitespaceLines(sourceFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
   const findings = [];
@@ -548,6 +563,12 @@ export function observeGithubNativeFindings() {
   for (const finding of findStandaloneDebuggerStatements(syntaxTargets, undefined, onScanReadError)) {
     addFinding(findings, "medium", "standalone_debugger_statement",
       "One standalone debugger statement detected in an allowlisted source file.", finding);
+  }
+
+  // Only one simple standalone console.debug call is eligible for deterministic removal.
+  for (const finding of findSingleStandaloneConsoleDebugStatements(syntaxTargets, undefined, onScanReadError)) {
+    addFinding(findings, "medium", "single_standalone_console_debug",
+      "One simple standalone console.debug statement detected.", finding);
   }
 
   // A file is eligible only when exactly one line matches the deterministic
