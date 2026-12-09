@@ -24,6 +24,12 @@ test("repair runner refuses test fixtures and test directories as autonomous tar
     "scripts/nested/test-fixtures/example.js"
   ]) assert.equal(isAllowedGithubNativeRepairTarget(path), false, path);
   assert.equal(isAllowedGithubNativeRepairTarget("scripts/application.mjs"), true);
+  for (const path of [
+    "scripts/application.html", "assets/css/application.css",
+    "scripts/config.json", "scripts/application.py",
+    "scripts/application.ts", "scripts/application.tsx",
+    "scripts/application.jsx"
+  ]) assert.equal(isAllowedGithubNativeRepairTarget(path), false, path);
 });
 
 test("recognizes only bounded repair missions explicitly permitting patch proposals", () => {
