@@ -58,3 +58,12 @@ test("validates every discovered workflow and preserves parse failures as findin
   assert.deepEqual(checks.map(item => item.passed), [true, false]);
   assert.match(checks[1].detail, /syntax error/);
 });
+
+
+test("Ruby YAML parser accepts valid workflow syntax and rejects malformed syntax", () => {
+  const checks = inspectWorkflowYamlSyntax([
+    { path: "valid.yml", source: "name: example\\non:\\n  push:\\n    branches: [main]\\n" },
+    { path: "invalid.yml", source: "name: [unterminated\\n" }
+  ]);
+  assert.deepEqual(checks.map(item => item.passed), [true, false]);
+});
