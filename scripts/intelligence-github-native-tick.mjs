@@ -24,6 +24,33 @@ function addFinding(findings, severity, code, detail) {
   findings.push({ severity, code, detail: String(detail || "").slice(0, 240) });
 }
 
+/**
+ * Static-only inventory of Worker D1 references. This never opens a D1
+ * connection; it makes remaining legacy dependencies visible to GitHub-native
+ * diagnostics so migrations can be planned without consuming quota.
+ */
+export function inspectWorkerD1Inventory(workerSource = "") {
+  const source = String(workerSource || "");
+  const count = pattern => [...source.matchAll(pattern)].length;
+  const tables = new Set();
+  const tablePattern = /\\b(?:FROM|JOIN|INTO|UPDATE|TABLE(?:\\s+IF\\s+NOT\\s+EXISTS)?)\\s+["'`]?([a-zA-Z_][a-zA-Z0-9_]*)/gi;
+  for (const match of source.matchAll(tablePattern)) {
+    const name = match[1].toLowerCase();
+    if (name !== "select" && name !== "set" && name !== "values") tables.add(name);
+  }
+  const intelligenceTables = [...tables].filter(name => name.startsWith("intelligence_")).sort();
+  const otherTables = [...tables].filter(name => !name.startsWith("intelligence_")).sort();
+  return {
+    sourceBytes: new TextEncoder().encode(source).byteLength,
+    prepareCalls: count(/\\b(?:env\\.)?DB\\.prepare\\s*\\(/g),
+    batchCalls: count(/\\b(?:env\\.)?DB\\.batch\\s*\\(/g),
+    execCalls: count(/\\b(?:env\\.)?DB\\.exec\\s*\\(/g),
+    intelligenceTables,
+    otherTables,
+    note: "Static source references only; this is not a live query count or proof that every reference executes."
+  };
+}
+
 function collectRepositorySourceFiles() {
   const found = [];
   const roots = ["worker.js", "instrument-sampler.js", "scripts", "engine", "ai-singer"];
@@ -160,6 +187,7 @@ export function observeGithubNativeFindings() {
   }
 
   const workerSource = existsSync("worker.js") ? readFileSync("worker.js", "utf8") : "";
+  const workerD1Inventory = inspectWorkerD1Inventory(workerSource);
   const selfImprovementSource = existsSync("scripts/intelligence-self-improvement.mjs")
     ? readFileSync("scripts/intelligence-self-improvement.mjs", "utf8") : "";
   const d1BackedWorkerRoutes = [
@@ -345,7 +373,7 @@ export function observeGithubNativeFindings() {
     aiBudgetStorage: complexAiBudgetUsesD1 ? "cloudflare_d1" : "github_contents_api",
     workerCrons: cron
   };
-  return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importScan: { filesChecked: importScanTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, findings, independence };
+  return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importScan: { filesChecked: importScanTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, workerD1Inventory, findings, independence };
 }
 
 export function runGithubNativeIntelligenceTick(options = {}) {
@@ -412,7 +440,8 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     independence: observed.independence, inventory: observed.inventory,
     diagnostics: {
       sourceScan: observed.sourceScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
-      isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity
+      isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity,
+      workerD1Inventory: observed.workerD1Inventory
     },
     findings: observed.findings, selfRepair: enqueueResult, execution,
     queue,
