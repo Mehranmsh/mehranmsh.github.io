@@ -124,9 +124,9 @@ export function extractExternalHtmlScripts(htmlFiles, readSource = path => readF
     let html = "";
     try { html = readSource(pagePath); } catch { continue; }
     let index = 0;
-    for (const match of String(html).matchAll(/<script\\b([^>]*)>/gi)) {
+    for (const match of String(html).matchAll(/<script\b([^>]*)>/gi)) {
       const attributes = match[1] || "";
-      const srcMatch = /\\bsrc\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/i.exec(attributes);
+      const srcMatch = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attributes);
       if (!srcMatch) continue;
       const src = String(srcMatch[1] ?? srcMatch[2] ?? srcMatch[3] ?? "").trim();
       if (!src || /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith("//") || src.startsWith("#")) continue;
