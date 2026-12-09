@@ -29,7 +29,7 @@ function makeGitHub(fetchSource) {
         const serialized = JSON.stringify(current.record, null, 2) + "\n";
         return new Response(JSON.stringify({
           path, sha: current.sha, encoding: "base64",
-          content: btoa(unescape(encodeURIComponent(serialized)))
+          content: Buffer.from(serialized, "utf8").toString("base64")
         }), { status: 200 });
       }
       if (options.method === "PUT") {
@@ -38,7 +38,7 @@ function makeGitHub(fetchSource) {
         if (current && body.sha !== current.sha) return new Response("{}", { status: 409 });
         if (!current && body.sha) return new Response("{}", { status: 409 });
         if (current && !body.sha) return new Response("{}", { status: 422 });
-        const record = JSON.parse(decodeURIComponent(escape(atob(body.content))));
+        const record = JSON.parse(Buffer.from(body.content, "base64").toString("utf8"));
         const sha = "blob-" + String(++writes);
         files.set(path, { sha, record });
         return new Response(JSON.stringify({ content: { path, sha } }), { status: current ? 200 : 201 });
