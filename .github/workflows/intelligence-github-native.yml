@@ -111,8 +111,8 @@ jobs:
           set -euo pipefail
           git config user.name "Mehranmsh"
           git config user.email "mehran79mehran@gmail.com"
-          mkdir -p intelligence/github-native/queue intelligence/github-native/completed intelligence/github-native/failed
-          for d in queue completed failed; do
+          mkdir -p intelligence/github-native/queue intelligence/github-native/awaiting_merge intelligence/github-native/completed intelligence/github-native/failed
+          for d in queue awaiting_merge completed failed; do
             f="intelligence/github-native/$d/.gitkeep"
             if [ ! -f "$f" ]; then echo "" > "$f"; fi
           done
