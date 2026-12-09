@@ -22,6 +22,16 @@ import {
 function runGit(args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
+export function summarizeRepositoryScanCompleteness(readErrors = [], truncated = false) {
+  const errors = Array.isArray(readErrors) ? readErrors : [];
+  return {
+    complete: errors.length === 0 && truncated !== true,
+    readErrors: errors.length,
+    readErrorsTruncated: Math.max(0, errors.length - 20),
+    errors: errors.slice(0, 20)
+  };
+}
+
 function noteScanReadError(onReadError, path, operation, error) {
   if (typeof onReadError !== "function") return;
   onReadError({ path: String(path), operation, error: String(error?.message || error || "read_failed").slice(0, 180) });
@@ -709,7 +719,7 @@ export function observeGithubNativeFindings() {
     aiBudgetStorage: complexAiBudgetUsesD1 ? "cloudflare_d1" : "github_contents_api",
     workerCrons: cron
   };
-  return { inventory, scanCompleteness: { complete: scanReadErrors.length === 0 && !sourceScanTruncated, readErrors: scanReadErrors.length, readErrorsTruncated: Math.max(0, scanReadErrors.length - 20), errors: scanReadErrors.slice(0, 20) }, sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
+  return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
     externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
     externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
 }
