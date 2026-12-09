@@ -121,13 +121,13 @@ test("Python relative import diagnostics resolve package and parent-package targ
   assert.deepEqual(multilineSymbols.map(item => item.present), [true]);
   const commentedMultiline = inspectPythonRelativeImports(
     "ai-singer/pkg/worker.py",
-    "from . import (\\n    # a close parenthesis ) in a comment must be ignored\\n    constants,\\n)\\n",
+    "from . import (\n    # a close parenthesis ) in a comment must be ignored\n    constants,\n)\n",
     path => path === "ai-singer/pkg/constants.py"
   );
   assert.deepEqual(commentedMultiline.map(item => item.present), [true]);
   const continuedImport = inspectPythonRelativeImports(
     "ai-singer/pkg/worker.py",
-    "from . import \\\\n    constants\\n",
+    "from . import \\\n    constants\n",
     path => path === "ai-singer/pkg/constants.py"
   );
   assert.deepEqual(continuedImport.map(item => item.present), [true]);
