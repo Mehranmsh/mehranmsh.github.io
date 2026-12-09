@@ -4,6 +4,7 @@
  * workflow permissions/scheduling, queue integrity, and repair isolation.
  */
 import { execFileSync } from "node:child_process";
+import { readRecentGithubNativeFailures } from "./intelligence-github-native-failure-diagnostics.mjs";
 import { readFileSync, existsSync, writeFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
