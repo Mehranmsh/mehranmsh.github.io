@@ -195,7 +195,8 @@ export function dispatchGithubNativeAction(action, diagnostics = {}, { baseSha }
     const passed = tests?.status === "passed" &&
       tests?.baseSha === baseSha &&
       Number.isSafeInteger(tests?.testsPassed) && tests.testsPassed > 0 &&
-      tests.testsFailed === 0;
+      Number.isSafeInteger(tests?.testsFailed) && tests.testsFailed === 0 &&
+      Number.isSafeInteger(tests?.testTotal) && tests.testTotal === tests.testsPassed + tests.testsFailed;
     return {
       name: "action_dispatch:run_repository_tests",
       passed,
