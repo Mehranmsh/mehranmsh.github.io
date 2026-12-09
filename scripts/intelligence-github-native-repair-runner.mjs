@@ -273,7 +273,22 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
       exitCode: Number.isInteger(test.status) ? test.status : 1
     });
     if (!testEvidence.valid || !testEvidence.passed || !testEvidence.summary?.total) {
-      throw new Error("isolated_repository_tests_not_verified_pass:" + JSON.stringify({ exitCode: Number.isInteger(test.status) ? test.status : 1, valid: testEvidence.valid, passed: testEvidence.passed, summary: testEvidence.summary, failureClass: testEvidence.failureClass || null, failedTests: Array.isArray(testEvidence.failedTests) ? testEvidence.failedTests.slice(0, 8) : [] }));
+      const safeFailureText = value => String(value || "").slice(-700)
+        .replace(/(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]")
+        .replace(/(authorization\\s*:\\s*bearer\\s+)[^\\s]+/gi, "$1[redacted]")
+        .replace(/(token|secret|password)(\\s*[:=]\\s*)[^\\s,;]+/gi, "$1$2[redacted]");
+      throw new Error("isolated_repository_tests_not_verified_pass:" + JSON.stringify({
+        exitCode: Number.isInteger(test.status) ? test.status : 1,
+        spawnError: test.error?.code || null,
+        signal: test.signal || null,
+        valid: testEvidence.valid,
+        passed: testEvidence.passed,
+        summary: testEvidence.summary,
+        failureClass: testEvidence.failureClass || null,
+        failedTests: Array.isArray(testEvidence.failedTests) ? testEvidence.failedTests.slice(0, 8) : [],
+        stderrTail: safeFailureText(test.stderr),
+        stdoutTail: safeFailureText(test.stdout)
+      }));
     }
 
     const safeId = String(mission.id).toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 48);
