@@ -1,0 +1,146 @@
+import { generatePatchArtifact } from "./intelligence-patch-generation-service.mjs";
+import {
+  getPrivatePatchArtifactPath,
+  getVerifiedPrivatePatchArtifactAtPath,
+  storePrivatePatchArtifact
+} from "./intelligence-private-patch-store.mjs";
+import {
+  failGithubNativePatchRequest,
+  finalizeGithubNativePatchRequest,
+  reserveGithubNativePatchRequest
+} from "./intelligence-github-native-patch-request-store.mjs";
+
+const SHA = /^[a-f0-9]{40}$/;
+const REQUEST_ID = /^[a-f0-9]{64}$/;
+
+function fail(code, diagnostic = null) {
+  return { ok: false, code, ...(diagnostic ? { diagnostic } : {}) };
+}
+async function digestText(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+function validBody(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return false;
+  const keys = Object.keys(body).sort().join(",");
+  const single = keys === "baseSha,objective,requestId,targetPath";
+  const multi = keys === "baseSha,objective,requestId,targetPaths";
+  if (!single && !multi) return false;
+  const paths = single ? [body.targetPath] : body.targetPaths;
+  return SHA.test(String(body.baseSha || "")) &&
+    REQUEST_ID.test(String(body.requestId || "")) &&
+    typeof body.objective === "string" &&
+    body.objective.trim().length >= 12 && body.objective.length <= 800 &&
+    Array.isArray(paths) && paths.length >= 1 && paths.length <= 4 &&
+    (!multi || paths.length >= 2) &&
+    new Set(paths).size === paths.length &&
+    paths.every(path => typeof path === "string");
+}
+
+/**
+ * Generate and privately persist a bounded patch using only GitHub Contents
+ * storage and the quota-guarded Workers AI callback supplied by the Worker.
+ * This module has no D1 binding or database dependency.
+ */
+export async function generateGithubNativePatchProposal({
+  env,
+  body,
+  runAI,
+  fetchImpl = fetch,
+  now = () => new Date().toISOString()
+} = {}) {
+  if (!validBody(body)) return fail("invalid_patch_request");
+  const token = typeof env?.MEHRAN_REPORTS_GITHUB_TOKEN === "string"
+    ? env.MEHRAN_REPORTS_GITHUB_TOKEN : "";
+  if (token.trim().length < 40) return fail("private_reports_store_unavailable");
+
+  const targetPaths = Array.isArray(body.targetPaths) ? [...body.targetPaths] : [body.targetPath];
+  const objective = body.objective.trim();
+  const objectiveSha256 = await digestText(objective);
+  const reservation = await reserveGithubNativePatchRequest({
+    token, requestId: body.requestId, baseSha: body.baseSha,
+    objectiveSha256, targetPaths, fetchImpl, now: now()
+  });
+  if (!reservation.ok) return reservation;
+  if (reservation.prepared) {
+    const record = reservation.record;
+    const retrieved = await getVerifiedPrivatePatchArtifactAtPath({
+      token, path: record.artifactPath, artifactSha256: record.artifactSha256, fetchImpl
+    });
+    if (!retrieved.retrieved) return fail("prepared_artifact_retrieval_failed", { code: retrieved.code });
+    return {
+      ok: true, replayed: true, requestId: body.requestId,
+      artifactPath: record.artifactPath, artifactSha256: record.artifactSha256,
+      artifact: retrieved.artifact, mode: "prepared_request_replay"
+    };
+  }
+  if (reservation.inProgress) return fail("patch_request_in_progress");
+  if (reservation.failed) return fail(reservation.record.failureCode || "patch_request_failed");
+
+  const allowAiFallback = env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
+  const generated = await generatePatchArtifact({
+    env,
+    baseSha: body.baseSha,
+    objective,
+    targetPath: targetPaths[0],
+    ...(Array.isArray(body.targetPaths) ? { targetPaths } : {}),
+    allowAiFallback,
+    runAI,
+    fetchImpl,
+    now
+  });
+  if (!generated.ok) {
+    await failGithubNativePatchRequest({
+      token, requestId: body.requestId,
+      failureCode: /^[a-z0-9_]{1,64}$/.test(String(generated.code || ""))
+        ? generated.code : "patch_generation_failed",
+      fetchImpl, now: now()
+    });
+    return generated;
+  }
+
+  const artifact = generated.artifact;
+  let artifactPath;
+  try { artifactPath = getPrivatePatchArtifactPath(artifact); }
+  catch {
+    await failGithubNativePatchRequest({ token, requestId: body.requestId, failureCode: "artifact_identity_invalid", fetchImpl, now: now() });
+    return fail("artifact_identity_invalid");
+  }
+  const stored = await storePrivatePatchArtifact({
+    token, artifact, artifactSha256: generated.artifactSha256, fetchImpl
+  });
+  if (!stored.stored) {
+    await failGithubNativePatchRequest({
+      token, requestId: body.requestId, failureCode: "private_artifact_store_failed",
+      fetchImpl, now: now()
+    });
+    return fail("private_artifact_store_failed", { code: stored.code });
+  }
+  const finalized = await finalizeGithubNativePatchRequest({
+    token, requestId: body.requestId, artifactPath,
+    artifactSha256: generated.artifactSha256,
+    proposalId: artifact.proposalId,
+    validationMode: generated.validation?.mode || "unknown",
+    fetchImpl, now: now()
+  });
+  if (!finalized.ok) return fail("request_finalization_failed", { code: finalized.code });
+
+  return {
+    ok: true, replayed: false, requestId: body.requestId,
+    artifactPath, artifactSha256: generated.artifactSha256,
+    artifact, validation: generated.validation,
+    model: generated.model, provider: generated.provider, mode: generated.mode
+  };
+}
+
+export const GITHUB_NATIVE_PATCH_GENERATION_POLICY = Object.freeze({
+  databaseRequired: false,
+  requestStore: "github_contents_api",
+  artifactStore: "private_github_reports_repository",
+  aiProvider: "cloudflare_workers_ai",
+  aiBudgetStore: "private_github_reports_repository",
+  aiInference: "complex_patch_requests_only",
+  appliesChanges: false,
+  createsBranches: false,
+  createsPullRequests: false
+});

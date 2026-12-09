@@ -19,6 +19,11 @@ on:
       - "scripts/intelligence-github-native-css-assets.test.mjs"
       - "scripts/intelligence-github-native-html-media-assets.test.mjs"
       - "scripts/intelligence-github-native-scan-completeness.test.mjs"
+      - "scripts/intelligence-github-native-patch-request-store.mjs"
+      - "scripts/intelligence-github-native-patch-request-store.test.mjs"
+      - "scripts/intelligence-github-native-patch-generation.mjs"
+      - "scripts/intelligence-github-native-patch-generation.test.mjs scripts/intelligence-github-native-queue.test.mjs"
+      - "worker.js"
       - "scripts/intelligence-ai-budget-github-store.mjs"
       - "scripts/intelligence-ai-budget-github-store.test.mjs"
       - "scripts/intelligence-inbox-schema.mjs"
@@ -65,7 +70,7 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify GitHub-native AI and D1 isolation
-        run: node --test scripts/intelligence-github-native-policy.test.mjs scripts/intelligence-github-native-html-script-assets.test.mjs scripts/intelligence-github-native-css-assets.test.mjs scripts/intelligence-github-native-html-media-assets.test.mjs scripts/intelligence-github-native-scan-completeness.test.mjs
+        run: node --test scripts/intelligence-github-native-policy.test.mjs scripts/intelligence-github-native-html-script-assets.test.mjs scripts/intelligence-github-native-css-assets.test.mjs scripts/intelligence-github-native-html-media-assets.test.mjs scripts/intelligence-github-native-scan-completeness.test.mjs scripts/intelligence-github-native-patch-request-store.test.mjs scripts/intelligence-github-native-patch-generation.test.mjs scripts/intelligence-github-native-patch-request-store.test.mjs scripts/intelligence-github-native-patch-generation.test.mjs
 
       - name: Run GitHub-native tick (self-repair + execute one mission)
         id: tick
@@ -81,17 +86,19 @@ jobs:
           cat "$GITHUB_NATIVE_TICK_OUT" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Execute one bounded deterministic repair and open a gated PR
+      - name: Execute one bounded repair and open a gated PR
         id: deterministic_repair
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_RUN_ID: ${{ github.run_id }}
+          MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
+          MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
         run: |
           set -euo pipefail
           node --test scripts/intelligence-github-native-repair-runner.test.mjs
           node scripts/intelligence-github-native-repair-runner.mjs | tee "$RUNNER_TEMP/github-native-repair.json"
-          echo "## GitHub-native deterministic repair" >> "$GITHUB_STEP_SUMMARY"
+          echo "## GitHub-native bounded repair" >> "$GITHUB_STEP_SUMMARY"
           echo '```json' >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/github-native-repair.json" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"

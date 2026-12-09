@@ -521,7 +521,7 @@ export function observeGithubNativeFindings() {
     } catch (error) {
       const detail = String(error?.stderr || error?.message || "syntax_check_failed")
         .replace(/\s+/g, " ").slice(0, 180);
-      addFinding(findings, "high", "critical_source_syntax_invalid", path + ": " + detail);
+      addFinding(findings, "high", "critical_source_syntax_invalid", path + ": " + detail, { targetPath: path });
       return { path, language: /\.py$/.test(path) ? "python" : "javascript", passed: false, detail };
     }
   });
@@ -554,7 +554,7 @@ export function observeGithubNativeFindings() {
         [".mjs", ".js", ".cjs", ".json"].some(ext => existsSync(target + ext)) ||
         [".mjs", ".js", ".cjs"].some(ext => existsSync(join(target, "index" + ext)));
       importChecks.push({ source: sourcePath, target: specifier, present });
-      if (!present) addFinding(findings, "high", "relative_import_target_missing", sourcePath + " -> " + specifier);
+      if (!present) addFinding(findings, "high", "relative_import_target_missing", sourcePath + " -> " + specifier, { targetPath: sourcePath, missingSpecifier: specifier });
     }
   }
 
@@ -721,7 +721,7 @@ export function observeGithubNativeFindings() {
 
   const runnerPath = "scripts/intelligence-github-native-repair-runner.mjs";
   const runner = existsSync(runnerPath) ? readFileSync(runnerPath, "utf8") : "";
-  const testCommandIndex = runner.indexOf("node --check worker.js && node --test");
+  const testCommandIndex = runner.indexOf("node --test --test-reporter=tap");
   const pullRequestCommandIndex = runner.indexOf('"pr", "create"');
   const isolationChecks = [
     { name: "network_disabled", passed: runner.includes('"--network", "none"') },
@@ -738,7 +738,7 @@ export function observeGithubNativeFindings() {
     { name: "tests_gate_pull_request", passed: testCommandIndex >= 0 && pullRequestCommandIndex > testCommandIndex },
     { name: "auto_merge_uses_github_gate", passed: runner.includes("--auto") },
     { name: "bounded_timeout", passed: /timeout:\s*240000/.test(runner) || runner.includes("timeout: 240000") },
-    { name: "no_d1_or_ai_fallback", passed: /d1_required:\s*false/.test(runner) && /ai_required:\s*false/.test(runner) && !/CLOUDFLARE_API_TOKEN|OPENAI_API_KEY/.test(runner) }
+    { name: "d1_free_explicitly_gated_ai_route", passed: /d1_required:\s*false/.test(runner) && runner.includes("fetchGithubNativeAiPatchProposal") && runner.includes("mission.scope?.ai_patch_allowed === true && mission.ai_required === true") && !/CLOUDFLARE_API_TOKEN|OPENAI_API_KEY/.test(runner) }
   ];
   for (const check of isolationChecks) {
     if (!check.passed) addFinding(findings, "high", "repair_isolation_contract_broken", check.name);

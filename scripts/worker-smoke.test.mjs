@@ -31,6 +31,7 @@ const capabilityImport = 'import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELL
 const patchStoreImport = 'import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";';
 const patchPolicyImport = 'import { isAllowedPatchPath, isAllowedInspectionPath, normalizeInspectionPaths } from "./scripts/intelligence-patch-policy.mjs";';
 const patchGenerationImport = 'import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";';
+const githubNativePatchGenerationImport = 'import { generateGithubNativePatchProposal } from "./scripts/intelligence-github-native-patch-generation.mjs";';
 const deterministicRepairImport = 'import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";';
 const repairRoutingImport = 'import { selectDeterministicRepairRuleForObjective } from "./scripts/intelligence-repair-routing.mjs";';
 const inboxSchemaImport = 'import { validatePrivateIntelligenceMission, classifyPrivateIntelligenceMission, resolvePrivateIntelligenceInspectionPaths } from "./scripts/intelligence-inbox-schema.mjs";';
@@ -57,7 +58,7 @@ const schemaCacheImport = 'import { runIntelligenceD1SchemaOnce } from "./script
 const d1SelfDiagnosticImport = 'import { runIntelligenceD1ReadOnlySelfDiagnostic } from "./scripts/intelligence-d1-readonly-diagnostic.mjs";';
 const packageCompletionImport = 'import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";';
 if (!workerSource.includes(capabilityImport) || !workerSource.includes(patchStoreImport) || !workerSource.includes(patchPolicyImport) ||
-    !workerSource.includes(patchGenerationImport) || !workerSource.includes(deterministicRepairImport) || !workerSource.includes(repairRoutingImport) || !workerSource.includes(inboxSchemaImport) ||
+    !workerSource.includes(patchGenerationImport) || !workerSource.includes(githubNativePatchGenerationImport) || !workerSource.includes(deterministicRepairImport) || !workerSource.includes(repairRoutingImport) || !workerSource.includes(inboxSchemaImport) ||
     !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(githubApiErrorsImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(resultCheckpointPolicyImport) || !workerSource.includes(taskNextErrorClassifierImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport) || !workerSource.includes(aiBudgetPolicyImport) || !workerSource.includes(aiBudgetStoreImport) || !workerSource.includes(providerDiagnosticsImport) || !workerSource.includes(packageCompletionImport) || !workerSource.includes(d1RetryImport) || !workerSource.includes(schemaCacheImport) || !workerSource.includes(d1SelfDiagnosticImport)) {
   throw new Error("Worker capability, patch storage, or private inbox schema imports were not found");
 }
@@ -179,11 +180,19 @@ export async function generatePatchArtifact(args) {
   return hook(args);
 }
 `);
+const githubNativePatchGenerationTestUrl = moduleUrl(`
+export async function generateGithubNativePatchProposal(args) {
+  const hook = globalThis.__MEHRAN_PATCH_TEST_HOOKS?.generateGithubNative;
+  if (typeof hook !== "function") return { ok: false, code: "test_generation_hook_missing" };
+  return hook(args);
+}
+`);
 const workerRest = workerSource.replace(taskNextErrorClassifierImport, "")
   .replace(capabilityImport, "")
   .replace(patchStoreImport, "")
   .replace(patchPolicyImport, "")
   .replace(patchGenerationImport, "")
+  .replace(githubNativePatchGenerationImport, "")
   .replace(deterministicRepairImport, "")
   .replace(repairRoutingImport, "")
   .replace(inboxSchemaImport, "")
@@ -212,6 +221,7 @@ const objectiveVerificationUrl = moduleUrl(objectiveVerificationSource);
 const aiBudgetStoreTestStubs = `async function reserveGitHubWorkersAIBudget(env, credits, productKey, budgetPolicy) { const hook = globalThis.__MEHRAN_AI_BUDGET_TEST_HOOKS?.reserve; if (typeof hook === "function") return hook(env, credits, productKey, budgetPolicy); return { allowed: true, product: productKey, reservedCredits: credits, productReservedCredits: credits, totalReservedCredits: credits, requestCount: 1, dayKey: new Date().toISOString().slice(0,10) }; }\nasync function releaseGitHubWorkersAIBudget(env, reservation) { const hook = globalThis.__MEHRAN_AI_BUDGET_TEST_HOOKS?.release; if (typeof hook === "function") return hook(env, reservation); return true; }\nasync function recordGitHubWorkersAIProviderDiagnostics() { return true; }\nasync function readWorkersAIProviderDiagnostics() { return []; }\nasync function getLatestWorkersAIDailyQuotaAt() { return null; }\nasync function archiveGitHubWorkersAIProviderDiagnostics() { return { stored: false, reason: "no_ai_failure_diagnostics" }; }\n`;
 const workerSourceForTest = aiBudgetStoreTestStubs + `function listDeterministicRepairRules() { return ["remove-standalone-debugger-v1"]; }\n` + `import { selectDeterministicRepairRuleForObjective } from "${repairRoutingUrl}";\n` + taskNextErrorClassifierSource + "\n" + knowledgeGraphSource + "\n" + memoryRankingSource + "\n" + feedbackReviewSource + "\n" + planHistorySource + "\n" + planLearningSource + "\n" + analysisValidationSource + "\n" + `import { buildIntelligenceAcceptanceCriteria, normalizeIntelligenceAcceptanceCriteria, verifyIntelligenceObjective } from "${objectiveVerificationUrl}";\n` + routinePlannerSource + "\n" + retryPolicySource + "\n" + quarantineSource + "\n" + schedulerDiagnosticsSource + "\n" + aiBudgetPolicySource + "\n" + providerDiagnosticsSource + "\n" + remediationPlannerSource + "\n" + schemaCacheSource + "\n" + d1RetrySource + "\n" + d1SelfDiagnosticSource + `\nimport { isAllowedPatchPath, isAllowedInspectionPath } from "${policyUrl}";\nimport { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "${patchStoreTestUrl}";
 import { generatePatchArtifact } from "${patchGenerationTestUrl}";
+import { generateGithubNativePatchProposal } from "${githubNativePatchGenerationTestUrl}";
 import { validatePrivateIntelligenceMission } from "${inboxSchemaUrl}";
 const INTELLIGENCE_ACTION_TYPES = ${JSON.stringify(INTELLIGENCE_ACTION_TYPES)};
 const PREAPPROVED_INTELLIGENCE_ACTION_TYPES = ${JSON.stringify(PREAPPROVED_INTELLIGENCE_ACTION_TYPES)};
