@@ -85,7 +85,7 @@ test("diagnostic repair candidates exclude test fixtures and test-prefixed scrip
     "scripts/test-production-rollout.mjs",
     "scripts/tests/fixture.js"
   ];
-  const sources = new Map(files.map(path => [path, "debugger;\\nconsole.log(\\"trace\\");\\nconst value = 1;  \\n"]));
+  const sources = new Map(files.map(path => [path, "debugger;\nconsole.log(\"trace\");\nconst value = 1;  \n"]));
   const read = path => sources.get(path);
   assert.deepEqual(findStandaloneDebuggerStatements(files, read), [{ targetPath: "scripts/app.mjs" }]);
   assert.deepEqual(findSingleStandaloneConsoleStatements(files, read).map(item => item.targetPath), ["scripts/app.mjs"]);
