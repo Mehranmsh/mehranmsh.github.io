@@ -97,7 +97,6 @@ jobs:
 
       - name: Execute one bounded repair and open a gated PR
         if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
-        if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
         id: deterministic_repair
         env:
           GH_TOKEN: ${{ github.token }}
