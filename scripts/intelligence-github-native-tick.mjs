@@ -459,8 +459,8 @@ export function findSingleStandaloneConsoleDebugStatements(sourceFiles, readSour
     let source = "";
     try { source = readSource(path); }
     catch (error) { noteScanReadError(onReadError, path, "read_console_debug_scan_source", error); continue; }
-    const matches = String(source).split("\\n")
-      .filter(line => /^[\\t ]*console\\.debug\\([^()\\r\\n]*\\);?[\\t ]*$/.test(line));
+    const matches = String(source).split("\n")
+      .filter(line => /^[\t ]*console\.debug\([^()\r\n]*\);?[\t ]*$/.test(line));
     if (matches.length === 1) findings.push({ targetPath: path });
   }
   return findings;
