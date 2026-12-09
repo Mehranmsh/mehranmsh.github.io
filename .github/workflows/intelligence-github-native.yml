@@ -22,7 +22,7 @@ on:
       - "scripts/intelligence-github-native-patch-request-store.mjs"
       - "scripts/intelligence-github-native-patch-request-store.test.mjs"
       - "scripts/intelligence-github-native-patch-generation.mjs"
-      - "scripts/intelligence-github-native-patch-generation.test.mjs"
+      - "scripts/intelligence-github-native-patch-generation.test.mjs scripts/intelligence-github-native-queue.test.mjs"
       - "worker.js"
       - "scripts/intelligence-ai-budget-github-store.mjs"
       - "scripts/intelligence-ai-budget-github-store.test.mjs"
