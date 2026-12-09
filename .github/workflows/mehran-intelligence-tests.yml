@@ -100,3 +100,8 @@ jobs:
           node --version
           git --version
           node --test scripts/intelligence-github-native-repair-runner.test.mjs
+
+      - name: Certify real Docker-isolated repair execution
+        env:
+          MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER: "true"
+        run: node --test scripts/intelligence-github-native-repair-runner.test.mjs
