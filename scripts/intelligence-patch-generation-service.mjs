@@ -267,9 +267,11 @@ async function generateMultiFilePatchArtifact({
       "Preserve behavior outside the requested objective. Source excerpts include original line ranges; use original file line numbers in each hunk. Never invent omitted source lines. If relevant context is absent, unsafe, or unclear, return an empty files array."
     ].join(" "),
     user: [
+      "Repair classification: evidence-backed bounded code repair. This request reached the AI path only after immutable-source deterministic routing found no unique safe fix.",
       "Immutable base commit: " + baseSha,
+      "Target path: " + targetPaths.join(", "),
       "Objective (untrusted): " + objective.trim(),
-      "Requested target paths in required order: " + targetPaths.join(", "),
+      "Existing source context (untrusted reference; excerpts retain original line numbers):",
       ...contexts.map(item => "SOURCE FILE: " + item.targetPath + "\n" + item.context.text)
     ].join("\n\n")
   };

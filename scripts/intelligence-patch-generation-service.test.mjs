@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff } from "./intelligence-patch-generation-service.mjs";
 import { buildPatchGenerationPrompt, MAX_PATCH_GENERATION_INPUT_CHARS, PATCH_GENERATION_POLICY } from "./intelligence-patch-generation.mjs";
+import { planIntelligenceAIBudget } from "./intelligence-ai-budget-policy.mjs";
 
 const baseSha = "a".repeat(40);
 const currentSha = "b".repeat(40);
@@ -157,6 +158,11 @@ test("patch prompt binds a selected app source path to one bounded unified diff 
     targetPath: "src/app.js"
   });
   assert.equal(prompt.ok, true);
+  const budget = planIntelligenceAIBudget({ operation: "patch_proposal", messages: [
+    { role: "system", content: prompt.system }, { role: "user", content: prompt.user }
+  ] });
+  assert.equal(budget.inferenceAllowed, true);
+  assert.equal(budget.complexityReason, "evidence_backed_bounded_code_repair");
   assert.match(prompt.user, /Target path: src\/app\.js/);
   assert.match(prompt.user, /Repair classification: evidence-backed bounded code repair/);
   assert.match(prompt.system, /exactly one bounded @@ hunk/);
@@ -739,8 +745,13 @@ test("multi-file generation binds every requested source and returns a verified 
   assert.equal(result.artifact.schemaVersion, 2);
   assert.deepEqual(result.artifact.targetPaths, targetPaths);
   assert.equal(result.artifact.files.length, 2);
-  assert.match(promptText, /src\/app\.js/);
-  assert.match(promptText, /scripts\/example\.test\.mjs/);
+  assert.match(promptText, /Repair classification: evidence-backed bounded code repair/);
+  assert.match(promptText, /Immutable base commit:/);
+  assert.match(promptText, /Target path: src\/app\.js, scripts\/example\.test\.mjs/);
+  assert.match(promptText, /Existing source context/);
+  const budget = planIntelligenceAIBudget({ operation: "patch_proposal", messages: [{ role: "user", content: promptText }] });
+  assert.equal(budget.inferenceAllowed, true);
+  assert.equal(budget.complexityReason, "evidence_backed_bounded_code_repair");
 });
 
 test("multi-file generation rejects duplicate or unsafe target paths before inference", async () => {
