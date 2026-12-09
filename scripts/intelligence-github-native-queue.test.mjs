@@ -165,3 +165,42 @@ test("AI repair mission builder excludes Worker control plane, tests, and untrus
     assert.equal(result.mission.scope.ai_patch_allowed, undefined);
   }
 });
+
+
+test("every diagnostic finding has an explicit repairability lane", async () => {
+  const { classifyGithubNativeFinding, summarizeGithubNativeRepairability } = await import("./intelligence-github-native-queue.mjs");
+  const codes = [
+    "embedded_html_script_syntax_invalid", "queue_directory_unreadable", "queue_json_corrupt",
+    "queue_status_mismatch", "critical_path_missing", "css_asset_target_missing",
+    "html_media_target_missing", "html_script_target_missing", "source_scan_limit_exceeded",
+    "critical_source_syntax_invalid", "standalone_debugger_statement", "relative_import_target_missing",
+    "repository_json_invalid", "workflow_yaml_invalid", "wrangler_config_invalid",
+    "high_frequency_worker_cron", "github_native_workflow_invalid", "repair_isolation_contract_broken",
+    "ai_budget_policy_invalid", "repository_scan_incomplete"
+  ];
+  const findings = codes.map(code => ({
+    severity: "high", code,
+    targetPath: ["critical_source_syntax_invalid", "relative_import_target_missing", "standalone_debugger_statement"].includes(code)
+      ? "scripts/example.mjs" : "worker.js"
+  }));
+  const summary = summarizeGithubNativeRepairability(findings);
+  assert.equal(summary.total, codes.length);
+  assert.equal(summary.deterministic, 1);
+  assert.equal(summary.ai_assisted, 2);
+  assert.equal(summary.blocked, 12);
+  assert.equal(summary.manual_review, 5);
+  for (const finding of findings) {
+    const classification = classifyGithubNativeFinding(finding);
+    assert.ok(["deterministic", "ai_assisted", "manual_review", "blocked"].includes(classification.lane), finding.code);
+    assert.equal(typeof classification.reason, "string");
+  }
+});
+
+test("repairability classifier blocks control-plane and test targets", async () => {
+  const { classifyGithubNativeFinding } = await import("./intelligence-github-native-queue.mjs");
+  for (const targetPath of ["worker.js", "scripts/intelligence-github-native-tick.mjs", "scripts/example.test.mjs"]) {
+    const result = classifyGithubNativeFinding({ code: "critical_source_syntax_invalid", targetPath });
+    assert.equal(result.lane, "manual_review");
+    assert.equal(result.automated, false);
+  }
+});

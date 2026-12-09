@@ -23,6 +23,25 @@ export const GITHUB_NATIVE_COMPLETED_DIR = join(GITHUB_NATIVE_ROOT, "completed")
 export const GITHUB_NATIVE_AWAITING_MERGE_DIR = join(GITHUB_NATIVE_ROOT, "awaiting_merge");
 export const GITHUB_NATIVE_FAILED_DIR = join(GITHUB_NATIVE_ROOT, "failed");
 
+const BLOCKED_REPAIR_CODES = new Set(["queue_directory_unreadable", "queue_json_corrupt", "queue_status_mismatch", "source_scan_limit_exceeded", "repository_scan_incomplete", "repair_isolation_contract_broken", "ai_budget_policy_invalid", "github_native_workflow_invalid", "workflow_yaml_invalid", "wrangler_config_invalid", "high_frequency_worker_cron", "critical_path_missing"]);
+
+/** Explicit repairability gate: unsupported findings never enter an automatic patch lane. */
+export function classifyGithubNativeFinding(finding = {}) {
+  const code = String(finding?.code || "unknown");
+  const targetPath = typeof finding?.targetPath === "string" ? finding.targetPath : "";
+  const allowed = isAllowedPatchPath(targetPath);
+  const aiTarget = /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs)$/i.test(targetPath) && !targetPath.split("/").includes("..") && !/(?:\.test\.|\.spec\.)/i.test(targetPath) && !/^scripts\/intelligence-/i.test(targetPath) && allowed;
+  if (BLOCKED_REPAIR_CODES.has(code)) return { code, lane: "blocked", automated: false, reason: "integrity_or_infrastructure_recovery_required" };
+  if (code === "standalone_debugger_statement" && allowed) return { code, lane: "deterministic", automated: true, reason: "allowlisted_single_source_cleanup" };
+  if (["critical_source_syntax_invalid", "relative_import_target_missing"].includes(code) && aiTarget) return { code, lane: "ai_assisted", automated: true, reason: "bounded_script_target_requires_isolated_patch_and_tests" };
+  if (["standalone_debugger_statement", "critical_source_syntax_invalid", "relative_import_target_missing"].includes(code)) return { code, lane: "manual_review", automated: false, reason: "target_missing_or_disallowed" };
+  return { code, lane: "manual_review", automated: false, reason: "no_approved_repair_rule" };
+}
+
+export function summarizeGithubNativeRepairability(findings = []) {
+  const classified = findings.map(classifyGithubNativeFinding);
+  return { total: classified.length, deterministic: classified.filter(x => x.lane === "deterministic").length, ai_assisted: classified.filter(x => x.lane === "ai_assisted").length, manual_review: classified.filter(x => x.lane === "manual_review").length, blocked: classified.filter(x => x.lane === "blocked").length, findings: classified };
+}
 const ALLOWED_ACTIONS = Object.freeze([
   "inspect_repository",
   "repository_quality_check",
@@ -68,16 +87,16 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   // Only one structured, allowlisted finding may enter an automatic repair lane.
   // Never infer a target from free-form detail text.
   const repairFinding = actionable.length === 1 ? actionable[0] : null;
-  const deterministicTarget = repairFinding?.code === "standalone_debugger_statement" &&
-    typeof repairFinding.targetPath === "string" && isAllowedPatchPath(repairFinding.targetPath)
-      ? repairFinding.targetPath : null;
+  const repairability = summarizeGithubNativeRepairability(actionable);
+  const selectedRepairability = repairFinding ? classifyGithubNativeFinding(repairFinding) : null;
+  const deterministicTarget = selectedRepairability?.lane === "deterministic" ? repairFinding.targetPath : null;
   const candidateTarget = typeof repairFinding?.targetPath === "string" ? repairFinding.targetPath : "";
   const aiTargetAllowed = /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs)$/i.test(candidateTarget) &&
     !candidateTarget.split("/").includes("..") &&
     !/(?:\.test\.|\.spec\.)/i.test(candidateTarget) &&
     !/^scripts\/intelligence-/i.test(candidateTarget) &&
     isAllowedPatchPath(candidateTarget);
-  const aiRepairableCode = ["critical_source_syntax_invalid", "relative_import_target_missing"].includes(repairFinding?.code);
+  const aiRepairableCode = selectedRepairability?.lane === "ai_assisted";
   const aiRepairTarget = aiRepairableCode && aiTargetAllowed ? candidateTarget : null;
   const aiRepairable = Boolean(aiRepairTarget);
   const repairTarget = deterministicTarget || aiRepairTarget;
@@ -128,7 +147,9 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
             "wallet_operations","ai_inference"],
       inspect_paths: repairable ? [repairTarget] : ["@app-inventory"]
     },
+    repairability,
     findings: actionable.slice(0, 5).map(item => ({
+      repairability: classifyGithubNativeFinding(item),
       severity: item.severity === "high" ? "high" : "medium",
       code: String(item.code || "unknown").slice(0, 64),
       detail: String(item.detail || "").slice(0, 240),
