@@ -156,21 +156,28 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     execFileSync("git", ["push", "origin", "main"], { cwd: repo, stdio: "ignore" });
     const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).trim();
 
-    const dockerPath = join(bin, "docker");
-    writeFileSync(dockerPath, [
-      "#!/bin/sh",
-      "set -eu",
-      "mount=''",
-      "for arg in \"$@\"; do",
-      "  case \"$arg\" in type=bind,src=*,dst=/workspace,readonly) mount=${arg#type=bind,src=}; mount=${mount%,dst=/workspace,readonly} ;; esac",
-      "done",
-      "[ -n \"$mount\" ] || exit 91",
-      "cd \"$mount\"",
-      "node --check worker.js",
-      "if grep -q 'debugger;' scripts/example.js; then exit 93; fi",
-      "printf '%s\\n' 'TAP version 13' '1..1' 'ok 1 - deterministic patch applied' '# tests 1' '# suites 0' '# pass 1' '# fail 0' '# cancelled 0' '# skipped 0' '# todo 0' '# duration_ms 1'"
-    ].join("\n") + "\n");
-    chmodSync(dockerPath, 0o755);
+    const realDocker = process.env.MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER === "true";
+    if (realDocker) {
+      // Certification mode must exercise the actual Docker CLI and pinned image.
+      // Never silently fall back to a mock when real certification is requested.
+      execFileSync("docker", ["info"], { stdio: "ignore", timeout: 30000 });
+    } else {
+      const dockerPath = join(bin, "docker");
+      writeFileSync(dockerPath, [
+        "#!/bin/sh",
+        "set -eu",
+        "mount=''",
+        "for arg in \"$@\"; do",
+        "  case \"$arg\" in type=bind,src=*,dst=/workspace,readonly) mount=${arg#type=bind,src=}; mount=${mount%,dst=/workspace,readonly} ;; esac",
+        "done",
+        "[ -n \"$mount\" ] || exit 91",
+        "cd \"$mount\"",
+        "node --check worker.js",
+        "if grep -q 'debugger;' scripts/example.js; then exit 93; fi",
+        "printf '%s\\n' 'TAP version 13' '1..1' 'ok 1 - deterministic patch applied' '# tests 1' '# suites 0' '# pass 1' '# fail 0' '# cancelled 0' '# skipped 0' '# todo 0' '# duration_ms 1'"
+      ].join("\n") + "\n");
+      chmodSync(dockerPath, 0o755);
+    }
 
     const ghPath = join(bin, "gh");
     writeFileSync(ghPath, [
