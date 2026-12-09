@@ -90,7 +90,8 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
       "[ -n \"$mount\" ] || exit 91",
       "cd \"$mount\"",
       "node --check worker.js",
-      "if grep -Eq '^[[:space:]]*debugger;?[[:space:]]*
+      "if grep -q 'debugger;' scripts/example.js; then exit 93; fi",
+      "printf '%s\\n' 'TAP version 13' '1..1' 'ok 1 - deterministic patch applied' '# tests 1' '# suites 0' '# pass 1' '# fail 0' '# cancelled 0' '# skipped 0' '# todo 0' '# duration_ms 1'"
     ].join("\n") + "\n");
     chmodSync(dockerPath, 0o755);
 
