@@ -112,7 +112,7 @@ test("Python relative import diagnostics resolve package and parent-package targ
   );
   assert.equal(missing.length, 1);
   assert.equal(missing[0].present, false);
-  assert.equal(missing[0].target, "from .missing_module");
+  assert.equal(missing[0].target, ".missing_module");
 });
 
 test("source scan capacity has bounded headroom above the current 300 checked items", () => {
