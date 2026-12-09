@@ -22,7 +22,7 @@ function safeFailedChecks(mission) {
     : Array.isArray(mission?.outcome?.checks)
       ? mission.outcome.checks.filter(item => item?.passed === false).map(item => item.name)
       : [];
-  return [...new Set(values.slice(0, 30).flatMap(value => {
+  const mappedChecks = values.slice(0, 30).flatMap(value => {
     if (typeof value !== "string") return [];
     if (value.startsWith("path_exists:")) {
       const path = value.slice("path_exists:".length);
@@ -32,7 +32,23 @@ function safeFailedChecks(mission) {
     if (value === "no_minute_level_cron") return ["worker_minute_cron_detected"];
     if (value === "bounded_repair_executor") return ["bounded_repair_executor_unavailable"];
     return [];
-  }))].sort();
+  });
+  // Repair-runner outcomes use a bounded error code instead of failed_checks.
+  // Map only exact known codes; never surface raw error text or provider payloads.
+  const repairErrorCodes = new Map([
+    ["isolated_repository_tests_not_verified_pass", "isolated_repair_tests_failed"],
+    ["stale_mission_base_sha", "stale_repair_mission_base"],
+    ["pull_request_closed_without_merge", "repair_pull_request_closed_unmerged"],
+    ["pull_request_url_unverified", "repair_pull_request_unverified"],
+    ["github_native_ai_patch_request_failed", "ai_patch_request_failed"],
+    ["github_native_ai_patch_response_invalid", "ai_patch_response_invalid"],
+    ["github_native_ai_patch_artifact_verification_failed", "ai_patch_artifact_verification_failed"]
+  ]);
+  const repairError = mission?.outcome?.error;
+  if (typeof repairError === "string" && repairErrorCodes.has(repairError)) {
+    mappedChecks.push(repairErrorCodes.get(repairError));
+  }
+  return [...new Set(mappedChecks)].sort();
 }
 
 export function analyzeRecentGithubNativeFailures(records, {
