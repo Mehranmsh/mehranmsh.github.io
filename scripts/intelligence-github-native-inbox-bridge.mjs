@@ -64,6 +64,11 @@ function alreadyQueued(missionId) {
   return [...queued, ...completed, ...failed].some(entry => entry.mission?.id === missionId || entry.mission?.inbox_name === missionId);
 }
 
+export function resolvePrivateInboxMissionId(mission, entryName) {
+  if (typeof mission?.mission_id === "string" && /^[a-z0-9][a-z0-9-]{7,100}$/i.test(mission.mission_id)) return mission.mission_id;
+  return createHash("sha256").update(String(entryName || "") + ":" + String(mission?.objective || "")).digest("hex").slice(0, 32);
+}
+
 export function normalizePrivateInboxMissionScope(mission) {
   const sourceMode = mission.scope?.mode || "read_only_diagnostic";
   let normalizedMode = sourceMode;
@@ -169,9 +174,7 @@ export async function bridgePrivateInboxToGithubNativeQueue({
       continue;
     }
 
-    const missionId = typeof mission.id === "string" && mission.id.length >= 8
-      ? mission.id
-      : createHash("sha256").update(entry.name + ":" + (mission.objective || "")).digest("hex").slice(0, 32);
+    const missionId = resolvePrivateInboxMissionId(mission, entry.name);
 
     if (alreadyQueued(missionId) || alreadyQueued(entry.name)) {
       skipped++;
@@ -192,6 +195,9 @@ export async function bridgePrivateInboxToGithubNativeQueue({
       source: "private_github_inbox",
       inbox_name: entry.name,
       inbox_sha: file.payload.sha,
+      source_mission_id: typeof mission.mission_id === "string" ? mission.mission_id : null,
+      title: String(mission.title || "Untitled intelligence mission").trim().slice(0, 160),
+      source_schema_version: mission.schema_version,
       created_at: new Date().toISOString(),
       base_sha: baseSha || mission.scope?.repository_base_sha || null,
       objective: String(mission.objective || "").slice(0, 1800),
