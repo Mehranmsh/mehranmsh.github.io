@@ -1,14 +1,6 @@
 name: MEHRAN INTELLIGENCE runner schedule guard
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/intelligence-runner-schedule-guard.yml"
-      - ".github/workflows/mehran-intelligence-runner.yml"
-      - ".github/workflows/intelligence-worker-d1-diagnostic.yml"
-  schedule:
-    - cron: "*/15 * * * *"
   workflow_dispatch:
 
 permissions:
