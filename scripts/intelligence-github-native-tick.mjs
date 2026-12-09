@@ -527,15 +527,41 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
       : [join(modulePath, "__init__.py")];
     if (!module) {
       const remainder = text.slice(match.index + match[0].length);
-      let importClause = remainder.split(/\r?\n/, 1)[0];
-      if (/^\s*\(/.test(remainder)) {
-        const close = remainder.indexOf(")");
-        importClause = close >= 0 ? remainder.slice(0, close + 1) : remainder;
+      const lines = remainder.split(/\r?\n/);
+      let importClause = "";
+      let parenthesized = false;
+      let depth = 0;
+      for (const rawLine of lines) {
+        let line = rawLine.replace(/#.*$/, "");
+        if (!importClause && !line.trim()) continue;
+        if (!importClause) {
+          const trimmed = line.trimStart();
+          parenthesized = trimmed.startsWith("(");
+          if (parenthesized) {
+            depth = 1;
+            line = trimmed.slice(1);
+          }
+        }
+        let finished = false;
+        if (parenthesized) {
+          let visible = "";
+          for (const character of line) {
+            if (character === "(") depth += 1;
+            if (character === ")") {
+              depth -= 1;
+              if (depth === 0) { finished = true; break; }
+            }
+            visible += character;
+          }
+          importClause += visible + " ";
+          if (finished) break;
+        } else {
+          const continued = /\\s*$/.test(line);
+          importClause += line.replace(/\\s*$/, "") + " ";
+          if (!continued) break;
+        }
       }
-      const namesSource = importClause
-        .replace(/#.*$/gm, "")
-        .replace(/^\s*\(/, "")
-        .replace(/\)\s*$/, "");
+      const namesSource = importClause.trim();
       const importedNames = namesSource.split(",")
         .map(item => item.trim().split(/\s+as\s+/i, 1)[0].trim())
         .filter(name => /^[A-Za-z_]\w*$/.test(name) && name !== "*");
