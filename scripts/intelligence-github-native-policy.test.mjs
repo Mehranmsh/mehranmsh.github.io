@@ -304,7 +304,8 @@ test("scheduled Worker D1 detection separates source dependency from trigger act
 
   assert.deepEqual(inspectWorkerScheduledD1Usage("export default { async fetch() {} };"), {
     handlerPresent: false,
-    referencesD1: false
+    referencesD1: false,
+    schedulingDisabled: false
   });
 });
 
