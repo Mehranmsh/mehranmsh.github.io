@@ -324,6 +324,14 @@ test("scheduled scheduler declares its own diagnostic stage before recovery bran
   assert.ok(workerSource.includes("classifyIntelligenceSchedulerStage(latest.error_text)"));
 });
 
+test("legacy scheduled Worker lane is disabled unless explicitly opted in", () => {
+  const start = workerSource.indexOf("async scheduled(controller, env, ctx)");
+  const end = workerSource.indexOf("async fetch(request, env)", start);
+  const scheduled = workerSource.slice(start, end);
+  assert.match(scheduled, /MEHRAN_LEGACY_SCHEDULER_ENABLED !== "true"/);
+  assert.match(scheduled, /INTELLIGENCE_LEGACY_SCHEDULER_DISABLED/);
+});
+
 test("D1 classifier identifies allowlisted schema, SQL, quota, and nested-cause failures", () => {
   assert.equal(classifyIntelligenceTaskNextError(new Error("no such table: intelligence_work_packages")), "missing_table_intelligence_work_packages");
   assert.equal(classifyIntelligenceTaskNextError(new Error("no such column: intelligence_tasks.last_error_code")), "missing_column_intelligence_tasks_last_error_code");
