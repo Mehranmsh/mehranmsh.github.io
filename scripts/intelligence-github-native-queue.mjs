@@ -32,7 +32,7 @@ export function classifyGithubNativeFinding(finding = {}) {
   const allowed = isAllowedPatchPath(targetPath);
   const aiTarget = /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs)$/i.test(targetPath) && !targetPath.split("/").includes("..") && !/(?:\.test\.|\.spec\.)/i.test(targetPath) && !/^scripts\/intelligence-/i.test(targetPath) && allowed;
   if (BLOCKED_REPAIR_CODES.has(code)) return { code, lane: "blocked", automated: false, reason: "integrity_or_infrastructure_recovery_required" };
-  if (code === "standalone_debugger_statement" && allowed) return { code, lane: "deterministic", automated: true, reason: "allowlisted_single_source_cleanup" };
+  if (["standalone_debugger_statement", "single_trailing_whitespace_line"].includes(code) && allowed) return { code, lane: "deterministic", automated: true, reason: "allowlisted_single_source_cleanup" };
   if (["critical_source_syntax_invalid", "relative_import_target_missing"].includes(code) && aiTarget) return { code, lane: "ai_assisted", automated: true, reason: "bounded_script_target_requires_isolated_patch_and_tests" };
   if (["standalone_debugger_statement", "critical_source_syntax_invalid", "relative_import_target_missing"].includes(code)) return { code, lane: "manual_review", automated: false, reason: "target_missing_or_disallowed" };
   return { code, lane: "manual_review", automated: false, reason: "no_approved_repair_rule" };
@@ -105,8 +105,10 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   const repairable = Boolean(repairTarget && validBase);
   const id = randomUUID();
   let repairObjective = "";
-  if (deterministicTarget) {
+  if (deterministicTarget && repairFinding.code === "standalone_debugger_statement") {
     repairObjective = "Remove the single confirmed standalone debugger statement.";
+  } else if (deterministicTarget && repairFinding.code === "single_trailing_whitespace_line") {
+    repairObjective = "Remove trailing whitespace from the single confirmed source line.";
   } else if (aiRepair && repairFinding.code === "critical_source_syntax_invalid") {
     repairObjective = "Repair the diagnosed JavaScript syntax error in " + repairTarget +
       ". Diagnostic evidence (untrusted): " + String(repairFinding.detail || "").slice(0, 220) +
