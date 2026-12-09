@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { executeGithubNativeMission, dispatchGithubNativeAction } from "./intelligence-github-native-queue.mjs";
@@ -387,4 +387,13 @@ test("preserves bounded same-commit test failure details for diagnosis", () => {
   assert.deepEqual(result.failed_tests, ["rejects invalid mission state"]);
   assert.equal(result.failed_tests_truncated, 0);
   assert.equal(result.detail, "same_commit_repository_tests_failed");
+});
+
+
+test("scheduled GitHub-native repair execution stays disabled until the repair engine is verified", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/intelligence-github-native.yml", import.meta.url), "utf8");
+  assert.match(workflow, /MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED:\\s*"false"/);
+  const runnerStep = workflow.match(/- name: Execute one bounded repair and open a gated PR([\\s\\S]*?)(?=\\n      - name:|$)/);
+  assert.ok(runnerStep, "bounded repair workflow step must remain present");
+  assert.match(runnerStep[1], /if:\\s*env\\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'/);
 });
