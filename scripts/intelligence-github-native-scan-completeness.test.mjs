@@ -8,6 +8,7 @@ import {
   extractInlineHtmlScripts,
   inspectRepositoryJsonFiles,
   inspectWorkflowYamlSyntax,
+  collectWorkflowFiles,
   inspectPythonRelativeImports,
   isAllowedDiagnosticSourcePath,
   isImportDiagnosticSourcePath,
@@ -286,6 +287,35 @@ test("queue diagnostics distinguish unreadable mission files from corrupt JSON",
     assert.equal(readErrors[0].operation, "read_queue_mission");
     assert.ok(findings.some(item => item.code === "queue_mission_unreadable"));
     assert.ok(findings.some(item => item.code === "queue_json_corrupt"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("workflow inventory keeps readable files and records each unreadable workflow", async () => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const root = mkdtempSync(join(tmpdir(), "mehran-workflow-inventory-"));
+  try {
+    writeFileSync(join(root, "a.yml"), "name: readable");
+    writeFileSync(join(root, "b.yaml"), "name: unreadable");
+    writeFileSync(join(root, "notes.txt"), "not a workflow");
+    const errors = [];
+    const files = collectWorkflowFiles(
+      item => errors.push(item),
+      root,
+      path => require("node:fs").readdirSync(path),
+      path => {
+        if (path.endsWith("b.yaml")) throw new Error("EACCES");
+        return "name: readable";
+      }
+    );
+    assert.deepEqual(files.map(file => file.path), [join(root, "a.yml")]);
+    assert.equal(errors.length, 1);
+    assert.equal(errors[0].path, join(root, "b.yaml"));
+    assert.equal(errors[0].operation, "read_workflow_source");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
