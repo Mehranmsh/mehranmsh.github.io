@@ -17,6 +17,7 @@ on:
       - "scripts/intelligence-github-native-repair-runner.test.mjs"
       - "scripts/intelligence-github-native-policy.test.mjs"
       - "scripts/intelligence-github-native-css-assets.test.mjs"
+      - "scripts/intelligence-github-native-html-media-assets.test.mjs"
       - "scripts/intelligence-ai-budget-github-store.mjs"
       - "scripts/intelligence-ai-budget-github-store.test.mjs"
       - "scripts/intelligence-inbox-schema.mjs"
@@ -63,7 +64,7 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify GitHub-native AI and D1 isolation
-        run: node --test scripts/intelligence-github-native-policy.test.mjs scripts/intelligence-github-native-html-script-assets.test.mjs scripts/intelligence-github-native-css-assets.test.mjs
+        run: node --test scripts/intelligence-github-native-policy.test.mjs scripts/intelligence-github-native-html-script-assets.test.mjs scripts/intelligence-github-native-css-assets.test.mjs scripts/intelligence-github-native-html-media-assets.test.mjs
 
       - name: Run GitHub-native tick (self-repair + execute one mission)
         id: tick
