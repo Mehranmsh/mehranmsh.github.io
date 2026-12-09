@@ -11,7 +11,11 @@ const PROTECTED_RECOVERY_SUPERVISOR = /^scripts\/intelligence-recovery-superviso
 const PROTECTED_QUALITY_GATE = /^scripts\/quality-check\.py$/i;
 export function isTestSourcePath(path) {
   if (typeof path !== "string") return false;
-  return /(?:^|\\/)(?:__tests__|tests?)(?:\\/|$)|(?:^|\\/)test-[^/]+\\.(?:mjs|cjs|js|py)$|(?:^|\\/)[^/]+\\.(?:test|spec)\\.(?:mjs|cjs|js|py)$/i.test(path);
+  const segments = path.split("/");
+  const filename = segments.at(-1) || "";
+  return segments.some(segment => /^(?:__tests__|tests?)$/i.test(segment)) ||
+    /^test-[^/]+\\.(?:mjs|cjs|js|py)$/i.test(filename) ||
+    /^[^/]+\\.(?:test|spec)\\.(?:mjs|cjs|js|py)$/i.test(filename);
 }
 
 function fail(code) { return { ok: false, code }; }
