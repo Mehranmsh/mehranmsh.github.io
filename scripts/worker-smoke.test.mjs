@@ -4806,7 +4806,7 @@ test("GitHub-native Actions own the autonomous runner cadence without scheduled 
   assert.ok(runnerSource.includes("workflow_dispatch:"));
   assert.equal(runnerSource.includes("\n  schedule:"), false);
   assert.equal(errorWatchdogWorkflowSource.includes("\n  schedule:"), false);
-  assert.ok(errorWatchdogWorkflowSource.includes('RUNNER_WORKFLOW_ID: "443383960"'));
+  assert.doesNotMatch(errorWatchdogWorkflowSource, /RUNNER_WORKFLOW_ID|workflow_id:\s*"443383960"/, "watchdog must not dispatch the legacy D1 runner");
   assert.equal(proposalPrRunnerWorkflowSource.includes("\n  schedule:"), false);
   assert.ok(proposalPrRunnerWorkflowSource.includes("workflow_run:"));
   assert.equal(wranglerSource.includes('"triggers"'), false);
