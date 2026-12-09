@@ -3,7 +3,7 @@ import { isAllowedPatchPath, validatePatchProposal } from "./intelligence-patch-
 const RULES = Object.freeze({
   "remove-standalone-debugger-v1": Object.freeze({
     summary: "Remove a confirmed standalone debugger statement",
-    match: line => /^[\t ]*debugger;[\t ]*$/.test(line),
+    match: line => /^[\t ]*debugger;?[\t ]*$/.test(line),
     replacement: ""
   }),
   "trim-single-line-trailing-whitespace-v1": Object.freeze({
