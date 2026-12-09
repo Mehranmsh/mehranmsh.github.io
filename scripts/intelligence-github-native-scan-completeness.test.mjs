@@ -119,6 +119,18 @@ test("Python relative import diagnostics resolve package and parent-package targ
     path => path === "ai-singer/pkg/constants.py" || path === "ai-singer/pkg/helpers/__init__.py"
   );
   assert.deepEqual(multilineSymbols.map(item => item.present), [true]);
+  const commentedMultiline = inspectPythonRelativeImports(
+    "ai-singer/pkg/worker.py",
+    "from . import (\\n    # a close parenthesis ) in a comment must be ignored\\n    constants,\\n)\\n",
+    path => path === "ai-singer/pkg/constants.py"
+  );
+  assert.deepEqual(commentedMultiline.map(item => item.present), [true]);
+  const continuedImport = inspectPythonRelativeImports(
+    "ai-singer/pkg/worker.py",
+    "from . import \\\\n    constants\\n",
+    path => path === "ai-singer/pkg/constants.py"
+  );
+  assert.deepEqual(continuedImport.map(item => item.present), [true]);
   const missingSymbol = inspectPythonRelativeImports(
     "ai-singer/pkg/worker.py",
     "from . import missing_constants\n",
@@ -165,24 +177,6 @@ test("import diagnostics cover all non-test JavaScript and Python sources indepe
   assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-github-native-tick.mjs"), false);
 });
 
-
-test("import diagnostics cover all non-test JavaScript and Python sources independently of repair scope", () => {
-  for (const path of [
-    "worker.js",
-    "instrument-sampler.js",
-    "scripts/intelligence-github-native-tick.mjs",
-    "engine/runtime.cjs",
-    "ai-singer/pkg/worker.py"
-  ]) assert.equal(isImportDiagnosticSourcePath(path), true, path);
-  for (const path of [
-    "scripts/example.test.mjs",
-    "scripts/test-fixture.js",
-    "scripts/tests/fixture.py",
-    "docs/readme.md"
-  ]) assert.equal(isImportDiagnosticSourcePath(path), false, path);
-  assert.equal(isAllowedDiagnosticSourcePath("worker.js"), false);
-  assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-github-native-tick.mjs"), false);
-});
 
 test("source scan capacity has bounded headroom above the current 300 checked items", () => {
   assert.equal(GITHUB_NATIVE_SOURCE_SCAN_LIMIT, 400);
