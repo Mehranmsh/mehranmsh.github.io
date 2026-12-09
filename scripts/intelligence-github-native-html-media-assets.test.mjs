@@ -35,3 +35,38 @@ test("reports missing local media targets without fetching or executing", () => 
   assert.deepEqual(result.map(item => item.present), [true, false]);
   assert.equal(result[1].targetPath, "missing.jpg");
 });
+
+
+test("ignores media-like markup inside inline scripts and JavaScript template strings", () => {
+  const html = [
+    '<script>',
+    'const card = `<img src="${sx(photo.url)}"><video src="${fileUrl}"></video>`;',
+    'const markup = "<img src=\'/runtime/avatar\'>";',
+    '</script>',
+    '<img src="/images/real-missing.png">'
+  ].join("");
+  const refs = extractHtmlMediaReferences(["index.html"], () => html);
+  assert.deepEqual(refs.map(item => item.source), ["/images/real-missing.png"]);
+});
+
+test("ignores commented-out media tags but retains real static media after comments", () => {
+  const html = [
+    '<!-- <img src="/removed/dead.png"><video poster="/old/poster.jpg"></video> -->',
+    '<img src="/images/current.png">'
+  ].join("");
+  const refs = extractHtmlMediaReferences(["index.html"], () => html);
+  assert.deepEqual(refs.map(item => item.source), ["/images/current.png"]);
+});
+
+test("does not mistake dynamic script markup for missing targets while preserving real missing target findings", () => {
+  const html = [
+    '<script>container.innerHTML = `<img src="${photo.url}">`;</script>',
+    '<img src="/assets/absent.png">'
+  ].join("");
+  const result = inspectHtmlMediaTargets(
+    ["index.html"], () => html, path => path !== "assets/absent.png"
+  );
+  assert.equal(result.length, 1);
+  assert.equal(result[0].present, false);
+  assert.equal(result[0].targetPath, "assets/absent.png");
+});

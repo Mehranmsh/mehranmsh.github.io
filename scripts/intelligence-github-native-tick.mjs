@@ -215,8 +215,13 @@ export function extractHtmlMediaReferences(htmlFiles, readSource = path => readF
   for (const pagePath of htmlFiles) {
     let html = "";
     try { html = readSource(pagePath); } catch { continue; }
+    // Only inspect static HTML: markup-like strings in inline JavaScript and
+    // commented-out examples are not real DOM asset references.
+    const staticHtml = String(html)
+      .replace(/<!--[\s\S]*?-->/g, " ")
+      .replace(/<script\b[^>]*>[\s\S]*?(?:<\/script\s*>|$)/gi, " ");
     let index = 0;
-    for (const match of String(html).matchAll(/<(img|source|video|audio|track|link)\b([^>]*)>/gi)) {
+    for (const match of staticHtml.matchAll(/<(img|source|video|audio|track|link)\b([^>]*)>/gi)) {
       const tag = match[1].toLowerCase();
       const attributes = match[2] || "";
       const readAttr = name => {
