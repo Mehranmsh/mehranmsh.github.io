@@ -16,7 +16,7 @@ export function isTestSourcePath(path) {
   const extension = [".mjs", ".cjs", ".js", ".py"].some(ext => filename.toLowerCase().endsWith(ext));
   const stem = extension ? filename.slice(0, filename.lastIndexOf(".")) : "";
   return segments.some(segment => /^(?:__tests__|tests?|test[-_].*)$/i.test(segment)) ||
-    stem.toLowerCase().startsWith("test-") ||
+    /^test[-_]/i.test(stem) ||
     stem.toLowerCase().endsWith(".test") ||
     stem.toLowerCase().endsWith(".spec") ||
     stem.toLowerCase().endsWith("-test");

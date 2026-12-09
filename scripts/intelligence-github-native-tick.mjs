@@ -494,6 +494,28 @@ export function findSingleTrailingWhitespaceLines(sourceFiles, readSource = path
   return findings;
 }
 
+/** Resolve explicit Python relative imports without importing or executing modules. */
+export function inspectPythonRelativeImports(sourcePath, source, fileExists = existsSync) {
+  const checks = [];
+  const pattern = /^\s*from\s+(\.+)([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)?\s+import\b/gm;
+  for (const match of String(source || "").matchAll(pattern)) {
+    const level = match[1].length;
+    const module = match[2] || "";
+    let base = dirname(sourcePath);
+    for (let index = 1; index < level; index += 1) base = dirname(base);
+    const modulePath = module ? join(base, ...module.split(".")) : base;
+    const candidates = module
+      ? [modulePath + ".py", join(modulePath, "__init__.py")]
+      : [join(modulePath, "__init__.py")];
+    checks.push({
+      source: sourcePath,
+      target: match[0].trim().replace(/^from\s+|\s+import\b.*$/g, ""),
+      present: candidates.some(fileExists)
+    });
+  }
+  return checks;
+}
+
 export function observeGithubNativeFindings() {
   const findings = [];
   const criticalPaths = [
@@ -591,9 +613,7 @@ export function observeGithubNativeFindings() {
       "One source line has trailing horizontal whitespace.", finding);
   }
 
-  const importScanTargets = syntaxTargets.filter(path =>
-    !/(?:\.test\.|\.spec\.|(?:^|\/)test-[^/]+\.)/i.test(path)
-  );
+  const importScanTargets = syntaxTargets.filter(path => !isTestSourcePath(path));
   const importScanSources = [];
   for (const path of importScanTargets) {
     try { importScanSources.push({ path, source: readFileSync(path, "utf8") }); }
@@ -602,6 +622,14 @@ export function observeGithubNativeFindings() {
   importScanSources.push(...embeddedScriptTargets.map(script => ({ path: script.path, source: script.source })));
   const importChecks = [];
   for (const { path: sourcePath, source } of importScanSources) {
+    if (/\.py$/i.test(sourcePath)) {
+      for (const check of inspectPythonRelativeImports(sourcePath, source)) {
+        importChecks.push(check);
+        if (!check.present) addFinding(findings, "high", "relative_import_target_missing",
+          sourcePath + " -> " + check.target, { targetPath: sourcePath, missingSpecifier: check.target });
+      }
+      continue;
+    }
     const pattern = /\bfrom\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)|\brequire\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
     for (const match of source.matchAll(pattern)) {
       const specifier = match[1] || match[2] || match[3] || match[4];
