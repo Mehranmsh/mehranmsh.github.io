@@ -331,6 +331,26 @@ function checkInlineHtmlScriptSyntax(scripts, findings) {
   return checks;
 }
 
+export function inspectWorkflowYamlSyntax(workflowFiles, parseSource = source =>
+  execFileSync("ruby", ["-e", "require 'yaml'; YAML.parse(STDIN.read)"], {
+    input: source, encoding: "utf8", timeout: 15000,
+    stdio: ["pipe", "pipe", "pipe"]
+  })
+) {
+  return workflowFiles.map(({ path, source }) => {
+    try {
+      parseSource(source, path);
+      return { path, passed: true };
+    } catch (error) {
+      return {
+        path, passed: false,
+        detail: String(error?.stderr || error?.message || "workflow_yaml_parse_failed")
+          .replace(/\\s+/g, " ").slice(0, 180)
+      };
+    }
+  });
+}
+
 function collectWorkflowFiles(onReadError) {
   const dir = ".github/workflows";
   if (!existsSync(dir)) return [];
@@ -442,7 +462,7 @@ export function observeGithubNativeFindings() {
     if (!script.present) addFinding(findings, "high", "html_script_target_missing",
       script.pagePath + " -> " + script.source);
   }
-  const sourceScanLimit = 300;
+  const sourceScanLimit = 400;
   const sourceScanDiscovered = sourceFiles.length + embeddedScripts.length;
   const sourceScanTruncated = sourceScanDiscovered > sourceScanLimit;
   const syntaxTargets = sourceFiles.slice(0, sourceScanLimit);
@@ -527,6 +547,10 @@ export function observeGithubNativeFindings() {
     selfImprovementSource.includes(route)
   );
   const workflowFiles = collectWorkflowFiles(onScanReadError);
+  const workflowYamlChecks = inspectWorkflowYamlSyntax(workflowFiles);
+  for (const check of workflowYamlChecks) {
+    if (!check.passed) addFinding(findings, "high", "workflow_yaml_invalid", check.path + ": " + check.detail);
+  }
   const workflowInventory = workflowFiles.map(({ path, source }) => ({
     path, scheduled: /\bschedule\s*:/.test(source),
     referencesCloudflareWorker: /workers\.dev|MEHRAN_AGENT_URL/i.test(source),
@@ -721,7 +745,7 @@ export function observeGithubNativeFindings() {
   };
   return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
     externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
-    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
+    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
 }
 
 export function runGithubNativeIntelligenceTick(options = {}) {
@@ -818,7 +842,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     startedAt, finishedAt: new Date().toISOString(),
     independence: observed.independence, inventory: observed.inventory,
     diagnostics: {
-      scanCompleteness: observed.scanCompleteness, sourceScan: observed.sourceScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
+      scanCompleteness: observed.scanCompleteness, sourceScan: observed.sourceScan, embeddedScriptScan: observed.embeddedScriptScan, externalHtmlScriptScan: observed.externalHtmlScriptScan, htmlMediaScan: observed.htmlMediaScan, cssAssetScan: observed.cssAssetScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, workflowYamlChecks: observed.workflowYamlChecks, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
       isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity, recentMissionFailures: observed.recentMissionFailures,
       workerD1Inventory: observed.workerD1Inventory, securityAudit: observed.securityAudit,
       repositoryTests: execution?.checks?.find(item => item.name === "action_dispatch:run_repository_tests") ? {
