@@ -4,6 +4,7 @@
  * workflow permissions/scheduling, queue integrity, and repair isolation.
  */
 import { execFileSync } from "node:child_process";
+import { readRecentGithubNativeFailures } from "./intelligence-github-native-failure-diagnostics.mjs";
 import { readFileSync, existsSync, writeFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
@@ -358,6 +359,8 @@ export function observeGithubNativeFindings() {
   }
 
   const queueIntegrity = inspectQueueIntegrity(findings);
+  const recentMissionFailures = readRecentGithubNativeFailures();
+  findings.push(...recentMissionFailures.findings);
   const independence = {
     d1RequiredForThisTick: false,
     cloudflareWorkerRequiredForThisTick: false,
@@ -374,7 +377,7 @@ export function observeGithubNativeFindings() {
     aiBudgetStorage: complexAiBudgetUsesD1 ? "cloudflare_d1" : "github_contents_api",
     workerCrons: cron
   };
-  return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importScan: { filesChecked: importScanTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, workerD1Inventory, findings, independence };
+  return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importScan: { filesChecked: importScanTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, findings, independence };
 }
 
 export function runGithubNativeIntelligenceTick(options = {}) {
@@ -441,7 +444,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     independence: observed.independence, inventory: observed.inventory,
     diagnostics: {
       sourceScan: observed.sourceScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
-      isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity,
+      isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity, recentMissionFailures: observed.recentMissionFailures,
       workerD1Inventory: observed.workerD1Inventory
     },
     findings: observed.findings, selfRepair: enqueueResult, execution,

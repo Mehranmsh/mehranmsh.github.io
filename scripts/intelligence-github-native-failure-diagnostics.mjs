@@ -1,0 +1,80 @@
+/**
+ * Bounded diagnostics for recent GitHub-native mission failures.
+ * Reads only mission metadata and allowlisted failed-check identifiers.
+ * Never emits objectives, raw errors, credentials, or private payloads.
+ */
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const MAX_RECORDS = 50;
+const WINDOW_MS = 24 * 60 * 60 * 1000;
+const ALLOWED_PATHS = new Set([
+  "worker.js",
+  "wrangler.jsonc",
+  "scripts/intelligence-github-native-tick.mjs",
+  "scripts/intelligence-github-native-queue.mjs",
+  ".github/workflows/intelligence-github-native.yml"
+]);
+
+function safeFailedChecks(mission) {
+  const values = Array.isArray(mission?.outcome?.failed_checks)
+    ? mission.outcome.failed_checks
+    : Array.isArray(mission?.outcome?.checks)
+      ? mission.outcome.checks.filter(item => item?.passed === false).map(item => item.name)
+      : [];
+  return [...new Set(values.slice(0, 30).flatMap(value => {
+    if (typeof value !== "string") return [];
+    if (value.startsWith("path_exists:")) {
+      const path = value.slice("path_exists:".length);
+      return ALLOWED_PATHS.has(path) ? ["critical_path_missing"] : [];
+    }
+    if (value === "wrangler_parse") return ["wrangler_config_parse_failed"];
+    if (value === "no_minute_level_cron") return ["worker_minute_cron_detected"];
+    if (value === "bounded_repair_executor") return ["bounded_repair_executor_unavailable"];
+    return [];
+  }))].sort();
+}
+
+export function analyzeRecentGithubNativeFailures(records, {
+  nowMs = Date.now(),
+  windowMs = WINDOW_MS
+} = {}) {
+  const cutoff = nowMs - Math.min(Math.max(1, windowMs), WINDOW_MS);
+  const findings = [];
+  const summaries = [];
+  for (const record of (Array.isArray(records) ? records : []).slice(0, MAX_RECORDS)) {
+    const mission = record?.mission;
+    const timestamp = Date.parse(mission?.created_at || "");
+    if (!Number.isFinite(timestamp) || timestamp < cutoff || timestamp > nowMs + 5 * 60 * 1000) continue;
+    const codes = safeFailedChecks(mission);
+    if (!codes.length) continue;
+    const id = typeof mission?.id === "string" ? mission.id.slice(0, 8) : "unknown";
+    summaries.push({ missionId: id, failedChecks: codes });
+    findings.push({
+      severity: codes.some(code => code === "critical_path_missing" || code === "wrangler_config_parse_failed") ? "high" : "medium",
+      code: "recent_github_native_mission_failure",
+      detail: id + ": " + codes.join(",").slice(0, 180)
+    });
+  }
+  return {
+    windowHours: Math.round(Math.min(Math.max(1, windowMs), WINDOW_MS) / 3600000),
+    recordsInspected: Math.min(Array.isArray(records) ? records.length : 0, MAX_RECORDS),
+    failures: summaries,
+    findings
+  };
+}
+
+export function readRecentGithubNativeFailures(root = "intelligence/github-native/failed", options = {}) {
+  if (!existsSync(root)) return analyzeRecentGithubNativeFailures([], options);
+  let names = [];
+  try { names = readdirSync(root).filter(name => name.endsWith(".json")).sort().slice(-MAX_RECORDS); }
+  catch { return analyzeRecentGithubNativeFailures([], options); }
+  const records = [];
+  for (const name of names) {
+    try {
+      const mission = JSON.parse(readFileSync(join(root, name), "utf8"));
+      records.push({ name, mission });
+    } catch {}
+  }
+  return analyzeRecentGithubNativeFailures(records, options);
+}
