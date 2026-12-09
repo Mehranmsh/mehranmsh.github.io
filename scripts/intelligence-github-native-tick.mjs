@@ -598,15 +598,24 @@ export function observeGithubNativeFindings() {
   for (const check of workflowYamlChecks) {
     if (!check.passed) addFinding(findings, "high", "workflow_yaml_invalid", check.path + ": " + check.detail);
   }
-  const workflowInventory = workflowFiles.map(({ path, source }) => ({
-    path, scheduled: /\bschedule\s*:/.test(source),
-    referencesCloudflareWorker: /workers\.dev|MEHRAN_AGENT_URL/i.test(source),
-    referencesD1: /\bD1\b|d1_required/i.test(source),
-    referencesAi: /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED|MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED|AI\.run/i.test(source),
-    referencesSelfImprovement: /runIntelligenceSelfRepair|intelligence-self-improvement\.mjs/.test(source)
-  }));
+  const repairRunnerForWorkerGuard = existsSync("scripts/intelligence-github-native-repair-runner.mjs")
+    ? readFileSync("scripts/intelligence-github-native-repair-runner.mjs", "utf8") : "";
+  const workflowInventory = workflowFiles.map(({ path, source }) => {
+    const conditionalGithubNativeAiRepair = path === ".github/workflows/intelligence-github-native.yml" &&
+      /MEHRAN_AGENT_URL/.test(source) && /MEHRAN_ORCHESTRATOR_TOKEN/.test(source) &&
+      repairRunnerForWorkerGuard.includes("fetchGithubNativeAiPatchProposal") &&
+      repairRunnerForWorkerGuard.includes("mission.scope?.ai_patch_allowed === true && mission.ai_required === true");
+    return {
+      path, scheduled: /\bschedule\s*:/.test(source),
+      referencesCloudflareWorker: /workers\.dev|MEHRAN_AGENT_URL/i.test(source),
+      conditionalGithubNativeAiRepair,
+      referencesD1: /\bD1\b|d1_required/i.test(source),
+      referencesAi: /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED|MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED|AI\.run/i.test(source),
+      referencesSelfImprovement: /runIntelligenceSelfRepair|intelligence-self-improvement\.mjs/.test(source)
+    };
+  });
   const scheduledWorkerWorkflows = workflowInventory.filter(item =>
-    item.scheduled && item.referencesCloudflareWorker
+    item.scheduled && item.referencesCloudflareWorker && !item.conditionalGithubNativeAiRepair
   );
   const operationalRisks = scheduledWorkerWorkflows.map(item => {
     const confirmedD1Use = d1BackedWorkerRoutes.length > 0 &&
