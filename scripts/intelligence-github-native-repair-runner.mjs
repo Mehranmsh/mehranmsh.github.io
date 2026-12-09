@@ -38,7 +38,13 @@ function run(command, args, { cwd, timeout = 120000, allowFailure = false } = {}
 }
 
 export function isAllowedGithubNativeRepairTarget(path) {
-  return isAllowedPatchPath(path) && !isTestSourcePath(path);
+  // The isolated validator currently uses Node syntax checks for the target.
+  // Keep autonomous execution to Node-native source until language-specific
+  // validators exist for HTML, CSS, JSON, Python, TypeScript, and JSX.
+  return typeof path === "string" &&
+    /\.(?:mjs|js|cjs)$/i.test(path) &&
+    isAllowedPatchPath(path) &&
+    !isTestSourcePath(path);
 }
 
 export function isBoundedGithubNativeRepairMission(mission) {
