@@ -48,6 +48,21 @@ test("unknown rule, absent match, and ambiguous match fail closed", () => {
   assert.equal(buildDeterministicRepairPatch({ ruleId: "remove-standalone-debugger-v1", baseSha, targetPath, source: "debugger;\ndebugger;\n" }).code, "deterministic_pattern_ambiguous");
 });
 
+test("deterministic repair refuses test source targets", () => {
+  for (const path of [
+    "scripts/example.test.mjs",
+    "scripts/example.spec.js",
+    "scripts/test-example.mjs",
+    "scripts/tests/example.js"
+  ]) {
+    const result = buildDeterministicRepairPatch({
+      ruleId: "remove-standalone-debugger-v1",
+      baseSha, targetPath: path, source: "debugger;\\n"
+    });
+    assert.equal(result.code, "test_target_not_repairable", path);
+  }
+});
+
 test("unsafe paths and malformed source are rejected", () => {
   assert.equal(buildDeterministicRepairPatch({ ruleId: "remove-standalone-debugger-v1", baseSha, targetPath: ".github/workflows/runner.yml", source: "debugger;\n" }).code, "path_not_allowed");
   assert.equal(buildDeterministicRepairPatch({ ruleId: "remove-standalone-debugger-v1", baseSha, targetPath, source: "debugger;\r\n" }).code, "unsupported_source_encoding");
