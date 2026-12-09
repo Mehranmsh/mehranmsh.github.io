@@ -214,11 +214,13 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
     assert.equal(observed.findings.some(item =>
       item.code === "relative_import_target_missing" && item.detail.includes("missing-module.mjs")
     ), false);
-    assert.ok(observed.findings.some(item =>
-      item.code === "relative_import_target_missing" &&
+    const inlineImportFinding = observed.findings.find(item =>
+      item.code === "protected_relative_import_target_missing" &&
       item.detail.startsWith("index.html#inline-script-2 ->") &&
       item.detail.includes("missing-inline-module.mjs")
-    ));
+    );
+    assert.ok(inlineImportFinding);
+    assert.equal(inlineImportFinding.targetPath, undefined);
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
