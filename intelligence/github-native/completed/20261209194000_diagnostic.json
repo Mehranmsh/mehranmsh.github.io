@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "id": "diagnostic-full-suite-current-main-20261209",
+  "source": "owner_requested_github_native_diagnostic",
+  "created_at": "2026-12-09T19:40:00.000Z",
+  "base_sha": null,
+  "run_id": "",
+  "objective": "Run the complete Node.js repository test suite against the exact immutable GitHub-native tick commit that claims this mission. Capture machine-readable passed, failed, total, failure classification, and up to eight failed test names. This is a read-only diagnostic only. Do not modify source files, create patches, open pull requests, merge, deploy, access secrets, call Cloudflare D1, or consume AI inference quota.",
+  "mode": "read_only_diagnostic",
+  "scope": {
+    "allowed_actions": [
+      "inspect_repository",
+      "repository_quality_check",
+      "source_security_audit",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "source_changes",
+      "patch_application",
+      "branch_creation",
+      "pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "changes_to_production_state",
+      "wallet_operations",
+      "ai_inference",
+      "cloudflare_d1"
+    ],
+    "inspect_paths": [
+      "@app-inventory"
+    ]
+  },
+  "findings": [],
+  "status": "completed",
+  "d1_required": false,
+  "ai_required": false,
+  "outcome": {
+    "mission_id": "diagnostic-full-suite-current-main-20261209",
+    "mode": "github_native",
+    "d1_required": false,
+    "ai_required": false,
+    "base_sha": "15572f68055253c1f03a164ef49282d7c750b8e7",
+    "started_at": "2026-12-09T19:37:02.049Z",
+    "finished_at": "2026-12-09T19:37:02.049Z",
+    "success": true,
+    "checks": [
+      {
+        "name": "action_dispatch:inspect_repository",
+        "passed": true,
+        "detail": "complete_source_inventory_syntax_and_import_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:repository_quality_check",
+        "passed": true,
+        "detail": "deterministic_repository_quality_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:source_security_audit",
+        "passed": true,
+        "detail": "six_bounded_static_security_checks_passed"
+      },
+      {
+        "name": "action_dispatch:run_repository_tests",
+        "passed": true,
+        "base_sha": "15572f68055253c1f03a164ef49282d7c750b8e7",
+        "tests_passed": 1038,
+        "tests_failed": 0,
+        "tests_total": 1038,
+        "failure_class": "none",
+        "failed_tests": [],
+        "failed_tests_truncated": 0,
+        "detail": "same_commit_repository_test_evidence_verified"
+      },
+      {
+        "name": "path_exists:worker.js",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:wrangler.jsonc",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-tick.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-queue.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:.github/workflows/intelligence-github-native.yml",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "no_minute_level_cron",
+        "passed": true,
+        "detail": "ok"
+      }
+    ],
+    "failed_checks": [],
+    "objective": "Run the complete Node.js repository test suite against the exact immutable GitHub-native tick commit that claims this mission. Capture machine-readable passed, failed, total, failure classification, and up to eight failed test names. This is a read-only diagnostic only. Do not modify source files, create patches, open pull requests, merge, deploy, access secrets, call Cloudflare D1, or consume AI inference quota."
+  }
+}
