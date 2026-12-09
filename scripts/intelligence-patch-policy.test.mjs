@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isAllowedPatchPath, isAllowedInspectionPath, normalizeInspectionPaths, validatePatchProposal } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedInspectionPath, normalizeInspectionPaths, validatePatchProposal } from "./intelligence-patch-policy.mjs";
 
 const path = "scripts/intelligence-capabilities.test.mjs";
 const base = {
@@ -67,4 +67,20 @@ test("recovery supervisor and its tests are protected from autonomous patch prop
   assert.equal(isAllowedPatchPath("scripts/intelligence-recovery-supervisor.cjs"), false);
   assert.equal(isAllowedPatchPath("scripts/intelligence-recovery-supervisor.test.cjs"), false);
   assert.equal(isAllowedPatchPath("scripts/quality-check.py"), false);
+});
+
+
+test("AI patch targets exclude test fixtures and all Intelligence control-plane modules", () => {
+  assert.equal(isAllowedAIPatchTarget("scripts/example.mjs"), true);
+  assert.equal(isAllowedAIPatchTarget("scripts/nested/example.js"), true);
+  for (const path of [
+    "scripts/example.test.mjs",
+    "scripts/example.spec.js",
+    "scripts/intelligence-example.mjs",
+    "scripts/../src/example.js",
+    "src/example.js",
+    "worker.js"
+  ]) {
+    assert.equal(isAllowedAIPatchTarget(path), false, path);
+  }
 });
