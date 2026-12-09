@@ -5,7 +5,8 @@
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { readRecentGithubNativeFailures } from "./intelligence-github-native-failure-diagnostics.mjs";
-import { readFileSync, existsSync, writeFileSync, readdirSync } from "node:fs";
+import { readFileSync, existsSync, writeFileSync, readdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
 import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
@@ -99,6 +100,71 @@ function collectRepositorySourceFiles() {
   }
   return [...new Set(found)].sort();
 }
+function collectRepositoryHtmlFiles() {
+  const found = [];
+  const ignored = new Set([".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor"]);
+  const visit = path => {
+    let entries = [];
+    try { entries = readdirSync(path, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (entry.isDirectory() && ignored.has(entry.name)) continue;
+      const child = join(path, entry.name);
+      if (entry.isDirectory()) visit(child);
+      else if (entry.isFile() && /\.html?$/i.test(entry.name)) found.push(child);
+    }
+  };
+  visit(".");
+  return [...new Set(found)].sort();
+}
+
+/** Extract inline executable scripts from HTML pages for syntax-only checks. */
+export function extractInlineHtmlScripts(htmlFiles, readSource = path => readFileSync(path, "utf8")) {
+  const scripts = [];
+  for (const path of htmlFiles) {
+    let html = "";
+    try { html = readSource(path); } catch { continue; }
+    let index = 0;
+    for (const match of String(html).matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+      const attributes = match[1] || "";
+      const source = match[2] || "";
+      if (/\bsrc\s*=/i.test(attributes) || !source.trim()) continue;
+      index += 1;
+      scripts.push({
+        path: path + "#inline-script-" + index,
+        source,
+        module: /\btype\s*=\s*["']module["']/i.test(attributes)
+      });
+    }
+  }
+  return scripts;
+}
+
+function checkInlineHtmlScriptSyntax(scripts, findings) {
+  if (!scripts.length) return [];
+  const root = mkdtempSync(join(tmpdir(), "mehran-inline-html-syntax-"));
+  const checks = [];
+  try {
+    scripts.forEach((script, index) => {
+      const path = join(root, "inline-" + index + (script.module ? ".mjs" : ".js"));
+      try {
+        writeFileSync(path, script.source);
+        execFileSync(process.execPath, ["--check", path], {
+          encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"]
+        });
+        checks.push({ path: script.path, language: script.module ? "javascript_module" : "javascript", passed: true });
+      } catch (error) {
+        const detail = String(error?.stderr || error?.message || "syntax_check_failed")
+          .replace(/\s+/g, " ").slice(0, 180);
+        addFinding(findings, "high", "embedded_html_script_syntax_invalid", script.path + ": " + detail);
+        checks.push({ path: script.path, language: script.module ? "javascript_module" : "javascript", passed: false, detail });
+      }
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  return checks;
+}
+
 function collectWorkflowFiles() {
   const dir = ".github/workflows";
   if (!existsSync(dir)) return [];
@@ -190,11 +256,15 @@ export function observeGithubNativeFindings() {
   });
 
   const sourceFiles = collectRepositorySourceFiles();
+  const htmlFiles = collectRepositoryHtmlFiles();
+  const embeddedScripts = extractInlineHtmlScripts(htmlFiles);
   const sourceScanLimit = 300;
-  const sourceScanTruncated = sourceFiles.length > sourceScanLimit;
+  const sourceScanDiscovered = sourceFiles.length + embeddedScripts.length;
+  const sourceScanTruncated = sourceScanDiscovered > sourceScanLimit;
   const syntaxTargets = sourceFiles.slice(0, sourceScanLimit);
+  const embeddedScriptTargets = embeddedScripts.slice(0, Math.max(0, sourceScanLimit - syntaxTargets.length));
   if (sourceScanTruncated) addFinding(findings, "high", "source_scan_limit_exceeded",
-    "Repository source inventory exceeded the bounded scan limit of " + sourceScanLimit);
+    "Repository source and embedded-script inventory exceeded the bounded scan limit of " + sourceScanLimit);
   const syntaxChecks = syntaxTargets.map(path => {
     try {
       const python = /\.py$/.test(path);
@@ -211,6 +281,8 @@ export function observeGithubNativeFindings() {
       return { path, language: /\.py$/.test(path) ? "python" : "javascript", passed: false, detail };
     }
   });
+  const embeddedScriptSyntaxChecks = checkInlineHtmlScriptSyntax(embeddedScriptTargets, findings);
+  syntaxChecks.push(...embeddedScriptSyntaxChecks);
 
   // Detect only one standalone debugger statement in an allowlisted source file.
   // Keep this scanner independently testable; paths remain structured data.
@@ -453,7 +525,7 @@ export function observeGithubNativeFindings() {
     aiBudgetStorage: complexAiBudgetUsesD1 ? "cloudflare_d1" : "github_contents_api",
     workerCrons: cron
   };
-  return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importScan: { filesChecked: importScanTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
+  return { inventory, sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length }, syntaxChecks, importScan: { filesChecked: importScanTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
 }
 
 export function runGithubNativeIntelligenceTick(options = {}) {

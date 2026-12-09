@@ -181,12 +181,14 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
       "scripts/intelligence-ai-budget-policy.mjs",
       "scripts/intelligence-github-native-inbox-bridge.mjs",
       "scripts/intelligence-inbox-schema.mjs",
+      "index.html",
       ".github/workflows/intelligence-github-native.yml",
       ".github/workflows/mehran-intelligence-runner.yml"
     ];
     for (const path of files) {
       mkdirSync(join(root, path, ".."), { recursive: true });
-      const fixture = path === "worker.js" ? "const = ;\\n"
+      const fixture = path === "index.html" ? "<script>const = ;</script>"
+        : path === "worker.js" ? "const = ;\\n"
         : path.endsWith(".py") ? "def broken(:\\n    pass\\n"
         : path === "scripts/intelligence-github-native-tick.mjs" ? 'import "./missing-module.mjs";\nexport const ok = true;\n'
         : path === "wrangler.jsonc" ? "{}"
@@ -201,6 +203,9 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
     assert.equal(observed.syntaxChecks.find(item => item.path === "scripts/diagnostic-invalid.py").passed, false);
     assert.ok(observed.findings.some(item =>
       item.code === "critical_source_syntax_invalid" && item.detail.startsWith("worker.js:")
+    ));
+    assert.ok(observed.findings.some(item =>
+      item.code === "embedded_html_script_syntax_invalid" && item.detail.startsWith("index.html#inline-script-1:")
     ));
     assert.ok(observed.findings.some(item =>
       item.code === "relative_import_target_missing" && item.detail.includes("missing-module.mjs")
@@ -218,6 +223,9 @@ test("GitHub-native diagnosis resolves every relative import in the checked-in c
   assert.deepEqual(missing, []);
   assert.equal(observed.sourceScan.truncated, false);
   assert.equal(observed.sourceScan.filesDiscovered, observed.sourceScan.filesChecked);
+  assert.equal(observed.embeddedScriptScan.scriptsDiscovered, observed.embeddedScriptScan.scriptsChecked);
+  assert.ok(observed.embeddedScriptScan.htmlFilesChecked > 0);
+  assert.ok(observed.embeddedScriptScan.scriptsDiscovered > 0);
   assert.equal(observed.securityAudit.summary.status, "passed");
   assert.equal(dispatchGithubNativeAction("inspect_repository", observed).passed, true);
   assert.equal(dispatchGithubNativeAction("repository_quality_check", observed).passed, true);
