@@ -75,7 +75,7 @@ export function inspectWorkerScheduledD1Usage(workerSource = "") {
  */
 export function inspectIntelligenceRouteD1Usage(workerSource = "") {
   const source = String(workerSource || "");
-  const routePattern = /(?:if|else if)\\s*\\(\\s*path\\s*===\\s*["'](\\/agent\\/v1\\/[^"']+)["']\\s*&&\\s*method\\s*===\\s*["']([A-Z]+)["']/g;
+  const routePattern = /(?:if|else if)\s*\(\s*path\s*===\s*["'](\/agent\/v1\/[^"']+)["']\s*&&\s*method\s*===\s*["']([A-Z]+)["']/g;
   const matches = [...source.matchAll(routePattern)];
   return matches.slice(0, 100).map((match, index) => {
     const start = match.index;
@@ -84,11 +84,11 @@ export function inspectIntelligenceRouteD1Usage(workerSource = "") {
     const tables = [...new Set(body.match(/intelligence_[a-z0-9_]+/gi) || [])]
       .filter(name => !/^intelligence_[A-Z]/.test(name))
       .sort();
-    const prepareCalls = (body.match(/\\benv\\.DB\\.prepare\\s*\\(/g) || []).length;
-    const batchCalls = (body.match(/\\benv\\.DB\\.batch\\s*\\(/g) || []).length;
-    const execCalls = (body.match(/\\benv\\.DB\\.exec\\s*\\(/g) || []).length;
-    const helperCalls = [...new Set((body.match(/\\b(?:ensureIntelligence[A-Za-z0-9_]*|appendIntelligenceChatTurn|seedIntelligenceOwnerMemory|runIntelligenceD1[A-Za-z0-9_]*)\\s*\\(/g) || [])
-      .map(value => value.replace(/\\s*\\($/, "")))].sort();
+    const prepareCalls = (body.match(/\benv\.DB\.prepare\s*\(/g) || []).length;
+    const batchCalls = (body.match(/\benv\.DB\.batch\s*\(/g) || []).length;
+    const execCalls = (body.match(/\benv\.DB\.exec\s*\(/g) || []).length;
+    const helperCalls = [...new Set((body.match(/\b(?:ensureIntelligence[A-Za-z0-9_]*|appendIntelligenceChatTurn|seedIntelligenceOwnerMemory|runIntelligenceD1[A-Za-z0-9_]*)\s*\(/g) || [])
+      .map(value => value.replace(/\s*\($/, "")))].sort();
     return {
       path: match[1],
       method: match[2],
