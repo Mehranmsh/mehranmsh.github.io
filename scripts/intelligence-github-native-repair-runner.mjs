@@ -252,6 +252,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
       target_path: targetPath, base_sha: baseSha, pr_url: prUrl,
       isolated_tests: { passed: testEvidence.summary.passed, failed: testEvidence.summary.failed },
       auto_merge_queued: autoMerge.status === 0,
+      repair_status: autoMerge.status === 0 ? "auto_merge_queued" : "pr_created_waiting_for_required_checks",
+      repair_merged: false,
       auto_merge_detail: String(autoMerge.stdout || autoMerge.stderr || "").slice(0, 400),
       run_id: String(runId).slice(0, 40), started_at: startedAt, finished_at: new Date().toISOString()
     };

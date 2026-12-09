@@ -185,6 +185,8 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     assert.equal(result.isolated_tests.passed, 1);
     assert.equal(result.isolated_tests.failed, 0);
     assert.equal(result.auto_merge_queued, true);
+    assert.equal(result.repair_status, "auto_merge_queued");
+    assert.equal(result.repair_merged, false);
     assert.match(result.pr_url, /pull\/99999$/);
     assert.deepEqual(readdirSync("intelligence/github-native/queue"), []);
     assert.deepEqual(readdirSync("intelligence/github-native/completed"), ["mission.json"]);
