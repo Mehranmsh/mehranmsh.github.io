@@ -401,10 +401,10 @@ export function inspectRepositoryJsonFiles(jsonFiles, readSource = path => readF
   });
 }
 
-export function inspectQueueIntegrity(findings = [], root = "intelligence/github-native", maxEntries = 100) {
+export function inspectQueueIntegrity(findings = [], root = "intelligence/github-native", maxEntries = 100, onReadError) {
   const result = {
     queued: 0, awaiting_merge: 0, completed: 0, failed: 0,
-    malformed: [], statusMismatches: [], truncated: []
+    malformed: [], unreadable: [], statusMismatches: [], truncated: []
   };
   for (const status of ["queue", "awaiting_merge", "completed", "failed"]) {
     const dir = join(root, status);
@@ -422,9 +422,17 @@ export function inspectQueueIntegrity(findings = [], root = "intelligence/github
         status + " contains " + names.length + " mission files; only " + maxEntries + " were checked.");
     }
     for (const name of names.slice(0, maxEntries)) {
+      let source;
+      try { source = readFileSync(join(dir, name), "utf8"); }
+      catch (error) {
+        const item = { path: join(dir, name), operation: "read_queue_mission", error: String(error?.message || error) };
+        result.unreadable.push(status + "/" + name);
+        if (typeof onReadError === "function") onReadError(item);
+        addFinding(findings, "high", "queue_mission_unreadable", status + "/" + name);
+        continue;
+      }
       let value;
-      try { value = JSON.parse(readFileSync(join(dir, name), "utf8")); }
-      catch { value = null; }
+      try { value = JSON.parse(source); } catch { value = null; }
       if (!value || typeof value !== "object" || Array.isArray(value) || typeof value.id !== "string") {
         result.malformed.push(status + "/" + name);
         continue;
@@ -941,7 +949,7 @@ export function observeGithubNativeFindings() {
       scanReadErrors.length + " repository file/directory read operation(s) failed; affected checks are incomplete.",
       { scanReadErrors: scanReadErrors.slice(0, 20), scanReadErrorsTruncated: Math.max(0, scanReadErrors.length - 20) });
   }
-  const queueIntegrity = inspectQueueIntegrity(findings);
+  const queueIntegrity = inspectQueueIntegrity(findings, "intelligence/github-native", 100, onScanReadError);
   const recentMissionFailures = readRecentGithubNativeFailures();
   findings.push(...recentMissionFailures.findings);
   const independence = {
