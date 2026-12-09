@@ -120,7 +120,7 @@ test("the production runner process restarts after a durable checkpoint and comp
       cwd: root, env: { ...commonEnv, MOCK_PHASE: "crash-after-checkpoint" },
       encoding: "utf8", timeout: 30000, maxBuffer: 2 * 1024 * 1024
     });
-    assert.equal(first.status, 77, "first runner process must stop immediately after durable checkpoint persistence");
+    assert.equal(first.status, 77, "first runner process must stop immediately after durable checkpoint persistence; stderr: " + first.stderr + "; stdout: " + first.stdout);
     let persisted = JSON.parse(readFileSync(statePath, "utf8"));
     assert.equal(persisted.checkpointWrites, 1);
     assert.equal(persisted.healthCalls, 1, "action executes once before the crash");
