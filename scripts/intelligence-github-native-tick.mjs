@@ -129,7 +129,7 @@ export function extractExternalHtmlScripts(htmlFiles, readSource = path => readF
       const srcMatch = /\\bsrc\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/i.exec(attributes);
       if (!srcMatch) continue;
       const src = String(srcMatch[1] ?? srcMatch[2] ?? srcMatch[3] ?? "").trim();
-      if (!src || /^(?:[a-z][a-z0-9+.-]*:|\\/\\/|#)/i.test(src)) continue;
+      if (!src || /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith("//") || src.startsWith("#")) continue;
       const localPath = src.split(/[?#]/, 1)[0];
       if (!localPath) continue;
       index += 1;
