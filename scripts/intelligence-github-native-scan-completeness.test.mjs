@@ -8,6 +8,7 @@ import {
   extractInlineHtmlScripts,
   inspectRepositoryJsonFiles,
   inspectWorkflowYamlSyntax,
+  inspectPythonRelativeImports,
   findStandaloneDebuggerStatements,
   findSingleStandaloneConsoleStatements,
   findSingleTrailingWhitespaceLines,
@@ -90,6 +91,28 @@ test("diagnostic repair candidates exclude test fixtures and test-prefixed scrip
   assert.deepEqual(findStandaloneDebuggerStatements(files, read), [{ targetPath: "scripts/app.mjs" }]);
   assert.deepEqual(findSingleStandaloneConsoleStatements(files, read).map(item => item.targetPath), ["scripts/app.mjs"]);
   assert.deepEqual(findSingleTrailingWhitespaceLines(files, read), [{ targetPath: "scripts/app.mjs" }]);
+});
+
+test("Python relative import diagnostics resolve package and parent-package targets without execution", () => {
+  const present = new Set([
+    "ai-singer/pkg/utils.py",
+    "ai-singer/shared/__init__.py",
+    "ai-singer/pkg/__init__.py"
+  ]);
+  const checks = inspectPythonRelativeImports(
+    "ai-singer/pkg/worker.py",
+    "from .utils import parse\nfrom ..shared import thing\nfrom . import constants\n",
+    path => present.has(path)
+  );
+  assert.deepEqual(checks.map(item => item.present), [true, true, true]);
+  const missing = inspectPythonRelativeImports(
+    "ai-singer/pkg/worker.py",
+    "from .missing_module import value\n",
+    () => false
+  );
+  assert.equal(missing.length, 1);
+  assert.equal(missing[0].present, false);
+  assert.equal(missing[0].target, "from .missing_module");
 });
 
 test("source scan capacity has bounded headroom above the current 300 checked items", () => {
