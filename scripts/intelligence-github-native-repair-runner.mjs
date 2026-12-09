@@ -191,6 +191,10 @@ export async function fetchGithubNativeAiPatchProposal({
 }
 
 export async function executeNextGithubNativeRepair({ baseSha, runId = "", agentUrl = process.env.MEHRAN_AGENT_URL || DEFAULT_AGENT_URL, ownerToken = process.env.MEHRAN_ORCHESTRATOR_TOKEN || "", fetchImpl = fetch } = {}) {
+  const awaitingMerge = listGithubNativeMissions("awaiting_merge");
+  if (awaitingMerge.length) {
+    return { success: true, skipped: true, reason: "repair_pull_request_pending", awaiting_merge: awaitingMerge.length };
+  }
   const candidates = listGithubNativeMissions("queued")
     .filter(entry => isBoundedGithubNativeRepairMission(entry.mission));
   if (!candidates.length) return { success: true, skipped: true, reason: "no_bounded_repair_mission" };
