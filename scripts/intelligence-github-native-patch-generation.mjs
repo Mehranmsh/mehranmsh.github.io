@@ -1,4 +1,5 @@
 import { generatePatchArtifact } from "./intelligence-patch-generation-service.mjs";
+import { isAllowedAIPatchTarget } from "./intelligence-patch-policy.mjs";
 import {
   getPrivatePatchArtifactPath,
   getVerifiedPrivatePatchArtifactAtPath,
