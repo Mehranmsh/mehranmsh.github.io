@@ -978,8 +978,10 @@ export function runGithubNativeIntelligenceTick(options = {}) {
   }
   let queueReadError = null;
   let queued = [];
+  let awaitingMerge = [];
   try {
     queued = listGithubNativeMissions("queued");
+    awaitingMerge = listGithubNativeMissions("awaiting_merge");
   } catch (error) {
     queueReadError = String(error?.message || error).slice(0, 240);
     observed.findings.push({ severity: "high", code: "queue_read_failed", detail: queueReadError });
@@ -987,7 +989,13 @@ export function runGithubNativeIntelligenceTick(options = {}) {
   let enqueueResult = { skipped: true, reason: "not_attempted" };
   if (queueReadError) {
     enqueueResult = { skipped: true, reason: "queue_unreadable" };
-  } else if (!queued.length) {
+  } else if (queued.length) {
+    enqueueResult = { skipped: true, reason: "active_work_package_exists", queued: queued.length };
+  } else if (awaitingMerge.length) {
+    // Do not create another repair mission while an earlier repair PR is awaiting
+    // required checks or merge; the isolated runner reconciles it on this tick.
+    enqueueResult = { skipped: true, reason: "repair_pull_request_pending", awaiting_merge: awaitingMerge.length };
+  } else {
     const planned = buildGithubNativeSelfRepairMission({ baseSha, findings: observed.findings, runId: options.runId || "" });
     if (planned.skipped) enqueueResult = planned;
     else {
@@ -998,8 +1006,6 @@ export function runGithubNativeIntelligenceTick(options = {}) {
         enqueueResult = { skipped: true, reason: "queue_write_failed", detail };
       }
     }
-  } else {
-    enqueueResult = { skipped: true, reason: "active_work_package_exists", queued: queued.length };
   }
   let execution = null;
   if (!queueReadError) {
