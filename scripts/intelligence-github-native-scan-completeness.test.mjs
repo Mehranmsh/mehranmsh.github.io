@@ -116,7 +116,7 @@ test("Python relative import diagnostics resolve package and parent-package targ
   assert.equal(symbolModule[0].present, true);
   const missingSiblingDespitePackageInit = inspectPythonRelativeImports(
     "ai-singer/pkg/worker.py",
-    "from . import missing_constants\\n",
+    "from . import missing_constants\n",
     path => path === "ai-singer/pkg/__init__.py"
   );
   assert.equal(missingSiblingDespitePackageInit[0].present, false);
