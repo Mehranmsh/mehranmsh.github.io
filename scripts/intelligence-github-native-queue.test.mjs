@@ -182,7 +182,7 @@ test("AI repair mission builder excludes Worker control plane, tests, and untrus
 test("every diagnostic finding has an explicit repairability lane", async () => {
   const { classifyGithubNativeFinding, summarizeGithubNativeRepairability } = await import("./intelligence-github-native-queue.mjs");
   const codes = [
-    "embedded_html_script_syntax_invalid", "queue_directory_unreadable", "queue_json_corrupt",
+    "embedded_html_script_syntax_invalid", "queue_directory_unreadable", "queue_mission_unreadable", "queue_scan_limit_exceeded", "queue_json_corrupt",
     "queue_status_mismatch", "critical_path_missing", "css_asset_target_missing",
     "html_media_target_missing", "html_script_target_missing", "source_scan_limit_exceeded",
     "critical_source_syntax_invalid", "standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error", "relative_import_target_missing",
@@ -199,7 +199,7 @@ test("every diagnostic finding has an explicit repairability lane", async () => 
   assert.equal(summary.total, codes.length);
   assert.equal(summary.deterministic, 7);
   assert.equal(summary.ai_assisted, 2);
-  assert.equal(summary.blocked, 12);
+  assert.equal(summary.blocked, 14);
   assert.equal(summary.manual_review, 5);
   for (const finding of findings) {
     const classification = classifyGithubNativeFinding(finding);
