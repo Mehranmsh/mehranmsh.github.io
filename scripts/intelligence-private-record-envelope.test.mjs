@@ -25,7 +25,7 @@ test("rejects decryption under a different owner or record identifier", async ()
 
 test("rejects ciphertext tampering", async () => {
   const envelope = await encryptPrivateIntelligenceRecord({ ...context, value: { safe: true } });
-  const altered = { ...envelope, ciphertext: envelope.ciphertext.slice(0, -1) + (envelope.ciphertext.endsWith("A") ? "B" : "A") };
+  const altered = { ...envelope, ciphertext: (envelope.ciphertext.startsWith("A") ? "B" : "A") + envelope.ciphertext.slice(1) };
   await assert.rejects(decryptPrivateIntelligenceRecord({ ...context, envelope: altered }), /operation|decrypt|size/i);
 });
 
@@ -38,6 +38,7 @@ test("rejects unknown envelope versions, algorithms, and key identifiers", async
 
 test("rejects invalid key lengths and oversized plaintext", async () => {
   await assert.rejects(encryptPrivateIntelligenceRecord({ ...context, keyBytes: new Uint8Array(16), value: "x" }), /32_bytes/);
+  await assert.rejects(encryptPrivateIntelligenceRecord({ ...context, value: undefined }), /not_json_serializable/);
   await assert.rejects(encryptPrivateIntelligenceRecord({ ...context, value: "x".repeat(1024 * 1024 + 1) }), /too_large/);
 });
 
