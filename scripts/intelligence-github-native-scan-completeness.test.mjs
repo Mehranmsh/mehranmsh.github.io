@@ -262,7 +262,7 @@ test("queue diagnostics inspect awaiting-merge missions and report bounded trunc
 
 
 test("queue diagnostics distinguish unreadable mission files from corrupt JSON", async () => {
-  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+  const { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const root = mkdtempSync(join(tmpdir(), "mehran-queue-read-errors-"));
