@@ -110,7 +110,7 @@ function collectRepositoryHtmlFiles() {
       if (entry.isDirectory() && ignored.has(entry.name)) continue;
       const child = join(path, entry.name);
       if (entry.isDirectory()) visit(child);
-      else if (entry.isFile() && /\\.html?$/i.test(entry.name)) found.push(child);
+      else if (entry.isFile() && /\.html?$/i.test(entry.name)) found.push(child);
     }
   };
   visit(".");
@@ -124,15 +124,15 @@ export function extractInlineHtmlScripts(htmlFiles, readSource = path => readFil
     let html = "";
     try { html = readSource(path); } catch { continue; }
     let index = 0;
-    for (const match of String(html).matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script\\s*>/gi)) {
+    for (const match of String(html).matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
       const attributes = match[1] || "";
       const source = match[2] || "";
-      if (/\\bsrc\\s*=/i.test(attributes) || !source.trim()) continue;
+      if (/\bsrc\s*=/i.test(attributes) || !source.trim()) continue;
       index += 1;
       scripts.push({
         path: path + "#inline-script-" + index,
         source,
-        module: /\\btype\\s*=\\s*["']module["']/i.test(attributes)
+        module: /\btype\s*=\s*["']module["']/i.test(attributes)
       });
     }
   }
@@ -154,7 +154,7 @@ function checkInlineHtmlScriptSyntax(scripts, findings) {
         checks.push({ path: script.path, language: script.module ? "javascript_module" : "javascript", passed: true });
       } catch (error) {
         const detail = String(error?.stderr || error?.message || "syntax_check_failed")
-          .replace(/\\s+/g, " ").slice(0, 180);
+          .replace(/\s+/g, " ").slice(0, 180);
         addFinding(findings, "high", "embedded_html_script_syntax_invalid", script.path + ": " + detail);
         checks.push({ path: script.path, language: script.module ? "javascript_module" : "javascript", passed: false, detail });
       }
