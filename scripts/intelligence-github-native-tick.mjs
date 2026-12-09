@@ -118,6 +118,61 @@ function collectRepositoryHtmlFiles() {
 }
 
 /** Extract inline executable scripts from HTML pages for syntax-only checks. */
+function collectRepositoryStylesheetFiles() {
+  const found = [];
+  const ignored = new Set([".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor"]);
+  const visit = path => {
+    let entries = [];
+    try { entries = readdirSync(path, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (entry.isDirectory() && ignored.has(entry.name)) continue;
+      const child = join(path, entry.name);
+      if (entry.isDirectory()) visit(child);
+      else if (entry.isFile() && /\.css$/i.test(entry.name)) found.push(child);
+    }
+  };
+  visit(".");
+  return [...new Set(found)].sort();
+}
+
+export function extractCssAssetReferences(stylesheetFiles, readSource = path => readFileSync(path, "utf8")) {
+  const references = [];
+  for (const stylesheetPath of stylesheetFiles) {
+    let css = "";
+    try { css = readSource(stylesheetPath); } catch { continue; }
+    let index = 0;
+    const patterns = [
+      /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi,
+      /@import\s+(?:"([^"]+)"|'([^']+)')/gi
+    ];
+    for (const pattern of patterns) {
+      for (const match of String(css).matchAll(pattern)) {
+        const raw = String(match[1] ?? match[2] ?? match[3] ?? "").trim();
+        if (!raw || /^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith("//") || raw.startsWith("#") || /^(?:var|none)\(/i.test(raw)) continue;
+        const localPath = raw.split(/[?#]/, 1)[0].trim();
+        if (!localPath) continue;
+        index += 1;
+        references.push({
+          stylesheetPath,
+          source: raw,
+          targetPath: localPath.startsWith("/")
+            ? localPath.slice(1)
+            : join(dirname(stylesheetPath), localPath),
+          index
+        });
+      }
+    }
+  }
+  return references;
+}
+
+export function inspectCssAssetTargets(stylesheetFiles, readSource, fileExists = existsSync) {
+  return extractCssAssetReferences(stylesheetFiles, readSource).map(reference => ({
+    ...reference,
+    present: fileExists(reference.targetPath)
+  }));
+}
+
 export function extractExternalHtmlScripts(htmlFiles, readSource = path => readFileSync(path, "utf8")) {
   const scripts = [];
   for (const pagePath of htmlFiles) {
@@ -292,6 +347,12 @@ export function observeGithubNativeFindings() {
 
   const sourceFiles = collectRepositorySourceFiles();
   const htmlFiles = collectRepositoryHtmlFiles();
+  const stylesheetFiles = collectRepositoryStylesheetFiles();
+  const cssAssetReferences = inspectCssAssetTargets(stylesheetFiles);
+  for (const asset of cssAssetReferences) {
+    if (!asset.present) addFinding(findings, "high", "css_asset_target_missing",
+      asset.stylesheetPath + " -> " + asset.source);
+  }
   const embeddedScripts = extractInlineHtmlScripts(htmlFiles);
   const externalHtmlScripts = inspectExternalHtmlScriptTargets(htmlFiles);
   for (const script of externalHtmlScripts) {
@@ -570,7 +631,7 @@ export function observeGithubNativeFindings() {
   };
   return { inventory, sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
     externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
-    externalHtmlScripts, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
+    externalHtmlScripts, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
 }
 
 export function runGithubNativeIntelligenceTick(options = {}) {
