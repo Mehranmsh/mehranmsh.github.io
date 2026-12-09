@@ -498,7 +498,7 @@ export function findSingleTrailingWhitespaceLines(sourceFiles, readSource = path
 export function inspectPythonRelativeImports(sourcePath, source, fileExists = existsSync) {
   const checks = [];
   const text = String(source || "");
-  const pattern = /^\\s*from\\s+(\\.+)([A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)?\\s+import\\b/gm;
+  const pattern = /^\s*from\s+(\.+)([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)?\s+import\b/gm;
   for (const match of text.matchAll(pattern)) {
     const level = match[1].length;
     const module = match[2] || "";
@@ -510,18 +510,18 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
       : [join(modulePath, "__init__.py")];
     if (!module) {
       const remainder = text.slice(match.index + match[0].length);
-      let importClause = remainder.split(/\\r?\\n/, 1)[0];
-      if (/^\\s*\\(/.test(remainder)) {
+      let importClause = remainder.split(/\r?\n/, 1)[0];
+      if (/^\s*\(/.test(remainder)) {
         const close = remainder.indexOf(")");
         importClause = close >= 0 ? remainder.slice(0, close + 1) : remainder;
       }
       const namesSource = importClause
         .replace(/#.*$/gm, "")
-        .replace(/^\\s*\\(/, "")
-        .replace(/\\)\\s*$/, "");
+        .replace(/^\s*\(/, "")
+        .replace(/\)\s*$/, "");
       const importedNames = namesSource.split(",")
-        .map(item => item.trim().split(/\\s+as\\s+/i, 1)[0].trim())
-        .filter(name => /^[A-Za-z_]\\w*$/.test(name) && name !== "*");
+        .map(item => item.trim().split(/\s+as\s+/i, 1)[0].trim())
+        .filter(name => /^[A-Za-z_]\w*$/.test(name) && name !== "*");
       for (const name of importedNames) {
         const symbolPath = join(modulePath, name);
         candidates.push(symbolPath + ".py", join(symbolPath, "__init__.py"));
@@ -529,7 +529,7 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
     }
     checks.push({
       source: sourcePath,
-      target: match[0].trim().replace(/^from\\s+|\\s+import\\b.*$/g, ""),
+      target: match[0].trim().replace(/^from\s+|\s+import\b.*$/g, ""),
       present: candidates.some(fileExists)
     });
   }
