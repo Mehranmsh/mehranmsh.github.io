@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  GITHUB_NATIVE_SOURCE_SCAN_LIMIT,
   extractCssAssetReferences,
   extractExternalHtmlScripts,
   extractHtmlMediaReferences,
   extractInlineHtmlScripts,
+  inspectWorkflowYamlSyntax,
   summarizeRepositoryScanCompleteness
 } from "./intelligence-github-native-tick.mjs";
 
@@ -42,4 +44,35 @@ test("scan completeness bounds retained error details without hiding the total",
   assert.equal(result.readErrors, 25);
   assert.equal(result.errors.length, 20);
   assert.equal(result.readErrorsTruncated, 5);
+});
+
+
+test("validates every discovered workflow and preserves parse failures as findings data", () => {
+  const files = [
+    { path: ".github/workflows/good.yml", source: "name: good" },
+    { path: ".github/workflows/bad.yml", source: "name: [broken" }
+  ];
+  const checks = inspectWorkflowYamlSyntax(files, (source, path) => {
+    if (path.endsWith("bad.yml")) throw new Error("syntax error");
+    assert.equal(source, "name: good");
+  });
+  assert.deepEqual(checks.map(item => item.passed), [true, false]);
+  assert.match(checks[1].detail, /syntax error/);
+});
+
+
+test("Ruby YAML parser accepts valid workflow syntax and rejects malformed syntax", () => {
+  const checks = inspectWorkflowYamlSyntax([
+    { path: "valid.yml", source: `name: example
+on:
+  push:
+    branches: [main]
+` },
+    { path: "invalid.yml", source: "name: [unterminated\n" }
+  ]);
+  assert.deepEqual(checks.map(item => item.passed), [true, false]);
+});
+
+test("source scan capacity has bounded headroom above the current 300 checked items", () => {
+  assert.equal(GITHUB_NATIVE_SOURCE_SCAN_LIMIT, 400);
 });
