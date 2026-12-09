@@ -187,7 +187,7 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
     ];
     for (const path of files) {
       mkdirSync(join(root, path, ".."), { recursive: true });
-      const fixture = path === "index.html" ? "<script>const = ;</script>"
+      const fixture = path === "index.html" ? "<script>const = ;</script><script type=\\"module\\">import './missing-inline-module.mjs';</script>"
         : path === "worker.js" ? "const = ;\\n"
         : path.endsWith(".py") ? "def broken(:\\n    pass\\n"
         : path === "scripts/intelligence-github-native-tick.mjs" ? 'import "./missing-module.mjs";\nexport const ok = true;\n'
@@ -209,6 +209,11 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
     ));
     assert.ok(observed.findings.some(item =>
       item.code === "relative_import_target_missing" && item.detail.includes("missing-module.mjs")
+    ));
+    assert.ok(observed.findings.some(item =>
+      item.code === "relative_import_target_missing" &&
+      item.detail.startsWith("index.html#inline-script-2:") &&
+      item.detail.includes("missing-inline-module.mjs")
     ));
   } finally {
     process.chdir(previous);
