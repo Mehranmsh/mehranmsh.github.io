@@ -219,7 +219,7 @@ export function extractHtmlMediaReferences(htmlFiles, readSource = path => readF
   const allowedLinkRels = new Set(["stylesheet", "icon", "apple-touch-icon", "manifest", "preload"]);
   for (const pagePath of htmlFiles) {
     let html = "";
-    try { html = readSource(pagePath); } catch { continue; }
+    try { html = readSource(pagePath); } catch (error) { noteScanReadError(onReadError, pagePath, "read_html_media", error); continue; }
     // Only inspect static HTML: markup-like strings in inline JavaScript and
     // commented-out examples are not real DOM asset references.
     const staticHtml = String(html)
@@ -278,7 +278,7 @@ export function extractInlineHtmlScripts(htmlFiles, readSource = path => readFil
   const scripts = [];
   for (const path of htmlFiles) {
     let html = "";
-    try { html = readSource(path); } catch { continue; }
+    try { html = readSource(path); } catch (error) { noteScanReadError(onReadError, path, "read_inline_html_scripts", error); continue; }
     let index = 0;
     for (const match of String(html).matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
       const attributes = match[1] || "";
