@@ -94,7 +94,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       baseSha, targetPath, source: currentSource, objective: mission.objective
     });
     if (route.mode !== "deterministic_no_ai" || !route.repairRuleId) {
-      throw new Error("deterministic_only_route_rejected:" + String(route.reason || route.mode));
+      throw new Error(route.mode === "manual_review_required" ? "repair_requires_manual_review:" + String(route.reason || "unsupported_deterministic_change") : "deterministic_only_route_rejected:" + String(route.reason || route.mode));
     }
     const proposal = buildDeterministicRepairPatch({
       ruleId: route.repairRuleId, baseSha, targetPath, source: currentSource

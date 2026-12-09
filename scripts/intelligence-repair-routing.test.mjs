@@ -19,7 +19,7 @@ test("does not remove debugger when the objective says preserve it", () => {
     baseSha, targetPath, objective: "Do not remove debugger; preserve it",
     source: "debugger;\n"
   });
-  assert.equal(route.mode, "quota_guarded_ai_fallback");
+  assert.equal(route.mode, "manual_review_required");
   assert.equal(route.reason, "objective_not_matched");
 });
 
@@ -49,7 +49,7 @@ test("does not trim trailing whitespace when the objective forbids it", () => {
     objective: "Do not remove trailing whitespace; preserve it",
     source: "const ready = true;   \nreturn ready;\n"
   });
-  assert.equal(route.mode, "quota_guarded_ai_fallback");
+  assert.equal(route.mode, "manual_review_required");
   assert.equal(route.reason, "objective_not_matched");
 });
 
@@ -59,7 +59,7 @@ test("does not choose one deterministic repair when the objective requests two d
     objective: "Remove the debugger statement and trim trailing whitespace",
     source: "debugger;\nconst ready = true;   \n"
   });
-  assert.equal(route.mode, "quota_guarded_ai_fallback");
+  assert.equal(route.mode, "manual_review_required");
   assert.equal(route.repairRuleId, null);
   assert.equal(route.reason, "objective_not_matched");
 });
@@ -90,7 +90,7 @@ test("never removes console statements when the objective says to preserve them"
     objective: "Do not remove console.log; preserve console.debug",
     source: 'console.log("keep");\n'
   });
-  assert.equal(route.mode, "quota_guarded_ai_fallback");
+  assert.equal(route.mode, "manual_review_required");
   assert.equal(route.reason, "objective_not_matched");
 });
 
@@ -100,7 +100,7 @@ test("ambiguous console matches stay out of deterministic repair", () => {
     objective: "Remove console.debug statements",
     source: 'console.debug("one");\nconsole.debug("two");\n'
   });
-  assert.equal(route.mode, "quota_guarded_ai_fallback");
+  assert.equal(route.mode, "manual_review_required");
   assert.equal(route.repairRuleId, null);
   assert.equal(route.reason, "deterministic_pattern_ambiguous");
 });
@@ -131,7 +131,7 @@ test("does not remove console.log when Persian objective says to preserve it", (
     objective: "console.log را حذف نکن و حفظ کن",
     source: 'console.log("keep");\n'
   });
-  assert.equal(route.mode, "quota_guarded_ai_fallback");
+  assert.equal(route.mode, "manual_review_required");
   assert.equal(route.reason, "objective_not_matched");
 });
 
@@ -151,7 +151,7 @@ test("does not remove console.info when Persian objective says preserve it", () 
     objective: "console.info را حذف نکن و حفظ کن",
     source: 'console.info("keep");\n'
   });
-  assert.equal(route.mode, "quota_guarded_ai_fallback");
+  assert.equal(route.mode, "manual_review_required");
 });
 
 test("routes Persian console.warn cleanup without AI", () => {
@@ -170,7 +170,7 @@ test("does not remove console.warn when Persian objective says preserve it", () 
     objective: "console.warn را حذف نکن و حفظ کن",
     source: 'console.warn("keep");\n'
   });
-  assert.equal(route.mode, "quota_guarded_ai_fallback");
+  assert.equal(route.mode, "manual_review_required");
 });
 
 test("routes Persian console.error cleanup without AI", () => {
@@ -189,7 +189,7 @@ test("does not remove console.error when Persian objective says preserve it", ()
     objective: "console.error را حذف نکن و حفظ کن",
     source: 'console.error("keep");\n'
   });
-  assert.equal(route.mode, "quota_guarded_ai_fallback");
+  assert.equal(route.mode, "manual_review_required");
 });
 
 

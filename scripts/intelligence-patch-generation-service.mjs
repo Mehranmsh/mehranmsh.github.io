@@ -424,7 +424,7 @@ export async function generatePatchArtifact({
 
   // Route every single-file request through deterministic rules first.
   // Only an unambiguous objective + exactly one safe source match can bypass
-  // inference; all other eligible requests continue to the quota-guarded AI path.
+  // inference; unsupported requests require explicit AI policy approval or manual review.
   let selectedDeterministicRuleId = null;
   if (deterministicMode && !listDeterministicRepairRules().includes(deterministicRuleId)) {
     return fail("unknown_deterministic_rule");
@@ -439,9 +439,10 @@ export async function generatePatchArtifact({
     selectedDeterministicRuleId = route.repairRuleId;
   }
 
-  if (!selectedDeterministicRuleId && route.mode !== "quota_guarded_ai_fallback") {
+  if (!selectedDeterministicRuleId && route.mode !== "manual_review_required") {
     return fail("repair_route_rejected");
   }
+  if (!selectedDeterministicRuleId && !allowAiFallback) return fail("ai_patch_generation_disabled_by_owner_policy");
 
   if (selectedDeterministicRuleId) {
     const deterministic = buildDeterministicRepairPatch({ ruleId: selectedDeterministicRuleId, baseSha, targetPath, source });
