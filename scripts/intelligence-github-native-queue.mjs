@@ -195,9 +195,17 @@ export function dispatchGithubNativeAction(action, diagnostics = {}, { baseSha }
     const passed = tests?.status === "passed" &&
       tests?.baseSha === baseSha &&
       Number.isSafeInteger(tests?.testsPassed) && tests.testsPassed > 0 &&
-      tests.testsFailed === 0;
-    return { name: "action_dispatch:run_repository_tests", passed,
-      detail: passed ? "same_commit_repository_test_evidence_verified" : "same_commit_test_execution_evidence_missing" };
+      Number.isSafeInteger(tests?.testsFailed) && tests.testsFailed === 0 &&
+      Number.isSafeInteger(tests?.testTotal) && tests.testTotal === tests.testsPassed + tests.testsFailed;
+    return {
+      name: "action_dispatch:run_repository_tests",
+      passed,
+      base_sha: typeof tests?.baseSha === "string" ? tests.baseSha : null,
+      tests_passed: Number.isSafeInteger(tests?.testsPassed) ? tests.testsPassed : 0,
+      tests_failed: Number.isSafeInteger(tests?.testsFailed) ? tests.testsFailed : null,
+      tests_total: Number.isSafeInteger(tests?.testTotal) ? tests.testTotal : null,
+      detail: passed ? "same_commit_repository_test_evidence_verified" : "same_commit_test_execution_evidence_missing"
+    };
   }
   return { name: `action_dispatch:${String(action).slice(0, 80)}`, passed: false,
     detail: "unknown_action_or_dispatcher_unavailable" };

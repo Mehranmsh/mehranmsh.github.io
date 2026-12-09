@@ -3,13 +3,14 @@
  * Diagnosis covers source syntax, required paths, runtime configuration,
  * workflow permissions/scheduling, queue integrity, and repair isolation.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readRecentGithubNativeFailures } from "./intelligence-github-native-failure-diagnostics.mjs";
 import { readFileSync, existsSync, writeFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
 import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
 import { buildIntelligenceStaticSecurityAudit } from "./intelligence-static-security-audit.mjs";
+import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
 import {
   buildGithubNativeSelfRepairMission, enqueueGithubNativeMission,
@@ -485,7 +486,36 @@ export function runGithubNativeIntelligenceTick(options = {}) {
   if (!queueReadError) {
     try {
       const next = claimNextGithubNativeMission();
-      if (next) execution = executeGithubNativeMission(next, { baseSha, diagnostics: observed });
+      if (next) {
+        let missionDiagnostics = observed;
+        const requestedActions = Array.isArray(next.mission?.scope?.allowed_actions)
+          ? next.mission.scope.allowed_actions : [];
+        if (requestedActions.includes("run_repository_tests")) {
+          // Execute the repository test suite in this exact checked-out commit.
+          // No workflow status from another run or SHA is accepted as evidence.
+          const testRun = spawnSync(process.execPath, ["--test", "--test-reporter=tap"], {
+            encoding: "utf8", timeout: 240000, maxBuffer: 4 * 1024 * 1024,
+            env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }
+          });
+          const testEvidence = summarizeIntelligenceTestOutput({
+            stdout: String(testRun.stdout || ""),
+            stderr: String(testRun.stderr || testRun.error?.message || ""),
+            exitCode: Number.isInteger(testRun.status) ? testRun.status : 1
+          });
+          missionDiagnostics = {
+            ...observed,
+            repositoryTests: {
+              status: testEvidence.valid && testEvidence.passed ? "passed" : "failed",
+              baseSha,
+              testsPassed: Number.isSafeInteger(testEvidence.summary?.passed) ? testEvidence.summary.passed : 0,
+              testsFailed: Number.isSafeInteger(testEvidence.summary?.failed) ? testEvidence.summary.failed : 1,
+              testTotal: Number.isSafeInteger(testEvidence.summary?.total) ? testEvidence.summary.total : 0,
+              failureClass: testEvidence.failureClass || "test_evidence_invalid"
+            }
+          };
+        }
+        execution = executeGithubNativeMission(next, { baseSha, diagnostics: missionDiagnostics });
+      }
     } catch (error) {
       const detail = String(error?.message || error).slice(0, 240);
       observed.findings.push({ severity: "high", code: "queue_execution_failed", detail });
@@ -513,7 +543,14 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     diagnostics: {
       sourceScan: observed.sourceScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
       isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity, recentMissionFailures: observed.recentMissionFailures,
-      workerD1Inventory: observed.workerD1Inventory, securityAudit: observed.securityAudit
+      workerD1Inventory: observed.workerD1Inventory, securityAudit: observed.securityAudit,
+      repositoryTests: execution?.checks?.find(item => item.name === "action_dispatch:run_repository_tests") ? {
+        status: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").passed ? "passed" : "failed",
+        baseSha,
+        testsPassed: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").tests_passed,
+        testsFailed: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").tests_failed,
+        testTotal: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").tests_total
+      } : null
     },
     findings: observed.findings, selfRepair: enqueueResult, execution,
     queue,
