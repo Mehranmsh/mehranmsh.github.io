@@ -556,8 +556,9 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
           importClause += visible + " ";
           if (finished) break;
         } else {
-          const continued = /\\s*$/.test(line);
-          importClause += line.replace(/\\s*$/, "") + " ";
+          const trimmedLine = line.trimEnd();
+          const continued = trimmedLine.endsWith("\\");
+          importClause += (continued ? trimmedLine.slice(0, -1) : line) + " ";
           if (!continued) break;
         }
       }
