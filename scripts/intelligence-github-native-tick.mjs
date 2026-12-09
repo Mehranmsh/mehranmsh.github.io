@@ -69,6 +69,39 @@ export function inspectWorkerScheduledD1Usage(workerSource = "") {
   };
 }
 
+/**
+ * Inventory D1 references inside Intelligence HTTP route branches.
+ * This is static source evidence, not proof that a route was invoked at runtime.
+ */
+export function inspectIntelligenceRouteD1Usage(workerSource = "") {
+  const source = String(workerSource || "");
+  const routePattern = /(?:if|else if)\s*\(\s*path\s*===\s*["'](\/agent\/v1\/[^"']+)["']\s*&&\s*method\s*===\s*["']([A-Z]+)["']/g;
+  const matches = [...source.matchAll(routePattern)];
+  return matches.slice(0, 100).map((match, index) => {
+    const start = match.index;
+    const end = matches[index + 1]?.index ?? source.length;
+    const body = source.slice(start, end);
+    const tables = [...new Set(body.match(/intelligence_[a-z0-9_]+/gi) || [])]
+      .filter(name => !/^INTELLIGENCE_/.test(name))
+      .sort();
+    const prepareCalls = (body.match(/\benv\.DB\.prepare\s*\(/g) || []).length;
+    const batchCalls = (body.match(/\benv\.DB\.batch\s*\(/g) || []).length;
+    const execCalls = (body.match(/\benv\.DB\.exec\s*\(/g) || []).length;
+    const helperCalls = [...new Set((body.match(/\b(?:ensureIntelligence[A-Za-z0-9_]*|appendIntelligenceChatTurn|seedIntelligenceOwnerMemory|runIntelligenceD1[A-Za-z0-9_]*)\s*\(/g) || [])
+      .map(value => value.replace(/\s*\($/, "")))].sort();
+    return {
+      path: match[1],
+      method: match[2],
+      prepareCalls,
+      batchCalls,
+      execCalls,
+      helperCalls,
+      d1References: prepareCalls + batchCalls + execCalls > 0 || helperCalls.some(name => /^runIntelligenceD1/.test(name)),
+      intelligenceTables: tables
+    };
+  });
+}
+
 function collectRepositorySourceFiles() {
   const found = [];
   const roots = ["worker.js", "instrument-sampler.js", "scripts", "engine", "ai-singer"];
@@ -232,6 +265,7 @@ export function observeGithubNativeFindings() {
   const workerSource = existsSync("worker.js") ? readFileSync("worker.js", "utf8") : "";
   const workerD1Inventory = inspectWorkerD1Inventory(workerSource);
   const workerScheduledD1Usage = inspectWorkerScheduledD1Usage(workerSource);
+  const workerIntelligenceRouteD1Inventory = inspectIntelligenceRouteD1Usage(workerSource);
   const selfImprovementSource = existsSync("scripts/intelligence-self-improvement.mjs")
     ? readFileSync("scripts/intelligence-self-improvement.mjs", "utf8") : "";
   const d1BackedWorkerRoutes = [
@@ -274,6 +308,17 @@ export function observeGithubNativeFindings() {
   const wrangler = existsSync("wrangler.jsonc") ? safeReadJson("wrangler.jsonc") : null;
   if (!wrangler) addFinding(findings, "high", "wrangler_config_invalid", "wrangler.jsonc is missing or is not valid JSON/JSONC-compatible JSON");
   const cron = Array.isArray(wrangler?.triggers?.crons) ? wrangler.triggers.crons : [];
+  const d1BackedIntelligenceRoutes = workerIntelligenceRouteD1Inventory.filter(item => item.d1References);
+  if (d1BackedIntelligenceRoutes.length) {
+    operationalRisks.push({
+      code: "legacy_intelligence_api_d1_dependencies",
+      path: "worker.js",
+      confirmedRuntimeUse: false,
+      routeCount: d1BackedIntelligenceRoutes.length,
+      routes: d1BackedIntelligenceRoutes.map(item => ({ path: item.path, method: item.method, prepareCalls: item.prepareCalls, batchCalls: item.batchCalls, helperCalls: item.helperCalls, intelligenceTables: item.intelligenceTables })),
+      detail: "Static route-branch inventory found D1 references in legacy Intelligence API handlers. This identifies migration candidates but does not prove runtime invocation."
+    });
+  }
   if (workerScheduledD1Usage.referencesD1) {
     operationalRisks.push({
       code: "legacy_worker_scheduled_handler_d1_dependency",
@@ -431,7 +476,7 @@ export function observeGithubNativeFindings() {
     aiBudgetStorage: complexAiBudgetUsesD1 ? "cloudflare_d1" : "github_contents_api",
     workerCrons: cron
   };
-  return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importScan: { filesChecked: importScanTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, findings, independence };
+  return { workerIntelligenceRouteD1Inventory, inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importScan: { filesChecked: importScanTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, findings, independence };
 }
 
 export function runGithubNativeIntelligenceTick(options = {}) {
@@ -499,7 +544,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     diagnostics: {
       sourceScan: observed.sourceScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
       isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity, recentMissionFailures: observed.recentMissionFailures,
-      workerD1Inventory: observed.workerD1Inventory
+      workerD1Inventory: observed.workerD1Inventory, workerIntelligenceRouteD1Inventory: observed.workerIntelligenceRouteD1Inventory
     },
     findings: observed.findings, selfRepair: enqueueResult, execution,
     queue,

@@ -7,6 +7,7 @@ import { executeGithubNativeMission } from "./intelligence-github-native-queue.m
 import { observeGithubNativeFindings } from "./intelligence-github-native-tick.mjs";
 import { inspectWorkerD1Inventory } from "./intelligence-github-native-tick.mjs";
 import { inspectWorkerScheduledD1Usage } from "./intelligence-github-native-tick.mjs";
+import { inspectIntelligenceRouteD1Usage } from "./intelligence-github-native-tick.mjs";
 
 test("GitHub-native executor never marks an unimplemented bounded repair as completed", () => {
   const previous = process.cwd();
@@ -287,4 +288,37 @@ test("scheduled Worker D1 detection separates source dependency from trigger act
     handlerPresent: false,
     referencesD1: false
   });
+});
+
+
+test("Intelligence route D1 inventory separates direct references from helper-only calls", () => {
+  const routes = inspectIntelligenceRouteD1Usage(`
+    if (path === "/agent/v1/tasks/next" && method === "GET") {
+      await env.DB.prepare("SELECT * FROM intelligence_tasks").all();
+      await env.DB.batch([env.DB.prepare("UPDATE intelligence_tasks SET status='done'")]);
+    }
+    if (path === "/agent/v1/missions/plan" && method === "POST") {
+      await createIntelligencePlan(env);
+    }
+    if (path === "/agent/v1/health" && method === "GET") {
+      return json({ success: true });
+    }
+    if (path === "/social/v1/profile" && method === "GET") {
+      await env.DB.prepare("SELECT * FROM social_users").all();
+    }
+  `);
+  assert.equal(routes.length, 3);
+  assert.deepEqual(routes[0], {
+    path: "/agent/v1/tasks/next",
+    method: "GET",
+    prepareCalls: 2,
+    batchCalls: 1,
+    execCalls: 0,
+    helperCalls: [],
+    d1References: true,
+    intelligenceTables: ["intelligence_tasks"]
+  });
+  assert.equal(routes[1].d1References, false);
+  assert.deepEqual(routes[1].helperCalls, ["createIntelligencePlan"]);
+  assert.equal(routes[2].d1References, false);
 });
