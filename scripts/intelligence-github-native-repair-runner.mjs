@@ -25,6 +25,7 @@ import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summ
 const REPOSITORY = "Mehranmsh/mehranmsh.github.io";
 const DEFAULT_AGENT_URL = "https://mehran-msh-auth.mehran79mehran.workers.dev";
 const IMAGE = process.env.MEHRAN_REPAIR_DOCKER_IMAGE || "node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a";
+const DOCKER = process.env.MEHRAN_REPAIR_DOCKER_BIN || "docker";
 
 function run(command, args, { cwd, timeout = 120000, allowFailure = false } = {}) {
   const result = spawnSync(command, args, {
@@ -266,7 +267,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
       "--workdir", "/workspace", IMAGE, "sh", "-c",
       "node --check worker.js && node --check " + targetPath + " && node --test --test-reporter=tap"
     ];
-    const test = run("docker", dockerArgs, { timeout: 240000, allowFailure: true });
+    const test = run(DOCKER, dockerArgs, { timeout: 240000, allowFailure: true });
     const testEvidence = summarizeIntelligenceTestOutput({
       stdout: String(test.stdout || ""),
       stderr: String(test.stderr || test.error?.message || ""),
