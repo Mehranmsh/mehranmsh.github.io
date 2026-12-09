@@ -721,7 +721,7 @@ export function observeGithubNativeFindings() {
 
   const runnerPath = "scripts/intelligence-github-native-repair-runner.mjs";
   const runner = existsSync(runnerPath) ? readFileSync(runnerPath, "utf8") : "";
-  const testCommandIndex = runner.indexOf("node --check worker.js && node --test");
+  const testCommandIndex = runner.indexOf("node --test --test-reporter=tap");
   const pullRequestCommandIndex = runner.indexOf('"pr", "create"');
   const isolationChecks = [
     { name: "network_disabled", passed: runner.includes('"--network", "none"') },
@@ -738,7 +738,7 @@ export function observeGithubNativeFindings() {
     { name: "tests_gate_pull_request", passed: testCommandIndex >= 0 && pullRequestCommandIndex > testCommandIndex },
     { name: "auto_merge_uses_github_gate", passed: runner.includes("--auto") },
     { name: "bounded_timeout", passed: /timeout:\s*240000/.test(runner) || runner.includes("timeout: 240000") },
-    { name: "no_d1_or_ai_fallback", passed: /d1_required:\s*false/.test(runner) && /ai_required:\s*false/.test(runner) && !/CLOUDFLARE_API_TOKEN|OPENAI_API_KEY/.test(runner) }
+    { name: "d1_free_explicitly_gated_ai_route", passed: /d1_required:\s*false/.test(runner) && runner.includes("fetchGithubNativeAiPatchProposal") && runner.includes("mission.scope?.ai_patch_allowed === true && mission.ai_required === true") && !/CLOUDFLARE_API_TOKEN|OPENAI_API_KEY/.test(runner) }
   ];
   for (const check of isolationChecks) {
     if (!check.passed) addFinding(findings, "high", "repair_isolation_contract_broken", check.name);
