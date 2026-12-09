@@ -268,22 +268,22 @@ test("standalone console log/info/warn/error findings route to deterministic no-
     assert.equal(result.mission.scope.patch_target_path, "src/example.js");
     assert.equal(result.mission.ai_required, false);
     assert.equal(result.mission.d1_required, false);
-    assert.match(result.mission.objective, new RegExp("console\\\\." + method));
+    assert.match(result.mission.objective, new RegExp("console\\." + method));
   }
 });
 
 test("console scanner detects exactly one simple standalone call per method and rejects ambiguous forms", async () => {
   const { findSingleStandaloneConsoleStatements } = await import("./intelligence-github-native-tick.mjs");
   const sources = new Map([
-    ["src/log.js", 'console.log("one");\\nconst ok = true;'],
-    ["src/info.js", '  console.info("one")\\n'],
-    ["src/warn.js", 'console.warn("one");\\n'],
-    ["src/error.js", 'console.error("one");\\n'],
-    ["src/multiple.js", 'console.log("one");\\nconsole.log("two");'],
+    ["src/log.js", 'console.log("one");\nconst ok = true;'],
+    ["src/info.js", '  console.info("one")\n'],
+    ["src/warn.js", 'console.warn("one");\n'],
+    ["src/error.js", 'console.error("one");\n'],
+    ["src/multiple.js", 'console.log("one");\nconsole.log("two");'],
     ["src/nested.js", 'console.log(format(value));'],
     ["src/inline.js", 'if (ok) console.log("inline");'],
     ["src/comment.js", '// console.log("comment");'],
-    ["src/multiline.js", 'console.log(\\n  "split"\\n);'],
+    ["src/multiline.js", 'console.log(\n  "split"\n);'],
     [".github/workflows/blocked.js", 'console.log("blocked");']
   ]);
   const findings = findSingleStandaloneConsoleStatements([...sources.keys()], path => sources.get(path));
