@@ -177,7 +177,7 @@ export function observeGithubNativeFindings() {
     if (!isAllowedPatchPath(path)) continue;
     let source = "";
     try { source = readFileSync(path, "utf8"); } catch { continue; }
-    const debuggerLines = source.split("\n").filter(line => /^[\\t ]*debugger;?[\\t ]*$/.test(line));
+    const debuggerLines = source.split("\n").filter(line => /^[\t ]*debugger;?[\t ]*$/.test(line));
     if (debuggerLines.length === 1) {
       addFinding(findings, "medium", "standalone_debugger_statement",
         "One standalone debugger statement detected in an allowlisted source file.", { targetPath: path });
