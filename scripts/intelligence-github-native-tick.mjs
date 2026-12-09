@@ -401,31 +401,36 @@ export function inspectRepositoryJsonFiles(jsonFiles, readSource = path => readF
   });
 }
 
-function inspectQueueIntegrity(findings) {
-  const root = "intelligence/github-native";
-  const result = { queued: 0, completed: 0, failed: 0, malformed: [], statusMismatches: [] };
-  for (const status of ["queue", "completed", "failed"]) {
+export function inspectQueueIntegrity(findings = [], root = "intelligence/github-native", maxEntries = 100) {
+  const result = {
+    queued: 0, awaiting_merge: 0, completed: 0, failed: 0,
+    malformed: [], statusMismatches: [], truncated: []
+  };
+  for (const status of ["queue", "awaiting_merge", "completed", "failed"]) {
     const dir = join(root, status);
     if (!existsSync(dir)) continue;
     let names = [];
-    try { names = readdirSync(dir).filter(name => name.endsWith(".json")).sort().slice(0, 100); }
+    try { names = readdirSync(dir).filter(name => name.endsWith(".json")).sort(); }
     catch (error) {
       addFinding(findings, "high", "queue_directory_unreadable", status + ": " + error.message);
       continue;
     }
     result[status === "queue" ? "queued" : status] += names.length;
-    for (const name of names) {
-      try {
-        const value = safeReadJson(join(dir, name));
-        if (!value || typeof value !== "object" || Array.isArray(value) || typeof value.id !== "string") {
-          result.malformed.push(status + "/" + name);
-          continue;
-        }
-        const expected = status === "queue" ? "queued" : status;
-        if (value.status !== expected) result.statusMismatches.push(status + "/" + name);
-      } catch {
+    if (names.length > maxEntries) {
+      result.truncated.push({ status, discovered: names.length, checked: maxEntries });
+      addFinding(findings, "high", "queue_scan_limit_exceeded",
+        status + " contains " + names.length + " mission files; only " + maxEntries + " were checked.");
+    }
+    for (const name of names.slice(0, maxEntries)) {
+      let value;
+      try { value = JSON.parse(readFileSync(join(dir, name), "utf8")); }
+      catch { value = null; }
+      if (!value || typeof value !== "object" || Array.isArray(value) || typeof value.id !== "string") {
         result.malformed.push(status + "/" + name);
+        continue;
       }
+      const expected = status === "queue" ? "queued" : status;
+      if (value.status !== expected) result.statusMismatches.push(status + "/" + name);
     }
   }
   if (result.malformed.length) addFinding(findings, "high", "queue_json_corrupt", result.malformed.slice(0, 5).join(","));
