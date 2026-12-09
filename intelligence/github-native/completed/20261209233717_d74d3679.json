@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "id": "d74d3679-821f-45f0-a456-980a926d890c",
+  "source": "github_native_self_repair",
+  "created_at": "2026-12-09T23:37:17.909Z",
+  "base_sha": "196973b96abff8269c8c1279183e26d97c2a1ed8",
+  "run_id": "48432088364",
+  "objective": "GitHub-native diagnostic review (no D1). Unsupported or multiple findings require manual review. 1. [medium] recent_github_native_mission_failure: 0a45c0ae: isolated_repair_tests_failed 2. [medium] recent_github_native_mission_failure: 1288a7b4: isolated_repair_tests_failed",
+  "mode": "read_only_diagnostic",
+  "scope": {
+    "allowed_actions": [
+      "inspect_repository",
+      "repository_quality_check",
+      "source_security_audit"
+    ],
+    "forbidden": [
+      "source_changes",
+      "patch_application",
+      "branch_creation",
+      "pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "changes_to_production_state",
+      "wallet_operations",
+      "ai_inference"
+    ],
+    "inspect_paths": [
+      "@app-inventory"
+    ]
+  },
+  "repairability": {
+    "total": 2,
+    "deterministic": 0,
+    "ai_assisted": 0,
+    "manual_review": 2,
+    "blocked": 0,
+    "findings": [
+      {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "repairability": {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      "severity": "medium",
+      "code": "recent_github_native_mission_failure",
+      "detail": "0a45c0ae: isolated_repair_tests_failed"
+    },
+    {
+      "repairability": {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      "severity": "medium",
+      "code": "recent_github_native_mission_failure",
+      "detail": "1288a7b4: isolated_repair_tests_failed"
+    }
+  ],
+  "status": "completed",
+  "d1_required": false,
+  "ai_required": false,
+  "outcome": {
+    "mission_id": "d74d3679-821f-45f0-a456-980a926d890c",
+    "mode": "github_native",
+    "d1_required": false,
+    "ai_required": false,
+    "base_sha": "196973b96abff8269c8c1279183e26d97c2a1ed8",
+    "started_at": "2026-12-09T23:37:17.910Z",
+    "finished_at": "2026-12-09T23:37:17.910Z",
+    "success": true,
+    "checks": [
+      {
+        "name": "action_dispatch:inspect_repository",
+        "passed": true,
+        "detail": "complete_source_inventory_syntax_and_import_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:repository_quality_check",
+        "passed": true,
+        "detail": "deterministic_repository_quality_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:source_security_audit",
+        "passed": true,
+        "detail": "six_bounded_static_security_checks_passed"
+      },
+      {
+        "name": "path_exists:worker.js",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:wrangler.jsonc",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-tick.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-queue.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:.github/workflows/intelligence-github-native.yml",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "no_minute_level_cron",
+        "passed": true,
+        "detail": "ok"
+      }
+    ],
+    "failed_checks": [],
+    "objective": "GitHub-native diagnostic review (no D1). Unsupported or multiple findings require manual review. 1. [medium] recent_github_native_mission_failure: 0a45c0ae: isolated_repair_tests_failed 2. [medium] recent_github_native_mission_failure: 1288a7b4: isolated_repair_tests_failed"
+  }
+}
