@@ -246,12 +246,22 @@ test("single trailing-whitespace finding becomes a deterministic no-AI repair mi
   assert.match(result.mission.objective, /trailing whitespace/);
 });
 
-test("repairability classifier blocks control-plane and test targets", async () => {
-  const { classifyGithubNativeFinding } = await import("./intelligence-github-native-queue.mjs");
-  for (const targetPath of ["worker.js", "scripts/intelligence-github-native-tick.mjs", "scripts/example.test.mjs"]) {
-    const result = classifyGithubNativeFinding({ code: "critical_source_syntax_invalid", targetPath });
-    assert.equal(result.lane, "manual_review");
-    assert.equal(result.automated, false);
+test("repairability classifier blocks deterministic repairs targeting test sources before queueing", async () => {
+  const { classifyGithubNativeFinding, buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  for (const targetPath of [
+    "scripts/example.test.mjs",
+    "scripts/test-intelligence-production-rollout-workflow.mjs",
+    "scripts/test_example.py",
+    "scripts/tests/fixture.js"
+  ]) {
+    const finding = { severity: "medium", code: "single_standalone_console_log", targetPath, detail: "one confirmed console call" };
+    const result = classifyGithubNativeFinding(finding);
+    assert.equal(result.lane, "manual_review", targetPath);
+    assert.equal(result.automated, false, targetPath);
+    const mission = buildGithubNativeSelfRepairMission({ baseSha: "f".repeat(40), findings: [finding] });
+    assert.equal(mission.mission.mode, "read_only_diagnostic", targetPath);
+    assert.equal(mission.mission.scope.patch_target_path, undefined, targetPath);
+    assert.equal(mission.mission.ai_required, false, targetPath);
   }
 });
 

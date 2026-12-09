@@ -15,7 +15,7 @@ import {
   writeFileSync
 } from "node:fs";
 import { join } from "node:path";
-import { isAllowedPatchPath, isAllowedAIPatchTarget } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 
 export const GITHUB_NATIVE_ROOT = "intelligence/github-native";
 export const GITHUB_NATIVE_QUEUE_DIR = join(GITHUB_NATIVE_ROOT, "queue");
@@ -29,7 +29,7 @@ const BLOCKED_REPAIR_CODES = new Set(["queue_directory_unreadable", "queue_json_
 export function classifyGithubNativeFinding(finding = {}) {
   const code = String(finding?.code || "unknown");
   const targetPath = typeof finding?.targetPath === "string" ? finding.targetPath : "";
-  const allowed = isAllowedPatchPath(targetPath);
+  const allowed = isAllowedPatchPath(targetPath) && !isTestSourcePath(targetPath);
   const aiTarget = isAllowedAIPatchTarget(targetPath);
   if (BLOCKED_REPAIR_CODES.has(code)) return { code, lane: "blocked", automated: false, reason: "integrity_or_infrastructure_recovery_required" };
   if (["standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error"].includes(code) && allowed) return { code, lane: "deterministic", automated: true, reason: "allowlisted_single_source_cleanup" };
