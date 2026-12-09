@@ -92,4 +92,4 @@ jobs:
         run: |
           set -euo pipefail
           node --check scripts/intelligence-github-native-tick.mjs
-          node --test scripts/intelligence-github-native-html-script-assets.test.mjs scripts/intelligence-github-native-css-assets.test.mjs
+          node --test scripts/intelligence-github-native-html-script-assets.test.mjs scripts/intelligence-github-native-css-assets.test.mjs scripts/intelligence-github-native-html-media-assets.test.mjs
