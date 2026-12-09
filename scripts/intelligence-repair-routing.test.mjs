@@ -210,3 +210,30 @@ test("identifies unique deterministic repair intents for queue routing", () => {
   assert.equal(selectDeterministicRepairRuleForObjective("Remove debugger and trim trailing whitespace"), null);
   assert.equal(selectDeterministicRepairRuleForObjective("Investigate why the patch failed and improve the planner"), null);
 });
+
+
+test("every generated deterministic mission objective resolves to its exact no-AI repair rule", async () => {
+  const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const cases = [
+    ["standalone_debugger_statement", "scripts/example.js", "debugger;\n", "remove-standalone-debugger-v1"],
+    ["single_trailing_whitespace_line", "scripts/example.js", "const value = 1;  \n", "trim-single-line-trailing-whitespace-v1"],
+    ["single_standalone_console_debug", "scripts/example.js", 'console.debug("trace");\n', "remove-standalone-console-debug-v1"],
+    ["single_standalone_console_log", "scripts/example.js", 'console.log("trace");\n', "remove-standalone-console-log-v1"],
+    ["single_standalone_console_info", "scripts/example.js", 'console.info("trace");\n', "remove-standalone-console-info-v1"],
+    ["single_standalone_console_warn", "scripts/example.js", 'console.warn("trace");\n', "remove-standalone-console-warn-v1"],
+    ["single_standalone_console_error", "scripts/example.js", 'console.error("trace");\n', "remove-standalone-console-error-v1"]
+  ];
+  for (const [code, targetPath, source, expectedRule] of cases) {
+    const built = buildGithubNativeSelfRepairMission({
+      baseSha, findings: [{ severity: "medium", code, targetPath, detail: "one confirmed finding" }]
+    });
+    assert.equal(built.skipped, false, code);
+    assert.equal(built.mission.ai_required, false, code);
+    assert.equal(built.mission.d1_required, false, code);
+    const route = planIntelligenceRepairRoute({
+      baseSha, targetPath, source, objective: built.mission.objective
+    });
+    assert.equal(route.mode, "deterministic_no_ai", code + ": " + built.mission.objective);
+    assert.equal(route.repairRuleId, expectedRule, code);
+  }
+});
