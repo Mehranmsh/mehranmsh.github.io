@@ -208,6 +208,62 @@ export function inspectExternalHtmlScriptTargets(htmlFiles, readSource, fileExis
   }));
 }
 
+/** Extract local image, media, icon, stylesheet, manifest and srcset targets from HTML. */
+export function extractHtmlMediaReferences(htmlFiles, readSource = path => readFileSync(path, "utf8")) {
+  const references = [];
+  const allowedLinkRels = new Set(["stylesheet", "icon", "apple-touch-icon", "manifest", "preload"]);
+  for (const pagePath of htmlFiles) {
+    let html = "";
+    try { html = readSource(pagePath); } catch { continue; }
+    let index = 0;
+    for (const match of String(html).matchAll(/<(img|source|video|audio|track|link)\b([^>]*)>/gi)) {
+      const tag = match[1].toLowerCase();
+      const attributes = match[2] || "";
+      const readAttr = name => {
+        const found = new RegExp("\\b" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i").exec(attributes);
+        return found ? String(found[1] ?? found[2] ?? found[3] ?? "").trim() : "";
+      };
+      if (tag === "link") {
+        const rels = readAttr("rel").toLowerCase().split(/\s+/);
+        if (!rels.some(rel => allowedLinkRels.has(rel))) continue;
+      }
+      const candidates = [];
+      for (const attr of (tag === "img" ? ["src", "srcset"] :
+        tag === "source" ? ["src", "srcset"] :
+        tag === "video" ? ["src", "poster"] :
+        tag === "link" ? ["href"] : ["src"])) {
+        const value = readAttr(attr);
+        if (!value) continue;
+        if (attr === "srcset") {
+          for (const item of value.split(",")) {
+            const url = item.trim().split(/\s+/, 1)[0];
+            if (url) candidates.push({ attribute: attr, source: url });
+          }
+        } else candidates.push({ attribute: attr, source: value });
+      }
+      for (const candidate of candidates) {
+        const raw = candidate.source;
+        if (!raw || /^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith("//") || raw.startsWith("#")) continue;
+        const localPath = raw.split(/[?#]/, 1)[0].trim();
+        if (!localPath) continue;
+        index += 1;
+        references.push({
+          pagePath, tag, attribute: candidate.attribute, source: raw,
+          targetPath: localPath.startsWith("/") ? localPath.slice(1) : join(dirname(pagePath), localPath),
+          index
+        });
+      }
+    }
+  }
+  return references;
+}
+
+export function inspectHtmlMediaTargets(htmlFiles, readSource, fileExists = existsSync) {
+  return extractHtmlMediaReferences(htmlFiles, readSource).map(reference => ({
+    ...reference, present: fileExists(reference.targetPath)
+  }));
+}
+
 export function extractInlineHtmlScripts(htmlFiles, readSource = path => readFileSync(path, "utf8")) {
   const scripts = [];
   for (const path of htmlFiles) {
@@ -355,6 +411,11 @@ export function observeGithubNativeFindings() {
   }
   const embeddedScripts = extractInlineHtmlScripts(htmlFiles);
   const externalHtmlScripts = inspectExternalHtmlScriptTargets(htmlFiles);
+  const htmlMediaReferences = inspectHtmlMediaTargets(htmlFiles);
+  for (const media of htmlMediaReferences) {
+    if (!media.present) addFinding(findings, "high", "html_media_target_missing",
+      media.pagePath + " -> " + media.tag + "[" + media.attribute + "] " + media.source);
+  }
   for (const script of externalHtmlScripts) {
     if (!script.present) addFinding(findings, "high", "html_script_target_missing",
       script.pagePath + " -> " + script.source);
@@ -631,7 +692,7 @@ export function observeGithubNativeFindings() {
   };
   return { inventory, sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
     externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
-    externalHtmlScripts, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
+    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
 }
 
 export function runGithubNativeIntelligenceTick(options = {}) {
