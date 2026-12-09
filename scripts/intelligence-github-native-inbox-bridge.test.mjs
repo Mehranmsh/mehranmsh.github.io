@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { selectPrivateInboxCandidates } from "./intelligence-github-native-inbox-bridge.mjs";
+import { selectPrivateInboxCandidates, normalizePrivateInboxMissionScope } from "./intelligence-github-native-inbox-bridge.mjs";
+
+const repairForbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","unverified_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
 
 test("inbox scan window includes newer missions beyond the old maxItems*3 prefix", () => {
   const entries = Array.from({ length: 18 }, (_, index) => ({
@@ -23,4 +25,56 @@ test("inbox scan window is bounded and ignores non-JSON or non-file entries", ()
   ];
   const selected = selectPrivateInboxCandidates(entries, { maxScanItems: 7 });
   assert.equal(selected.length, 7);
+});
+
+test("auto-classify diagnostics become read-only before queue execution", () => {
+  const mission = {
+    objective: "Review repository architecture and report verified risks.",
+    scope: {
+      mode: "auto_classify",
+      allowed_actions: ["inspect_repository", "source_security_audit", "repository_quality_check", "run_repository_tests", "propose_code_patch"],
+      patch_target_path: "scripts/intelligence-remediation-planner.mjs",
+      forbidden: repairForbidden
+    }
+  };
+  const result = normalizePrivateInboxMissionScope(mission);
+  assert.equal(result.ok, true);
+  assert.equal(result.mode, "read_only_diagnostic");
+  assert.equal(result.scope.mode, "read_only_diagnostic");
+  assert.equal(result.scope.allowed_actions.includes("propose_code_patch"), false);
+  assert.equal("patch_target_path" in result.scope, false);
+  assert.ok(result.scope.forbidden.includes("source_changes"));
+});
+
+test("auto-classify explicit repair keeps its bounded target and proposal permission", () => {
+  const mission = {
+    objective: "Fix the retry classification and add a regression test for the corrected behavior.",
+    scope: {
+      mode: "auto_classify",
+      allowed_actions: ["inspect_repository", "source_security_audit", "repository_quality_check", "run_repository_tests", "propose_code_patch"],
+      patch_target_path: "scripts/intelligence-remediation-planner.mjs",
+      forbidden: repairForbidden
+    }
+  };
+  const result = normalizePrivateInboxMissionScope(mission);
+  assert.equal(result.ok, true);
+  assert.equal(result.mode, "bounded_app_repair");
+  assert.equal(result.scope.mode, "bounded_app_repair");
+  assert.equal(result.scope.allowed_actions.includes("propose_code_patch"), true);
+  assert.equal(result.scope.patch_target_path, "scripts/intelligence-remediation-planner.mjs");
+});
+
+test("auto-classify change requests without an allowlisted target are rejected", () => {
+  const mission = {
+    objective: "Fix the retry classification and add a regression test for the corrected behavior.",
+    scope: {
+      mode: "auto_classify",
+      allowed_actions: ["inspect_repository", "source_security_audit", "repository_quality_check", "run_repository_tests", "propose_code_patch"],
+      forbidden: repairForbidden
+    }
+  };
+  assert.deepEqual(normalizePrivateInboxMissionScope(mission), {
+    ok: false,
+    reason: "change_intent_requires_allowlisted_target"
+  });
 });
