@@ -401,7 +401,7 @@ export function inspectRepositoryJsonFiles(jsonFiles, readSource = path => readF
   });
 }
 
-export function inspectQueueIntegrity(findings = [], root = "intelligence/github-native", maxEntries = 100, onReadError) {
+export function inspectQueueIntegrity(findings = [], root = "intelligence/github-native", maxEntries = 100, onReadError, readSource = path => readFileSync(path, "utf8")) {
   const result = {
     queued: 0, awaiting_merge: 0, completed: 0, failed: 0,
     malformed: [], unreadable: [], statusMismatches: [], truncated: []
@@ -423,7 +423,7 @@ export function inspectQueueIntegrity(findings = [], root = "intelligence/github
     }
     for (const name of names.slice(0, maxEntries)) {
       let source;
-      try { source = readFileSync(join(dir, name), "utf8"); }
+      try { source = readSource(join(dir, name)); }
       catch (error) {
         const item = { path: join(dir, name), operation: "read_queue_mission", error: String(error?.message || error) };
         result.unreadable.push(status + "/" + name);
