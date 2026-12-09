@@ -280,6 +280,9 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
       throw new Error("isolated_repository_tests_not_verified_pass:" + JSON.stringify({
         exitCode: Number.isInteger(test.status) ? test.status : 1,
         spawnError: test.error?.code || null,
+        spawnErrorMessage: safeFailureText(test.error?.message),
+        spawnErrorPath: safeFailureText(test.error?.path),
+        spawnErrorSyscall: safeFailureText(test.error?.syscall),
         signal: test.signal || null,
         valid: testEvidence.valid,
         passed: testEvidence.passed,
