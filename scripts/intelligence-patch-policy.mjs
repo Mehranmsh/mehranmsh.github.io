@@ -15,10 +15,11 @@ export function isTestSourcePath(path) {
   const filename = segments.at(-1) || "";
   const extension = [".mjs", ".cjs", ".js", ".py"].some(ext => filename.toLowerCase().endsWith(ext));
   const stem = extension ? filename.slice(0, filename.lastIndexOf(".")) : "";
-  return segments.some(segment => /^(?:__tests__|tests?)$/i.test(segment)) ||
+  return segments.some(segment => /^(?:__tests__|tests?|test[-_].*)$/i.test(segment)) ||
     stem.toLowerCase().startsWith("test-") ||
     stem.toLowerCase().endsWith(".test") ||
-    stem.toLowerCase().endsWith(".spec");
+    stem.toLowerCase().endsWith(".spec") ||
+    stem.toLowerCase().endsWith("-test");
 }
 
 function fail(code) { return { ok: false, code }; }
