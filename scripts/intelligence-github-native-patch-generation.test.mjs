@@ -147,3 +147,26 @@ test("Worker patch-generation endpoint bypasses all D1 initialization", () => {
   assert.match(worker, /path === "\/agent\/v1\/github-native\/patch-proposals\/generate" && method === "POST"/);
   assert.equal(worker.slice(routeIndex, d1Initialization).includes("env.DB"), false);
 });
+
+
+test("AI patch generation rejects test and Intelligence control-plane targets before inference", async () => {
+  for (const targetPath of ["scripts/example.test.mjs", "scripts/example.spec.js", "scripts/intelligence-example.mjs"]) {
+    const memory = makeGitHub("export const value = 1;\\n");
+    let aiCalls = 0;
+    const result = await generateGithubNativePatchProposal({
+      ...request({
+        body: {
+          baseSha: BASE_SHA,
+          objective: "Repair a confirmed complex regression in the selected script.",
+          requestId: (targetPath.includes("test") ? "d" : targetPath.includes("spec") ? "e" : "f").repeat(64),
+          targetPath
+        }
+      }),
+      runAI: async () => { aiCalls++; return { ok: true, text: "{}" }; },
+      fetchImpl: memory.fetchImpl
+    });
+    assert.equal(result.ok, false, targetPath);
+    assert.equal(result.code, "ai_patch_target_not_allowed", targetPath);
+    assert.equal(aiCalls, 0, targetPath);
+  }
+});
