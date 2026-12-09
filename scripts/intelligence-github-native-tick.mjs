@@ -54,6 +54,21 @@ export function inspectWorkerD1Inventory(workerSource = "") {
   };
 }
 
+/**
+ * Detects the legacy scheduled Worker handler's static D1 dependency without
+ * assuming that a Cloudflare dashboard-managed Cron trigger is enabled.
+ */
+export function inspectWorkerScheduledD1Usage(workerSource = "") {
+  const source = String(workerSource || "");
+  const match = /async scheduled\s*\(controller,\s*env,\s*ctx\)\s*\{([\s\S]*?)\n\s*\},\s*\n\s*async fetch\s*\(/.exec(source);
+  const fallbackMatch = match || /async scheduled\s*\(controller,\s*env,\s*ctx\)\s*\{([^}]*)\}/.exec(source);
+  const handlerSource = fallbackMatch?.[1] || "";
+  return {
+    handlerPresent: !!fallbackMatch,
+    referencesD1: !!fallbackMatch && /\benv\.DB\b|\bDB\.(?:prepare|batch|exec)\s*\(|runIntelligenceD1OperationWithRetry/.test(handlerSource)
+  };
+}
+
 function collectRepositorySourceFiles() {
   const found = [];
   const roots = ["worker.js", "instrument-sampler.js", "scripts", "engine", "ai-singer"];
@@ -216,6 +231,7 @@ export function observeGithubNativeFindings() {
 
   const workerSource = existsSync("worker.js") ? readFileSync("worker.js", "utf8") : "";
   const workerD1Inventory = inspectWorkerD1Inventory(workerSource);
+  const workerScheduledD1Usage = inspectWorkerScheduledD1Usage(workerSource);
   const selfImprovementSource = existsSync("scripts/intelligence-self-improvement.mjs")
     ? readFileSync("scripts/intelligence-self-improvement.mjs", "utf8") : "";
   const d1BackedWorkerRoutes = [
@@ -258,6 +274,16 @@ export function observeGithubNativeFindings() {
   const wrangler = existsSync("wrangler.jsonc") ? safeReadJson("wrangler.jsonc") : null;
   if (!wrangler) addFinding(findings, "high", "wrangler_config_invalid", "wrangler.jsonc is missing or is not valid JSON/JSONC-compatible JSON");
   const cron = Array.isArray(wrangler?.triggers?.crons) ? wrangler.triggers.crons : [];
+  if (workerScheduledD1Usage.referencesD1) {
+    operationalRisks.push({
+      code: "legacy_worker_scheduled_handler_d1_dependency",
+      path: "worker.js",
+      confirmedD1Use: false,
+      triggerConfiguredInWrangler: cron.length > 0,
+      triggerActivationUnknown: cron.length === 0,
+      detail: "The legacy scheduled Worker handler contains D1-backed scheduler/intake operations. Wrangler has no declared Cron trigger; dashboard-managed trigger state is not observable from this repository scan."
+    });
+  }
   const aiFunctionIndex = workerSource.indexOf("async function runIntelligenceAI");
   const aiBudgetFunctionNames = [
     "runIntelligenceAI",
@@ -397,6 +423,8 @@ export function observeGithubNativeFindings() {
     scheduledWorkerWorkflows: scheduledWorkerWorkflows.map(item => item.path),
     scheduledWorkerQuotaRisk: scheduledWorkerWorkflows.length > 0,
     legacyWorkerD1UseConfirmed: operationalRisks.some(item => item.code === "scheduled_cloudflare_worker_d1_usage_confirmed"),
+    legacyWorkerScheduledD1DependencyPresent: workerScheduledD1Usage.referencesD1,
+    legacyWorkerScheduledTriggerConfiguredInWrangler: cron.length > 0,
     workerCronD1UseConfirmed,
     workerCronModes,
     complexAiBudgetUsesD1,
