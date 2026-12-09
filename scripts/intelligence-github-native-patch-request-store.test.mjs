@@ -26,7 +26,7 @@ function makeMemoryGitHub() {
       if (!current) return new Response("{}", { status: 404 });
       return new Response(JSON.stringify({
         path, sha: current.sha, encoding: "base64",
-        content: btoa(unescape(encodeURIComponent(JSON.stringify(current.record, null, 2) + "\n")))
+        content: Buffer.from(JSON.stringify(current.record, null, 2) + "\n", "utf8").toString("base64")
       }), { status: 200 });
     }
     if (options.method === "PUT") {
