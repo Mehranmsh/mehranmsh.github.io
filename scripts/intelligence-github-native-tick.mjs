@@ -353,14 +353,33 @@ export function inspectWorkflowYamlSyntax(workflowFiles, parseSource = source =>
   });
 }
 
-function collectWorkflowFiles(onReadError) {
-  const dir = ".github/workflows";
-  if (!existsSync(dir)) return [];
+export function collectWorkflowFiles(
+  onReadError,
+  dir = ".github/workflows",
+  readDirectory = path => readdirSync(path),
+  readSource = path => readFileSync(path, "utf8")
+) {
+  if (!existsSync(dir)) {
+    noteScanReadError(onReadError, dir, "workflow_directory_missing", "directory_missing");
+    return [];
+  }
+  let names;
   try {
-    return readdirSync(dir).filter(name => /\.ya?ml$/i.test(name)).sort().map(name => ({
-      path: join(dir, name), source: readFileSync(join(dir, name), "utf8")
-    }));
-  } catch (error) { noteScanReadError(onReadError, dir, "read_workflow_inventory", error); return []; }
+    names = readDirectory(dir).filter(name => /\.ya?ml$/i.test(name)).sort();
+  } catch (error) {
+    noteScanReadError(onReadError, dir, "read_workflow_inventory", error);
+    return [];
+  }
+  const files = [];
+  for (const name of names) {
+    const path = join(dir, name);
+    try {
+      files.push({ path, source: readSource(path) });
+    } catch (error) {
+      noteScanReadError(onReadError, path, "read_workflow_source", error);
+    }
+  }
+  return files;
 }
 
 function collectRepositoryJsonFiles(onReadError) {
