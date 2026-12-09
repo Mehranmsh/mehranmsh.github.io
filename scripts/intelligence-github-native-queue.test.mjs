@@ -87,7 +87,7 @@ test("standalone debugger scanner detects one statement including tab indentatio
 test("standalone debugger scanner ignores disallowed paths and unreadable files", async () => {
   const { findStandaloneDebuggerStatements } = await import("./intelligence-github-native-tick.mjs");
   const findings = findStandaloneDebuggerStatements(
-    ["worker.js", "scripts/missing.js"],
+    [".github/workflows/blocked.js", "scripts/missing.js"],
     path => {
       if (path === "scripts/missing.js") throw new Error("missing");
       return "debugger;";
