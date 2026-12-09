@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  GITHUB_NATIVE_SOURCE_SCAN_LIMIT,
   extractCssAssetReferences,
   extractExternalHtmlScripts,
   extractHtmlMediaReferences,
@@ -66,4 +67,8 @@ test("Ruby YAML parser accepts valid workflow syntax and rejects malformed synta
     { path: "invalid.yml", source: "name: [unterminated\\n" }
   ]);
   assert.deepEqual(checks.map(item => item.passed), [true, false]);
+});
+
+test("source scan capacity has bounded headroom above the current 300 checked items", () => {
+  assert.equal(GITHUB_NATIVE_SOURCE_SCAN_LIMIT, 400);
 });
