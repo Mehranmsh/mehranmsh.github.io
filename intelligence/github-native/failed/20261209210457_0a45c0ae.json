@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "id": "0a45c0ae-671c-4c66-a370-624a144f702b",
+  "source": "github_native_self_repair",
+  "created_at": "2026-12-09T21:04:57.808Z",
+  "base_sha": "f62ab08491dcd7499b2b42327979d149ed981122",
+  "run_id": "48404874041",
+  "objective": "Remove the single confirmed standalone console.log statement.",
+  "mode": "bounded_app_repair",
+  "scope": {
+    "allowed_actions": [
+      "inspect_repository",
+      "repository_quality_check",
+      "source_security_audit",
+      "run_repository_tests",
+      "propose_code_patch"
+    ],
+    "patch_target_path": "scripts/test-intelligence-production-rollout-workflow.mjs",
+    "forbidden": [
+      "direct_source_writes",
+      "production_patch_application",
+      "unisolated_branch_creation",
+      "unverified_pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "credential_or_token_output",
+      "wallet_data_access",
+      "wallet_operations",
+      "financial_operations",
+      "arbitrary_shell",
+      "changes_to_production_state",
+      "ai_inference"
+    ],
+    "inspect_paths": [
+      "scripts/test-intelligence-production-rollout-workflow.mjs"
+    ]
+  },
+  "repairability": {
+    "total": 1,
+    "deterministic": 1,
+    "ai_assisted": 0,
+    "manual_review": 0,
+    "blocked": 0,
+    "findings": [
+      {
+        "code": "single_standalone_console_log",
+        "lane": "deterministic",
+        "automated": true,
+        "reason": "allowlisted_single_source_cleanup"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "repairability": {
+        "code": "single_standalone_console_log",
+        "lane": "deterministic",
+        "automated": true,
+        "reason": "allowlisted_single_source_cleanup"
+      },
+      "severity": "medium",
+      "code": "single_standalone_console_log",
+      "detail": "One simple standalone console.log statement detected.",
+      "targetPath": "scripts/test-intelligence-production-rollout-workflow.mjs"
+    }
+  ],
+  "status": "failed",
+  "d1_required": false,
+  "ai_required": false,
+  "outcome": {
+    "success": false,
+    "mission_id": "0a45c0ae-671c-4c66-a370-624a144f702b",
+    "mode": "github_native_deterministic_repair",
+    "d1_required": false,
+    "ai_required": false,
+    "error": "isolated_repository_tests_not_verified_pass",
+    "started_at": "2026-12-09T21:04:58.165Z",
+    "finished_at": "2026-12-09T21:05:19.154Z"
+  }
+}
