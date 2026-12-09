@@ -35,7 +35,7 @@ function makeMemoryGitHub() {
       if (current && body.sha !== current.sha) return new Response("{}", { status: 409 });
       if (!current && body.sha) return new Response("{}", { status: 409 });
       const sha = "blob-" + String(++writes);
-      files.set(path, { sha, record: JSON.parse(decodeURIComponent(escape(atob(body.content)))) });
+      files.set(path, { sha, record: JSON.parse(Buffer.from(body.content, "base64").toString("utf8")) });
       return new Response(JSON.stringify({ content: { path, sha } }), { status: current ? 200 : 201 });
     }
     return new Response("{}", { status: 405 });
