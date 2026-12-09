@@ -82,7 +82,7 @@ export function inspectIntelligenceRouteD1Usage(workerSource = "") {
     const end = matches[index + 1]?.index ?? source.length;
     const body = source.slice(start, end);
     const tables = [...new Set(body.match(/intelligence_[a-z0-9_]+/gi) || [])]
-      .filter(name => !/^intelligence_[A-Z]/.test(name))
+      .filter(name => !/^INTELLIGENCE_/.test(name))
       .sort();
     const prepareCalls = (body.match(/\benv\.DB\.prepare\s*\(/g) || []).length;
     const batchCalls = (body.match(/\benv\.DB\.batch\s*\(/g) || []).length;
