@@ -510,7 +510,9 @@ export function runGithubNativeIntelligenceTick(options = {}) {
               testsPassed: Number.isSafeInteger(testEvidence.summary?.passed) ? testEvidence.summary.passed : 0,
               testsFailed: Number.isSafeInteger(testEvidence.summary?.failed) ? testEvidence.summary.failed : 1,
               testTotal: Number.isSafeInteger(testEvidence.summary?.total) ? testEvidence.summary.total : 0,
-              failureClass: testEvidence.failureClass || "test_evidence_invalid"
+              failureClass: testEvidence.failureClass || "test_evidence_invalid",
+              failedTests: Array.isArray(testEvidence.failedTests) ? testEvidence.failedTests.slice(0, 8) : [],
+              failedTestsTruncated: Number.isSafeInteger(testEvidence.failedTestsTruncated) ? testEvidence.failedTestsTruncated : 0
             }
           };
         }
@@ -549,7 +551,10 @@ export function runGithubNativeIntelligenceTick(options = {}) {
         baseSha,
         testsPassed: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").tests_passed,
         testsFailed: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").tests_failed,
-        testTotal: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").tests_total
+        testTotal: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").tests_total,
+        failureClass: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").failure_class,
+        failedTests: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").failed_tests || [],
+        failedTestsTruncated: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").failed_tests_truncated || 0
       } : null
     },
     findings: observed.findings, selfRepair: enqueueResult, execution,

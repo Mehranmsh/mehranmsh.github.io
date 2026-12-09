@@ -345,3 +345,20 @@ test("GitHub-native action dispatch fails closed on truncated or incomplete evid
   assert.equal(dispatchGithubNativeAction("repository_quality_check", incomplete).passed, false);
   assert.equal(dispatchGithubNativeAction("source_security_audit", {}).passed, false);
 });
+
+
+test("preserves bounded same-commit test failure details for diagnosis", () => {
+  const result = dispatchGithubNativeAction("run_repository_tests", {
+    repositoryTests: {
+      status: "failed", baseSha: "a".repeat(40),
+      testsPassed: 2, testsFailed: 1, testTotal: 3,
+      failureClass: "assertion", failedTests: ["rejects invalid mission state"],
+      failedTestsTruncated: 0
+    }
+  }, { baseSha: "a".repeat(40) });
+  assert.equal(result.passed, false);
+  assert.equal(result.failure_class, "assertion");
+  assert.deepEqual(result.failed_tests, ["rejects invalid mission state"]);
+  assert.equal(result.failed_tests_truncated, 0);
+  assert.equal(result.detail, "same_commit_repository_tests_failed");
+});
