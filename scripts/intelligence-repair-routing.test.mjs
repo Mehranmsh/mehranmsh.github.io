@@ -43,6 +43,16 @@ test("routes a Persian trailing-whitespace cleanup objective without AI", () => 
   assert.equal(route.repairRuleId, "trim-single-line-trailing-whitespace-v1");
 });
 
+test("routes the mission's deterministic whitespace objective without AI", () => {
+  const route = planIntelligenceRepairRoute({
+    baseSha, targetPath,
+    objective: "Remove trailing whitespace from the single confirmed source line.",
+    source: "const ready = true;   \nreturn ready;\n"
+  });
+  assert.equal(route.mode, "deterministic_no_ai");
+  assert.equal(route.repairRuleId, "trim-single-line-trailing-whitespace-v1");
+});
+
 test("does not trim trailing whitespace when the objective forbids it", () => {
   const route = planIntelligenceRepairRoute({
     baseSha, targetPath,
