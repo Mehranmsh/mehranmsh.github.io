@@ -53,3 +53,28 @@ test("check names are mapped only through explicit safe allowlists", () => {
     "worker_minute_cron_detected"
   ]);
 });
+
+
+test("bounded repair runner error codes create safe recent-failure findings", () => {
+  const result = analyzeRecentGithubNativeFailures([
+    { mission: {
+      id: "repair123-secret",
+      created_at: "2026-12-09T21:05:19.154Z",
+      objective: "private repair objective",
+      outcome: { success: false, error: "isolated_repository_tests_not_verified_pass" }
+    } },
+    { mission: {
+      id: "unknown12",
+      created_at: "2026-12-09T21:16:40.715Z",
+      outcome: { success: false, error: "raw-token-or-private-provider-detail" }
+    } }
+  ], { nowMs: Date.parse("2026-12-09T23:14:57.000Z") });
+  assert.deepEqual(result.failures, [{
+    missionId: "repair12",
+    failedChecks: ["isolated_repair_tests_failed"]
+  }]);
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.findings[0].code, "recent_github_native_mission_failure");
+  assert.equal(JSON.stringify(result).includes("private repair objective"), false);
+  assert.equal(JSON.stringify(result).includes("raw-token"), false);
+});
