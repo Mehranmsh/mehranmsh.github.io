@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { selectPrivateInboxCandidates, normalizePrivateInboxMissionScope } from "./intelligence-github-native-inbox-bridge.mjs";
+import { selectPrivateInboxCandidates, normalizePrivateInboxMissionScope, resolvePrivateInboxMissionId } from "./intelligence-github-native-inbox-bridge.mjs";
 
 const repairForbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","unverified_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
 
@@ -77,4 +77,11 @@ test("auto-classify change requests without an allowlisted target are rejected",
     ok: false,
     reason: "change_intent_requires_allowlisted_target"
   });
+});
+
+
+test("inbox bridge uses the schema-required mission_id", () => {
+  const source = { mission_id: "mission-identity-007", objective: "Review repository." };
+  assert.equal(resolvePrivateInboxMissionId(source, "fallback-name.json"), "mission-identity-007");
+  assert.equal(resolvePrivateInboxMissionId({ objective: source.objective }, "fallback-name.json").length, 32);
 });

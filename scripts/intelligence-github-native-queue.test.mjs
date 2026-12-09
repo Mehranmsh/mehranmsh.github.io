@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { enqueueGithubNativeMission, claimNextGithubNativeMission } from "./intelligence-github-native-queue.mjs";
+import { enqueueGithubNativeMission, claimNextGithubNativeMission, executeGithubNativeMission } from "./intelligence-github-native-queue.mjs";
+import { readdirSync } from "node:fs";
 
 test("diagnostic queue claimant skips bounded repair missions", () => {
   const previous = process.cwd();
@@ -94,4 +95,30 @@ test("standalone debugger scanner ignores disallowed paths and unreadable files"
     }
   );
   assert.deepEqual(findings, []);
+});
+
+
+test("diagnostic mission cannot complete until requested actions have real dispatchers", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-no-false-success-"));
+  try {
+    process.chdir(root);
+    const mission = {
+      id: "diagnostic-no-false-success",
+      objective: "Run the repository inspection and security audit.",
+      mode: "read_only_diagnostic",
+      scope: { allowed_actions: ["inspect_repository", "source_security_audit"] }
+    };
+    enqueueGithubNativeMission(mission);
+    const entry = claimNextGithubNativeMission();
+    const result = executeGithubNativeMission(entry, { baseSha: "a".repeat(40) });
+    assert.equal(result.success, false);
+    assert.ok(result.failed_checks.includes("action_dispatch:inspect_repository"));
+    assert.ok(result.failed_checks.includes("action_dispatch:source_security_audit"));
+    assert.deepEqual(readdirSync("intelligence/github-native/completed"), []);
+    assert.equal(readdirSync("intelligence/github-native/failed").length, 1);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
 });

@@ -164,6 +164,27 @@ export function executeGithubNativeMission(entry, { baseSha } = {}) {
     });
   }
 
+  // Never equate repository path probes with execution of a requested capability.
+  // Until a dedicated dispatcher exists for an action, fail it closed and retain
+  // an explicit outcome instead of completing the mission on unrelated checks.
+  const requestedActions = Array.isArray(mission?.scope?.allowed_actions)
+    ? [...new Set(mission.scope.allowed_actions)]
+    : [];
+  for (const action of requestedActions) {
+    checks.push({
+      name: `action_dispatch:${String(action).slice(0, 80)}`,
+      passed: false,
+      detail: "action_dispatch_not_implemented"
+    });
+  }
+  if (!requestedActions.length) {
+    checks.push({
+      name: "action_contract",
+      passed: false,
+      detail: "requested_actions_missing"
+    });
+  }
+
   const criticalPaths = [
     "worker.js",
     "wrangler.jsonc",
