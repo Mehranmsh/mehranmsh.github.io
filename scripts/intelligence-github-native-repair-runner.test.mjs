@@ -68,10 +68,10 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     mkdirSync(join(repo, "intelligence/github-native/queue"), { recursive: true });
     mkdirSync(join(repo, "intelligence/github-native/completed"), { recursive: true });
     mkdirSync(join(repo, "intelligence/github-native/failed"), { recursive: true });
-    writeFileSync(join(repo, "worker.js"), "export const workerHealthy = true;\\n");
-    writeFileSync(join(repo, "scripts/example.js"), "debugger;\\nexport const value = 42;\\n");
+    writeFileSync(join(repo, "worker.js"), "export const workerHealthy = true;\n");
+    writeFileSync(join(repo, "scripts/example.js"), "debugger;\nexport const value = 42;\n");
     writeFileSync(join(repo, "scripts/example.test.mjs"),
-      'import test from "node:test";\\nimport assert from "node:assert/strict";\\nimport { readFileSync } from "node:fs";\\ntest("repaired source no longer contains standalone debugger", () => { assert.doesNotMatch(readFileSync("scripts/example.js", "utf8"), /^debugger;?$/m); });\\n');
+      'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { readFileSync } from "node:fs";\ntest("repaired source no longer contains standalone debugger", () => { assert.doesNotMatch(readFileSync("scripts/example.js", "utf8"), /^debugger;?$/m); });\n');
     execFileSync("git", ["add", "."], { cwd: repo, stdio: "ignore" });
     execFileSync("git", ["commit", "-m", "fixture base"], { cwd: repo, stdio: "ignore" });
     execFileSync("git", ["init", "--bare", remote], { stdio: "ignore" });
@@ -91,18 +91,18 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
       "cd \"$mount\"",
       "node --check worker.js",
       "node --test --test-reporter=tap"
-    ].join("\\n") + "\\n");
+    ].join("\n") + "\n");
     chmodSync(dockerPath, 0o755);
 
     const ghPath = join(bin, "gh");
     writeFileSync(ghPath, [
       "#!/bin/sh",
       "set -eu",
-      "if [ \"$1\" = pr ] && [ \"$2\" = list ]; then printf '[]\\n'; exit 0; fi",
-      "if [ \"$1\" = pr ] && [ \"$2\" = create ]; then printf 'https://github.com/Mehranmsh/mehranmsh.github.io/pull/99999\\n'; exit 0; fi",
-      "if [ \"$1\" = pr ] && [ \"$2\" = merge ]; then printf 'auto-merge queued\\n'; exit 0; fi",
+      "if [ \"$1\" = pr ] && [ \"$2\" = list ]; then printf '[]\n'; exit 0; fi",
+      "if [ \"$1\" = pr ] && [ \"$2\" = create ]; then printf 'https://github.com/Mehranmsh/mehranmsh.github.io/pull/99999\n'; exit 0; fi",
+      "if [ \"$1\" = pr ] && [ \"$2\" = merge ]; then printf 'auto-merge queued\n'; exit 0; fi",
       "exit 92"
-    ].join("\\n") + "\\n");
+    ].join("\n") + "\n");
     chmodSync(ghPath, 0o755);
 
     writeFileSync(join(repo, "intelligence/github-native/queue/mission.json"), JSON.stringify({
