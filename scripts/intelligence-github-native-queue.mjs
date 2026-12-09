@@ -132,8 +132,19 @@ export function enqueueGithubNativeMission(mission) {
 
 export function claimNextGithubNativeMission() {
   const queued = listGithubNativeMissions("queued");
-  if (!queued.length) return null;
-  return queued[0];
+  // Bounded code-repair missions belong exclusively to the isolated repair
+  // runner. The routine diagnostic executor must never claim or fail them.
+  const diagnostic = queued.find(entry => {
+    const mission = entry.mission;
+    const requestsPatch = mission?.mode === "bounded_app_repair" ||
+      mission?.mode === "auto_classify" ||
+      mission?.scope?.mode === "bounded_app_repair" ||
+      mission?.scope?.mode === "auto_classify" ||
+      (Array.isArray(mission?.scope?.allowed_actions) &&
+        mission.scope.allowed_actions.includes("propose_code_patch"));
+    return !requestsPatch;
+  });
+  return diagnostic || null;
 }
 
 /**
