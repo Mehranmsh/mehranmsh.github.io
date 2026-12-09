@@ -9620,12 +9620,6 @@ export default {
                   "UPDATE intelligence_tasks SET checkpoint_json='{}',status='retry_wait',result_text='',agent_claimed_at=NULL,agent_claim_token_hash='',next_attempt_at=?,last_error_code='stale_result_checkpoint',updated_at=CURRENT_TIMESTAMP WHERE id=? AND work_package_id IS ? AND action_type='source_security_audit' AND status='in_progress' AND agent_claim_token_hash=? AND agent_claimed_at IS NOT NULL AND datetime(agent_claimed_at)>=datetime('now','-15 minutes') AND attempts < max_attempts AND requires_approval=0 AND assigned_to IN ('mehran_intelligence','shared')"
                 ).bind(nextAttemptAt,id,before.work_package_id ?? null,claimTokenHash).run());
                 if (!Number(reset?.meta?.changes || 0)) return error("Task claim expired or changed before stale checkpoint recovery.",409);
-                await env.DB.prepare("INSERT INTO intelligence_task_events(id,work_package_id,task_id,event_type,from_status,to_status,actor,details_json) VALUES(?,?,?,'stale_source_security_audit_checkpoint','in_progress','retry_wait','mehran_intelligence',?)")
-                  .bind(crypto.randomUUID(),before.work_package_id || null,id,JSON.stringify({
-                    acceptanceChecks: acceptance.checks,
-                    retryDelaySeconds,
-                    checkpointInvalidated: true
-                  })).run();
                 return json({
                   success: true,
                   taskId: id,
