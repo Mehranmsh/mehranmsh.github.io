@@ -40,6 +40,34 @@ test("recognizes only bounded repair missions explicitly permitting patch propos
   assert.equal(isBoundedGithubNativeRepairMission(null), false);
 });
 
+test("does not start another repair while a prior PR awaits merge", async () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-repair-pending-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) {
+      mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    }
+    writeFileSync("intelligence/github-native/queue/next.json", JSON.stringify({
+      id: "next-repair", mode: "bounded_app_repair", base_sha: "a".repeat(40),
+      objective: "Remove one confirmed standalone debugger statement.",
+      scope: { patch_target_path: "scripts/example.js", allowed_actions: ["propose_code_patch"] }
+    }));
+    writeFileSync("intelligence/github-native/awaiting_merge/pending.json", JSON.stringify({
+      id: "pending-repair", status: "awaiting_merge", outcome: { pr_number: 42 }
+    }));
+    const result = await executeNextGithubNativeRepair({ baseSha: "a".repeat(40) });
+    assert.equal(result.success, true);
+    assert.equal(result.skipped, true);
+    assert.equal(result.reason, "repair_pull_request_pending");
+    assert.equal(result.awaiting_merge, 1);
+    assert.deepEqual(readdirSync("intelligence/github-native/queue"), ["next.json"]);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("rejects stale repair bases without invoking AI or creating a proposal", async () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-native-stale-repair-"));
