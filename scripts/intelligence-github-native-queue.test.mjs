@@ -224,10 +224,10 @@ test("single standalone console.debug finding becomes a deterministic no-AI repa
 test("scanner only reports one simple standalone console.debug call", async () => {
   const { findSingleStandaloneConsoleDebugStatements } = await import("./intelligence-github-native-tick.mjs");
   const sources = new Map([
-    ["src/one.js", 'function run() {\\n  console.debug("trace");\\n  return true;\\n}\\n'],
-    ["src/multiple.js", 'console.debug("a");\\nconsole.debug("b");\\n'],
-    ["src/complex.js", 'console.debug(format(value));\\n'],
-    [".github/workflows/blocked.js", 'console.debug("blocked");\\n']
+    ["src/one.js", 'function run() {\n  console.debug("trace");\n  return true;\n}\n'],
+    ["src/multiple.js", 'console.debug("a");\nconsole.debug("b");\n'],
+    ["src/complex.js", 'console.debug(format(value));\n'],
+    [".github/workflows/blocked.js", 'console.debug("blocked");\n']
   ]);
   const findings = findSingleStandaloneConsoleDebugStatements([...sources.keys()], path => sources.get(path));
   assert.deepEqual(findings, [{ targetPath: "src/one.js" }]);
