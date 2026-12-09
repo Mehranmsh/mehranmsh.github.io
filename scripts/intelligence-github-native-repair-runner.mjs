@@ -24,7 +24,8 @@ import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summ
 
 const REPOSITORY = "Mehranmsh/mehranmsh.github.io";
 const DEFAULT_AGENT_URL = "https://mehran-msh-auth.mehran79mehran.workers.dev";
-const IMAGE = "node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a";
+const IMAGE = process.env.MEHRAN_REPAIR_DOCKER_IMAGE || "node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a";
+const DOCKER = process.env.MEHRAN_REPAIR_DOCKER_BIN || "docker";
 
 function run(command, args, { cwd, timeout = 120000, allowFailure = false } = {}) {
   const result = spawnSync(command, args, {
@@ -259,20 +260,39 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
 
     const dockerArgs = [
       "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
+      "--env", "GIT_CONFIG_COUNT=1", "--env", "GIT_CONFIG_KEY_0=safe.directory", "--env", "GIT_CONFIG_VALUE_0=/workspace",
       "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m",
-      "--cpus", "1", "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=64m",
+      "--cpus", "1", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=64m",
       "--mount", "type=bind,src=" + workspace + ",dst=/workspace,readonly",
       "--workdir", "/workspace", IMAGE, "sh", "-c",
       "node --check worker.js && node --check " + targetPath + " && node --test --test-reporter=tap"
     ];
-    const test = run("docker", dockerArgs, { timeout: 240000, allowFailure: true });
+    const test = run(DOCKER, dockerArgs, { timeout: 240000, allowFailure: true });
     const testEvidence = summarizeIntelligenceTestOutput({
       stdout: String(test.stdout || ""),
       stderr: String(test.stderr || test.error?.message || ""),
       exitCode: Number.isInteger(test.status) ? test.status : 1
     });
     if (!testEvidence.valid || !testEvidence.passed || !testEvidence.summary?.total) {
-      throw new Error("isolated_repository_tests_not_verified_pass");
+      const safeFailureText = value => String(value || "").slice(-700)
+        .replace(/(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]")
+        .replace(/(authorization\\s*:\\s*bearer\\s+)[^\\s]+/gi, "$1[redacted]")
+        .replace(/(token|secret|password)(\\s*[:=]\\s*)[^\\s,;]+/gi, "$1$2[redacted]");
+      throw new Error("isolated_repository_tests_not_verified_pass:" + JSON.stringify({
+        exitCode: Number.isInteger(test.status) ? test.status : 1,
+        spawnError: test.error?.code || null,
+        spawnErrorMessage: safeFailureText(test.error?.message),
+        spawnErrorPath: safeFailureText(test.error?.path),
+        spawnErrorSyscall: safeFailureText(test.error?.syscall),
+        signal: test.signal || null,
+        valid: testEvidence.valid,
+        passed: testEvidence.passed,
+        summary: testEvidence.summary,
+        failureClass: testEvidence.failureClass || null,
+        failedTests: Array.isArray(testEvidence.failedTests) ? testEvidence.failedTests.slice(0, 8) : [],
+        stderrTail: safeFailureText(test.stderr),
+        stdoutTail: safeFailureText(test.stdout)
+      }));
     }
 
     const safeId = String(mission.id).toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 48);

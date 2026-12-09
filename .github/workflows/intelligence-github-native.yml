@@ -1,5 +1,5 @@
 name: MEHRAN INTELLIGENCE GitHub-native autonomy
-# Independent path: private inbox → github-native queue → execute
+# Independent path: private inbox → github-native queue → bounded repair PR
 # No Cloudflare D1 required for this path.
 
 on:
@@ -48,7 +48,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Keep all mission intake and repair execution disabled until certified.
+    # Certified GitHub-native intake and isolated repair execution; AI remains budget-gated.
     env:
       MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: "true"
       GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"
@@ -80,7 +80,7 @@ jobs:
       - name: Verify GitHub-native AI and D1 isolation
         run: node --test scripts/intelligence-github-native-policy.test.mjs scripts/intelligence-github-native-html-script-assets.test.mjs scripts/intelligence-github-native-css-assets.test.mjs scripts/intelligence-github-native-html-media-assets.test.mjs scripts/intelligence-github-native-scan-completeness.test.mjs scripts/intelligence-github-native-patch-request-store.test.mjs scripts/intelligence-github-native-patch-generation.test.mjs scripts/intelligence-github-native-queue.test.mjs scripts/intelligence-github-native-repair-runner.test.mjs
 
-      - name: Run GitHub-native tick (diagnostics only; mission execution disabled)
+      - name: Run GitHub-native tick (diagnostics and self-repair orchestration)
         id: tick
         env:
           GITHUB_NATIVE_TICK_OUT: ${{ runner.temp }}/github-native-tick.json
@@ -95,6 +95,10 @@ jobs:
           cat "$GITHUB_NATIVE_TICK_OUT" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Build isolated repair image with required language runtimes
+        if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
+        run: docker build --file scripts/intelligence-github-native-repair-runner.Dockerfile --tag "mehran-repair-runner:${GITHUB_SHA}" .
+
       - name: Execute one bounded repair and open a gated PR
         if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
         id: deterministic_repair
@@ -104,6 +108,8 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
           MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
+          MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER: "true"
+          MEHRAN_REPAIR_DOCKER_IMAGE: mehran-repair-runner:${{ github.sha }}
         run: |
           set -euo pipefail
           node --test scripts/intelligence-github-native-repair-runner.test.mjs

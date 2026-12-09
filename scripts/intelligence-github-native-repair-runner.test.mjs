@@ -129,6 +129,7 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
   catch { t.skip("Git CLI is unavailable in this minimal isolated test container"); return; }
   const previous = process.cwd();
   const previousPath = process.env.PATH;
+  const previousDockerBin = process.env.MEHRAN_REPAIR_DOCKER_BIN;
   const previousGhToken = process.env.GH_TOKEN;
   const previousGithubToken = process.env.GITHUB_TOKEN;
   const root = mkdtempSync(join(tmpdir(), "mehran-native-repair-e2e-"));
@@ -157,10 +158,13 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).trim();
 
     const realDocker = process.env.MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER === "true";
+    let realDockerPath = null;
     if (realDocker) {
       // Certification mode must exercise the actual Docker CLI and pinned image.
       // Never silently fall back to a mock when real certification is requested.
-      execFileSync("docker", ["info"], { stdio: "ignore", timeout: 30000 });
+      realDockerPath = execFileSync("which", ["docker"], { encoding: "utf8" }).trim();
+      if (!realDockerPath) throw new Error("real Docker executable path unavailable");
+      execFileSync(realDockerPath, ["info"], { stdio: "ignore", timeout: 30000 });
     } else {
       const dockerPath = join(bin, "docker");
       writeFileSync(dockerPath, [
@@ -203,6 +207,7 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     }));
 
     process.env.PATH = bin + delimiter + previousPath;
+    if (realDockerPath) process.env.MEHRAN_REPAIR_DOCKER_BIN = realDockerPath;
     process.env.GH_TOKEN = "test-token";
     process.env.GITHUB_TOKEN = "test-token";
     process.chdir(repo);

@@ -13,10 +13,16 @@ assert.notEqual(commandStart, -1, "production execute_runner heredoc must exist"
 const scriptStart = workflow.indexOf("\n", commandStart) + 1;
 const scriptEnd = workflow.indexOf("\n          NODE", scriptStart);
 assert.ok(scriptEnd > scriptStart, "production execute_runner heredoc must close");
+const runnerModuleUrl = relativePath =>
+  new URL("./" + relativePath.replace(/^\.\/scripts\//, ""), import.meta.url).href;
 const runnerScript = workflow.slice(scriptStart, scriptEnd)
   .split("\n")
   .map(line => line.startsWith("          ") ? line.slice(10) : line)
-  .join("\n");
+  .join("\n")
+  .replace(/from (["'])\.\/scripts\/([^"']+)\1/g,
+    (_, quote, path) => "from " + quote + runnerModuleUrl("./scripts/" + path) + quote)
+  .replace(/import\((["'])\.\/scripts\/([^"']+)\1\)/g,
+    (_, quote, path) => "import(" + quote + runnerModuleUrl("./scripts/" + path) + quote + ")");
 
 function installMockWorker() {
   const statePath = process.env.MOCK_STATE_PATH;
@@ -81,7 +87,7 @@ function installMockWorker() {
 
 test("the production runner process restarts after a durable checkpoint and completes without repeating the action", () => {
   const temp = mkdtempSync(join(tmpdir(), "mehran-runner-process-e2e-"));
-  const runnerPath = join(root, ".intelligence-runner-e2e-" + process.pid + ".mjs");
+  const runnerPath = join(temp, ".intelligence-runner-e2e-" + process.pid + ".mjs");
   const preloadPath = join(temp, "mock-worker.mjs");
   const statePath = join(temp, "durable-worker-state.json");
   const outputPath = join(temp, "github-output.txt");
@@ -118,7 +124,7 @@ test("the production runner process restarts after a durable checkpoint and comp
       cwd: root, env: { ...commonEnv, MOCK_PHASE: "crash-after-checkpoint" },
       encoding: "utf8", timeout: 30000, maxBuffer: 2 * 1024 * 1024
     });
-    assert.equal(first.status, 77, "first runner process must stop immediately after durable checkpoint persistence");
+    assert.equal(first.status, 77, "first runner process must stop immediately after durable checkpoint persistence; stderr: " + first.stderr + "; stdout: " + first.stdout);
     let persisted = JSON.parse(readFileSync(statePath, "utf8"));
     assert.equal(persisted.checkpointWrites, 1);
     assert.equal(persisted.healthCalls, 1, "action executes once before the crash");
