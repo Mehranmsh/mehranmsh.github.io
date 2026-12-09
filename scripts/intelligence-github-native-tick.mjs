@@ -546,7 +546,10 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       workerD1Inventory: observed.workerD1Inventory, securityAudit: observed.securityAudit,
       repositoryTests: execution?.checks?.find(item => item.name === "action_dispatch:run_repository_tests") ? {
         status: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").passed ? "passed" : "failed",
-        baseSha
+        baseSha,
+        testsPassed: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").tests_passed,
+        testsFailed: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").tests_failed,
+        testTotal: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").tests_total
       } : null
     },
     findings: observed.findings, selfRepair: enqueueResult, execution,
