@@ -1,0 +1,107 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  failGithubNativePatchRequest,
+  finalizeGithubNativePatchRequest,
+  getGithubNativePatchRequest,
+  reserveGithubNativePatchRequest
+} from "./intelligence-github-native-patch-request-store.mjs";
+
+const TOKEN = "t".repeat(48);
+const REQUEST_ID = "a".repeat(64);
+const BASE_SHA = "b".repeat(40);
+const OBJECTIVE_SHA = "c".repeat(64);
+const TARGETS = ["scripts/example.mjs"];
+const ARTIFACT_PATH = "patch-proposals/2026/12/123e4567-e89b-42d3-a456-426614174000.json";
+const ARTIFACT_SHA = "d".repeat(64);
+const PROPOSAL_ID = "123e4567-e89b-42d3-a456-426614174000";
+
+function makeMemoryGitHub() {
+  const files = new Map();
+  let writes = 0;
+  const fetchImpl = async (url, options = {}) => {
+    const path = decodeURIComponent(new URL(url).pathname.split("/contents/")[1] || "");
+    if (options.method === "GET") {
+      const current = files.get(path);
+      if (!current) return new Response("{}", { status: 404 });
+      return new Response(JSON.stringify({
+        path, sha: current.sha, encoding: "base64",
+        content: btoa(unescape(encodeURIComponent(JSON.stringify(current.record, null, 2) + "\n")))
+      }), { status: 200 });
+    }
+    if (options.method === "PUT") {
+      const body = JSON.parse(options.body);
+      const current = files.get(path);
+      if (current && body.sha !== current.sha) return new Response("{}", { status: 409 });
+      if (!current && body.sha) return new Response("{}", { status: 409 });
+      const sha = "blob-" + String(++writes);
+      files.set(path, { sha, record: JSON.parse(decodeURIComponent(escape(atob(body.content)))) });
+      return new Response(JSON.stringify({ content: { path, sha } }), { status: current ? 200 : 201 });
+    }
+    return new Response("{}", { status: 405 });
+  };
+  return { fetchImpl, files, get writes() { return writes; } };
+}
+
+function request(overrides = {}) {
+  return {
+    token: TOKEN, requestId: REQUEST_ID, baseSha: BASE_SHA,
+    objectiveSha256: OBJECTIVE_SHA, targetPaths: TARGETS,
+    now: new Date("2026-12-09T00:00:00.000Z"), ...overrides
+  };
+}
+
+test("patch request reservation is create-once and duplicate requests never re-run inference", async () => {
+  const memory = makeMemoryGitHub();
+  const first = await reserveGithubNativePatchRequest({ ...request(), fetchImpl: memory.fetchImpl });
+  const second = await reserveGithubNativePatchRequest({ ...request(), fetchImpl: memory.fetchImpl });
+  assert.equal(first.ok, true);
+  assert.equal(first.reserved, true);
+  assert.equal(second.ok, true);
+  assert.equal(second.inProgress, true);
+  assert.equal(memory.writes, 1);
+});
+
+test("request identity cannot be reused for a different objective or target set", async () => {
+  const memory = makeMemoryGitHub();
+  await reserveGithubNativePatchRequest({ ...request(), fetchImpl: memory.fetchImpl });
+  const conflict = await reserveGithubNativePatchRequest({
+    ...request({ objectiveSha256: "e".repeat(64) }), fetchImpl: memory.fetchImpl
+  });
+  assert.deepEqual(conflict, { ok: false, code: "request_id_conflict" });
+});
+
+test("prepared patch requests are replayable without another reservation", async () => {
+  const memory = makeMemoryGitHub();
+  await reserveGithubNativePatchRequest({ ...request(), fetchImpl: memory.fetchImpl });
+  const finalized = await finalizeGithubNativePatchRequest({
+    token: TOKEN, requestId: REQUEST_ID, artifactPath: ARTIFACT_PATH,
+    artifactSha256: ARTIFACT_SHA, proposalId: PROPOSAL_ID,
+    validationMode: "bounded_hunk_validate_only", fetchImpl: memory.fetchImpl
+  });
+  const repeated = await reserveGithubNativePatchRequest({ ...request(), fetchImpl: memory.fetchImpl });
+  const loaded = await getGithubNativePatchRequest({ token: TOKEN, requestId: REQUEST_ID, fetchImpl: memory.fetchImpl });
+  const repeatedFinalize = await finalizeGithubNativePatchRequest({
+    token: TOKEN, requestId: REQUEST_ID, artifactPath: ARTIFACT_PATH,
+    artifactSha256: ARTIFACT_SHA, proposalId: PROPOSAL_ID,
+    validationMode: "bounded_hunk_validate_only", fetchImpl: memory.fetchImpl
+  });
+  assert.equal(finalized.ok, true);
+  assert.equal(repeated.prepared, true);
+  assert.equal(loaded.record.artifactSha256, ARTIFACT_SHA);
+  assert.equal(repeatedFinalize.alreadyFinalized, true);
+  assert.equal(memory.writes, 2);
+});
+
+test("failed requests remain terminal and cannot be silently retried", async () => {
+  const memory = makeMemoryGitHub();
+  await reserveGithubNativePatchRequest({ ...request(), fetchImpl: memory.fetchImpl });
+  const failed = await failGithubNativePatchRequest({
+    token: TOKEN, requestId: REQUEST_ID, failureCode: "ai_budget_exhausted",
+    fetchImpl: memory.fetchImpl
+  });
+  const repeated = await reserveGithubNativePatchRequest({ ...request(), fetchImpl: memory.fetchImpl });
+  assert.equal(failed.ok, true);
+  assert.equal(repeated.failed, true);
+  assert.equal(repeated.record.failureCode, "ai_budget_exhausted");
+});
