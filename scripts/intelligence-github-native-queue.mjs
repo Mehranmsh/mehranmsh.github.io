@@ -79,8 +79,9 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   const aiRepairTarget = aiRepairableCode && aiTargetAllowed ? candidateTarget : null;
   const aiRepairable = Boolean(aiRepairTarget);
   const repairTarget = deterministicTarget || aiRepairTarget;
-  const aiRepair = Boolean(aiRepairable && !deterministicTarget);
-  const repairable = Boolean(repairTarget && /^[a-f0-9]{40}$/.test(String(baseSha || "")));
+  const validBase = /^[a-f0-9]{40}$/.test(String(baseSha || ""));
+  const aiRepair = Boolean(aiRepairable && !deterministicTarget && validBase);
+  const repairable = Boolean(repairTarget && validBase);
   const id = randomUUID();
   let repairObjective = "";
   if (deterministicTarget) {
