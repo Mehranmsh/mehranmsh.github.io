@@ -24,7 +24,7 @@ test("GitHub-native executor never marks an unimplemented bounded repair as comp
       const fixture = path === "wrangler.jsonc"
         ? JSON.stringify({ vars: { MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }, triggers: { crons: [] } })
         : path === ".github/workflows/intelligence-github-native.yml"
-          ? 'name: native fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n'
+          ? 'name: native fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n    env:\n      MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev\n      MEHRAN_ORCHESTRATOR_TOKEN: secret\n'
         : "// fixture\n";
       writeFileSync(join(root, path), fixture + (path === ".github/workflows/intelligence-github-native.yml" ? "\nREPORTS_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}\n" : ""));
     }
