@@ -15,6 +15,7 @@ import {
   writeFileSync
 } from "node:fs";
 import { join } from "node:path";
+import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
 
 export const GITHUB_NATIVE_ROOT = "intelligence/github-native";
 export const GITHUB_NATIVE_QUEUE_DIR = join(GITHUB_NATIVE_ROOT, "queue");
@@ -59,23 +60,16 @@ export function listGithubNativeMissions(status = "queued") {
 }
 
 export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], runId = "" } = {}) {
-  const high = findings.filter(item => item?.severity === "high");
-  const medium = findings.filter(item => item?.severity === "medium");
-  if (!high.length && !medium.length) {
-    return {
-      skipped: true,
-      reason: "no_actionable_findings"
-    };
-  }
+  const actionable = findings.filter(item => item?.severity === "high" || item?.severity === "medium");
+  if (!actionable.length) return { skipped: true, reason: "no_actionable_findings" };
 
-  const top = [...high, ...medium].slice(0, 5);
-  const objective = [
-    "GitHub-native self-repair (no D1).",
-    "Deterministic repository checks only.",
-    "Findings:",
-    ...top.map((item, index) => `${index + 1}. [${item.severity}] ${item.code}: ${item.detail || ""}`.slice(0, 200))
-  ].join(" ").slice(0, 700);
-
+  // Only this exact, deterministic diagnostic can enter the code-repair lane.
+  // Never infer a target from free-form detail text.
+  const repairFinding = actionable.length === 1 ? actionable[0] : null;
+  const repairTarget = repairFinding?.code === "standalone_debugger_statement" &&
+    typeof repairFinding.targetPath === "string" && isAllowedPatchPath(repairFinding.targetPath)
+      ? repairFinding.targetPath : null;
+  const repairable = Boolean(repairTarget && /^[a-f0-9]{40}$/.test(String(baseSha || "")));
   const id = randomUUID();
   const mission = {
     schema_version: 1,
@@ -84,26 +78,28 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     created_at: new Date().toISOString(),
     base_sha: typeof baseSha === "string" ? baseSha.toLowerCase() : null,
     run_id: String(runId || "").slice(0, 40),
-    objective,
-    mode: "read_only_diagnostic",
+    objective: repairable
+      ? "Remove the single confirmed standalone debugger statement."
+      : ["GitHub-native diagnostic review (no D1).", "Unsupported or multiple findings require manual review.",
+          ...actionable.slice(0, 5).map((item, index) => `${index + 1}. [${item.severity}] ${item.code}: ${item.detail || ""}`.slice(0, 200))
+        ].join(" ").slice(0, 700),
+    mode: repairable ? "bounded_app_repair" : "read_only_diagnostic",
     scope: {
-      allowed_actions: [...ALLOWED_ACTIONS],
-      forbidden: [
-        "source_changes",
-        "patch_application",
-        "branch_creation",
-        "pull_request_creation",
-        "merge",
-        "deployment",
-        "secret_access",
-        "arbitrary_shell",
-        "changes_to_production_state",
-        "wallet_operations",
-        "ai_inference"
-      ],
-      inspect_paths: ["@app-inventory"]
+      allowed_actions: repairable
+        ? [...ALLOWED_ACTIONS, "run_repository_tests", "propose_code_patch"]
+        : [...ALLOWED_ACTIONS],
+      ...(repairable ? { patch_target_path: repairTarget } : {}),
+      forbidden: repairable
+        ? ["direct_source_writes","production_patch_application","unisolated_branch_creation",
+            "unverified_pull_request_creation","merge","deployment","secret_access",
+            "credential_or_token_output","wallet_data_access","wallet_operations",
+            "financial_operations","arbitrary_shell","changes_to_production_state"]
+        : ["source_changes","patch_application","branch_creation","pull_request_creation",
+            "merge","deployment","secret_access","arbitrary_shell","changes_to_production_state",
+            "wallet_operations","ai_inference"],
+      inspect_paths: repairable ? [repairTarget] : ["@app-inventory"]
     },
-    findings: top.map(item => ({
+    findings: actionable.slice(0, 5).map(item => ({
       severity: item.severity === "high" ? "high" : "medium",
       code: String(item.code || "unknown").slice(0, 64),
       detail: String(item.detail || "").slice(0, 240)
@@ -112,7 +108,6 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     d1_required: false,
     ai_required: false
   };
-
   return { skipped: false, mission };
 }
 
