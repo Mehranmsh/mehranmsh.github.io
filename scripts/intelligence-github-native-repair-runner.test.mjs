@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readdirSync, rmSync, chmodSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, chmodSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { delimiter } from "node:path";
 import { tmpdir } from "node:os";
@@ -8,7 +8,8 @@ import { join } from "node:path";
 import {
   isBoundedGithubNativeRepairMission,
   executeNextGithubNativeRepair,
-  fetchGithubNativeAiPatchProposal
+  fetchGithubNativeAiPatchProposal,
+  reconcileAwaitingMergeMissions
 } from "./intelligence-github-native-repair-runner.mjs";
 import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 
@@ -27,6 +28,7 @@ test("rejects stale repair bases without invoking AI or creating a proposal", as
     process.chdir(root);
     mkdirSync("intelligence/github-native/queue", { recursive: true });
     mkdirSync("intelligence/github-native/completed", { recursive: true });
+    mkdirSync("intelligence/github-native/awaiting_merge", { recursive: true });
     mkdirSync("intelligence/github-native/failed", { recursive: true });
     const mission = {
       id: "native-stale-repair-test",
@@ -190,7 +192,12 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     assert.equal(result.repair_merged, false);
     assert.match(result.pr_url, /pull\/99999$/);
     assert.deepEqual(readdirSync("intelligence/github-native/queue"), []);
-    assert.deepEqual(readdirSync("intelligence/github-native/completed"), ["mission.json"]);
+    assert.deepEqual(readdirSync("intelligence/github-native/completed"), []);
+    assert.deepEqual(readdirSync("intelligence/github-native/awaiting_merge"), ["mission.json"]);
+    const awaiting = JSON.parse(await import("node:fs").then(fs => fs.readFileSync("intelligence/github-native/awaiting_merge/mission.json", "utf8")));
+    assert.equal(awaiting.status, "awaiting_merge");
+    assert.equal(awaiting.outcome.repair_status, "awaiting_merge");
+    assert.equal(awaiting.outcome.pr_number, 99999);
     const pushed = execFileSync("git", ["--git-dir", remote, "show-ref", "--verify",
       "refs/heads/intelligence/github-native-native-e2e-repair-test"], { encoding: "utf8" });
     assert.match(pushed, /refs\/heads\/intelligence\/github-native-native-e2e-repair-test/);
@@ -204,4 +211,55 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     else process.env.GITHUB_TOKEN = previousGithubToken;
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+
+test("awaiting-merge reconciliation completes only after GitHub confirms merge", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-merge-reconcile-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const mission = { id: "merge-confirmed", status: "awaiting_merge", outcome: { success: true, pr_number: 41, pr_url: "https://github.com/Mehranmsh/mehranmsh.github.io/pull/41", repair_status: "awaiting_merge", repair_merged: false } };
+    writeFileSync("intelligence/github-native/awaiting_merge/mission.json", JSON.stringify(mission));
+    const result = reconcileAwaitingMergeMissions({ lookupPullRequest: () => ({ state: "closed", merged: true, mergedAt: "2026-12-09T20:00:00Z" }) });
+    assert.deepEqual(result, { checked: 1, completed: 1, failed: 0, still_open: 0, unavailable: 0 });
+    const saved = JSON.parse(readFileSync("intelligence/github-native/completed/mission.json", "utf8"));
+    assert.equal(saved.status, "completed");
+    assert.equal(saved.outcome.repair_merged, true);
+    assert.equal(saved.outcome.repair_status, "merged");
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("open PRs and unavailable GitHub lookups remain awaiting merge", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-merge-pending-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    writeFileSync("intelligence/github-native/awaiting_merge/open.json", JSON.stringify({ id: "open", status: "awaiting_merge", outcome: { pr_number: 42 } }));
+    writeFileSync("intelligence/github-native/awaiting_merge/unavailable.json", JSON.stringify({ id: "unavailable", status: "awaiting_merge", outcome: { pr_number: 43 } }));
+    const result = reconcileAwaitingMergeMissions({ lookupPullRequest: number => {
+      if (number === 42) return { state: "open", merged: false, mergedAt: null };
+      throw new Error("temporary api failure");
+    } });
+    assert.deepEqual(result, { checked: 1, completed: 0, failed: 0, still_open: 1, unavailable: 1 });
+    assert.deepEqual(readdirSync("intelligence/github-native/awaiting_merge").sort(), ["open.json", "unavailable.json"]);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("closed unmerged PRs are failed, never marked completed", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-merge-closed-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    writeFileSync("intelligence/github-native/awaiting_merge/closed.json", JSON.stringify({ id: "closed", status: "awaiting_merge", outcome: { pr_number: 44 } }));
+    const result = reconcileAwaitingMergeMissions({ lookupPullRequest: () => ({ state: "closed", merged: false, mergedAt: null }) });
+    assert.equal(result.failed, 1);
+    assert.equal(readdirSync("intelligence/github-native/completed").length, 0);
+    const saved = JSON.parse(readFileSync("intelligence/github-native/failed/closed.json", "utf8"));
+    assert.equal(saved.outcome.repair_status, "closed_unmerged");
+    assert.equal(saved.outcome.repair_merged, false);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });

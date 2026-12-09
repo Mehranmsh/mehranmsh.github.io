@@ -20,6 +20,7 @@ import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
 export const GITHUB_NATIVE_ROOT = "intelligence/github-native";
 export const GITHUB_NATIVE_QUEUE_DIR = join(GITHUB_NATIVE_ROOT, "queue");
 export const GITHUB_NATIVE_COMPLETED_DIR = join(GITHUB_NATIVE_ROOT, "completed");
+export const GITHUB_NATIVE_AWAITING_MERGE_DIR = join(GITHUB_NATIVE_ROOT, "awaiting_merge");
 export const GITHUB_NATIVE_FAILED_DIR = join(GITHUB_NATIVE_ROOT, "failed");
 
 const ALLOWED_ACTIONS = Object.freeze([
@@ -30,7 +31,7 @@ const ALLOWED_ACTIONS = Object.freeze([
 ]);
 
 function ensureDirs() {
-  for (const dir of [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR]) {
+  for (const dir of [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR]) {
     mkdirSync(dir, { recursive: true });
   }
 }
@@ -47,6 +48,7 @@ export function listGithubNativeMissions(status = "queued") {
   ensureDirs();
   const dir =
     status === "completed" ? GITHUB_NATIVE_COMPLETED_DIR :
+    status === "awaiting_merge" ? GITHUB_NATIVE_AWAITING_MERGE_DIR :
     status === "failed" ? GITHUB_NATIVE_FAILED_DIR :
     GITHUB_NATIVE_QUEUE_DIR;
   return readdirSync(dir)
@@ -352,9 +354,11 @@ export function githubNativeQueueDigest() {
   ensureDirs();
   const queued = listGithubNativeMissions("queued");
   const completed = listGithubNativeMissions("completed");
+  const awaitingMerge = listGithubNativeMissions("awaiting_merge");
   const failed = listGithubNativeMissions("failed");
   return {
     queued: queued.length,
+    awaiting_merge: awaitingMerge.length,
     completed: completed.length,
     failed: failed.length,
     nextMissionId: queued[0]?.mission?.id || null
