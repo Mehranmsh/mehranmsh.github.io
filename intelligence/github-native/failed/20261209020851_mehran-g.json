@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "id": "mehran-github-native-test-lane-2026-12-09-b1",
+  "source": "private_github_inbox",
+  "inbox_name": "mehran-github-native-test-lane-2026-12-09-b1.json",
+  "inbox_sha": "6fd374e5547c15d00edcb97d94732e19255aba08",
+  "source_mission_id": "mehran-github-native-test-lane-2026-12-09-b1",
+  "title": "Re-run same-commit repository tests with detailed failure evidence",
+  "source_schema_version": 1,
+  "created_at": "2026-12-09T02:08:51.833Z",
+  "base_sha": "c8b4713c73a1f873111798e875b632171ca3ccda",
+  "objective": "Run the complete repository test lane against the exact immutable GitHub-native tick commit after diagnostic failure-evidence patch #781. Preserve up to eight bounded failed test names, truncation count, and failure classification in the tick artifact. Report exact SHA and test counts. Do not modify source files, create patches, open pull requests, merge, deploy, call Cloudflare D1, or consume AI inference quota.",
+  "mode": "read_only_diagnostic",
+  "scope": {
+    "mode": "read_only_diagnostic",
+    "allowed_actions": [
+      "inspect_repository",
+      "source_security_audit",
+      "repository_quality_check",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "source_changes",
+      "patch_application",
+      "branch_creation",
+      "pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "changes_to_production_state",
+      "cloudflare_d1",
+      "ai_inference"
+    ]
+  },
+  "known_evidence": [],
+  "status": "failed",
+  "d1_required": false,
+  "ai_required": false,
+  "outcome": {
+    "mission_id": "mehran-github-native-test-lane-2026-12-09-b1",
+    "mode": "github_native",
+    "d1_required": false,
+    "ai_required": false,
+    "base_sha": "c8b4713c73a1f873111798e875b632171ca3ccda",
+    "started_at": "2026-12-09T02:09:27.167Z",
+    "finished_at": "2026-12-09T02:09:27.167Z",
+    "success": false,
+    "checks": [
+      {
+        "name": "action_dispatch:inspect_repository",
+        "passed": true,
+        "detail": "complete_source_inventory_syntax_and_import_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:source_security_audit",
+        "passed": true,
+        "detail": "six_bounded_static_security_checks_passed"
+      },
+      {
+        "name": "action_dispatch:repository_quality_check",
+        "passed": true,
+        "detail": "deterministic_repository_quality_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:run_repository_tests",
+        "passed": false,
+        "base_sha": "c8b4713c73a1f873111798e875b632171ca3ccda",
+        "tests_passed": 1003,
+        "tests_failed": 2,
+        "tests_total": 1005,
+        "failure_class": "test_failure_unclassified",
+        "failed_tests": [
+          "does not retry generated diff failures without exact context-only evidence",
+          "Worker invalidates only the exact stale checkpoint and schedules a bounded retry"
+        ],
+        "failed_tests_truncated": 0,
+        "detail": "same_commit_repository_tests_failed"
+      },
+      {
+        "name": "path_exists:worker.js",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:wrangler.jsonc",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-tick.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-queue.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:.github/workflows/intelligence-github-native.yml",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "no_minute_level_cron",
+        "passed": true,
+        "detail": "ok"
+      }
+    ],
+    "failed_checks": [
+      "action_dispatch:run_repository_tests"
+    ],
+    "objective": "Run the complete repository test lane against the exact immutable GitHub-native tick commit after diagnostic failure-evidence patch #781. Preserve up to eight bounded failed test names, truncation count, and failure classification in the tick artifact. Report exact SHA and test counts. Do not modify source files, create patches, open pull requests, merge, deploy, call Cloudflare D1, or consume AI inference quota."
+  }
+}
