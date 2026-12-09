@@ -61,7 +61,7 @@ test("AI patch client authenticates to the fixed Worker origin and verifies immu
   const created = await createPatchArtifactRecord({
     proposalId: "123e4567-e89b-42d3-a456-426614174000",
     createdAt: "2026-12-09T00:00:00.000Z",
-    baseSha, targetPath, summary: "Correct the bounded example regression", diff
+    baseSha, targetPath, targetPaths: [targetPath], summary: "Correct the bounded example regression", diff
   });
   assert.equal(created.ok, true);
   let requested;
