@@ -133,7 +133,7 @@ test("Python relative import diagnostics resolve package and parent-package targ
   assert.deepEqual(continuedImport.map(item => item.present), [true]);
   const incompleteImport = inspectPythonRelativeImports(
     "ai-singer/pkg/worker.py",
-    "from . import (\\n    constants,\\n",
+    "from . import (\n    constants,\n",
     path => path === "ai-singer/pkg/constants.py"
   );
   assert.deepEqual(incompleteImport, []);
