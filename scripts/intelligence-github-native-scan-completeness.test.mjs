@@ -158,6 +158,18 @@ test("Python relative import diagnostics resolve package and parent-package targ
   assert.equal(missing.length, 1);
   assert.equal(missing[0].present, false);
   assert.equal(missing[0].target, ".missing_module");
+  const beyondRoot = inspectPythonRelativeImports(
+    "ai-singer/pkg/worker.py",
+    "from ... import outside_package\n",
+    () => true
+  );
+  assert.deepEqual(beyondRoot.map(item => item.present), [false]);
+  const rootLevelRelative = inspectPythonRelativeImports(
+    "worker.py",
+    "from . import sibling\n",
+    () => true
+  );
+  assert.deepEqual(rootLevelRelative.map(item => item.present), [false]);
 });
 
 test("diagnostic source scope excludes protected, test, Python, and non-allowlisted files", () => {
