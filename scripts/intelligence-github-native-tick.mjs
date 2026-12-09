@@ -9,7 +9,7 @@ import { readFileSync, existsSync, writeFileSync, readdirSync, mkdtempSync, rmSy
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
-import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { buildIntelligenceStaticSecurityAudit } from "./intelligence-static-security-audit.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
@@ -441,7 +441,7 @@ function inspectQueueIntegrity(findings) {
 export function findStandaloneDebuggerStatements(sourceFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
   const findings = [];
   for (const path of sourceFiles) {
-    if (!isAllowedPatchPath(path)) continue;
+    if (!isAllowedPatchPath(path) || isTestSourcePath(path)) continue;
     let source = "";
     try { source = readSource(path); } catch (error) { noteScanReadError(onReadError, path, "read_debugger_scan_source", error); continue; }
     const debuggerLines = String(source).split("\n")
