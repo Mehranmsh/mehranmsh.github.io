@@ -17,7 +17,7 @@ import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
 import { verifyPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import {
-  GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR,
+  GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR,
   listGithubNativeMissions
 } from "./intelligence-github-native-queue.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
@@ -55,17 +55,79 @@ function safeTargetSource(workspace, targetPath) {
   return readFileSync(real, "utf8");
 }
 
-function finishMission(entry, outcome) {
-  mkdirSync(GITHUB_NATIVE_COMPLETED_DIR, { recursive: true });
-  mkdirSync(GITHUB_NATIVE_FAILED_DIR, { recursive: true });
-  const succeeded = outcome.success === true;
-  const destination = join(succeeded ? GITHUB_NATIVE_COMPLETED_DIR : GITHUB_NATIVE_FAILED_DIR, entry.name);
+function moveMissionState(entry, status, outcome) {
+  const directories = {
+    awaiting_merge: GITHUB_NATIVE_AWAITING_MERGE_DIR,
+    completed: GITHUB_NATIVE_COMPLETED_DIR,
+    failed: GITHUB_NATIVE_FAILED_DIR
+  };
+  const targetDir = directories[status];
+  if (!targetDir) throw new Error("invalid_repair_mission_state");
+  mkdirSync(targetDir, { recursive: true });
   writeFileSync(entry.path, JSON.stringify({
-    ...entry.mission,
-    status: succeeded ? "completed" : "failed",
-    outcome
+    ...entry.mission, status, outcome
   }, null, 2) + "\n");
-  renameSync(entry.path, destination);
+  const destination = join(targetDir, entry.name);
+  if (entry.path !== destination) renameSync(entry.path, destination);
+}
+
+function finishMission(entry, outcome) {
+  if (outcome.success === true && outcome.auto_merge_queued === true) {
+    outcome = { ...outcome, repair_status: "awaiting_merge", repair_merged: false };
+    moveMissionState(entry, "awaiting_merge", outcome);
+    return;
+  }
+  moveMissionState(entry, outcome.success === true ? "completed" : "failed", outcome);
+}
+
+/**
+ * Reconcile queued PRs against GitHub's authoritative merge state.
+ * Lookup failures are non-terminal: the mission remains awaiting_merge.
+ */
+export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
+  const lookup = lookupPullRequest || (number => {
+    const result = run("gh", ["pr", "view", String(number), "--repo", REPOSITORY,
+      "--json", "state,mergedAt,url"], { allowFailure: true, timeout: 60000 });
+    if (result.error || result.status !== 0) throw new Error("pull_request_state_unavailable");
+    return JSON.parse(result.stdout || "{}");
+  });
+  const entries = listGithubNativeMissions("awaiting_merge");
+  const summary = { checked: 0, completed: 0, failed: 0, still_open: 0, unavailable: 0 };
+  for (const entry of entries) {
+    const outcome = entry.mission?.outcome || {};
+    const number = Number(outcome.pr_number);
+    if (!Number.isSafeInteger(number) || number < 1) {
+      summary.unavailable += 1;
+      continue;
+    }
+    let pr;
+    try {
+      pr = lookup(number);
+      if (!pr || !["open", "closed"].includes(pr.state)) throw new Error("invalid_pull_request_state");
+    } catch {
+      summary.unavailable += 1;
+      continue;
+    }
+    summary.checked += 1;
+    if (pr.merged === true || (typeof pr.mergedAt === "string" && pr.mergedAt.length > 0)) {
+      const mergedOutcome = {
+        ...outcome, success: true, repair_status: "merged", repair_merged: true,
+        merged_at: pr.mergedAt || new Date().toISOString()
+      };
+      moveMissionState(entry, "completed", mergedOutcome);
+      summary.completed += 1;
+    } else if (pr.state === "closed") {
+      const failedOutcome = {
+        ...outcome, success: false, repair_status: "closed_unmerged",
+        repair_merged: false, error: "pull_request_closed_without_merge"
+      };
+      moveMissionState(entry, "failed", failedOutcome);
+      summary.failed += 1;
+    } else {
+      summary.still_open += 1;
+    }
+  }
+  return summary;
 }
 
 export async function fetchGithubNativeAiPatchProposal({
@@ -253,6 +315,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
       d1_required: false, ai_required: aiRequired, repair_rule: route.repairRuleId || null,
       ai_request_id: aiRequestId,
       target_path: targetPath, base_sha: baseSha, pr_url: prUrl,
+      pr_number: Number(prUrl.match(/\/pull\/(\d+)/)?.[1] || 0),
       isolated_tests: { passed: testEvidence.summary.passed, failed: testEvidence.summary.failed },
       auto_merge_queued: autoMergeQueued,
       repair_status: autoMergeQueued ? "auto_merge_queued" : "pr_created_auto_merge_not_queued",
@@ -281,6 +344,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
 
 if (process.argv[1]?.endsWith("intelligence-github-native-repair-runner.mjs")) {
   const baseSha = run("git", ["rev-parse", "HEAD"]).stdout.trim().toLowerCase();
+  const reconciliation = reconcileAwaitingMergeMissions();
+  console.log(JSON.stringify({ reconciliation }, null, 2));
   const outcome = await executeNextGithubNativeRepair({
     baseSha, runId: process.env.GITHUB_RUN_ID || "",
     agentUrl: process.env.MEHRAN_AGENT_URL || DEFAULT_AGENT_URL,
