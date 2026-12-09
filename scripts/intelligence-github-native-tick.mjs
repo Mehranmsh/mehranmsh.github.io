@@ -520,9 +520,11 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
     const level = match[1].length;
     const module = match[2] || "";
     let base = dirname(sourcePath);
-    for (let index = 1; index < level; index += 1) base = dirname(base);
+    const packageDepth = sourcePath.split(/[\\/]/).filter(Boolean).length - 1;
+    const beyondPackageRoot = level - 1 >= packageDepth;
+    for (let index = 1; index < level && !beyondPackageRoot; index += 1) base = dirname(base);
     const modulePath = module ? join(base, ...module.split(".")) : base;
-    const candidates = module
+    const candidates = beyondPackageRoot ? [] : module
       ? [modulePath + ".py", join(modulePath, "__init__.py")]
       : [];
     if (!module) {
