@@ -6,6 +6,7 @@ import {
   extractExternalHtmlScripts,
   extractHtmlMediaReferences,
   extractInlineHtmlScripts,
+  inspectRepositoryJsonFiles,
   inspectWorkflowYamlSyntax,
   summarizeRepositoryScanCompleteness
 } from "./intelligence-github-native-tick.mjs";
@@ -75,4 +76,26 @@ on:
 
 test("source scan capacity has bounded headroom above the current 300 checked items", () => {
   assert.equal(GITHUB_NATIVE_SOURCE_SCAN_LIMIT, 400);
+});
+
+
+test("JSON integrity scan distinguishes valid, malformed, and unreadable files", () => {
+  const readErrors = [];
+  const sources = new Map([
+    ["valid.json", '{"ok":true}'],
+    ["broken.json", '{"ok":']
+  ]);
+  const checks = inspectRepositoryJsonFiles(
+    ["valid.json", "broken.json", "locked.json"],
+    path => {
+      if (!sources.has(path)) throw new Error("EACCES");
+      return sources.get(path);
+    },
+    item => readErrors.push(item)
+  );
+  assert.deepEqual(checks.map(item => item.passed), [true, false, false]);
+  assert.equal(checks[1].reason, "invalid_json");
+  assert.equal(checks[2].reason, "unreadable");
+  assert.equal(readErrors.length, 1);
+  assert.equal(readErrors[0].path, "locked.json");
 });
