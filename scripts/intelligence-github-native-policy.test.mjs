@@ -218,6 +218,10 @@ test("GitHub-native diagnosis resolves every relative import in the checked-in c
   assert.deepEqual(missing, []);
   assert.equal(observed.sourceScan.truncated, false);
   assert.equal(observed.sourceScan.filesDiscovered, observed.sourceScan.filesChecked);
+  assert.equal(observed.securityAudit.summary.status, "passed");
+  assert.equal(dispatchGithubNativeAction("inspect_repository", observed).passed, true);
+  assert.equal(dispatchGithubNativeAction("repository_quality_check", observed).passed, true);
+  assert.equal(dispatchGithubNativeAction("source_security_audit", observed).passed, true);
   assert.ok(observed.syntaxChecks.every(item => item.passed === true));
   assert.ok(observed.workflowInventory.length > 0);
   assert.ok(observed.queueIntegrity && Array.isArray(observed.queueIntegrity.malformed));
