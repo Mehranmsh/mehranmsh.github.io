@@ -1,4 +1,4 @@
-import { isAllowedPatchPath, validatePatchProposal } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isTestSourcePath, validatePatchProposal } from "./intelligence-patch-policy.mjs";
 
 const RULES = Object.freeze({
   "remove-standalone-debugger-v1": Object.freeze({
@@ -48,6 +48,7 @@ export function buildDeterministicRepairPatch({ ruleId, baseSha, targetPath, sou
   if (typeof ruleId !== "string" || !Object.hasOwn(RULES, ruleId)) return fail("unknown_deterministic_rule");
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) return fail("invalid_base_sha");
   if (!isAllowedPatchPath(targetPath)) return fail("path_not_allowed");
+  if (isTestSourcePath(targetPath)) return fail("test_target_not_repairable");
   if (typeof source !== "string" || !source.length || new TextEncoder().encode(source).byteLength > 128 * 1024) return fail("invalid_source");
   if (source.includes("\r")) return fail("unsupported_source_encoding");
 
