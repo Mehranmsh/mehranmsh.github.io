@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "id": "97db9b85-6bfc-4759-9452-388b341edb9a",
+  "source": "github_native_self_repair",
+  "created_at": "2026-12-09T04:22:15.595Z",
+  "base_sha": "a52adb642df14374604ac679a37e73433126118a",
+  "run_id": "48227876379",
+  "objective": "GitHub-native diagnostic review (no D1). Unsupported or multiple findings require manual review. 1. [high] html_media_target_missing: index.html -> img[src] '+localProfile.photo+' 2. [high] html_media_target_missing: index.html -> img[src] '+sx(url)+' 3. [high] html_media_target_missing: index.html -> video[src] '+sx(media.data)+' 4. [high] html_media_target_missing: index.html -> img[src] '+sx(media.data)+' 5. [high] html_media_target_missing: index.html -> img[src] '+sx(p.url)+'",
+  "mode": "read_only_diagnostic",
+  "scope": {
+    "allowed_actions": [
+      "inspect_repository",
+      "repository_quality_check",
+      "source_security_audit"
+    ],
+    "forbidden": [
+      "source_changes",
+      "patch_application",
+      "branch_creation",
+      "pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "changes_to_production_state",
+      "wallet_operations",
+      "ai_inference"
+    ],
+    "inspect_paths": [
+      "@app-inventory"
+    ]
+  },
+  "findings": [
+    {
+      "severity": "high",
+      "code": "html_media_target_missing",
+      "detail": "index.html -> img[src] '+localProfile.photo+'"
+    },
+    {
+      "severity": "high",
+      "code": "html_media_target_missing",
+      "detail": "index.html -> img[src] '+sx(url)+'"
+    },
+    {
+      "severity": "high",
+      "code": "html_media_target_missing",
+      "detail": "index.html -> video[src] '+sx(media.data)+'"
+    },
+    {
+      "severity": "high",
+      "code": "html_media_target_missing",
+      "detail": "index.html -> img[src] '+sx(media.data)+'"
+    },
+    {
+      "severity": "high",
+      "code": "html_media_target_missing",
+      "detail": "index.html -> img[src] '+sx(p.url)+'"
+    }
+  ],
+  "status": "completed",
+  "d1_required": false,
+  "ai_required": false,
+  "outcome": {
+    "mission_id": "97db9b85-6bfc-4759-9452-388b341edb9a",
+    "mode": "github_native",
+    "d1_required": false,
+    "ai_required": false,
+    "base_sha": "a52adb642df14374604ac679a37e73433126118a",
+    "started_at": "2026-12-09T04:22:15.596Z",
+    "finished_at": "2026-12-09T04:22:15.596Z",
+    "success": true,
+    "checks": [
+      {
+        "name": "action_dispatch:inspect_repository",
+        "passed": true,
+        "detail": "complete_source_inventory_syntax_and_import_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:repository_quality_check",
+        "passed": true,
+        "detail": "deterministic_repository_quality_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:source_security_audit",
+        "passed": true,
+        "detail": "six_bounded_static_security_checks_passed"
+      },
+      {
+        "name": "path_exists:worker.js",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:wrangler.jsonc",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-tick.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-queue.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:.github/workflows/intelligence-github-native.yml",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "no_minute_level_cron",
+        "passed": true,
+        "detail": "ok"
+      }
+    ],
+    "failed_checks": [],
+    "objective": "GitHub-native diagnostic review (no D1). Unsupported or multiple findings require manual review. 1. [high] html_media_target_missing: index.html -> img[src] '+localProfile.photo+' 2. [high] html_media_target_missing: index.html -> img[src] '+sx(url)+' 3. [high] html_media_target_missing: index.html -> video[src] '+sx(media.data)+' 4. [high] html_media_target_missing: index.html -> img[src] '+sx(media.data)+' 5. [high] html_media_target_missing: index.html -> img[src] '+sx(p.url)+'"
+  }
+}
