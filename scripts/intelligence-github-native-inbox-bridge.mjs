@@ -64,6 +64,32 @@ function alreadyQueued(missionId) {
   return [...queued, ...completed, ...failed].some(entry => entry.mission?.id === missionId || entry.mission?.inbox_name === missionId);
 }
 
+export function normalizePrivateInboxMissionScope(mission) {
+  const sourceMode = mission.scope?.mode || "read_only_diagnostic";
+  let normalizedMode = sourceMode;
+  let normalizedScope = { ...(mission.scope || {}) };
+  if (sourceMode === "auto_classify") {
+    const classification = classifyPrivateIntelligenceMission(mission);
+    if (classification.mode === "needs_owner_scope") {
+      return { ok: false, reason: classification.reason };
+    }
+    normalizedMode = classification.mode;
+    normalizedScope.mode = normalizedMode;
+    if (normalizedMode === "read_only_diagnostic") {
+      normalizedScope.allowed_actions = (normalizedScope.allowed_actions || [])
+        .filter(action => action !== "propose_code_patch");
+      delete normalizedScope.patch_target_path;
+      delete normalizedScope.patch_target_paths;
+      normalizedScope.forbidden = [
+        "source_changes", "patch_application", "branch_creation",
+        "pull_request_creation", "merge", "deployment", "secret_access",
+        "arbitrary_shell", "changes_to_production_state"
+      ];
+    }
+  }
+  return { ok: true, mode: normalizedMode, scope: normalizedScope };
+}
+
 /**
  * Import up to maxItems pending inbox missions into the github-native queue.
  */
@@ -152,30 +178,14 @@ export async function bridgePrivateInboxToGithubNativeQueue({
       continue;
     }
 
-    const sourceMode = mission.scope?.mode || "read_only_diagnostic";
-    let normalizedMode = sourceMode;
-    let normalizedScope = { ...(mission.scope || {}) };
-    if (sourceMode === "auto_classify") {
-      const classification = classifyPrivateIntelligenceMission(mission);
-      if (classification.mode === "needs_owner_scope") {
-        rejected++;
-        rejections.push({ name: entry.name, reason: classification.reason });
-        continue;
-      }
-      normalizedMode = classification.mode;
-      normalizedScope.mode = normalizedMode;
-      if (normalizedMode === "read_only_diagnostic") {
-        normalizedScope.allowed_actions = (normalizedScope.allowed_actions || [])
-          .filter(action => action !== "propose_code_patch");
-        delete normalizedScope.patch_target_path;
-        delete normalizedScope.patch_target_paths;
-        normalizedScope.forbidden = [
-          "source_changes", "patch_application", "branch_creation",
-          "pull_request_creation", "merge", "deployment", "secret_access",
-          "arbitrary_shell", "changes_to_production_state"
-        ];
-      }
+    const normalizedResult = normalizePrivateInboxMissionScope(mission);
+    if (!normalizedResult.ok) {
+      rejected++;
+      rejections.push({ name: entry.name, reason: normalizedResult.reason });
+      continue;
     }
+    const normalizedMode = normalizedResult.mode;
+    const normalizedScope = normalizedResult.scope;
     const normalized = {
       schema_version: 1,
       id: missionId,
