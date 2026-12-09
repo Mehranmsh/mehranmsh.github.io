@@ -122,3 +122,46 @@ test("diagnostic mission cannot complete until requested actions have real dispa
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("single safe JavaScript syntax and import findings become bounded AI repair missions", async () => {
+  const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const syntax = buildGithubNativeSelfRepairMission({
+    baseSha: "a".repeat(40),
+    findings: [{
+      severity: "high", code: "critical_source_syntax_invalid",
+      targetPath: "scripts/example.mjs", detail: "Unexpected token at line 12"
+    }]
+  });
+  assert.equal(syntax.mission.mode, "bounded_app_repair");
+  assert.equal(syntax.mission.scope.patch_target_path, "scripts/example.mjs");
+  assert.equal(syntax.mission.scope.ai_patch_allowed, true);
+  assert.equal(syntax.mission.ai_required, true);
+  assert.equal(syntax.mission.d1_required, false);
+  assert.ok(!syntax.mission.scope.forbidden.includes("ai_inference"));
+
+  const missingImport = buildGithubNativeSelfRepairMission({
+    baseSha: "b".repeat(40),
+    findings: [{
+      severity: "high", code: "relative_import_target_missing",
+      targetPath: "scripts/example.mjs", missingSpecifier: "./missing-helper.mjs",
+      detail: "scripts/example.mjs -> ./missing-helper.mjs"
+    }]
+  });
+  assert.equal(missingImport.mission.scope.patch_target_path, "scripts/example.mjs");
+  assert.equal(missingImport.mission.ai_required, true);
+  assert.match(missingImport.mission.objective, /missing-helper\.mjs/);
+});
+
+test("AI repair mission builder excludes Worker control plane, tests, and untrusted target inference", async () => {
+  const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  for (const targetPath of ["worker.js", "scripts/intelligence-github-native-tick.mjs", "scripts/example.test.mjs"]) {
+    const result = buildGithubNativeSelfRepairMission({
+      baseSha: "a".repeat(40),
+      findings: [{ severity: "high", code: "critical_source_syntax_invalid", targetPath, detail: "syntax failure" }]
+    });
+    assert.equal(result.mission.mode, "read_only_diagnostic");
+    assert.equal(result.mission.ai_required, false);
+    assert.equal(result.mission.scope.ai_patch_allowed, undefined);
+  }
+});
