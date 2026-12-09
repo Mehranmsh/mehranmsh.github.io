@@ -2,6 +2,7 @@ import { buildDeterministicRoutinePlan, bindTrustedIntelligenceMissionBaseSha } 
 import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";
 import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";
 import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";
+import { generateGithubNativePatchProposal } from "./scripts/intelligence-github-native-patch-generation.mjs";
 import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";
 import { selectDeterministicRepairRuleForObjective } from "./scripts/intelligence-repair-routing.mjs";
 import { isAllowedPatchPath, isAllowedInspectionPath, normalizeInspectionPaths } from "./scripts/intelligence-patch-policy.mjs";
@@ -8352,13 +8353,15 @@ export default {
     const method = request.method;
 
     try {
+      const githubNativePatchGenerationRoute =
+        path === "/agent/v1/github-native/patch-proposals/generate" && method === "POST";
       const needsDB =
         path.startsWith("/projects") ||
         path.startsWith("/social") ||
         path.startsWith("/music/") ||
         path.startsWith("/admin/") ||
         path.startsWith("/intelligence/") ||
-        path.startsWith("/agent/v1/") ||
+        (path.startsWith("/agent/v1/") && !githubNativePatchGenerationRoute) ||
         path === "/mcp" ||
         path === "/auth";
 
@@ -8367,7 +8370,7 @@ export default {
       }
 
       if (path.startsWith("/agent/v1/")) {
-        const ownerOrchestrationRoute = (path === "/agent/v1/d1/self-diagnostics" && method === "GET") || (path === "/agent/v1/patch-proposals/pending" && method === "GET") || (path === "/agent/v1/patch-proposals/claim" && method === "POST") || (path === "/agent/v1/patch-proposals/complete" && method === "POST") || (path === "/agent/v1/repository/analyze" && method === "POST") || (path === "/agent/v1/missions/plan" && method === "POST") || (path === "/agent/v1/missions/generate" && method === "POST") || (path === "/agent/v1/work-packages" && method === "POST") || (path === "/agent/v1/work-packages/pending-finalization" && method === "GET") || (path.startsWith("/agent/v1/work-packages/") && method === "GET") || (path === "/agent/v1/notifications/next" && method === "GET") || (path === "/agent/v1/notifications/status" && method === "GET") || (path.startsWith("/agent/v1/notifications/") && method === "POST");
+        const ownerOrchestrationRoute = (path === "/agent/v1/github-native/patch-proposals/generate" && method === "POST") || (path === "/agent/v1/d1/self-diagnostics" && method === "GET") || (path === "/agent/v1/patch-proposals/pending" && method === "GET") || (path === "/agent/v1/patch-proposals/claim" && method === "POST") || (path === "/agent/v1/patch-proposals/complete" && method === "POST") || (path === "/agent/v1/repository/analyze" && method === "POST") || (path === "/agent/v1/missions/plan" && method === "POST") || (path === "/agent/v1/missions/generate" && method === "POST") || (path === "/agent/v1/work-packages" && method === "POST") || (path === "/agent/v1/work-packages/pending-finalization" && method === "GET") || (path.startsWith("/agent/v1/work-packages/") && method === "GET") || (path === "/agent/v1/notifications/next" && method === "GET") || (path === "/agent/v1/notifications/status" && method === "GET") || (path.startsWith("/agent/v1/notifications/") && method === "POST");
         const configuredToken = ownerOrchestrationRoute
           ? (typeof env.MEHRAN_ORCHESTRATOR_TOKEN === "string" ? env.MEHRAN_ORCHESTRATOR_TOKEN : "")
           : (typeof env.MEHRAN_AGENT_TOKEN === "string" ? env.MEHRAN_AGENT_TOKEN : "");
@@ -8389,6 +8392,58 @@ export default {
         if (path === "/agent/v1/ai-diagnostics/archive" && method === "POST") {
           const archived = await archiveLatestIntelligenceAIProviderDiagnostics(env);
           return json({success:true,...archived},archived.stored?200:202);
+        }
+        if (githubNativePatchGenerationRoute) {
+          const body = await readBody(request);
+          const requestKeys = body && Object.keys(body).sort().join(",");
+          const singleRequest = requestKeys === "baseSha,objective,requestId,targetPath";
+          const multiRequest = requestKeys === "baseSha,objective,requestId,targetPaths";
+          const targetPaths = Array.isArray(body?.targetPaths) ? body.targetPaths : [body?.targetPath];
+          if (!body || (!singleRequest && !multiRequest) ||
+              typeof body.baseSha !== "string" || !/^[a-f0-9]{40}$/.test(body.baseSha) ||
+              typeof body.requestId !== "string" || !/^[a-f0-9]{64}$/.test(body.requestId) ||
+              typeof body.objective !== "string" || body.objective.trim().length < 12 ||
+              body.objective.length > 800 || !Array.isArray(targetPaths) ||
+              targetPaths.length < (multiRequest ? 2 : 1) || targetPaths.length > 4 ||
+              new Set(targetPaths).size !== targetPaths.length || !targetPaths.every(isAllowedPatchPath)) {
+            return error("A bounded immutable-base patch request with allowlisted targets is required.",400);
+          }
+          const runAI = async ({ messages, maxTokens, temperature }) => {
+            try {
+              const routed = await runIntelligenceAI(env, {
+                messages, purpose: "patch_generation", jsonMode: true, temperature, maxTokens,
+                cloudflareReservation: multiRequest ? 180 : 100,
+                automatic: true, operation: "patch_proposal"
+              });
+              const text = extractPatchModelText(routed?.result);
+              if (typeof text !== "string" || !text.trim()) {
+                return { ok: false, code: "model_output_invalid" };
+              }
+              return { ok: true, text, provider: routed.provider, model: routed.model };
+            } catch (error) {
+              const attempts = Array.isArray(error?.providerAttempts) ? error.providerAttempts : [];
+              await recordIntelligenceAIProviderDiagnostics(env, body.requestId, attempts);
+              return {
+                ok: false,
+                code: /^[a-z0-9_]{1,64}$/.test(String(error?.code || ""))
+                  ? String(error.code) : "model_request_failed"
+              };
+            }
+          };
+          const generated = await generateGithubNativePatchProposal({ env, body, runAI });
+          if (!generated.ok) {
+            const status = generated.code === "ai_budget_exhausted" ? 429 :
+              generated.code === "ai_patch_generation_disabled_by_owner_policy" ? 403 :
+              ["patch_request_in_progress","stale_base_sha","request_id_conflict"].includes(generated.code) ? 409 :
+              ["private_reports_store_unavailable","private_artifact_store_failed","request_ledger_read_failed",
+                "request_ledger_write_failed","request_finalization_failed"].includes(generated.code) ? 503 : 422;
+            return json({
+              success: false,
+              error: "GitHub-native patch generation rejected: " + String(generated.code || "unknown"),
+              ...(generated.diagnostic ? { diagnostic: generated.diagnostic } : {})
+            },status);
+          }
+          return json({ success: true, ...generated },200);
         }
         await runIntelligenceD1OperationWithRetry(() => ensureIntelligenceTaskTable(env));
         await runIntelligenceD1OperationWithRetry(() => ensureIntelligenceProtocolTables(env));
