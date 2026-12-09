@@ -48,6 +48,9 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Keep repair execution disabled until diagnosis and the repair engine are fully verified.
+    env:
+      MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: "false"
     steps:
       - name: Check out main
         uses: actions/checkout@v4
@@ -90,6 +93,7 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Execute one bounded repair and open a gated PR
+        if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
         id: deterministic_repair
         env:
           GH_TOKEN: ${{ github.token }}
