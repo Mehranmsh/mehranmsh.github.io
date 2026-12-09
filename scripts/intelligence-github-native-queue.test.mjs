@@ -187,8 +187,8 @@ test("every diagnostic finding has an explicit repairability lane", async () => 
   assert.equal(summary.total, 20);
   assert.equal(summary.deterministic, 1);
   assert.equal(summary.ai_assisted, 2);
-  assert.equal(summary.blocked, 11);
-  assert.equal(summary.manual_review, 6);
+  assert.equal(summary.blocked, 12);
+  assert.equal(summary.manual_review, 5);
   for (const finding of findings) {
     const classification = classifyGithubNativeFinding(finding);
     assert.ok(["deterministic", "ai_assisted", "manual_review", "blocked"].includes(classification.lane), finding.code);
