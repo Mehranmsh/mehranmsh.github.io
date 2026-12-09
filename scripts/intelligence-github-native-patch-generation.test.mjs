@@ -140,7 +140,7 @@ test("complex repairs fail closed when owner automatic AI policy is disabled", a
 test("Worker patch-generation endpoint bypasses all D1 initialization", () => {
   const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
   const routeIndex = worker.indexOf("if (githubNativePatchGenerationRoute)");
-  const d1Initialization = worker.indexOf('await runIntelligenceD1OperationWithRetry(() => ensureIntelligenceTaskTable(env));');
+  const d1Initialization = worker.indexOf('await runIntelligenceD1OperationWithRetry(() => ensureIntelligenceTaskTable(env));', routeIndex);
   assert.ok(routeIndex >= 0);
   assert.ok(d1Initialization > routeIndex);
   assert.match(worker, /path\.startsWith\("\/agent\/v1\/"\) && !githubNativePatchGenerationRoute/);
