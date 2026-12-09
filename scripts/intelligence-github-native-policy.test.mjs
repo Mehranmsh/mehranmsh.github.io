@@ -279,7 +279,7 @@ test("scheduled Worker D1 detection separates source dependency from trigger act
       async fetch(request, env) { return new Response("ok"); }
     };
   `);
-  assert.deepEqual(active, { handlerPresent: true, referencesD1: true });
+  assert.deepEqual(active, { handlerPresent: true, referencesD1: true, schedulingDisabled: false });
 
   const clean = inspectWorkerScheduledD1Usage(`
     export default {
@@ -289,11 +289,23 @@ test("scheduled Worker D1 detection separates source dependency from trigger act
       async fetch(request, env) { return new Response("ok"); }
     };
   `);
-  assert.deepEqual(clean, { handlerPresent: true, referencesD1: false });
+  assert.deepEqual(clean, { handlerPresent: true, referencesD1: false, schedulingDisabled: false });
+
+  const guarded = inspectWorkerScheduledD1Usage(`
+    export default {
+      async scheduled(controller, env, ctx) {
+        if (env.MEHRAN_LEGACY_SCHEDULER_ENABLED !== "true") return;
+        await env.DB.prepare("SELECT 1").first();
+      },
+      async fetch(request, env) { return new Response("ok"); }
+    };
+  `);
+  assert.deepEqual(guarded, { handlerPresent: true, referencesD1: true, schedulingDisabled: true });
 
   assert.deepEqual(inspectWorkerScheduledD1Usage("export default { async fetch() {} };"), {
     handlerPresent: false,
-    referencesD1: false
+    referencesD1: false,
+    schedulingDisabled: false
   });
 });
 
