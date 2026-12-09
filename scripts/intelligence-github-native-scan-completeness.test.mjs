@@ -232,7 +232,7 @@ test("JSON integrity scan distinguishes valid, malformed, and unreadable files",
 
 
 test("queue diagnostics inspect awaiting-merge missions and report bounded truncation", async () => {
-  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+  const { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const root = mkdtempSync(join(tmpdir(), "mehran-queue-diagnostics-"));
@@ -270,12 +270,21 @@ test("queue diagnostics distinguish unreadable mission files from corrupt JSON",
     mkdirSync(join(root, "queue"), { recursive: true });
     writeFileSync(join(root, "queue", "valid.json"), JSON.stringify({ id: "ok", status: "queued" }));
     writeFileSync(join(root, "queue", "corrupt.json"), "{");
+    writeFileSync(join(root, "queue", "unreadable.json"), JSON.stringify({ id: "hidden", status: "queued" }));
     const readErrors = [];
     const findings = [];
-    const result = inspectQueueIntegrity(findings, root, 100, item => readErrors.push(item));
+    const result = inspectQueueIntegrity(
+      findings, root, 100, item => readErrors.push(item),
+      path => {
+        if (path.endsWith("unreadable.json")) throw new Error("EACCES");
+        return readFileSync(path, "utf8");
+      }
+    );
     assert.deepEqual(result.malformed, ["queue/corrupt.json"]);
-    assert.deepEqual(result.unreadable, []);
-    assert.equal(readErrors.length, 0);
+    assert.deepEqual(result.unreadable, ["queue/unreadable.json"]);
+    assert.equal(readErrors.length, 1);
+    assert.equal(readErrors[0].operation, "read_queue_mission");
+    assert.ok(findings.some(item => item.code === "queue_mission_unreadable"));
     assert.ok(findings.some(item => item.code === "queue_json_corrupt"));
   } finally {
     rmSync(root, { recursive: true, force: true });
