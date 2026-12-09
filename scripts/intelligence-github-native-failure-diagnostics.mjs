@@ -31,6 +31,8 @@ function safeFailedChecks(mission) {
     if (value === "wrangler_parse") return ["wrangler_config_parse_failed"];
     if (value === "no_minute_level_cron") return ["worker_minute_cron_detected"];
     if (value === "bounded_repair_executor") return ["bounded_repair_executor_unavailable"];
+    if (value === "action_dispatch:run_repository_tests") return ["repository_tests_failed"];
+    if (value === "automatic_ai_disabled") return ["legacy_automatic_ai_flag_policy_mismatch"];
     return [];
   });
   // Repair-runner outcomes use a bounded error code instead of failed_checks.
