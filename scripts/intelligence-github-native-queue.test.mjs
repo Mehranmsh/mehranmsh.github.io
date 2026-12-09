@@ -70,3 +70,28 @@ test("unknown or multiple findings remain read-only and never infer a patch path
   assert.equal(result.mission.scope.patch_target_path, undefined);
   assert.equal(result.mission.scope.allowed_actions.includes("propose_code_patch"), false);
 });
+
+
+test("standalone debugger scanner detects one statement including tab indentation", async () => {
+  const { findStandaloneDebuggerStatements } = await import("./intelligence-github-native-tick.mjs");
+  const sources = new Map([
+    ["scripts/one.js", "\tdebugger;\nconst safe = true;"],
+    ["scripts/inline.js", "function f() { debugger; }"],
+    ["scripts/comment.js", "// debugger;"],
+    ["scripts/multiple.js", "debugger;\n  debugger;"]
+  ]);
+  const findings = findStandaloneDebuggerStatements([...sources.keys()], path => sources.get(path));
+  assert.deepEqual(findings, [{ targetPath: "scripts/one.js" }]);
+});
+
+test("standalone debugger scanner ignores disallowed paths and unreadable files", async () => {
+  const { findStandaloneDebuggerStatements } = await import("./intelligence-github-native-tick.mjs");
+  const findings = findStandaloneDebuggerStatements(
+    [".github/workflows/blocked.js", "scripts/missing.js"],
+    path => {
+      if (path === "scripts/missing.js") throw new Error("missing");
+      return "debugger;";
+    }
+  );
+  assert.deepEqual(findings, []);
+});
