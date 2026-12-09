@@ -90,7 +90,8 @@ export function readRecentGithubNativeFailures(root = "intelligence/github-nativ
   const readErrors = [];
   const recordReadError = (path, operation, error) => {
     const item = { path: String(path), operation,
-      error: String(error?.message || error || "read_failed").slice(0, 180) };
+      error: ["EACCES", "EPERM", "ENOENT", "EISDIR", "ENOTDIR"].includes(error?.code)
+        ? error.code : "read_or_parse_failed" };
     readErrors.push(item);
     if (typeof onReadError === "function") onReadError(item);
   };
