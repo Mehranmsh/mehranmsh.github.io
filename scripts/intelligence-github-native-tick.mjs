@@ -137,7 +137,7 @@ export function extractExternalHtmlScripts(htmlFiles, readSource = path => readF
         pagePath,
         source: src,
         targetPath: localPath.startsWith("/")
-          ? localPath.replace(/^\\/+/, "")
+          ? localPath.slice(1)
           : join(dirname(pagePath), localPath),
         index
       });
