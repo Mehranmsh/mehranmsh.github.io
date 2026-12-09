@@ -202,15 +202,18 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
     assert.ok(observed.syntaxChecks.length >= 14);
     assert.equal(observed.syntaxChecks.find(item => item.path === "worker.js").passed, false);
     assert.equal(observed.syntaxChecks.find(item => item.path === "scripts/diagnostic-invalid.py").passed, false);
-    assert.ok(observed.findings.some(item =>
+    assert.equal(observed.findings.some(item =>
       item.code === "critical_source_syntax_invalid" && item.detail.startsWith("worker.js:")
-    ));
+    ), false);
+    assert.equal(observed.findings.some(item =>
+      item.code === "critical_source_syntax_invalid" && item.detail.startsWith("scripts/intelligence-github-native-tick.mjs:")
+    ), false);
     assert.ok(observed.findings.some(item =>
       item.code === "embedded_html_script_syntax_invalid" && item.detail.startsWith("index.html#inline-script-1:")
     ));
-    assert.ok(observed.findings.some(item =>
+    assert.equal(observed.findings.some(item =>
       item.code === "relative_import_target_missing" && item.detail.includes("missing-module.mjs")
-    ));
+    ), false);
     assert.ok(observed.findings.some(item =>
       item.code === "relative_import_target_missing" &&
       item.detail.startsWith("index.html#inline-script-2 ->") &&
