@@ -13,10 +13,12 @@ assert.notEqual(commandStart, -1, "production execute_runner heredoc must exist"
 const scriptStart = workflow.indexOf("\n", commandStart) + 1;
 const scriptEnd = workflow.indexOf("\n          NODE", scriptStart);
 assert.ok(scriptEnd > scriptStart, "production execute_runner heredoc must close");
+const runnerImportUrl = new URL("./intelligence-self-improvement.mjs", import.meta.url).href;
 const runnerScript = workflow.slice(scriptStart, scriptEnd)
   .split("\n")
   .map(line => line.startsWith("          ") ? line.slice(10) : line)
-  .join("\n");
+  .join("\n")
+  .replace('from "./scripts/intelligence-self-improvement.mjs"', 'from "' + runnerImportUrl + '"');
 
 function installMockWorker() {
   const statePath = process.env.MOCK_STATE_PATH;
