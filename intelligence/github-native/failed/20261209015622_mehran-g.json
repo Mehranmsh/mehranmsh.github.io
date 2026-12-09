@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "id": "mehran-github-native-test-lane-2026-12-09-a1",
+  "source": "private_github_inbox",
+  "inbox_name": "mehran-github-native-test-lane-2026-12-09-a1.json",
+  "inbox_sha": "73370a664db8595c4077375f2970ee6a90c4d6e2",
+  "source_mission_id": "mehran-github-native-test-lane-2026-12-09-a1",
+  "title": "Verify same-commit GitHub-native repository test evidence",
+  "source_schema_version": 1,
+  "created_at": "2026-12-09T01:56:22.859Z",
+  "base_sha": "37dcde92a4118b87aa7e9b863914e8efde1cfb6f",
+  "objective": "Run the repository test lane against the exact immutable GitHub-native tick commit and verify that machine-readable test evidence is bound to that same commit SHA. Do not modify source files, create patches, open pull requests, merge, deploy, call Cloudflare D1, or consume AI inference quota. Report the exact SHA and test counts.",
+  "mode": "read_only_diagnostic",
+  "scope": {
+    "mode": "read_only_diagnostic",
+    "allowed_actions": [
+      "inspect_repository",
+      "source_security_audit",
+      "repository_quality_check",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "source_changes",
+      "patch_application",
+      "branch_creation",
+      "pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "changes_to_production_state"
+    ]
+  },
+  "known_evidence": [],
+  "status": "failed",
+  "d1_required": false,
+  "ai_required": false,
+  "outcome": {
+    "mission_id": "mehran-github-native-test-lane-2026-12-09-a1",
+    "mode": "github_native",
+    "d1_required": false,
+    "ai_required": false,
+    "base_sha": "37dcde92a4118b87aa7e9b863914e8efde1cfb6f",
+    "started_at": "2026-12-09T01:56:57.765Z",
+    "finished_at": "2026-12-09T01:56:57.766Z",
+    "success": false,
+    "checks": [
+      {
+        "name": "action_dispatch:inspect_repository",
+        "passed": true,
+        "detail": "complete_source_inventory_syntax_and_import_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:source_security_audit",
+        "passed": true,
+        "detail": "six_bounded_static_security_checks_passed"
+      },
+      {
+        "name": "action_dispatch:repository_quality_check",
+        "passed": true,
+        "detail": "deterministic_repository_quality_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:run_repository_tests",
+        "passed": false,
+        "base_sha": "37dcde92a4118b87aa7e9b863914e8efde1cfb6f",
+        "tests_passed": 1002,
+        "tests_failed": 2,
+        "tests_total": 1004,
+        "detail": "same_commit_test_execution_evidence_missing"
+      },
+      {
+        "name": "path_exists:worker.js",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:wrangler.jsonc",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-tick.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-queue.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:.github/workflows/intelligence-github-native.yml",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "no_minute_level_cron",
+        "passed": true,
+        "detail": "ok"
+      }
+    ],
+    "failed_checks": [
+      "action_dispatch:run_repository_tests"
+    ],
+    "objective": "Run the repository test lane against the exact immutable GitHub-native tick commit and verify that machine-readable test evidence is bound to that same commit SHA. Do not modify source files, create patches, open pull requests, merge, deploy, call Cloudflare D1, or consume AI inference quota. Report the exact SHA and test counts."
+  }
+}
