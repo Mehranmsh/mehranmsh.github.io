@@ -303,6 +303,9 @@ test("Intelligence route D1 inventory separates direct references from helper-on
     if (path === "/agent/v1/health" && method === "GET") {
       return json({ success: true });
     }
+    if (path === "/social/v1/profile" && method === "GET") {
+      await env.DB.prepare("SELECT * FROM social_users").all();
+    }
   `);
   assert.equal(routes.length, 3);
   assert.deepEqual(routes[0], {
