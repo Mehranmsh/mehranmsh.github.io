@@ -262,7 +262,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
       "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
       "--env", "GIT_CONFIG_COUNT=1", "--env", "GIT_CONFIG_KEY_0=safe.directory", "--env", "GIT_CONFIG_VALUE_0=/workspace",
       "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m",
-      "--cpus", "1", "--tmpfs", "/tmp:rw,nosuid,nodev,size=64m",
+      "--cpus", "1", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=64m",
       "--mount", "type=bind,src=" + workspace + ",dst=/workspace,readonly",
       "--workdir", "/workspace", IMAGE, "sh", "-c",
       "node --check worker.js && node --check " + targetPath + " && node --test --test-reporter=tap"
