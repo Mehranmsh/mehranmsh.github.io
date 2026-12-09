@@ -324,6 +324,13 @@ test("GitHub-native action dispatch requires complete evidence for each capabili
   assert.equal(dispatchGithubNativeAction("run_repository_tests", {
     repositoryTests: { status: "passed", baseSha: "b".repeat(40), testsPassed: 4, testsFailed: 0 }
   }, { baseSha: "a".repeat(40) }).passed, false);
+  assert.equal(dispatchGithubNativeAction("run_repository_tests", {
+    repositoryTests: { status: "passed", baseSha: "a".repeat(40), testsPassed: 0, testsFailed: 0 }
+  }, { baseSha: "a".repeat(40) }).passed, false);
+  assert.equal(dispatchGithubNativeAction("run_repository_tests", {
+    repositoryTests: { status: "passed", baseSha: "a".repeat(40), testsPassed: 4, testsFailed: 1 }
+  }, { baseSha: "a".repeat(40) }).passed, false);
+  assert.equal(dispatchGithubNativeAction("run_repository_tests", {}, { baseSha: "a".repeat(40) }).passed, false);
   assert.equal(dispatchGithubNativeAction("unrecognized_action", evidence).passed, false);
 });
 
