@@ -345,7 +345,7 @@ export function inspectWorkflowYamlSyntax(workflowFiles, parseSource = source =>
       return {
         path, passed: false,
         detail: String(error?.stderr || error?.message || "workflow_yaml_parse_failed")
-          .replace(/\\s+/g, " ").slice(0, 180)
+          .replace(/\s+/g, " ").slice(0, 180)
       };
     }
   });
