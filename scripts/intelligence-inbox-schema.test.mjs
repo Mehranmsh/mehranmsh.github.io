@@ -176,7 +176,7 @@ test("auto classification fails closed when a change request has no allowlisted 
   });
 });
 
-test("accepts bounded repair missions with a unique two-to-four-file target set", () => {
+test("rejects multi-file repair target sets until the executor supports them", () => {
   const mission = validMission();
   mission.scope.mode = "bounded_app_repair";
   mission.scope.allowed_actions.push("propose_code_patch");
@@ -185,8 +185,6 @@ test("accepts bounded repair missions with a unique two-to-four-file target set"
     "scripts/intelligence-remediation-planner.test.mjs"
   ];
   mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","unverified_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
-  assert.deepEqual(validatePrivateIntelligenceMission(mission), []);
-  mission.scope.patch_target_paths.push("scripts/intelligence-remediation-planner.mjs");
   assert.deepEqual(validatePrivateIntelligenceMission(mission), ["repair_target_path_invalid"]);
 });
 
@@ -205,7 +203,7 @@ test("rejects unsafe or excessive multi-file repair target sets", () => {
   }
 });
 
-test("auto classification routes multi-file change missions into bounded repair mode", () => {
+test("auto classification fails closed for multi-file missions unsupported by the executor", () => {
   const mission = validMission();
   mission.title = "Repair coordinated Intelligence modules";
   mission.objective = "Fix the coordinated source and regression test behavior with one consistent change.";
@@ -216,9 +214,9 @@ test("auto classification routes multi-file change missions into bounded repair 
     "scripts/intelligence-remediation-planner.test.mjs"
   ];
   mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","unverified_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
-  assert.deepEqual(validatePrivateIntelligenceMission(mission), []);
+  assert.deepEqual(validatePrivateIntelligenceMission(mission), ["repair_target_path_invalid"]);
   assert.deepEqual(classifyPrivateIntelligenceMission(mission), {
-    mode: "bounded_app_repair",
-    reason: "explicit_change_intent_and_allowlisted_target"
+    mode: "needs_owner_scope",
+    reason: "change_intent_requires_allowlisted_target"
   });
 });
