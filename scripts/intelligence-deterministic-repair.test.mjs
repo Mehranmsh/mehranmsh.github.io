@@ -31,6 +31,17 @@ test("removes exactly one standalone debugger statement with a validated patch",
   assert.equal(result.validation.deletions, 1);
 });
 
+test("removes a standalone debugger statement even when its optional semicolon is absent", () => {
+  const result = buildDeterministicRepairPatch({
+    ruleId: "remove-standalone-debugger-v1",
+    baseSha, targetPath,
+    source: "function run() {\n  debugger\n  return true;\n}\n"
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.validation.deletions, 1);
+  assert.match(result.diff, /-  debugger\n/);
+});
+
 test("unknown rule, absent match, and ambiguous match fail closed", () => {
   assert.equal(buildDeterministicRepairPatch({ ruleId: "invented", baseSha, targetPath, source: "debugger;\n" }).code, "unknown_deterministic_rule");
   assert.equal(buildDeterministicRepairPatch({ ruleId: "remove-standalone-debugger-v1", baseSha, targetPath, source: "return true;\n" }).code, "deterministic_pattern_not_found");
