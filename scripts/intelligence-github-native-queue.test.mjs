@@ -185,19 +185,19 @@ test("every diagnostic finding has an explicit repairability lane", async () => 
     "embedded_html_script_syntax_invalid", "queue_directory_unreadable", "queue_json_corrupt",
     "queue_status_mismatch", "critical_path_missing", "css_asset_target_missing",
     "html_media_target_missing", "html_script_target_missing", "source_scan_limit_exceeded",
-    "critical_source_syntax_invalid", "standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "relative_import_target_missing",
+    "critical_source_syntax_invalid", "standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error", "relative_import_target_missing",
     "repository_json_invalid", "workflow_yaml_invalid", "wrangler_config_invalid",
     "high_frequency_worker_cron", "github_native_workflow_invalid", "repair_isolation_contract_broken",
     "ai_budget_policy_invalid", "repository_scan_incomplete"
   ];
   const findings = codes.map(code => ({
     severity: "high", code,
-    targetPath: ["critical_source_syntax_invalid", "relative_import_target_missing", "standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug"].includes(code)
+    targetPath: ["critical_source_syntax_invalid", "relative_import_target_missing", "standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error"].includes(code)
       ? "scripts/example.mjs" : "worker.js"
   }));
   const summary = summarizeGithubNativeRepairability(findings);
   assert.equal(summary.total, codes.length);
-  assert.equal(summary.deterministic, 3);
+  assert.equal(summary.deterministic, 7);
   assert.equal(summary.ai_assisted, 2);
   assert.equal(summary.blocked, 12);
   assert.equal(summary.manual_review, 5);
@@ -253,4 +253,44 @@ test("repairability classifier blocks control-plane and test targets", async () 
     assert.equal(result.lane, "manual_review");
     assert.equal(result.automated, false);
   }
+});
+
+
+test("standalone console log/info/warn/error findings route to deterministic no-AI repair", async () => {
+  const { buildGithubNativeSelfRepairMission, classifyGithubNativeFinding } = await import("./intelligence-github-native-queue.mjs");
+  const methods = ["log", "info", "warn", "error"];
+  for (const method of methods) {
+    const code = "single_standalone_console_" + method;
+    const finding = { severity: "medium", code, targetPath: "src/example.js", detail: "one simple console call" };
+    assert.equal(classifyGithubNativeFinding(finding).lane, "deterministic");
+    const result = buildGithubNativeSelfRepairMission({ baseSha: "e".repeat(40), findings: [finding] });
+    assert.equal(result.mission.mode, "bounded_app_repair");
+    assert.equal(result.mission.scope.patch_target_path, "src/example.js");
+    assert.equal(result.mission.ai_required, false);
+    assert.equal(result.mission.d1_required, false);
+    assert.match(result.mission.objective, new RegExp("console\\." + method));
+  }
+});
+
+test("console scanner detects exactly one simple standalone call per method and rejects ambiguous forms", async () => {
+  const { findSingleStandaloneConsoleStatements } = await import("./intelligence-github-native-tick.mjs");
+  const sources = new Map([
+    ["src/log.js", 'console.log("one");\nconst ok = true;'],
+    ["src/info.js", '  console.info("one")\n'],
+    ["src/warn.js", 'console.warn("one");\n'],
+    ["src/error.js", 'console.error("one");\n'],
+    ["src/multiple.js", 'console.log("one");\nconsole.log("two");'],
+    ["src/nested.js", 'console.log(format(value));'],
+    ["src/inline.js", 'if (ok) console.log("inline");'],
+    ["src/comment.js", '// console.log("comment");'],
+    ["src/multiline.js", 'console.log(\n  "split"\n);'],
+    [".github/workflows/blocked.js", 'console.log("blocked");']
+  ]);
+  const findings = findSingleStandaloneConsoleStatements([...sources.keys()], path => sources.get(path));
+  assert.deepEqual(findings.map(({ targetPath, method, code }) => ({ targetPath, method, code })), [
+    { targetPath: "src/log.js", method: "log", code: "single_standalone_console_log" },
+    { targetPath: "src/info.js", method: "info", code: "single_standalone_console_info" },
+    { targetPath: "src/warn.js", method: "warn", code: "single_standalone_console_warn" },
+    { targetPath: "src/error.js", method: "error", code: "single_standalone_console_error" }
+  ]);
 });
