@@ -521,7 +521,7 @@ export function observeGithubNativeFindings() {
     } catch (error) {
       const detail = String(error?.stderr || error?.message || "syntax_check_failed")
         .replace(/\s+/g, " ").slice(0, 180);
-      addFinding(findings, "high", "critical_source_syntax_invalid", path + ": " + detail);
+      addFinding(findings, "high", "critical_source_syntax_invalid", path + ": " + detail, { targetPath: path });
       return { path, language: /\.py$/.test(path) ? "python" : "javascript", passed: false, detail };
     }
   });
@@ -554,7 +554,7 @@ export function observeGithubNativeFindings() {
         [".mjs", ".js", ".cjs", ".json"].some(ext => existsSync(target + ext)) ||
         [".mjs", ".js", ".cjs"].some(ext => existsSync(join(target, "index" + ext)));
       importChecks.push({ source: sourcePath, target: specifier, present });
-      if (!present) addFinding(findings, "high", "relative_import_target_missing", sourcePath + " -> " + specifier);
+      if (!present) addFinding(findings, "high", "relative_import_target_missing", sourcePath + " -> " + specifier, { targetPath: sourcePath, missingSpecifier: specifier });
     }
   }
 
