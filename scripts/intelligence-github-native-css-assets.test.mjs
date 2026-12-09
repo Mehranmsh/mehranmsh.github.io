@@ -11,8 +11,8 @@ test("discovers relative, root-relative, and imported CSS assets", () => {
   const refs = extractCssAssetReferences(files, () => css);
   assert.deepEqual(refs.map(item => item.targetPath), [
     "fonts/site.woff2",
-    "styles/theme/base.css",
-    "images/bg.svg"
+    "images/bg.svg",
+    "styles/theme/base.css"
   ]);
 });
 
