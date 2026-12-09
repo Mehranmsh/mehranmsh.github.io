@@ -389,11 +389,10 @@ test("preserves bounded same-commit test failure details for diagnosis", () => {
   assert.equal(result.detail, "same_commit_repository_tests_failed");
 });
 
-
 test("scheduled GitHub-native repair execution stays disabled until the repair engine is verified", () => {
   const workflow = readFileSync(new URL("../.github/workflows/intelligence-github-native.yml", import.meta.url), "utf8");
-  assert.match(workflow, /MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED:\\s*"false"/);
-  const runnerStep = workflow.match(/- name: Execute one bounded repair and open a gated PR([\\s\\S]*?)(?=\\n      - name:|$)/);
+  assert.match(workflow, /MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED:\s*"false"/);
+  const runnerStep = workflow.match(/- name: Execute one bounded repair and open a gated PR([\s\S]*?)(?=\n      - name:|$)/);
   assert.ok(runnerStep, "bounded repair workflow step must remain present");
-  assert.match(runnerStep[1], /if:\\s*env\\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'/);
+  assert.match(runnerStep[1], /if:\s*env\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'/);
 });
