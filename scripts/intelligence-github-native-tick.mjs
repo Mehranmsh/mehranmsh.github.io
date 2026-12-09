@@ -216,15 +216,15 @@ export function extractHtmlMediaReferences(htmlFiles, readSource = path => readF
     let html = "";
     try { html = readSource(pagePath); } catch { continue; }
     let index = 0;
-    for (const match of String(html).matchAll(/<(img|source|video|audio|track|link)\\b([^>]*)>/gi)) {
+    for (const match of String(html).matchAll(/<(img|source|video|audio|track|link)\b([^>]*)>/gi)) {
       const tag = match[1].toLowerCase();
       const attributes = match[2] || "";
       const readAttr = name => {
-        const found = new RegExp("\\b" + name + "\\\\s*=\\\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\\\s>]+))", "i").exec(attributes);
+        const found = new RegExp("\\b" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i").exec(attributes);
         return found ? String(found[1] ?? found[2] ?? found[3] ?? "").trim() : "";
       };
       if (tag === "link") {
-        const rels = readAttr("rel").toLowerCase().split(/\\s+/);
+        const rels = readAttr("rel").toLowerCase().split(/\s+/);
         if (!rels.some(rel => allowedLinkRels.has(rel))) continue;
       }
       const candidates = [];
@@ -236,7 +236,7 @@ export function extractHtmlMediaReferences(htmlFiles, readSource = path => readF
         if (!value) continue;
         if (attr === "srcset") {
           for (const item of value.split(",")) {
-            const url = item.trim().split(/\\s+/, 1)[0];
+            const url = item.trim().split(/\s+/, 1)[0];
             if (url) candidates.push({ attribute: attr, source: url });
           }
         } else candidates.push({ attribute: attr, source: value });
