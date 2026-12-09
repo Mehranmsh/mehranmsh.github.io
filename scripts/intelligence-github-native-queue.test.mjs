@@ -41,3 +41,32 @@ test("diagnostic claimant leaves a repair-only queue untouched", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("diagnostic finding becomes a single-target deterministic repair mission", async () => {
+  const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha: "a".repeat(40),
+    findings: [{ severity: "medium", code: "standalone_debugger_statement", targetPath: "scripts/example.js", detail: "safe structured finding" }]
+  });
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(result.mission.scope.patch_target_path, "scripts/example.js");
+  assert.ok(result.mission.scope.allowed_actions.includes("propose_code_patch"));
+  assert.equal(result.mission.d1_required, false);
+  assert.equal(result.mission.ai_required, false);
+});
+
+test("unknown or multiple findings remain read-only and never infer a patch path", async () => {
+  const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha: "a".repeat(40),
+    findings: [
+      { severity: "high", code: "unknown_problem", targetPath: "worker.js", detail: "unsupported" },
+      { severity: "medium", code: "standalone_debugger_statement", targetPath: "scripts/example.js", detail: "multiple findings" }
+    ]
+  });
+  assert.equal(result.mission.mode, "read_only_diagnostic");
+  assert.equal(result.mission.scope.patch_target_path, undefined);
+  assert.equal(result.mission.scope.allowed_actions.includes("propose_code_patch"), false);
+});
