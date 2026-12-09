@@ -485,7 +485,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
   if (!queueReadError) {
     try {
       const next = claimNextGithubNativeMission();
-      if (next) execution = executeGithubNativeMission(next, { baseSha });
+      if (next) execution = executeGithubNativeMission(next, { baseSha, diagnostics: observed });
     } catch (error) {
       const detail = String(error?.message || error).slice(0, 240);
       observed.findings.push({ severity: "high", code: "queue_execution_failed", detail });
@@ -513,7 +513,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     diagnostics: {
       sourceScan: observed.sourceScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
       isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity, recentMissionFailures: observed.recentMissionFailures,
-      workerD1Inventory: observed.workerD1Inventory
+      workerD1Inventory: observed.workerD1Inventory, securityAudit: observed.securityAudit
     },
     findings: observed.findings, selfRepair: enqueueResult, execution,
     queue,
