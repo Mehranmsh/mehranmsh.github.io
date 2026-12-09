@@ -131,3 +131,35 @@ test("failed-mission reader reports directory read failures", () => {
   assert.equal(result.readErrors[0].operation, "read_failed_mission_inventory");
   assert.equal(errors.length, 1);
 });
+
+
+test("historical mission checks classify failed repository tests without exposing test output", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "testlane1",
+      created_at: "2026-12-09T02:00:00.000Z",
+      outcome: {
+        checks: [
+          { name: "action_dispatch:inspect_repository", passed: true },
+          { name: "action_dispatch:run_repository_tests", passed: false, failed_tests: ["private test detail"] }
+        ]
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-09T03:00:00.000Z") });
+  assert.deepEqual(result.failures, [{
+    missionId: "testlane1",
+    failedChecks: ["repository_tests_failed"]
+  }]);
+  assert.equal(JSON.stringify(result).includes("private test detail"), false);
+});
+
+test("legacy automatic-AI flag check is distinguished from current budget-gated AI policy", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "legacyai1",
+      created_at: "2026-12-09T02:00:00.000Z",
+      outcome: { failed_checks: ["automatic_ai_disabled"] }
+    }
+  }], { nowMs: Date.parse("2026-12-09T03:00:00.000Z") });
+  assert.deepEqual(result.failures[0].failedChecks, ["legacy_automatic_ai_flag_policy_mismatch"]);
+});
