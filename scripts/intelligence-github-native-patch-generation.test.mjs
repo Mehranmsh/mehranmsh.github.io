@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateGithubNativePatchProposal } from "./intelligence-github-native-patch-generation.mjs";
@@ -133,4 +134,16 @@ test("complex repairs fail closed when owner automatic AI policy is disabled", a
   assert.equal(result.ok, false);
   assert.equal(result.code, "ai_patch_generation_disabled_by_owner_policy");
   assert.equal(aiCalls, 0);
+});
+
+
+test("Worker patch-generation endpoint bypasses all D1 initialization", () => {
+  const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
+  const routeIndex = worker.indexOf("if (githubNativePatchGenerationRoute)");
+  const d1Initialization = worker.indexOf('await runIntelligenceD1OperationWithRetry(() => ensureIntelligenceTaskTable(env));');
+  assert.ok(routeIndex >= 0);
+  assert.ok(d1Initialization > routeIndex);
+  assert.match(worker, /path\.startsWith\("\/agent\/v1\/"\) && !githubNativePatchGenerationRoute/);
+  assert.match(worker, /path === "\/agent\/v1\/github-native\/patch-proposals\/generate" && method === "POST"/);
+  assert.equal(worker.slice(routeIndex, d1Initialization).includes("env.DB"), false);
 });
