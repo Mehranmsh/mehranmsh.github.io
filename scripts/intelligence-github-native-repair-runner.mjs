@@ -245,14 +245,17 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
     const autoMerge = run("gh", ["pr", "merge", prUrl, "--auto", "--squash", "--delete-branch"], {
       timeout: 60000, allowFailure: true
     });
+    const autoMergeQueued = autoMerge.status === 0;
     const outcome = {
-      success: true, mission_id: mission.id, mode: aiRequired ? "github_native_ai_repair" : "github_native_deterministic_repair",
+      success: autoMergeQueued, proposal_created: true,
+      ...(autoMergeQueued ? {} : { error: "pull_request_created_but_auto_merge_not_queued" }),
+      mission_id: mission.id, mode: aiRequired ? "github_native_ai_repair" : "github_native_deterministic_repair",
       d1_required: false, ai_required: aiRequired, repair_rule: route.repairRuleId || null,
       ai_request_id: aiRequestId,
       target_path: targetPath, base_sha: baseSha, pr_url: prUrl,
       isolated_tests: { passed: testEvidence.summary.passed, failed: testEvidence.summary.failed },
-      auto_merge_queued: autoMerge.status === 0,
-      repair_status: autoMerge.status === 0 ? "auto_merge_queued" : "pr_created_waiting_for_required_checks",
+      auto_merge_queued: autoMergeQueued,
+      repair_status: autoMergeQueued ? "auto_merge_queued" : "pr_created_auto_merge_not_queued",
       repair_merged: false,
       auto_merge_detail: String(autoMerge.stdout || autoMerge.stderr || "").slice(0, 400),
       run_id: String(runId).slice(0, 40), started_at: startedAt, finished_at: new Date().toISOString()

@@ -181,6 +181,7 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
 
     const result = await executeNextGithubNativeRepair({ baseSha, runId: "e2e-test" });
     assert.equal(result.success, true, result.error);
+    assert.equal(result.proposal_created, true);
     assert.equal(result.repair_rule, "remove-standalone-debugger-v1");
     assert.equal(result.isolated_tests.passed, 1);
     assert.equal(result.isolated_tests.failed, 0);
