@@ -8065,6 +8065,11 @@ async function createScheduledDeterministicRoutinePackage(env, scheduledTime) {
 
 export default {
   async scheduled(controller, env, ctx) {
+    // Legacy D1-backed scheduling is opt-in only. GitHub-native automation owns routine diagnosis and repair.
+    if (env.MEHRAN_LEGACY_SCHEDULER_ENABLED !== "true") {
+      console.log("INTELLIGENCE_LEGACY_SCHEDULER_DISABLED", "github_native_owns_routine_work");
+      return;
+    }
     // Fast lane: poll only the private owner inbox on intervening minutes.
     // At five-minute boundaries, the dedicated five-minute trigger runs the full scheduler.
     if (controller?.cron === "* * * * *") {

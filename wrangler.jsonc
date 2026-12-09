@@ -13,6 +13,7 @@
     "binding": "AI"
   },
   "vars": {
-    "MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED": "true"
+    "MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED": "true",
+    "MEHRAN_LEGACY_SCHEDULER_ENABLED": "false"
   }
 }

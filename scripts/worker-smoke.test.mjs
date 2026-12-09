@@ -324,6 +324,14 @@ test("scheduled scheduler declares its own diagnostic stage before recovery bran
   assert.ok(workerSource.includes("classifyIntelligenceSchedulerStage(latest.error_text)"));
 });
 
+test("legacy scheduled Worker lane is disabled unless explicitly opted in", () => {
+  const start = workerSource.indexOf("async scheduled(controller, env, ctx)");
+  const end = workerSource.indexOf("async fetch(request, env)", start);
+  const scheduled = workerSource.slice(start, end);
+  assert.match(scheduled, /MEHRAN_LEGACY_SCHEDULER_ENABLED !== "true"/);
+  assert.match(scheduled, /INTELLIGENCE_LEGACY_SCHEDULER_DISABLED/);
+});
+
 test("D1 classifier identifies allowlisted schema, SQL, quota, and nested-cause failures", () => {
   assert.equal(classifyIntelligenceTaskNextError(new Error("no such table: intelligence_work_packages")), "missing_table_intelligence_work_packages");
   assert.equal(classifyIntelligenceTaskNextError(new Error("no such column: intelligence_tasks.last_error_code")), "missing_column_intelligence_tasks_last_error_code");
@@ -4798,7 +4806,7 @@ test("GitHub-native Actions own the autonomous runner cadence without scheduled 
   assert.ok(runnerSource.includes("workflow_dispatch:"));
   assert.equal(runnerSource.includes("\n  schedule:"), false);
   assert.equal(errorWatchdogWorkflowSource.includes("\n  schedule:"), false);
-  assert.ok(errorWatchdogWorkflowSource.includes('RUNNER_WORKFLOW_ID: "443383960"'));
+  assert.doesNotMatch(errorWatchdogWorkflowSource, /RUNNER_WORKFLOW_ID|workflow_id:\s*"443383960"/, "watchdog must not dispatch the legacy D1 runner");
   assert.equal(proposalPrRunnerWorkflowSource.includes("\n  schedule:"), false);
   assert.ok(proposalPrRunnerWorkflowSource.includes("workflow_run:"));
   assert.equal(wranglerSource.includes('"triggers"'), false);
