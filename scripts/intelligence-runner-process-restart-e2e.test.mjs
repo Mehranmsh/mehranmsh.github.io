@@ -81,7 +81,7 @@ function installMockWorker() {
 
 test("the production runner process restarts after a durable checkpoint and completes without repeating the action", () => {
   const temp = mkdtempSync(join(tmpdir(), "mehran-runner-process-e2e-"));
-  const runnerPath = join(root, ".intelligence-runner-e2e-" + process.pid + ".mjs");
+  const runnerPath = join(temp, ".intelligence-runner-e2e-" + process.pid + ".mjs");
   const preloadPath = join(temp, "mock-worker.mjs");
   const statePath = join(temp, "durable-worker-state.json");
   const outputPath = join(temp, "github-output.txt");
