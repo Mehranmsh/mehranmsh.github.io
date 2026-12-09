@@ -14,7 +14,7 @@ import { join, sep } from "node:path";
 import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
 import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
-import { isAllowedPatchPath, isAllowedAIPatchTarget } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { verifyPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import {
   GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR,
@@ -35,6 +35,10 @@ function run(command, args, { cwd, timeout = 120000, allowFailure = false } = {}
     throw new Error(String(result.error?.message || result.stderr || result.stdout || command + "_failed").slice(-1800));
   }
   return result;
+}
+
+export function isAllowedGithubNativeRepairTarget(path) {
+  return isAllowedPatchPath(path) && !isTestSourcePath(path);
 }
 
 export function isBoundedGithubNativeRepairMission(mission) {
@@ -194,8 +198,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
     if (!/^[a-f0-9]{40}$/.test(String(baseSha || ""))) throw new Error("invalid_checked_out_base_sha");
     if (mission.base_sha !== baseSha) throw new Error("stale_mission_base_sha");
     const targetPath = mission.scope?.patch_target_path;
-    if (typeof targetPath !== "string" || !isAllowedPatchPath(targetPath)) {
-      throw new Error("repair_requires_one_allowlisted_target_path");
+    if (typeof targetPath !== "string" || !isAllowedGithubNativeRepairTarget(targetPath)) {
+      throw new Error(isTestSourcePath(targetPath) ? "test_target_not_repairable" : "repair_requires_one_allowlisted_target_path");
     }
     const checkoutRoot = realpathSync(process.cwd());
     const checkoutPath = join(checkoutRoot, targetPath);
