@@ -215,13 +215,13 @@ test("identifies unique deterministic repair intents for queue routing", () => {
 test("every generated deterministic mission objective resolves to its exact no-AI repair rule", async () => {
   const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
   const cases = [
-    ["standalone_debugger_statement", "scripts/debugger.js", "debugger;\\n", "remove-standalone-debugger-v1"],
-    ["single_trailing_whitespace_line", "scripts/space.js", "const value = 1;  \\n", "trim-single-line-trailing-whitespace-v1"],
-    ["single_standalone_console_debug", "scripts/debug.js", 'console.debug("trace");\\n', "remove-standalone-console-debug-v1"],
-    ["single_standalone_console_log", "scripts/log.js", 'console.log("trace");\\n', "remove-standalone-console-log-v1"],
-    ["single_standalone_console_info", "scripts/info.js", 'console.info("trace");\\n', "remove-standalone-console-info-v1"],
-    ["single_standalone_console_warn", "scripts/warn.js", 'console.warn("trace");\\n', "remove-standalone-console-warn-v1"],
-    ["single_standalone_console_error", "scripts/error.js", 'console.error("trace");\\n', "remove-standalone-console-error-v1"]
+    ["standalone_debugger_statement", "scripts/example.js", "debugger;\\n", "remove-standalone-debugger-v1"],
+    ["single_trailing_whitespace_line", "scripts/example.js", "const value = 1;  \\n", "trim-single-line-trailing-whitespace-v1"],
+    ["single_standalone_console_debug", "scripts/example.js", 'console.debug("trace");\\n', "remove-standalone-console-debug-v1"],
+    ["single_standalone_console_log", "scripts/example.js", 'console.log("trace");\\n', "remove-standalone-console-log-v1"],
+    ["single_standalone_console_info", "scripts/example.js", 'console.info("trace");\\n', "remove-standalone-console-info-v1"],
+    ["single_standalone_console_warn", "scripts/example.js", 'console.warn("trace");\\n', "remove-standalone-console-warn-v1"],
+    ["single_standalone_console_error", "scripts/example.js", 'console.error("trace");\\n', "remove-standalone-console-error-v1"]
   ];
   for (const [code, targetPath, source, expectedRule] of cases) {
     const built = buildGithubNativeSelfRepairMission({
