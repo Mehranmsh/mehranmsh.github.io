@@ -9,6 +9,7 @@ import {
   inspectRepositoryJsonFiles,
   inspectWorkflowYamlSyntax,
   inspectPythonRelativeImports,
+  isAllowedDiagnosticSourcePath,
   findStandaloneDebuggerStatements,
   findSingleStandaloneConsoleStatements,
   findSingleTrailingWhitespaceLines,
@@ -131,6 +132,17 @@ test("Python relative import diagnostics resolve package and parent-package targ
   assert.equal(missing.length, 1);
   assert.equal(missing[0].present, false);
   assert.equal(missing[0].target, ".missing_module");
+});
+
+test("diagnostic source scope excludes protected, test, Python, and non-allowlisted files", () => {
+  assert.equal(isAllowedDiagnosticSourcePath("scripts/app.mjs"), true);
+  assert.equal(isAllowedDiagnosticSourcePath("src/app.js"), true);
+  assert.equal(isAllowedDiagnosticSourcePath("worker.js"), false);
+  assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-github-native-tick.mjs"), false);
+  assert.equal(isAllowedDiagnosticSourcePath("scripts/app.test.mjs"), false);
+  assert.equal(isAllowedDiagnosticSourcePath("scripts/test-fixture.js"), false);
+  assert.equal(isAllowedDiagnosticSourcePath("ai-singer/pkg/worker.py"), false);
+  assert.equal(isAllowedDiagnosticSourcePath("docs/readme.md"), false);
 });
 
 test("source scan capacity has bounded headroom above the current 300 checked items", () => {
