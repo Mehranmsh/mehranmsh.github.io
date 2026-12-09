@@ -85,6 +85,18 @@ test("standalone debugger scanner detects one statement including tab indentatio
   assert.deepEqual(findings, [{ targetPath: "scripts/one.js" }]);
 });
 
+test("trailing-whitespace scanner reports only one unambiguous line per allowlisted file", async () => {
+  const { findSingleTrailingWhitespaceLines } = await import("./intelligence-github-native-tick.mjs");
+  const sources = new Map([
+    ["src/one.js", "const a = 1;  \nreturn a;\n"],
+    ["src/multiple.js", "const a = 1;  \nconst b = 2;  \n"],
+    ["src/clean.js", "const ok = true;\n"],
+    [".github/workflows/blocked.js", "const blocked = true;  \n"]
+  ]);
+  const findings = findSingleTrailingWhitespaceLines([...sources.keys()], path => sources.get(path));
+  assert.deepEqual(findings, [{ targetPath: "src/one.js" }]);
+});
+
 test("standalone debugger scanner ignores disallowed paths and unreadable files", async () => {
   const { findStandaloneDebuggerStatements } = await import("./intelligence-github-native-tick.mjs");
   const findings = findStandaloneDebuggerStatements(
@@ -173,19 +185,19 @@ test("every diagnostic finding has an explicit repairability lane", async () => 
     "embedded_html_script_syntax_invalid", "queue_directory_unreadable", "queue_json_corrupt",
     "queue_status_mismatch", "critical_path_missing", "css_asset_target_missing",
     "html_media_target_missing", "html_script_target_missing", "source_scan_limit_exceeded",
-    "critical_source_syntax_invalid", "standalone_debugger_statement", "relative_import_target_missing",
+    "critical_source_syntax_invalid", "standalone_debugger_statement", "single_trailing_whitespace_line", "relative_import_target_missing",
     "repository_json_invalid", "workflow_yaml_invalid", "wrangler_config_invalid",
     "high_frequency_worker_cron", "github_native_workflow_invalid", "repair_isolation_contract_broken",
     "ai_budget_policy_invalid", "repository_scan_incomplete"
   ];
   const findings = codes.map(code => ({
     severity: "high", code,
-    targetPath: ["critical_source_syntax_invalid", "relative_import_target_missing", "standalone_debugger_statement"].includes(code)
+    targetPath: ["critical_source_syntax_invalid", "relative_import_target_missing", "standalone_debugger_statement", "single_trailing_whitespace_line"].includes(code)
       ? "scripts/example.mjs" : "worker.js"
   }));
   const summary = summarizeGithubNativeRepairability(findings);
   assert.equal(summary.total, codes.length);
-  assert.equal(summary.deterministic, 1);
+  assert.equal(summary.deterministic, 2);
   assert.equal(summary.ai_assisted, 2);
   assert.equal(summary.blocked, 12);
   assert.equal(summary.manual_review, 5);
@@ -194,6 +206,19 @@ test("every diagnostic finding has an explicit repairability lane", async () => 
     assert.ok(["deterministic", "ai_assisted", "manual_review", "blocked"].includes(classification.lane), finding.code);
     assert.equal(typeof classification.reason, "string");
   }
+});
+
+test("single trailing-whitespace finding becomes a deterministic no-AI repair mission", async () => {
+  const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha: "c".repeat(40),
+    findings: [{ severity: "medium", code: "single_trailing_whitespace_line", targetPath: "src/example.js", detail: "one line" }]
+  });
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(result.mission.scope.patch_target_path, "src/example.js");
+  assert.equal(result.mission.ai_required, false);
+  assert.equal(result.mission.d1_required, false);
+  assert.match(result.mission.objective, /trailing whitespace/);
 });
 
 test("repairability classifier blocks control-plane and test targets", async () => {

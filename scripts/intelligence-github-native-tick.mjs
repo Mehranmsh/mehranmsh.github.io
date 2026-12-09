@@ -451,6 +451,21 @@ export function findStandaloneDebuggerStatements(sourceFiles, readSource = path 
   return findings;
 }
 
+/** Detect a single trailing-whitespace line in one allowlisted source file. */
+export function findSingleTrailingWhitespaceLines(sourceFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
+  const findings = [];
+  for (const path of sourceFiles) {
+    if (!isAllowedPatchPath(path)) continue;
+    let source = "";
+    try { source = readSource(path); }
+    catch (error) { noteScanReadError(onReadError, path, "read_whitespace_scan_source", error); continue; }
+    const lines = String(source).split("\n");
+    const matches = lines.filter(line => /[^\t ][\t ]+$/.test(line));
+    if (matches.length === 1) findings.push({ targetPath: path });
+  }
+  return findings;
+}
+
 export function observeGithubNativeFindings() {
   const findings = [];
   const criticalPaths = [
@@ -533,6 +548,13 @@ export function observeGithubNativeFindings() {
   for (const finding of findStandaloneDebuggerStatements(syntaxTargets, undefined, onScanReadError)) {
     addFinding(findings, "medium", "standalone_debugger_statement",
       "One standalone debugger statement detected in an allowlisted source file.", finding);
+  }
+
+  // A file is eligible only when exactly one line matches the deterministic
+  // whitespace rule. The patch builder independently rechecks the source.
+  for (const finding of findSingleTrailingWhitespaceLines(syntaxTargets, undefined, onScanReadError)) {
+    addFinding(findings, "medium", "single_trailing_whitespace_line",
+      "One source line has trailing horizontal whitespace.", finding);
   }
 
   const importScanTargets = syntaxTargets.filter(path =>
