@@ -294,3 +294,26 @@ test("console scanner detects exactly one simple standalone call per method and 
     { targetPath: "src/error.js", method: "error", code: "single_standalone_console_error" }
   ]);
 });
+
+test("missing asset references and embedded HTML syntax findings remain manual review only", async () => {
+  const { classifyGithubNativeFinding, buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const findings = [
+    { severity: "high", code: "css_asset_target_missing", detail: "style.css -> ./missing.svg" },
+    { severity: "high", code: "html_media_target_missing", detail: "index.html -> img[src] ./missing.png" },
+    { severity: "high", code: "html_script_target_missing", detail: "index.html -> ./missing.js" },
+    { severity: "high", code: "embedded_html_script_syntax_invalid", detail: "index.html#inline-script-1" }
+  ];
+  for (const finding of findings) {
+    const classification = classifyGithubNativeFinding(finding);
+    assert.equal(classification.lane, "manual_review", finding.code);
+    assert.equal(classification.automated, false, finding.code);
+  }
+  const mission = buildGithubNativeSelfRepairMission({
+    baseSha: "e".repeat(40),
+    findings: [findings[0]]
+  });
+  assert.equal(mission.mission.mode, "read_only_diagnostic");
+  assert.equal(mission.mission.scope.patch_target_path, undefined);
+  assert.equal(mission.mission.ai_required, false);
+  assert.equal(mission.mission.d1_required, false);
+});
