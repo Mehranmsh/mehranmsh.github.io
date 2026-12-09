@@ -40,11 +40,7 @@ export function classifyPrivateIntelligenceMission(mission) {
     return Object.freeze({ mode: "read_only_diagnostic", reason: "no_explicit_change_intent" });
   }
   const singularTarget = mission?.scope?.patch_target_path;
-  const targetSet = mission?.scope?.patch_target_paths;
-  const hasAllowedTarget = (typeof singularTarget === "string" && isAllowedPatchPath(singularTarget)) ||
-    (Array.isArray(targetSet) && targetSet.length >= 2 && targetSet.length <= 4 &&
-      new Set(targetSet).size === targetSet.length && targetSet.every(isAllowedPatchPath) &&
-      (singularTarget === undefined || singularTarget === targetSet[0]));
+  const hasAllowedTarget = typeof singularTarget === "string" && isAllowedPatchPath(singularTarget);
   if (!hasAllowedTarget) {
     return Object.freeze({ mode: "needs_owner_scope", reason: "change_intent_requires_allowlisted_target" });
   }
@@ -88,16 +84,11 @@ export function validatePrivateIntelligenceMission(mission) {
     }
     const singularTarget = mission.scope.patch_target_path;
     const targetSet = mission.scope.patch_target_paths;
-    const validTargetSet = Array.isArray(targetSet) && targetSet.length >= 2 && targetSet.length <= 4 &&
-      new Set(targetSet).size === targetSet.length && targetSet.every(isAllowedPatchPath) &&
-      (singularTarget === undefined || singularTarget === targetSet[0]);
     const validSingularTarget = typeof singularTarget === "string" && isAllowedPatchPath(singularTarget);
-    if (mode === "bounded_app_repair" && !validSingularTarget && !validTargetSet) {
-      reasons.push("repair_target_path_invalid");
-    }
-    if (mode === "auto_classify" &&
-        ((singularTarget !== undefined && !validSingularTarget) ||
-         (targetSet !== undefined && !validTargetSet))) {
+    if ((mode === "bounded_app_repair" && !validSingularTarget) ||
+        (mode === "auto_classify" &&
+          ((singularTarget !== undefined && !validSingularTarget) || targetSet !== undefined)) ||
+        targetSet !== undefined) {
       reasons.push("repair_target_path_invalid");
     }
   } else if (mode === "read_only_diagnostic" &&
