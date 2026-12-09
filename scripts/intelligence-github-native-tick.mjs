@@ -520,9 +520,11 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
     const level = match[1].length;
     const module = match[2] || "";
     let base = dirname(sourcePath);
-    for (let index = 1; index < level; index += 1) base = dirname(base);
+    const packageDepth = sourcePath.split(/[\\/]/).filter(Boolean).length - 1;
+    const beyondPackageRoot = level - 1 >= packageDepth;
+    for (let index = 1; index < level && !beyondPackageRoot; index += 1) base = dirname(base);
     const modulePath = module ? join(base, ...module.split(".")) : base;
-    const candidates = module
+    const candidates = beyondPackageRoot ? [] : module
       ? [modulePath + ".py", join(modulePath, "__init__.py")]
       : [];
     if (!module) {
@@ -567,9 +569,11 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
       const importedNames = namesSource.split(",")
         .map(item => item.trim().split(/\s+as\s+/i, 1)[0].trim())
         .filter(name => /^[A-Za-z_]\w*$/.test(name) && name !== "*");
-      for (const name of importedNames) {
-        const symbolPath = join(modulePath, name);
-        candidates.push(symbolPath + ".py", join(symbolPath, "__init__.py"));
+      if (!beyondPackageRoot) {
+        for (const name of importedNames) {
+          const symbolPath = join(modulePath, name);
+          candidates.push(symbolPath + ".py", join(symbolPath, "__init__.py"));
+        }
       }
     }
     checks.push({
