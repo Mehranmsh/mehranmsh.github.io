@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyzeRecentGithubNativeFailures } from "./intelligence-github-native-failure-diagnostics.mjs";
+import { analyzeRecentGithubNativeFailures, readRecentGithubNativeFailures } from "./intelligence-github-native-failure-diagnostics.mjs";
 
 test("recent failed missions produce bounded allowlisted findings only", () => {
   const result = analyzeRecentGithubNativeFailures([{
@@ -77,4 +77,89 @@ test("bounded repair runner error codes create safe recent-failure findings", ()
   assert.equal(result.findings[0].code, "recent_github_native_mission_failure");
   assert.equal(JSON.stringify(result).includes("private repair objective"), false);
   assert.equal(JSON.stringify(result).includes("raw-token"), false);
+});
+
+
+test("failed-mission reader reports unreadable and malformed records without dropping readable failures", () => {
+  const errors = [];
+  const result = readRecentGithubNativeFailures("failed", {
+    nowMs: Date.parse("2026-12-10T12:00:00.000Z"),
+    pathExists: () => true,
+    readDirectory: () => ["a.json", "b.json", "c.txt"],
+    readSource: path => {
+      if (path.endsWith("a.json")) return JSON.stringify({
+        id: "readable1", created_at: "2026-12-10T11:00:00.000Z",
+        outcome: { failed_checks: ["wrangler_parse"] }
+      });
+      if (path.endsWith("b.json")) throw new Error("EACCES private-path");
+      throw new Error("unexpected path");
+    },
+    onReadError: item => errors.push(item)
+  });
+  assert.equal(result.recordsDiscovered, 2);
+  assert.equal(result.inventoryTruncated, false);
+  assert.equal(result.failures.length, 1);
+  assert.equal(result.readErrors.length, 1);
+  assert.equal(result.readErrors[0].operation, "read_or_parse_failed_mission_record");
+  assert.equal(errors.length, 1);
+  assert.equal(JSON.stringify(result).includes("private-path"), false);
+});
+
+test("failed-mission reader reports inventory truncation instead of silently hiding older records", () => {
+  const result = readRecentGithubNativeFailures("failed", {
+    nowMs: Date.parse("2026-12-10T12:00:00.000Z"),
+    pathExists: () => true,
+    readDirectory: () => Array.from({ length: 53 }, (_, index) => String(index).padStart(3, "0") + ".json"),
+    readSource: () => JSON.stringify({
+      id: "mission123", created_at: "2026-12-10T11:00:00.000Z",
+      outcome: { failed_checks: ["wrangler_parse"] }
+    })
+  });
+  assert.equal(result.recordsDiscovered, 53);
+  assert.equal(result.recordsInspected, 50);
+  assert.equal(result.inventoryTruncated, true);
+});
+
+test("failed-mission reader reports directory read failures", () => {
+  const errors = [];
+  const result = readRecentGithubNativeFailures("failed", {
+    pathExists: () => true,
+    readDirectory: () => { throw new Error("EACCES"); },
+    onReadError: item => errors.push(item)
+  });
+  assert.equal(result.recordsDiscovered, null);
+  assert.equal(result.readErrors[0].operation, "read_failed_mission_inventory");
+  assert.equal(errors.length, 1);
+});
+
+
+test("historical mission checks classify failed repository tests without exposing test output", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "testlane1",
+      created_at: "2026-12-09T02:00:00.000Z",
+      outcome: {
+        checks: [
+          { name: "action_dispatch:inspect_repository", passed: true },
+          { name: "action_dispatch:run_repository_tests", passed: false, failed_tests: ["private test detail"] }
+        ]
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-09T03:00:00.000Z") });
+  assert.deepEqual(result.failures, [{
+    missionId: "testlane",
+    failedChecks: ["repository_tests_failed"]
+  }]);
+  assert.equal(JSON.stringify(result).includes("private test detail"), false);
+});
+
+test("legacy automatic-AI flag check is distinguished from current budget-gated AI policy", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "legacyai1",
+      created_at: "2026-12-09T02:00:00.000Z",
+      outcome: { failed_checks: ["automatic_ai_disabled"] }
+    }
+  }], { nowMs: Date.parse("2026-12-09T03:00:00.000Z") });
+  assert.deepEqual(result.failures[0].failedChecks, ["legacy_automatic_ai_flag_policy_mismatch"]);
 });

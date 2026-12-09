@@ -31,6 +31,8 @@ function safeFailedChecks(mission) {
     if (value === "wrangler_parse") return ["wrangler_config_parse_failed"];
     if (value === "no_minute_level_cron") return ["worker_minute_cron_detected"];
     if (value === "bounded_repair_executor") return ["bounded_repair_executor_unavailable"];
+    if (value === "action_dispatch:run_repository_tests") return ["repository_tests_failed"];
+    if (value === "automatic_ai_disabled") return ["legacy_automatic_ai_flag_policy_mismatch"];
     return [];
   });
   // Repair-runner outcomes use a bounded error code instead of failed_checks.
@@ -81,16 +83,48 @@ export function analyzeRecentGithubNativeFailures(records, {
 }
 
 export function readRecentGithubNativeFailures(root = "intelligence/github-native/failed", options = {}) {
-  if (!existsSync(root)) return analyzeRecentGithubNativeFailures([], options);
-  let names = [];
-  try { names = readdirSync(root).filter(name => name.endsWith(".json")).sort().slice(-MAX_RECORDS); }
-  catch { return analyzeRecentGithubNativeFailures([], options); }
-  const records = [];
-  for (const name of names) {
-    try {
-      const mission = JSON.parse(readFileSync(join(root, name), "utf8"));
-      records.push({ name, mission });
-    } catch {}
+  const {
+    readDirectory = path => readdirSync(path),
+    readSource = path => readFileSync(path, "utf8"),
+    pathExists = path => existsSync(path),
+    onReadError
+  } = options;
+  const readErrors = [];
+  const recordReadError = (path, operation, error) => {
+    const item = { path: String(path), operation,
+      error: ["EACCES", "EPERM", "ENOENT", "EISDIR", "ENOTDIR"].includes(error?.code)
+        ? error.code : "read_or_parse_failed" };
+    readErrors.push(item);
+    if (typeof onReadError === "function") onReadError(item);
+  };
+  if (!pathExists(root)) {
+    return { ...analyzeRecentGithubNativeFailures([], options), recordsDiscovered: 0,
+      inventoryTruncated: false, readErrors, readErrorsTruncated: 0 };
   }
-  return analyzeRecentGithubNativeFailures(records, options);
+  let names;
+  try {
+    names = readDirectory(root).filter(name => name.endsWith(".json")).sort();
+  } catch (error) {
+    recordReadError(root, "read_failed_mission_inventory", error);
+    return { ...analyzeRecentGithubNativeFailures([], options), recordsDiscovered: null,
+      inventoryTruncated: false, readErrors: readErrors.slice(0, 20), readErrorsTruncated: 0 };
+  }
+  const selected = names.slice(-MAX_RECORDS);
+  const records = [];
+  for (const name of selected) {
+    const path = join(root, name);
+    try {
+      const mission = JSON.parse(readSource(path));
+      records.push({ name, mission });
+    } catch (error) {
+      recordReadError(path, "read_or_parse_failed_mission_record", error);
+    }
+  }
+  return {
+    ...analyzeRecentGithubNativeFailures(records, options),
+    recordsDiscovered: names.length,
+    inventoryTruncated: names.length > MAX_RECORDS,
+    readErrors: readErrors.slice(0, 20),
+    readErrorsTruncated: Math.max(0, readErrors.length - 20)
+  };
 }
