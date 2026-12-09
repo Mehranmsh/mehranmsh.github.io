@@ -126,12 +126,12 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     assert.equal(result.isolated_tests.passed, 1);
     assert.equal(result.isolated_tests.failed, 0);
     assert.equal(result.auto_merge_queued, true);
-    assert.match(result.pr_url, /pull\\/99999$/);
+    assert.match(result.pr_url, /pull\/99999$/);
     assert.deepEqual(readdirSync("intelligence/github-native/queue"), []);
     assert.deepEqual(readdirSync("intelligence/github-native/completed"), ["mission.json"]);
     const pushed = execFileSync("git", ["--git-dir", remote, "show-ref", "--verify",
       "refs/heads/intelligence/github-native-native-e2e-repair-test"], { encoding: "utf8" });
-    assert.match(pushed, /refs\\/heads\\/intelligence\\/github-native-native-e2e-repair-test/);
+    assert.match(pushed, /refs\/heads\/intelligence\/github-native-native-e2e-repair-test/);
   } finally {
     process.chdir(previous);
     if (previousPath === undefined) delete process.env.PATH;
