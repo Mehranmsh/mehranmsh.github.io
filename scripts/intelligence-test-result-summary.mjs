@@ -36,7 +36,7 @@ export function summarizeIntelligenceTestOutput({ stdout = "", stderr = "", exit
     .filter(name=>name&&!/(?:secret|token|credential|wallet|authorization|bearer)/i.test(name));
   return {
     valid:true, exitCode,
-    passed:exitCode===0&&summary.total>0&&summary.failed===0&&summary.cancelled===0,
+    passed:exitCode===0&&summary.total>0&&summary.passed>0&&summary.failed===0&&summary.cancelled===0,
     summary,
     failureClass:summary.failed>0?classifyFailure(combined):exitCode===0?"none":"runner_exit_nonzero",
     failedTests, failedTestsTruncated:Math.max(0,summary.failed-failedTests.length)
