@@ -8,6 +8,7 @@ import { readRecentGithubNativeFailures } from "./intelligence-github-native-fai
 import { readFileSync, existsSync, writeFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
+import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
 import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
 import {
   buildGithubNativeSelfRepairMission, enqueueGithubNativeMission,
@@ -21,8 +22,8 @@ function runGit(args) {
 function safeReadJson(path) {
   try { return JSON.parse(readFileSync(path, "utf8")); } catch { return null; }
 }
-function addFinding(findings, severity, code, detail) {
-  findings.push({ severity, code, detail: String(detail || "").slice(0, 240) });
+function addFinding(findings, severity, code, detail, extra = {}) {
+  findings.push({ severity, code, detail: String(detail || "").slice(0, 240), ...extra });
 }
 
 /**
@@ -169,6 +170,19 @@ export function observeGithubNativeFindings() {
       return { path, language: /\.py$/.test(path) ? "python" : "javascript", passed: false, detail };
     }
   });
+
+  // Detect only a standalone debugger statement in a patch-allowlisted source file.
+  // The exact path is carried as structured data; detail text is never parsed as a path.
+  for (const path of syntaxTargets) {
+    if (!isAllowedPatchPath(path)) continue;
+    let source = "";
+    try { source = readFileSync(path, "utf8"); } catch { continue; }
+    const debuggerLines = source.split("\n").filter(line => /^[\\t ]*debugger;?[\\t ]*$/.test(line));
+    if (debuggerLines.length === 1) {
+      addFinding(findings, "medium", "standalone_debugger_statement",
+        "One standalone debugger statement detected in an allowlisted source file.", { targetPath: path });
+    }
+  }
 
   const importScanTargets = syntaxTargets.filter(path =>
     !/(?:\.test\.|\.spec\.|(?:^|\/)test-[^/]+\.)/i.test(path)
