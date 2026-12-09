@@ -151,12 +151,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
     let proposal;
     let aiRequired = false;
     let aiRequestId = null;
-    if (route.mode === "deterministic_no_ai" && route.repairRuleId) {
-      proposal = buildDeterministicRepairPatch({
-        ruleId: route.repairRuleId, baseSha, targetPath, source: currentSource
-      });
-      if (!proposal.ok) throw new Error("deterministic_patch_rejected:" + proposal.code);
-    } else if (mission.scope?.ai_patch_allowed === true && mission.ai_required === true) {
+    if (mission.scope?.ai_patch_allowed === true && mission.ai_required === true) {
       const generated = await fetchGithubNativeAiPatchProposal({
         agentUrl, ownerToken, baseSha, mission, fetchImpl
       });
@@ -167,6 +162,11 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
         diff: generated.artifact.diff
       };
       aiRequired = true;
+    } else if (route.mode === "deterministic_no_ai" && route.repairRuleId) {
+      proposal = buildDeterministicRepairPatch({
+        ruleId: route.repairRuleId, baseSha, targetPath, source: currentSource
+      });
+      if (!proposal.ok) throw new Error("deterministic_patch_rejected:" + proposal.code);
     } else {
       throw new Error(route.mode === "manual_review_required"
         ? "repair_requires_manual_review:" + String(route.reason || "unsupported_deterministic_change")
