@@ -1,0 +1,136 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { generateGithubNativePatchProposal } from "./intelligence-github-native-patch-generation.mjs";
+
+const TOKEN = "r".repeat(48);
+const BASE_SHA = "b".repeat(40);
+const REQUEST_ID = "a".repeat(64);
+const TARGET = "scripts/example.mjs";
+const PROPOSAL_ID = "123e4567-e89b-42d3-a456-426614174000";
+
+function makeGitHub(fetchSource) {
+  const files = new Map();
+  let writes = 0;
+  const fetchImpl = async (url, options = {}) => {
+    const parsed = new URL(url);
+    if (parsed.hostname === "api.github.com" &&
+        parsed.pathname === "/repos/Mehranmsh/mehranmsh.github.io/commits/main") {
+      return new Response(JSON.stringify({ sha: BASE_SHA }), { status: 200 });
+    }
+    if (parsed.hostname === "raw.githubusercontent.com") {
+      return new Response(fetchSource, { status: 200 });
+    }
+    if (parsed.hostname === "api.github.com" && parsed.pathname.includes("/contents/")) {
+      const path = decodeURIComponent(parsed.pathname.split("/contents/")[1]);
+      if (options.method === "GET") {
+        const current = files.get(path);
+        if (!current) return new Response("{}", { status: 404 });
+        const serialized = JSON.stringify(current.record, null, 2) + "\n";
+        return new Response(JSON.stringify({
+          path, sha: current.sha, encoding: "base64",
+          content: btoa(unescape(encodeURIComponent(serialized)))
+        }), { status: 200 });
+      }
+      if (options.method === "PUT") {
+        const body = JSON.parse(options.body);
+        const current = files.get(path);
+        if (current && body.sha !== current.sha) return new Response("{}", { status: 409 });
+        if (!current && body.sha) return new Response("{}", { status: 409 });
+        if (current && !body.sha) return new Response("{}", { status: 422 });
+        const record = JSON.parse(decodeURIComponent(escape(atob(body.content))));
+        const sha = "blob-" + String(++writes);
+        files.set(path, { sha, record });
+        return new Response(JSON.stringify({ content: { path, sha } }), { status: current ? 200 : 201 });
+      }
+    }
+    throw new Error("Unexpected test fetch: " + options.method + " " + url);
+  };
+  return { fetchImpl, files, get writes() { return writes; } };
+}
+
+function request(overrides = {}) {
+  return {
+    env: {
+      MEHRAN_REPORTS_GITHUB_TOKEN: TOKEN,
+      MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true"
+    },
+    body: {
+      baseSha: BASE_SHA,
+      objective: "Repair the evidence-backed regression in the example module while preserving its public behavior.",
+      requestId: REQUEST_ID,
+      targetPath: TARGET
+    },
+    ...overrides
+  };
+}
+
+test("complex patch generation uses private GitHub storage and replays without another AI call", async () => {
+  const memory = makeGitHub("export const value = 1;\n");
+  let aiCalls = 0;
+  const runAI = async () => {
+    aiCalls++;
+    return {
+      ok: true, provider: "cloudflare", model: "test-model",
+      text: JSON.stringify({
+        summary: "Correct the confirmed example regression",
+        diff: [
+          "--- a/scripts/example.mjs",
+          "+++ b/scripts/example.mjs",
+          "@@ -1,1 +1,1 @@",
+          "-export const value = 1;",
+          "+export const value = 2;",
+          ""
+        ].join("\n")
+      })
+    };
+  };
+  const first = await generateGithubNativePatchProposal({
+    ...request(), runAI, fetchImpl: memory.fetchImpl
+  });
+  const replay = await generateGithubNativePatchProposal({
+    ...request(), runAI, fetchImpl: memory.fetchImpl
+  });
+  assert.equal(first.ok, true);
+  assert.equal(first.mode, "generate_validate_only");
+  assert.equal(first.artifact.baseSha, BASE_SHA);
+  assert.equal(replay.ok, true);
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.artifactSha256, first.artifactSha256);
+  assert.equal(aiCalls, 1);
+  assert.equal(memory.files.size, 2);
+});
+
+test("deterministic repairs bypass AI inference even when the D1-free route is used", async () => {
+  const memory = makeGitHub("debugger;\n");
+  let aiCalls = 0;
+  const result = await generateGithubNativePatchProposal({
+    ...request({
+      body: {
+        baseSha: BASE_SHA,
+        objective: "Remove the single confirmed standalone debugger statement.",
+        requestId: "c".repeat(64),
+        targetPath: TARGET
+      }
+    }),
+    runAI: async () => { aiCalls++; throw new Error("AI must not run"); },
+    fetchImpl: memory.fetchImpl
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.mode, "deterministic_no_ai");
+  assert.equal(aiCalls, 0);
+});
+
+test("complex repairs fail closed when owner automatic AI policy is disabled", async () => {
+  const memory = makeGitHub("export const value = 1;\n");
+  let aiCalls = 0;
+  const result = await generateGithubNativePatchProposal({
+    ...request({
+      env: { MEHRAN_REPORTS_GITHUB_TOKEN: TOKEN, MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "false" }
+    }),
+    runAI: async () => { aiCalls++; return { ok: true, text: "{}" }; },
+    fetchImpl: memory.fetchImpl
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "ai_patch_generation_disabled_by_owner_policy");
+  assert.equal(aiCalls, 0);
+});
