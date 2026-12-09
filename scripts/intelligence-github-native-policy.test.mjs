@@ -249,4 +249,6 @@ test("Worker D1 inventory reports static references without opening a database",
   assert.deepEqual(result.intelligenceTables, ["intelligence_memory_items"]);
   assert.deepEqual(result.otherTables, ["social_users"]);
   assert.match(result.note, /Static source references only/);
+  const noisy = inspectWorkerD1Inventory("// an action does not mean a SQL table; task and storage are prose\nconst note = \"a configured task is supplied\";\nDB.prepare(\"SELECT * FROM social_users\");");
+  assert.deepEqual(noisy.otherTables, ["social_users"]);
 });
