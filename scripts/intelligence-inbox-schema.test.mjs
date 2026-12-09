@@ -141,10 +141,10 @@ test("auto classification routes explicit bounded code changes to proposal-only 
   mission.scope.allowed_actions.push("run_repository_tests", "propose_code_patch");
   mission.scope.patch_target_path = "scripts/intelligence-remediation-planner.mjs";
   mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","unverified_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
-  assert.deepEqual(validatePrivateIntelligenceMission(mission), ["repair_target_path_invalid"]);
+  assert.deepEqual(validatePrivateIntelligenceMission(mission), []);
   assert.deepEqual(classifyPrivateIntelligenceMission(mission), {
-    mode: "needs_owner_scope",
-    reason: "change_intent_requires_allowlisted_target"
+    mode: "bounded_app_repair",
+    reason: "explicit_change_intent_and_allowlisted_target"
   });
 });
 
@@ -214,9 +214,9 @@ test("auto classification fails closed for multi-file missions unsupported by th
     "scripts/intelligence-remediation-planner.test.mjs"
   ];
   mission.scope.forbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","unverified_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
-  assert.deepEqual(validatePrivateIntelligenceMission(mission), []);
+  assert.deepEqual(validatePrivateIntelligenceMission(mission), ["repair_target_path_invalid"]);
   assert.deepEqual(classifyPrivateIntelligenceMission(mission), {
-    mode: "bounded_app_repair",
-    reason: "explicit_change_intent_and_allowlisted_target"
+    mode: "needs_owner_scope",
+    reason: "change_intent_requires_allowlisted_target"
   });
 });
