@@ -86,7 +86,7 @@ jobs:
           docker run --rm --network none --read-only --cap-drop ALL \
             --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/workspace \
             --security-opt no-new-privileges --pids-limit 64 --memory 768m \
-            --cpus 1 --tmpfs /tmp:rw,nosuid,nodev,size=64m \
+            --cpus 1 --tmpfs /tmp:rw,exec,nosuid,nodev,size=64m \
             --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/workspace,readonly" \
             --workdir /workspace \
             "$MEHRAN_REPAIR_DOCKER_IMAGE" \
