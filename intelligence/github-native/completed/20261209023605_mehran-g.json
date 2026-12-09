@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "id": "mehran-github-native-post-782-verification-2026-12-09-b2",
+  "source": "private_github_inbox",
+  "inbox_name": "mehran-github-native-post-782-verification-2026-12-09-b2.json",
+  "inbox_sha": "0514e003ba7ecf7ffcf27cc8a59e244c84716971",
+  "source_mission_id": "mehran-github-native-post-782-verification-2026-12-09-b2",
+  "title": "Verify diagnosis and recovery fixes after PR 782",
+  "source_schema_version": 1,
+  "created_at": "2026-12-09T02:36:05.426Z",
+  "base_sha": "8379ce88712fd733293a23a8ba4bac7203ab3dbe",
+  "objective": "Run the complete GitHub-native diagnostic lane against the current immutable main commit after PR #782 was merged and deployed. Re-run the full repository tests and explicitly verify the two previously failing tests: 'does not retry generated diff failures without exact context-only evidence' and 'Worker invalidates only the exact stale checkpoint and schedules a bounded retry'. Report exact checked-out SHA, pass/fail/total counts, failed test names, static security audit result, quality-check result, and mission execution status. Read-only only: do not modify source files, create patches, open pull requests, merge, deploy, access secrets, call Cloudflare D1, or consume AI inference quota.",
+  "mode": "read_only_diagnostic",
+  "scope": {
+    "mode": "read_only_diagnostic",
+    "allowed_actions": [
+      "inspect_repository",
+      "source_security_audit",
+      "repository_quality_check",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "source_changes",
+      "patch_application",
+      "branch_creation",
+      "pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "changes_to_production_state",
+      "cloudflare_d1",
+      "ai_inference"
+    ]
+  },
+  "known_evidence": [],
+  "status": "completed",
+  "d1_required": false,
+  "ai_required": false,
+  "outcome": {
+    "mission_id": "mehran-github-native-post-782-verification-2026-12-09-b2",
+    "mode": "github_native",
+    "d1_required": false,
+    "ai_required": false,
+    "base_sha": "8379ce88712fd733293a23a8ba4bac7203ab3dbe",
+    "started_at": "2026-12-09T02:36:33.953Z",
+    "finished_at": "2026-12-09T02:36:33.953Z",
+    "success": true,
+    "checks": [
+      {
+        "name": "action_dispatch:inspect_repository",
+        "passed": true,
+        "detail": "complete_source_inventory_syntax_and_import_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:source_security_audit",
+        "passed": true,
+        "detail": "six_bounded_static_security_checks_passed"
+      },
+      {
+        "name": "action_dispatch:repository_quality_check",
+        "passed": true,
+        "detail": "deterministic_repository_quality_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:run_repository_tests",
+        "passed": true,
+        "base_sha": "8379ce88712fd733293a23a8ba4bac7203ab3dbe",
+        "tests_passed": 1005,
+        "tests_failed": 0,
+        "tests_total": 1005,
+        "failure_class": "none",
+        "failed_tests": [],
+        "failed_tests_truncated": 0,
+        "detail": "same_commit_repository_test_evidence_verified"
+      },
+      {
+        "name": "path_exists:worker.js",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:wrangler.jsonc",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-tick.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-queue.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:.github/workflows/intelligence-github-native.yml",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "no_minute_level_cron",
+        "passed": true,
+        "detail": "ok"
+      }
+    ],
+    "failed_checks": [],
+    "objective": "Run the complete GitHub-native diagnostic lane against the current immutable main commit after PR #782 was merged and deployed. Re-run the full repository tests and explicitly verify the two previously failing tests: 'does not retry generated diff failures without exact context-only evidence' and 'Worker invalidates only the exact stale checkpoint and schedules a bounded retry'. Report exact checked-out SHA, pass/fail/total counts, failed test names, static security audit result, quality-check result, and mission execution status. Read-only only: do not modify source files, create patches, open pull requests, merge, deploy, access secrets, call Cloudflare D1, or consume AI inference quota."
+  }
+}
