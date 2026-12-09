@@ -22,6 +22,21 @@ import {
 function runGit(args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
+export function summarizeRepositoryScanCompleteness(readErrors = [], truncated = false) {
+  const errors = Array.isArray(readErrors) ? readErrors : [];
+  return {
+    complete: errors.length === 0 && truncated !== true,
+    readErrors: errors.length,
+    readErrorsTruncated: Math.max(0, errors.length - 20),
+    errors: errors.slice(0, 20)
+  };
+}
+
+function noteScanReadError(onReadError, path, operation, error) {
+  if (typeof onReadError !== "function") return;
+  onReadError({ path: String(path), operation, error: String(error?.message || error || "read_failed").slice(0, 180) });
+}
+
 function safeReadJson(path) {
   try { return JSON.parse(readFileSync(path, "utf8")); } catch { return null; }
 }
@@ -78,7 +93,7 @@ export function inspectWorkerScheduledD1Usage(workerSource = "") {
   };
 }
 
-function collectRepositorySourceFiles() {
+function collectRepositorySourceFiles(onReadError) {
   const found = [];
   const roots = ["worker.js", "instrument-sampler.js", "scripts", "engine", "ai-singer"];
   const visit = (path) => {
@@ -91,7 +106,7 @@ function collectRepositorySourceFiles() {
         if (entry.isDirectory()) visit(child);
         else if (entry.isFile() && /\.(?:mjs|cjs|js|py)$/.test(entry.name)) found.push(child);
       }
-    } catch {}
+    } catch (error) { noteScanReadError(onReadError, path, "readdir_source_directory", error); }
   };
   for (const root of roots) {
     if (!existsSync(root)) continue;
@@ -100,12 +115,12 @@ function collectRepositorySourceFiles() {
   }
   return [...new Set(found)].sort();
 }
-function collectRepositoryHtmlFiles() {
+function collectRepositoryHtmlFiles(onReadError) {
   const found = [];
   const ignored = new Set([".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor"]);
   const visit = path => {
     let entries = [];
-    try { entries = readdirSync(path, { withFileTypes: true }); } catch { return; }
+    try { entries = readdirSync(path, { withFileTypes: true }); } catch (error) { noteScanReadError(onReadError, path, "readdir_html_directory", error); return; }
     for (const entry of entries) {
       if (entry.isDirectory() && ignored.has(entry.name)) continue;
       const child = join(path, entry.name);
@@ -118,12 +133,12 @@ function collectRepositoryHtmlFiles() {
 }
 
 /** Extract inline executable scripts from HTML pages for syntax-only checks. */
-function collectRepositoryStylesheetFiles() {
+function collectRepositoryStylesheetFiles(onReadError) {
   const found = [];
   const ignored = new Set([".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor"]);
   const visit = path => {
     let entries = [];
-    try { entries = readdirSync(path, { withFileTypes: true }); } catch { return; }
+    try { entries = readdirSync(path, { withFileTypes: true }); } catch (error) { noteScanReadError(onReadError, path, "readdir_stylesheet_directory", error); return; }
     for (const entry of entries) {
       if (entry.isDirectory() && ignored.has(entry.name)) continue;
       const child = join(path, entry.name);
@@ -135,11 +150,11 @@ function collectRepositoryStylesheetFiles() {
   return [...new Set(found)].sort();
 }
 
-export function extractCssAssetReferences(stylesheetFiles, readSource = path => readFileSync(path, "utf8")) {
+export function extractCssAssetReferences(stylesheetFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
   const references = [];
   for (const stylesheetPath of stylesheetFiles) {
     let css = "";
-    try { css = readSource(stylesheetPath); } catch { continue; }
+    try { css = readSource(stylesheetPath); } catch (error) { noteScanReadError(onReadError, stylesheetPath, "read_stylesheet", error); continue; }
     let index = 0;
     const patterns = [
       /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi,
@@ -166,18 +181,18 @@ export function extractCssAssetReferences(stylesheetFiles, readSource = path => 
   return references;
 }
 
-export function inspectCssAssetTargets(stylesheetFiles, readSource, fileExists = existsSync) {
-  return extractCssAssetReferences(stylesheetFiles, readSource).map(reference => ({
+export function inspectCssAssetTargets(stylesheetFiles, readSource, fileExists = existsSync, onReadError) {
+  return extractCssAssetReferences(stylesheetFiles, readSource, onReadError).map(reference => ({
     ...reference,
     present: fileExists(reference.targetPath)
   }));
 }
 
-export function extractExternalHtmlScripts(htmlFiles, readSource = path => readFileSync(path, "utf8")) {
+export function extractExternalHtmlScripts(htmlFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
   const scripts = [];
   for (const pagePath of htmlFiles) {
     let html = "";
-    try { html = readSource(pagePath); } catch { continue; }
+    try { html = readSource(pagePath); } catch (error) { noteScanReadError(onReadError, pagePath, "read_html_external_scripts", error); continue; }
     let index = 0;
     for (const match of String(html).matchAll(/<script\b([^>]*)>/gi)) {
       const attributes = match[1] || "";
@@ -201,20 +216,20 @@ export function extractExternalHtmlScripts(htmlFiles, readSource = path => readF
   return scripts;
 }
 
-export function inspectExternalHtmlScriptTargets(htmlFiles, readSource, fileExists = existsSync) {
-  return extractExternalHtmlScripts(htmlFiles, readSource).map(script => ({
+export function inspectExternalHtmlScriptTargets(htmlFiles, readSource, fileExists = existsSync, onReadError) {
+  return extractExternalHtmlScripts(htmlFiles, readSource, onReadError).map(script => ({
     ...script,
     present: fileExists(script.targetPath)
   }));
 }
 
 /** Extract local image, media, icon, stylesheet, manifest and srcset targets from HTML. */
-export function extractHtmlMediaReferences(htmlFiles, readSource = path => readFileSync(path, "utf8")) {
+export function extractHtmlMediaReferences(htmlFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
   const references = [];
   const allowedLinkRels = new Set(["stylesheet", "icon", "apple-touch-icon", "manifest", "preload"]);
   for (const pagePath of htmlFiles) {
     let html = "";
-    try { html = readSource(pagePath); } catch { continue; }
+    try { html = readSource(pagePath); } catch (error) { noteScanReadError(onReadError, pagePath, "read_html_media", error); continue; }
     // Only inspect static HTML: markup-like strings in inline JavaScript and
     // commented-out examples are not real DOM asset references.
     const staticHtml = String(html)
@@ -263,17 +278,17 @@ export function extractHtmlMediaReferences(htmlFiles, readSource = path => readF
   return references;
 }
 
-export function inspectHtmlMediaTargets(htmlFiles, readSource, fileExists = existsSync) {
-  return extractHtmlMediaReferences(htmlFiles, readSource).map(reference => ({
+export function inspectHtmlMediaTargets(htmlFiles, readSource, fileExists = existsSync, onReadError) {
+  return extractHtmlMediaReferences(htmlFiles, readSource, onReadError).map(reference => ({
     ...reference, present: fileExists(reference.targetPath)
   }));
 }
 
-export function extractInlineHtmlScripts(htmlFiles, readSource = path => readFileSync(path, "utf8")) {
+export function extractInlineHtmlScripts(htmlFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
   const scripts = [];
   for (const path of htmlFiles) {
     let html = "";
-    try { html = readSource(path); } catch { continue; }
+    try { html = readSource(path); } catch (error) { noteScanReadError(onReadError, path, "read_inline_html_scripts", error); continue; }
     let index = 0;
     for (const match of String(html).matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
       const attributes = match[1] || "";
@@ -316,14 +331,14 @@ function checkInlineHtmlScriptSyntax(scripts, findings) {
   return checks;
 }
 
-function collectWorkflowFiles() {
+function collectWorkflowFiles(onReadError) {
   const dir = ".github/workflows";
   if (!existsSync(dir)) return [];
   try {
     return readdirSync(dir).filter(name => /\.ya?ml$/i.test(name)).sort().map(name => ({
       path: join(dir, name), source: readFileSync(join(dir, name), "utf8")
     }));
-  } catch { return []; }
+  } catch (error) { noteScanReadError(onReadError, dir, "read_workflow_inventory", error); return []; }
 }
 
 function inspectQueueIntegrity(findings) {
@@ -363,12 +378,12 @@ function inspectQueueIntegrity(findings) {
  * debugger statement. Inline expressions, comments, and multiple statements
  * are intentionally ignored.
  */
-export function findStandaloneDebuggerStatements(sourceFiles, readSource = path => readFileSync(path, "utf8")) {
+export function findStandaloneDebuggerStatements(sourceFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
   const findings = [];
   for (const path of sourceFiles) {
     if (!isAllowedPatchPath(path)) continue;
     let source = "";
-    try { source = readSource(path); } catch { continue; }
+    try { source = readSource(path); } catch (error) { noteScanReadError(onReadError, path, "read_debugger_scan_source", error); continue; }
     const debuggerLines = String(source).split("\n")
       .filter(line => /^[\t ]*debugger;?[\t ]*$/.test(line));
     if (debuggerLines.length === 1) findings.push({ targetPath: path });
@@ -406,17 +421,19 @@ export function observeGithubNativeFindings() {
       sha256: createHash("sha256").update(buf).digest("hex").slice(0, 16) };
   });
 
-  const sourceFiles = collectRepositorySourceFiles();
-  const htmlFiles = collectRepositoryHtmlFiles();
-  const stylesheetFiles = collectRepositoryStylesheetFiles();
-  const cssAssetReferences = inspectCssAssetTargets(stylesheetFiles);
+  const scanReadErrors = [];
+  const onScanReadError = item => scanReadErrors.push(item);
+  const sourceFiles = collectRepositorySourceFiles(onScanReadError);
+  const htmlFiles = collectRepositoryHtmlFiles(onScanReadError);
+  const stylesheetFiles = collectRepositoryStylesheetFiles(onScanReadError);
+  const cssAssetReferences = inspectCssAssetTargets(stylesheetFiles, undefined, existsSync, onScanReadError);
   for (const asset of cssAssetReferences) {
     if (!asset.present) addFinding(findings, "high", "css_asset_target_missing",
       asset.stylesheetPath + " -> " + asset.source);
   }
-  const embeddedScripts = extractInlineHtmlScripts(htmlFiles);
-  const externalHtmlScripts = inspectExternalHtmlScriptTargets(htmlFiles);
-  const htmlMediaReferences = inspectHtmlMediaTargets(htmlFiles);
+  const embeddedScripts = extractInlineHtmlScripts(htmlFiles, undefined, onScanReadError);
+  const externalHtmlScripts = inspectExternalHtmlScriptTargets(htmlFiles, undefined, existsSync, onScanReadError);
+  const htmlMediaReferences = inspectHtmlMediaTargets(htmlFiles, undefined, existsSync, onScanReadError);
   for (const media of htmlMediaReferences) {
     if (!media.present) addFinding(findings, "high", "html_media_target_missing",
       media.pagePath + " -> " + media.tag + "[" + media.attribute + "] " + media.source);
@@ -453,7 +470,7 @@ export function observeGithubNativeFindings() {
 
   // Detect only one standalone debugger statement in an allowlisted source file.
   // Keep this scanner independently testable; paths remain structured data.
-  for (const finding of findStandaloneDebuggerStatements(syntaxTargets)) {
+  for (const finding of findStandaloneDebuggerStatements(syntaxTargets, undefined, onScanReadError)) {
     addFinding(findings, "medium", "standalone_debugger_statement",
       "One standalone debugger statement detected in an allowlisted source file.", finding);
   }
@@ -461,10 +478,12 @@ export function observeGithubNativeFindings() {
   const importScanTargets = syntaxTargets.filter(path =>
     !/(?:\.test\.|\.spec\.|(?:^|\/)test-[^/]+\.)/i.test(path)
   );
-  const importScanSources = [
-    ...importScanTargets.map(path => ({ path, source: readFileSync(path, "utf8") })),
-    ...embeddedScriptTargets.map(script => ({ path: script.path, source: script.source }))
-  ];
+  const importScanSources = [];
+  for (const path of importScanTargets) {
+    try { importScanSources.push({ path, source: readFileSync(path, "utf8") }); }
+    catch (error) { noteScanReadError(onScanReadError, path, "read_import_scan_source", error); }
+  }
+  importScanSources.push(...embeddedScriptTargets.map(script => ({ path: script.path, source: script.source })));
   const importChecks = [];
   for (const { path: sourcePath, source } of importScanSources) {
     const pattern = /\bfrom\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)|\brequire\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
@@ -507,7 +526,7 @@ export function observeGithubNativeFindings() {
   const selfImprovementCallsD1BackedRoutes = d1BackedWorkerRoutes.some(route =>
     selfImprovementSource.includes(route)
   );
-  const workflowFiles = collectWorkflowFiles();
+  const workflowFiles = collectWorkflowFiles(onScanReadError);
   const workflowInventory = workflowFiles.map(({ path, source }) => ({
     path, scheduled: /\bschedule\s*:/.test(source),
     referencesCloudflareWorker: /workers\.dev|MEHRAN_AGENT_URL/i.test(source),
@@ -673,6 +692,11 @@ export function observeGithubNativeFindings() {
     if (!check.passed) addFinding(findings, "high", "ai_budget_policy_invalid", check.name);
   }
 
+  if (scanReadErrors.length) {
+    addFinding(findings, "high", "repository_scan_incomplete",
+      scanReadErrors.length + " repository file/directory read operation(s) failed; affected checks are incomplete.",
+      { scanReadErrors: scanReadErrors.slice(0, 20), scanReadErrorsTruncated: Math.max(0, scanReadErrors.length - 20) });
+  }
   const queueIntegrity = inspectQueueIntegrity(findings);
   const recentMissionFailures = readRecentGithubNativeFailures();
   findings.push(...recentMissionFailures.findings);
@@ -695,7 +719,7 @@ export function observeGithubNativeFindings() {
     aiBudgetStorage: complexAiBudgetUsesD1 ? "cloudflare_d1" : "github_contents_api",
     workerCrons: cron
   };
-  return { inventory, sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
+  return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
     externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
     externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
 }
@@ -794,7 +818,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     startedAt, finishedAt: new Date().toISOString(),
     independence: observed.independence, inventory: observed.inventory,
     diagnostics: {
-      sourceScan: observed.sourceScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
+      scanCompleteness: observed.scanCompleteness, sourceScan: observed.sourceScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
       isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity, recentMissionFailures: observed.recentMissionFailures,
       workerD1Inventory: observed.workerD1Inventory, securityAudit: observed.securityAudit,
       repositoryTests: execution?.checks?.find(item => item.name === "action_dispatch:run_repository_tests") ? {
