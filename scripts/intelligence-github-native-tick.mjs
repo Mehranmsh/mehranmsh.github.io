@@ -357,7 +357,7 @@ export function observeGithubNativeFindings() {
     if (!check.passed) addFinding(findings, "high", "ai_budget_policy_invalid", check.name);
   }
 
-  const queueIntegrity = inspectQueueIntegrity(findings);
+  const queueIntegrity = inspectQueueIntegrity(findings);\n  const recentMissionFailures = readRecentGithubNativeFailures();\n  findings.push(...recentMissionFailures.findings);
   const independence = {
     d1RequiredForThisTick: false,
     cloudflareWorkerRequiredForThisTick: false,
@@ -374,7 +374,7 @@ export function observeGithubNativeFindings() {
     aiBudgetStorage: complexAiBudgetUsesD1 ? "cloudflare_d1" : "github_contents_api",
     workerCrons: cron
   };
-  return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importScan: { filesChecked: importScanTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, workerD1Inventory, findings, independence };
+  return { inventory, sourceScan: { filesDiscovered: sourceFiles.length, filesChecked: syntaxTargets.length, truncated: sourceScanTruncated }, syntaxChecks, importScan: { filesChecked: importScanTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, findings, independence };
 }
 
 export function runGithubNativeIntelligenceTick(options = {}) {
