@@ -11,7 +11,6 @@ import {
   inspectPythonRelativeImports,
   isAllowedDiagnosticSourcePath,
   isImportDiagnosticSourcePath,
-  isImportDiagnosticSourcePath,
   findStandaloneDebuggerStatements,
   findSingleStandaloneConsoleStatements,
   findSingleTrailingWhitespaceLines,
