@@ -214,11 +214,13 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
     assert.equal(observed.findings.some(item =>
       item.code === "relative_import_target_missing" && item.detail.includes("missing-module.mjs")
     ), false);
-    assert.ok(observed.findings.some(item =>
-      item.code === "relative_import_target_missing" &&
+    const inlineImportFinding = observed.findings.find(item =>
+      item.code === "protected_relative_import_target_missing" &&
       item.detail.startsWith("index.html#inline-script-2 ->") &&
       item.detail.includes("missing-inline-module.mjs")
-    ));
+    );
+    assert.ok(inlineImportFinding);
+    assert.equal(inlineImportFinding.targetPath, undefined);
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
@@ -236,7 +238,14 @@ test("GitHub-native diagnosis resolves every relative import in the checked-in c
   assert.ok(observed.embeddedScriptScan.htmlFilesChecked > 0);
   assert.ok(observed.embeddedScriptScan.scriptsDiscovered > 0);
   assert.equal(observed.securityAudit.summary.status, "passed");
-  assert.equal(dispatchGithubNativeAction("inspect_repository", observed).passed, true);
+  assert.equal(dispatchGithubNativeAction("inspect_repository", observed).passed, true,
+    JSON.stringify({
+      sourceScan: observed.sourceScan,
+      importScan: observed.importScan,
+      imports: observed.importChecks.filter(item => item.present !== true).slice(0, 10),
+      syntaxFailures: observed.syntaxChecks.filter(item => item.passed !== true).slice(0, 10),
+      dispatch: dispatchGithubNativeAction("inspect_repository", observed)
+    }));
   assert.equal(dispatchGithubNativeAction("repository_quality_check", observed).passed, true);
   assert.equal(dispatchGithubNativeAction("source_security_audit", observed).passed, true);
   assert.ok(observed.syntaxChecks.every(item => item.passed === true));

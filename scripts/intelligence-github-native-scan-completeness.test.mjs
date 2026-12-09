@@ -10,6 +10,7 @@ import {
   inspectWorkflowYamlSyntax,
   inspectPythonRelativeImports,
   isAllowedDiagnosticSourcePath,
+  isImportDiagnosticSourcePath,
   findStandaloneDebuggerStatements,
   findSingleStandaloneConsoleStatements,
   findSingleTrailingWhitespaceLines,
@@ -143,6 +144,44 @@ test("diagnostic source scope excludes protected, test, Python, and non-allowlis
   assert.equal(isAllowedDiagnosticSourcePath("scripts/test-fixture.js"), false);
   assert.equal(isAllowedDiagnosticSourcePath("ai-singer/pkg/worker.py"), false);
   assert.equal(isAllowedDiagnosticSourcePath("docs/readme.md"), false);
+});
+
+
+test("import diagnostics cover all non-test JavaScript and Python sources independently of repair scope", () => {
+  for (const path of [
+    "worker.js",
+    "instrument-sampler.js",
+    "scripts/intelligence-github-native-tick.mjs",
+    "engine/runtime.cjs",
+    "ai-singer/pkg/worker.py"
+  ]) assert.equal(isImportDiagnosticSourcePath(path), true, path);
+  for (const path of [
+    "scripts/example.test.mjs",
+    "scripts/test-fixture.js",
+    "scripts/tests/fixture.py",
+    "docs/readme.md"
+  ]) assert.equal(isImportDiagnosticSourcePath(path), false, path);
+  assert.equal(isAllowedDiagnosticSourcePath("worker.js"), false);
+  assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-github-native-tick.mjs"), false);
+});
+
+
+test("import diagnostics cover all non-test JavaScript and Python sources independently of repair scope", () => {
+  for (const path of [
+    "worker.js",
+    "instrument-sampler.js",
+    "scripts/intelligence-github-native-tick.mjs",
+    "engine/runtime.cjs",
+    "ai-singer/pkg/worker.py"
+  ]) assert.equal(isImportDiagnosticSourcePath(path), true, path);
+  for (const path of [
+    "scripts/example.test.mjs",
+    "scripts/test-fixture.js",
+    "scripts/tests/fixture.py",
+    "docs/readme.md"
+  ]) assert.equal(isImportDiagnosticSourcePath(path), false, path);
+  assert.equal(isAllowedDiagnosticSourcePath("worker.js"), false);
+  assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-github-native-tick.mjs"), false);
 });
 
 test("source scan capacity has bounded headroom above the current 300 checked items", () => {
