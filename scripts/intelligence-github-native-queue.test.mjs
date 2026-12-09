@@ -218,7 +218,7 @@ test("single standalone console.debug finding becomes a deterministic no-AI repa
   assert.equal(result.mission.scope.patch_target_path, "src/example.js");
   assert.equal(result.mission.ai_required, false);
   assert.equal(result.mission.d1_required, false);
-  assert.match(result.mission.objective, /console\\.debug/);
+  assert.match(result.mission.objective, /console\.debug/);
 });
 
 test("scanner only reports one simple standalone console.debug call", async () => {
