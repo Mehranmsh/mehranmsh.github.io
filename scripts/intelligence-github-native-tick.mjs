@@ -374,7 +374,7 @@ function collectRepositoryJsonFiles(onReadError) {
       if (entry.isDirectory() && ignored.has(entry.name)) continue;
       const child = join(path, entry.name);
       if (entry.isDirectory()) visit(child);
-      else if (entry.isFile() && /\\.json$/i.test(entry.name)) found.push(child);
+      else if (entry.isFile() && /\.json$/i.test(entry.name)) found.push(child);
     }
   };
   visit(".");
@@ -395,7 +395,7 @@ export function inspectRepositoryJsonFiles(jsonFiles, readSource = path => readF
     } catch (error) {
       return {
         path, passed: false, reason: "invalid_json",
-        detail: String(error?.message || "json_parse_failed").replace(/\\s+/g, " ").slice(0, 180)
+        detail: String(error?.message || "json_parse_failed").replace(/\s+/g, " ").slice(0, 180)
       };
     }
   });
