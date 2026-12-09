@@ -204,7 +204,11 @@ export function dispatchGithubNativeAction(action, diagnostics = {}, { baseSha }
       tests_passed: Number.isSafeInteger(tests?.testsPassed) ? tests.testsPassed : 0,
       tests_failed: Number.isSafeInteger(tests?.testsFailed) ? tests.testsFailed : null,
       tests_total: Number.isSafeInteger(tests?.testTotal) ? tests.testTotal : null,
-      detail: passed ? "same_commit_repository_test_evidence_verified" : "same_commit_test_execution_evidence_missing"
+      failure_class: typeof tests?.failureClass === "string" ? tests.failureClass.slice(0, 64) : null,
+      failed_tests: Array.isArray(tests?.failedTests) ? tests.failedTests.slice(0, 8) : [],
+      failed_tests_truncated: Number.isSafeInteger(tests?.failedTestsTruncated) ? tests.failedTestsTruncated : 0,
+      detail: passed ? "same_commit_repository_test_evidence_verified" :
+        tests?.status === "failed" ? "same_commit_repository_tests_failed" : "same_commit_test_execution_evidence_missing"
     };
   }
   return { name: `action_dispatch:${String(action).slice(0, 80)}`, passed: false,
