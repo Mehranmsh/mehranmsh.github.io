@@ -456,7 +456,7 @@ export function findSingleStandaloneConsoleStatements(sourceFiles, readSource = 
   const findings = [];
   const methods = ["debug", "log", "info", "warn", "error"];
   for (const path of sourceFiles) {
-    if (!isAllowedPatchPath(path)) continue;
+    if (!isAllowedPatchPath(path) || isTestSourcePath(path)) continue;
     let source = "";
     try { source = readSource(path); }
     catch (error) { noteScanReadError(onReadError, path, "read_console_statement_scan_source", error); continue; }
@@ -483,7 +483,7 @@ export function findSingleStandaloneConsoleDebugStatements(sourceFiles, readSour
 export function findSingleTrailingWhitespaceLines(sourceFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
   const findings = [];
   for (const path of sourceFiles) {
-    if (!isAllowedPatchPath(path)) continue;
+    if (!isAllowedPatchPath(path) || isTestSourcePath(path)) continue;
     let source = "";
     try { source = readSource(path); }
     catch (error) { noteScanReadError(onReadError, path, "read_whitespace_scan_source", error); continue; }
