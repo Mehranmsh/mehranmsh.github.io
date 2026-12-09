@@ -451,19 +451,32 @@ export function findStandaloneDebuggerStatements(sourceFiles, readSource = path 
   return findings;
 }
 
-/** Detect one simple, standalone console.debug call in an allowlisted source file. */
-export function findSingleStandaloneConsoleDebugStatements(sourceFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
+/** Detect exactly one simple standalone console call per method in an allowlisted source file. */
+export function findSingleStandaloneConsoleStatements(sourceFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
   const findings = [];
+  const methods = ["debug", "log", "info", "warn", "error"];
   for (const path of sourceFiles) {
     if (!isAllowedPatchPath(path)) continue;
     let source = "";
     try { source = readSource(path); }
-    catch (error) { noteScanReadError(onReadError, path, "read_console_debug_scan_source", error); continue; }
-    const matches = String(source).split("\n")
-      .filter(line => /^[\t ]*console\.debug\([^()\r\n]*\);?[\t ]*$/.test(line));
-    if (matches.length === 1) findings.push({ targetPath: path });
+    catch (error) { noteScanReadError(onReadError, path, "read_console_statement_scan_source", error); continue; }
+    const lines = String(source).split("\n");
+    for (const method of methods) {
+      const pattern = new RegExp("^[\\t ]*console\\." + method + "\\([^()\\r\\n]*\\);?[\\t ]*$");
+      const matches = lines.filter(line => pattern.test(line));
+      if (matches.length === 1) {
+        findings.push({ targetPath: path, method, code: "single_standalone_console_" + method });
+      }
+    }
   }
   return findings;
+}
+
+/** Backward-compatible debug-only scanner export. */
+export function findSingleStandaloneConsoleDebugStatements(sourceFiles, readSource, onReadError) {
+  return findSingleStandaloneConsoleStatements(sourceFiles, readSource, onReadError)
+    .filter(finding => finding.method === "debug")
+    .map(({ targetPath }) => ({ targetPath }));
 }
 
 /** Detect a single trailing-whitespace line in one allowlisted source file. */
@@ -565,10 +578,10 @@ export function observeGithubNativeFindings() {
       "One standalone debugger statement detected in an allowlisted source file.", finding);
   }
 
-  // Only one simple standalone console.debug call is eligible for deterministic removal.
-  for (const finding of findSingleStandaloneConsoleDebugStatements(syntaxTargets, undefined, onScanReadError)) {
-    addFinding(findings, "medium", "single_standalone_console_debug",
-      "One simple standalone console.debug statement detected.", finding);
+  // Only one simple standalone console call per method is eligible for deterministic removal.
+  for (const finding of findSingleStandaloneConsoleStatements(syntaxTargets, undefined, onScanReadError)) {
+    addFinding(findings, "medium", finding.code,
+      "One simple standalone console." + finding.method + " statement detected.", { targetPath: finding.targetPath });
   }
 
   // A file is eligible only when exactly one line matches the deterministic
