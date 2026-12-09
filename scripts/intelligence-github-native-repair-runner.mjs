@@ -193,7 +193,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
       "--cpus", "1", "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=64m",
       "--mount", "type=bind,src=" + workspace + ",dst=/workspace,readonly",
       "--workdir", "/workspace", IMAGE, "sh", "-c",
-      "node --check worker.js && node --test --test-reporter=tap"
+      "node --check worker.js && node --check " + targetPath + " && node --test --test-reporter=tap"
     ];
     const test = run("docker", dockerArgs, { timeout: 240000, allowFailure: true });
     const testEvidence = summarizeIntelligenceTestOutput({
@@ -220,16 +220,16 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
     }
     if (!prUrl) {
       const body = [
-        "## GitHub-native deterministic repair",
+        "## GitHub-native " + (aiRequired ? "AI-assisted bounded repair" : "deterministic repair"),
         "",
         proposal.summary,
         "",
         "- Mission: `" + mission.id + "`",
         "- Immutable base: `" + baseSha + "`",
         "- Target: `" + targetPath + "`",
-        "- Repair route: `deterministic_no_ai`",
+        "- Repair route: `" + (aiRequired ? "cloudflare_workers_ai" : "deterministic_no_ai") + "`",
         "- Isolated validation: " + testEvidence.summary.passed + " passed, 0 failed",
-        "- D1: not used; AI: not used",
+        "- D1: not used; AI: " + (aiRequired ? "used for a complex bounded patch" : "not used"),
         "",
         "This PR was generated from a validated, allowlisted patch. Auto-merge is queued only after GitHub required checks pass."
       ].join("\n");
@@ -246,8 +246,9 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
       timeout: 60000, allowFailure: true
     });
     const outcome = {
-      success: true, mission_id: mission.id, mode: "github_native_deterministic_repair",
-      d1_required: false, ai_required: false, repair_rule: route.repairRuleId,
+      success: true, mission_id: mission.id, mode: aiRequired ? "github_native_ai_repair" : "github_native_deterministic_repair",
+      d1_required: false, ai_required: aiRequired, repair_rule: route.repairRuleId || null,
+      ai_request_id: aiRequestId,
       target_path: targetPath, base_sha: baseSha, pr_url: prUrl,
       isolated_tests: { passed: testEvidence.summary.passed, failed: testEvidence.summary.failed },
       auto_merge_queued: autoMerge.status === 0,
@@ -258,8 +259,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
     return outcome;
   } catch (error) {
     const outcome = {
-      success: false, mission_id: mission.id, mode: "github_native_deterministic_repair",
-      d1_required: false, ai_required: false,
+      success: false, mission_id: mission.id, mode: mission.ai_required === true ? "github_native_ai_repair" : "github_native_deterministic_repair",
+      d1_required: false, ai_required: mission.ai_required === true,
       error: String(error?.message || error).slice(0, 1000),
       started_at: startedAt, finished_at: new Date().toISOString()
     };
@@ -276,7 +277,9 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
 if (process.argv[1]?.endsWith("intelligence-github-native-repair-runner.mjs")) {
   const baseSha = run("git", ["rev-parse", "HEAD"]).stdout.trim().toLowerCase();
   const outcome = await executeNextGithubNativeRepair({
-    baseSha, runId: process.env.GITHUB_RUN_ID || ""
+    baseSha, runId: process.env.GITHUB_RUN_ID || "",
+    agentUrl: process.env.MEHRAN_AGENT_URL || DEFAULT_AGENT_URL,
+    ownerToken: process.env.MEHRAN_ORCHESTRATOR_TOKEN || ""
   });
   // Persist failed mission outcomes in the later queue-state step; do not abort the workflow here.
   console.log(JSON.stringify(outcome, null, 2));
