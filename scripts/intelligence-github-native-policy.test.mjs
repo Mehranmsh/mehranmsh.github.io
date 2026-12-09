@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { executeGithubNativeMission } from "./intelligence-github-native-queue.mjs";
 import { observeGithubNativeFindings } from "./intelligence-github-native-tick.mjs";
 import { inspectWorkerD1Inventory } from "./intelligence-github-native-tick.mjs";
+import { inspectWorkerScheduledD1Usage } from "./intelligence-github-native-tick.mjs";
 
 test("GitHub-native executor never marks an unimplemented bounded repair as completed", () => {
   const previous = process.cwd();
@@ -114,6 +115,13 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
     assert.deepEqual(observed.independence.scheduledWorkerWorkflows, []);
     assert.equal(observed.independence.cloudflareD1BindingConfigured, true);
     assert.equal(observed.independence.legacyWorkerD1UseConfirmed, false);
+    assert.equal(observed.independence.legacyWorkerScheduledD1DependencyPresent, true);
+    assert.equal(observed.independence.legacyWorkerScheduledTriggerConfiguredInWrangler, false);
+    assert.ok(observed.operationalRisks.some(item =>
+      item.code === "legacy_worker_scheduled_handler_d1_dependency" &&
+      item.triggerActivationUnknown === true &&
+      item.confirmedD1Use === false
+    ));
     assert.equal(observed.independence.workerCronD1UseConfirmed, false);
     assert.deepEqual(observed.independence.workerCronModes, []);
     assert.equal(observed.independence.complexAiBudgetUsesD1, false);
@@ -251,4 +259,32 @@ test("Worker D1 inventory reports static references without opening a database",
   assert.match(result.note, /Static source references only/);
   const noisy = inspectWorkerD1Inventory("// an action does not mean a SQL table; task and storage are prose\nconst note = \"a configured task is supplied\";\nDB.prepare(\"SELECT * FROM social_users\");");
   assert.deepEqual(noisy.otherTables, ["social_users"]);
+});
+
+
+test("scheduled Worker D1 detection separates source dependency from trigger activation", () => {
+  const active = inspectWorkerScheduledD1Usage(`
+    export default {
+      async scheduled(controller, env, ctx) {
+        await env.DB.prepare("SELECT 1").first();
+      },
+      async fetch(request, env) { return new Response("ok"); }
+    };
+  `);
+  assert.deepEqual(active, { handlerPresent: true, referencesD1: true });
+
+  const clean = inspectWorkerScheduledD1Usage(`
+    export default {
+      async scheduled(controller, env, ctx) {
+        return { success: true };
+      },
+      async fetch(request, env) { return new Response("ok"); }
+    };
+  `);
+  assert.deepEqual(clean, { handlerPresent: true, referencesD1: false });
+
+  assert.deepEqual(inspectWorkerScheduledD1Usage("export default { async fetch() {} };"), {
+    handlerPresent: false,
+    referencesD1: false
+  });
 });
