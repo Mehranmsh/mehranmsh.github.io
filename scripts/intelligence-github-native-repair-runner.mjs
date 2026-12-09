@@ -1,7 +1,7 @@
 /**
  * GitHub-native bounded repair executor.
- * Deterministic-only: no Worker API, D1, or AI fallback.
- * A validated patch is tested in a network-disabled container before a PR is opened.
+ * Deterministic-first; bounded complex repairs use the authenticated D1-free Worker patch route.
+ * Every validated patch is tested in a network-disabled container before a PR is opened.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
