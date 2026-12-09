@@ -311,7 +311,7 @@ test("Intelligence route D1 inventory separates direct references from helper-on
   assert.deepEqual(routes[0], {
     path: "/agent/v1/tasks/next",
     method: "GET",
-    prepareCalls: 1,
+    prepareCalls: 2,
     batchCalls: 1,
     execCalls: 0,
     helperCalls: [],
