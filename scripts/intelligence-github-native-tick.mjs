@@ -505,6 +505,13 @@ export function isAllowedDiagnosticSourcePath(path) {
     isAllowedPatchPath(path);
 }
 
+/** Import diagnostics cover every scanned application source; repair eligibility stays separate. */
+export function isImportDiagnosticSourcePath(path) {
+  return typeof path === "string" &&
+    /\.(?:mjs|js|cjs|py)$/i.test(path) &&
+    !isTestSourcePath(path);
+}
+
 export function inspectPythonRelativeImports(sourcePath, source, fileExists = existsSync) {
   const checks = [];
   const text = String(source || "");
@@ -643,9 +650,7 @@ export function observeGithubNativeFindings() {
       "One source line has trailing horizontal whitespace.", finding);
   }
 
-  const importScanTargets = syntaxTargets.filter(path =>
-    isAllowedDiagnosticSourcePath(path) || (/\.py$/i.test(path) && !isTestSourcePath(path))
-  );
+  const importScanTargets = syntaxTargets.filter(isImportDiagnosticSourcePath);
   const importScanSources = [];
   for (const path of importScanTargets) {
     try { importScanSources.push({ path, source: readFileSync(path, "utf8") }); }
@@ -658,7 +663,7 @@ export function observeGithubNativeFindings() {
       for (const check of inspectPythonRelativeImports(sourcePath, source)) {
         importChecks.push(check);
         if (!check.present) addFinding(findings, "high", "python_relative_import_target_missing",
-          sourcePath + " -> " + check.target, { targetPath: sourcePath, missingSpecifier: check.target });
+          sourcePath + " -> " + check.target, { missingSpecifier: check.target });
       }
       continue;
     }
@@ -670,7 +675,13 @@ export function observeGithubNativeFindings() {
         [".mjs", ".js", ".cjs", ".json"].some(ext => existsSync(target + ext)) ||
         [".mjs", ".js", ".cjs"].some(ext => existsSync(join(target, "index" + ext)));
       importChecks.push({ source: sourcePath, target: specifier, present });
-      if (!present) addFinding(findings, "high", "relative_import_target_missing", sourcePath + " -> " + specifier, { targetPath: sourcePath, missingSpecifier: specifier });
+      if (!present) {
+        const repairEligible = isAllowedDiagnosticSourcePath(sourcePath);
+        addFinding(findings, "high",
+          repairEligible ? "relative_import_target_missing" : "protected_relative_import_target_missing",
+          sourcePath + " -> " + specifier,
+          repairEligible ? { targetPath: sourcePath, missingSpecifier: specifier } : { missingSpecifier: specifier });
+      }
     }
   }
 
