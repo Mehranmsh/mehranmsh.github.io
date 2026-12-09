@@ -9,6 +9,11 @@ const FORBIDDEN_PATCH_PATH = /(?:^|\/)(?:wrangler[^/]*|(?:auth|security|identity
 const PROTECTED_CONTROL_PLANE = /^scripts\/intelligence-(?:agent|capabilities|patch-policy|patch-apply|patch-artifact|patch-generation(?:-service)?|private-patch-store|proposal-pr-runner|proposal-pr-integrity|ai-policy|ai-budget-policy|checkpoint|mission-generator-policy|self-improvement)\.mjs$/i;
 const PROTECTED_RECOVERY_SUPERVISOR = /^scripts\/intelligence-recovery-supervisor(?:\.test)?\.cjs$/i;
 const PROTECTED_QUALITY_GATE = /^scripts\/quality-check\.py$/i;
+export function isTestSourcePath(path) {
+  if (typeof path !== "string") return false;
+  return /(?:^|\\/)(?:__tests__|tests?)(?:\\/|$)|(?:^|\\/)test-[^/]+\\.(?:mjs|cjs|js|py)$|(?:^|\\/)[^/]+\\.(?:test|spec)\\.(?:mjs|cjs|js|py)$/i.test(path);
+}
+
 function fail(code) { return { ok: false, code }; }
 export function isAllowedPatchPath(path) {
   if (typeof path !== "string" || !path || path.length > 240 || path.startsWith("/") || !/^[A-Za-z0-9_./-]+$/.test(path) ||
