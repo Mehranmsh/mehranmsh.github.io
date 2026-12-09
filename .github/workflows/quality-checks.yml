@@ -68,7 +68,7 @@ jobs:
         run: python scripts/quality-check.py
 
       - name: Run GitHub-native quota isolation diagnostics tests
-        run: node --check worker.js && node --check scripts/intelligence-ai-budget-github-store.mjs && node --check scripts/intelligence-github-native-tick.mjs && node --test scripts/intelligence-github-native-policy.test.mjs scripts/intelligence-ai-budget-github-store.test.mjs
+        run: node --check worker.js && node --check scripts/intelligence-ai-budget-github-store.mjs && node --check scripts/intelligence-github-native-tick.mjs && node --test scripts/intelligence-github-native-policy.test.mjs scripts/intelligence-ai-budget-github-store.test.mjs scripts/intelligence-github-native-html-script-assets.test.mjs scripts/intelligence-github-native-css-assets.test.mjs scripts/intelligence-github-native-html-media-assets.test.mjs scripts/intelligence-github-native-scan-completeness.test.mjs
 
       - name: Verify runner package tracking declaration
         run: |
