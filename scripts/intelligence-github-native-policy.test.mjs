@@ -144,10 +144,14 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
       path: join(root, "queue", "native-policy-test.json"),
       mission
     }, { baseSha: "a".repeat(40) });
-    assert.equal(outcome.success, true);
+    assert.equal(outcome.success, false);
     assert.equal(outcome.d1_required, false);
     assert.equal(outcome.ai_required, false);
-    assert.equal(outcome.failed_checks.length, 0);
+    assert.ok(outcome.failed_checks.includes("action_contract"));
+    assert.ok(outcome.checks.some(item =>
+      item.name === "action_contract" &&
+      item.detail === "requested_actions_missing"
+    ));
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
