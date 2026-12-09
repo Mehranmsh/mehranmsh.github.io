@@ -22,6 +22,8 @@ import {
 function runGit(args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
+export const GITHUB_NATIVE_SOURCE_SCAN_LIMIT = 400;
+
 export function summarizeRepositoryScanCompleteness(readErrors = [], truncated = false) {
   const errors = Array.isArray(readErrors) ? readErrors : [];
   return {
@@ -462,7 +464,7 @@ export function observeGithubNativeFindings() {
     if (!script.present) addFinding(findings, "high", "html_script_target_missing",
       script.pagePath + " -> " + script.source);
   }
-  const sourceScanLimit = 400;
+  const sourceScanLimit = GITHUB_NATIVE_SOURCE_SCAN_LIMIT;
   const sourceScanDiscovered = sourceFiles.length + embeddedScripts.length;
   const sourceScanTruncated = sourceScanDiscovered > sourceScanLimit;
   const syntaxTargets = sourceFiles.slice(0, sourceScanLimit);
