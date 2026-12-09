@@ -103,8 +103,10 @@ export async function bridgePrivateInboxToGithubNativeQueue({
   maxItems = 5,
   markIngested = true,
   baseSha = null,
-  maxScanItems = 100
+  maxScanItems = 100,
+  diagnosticsOnly = false
 } = {}) {
+  if (diagnosticsOnly === true) return { success: true, reason: "diagnostics_only_execution_disabled", executionDisabled: true, scanned: 0, imported: 0, rejected: 0, skipped: 0 };
   if (typeof token !== "string" || token.length < 20) {
     return {
       success: false,
@@ -251,7 +253,8 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
     token,
     maxItems: Number(process.env.INBOX_BRIDGE_MAX_ITEMS || 5),
     markIngested: process.env.INBOX_BRIDGE_MARK_INGESTED !== "false",
-    baseSha: process.env.GITHUB_SHA || null
+    baseSha: process.env.GITHUB_SHA || null,
+    diagnosticsOnly: process.env.GITHUB_NATIVE_DIAGNOSTICS_ONLY === "true"
   });
   console.log(JSON.stringify(result, null, 2));
   if (result.success !== true) process.exitCode = 1;

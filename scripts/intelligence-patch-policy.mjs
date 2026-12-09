@@ -55,6 +55,15 @@ export function validatePatchProposal(input) {
   return {ok:true,baseSha,targetPath,bytes:new TextEncoder().encode(diff).byteLength,additions:adds,deletions:dels,hunkCount:hunks,mode:"validate_only"};
 }
 
+export function isAllowedAIPatchTarget(path) {
+  return typeof path === "string" &&
+    /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs)$/i.test(path) &&
+    !path.split("/").includes("..") &&
+    !/(?:\.test\.|\.spec\.)/i.test(path) &&
+    !/^scripts\/intelligence-/i.test(path) &&
+    isAllowedPatchPath(path);
+}
+
 export function isAllowedInspectionPath(path) {
   if (path === "@app-inventory") return true;
   if (typeof path !== "string" || !path || path.length > 240 || path.startsWith("/") ||

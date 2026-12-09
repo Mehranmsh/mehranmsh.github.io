@@ -867,7 +867,12 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     return { success: false, mode: "github_native", reason: "invalid_base_sha",
       startedAt, finishedAt: new Date().toISOString() };
   }
-  const observed = observeGithubNativeFindings();
+  const observed = typeof options.observeFindings === "function" ? options.observeFindings() : observeGithubNativeFindings();
+  if (options.diagnosticsOnly === true) {
+    const result = { success: true, mode: "diagnostics_only", executionDisabled: true, reason: "repair_engine_not_certified", baseSha, startedAt, finishedAt: new Date().toISOString(), independence: observed.independence, diagnostics: observed, findings: observed.findings, selfRepair: { skipped: true, reason: "diagnostics_only" }, execution: null, queue: null, nextActions: ["complete_and_certify_repair_engine"] };
+    if (options.outputPath) writeFileSync(options.outputPath, JSON.stringify(result, null, 2));
+    return result;
+  }
   let queueReadError = null;
   let queued = [];
   try {
@@ -978,7 +983,8 @@ export function runGithubNativeIntelligenceTick(options = {}) {
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("intelligence-github-native-tick.mjs")) {
   const result = runGithubNativeIntelligenceTick({
     outputPath: process.env.GITHUB_NATIVE_TICK_OUT || undefined,
-    runId: process.env.GITHUB_RUN_ID || ""
+    runId: process.env.GITHUB_RUN_ID || "",
+    diagnosticsOnly: process.env.GITHUB_NATIVE_DIAGNOSTICS_ONLY === "true"
   });
   console.log(JSON.stringify(result, null, 2));
   if (result.success !== true) process.exitCode = 1;

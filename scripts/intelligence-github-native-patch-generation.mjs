@@ -1,4 +1,5 @@
 import { generatePatchArtifact } from "./intelligence-patch-generation-service.mjs";
+import { isAllowedAIPatchTarget } from "./intelligence-patch-policy.mjs";
 import {
   getPrivatePatchArtifactPath,
   getVerifiedPrivatePatchArtifactAtPath,
@@ -78,6 +79,13 @@ export async function generateGithubNativePatchProposal({
   if (reservation.failed) return fail(reservation.record.failureCode || "patch_request_failed");
 
   const allowAiFallback = env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
+  if (Array.isArray(body.targetPaths) && !targetPaths.every(isAllowedAIPatchTarget)) {
+    return fail("ai_patch_target_not_allowed");
+  }
+  const guardedRunAI = async input => {
+    if (!targetPaths.every(isAllowedAIPatchTarget)) return fail("ai_patch_target_not_allowed");
+    return runAI(input);
+  };
   const generated = await generatePatchArtifact({
     env,
     baseSha: body.baseSha,
@@ -85,7 +93,7 @@ export async function generateGithubNativePatchProposal({
     targetPath: targetPaths[0],
     ...(Array.isArray(body.targetPaths) ? { targetPaths } : {}),
     allowAiFallback,
-    runAI,
+    runAI: guardedRunAI,
     fetchImpl,
     now
   });

@@ -263,3 +263,25 @@ test("closed unmerged PRs are failed, never marked completed", () => {
     assert.equal(saved.outcome.repair_merged, false);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("AI proposal fetch rejects test and Intelligence control-plane targets before network access", async () => {
+  for (const targetPath of ["scripts/example.test.mjs", "scripts/example.spec.js", "scripts/intelligence-example.mjs"]) {
+    let fetchCalls = 0;
+    await assert.rejects(
+      fetchGithubNativeAiPatchProposal({
+        ownerToken: "x".repeat(48),
+        baseSha: "a".repeat(40),
+        mission: {
+          id: "ai-target-policy",
+          objective: "Repair the confirmed issue in this bounded application script.",
+          ai_required: true,
+          scope: { ai_patch_allowed: true, patch_target_path: targetPath }
+        },
+        fetchImpl: async () => { fetchCalls++; throw new Error("network must not be called"); }
+      }),
+      /ai_patch_request_not_authorized_or_bounded/
+    );
+    assert.equal(fetchCalls, 0, targetPath);
+  }
+});

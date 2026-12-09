@@ -15,7 +15,7 @@ import {
   writeFileSync
 } from "node:fs";
 import { join } from "node:path";
-import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget } from "./intelligence-patch-policy.mjs";
 
 export const GITHUB_NATIVE_ROOT = "intelligence/github-native";
 export const GITHUB_NATIVE_QUEUE_DIR = join(GITHUB_NATIVE_ROOT, "queue");
@@ -30,7 +30,7 @@ export function classifyGithubNativeFinding(finding = {}) {
   const code = String(finding?.code || "unknown");
   const targetPath = typeof finding?.targetPath === "string" ? finding.targetPath : "";
   const allowed = isAllowedPatchPath(targetPath);
-  const aiTarget = /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs)$/i.test(targetPath) && !targetPath.split("/").includes("..") && !/(?:\.test\.|\.spec\.)/i.test(targetPath) && !/^scripts\/intelligence-/i.test(targetPath) && allowed;
+  const aiTarget = isAllowedAIPatchTarget(targetPath);
   if (BLOCKED_REPAIR_CODES.has(code)) return { code, lane: "blocked", automated: false, reason: "integrity_or_infrastructure_recovery_required" };
   if (["standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error"].includes(code) && allowed) return { code, lane: "deterministic", automated: true, reason: "allowlisted_single_source_cleanup" };
   if (["critical_source_syntax_invalid", "relative_import_target_missing"].includes(code) && aiTarget) return { code, lane: "ai_assisted", automated: true, reason: "bounded_script_target_requires_isolated_patch_and_tests" };
@@ -91,11 +91,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   const selectedRepairability = repairFinding ? classifyGithubNativeFinding(repairFinding) : null;
   const deterministicTarget = selectedRepairability?.lane === "deterministic" ? repairFinding.targetPath : null;
   const candidateTarget = typeof repairFinding?.targetPath === "string" ? repairFinding.targetPath : "";
-  const aiTargetAllowed = /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs)$/i.test(candidateTarget) &&
-    !candidateTarget.split("/").includes("..") &&
-    !/(?:\.test\.|\.spec\.)/i.test(candidateTarget) &&
-    !/^scripts\/intelligence-/i.test(candidateTarget) &&
-    isAllowedPatchPath(candidateTarget);
+  const aiTargetAllowed = isAllowedAIPatchTarget(candidateTarget);
   const aiRepairableCode = selectedRepairability?.lane === "ai_assisted";
   const aiRepairTarget = aiRepairableCode && aiTargetAllowed ? candidateTarget : null;
   const aiRepairable = Boolean(aiRepairTarget);

@@ -85,3 +85,19 @@ test("inbox bridge uses the schema-required mission_id", () => {
   assert.equal(resolvePrivateInboxMissionId(source, "fallback-name.json"), "mission-identity-007");
   assert.equal(resolvePrivateInboxMissionId({ objective: source.objective }, "fallback-name.json").length, 32);
 });
+
+import { bridgePrivateInboxToGithubNativeQueue } from "./intelligence-github-native-inbox-bridge.mjs";
+
+test("diagnostics-only inbox bridge exits before network access or queue intake", async () => {
+  let fetchCalls = 0;
+  const result = await bridgePrivateInboxToGithubNativeQueue({
+    token: "x".repeat(48),
+    diagnosticsOnly: true,
+    fetchImpl: async () => { fetchCalls++; throw new Error("network must not be called"); }
+  });
+  assert.equal(fetchCalls, 0);
+  assert.equal(result.success, true);
+  assert.equal(result.executionDisabled, true);
+  assert.equal(result.reason, "diagnostics_only_execution_disabled");
+  assert.equal(result.imported, 0);
+});
