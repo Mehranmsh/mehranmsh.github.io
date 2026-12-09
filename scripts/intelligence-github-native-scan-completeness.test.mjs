@@ -294,7 +294,7 @@ test("queue diagnostics distinguish unreadable mission files from corrupt JSON",
 
 
 test("workflow inventory keeps readable files and records each unreadable workflow", async () => {
-  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { mkdtempSync, writeFileSync, rmSync, readdirSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const root = mkdtempSync(join(tmpdir(), "mehran-workflow-inventory-"));
@@ -306,7 +306,7 @@ test("workflow inventory keeps readable files and records each unreadable workfl
     const files = collectWorkflowFiles(
       item => errors.push(item),
       root,
-      path => require("node:fs").readdirSync(path),
+      path => readdirSync(path),
       path => {
         if (path.endsWith("b.yaml")) throw new Error("EACCES");
         return "name: readable";
