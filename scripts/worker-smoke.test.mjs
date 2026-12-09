@@ -40,6 +40,7 @@ const answerQualityImport = 'import { normalizeIntelligenceAnswer } from "./scri
 const retryPolicyImport = 'import { planIntelligenceRetry } from "./scripts/intelligence-retry-policy.mjs";';
 const githubApiErrorsImport = 'import { classifyGitHubApiFailure } from "./scripts/intelligence-github-api-errors.mjs";';
 const quarantineImport = 'import { classifyIntelligenceFailure } from "./scripts/intelligence-error-quarantine.mjs";';
+const resultCheckpointPolicyImport = 'import { shouldRetryStaleSourceAuditCheckpoint } from "./scripts/intelligence-result-checkpoint-policy.mjs";';
 const taskNextErrorClassifierImport = 'import { classifyIntelligenceTaskNextError } from "./scripts/intelligence-task-next-error-classifier.mjs";';
 const schedulerDiagnosticsImport = 'import { classifyIntelligenceSchedulerError, classifyIntelligenceSchedulerStage } from "./scripts/intelligence-scheduler-diagnostics.mjs";';
 const feedbackReviewImport = 'import { buildIntelligenceFeedbackReview } from "./scripts/intelligence-feedback-review.mjs";';
@@ -57,11 +58,12 @@ const d1SelfDiagnosticImport = 'import { runIntelligenceD1ReadOnlySelfDiagnostic
 const packageCompletionImport = 'import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";';
 if (!workerSource.includes(capabilityImport) || !workerSource.includes(patchStoreImport) || !workerSource.includes(patchPolicyImport) ||
     !workerSource.includes(patchGenerationImport) || !workerSource.includes(deterministicRepairImport) || !workerSource.includes(repairRoutingImport) || !workerSource.includes(inboxSchemaImport) ||
-    !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(githubApiErrorsImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(taskNextErrorClassifierImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport) || !workerSource.includes(aiBudgetPolicyImport) || !workerSource.includes(aiBudgetStoreImport) || !workerSource.includes(providerDiagnosticsImport) || !workerSource.includes(packageCompletionImport) || !workerSource.includes(d1RetryImport) || !workerSource.includes(schemaCacheImport) || !workerSource.includes(d1SelfDiagnosticImport)) {
+    !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(githubApiErrorsImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(resultCheckpointPolicyImport) || !workerSource.includes(taskNextErrorClassifierImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport) || !workerSource.includes(aiBudgetPolicyImport) || !workerSource.includes(aiBudgetStoreImport) || !workerSource.includes(providerDiagnosticsImport) || !workerSource.includes(packageCompletionImport) || !workerSource.includes(d1RetryImport) || !workerSource.includes(schemaCacheImport) || !workerSource.includes(d1SelfDiagnosticImport)) {
   throw new Error("Worker capability, patch storage, or private inbox schema imports were not found");
 }
 const aiBudgetStoreSource = await readFile(new URL("./intelligence-ai-budget-github-store.mjs", import.meta.url), "utf8");
 const policySource = await readFile(new URL("./intelligence-patch-policy.mjs", import.meta.url), "utf8");
+const resultCheckpointPolicySource = await readFile(new URL("./intelligence-result-checkpoint-policy.mjs", import.meta.url), "utf8");
 const artifactSource = await readFile(new URL("./intelligence-patch-artifact.mjs", import.meta.url), "utf8");
 const patchStoreSource = await readFile(new URL("./intelligence-private-patch-store.mjs", import.meta.url), "utf8");
 const patchGenerationPromptSource = await readFile(new URL("./intelligence-patch-generation.mjs", import.meta.url), "utf8");
@@ -129,6 +131,7 @@ const feedbackReviewSource = (await readFile(new URL("./intelligence-feedback-re
 function moduleUrl(source) { return "data:text/javascript;base64," + Buffer.from(source).toString("base64"); }
 const githubApiErrorsUrl = moduleUrl(githubApiErrorsSource);
 const policyUrl = moduleUrl(policySource);
+const resultCheckpointPolicyUrl = moduleUrl(resultCheckpointPolicySource);
 const inboxSchemaUrl = moduleUrl(inboxSchemaSource.replace('from "./intelligence-patch-policy.mjs"', "from \"" + policyUrl + "\""));
 const artifactUrl = moduleUrl(artifactSource.replace(
   'from "./intelligence-patch-policy.mjs"',
@@ -189,6 +192,7 @@ const workerRest = workerSource.replace(taskNextErrorClassifierImport, "")
   .replace(answerQualityImport, "")
   .replace(retryPolicyImport, "")
   .replace(quarantineImport, "")
+  .replace(resultCheckpointPolicyImport, `import { shouldRetryStaleSourceAuditCheckpoint } from "${resultCheckpointPolicyUrl}";`)
   .replace(schedulerDiagnosticsImport, "")
   .replace(feedbackReviewImport, "")
    .replace(planHistoryImport, "")
