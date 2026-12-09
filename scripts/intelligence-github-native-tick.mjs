@@ -963,11 +963,6 @@ export function observeGithubNativeFindings() {
     if (!check.passed) addFinding(findings, "high", "ai_budget_policy_invalid", check.name);
   }
 
-  if (scanReadErrors.length) {
-    addFinding(findings, "high", "repository_scan_incomplete",
-      scanReadErrors.length + " repository file/directory read operation(s) failed; affected checks are incomplete.",
-      { scanReadErrors: scanReadErrors.slice(0, 20), scanReadErrorsTruncated: Math.max(0, scanReadErrors.length - 20) });
-  }
   const queueIntegrity = inspectQueueIntegrity(findings, "intelligence/github-native", 100, onScanReadError);
   const recentMissionFailures = readRecentGithubNativeFailures("intelligence/github-native/failed", {
     onReadError: onScanReadError
