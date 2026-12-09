@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { executeGithubNativeMission } from "./intelligence-github-native-queue.mjs";
 import { observeGithubNativeFindings } from "./intelligence-github-native-tick.mjs";
+import { inspectWorkerD1Inventory } from "./intelligence-github-native-tick.mjs";
 
 test("GitHub-native executor never marks an unimplemented bounded repair as completed", () => {
   const previous = process.cwd();
@@ -229,4 +230,23 @@ test("GitHub-native diagnosis still flags an AI budget helper that directly uses
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("Worker D1 inventory reports static references without opening a database", () => {
+  const result = inspectWorkerD1Inventory(`
+    async function loadMemory(env) {
+      return env.DB.prepare("SELECT * FROM intelligence_memory_items WHERE id=?").first();
+    }
+    async function updateSocial(env) {
+      return env.DB.batch([
+        env.DB.prepare("UPDATE social_users SET bio=? WHERE id=?")
+      ]);
+    }
+  `);
+  assert.equal(result.prepareCalls, 2);
+  assert.equal(result.batchCalls, 1);
+  assert.equal(result.execCalls, 0);
+  assert.deepEqual(result.intelligenceTables, ["intelligence_memory_items"]);
+  assert.deepEqual(result.otherTables, ["social_users"]);
+  assert.match(result.note, /Static source references only/);
 });
