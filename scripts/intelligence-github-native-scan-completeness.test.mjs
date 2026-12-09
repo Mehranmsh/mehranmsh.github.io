@@ -14,7 +14,8 @@ import {
   findStandaloneDebuggerStatements,
   findSingleStandaloneConsoleStatements,
   findSingleTrailingWhitespaceLines,
-  summarizeRepositoryScanCompleteness
+  summarizeRepositoryScanCompleteness,
+  inspectQueueIntegrity
 } from "./intelligence-github-native-tick.mjs";
 
 test("records unreadable stylesheet and HTML inputs instead of silently skipping them", () => {
@@ -227,4 +228,34 @@ test("JSON integrity scan distinguishes valid, malformed, and unreadable files",
   assert.equal(checks[2].reason, "unreadable");
   assert.equal(readErrors.length, 1);
   assert.equal(readErrors[0].path, "locked.json");
+});
+
+
+test("queue diagnostics inspect awaiting-merge missions and report bounded truncation", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const root = mkdtempSync(join(tmpdir(), "mehran-queue-diagnostics-"));
+  try {
+    for (const status of ["queue", "awaiting_merge", "completed", "failed"]) {
+      mkdirSync(join(root, status), { recursive: true });
+    }
+    writeFileSync(join(root, "awaiting_merge", "mission.json"),
+      JSON.stringify({ id: "pending-pr", status: "awaiting_merge" }));
+    writeFileSync(join(root, "failed", "broken.json"), "{");
+    for (let index = 0; index < 3; index += 1) {
+      writeFileSync(join(root, "queue", "mission-" + index + ".json"),
+        JSON.stringify({ id: "queued-" + index, status: "queued" }));
+    }
+    const findings = [];
+    const result = inspectQueueIntegrity(findings, root, 2);
+    assert.equal(result.awaiting_merge, 1);
+    assert.equal(result.queued, 3);
+    assert.equal(result.failed, 1);
+    assert.deepEqual(result.truncated, [{ status: "queue", discovered: 3, checked: 2 }]);
+    assert.ok(findings.some(item => item.code === "queue_scan_limit_exceeded"));
+    assert.ok(findings.some(item => item.code === "queue_json_corrupt"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
