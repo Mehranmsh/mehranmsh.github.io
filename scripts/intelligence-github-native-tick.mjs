@@ -118,6 +118,41 @@ function collectRepositoryHtmlFiles() {
 }
 
 /** Extract inline executable scripts from HTML pages for syntax-only checks. */
+export function extractExternalHtmlScripts(htmlFiles, readSource = path => readFileSync(path, "utf8")) {
+  const scripts = [];
+  for (const pagePath of htmlFiles) {
+    let html = "";
+    try { html = readSource(pagePath); } catch { continue; }
+    let index = 0;
+    for (const match of String(html).matchAll(/<script\\b([^>]*)>/gi)) {
+      const attributes = match[1] || "";
+      const srcMatch = /\\bsrc\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/i.exec(attributes);
+      if (!srcMatch) continue;
+      const src = String(srcMatch[1] ?? srcMatch[2] ?? srcMatch[3] ?? "").trim();
+      if (!src || /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith("//") || src.startsWith("#")) continue;
+      const localPath = src.split(/[?#]/, 1)[0];
+      if (!localPath) continue;
+      index += 1;
+      scripts.push({
+        pagePath,
+        source: src,
+        targetPath: localPath.startsWith("/")
+          ? localPath.slice(1)
+          : join(dirname(pagePath), localPath),
+        index
+      });
+    }
+  }
+  return scripts;
+}
+
+export function inspectExternalHtmlScriptTargets(htmlFiles, readSource, fileExists = existsSync) {
+  return extractExternalHtmlScripts(htmlFiles, readSource).map(script => ({
+    ...script,
+    present: fileExists(script.targetPath)
+  }));
+}
+
 export function extractInlineHtmlScripts(htmlFiles, readSource = path => readFileSync(path, "utf8")) {
   const scripts = [];
   for (const path of htmlFiles) {
@@ -258,6 +293,11 @@ export function observeGithubNativeFindings() {
   const sourceFiles = collectRepositorySourceFiles();
   const htmlFiles = collectRepositoryHtmlFiles();
   const embeddedScripts = extractInlineHtmlScripts(htmlFiles);
+  const externalHtmlScripts = inspectExternalHtmlScriptTargets(htmlFiles);
+  for (const script of externalHtmlScripts) {
+    if (!script.present) addFinding(findings, "high", "html_script_target_missing",
+      script.pagePath + " -> " + script.source);
+  }
   const sourceScanLimit = 300;
   const sourceScanDiscovered = sourceFiles.length + embeddedScripts.length;
   const sourceScanTruncated = sourceScanDiscovered > sourceScanLimit;
@@ -528,7 +568,9 @@ export function observeGithubNativeFindings() {
     aiBudgetStorage: complexAiBudgetUsesD1 ? "cloudflare_d1" : "github_contents_api",
     workerCrons: cron
   };
-  return { inventory, sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length }, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
+  return { inventory, sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
+    externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
+    externalHtmlScripts, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
 }
 
 export function runGithubNativeIntelligenceTick(options = {}) {
