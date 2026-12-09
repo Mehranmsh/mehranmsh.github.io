@@ -19,6 +19,7 @@ test("repair runner refuses test fixtures and test directories as autonomous tar
     "scripts/example.test.mjs",
     "scripts/example.spec.js",
     "scripts/test-example.mjs",
+    "scripts/test_example.py",
     "scripts/tests/fixture.js",
     "scripts/nested/test-fixtures/example.js"
   ]) assert.equal(isAllowedGithubNativeRepairTarget(path), false, path);
