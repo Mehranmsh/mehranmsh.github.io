@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "id": "diagnostic-full-suite-current-main-20261209",
+  "source": "owner_requested_github_native_diagnostic",
+  "created_at": "2026-12-09T19:40:00.000Z",
+  "base_sha": null,
+  "run_id": "",
+  "objective": "Run the complete Node.js repository test suite against the exact immutable GitHub-native tick commit that claims this mission. Capture machine-readable passed, failed, total, failure classification, and up to eight failed test names. This is a read-only diagnostic only. Do not modify source files, create patches, open pull requests, merge, deploy, access secrets, call Cloudflare D1, or consume AI inference quota.",
+  "mode": "read_only_diagnostic",
+  "scope": {
+    "allowed_actions": [
+      "inspect_repository",
+      "repository_quality_check",
+      "source_security_audit",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "source_changes",
+      "patch_application",
+      "branch_creation",
+      "pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "changes_to_production_state",
+      "wallet_operations",
+      "ai_inference",
+      "cloudflare_d1"
+    ],
+    "inspect_paths": [
+      "@app-inventory"
+    ]
+  },
+  "findings": [],
+  "status": "queued",
+  "d1_required": false,
+  "ai_required": false
+}
