@@ -99,7 +99,8 @@ test("Python relative import diagnostics resolve package and parent-package targ
   const present = new Set([
     "ai-singer/pkg/utils.py",
     "ai-singer/shared/__init__.py",
-    "ai-singer/pkg/__init__.py"
+    "ai-singer/pkg/__init__.py",
+    "ai-singer/pkg/constants.py"
   ]);
   const checks = inspectPythonRelativeImports(
     "ai-singer/pkg/worker.py",
@@ -113,6 +114,12 @@ test("Python relative import diagnostics resolve package and parent-package targ
     path => path === "ai-singer/pkg/constants.py"
   );
   assert.equal(symbolModule[0].present, true);
+  const missingSiblingDespitePackageInit = inspectPythonRelativeImports(
+    "ai-singer/pkg/worker.py",
+    "from . import missing_constants\n",
+    path => path === "ai-singer/pkg/__init__.py"
+  );
+  assert.equal(missingSiblingDespitePackageInit[0].present, false);
   const multilineSymbols = inspectPythonRelativeImports(
     "ai-singer/pkg/worker.py",
     "from . import (\n    constants as config,\n    helpers,\n)\n",
