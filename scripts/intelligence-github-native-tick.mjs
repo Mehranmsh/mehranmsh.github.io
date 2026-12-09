@@ -969,8 +969,24 @@ export function observeGithubNativeFindings() {
       { scanReadErrors: scanReadErrors.slice(0, 20), scanReadErrorsTruncated: Math.max(0, scanReadErrors.length - 20) });
   }
   const queueIntegrity = inspectQueueIntegrity(findings, "intelligence/github-native", 100, onScanReadError);
-  const recentMissionFailures = readRecentGithubNativeFailures();
+  const recentMissionFailures = readRecentGithubNativeFailures("intelligence/github-native/failed", {
+    onReadError: onScanReadError
+  });
   findings.push(...recentMissionFailures.findings);
+  if (recentMissionFailures.inventoryTruncated) {
+    addFinding(findings, "high", "failed_mission_inventory_truncated",
+      "Failed mission inventory contains " + recentMissionFailures.recordsDiscovered +
+      " records; only the newest " + recentMissionFailures.recordsInspected + " were inspected.");
+  }
+  if (recentMissionFailures.recordsDiscovered === null) {
+    addFinding(findings, "high", "failed_mission_inventory_unreadable",
+      "Failed mission inventory could not be listed; historical failure diagnosis is incomplete.");
+  }
+  if (scanReadErrors.length) {
+    addFinding(findings, "high", "repository_scan_incomplete",
+      scanReadErrors.length + " repository file/directory read operation(s) failed; affected checks are incomplete.",
+      { scanReadErrors: scanReadErrors.slice(0, 20), scanReadErrorsTruncated: Math.max(0, scanReadErrors.length - 20) });
+  }
   const independence = {
     d1RequiredForThisTick: false,
     cloudflareWorkerRequiredForThisTick: false,
