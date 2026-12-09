@@ -118,6 +118,24 @@ function inspectQueueIntegrity(findings) {
   return result;
 }
 
+/**
+ * Return structured findings for files containing exactly one standalone
+ * debugger statement. Inline expressions, comments, and multiple statements
+ * are intentionally ignored.
+ */
+export function findStandaloneDebuggerStatements(sourceFiles, readSource = path => readFileSync(path, "utf8")) {
+  const findings = [];
+  for (const path of sourceFiles) {
+    if (!isAllowedPatchPath(path)) continue;
+    let source = "";
+    try { source = readSource(path); } catch { continue; }
+    const debuggerLines = String(source).split("\n")
+      .filter(line => /^[\t ]*debugger;?[\t ]*$/.test(line));
+    if (debuggerLines.length === 1) findings.push({ targetPath: path });
+  }
+  return findings;
+}
+
 export function observeGithubNativeFindings() {
   const findings = [];
   const criticalPaths = [
@@ -171,17 +189,11 @@ export function observeGithubNativeFindings() {
     }
   });
 
-  // Detect only a standalone debugger statement in a patch-allowlisted source file.
-  // The exact path is carried as structured data; detail text is never parsed as a path.
-  for (const path of syntaxTargets) {
-    if (!isAllowedPatchPath(path)) continue;
-    let source = "";
-    try { source = readFileSync(path, "utf8"); } catch { continue; }
-    const debuggerLines = source.split("\n").filter(line => /^[\t ]*debugger;?[\t ]*$/.test(line));
-    if (debuggerLines.length === 1) {
-      addFinding(findings, "medium", "standalone_debugger_statement",
-        "One standalone debugger statement detected in an allowlisted source file.", { targetPath: path });
-    }
+  // Detect only one standalone debugger statement in an allowlisted source file.
+  // Keep this scanner independently testable; paths remain structured data.
+  for (const finding of findStandaloneDebuggerStatements(syntaxTargets)) {
+    addFinding(findings, "medium", "standalone_debugger_statement",
+      "One standalone debugger statement detected in an allowlisted source file.", finding);
   }
 
   const importScanTargets = syntaxTargets.filter(path =>
