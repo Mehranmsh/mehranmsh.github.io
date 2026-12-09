@@ -495,6 +495,16 @@ export function findSingleTrailingWhitespaceLines(sourceFiles, readSource = path
 }
 
 /** Resolve explicit Python relative imports without importing or executing modules. */
+/** True only for application source files eligible for diagnostic repair routing. */
+export function isAllowedDiagnosticSourcePath(path) {
+  return typeof path === "string" &&
+    /\.(?:mjs|js|cjs)$/i.test(path) &&
+    path !== "worker.js" &&
+    !/^scripts\/intelligence-/i.test(path) &&
+    !isTestSourcePath(path) &&
+    isAllowedPatchPath(path);
+}
+
 export function inspectPythonRelativeImports(sourcePath, source, fileExists = existsSync) {
   const checks = [];
   const text = String(source || "");
@@ -606,7 +616,7 @@ export function observeGithubNativeFindings() {
     } catch (error) {
       const detail = String(error?.stderr || error?.message || "syntax_check_failed")
         .replace(/\s+/g, " ").slice(0, 180);
-      addFinding(findings, "high", "critical_source_syntax_invalid", path + ": " + detail, { targetPath: path });
+      if (isAllowedDiagnosticSourcePath(path)) addFinding(findings, "high", "critical_source_syntax_invalid", path + ": " + detail, { targetPath: path });
       return { path, language: /\.py$/.test(path) ? "python" : "javascript", passed: false, detail };
     }
   });
@@ -633,7 +643,9 @@ export function observeGithubNativeFindings() {
       "One source line has trailing horizontal whitespace.", finding);
   }
 
-  const importScanTargets = syntaxTargets.filter(path => !isTestSourcePath(path));
+  const importScanTargets = syntaxTargets.filter(path =>
+    isAllowedDiagnosticSourcePath(path) || (/\.py$/i.test(path) && !isTestSourcePath(path))
+  );
   const importScanSources = [];
   for (const path of importScanTargets) {
     try { importScanSources.push({ path, source: readFileSync(path, "utf8") }); }
@@ -645,7 +657,7 @@ export function observeGithubNativeFindings() {
     if (/\.py$/i.test(sourcePath)) {
       for (const check of inspectPythonRelativeImports(sourcePath, source)) {
         importChecks.push(check);
-        if (!check.present) addFinding(findings, "high", "relative_import_target_missing",
+        if (!check.present) addFinding(findings, "high", "python_relative_import_target_missing",
           sourcePath + " -> " + check.target, { targetPath: sourcePath, missingSpecifier: check.target });
       }
       continue;
