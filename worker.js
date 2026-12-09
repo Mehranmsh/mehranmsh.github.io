@@ -8421,12 +8421,18 @@ export default {
               }
               return { ok: true, text, provider: routed.provider, model: routed.model };
             } catch (error) {
-              const attempts = Array.isArray(error?.providerAttempts) ? error.providerAttempts : [];
-              await recordIntelligenceAIProviderDiagnostics(env, body.requestId, attempts);
+              const providerAttempts = Array.isArray(error?.providerAttempts) ? error.providerAttempts : [];
+              const safeProviderAttempts = sanitizeIntelligenceProviderAttempts(providerAttempts);
+              if (safeProviderAttempts.length) {
+                await recordIntelligenceAIProviderDiagnostics(env, body.requestId, providerAttempts);
+              }
               return {
                 ok: false,
                 code: /^[a-z0-9_]{1,64}$/.test(String(error?.code || ""))
-                  ? String(error.code) : "model_request_failed"
+                  ? String(error.code) : "model_request_failed",
+                ...(safeProviderAttempts.length ? {
+                  diagnostic: { stage: "patch_generation_provider", providerAttempts: safeProviderAttempts }
+                } : {})
               };
             }
           };
