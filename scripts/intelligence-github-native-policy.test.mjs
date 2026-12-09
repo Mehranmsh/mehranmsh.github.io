@@ -113,6 +113,7 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
     assert.equal(observed.independence.d1RequiredForThisTick, false);
     assert.equal(observed.independence.scheduledWorkerQuotaRisk, false);
     assert.deepEqual(observed.independence.scheduledWorkerWorkflows, []);
+    assert.equal(observed.workflowInventory.find(item => item.path === ".github/workflows/intelligence-github-native.yml")?.conditionalGithubNativeAiRepair, true);
     assert.equal(observed.independence.cloudflareD1BindingConfigured, true);
     assert.equal(observed.independence.legacyWorkerD1UseConfirmed, false);
     assert.equal(observed.independence.legacyWorkerScheduledD1DependencyPresent, true);
