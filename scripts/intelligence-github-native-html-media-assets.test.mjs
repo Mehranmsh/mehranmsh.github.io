@@ -82,7 +82,7 @@ test("HTML tag parsing preserves attributes after greater-than signs inside quot
     '<script data-note="a > b">const inlineAfterQuotedGreaterThan = 1;</script>',
     '<img data-note="a > b" src="/assets/quoted-image.png">',
     '<video data-note=\'a > b\' poster="/assets/quoted-poster.png"></video>'
-  ].join("\\n");
+  ].join("\n");
 
   assert.deepEqual(
     extractExternalHtmlScripts(["index.html"], () => html).map(item => item.source),
