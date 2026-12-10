@@ -45,8 +45,8 @@ test("JavaScript relative-import diagnosis scans template expressions and ignore
 test("JavaScript relative-import diagnosis ignores regex literals after control-condition parentheses", async () => {
   const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
   const checks = inspectJavaScriptRelativeImports("src/consumer.mjs", [
-    'if (ready) /import\\("\\\\.\\\\/control-regex-missing.mjs"\\)/.test(value);',
-    'while (ready) /require\\("\\\\.\\\\/while-regex-missing.cjs"\\)/.test(value);',
+    'if (ready) /import\\("\\.\\/control-regex-missing.mjs"\\)/.test(value);',
+    'while (ready) /require\\("\\.\\/while-regex-missing.cjs"\\)/.test(value);',
     'import "./real-after-control.mjs";'
   ].join("\n"), path => path === "src/real-after-control.mjs");
   assert.deepEqual(checks.map(item => item.target), ["./real-after-control.mjs"]);
