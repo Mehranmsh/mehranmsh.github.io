@@ -602,7 +602,8 @@ function maskPythonCommentsAndStrings(source) {
 export function inspectPythonRelativeImports(sourcePath, source, fileExists = existsSync) {
   const checks = [];
   const text = String(source || "");
-  const searchable = maskPythonCommentsAndStrings(text);
+  // Treat explicit backslash-newline joins as whitespace without changing offsets.
+  const searchable = maskPythonCommentsAndStrings(text).replace(/\\(?=\r?\n)/g, " ");
   const pattern = /(?:^|;)\s*from\s+(\.+)([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)?\s+import\b/gm;
   for (const match of searchable.matchAll(pattern)) {
     const level = match[1].length;
