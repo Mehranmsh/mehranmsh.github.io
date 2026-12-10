@@ -313,6 +313,6 @@ test("Python absolute-import diagnosis recognizes every declared project depende
     "import numpy",
     "import torch",
     "from playwright.sync_api import sync_playwright"
-  ].join("\\n"), () => false);
+  ].join("\n"), () => false);
   assert.deepEqual(checks, []);
 });
