@@ -97,7 +97,7 @@ test("JavaScript relative-import diagnosis ignores regex literals after class de
   const checks = inspectJavaScriptRelativeImports("src/consumer.mjs", [
     'class Declared {} /import "\\.\\/class-regex-missing.mjs"/.test(value);',
     'import "./real-after-class.mjs";'
-  ].join("\\n"), path => path === "src/real-after-class.mjs");
+  ].join("\n"), path => path === "src/real-after-class.mjs");
   assert.deepEqual(checks.map(item => item.target), ["./real-after-class.mjs"]);
 });
 
