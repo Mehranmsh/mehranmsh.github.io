@@ -910,11 +910,24 @@ export function observeGithubNativeFindings() {
     workflowChecks.push({ name, passed, detail: passed ? "ok" : detail });
     if (!passed) addFinding(findings, "high", "github_native_workflow_invalid", name + ": " + detail);
   };
+  const diagnosticsOnlyWorkflow =
+    /GITHUB_NATIVE_DIAGNOSTICS_ONLY:\s*"true"/.test(workflow) &&
+    /MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED:\s*"false"/.test(workflow);
+  const diagnosticsOnlyMutationsDisabled = !diagnosticsOnlyWorkflow || (
+    (workflow.match(/if:\s*env\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'/g) || []).length >= 4
+  );
   workflowCheck("scheduled_trigger", /schedule:[\s\S]{0,180}cron:/m.test(workflow), "hourly schedule trigger missing");
   workflowCheck("bounded_timeout", /timeout-minutes:\s*(?:[1-9]|1[0-5])\b/.test(workflow), "job timeout must be bounded to 1-15 minutes");
   workflowCheck("serialized_runs", /concurrency:[\s\S]{0,180}cancel-in-progress:\s*false/.test(workflow), "workflow concurrency guard missing");
-  workflowCheck("contents_write_permission", /permissions:[\s\S]{0,120}contents:\s*write/.test(workflow), "contents write permission missing for queue persistence");
-  workflowCheck("pull_request_write_permission", /permissions:[\s\S]{0,160}pull-requests:\s*write/.test(workflow), "pull request permission missing");
+  workflowCheck("diagnostics_only_mutations_disabled", diagnosticsOnlyMutationsDisabled, "diagnostics-only mode must gate inbox ingestion, repair execution, and state persistence");
+  workflowCheck("contents_write_permission", diagnosticsOnlyWorkflow
+    ? /permissions:\s*\n\s*contents:\s*read\b/.test(workflow) && !/permissions:[\s\S]{0,120}contents:\s*write/.test(workflow)
+    : /permissions:[\s\S]{0,120}contents:\s*write/.test(workflow),
+    diagnosticsOnlyWorkflow ? "diagnostics-only workflow must use contents read permission" : "contents write permission missing for queue persistence");
+  workflowCheck("pull_request_write_permission", diagnosticsOnlyWorkflow
+    ? !/permissions:[\s\S]{0,160}pull-requests:\s*write/.test(workflow)
+    : /permissions:[\s\S]{0,160}pull-requests:\s*write/.test(workflow),
+    diagnosticsOnlyWorkflow ? "diagnostics-only workflow must not grant pull-request write permission" : "pull request permission missing");
   workflowCheck("routine_has_no_cloudflare_credentials", !/CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID|wrangler\s+deploy/i.test(workflow), "routine workflow references Cloudflare credentials or deployment");
   workflowCheck("routine_has_no_ai_provider_credentials", !/(?:OPENAI_API_KEY|ANTHROPIC_API_KEY|CLOUDFLARE_AI_TOKEN)/i.test(workflow), "routine workflow references an AI provider credential");
   workflowCheck("private_inbox_uses_dedicated_token", /secrets\.MEHRAN_REPORTS_GITHUB_TOKEN/.test(workflow), "dedicated private-reports token reference missing");

@@ -238,15 +238,25 @@ test("GitHub-native diagnosis resolves every relative import in the checked-in c
   assert.ok(observed.embeddedScriptScan.htmlFilesChecked > 0);
   assert.ok(observed.embeddedScriptScan.scriptsDiscovered > 0);
   assert.equal(observed.securityAudit.summary.status, "passed");
-  assert.equal(dispatchGithubNativeAction("inspect_repository", observed).passed, true,
-    JSON.stringify({
-      sourceScan: observed.sourceScan,
-      importScan: observed.importScan,
-      imports: observed.importChecks.filter(item => item.present !== true).slice(0, 10),
-      syntaxFailures: observed.syntaxChecks.filter(item => item.passed !== true).slice(0, 10),
-      dispatch: dispatchGithubNativeAction("inspect_repository", observed)
-    }));
-  assert.equal(dispatchGithubNativeAction("repository_quality_check", observed).passed, true);
+  const inspectionDispatch = dispatchGithubNativeAction("inspect_repository", observed);
+  assert.equal(inspectionDispatch.passed, true, JSON.stringify({
+    sourceScan: observed.sourceScan,
+    importScan: observed.importScan,
+    importChecksCount: observed.importChecks.length,
+    imports: observed.importChecks.filter(item => item.present !== true).slice(0, 10),
+    syntaxFailures: observed.syntaxChecks.filter(item => item.passed !== true).slice(0, 10),
+    dispatch: inspectionDispatch
+  }));
+  const qualityDispatch = dispatchGithubNativeAction("repository_quality_check", observed);
+  assert.equal(qualityDispatch.passed, true, JSON.stringify({
+    workflowChecks: observed.workflowChecks,
+    isolationChecks: observed.isolationChecks,
+    aiBudgetChecks: observed.aiBudgetChecks,
+    queueMalformed: observed.queueIntegrity?.malformed,
+    sourceScan: observed.sourceScan,
+    importScan: observed.importScan,
+    dispatch: qualityDispatch
+  }));
   assert.equal(dispatchGithubNativeAction("source_security_audit", observed).passed, true);
   assert.ok(observed.syntaxChecks.every(item => item.passed === true));
   assert.ok(observed.workflowInventory.length > 0);
@@ -401,10 +411,11 @@ test("preserves bounded same-commit test failure details for diagnosis", () => {
   assert.equal(result.detail, "same_commit_repository_tests_failed");
 });
 
-test("certified GitHub-native repair execution is enabled only through the bounded runner gate", () => {
+test("GitHub-native workflow remains diagnostics-only until repair certification", () => {
   const workflow = readFileSync(new URL("../.github/workflows/intelligence-github-native.yml", import.meta.url), "utf8");
-  assert.match(workflow, /MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED:\s*"true"/);
-  assert.match(workflow, /GITHUB_NATIVE_DIAGNOSTICS_ONLY:\s*"false"/);
+  assert.match(workflow, /MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED:\s*"false"/);
+  assert.match(workflow, /GITHUB_NATIVE_DIAGNOSTICS_ONLY:\s*"true"/);
+  assert.match(workflow, /permissions:\s*\n\s+contents:\s*read/);
   const inboxStep = workflow.match(/- name: Bridge private inbox → github-native queue \(no D1\)([\s\S]*?)(?=\n      - name:|$)/);
   assert.ok(inboxStep, "private inbox bridge must remain present");
   assert.match(inboxStep[1], /if:\s*env\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'/);
