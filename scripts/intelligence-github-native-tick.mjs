@@ -719,15 +719,14 @@ function maskJavaScriptCommentsAndStrings(source) {
 /** Resolve absolute Python imports only when their module path is anchored in the source directory. */
 export function inspectPythonAbsoluteImports(sourcePath, source, fileExists = existsSync) {
   const checks = [];
-  const original = String(source || "");
-  const searchable = maskPythonCommentsAndStrings(original);
+  const searchable = maskPythonCommentsAndStrings(String(source || ""));
   const modules = [];
-  const fromPattern = /(?:^|[;\\n])\\s*from\\s+([A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)\\s+import\\b/gm;
+  const fromPattern = /(?:^|[;\n])\s*from\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+import\b/gm;
   for (const match of searchable.matchAll(fromPattern)) modules.push(match[1]);
-  const importPattern = /(?:^|[;\\n])\\s*import\\s+([^\\r\\n;]+)/gm;
+  const importPattern = /(?:^|[;\n])\s*import\s+([^\r\n;]+)/gm;
   for (const match of searchable.matchAll(importPattern)) {
     for (const part of match[1].split(",")) {
-      const module = /^\\s*([A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)/.exec(part)?.[1];
+      const module = /^\s*([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)/.exec(part)?.[1];
       if (module) modules.push(module);
     }
   }
