@@ -3,8 +3,10 @@
  * Reads only mission metadata and allowlisted failed-check identifiers.
  * Never emits objectives, raw errors, credentials, or private payloads.
  */
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isTestSourcePath } from "./intelligence-patch-policy.mjs";
 
 const MAX_RECORDS = 50;
 const WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -53,18 +55,56 @@ function safeFailedChecks(mission) {
   return [...new Set(mappedChecks)].sort();
 }
 
+function hasSupersedingRepositoryTestPass(mission, timestamp, completedRecords, isAncestor) {
+  const failedSha = String(mission?.base_sha || mission?.outcome?.base_sha || "").toLowerCase();
+  if (!/^[a-f0-9]{40}$/.test(failedSha)) return false;
+  return completedRecords.some(record => {
+    const completed = record?.mission;
+    const completedAt = Date.parse(completed?.created_at || "");
+    const outcome = completed?.outcome;
+    const checks = Array.isArray(outcome?.checks) ? outcome.checks : [];
+    const testCheck = checks.find(item => item?.name === "action_dispatch:run_repository_tests");
+    const completedSha = String(completed?.base_sha || outcome?.base_sha || "").toLowerCase();
+    if (outcome?.success !== true || !Number.isFinite(completedAt) || completedAt <= timestamp ||
+        !/^[a-f0-9]{40}$/.test(completedSha) || testCheck?.passed !== true ||
+        !Number.isInteger(testCheck.tests_total) || testCheck.tests_total < 1 ||
+        testCheck.tests_failed !== 0 || testCheck.tests_passed !== testCheck.tests_total) return false;
+    try { return isAncestor(failedSha, completedSha) === true; } catch { return false; }
+  });
+}
+
+function defaultIsAncestor(olderSha, newerSha) {
+  try {
+    execFileSync("git", ["merge-base", "--is-ancestor", olderSha, newerSha], { stdio: "ignore" });
+    return true;
+  } catch { return false; }
+}
+
 export function analyzeRecentGithubNativeFailures(records, {
   nowMs = Date.now(),
-  windowMs = WINDOW_MS
+  windowMs = WINDOW_MS,
+  completedRecords = [],
+  isAncestor = () => false
 } = {}) {
   const cutoff = nowMs - Math.min(Math.max(1, windowMs), WINDOW_MS);
   const findings = [];
   const summaries = [];
+  let supersededFailures = 0;
+  let obsoleteTestTargetFailures = 0;
   for (const record of (Array.isArray(records) ? records : []).slice(0, MAX_RECORDS)) {
     const mission = record?.mission;
     const timestamp = Date.parse(mission?.created_at || "");
     if (!Number.isFinite(timestamp) || timestamp < cutoff || timestamp > nowMs + 5 * 60 * 1000) continue;
-    const codes = safeFailedChecks(mission);
+    let codes = safeFailedChecks(mission);
+    if (codes.includes("repository_tests_failed") &&
+        hasSupersedingRepositoryTestPass(mission, timestamp, completedRecords, isAncestor)) {
+      codes = codes.filter(code => code !== "repository_tests_failed");
+      supersededFailures++;
+    }
+    if (codes.includes("isolated_repair_tests_failed") && isTestSourcePath(mission?.scope?.patch_target_path)) {
+      codes = codes.filter(code => code !== "isolated_repair_tests_failed");
+      obsoleteTestTargetFailures++;
+    }
     if (!codes.length) continue;
     const id = typeof mission?.id === "string" ? mission.id.slice(0, 8) : "unknown";
     summaries.push({ missionId: id, failedChecks: codes });
@@ -77,6 +117,8 @@ export function analyzeRecentGithubNativeFailures(records, {
   return {
     windowHours: Math.round(Math.min(Math.max(1, windowMs), WINDOW_MS) / 3600000),
     recordsInspected: Math.min(Array.isArray(records) ? records.length : 0, MAX_RECORDS),
+    supersededFailures,
+    obsoleteTestTargetFailures,
     failures: summaries,
     findings
   };
@@ -87,6 +129,8 @@ export function readRecentGithubNativeFailures(root = "intelligence/github-nativ
     readDirectory = path => readdirSync(path),
     readSource = path => readFileSync(path, "utf8"),
     pathExists = path => existsSync(path),
+    completedRoot = join(root, "..", "completed"),
+    isAncestor = defaultIsAncestor,
     onReadError
   } = options;
   const readErrors = [];
@@ -120,10 +164,36 @@ export function readRecentGithubNativeFailures(root = "intelligence/github-nativ
       recordReadError(path, "read_or_parse_failed_mission_record", error);
     }
   }
+
+  const completedRecords = [];
+  let completedRecordsDiscovered = 0;
+  let completedInventoryTruncated = false;
+  if (pathExists(completedRoot)) {
+    let completedNames;
+    try {
+      completedNames = readDirectory(completedRoot).filter(name => name.endsWith(".json")).sort();
+      completedRecordsDiscovered = completedNames.length;
+      completedInventoryTruncated = completedNames.length > MAX_RECORDS;
+    } catch (error) {
+      recordReadError(completedRoot, "read_completed_mission_inventory", error);
+      completedNames = [];
+    }
+    for (const name of completedNames.slice(-MAX_RECORDS)) {
+      const path = join(completedRoot, name);
+      try {
+        const mission = JSON.parse(readSource(path));
+        completedRecords.push({ name, mission });
+      } catch (error) {
+        recordReadError(path, "read_or_parse_completed_mission_record", error);
+      }
+    }
+  }
   return {
-    ...analyzeRecentGithubNativeFailures(records, options),
+    ...analyzeRecentGithubNativeFailures(records, { ...options, completedRecords, isAncestor }),
     recordsDiscovered: names.length,
     inventoryTruncated: names.length > MAX_RECORDS,
+    completedRecordsDiscovered,
+    completedInventoryTruncated,
     readErrors: readErrors.slice(0, 20),
     readErrorsTruncated: Math.max(0, readErrors.length - 20)
   };
