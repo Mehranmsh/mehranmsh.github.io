@@ -847,9 +847,10 @@ export function inspectPythonDynamicImports(sourcePath, source, fileExists = exi
     const parts = module.split(".");
     const target = join(dirname(sourcePath), ...parts);
     const parentPath = join(dirname(sourcePath), parts[0]);
+    // A parent package directory does not prove a dotted child module exists.
+    // Require the exact module path to avoid hiding missing nested imports.
     const present = fileExists(target + ".py") ||
-      fileExists(join(target, "__init__.py")) || fileExists(target) ||
-      (parts.length > 1 && fileExists(parentPath));
+      fileExists(join(target, "__init__.py")) || fileExists(target);
     if (!present && externalModules.has(parts[0])) continue;
     checks.push({ source: sourcePath, target: module, path: target, present, dynamic: true });
   }
