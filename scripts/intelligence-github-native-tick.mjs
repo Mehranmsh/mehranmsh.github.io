@@ -203,14 +203,14 @@ export function extractInlineHtmlStyles(htmlFiles, readSource = path => readFile
     try { html = readSource(pagePath); }
     catch (error) { noteScanReadError(onReadError, pagePath, "read_inline_html_styles", error); continue; }
     const staticHtml = String(html)
-      .replace(/<!--[\\s\\S]*?-->/g, " ")
-      .replace(/<script\\b[^>]*>[\\s\\S]*?(?:<\\/script\\s*>|$)/gi, " ");
+      .replace(/<!--[\s\S]*?-->/g, " ")
+      .replace(/<script\b[^>]*>[\s\S]*?(?:<\/script\s*>|$)/gi, " ");
     let index = 0;
-    for (const match of staticHtml.matchAll(/<style\\b[^>]*>([\\s\\S]*?)<\\/style\\s*>/gi)) {
+    for (const match of staticHtml.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) {
       index += 1;
       styles.push({ path: pagePath + "#inline-style-" + index, source: match[1] || "" });
     }
-    for (const match of staticHtml.matchAll(/\\bstyle\\s*=\\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+    for (const match of staticHtml.matchAll(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
       index += 1;
       styles.push({ path: pagePath + "#inline-style-attribute-" + index, source: match[1] ?? match[2] ?? "" });
     }
@@ -835,11 +835,11 @@ export function inspectPythonAbsoluteImports(sourcePath, source, fileExists = ex
 export function inspectPythonDynamicImports(sourcePath, source, fileExists = existsSync, externalModules = getPythonExternalModuleRoots()) {
   const original = String(source || "");
   const searchable = maskPythonCommentsAndStrings(original);
-  const callPattern = /\\b(?:__import__|importlib\\s*\\.\\s*(?:import_module|util\\s*\\.\\s*find_spec))\\s*\\(/g;
+  const callPattern = /\b(?:__import__|importlib\s*\.\s*(?:import_module|util\s*\.\s*find_spec))\s*\(/g;
   const checks = [];
   for (const match of searchable.matchAll(callPattern)) {
     const argsStart = match.index + match[0].length;
-    const literal = /^\\s*(?:r|u)?(['"])([A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)\\1/.exec(original.slice(argsStart));
+    const literal = /^\s*(?:r|u)?(['"])([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\1/.exec(original.slice(argsStart));
     // Computed expressions, f-strings, escaped names and non-module strings are
     // intentionally ignored: a static scanner must not guess their runtime value.
     if (!literal) continue;
