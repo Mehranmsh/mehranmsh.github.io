@@ -42,6 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
+          import { appendFileSync } from "node:fs";
           import { listGithubNativeMissions } from "./scripts/intelligence-github-native-queue.mjs";
           import { isBoundedGithubNativeRepairMission, isAllowedGithubNativeRepairTarget } from "./scripts/intelligence-github-native-repair-runner.mjs";
           const candidates = listGithubNativeMissions("queued").filter(({mission}) =>
@@ -50,19 +51,24 @@ jobs:
             mission.base_sha === process.env.GITHUB_SHA
           );
           if (candidates.length === 0) {
+            appendFileSync(process.env.GITHUB_OUTPUT, "eligible=false\\n");
             console.log("No current-base bounded production repair is queued; nothing executed.");
             process.exit(0);
           }
+          appendFileSync(process.env.GITHUB_OUTPUT, "eligible=true\\n");
           console.log("One bounded mission is eligible. Runner will process only the first candidate.");
           NODE
 
       - name: Run policy and repair-runner tests
+        if: steps.mission.outputs.eligible == 'true'
         run: node --test scripts/intelligence-github-native-policy.test.mjs scripts/intelligence-github-native-repair-runner.test.mjs
 
       - name: Build isolated repair image
+        if: steps.mission.outputs.eligible == 'true'
         run: docker build --file scripts/intelligence-github-native-repair-runner.Dockerfile --tag "${MEHRAN_REPAIR_DOCKER_IMAGE}" .
 
       - name: Execute one repair and open PR (auto-merge disabled)
+        if: steps.mission.outputs.eligible == 'true'
         env:
           MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
@@ -72,6 +78,7 @@ jobs:
           cat "$RUNNER_TEMP/repair-result.json" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Persist mission state
+        if: steps.mission.outputs.eligible == 'true'
         run: |
           set -euo pipefail
           git config user.name "Mehranmsh Intelligence"
