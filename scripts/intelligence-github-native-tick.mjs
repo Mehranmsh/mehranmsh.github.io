@@ -200,6 +200,22 @@ function stripCssComments(css = "") {
   return output;
 }
 
+function isCssOffsetInsideString(source, offset) {
+  let quote = "";
+  let escaped = false;
+  for (let index = 0; index < offset; index += 1) {
+    const char = source[index];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === quote) quote = "";
+    } else if (char === "'" || char === '"') {
+      quote = char;
+    }
+  }
+  return Boolean(quote);
+}
+
 export function extractCssAssetReferences(stylesheetFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
   const references = [];
   for (const stylesheetPath of stylesheetFiles) {
@@ -210,8 +226,10 @@ export function extractCssAssetReferences(stylesheetFiles, readSource = path => 
       /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi,
       /@import\s+(?:"([^"]+)"|'([^']+)')/gi
     ];
+    const scanSource = stripCssComments(css);
     for (const pattern of patterns) {
-      for (const match of stripCssComments(css).matchAll(pattern)) {
+      for (const match of scanSource.matchAll(pattern)) {
+        if (isCssOffsetInsideString(scanSource, match.index)) continue;
         const raw = String(match[1] ?? match[2] ?? match[3] ?? "").trim();
         if (!raw || /^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith("//") || raw.startsWith("#") || /^(?:var|none)\(/i.test(raw)) continue;
         const localPath = raw.split(/[?#]/, 1)[0].trim();
