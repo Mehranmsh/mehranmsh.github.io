@@ -626,9 +626,9 @@ function maskPythonCommentsAndStrings(source) {
 export function inspectJavaScriptRelativeImports(sourcePath, source, fileExists = existsSync) {
   const checks = [];
   const searchableSource = maskJavaScriptCommentsAndStrings(source);
-  const pattern = /\bfrom\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)|\brequire\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
+  const pattern = /\bfrom\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)|\brequire\s*\.\s*resolve\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)|\brequire\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
   for (const match of searchableSource.matchAll(pattern)) {
-    const specifier = match[1] || match[2] || match[3] || match[4];
+    const specifier = match[1] || match[2] || match[3] || match[4] || match[5];
     const target = join(dirname(sourcePath), specifier);
     const present = fileExists(target) ||
       [".mjs", ".js", ".cjs", ".json"].some(ext => fileExists(target + ext)) ||
