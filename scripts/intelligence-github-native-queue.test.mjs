@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { enqueueGithubNativeMission, claimNextGithubNativeMission, executeGithubNativeMission } from "./intelligence-github-native-queue.mjs";
+import { enqueueGithubNativeMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding } from "./intelligence-github-native-queue.mjs";
 import { readdirSync } from "node:fs";
 
 test("diagnostic queue claimant skips bounded repair missions", () => {
