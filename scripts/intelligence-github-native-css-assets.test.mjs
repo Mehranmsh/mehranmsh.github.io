@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   extractCssAssetReferences,
-  inspectCssAssetTargets
+  inspectCssAssetTargets,
+  extractInlineHtmlStyles
 } from "./intelligence-github-native-tick.mjs";
 
 test("HTML style blocks preserve CSS after greater-than signs in quoted tag attributes", () => {
