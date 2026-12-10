@@ -716,6 +716,36 @@ function maskJavaScriptCommentsAndStrings(source) {
   }
   return chars.join("");
 }
+/** Resolve absolute Python imports only when their module path is anchored in the source directory. */
+export function inspectPythonAbsoluteImports(sourcePath, source, fileExists = existsSync) {
+  const checks = [];
+  const original = String(source || "");
+  const searchable = maskPythonCommentsAndStrings(original);
+  const modules = [];
+  const fromPattern = /(?:^|[;\\n])\\s*from\\s+([A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)\\s+import\\b/gm;
+  for (const match of searchable.matchAll(fromPattern)) modules.push(match[1]);
+  const importPattern = /(?:^|[;\\n])\\s*import\\s+([^\\r\\n;]+)/gm;
+  for (const match of searchable.matchAll(importPattern)) {
+    for (const part of match[1].split(",")) {
+      const module = /^\\s*([A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)/.exec(part)?.[1];
+      if (module) modules.push(module);
+    }
+  }
+  for (const module of new Set(modules)) {
+    const target = join(dirname(sourcePath), ...module.split("."));
+    const parentPath = join(dirname(sourcePath), module.split(".")[0]);
+    const present = fileExists(target + ".py") ||
+      fileExists(join(target, "__init__.py")) ||
+      fileExists(target);
+    // An existing local top-level package anchors nested imports as repository-local.
+    // Unresolved stdlib/third-party imports without that evidence are intentionally ignored.
+    if (present || (module.includes(".") && fileExists(parentPath))) {
+      checks.push({ target: module, path: target, present });
+    }
+  }
+  return checks;
+}
+
 export function inspectPythonRelativeImports(sourcePath, source, fileExists = existsSync) {
   const checks = [];
   const text = String(source || "");
@@ -913,6 +943,15 @@ export function observeGithubNativeFindings() {
   const importChecks = [];
   for (const { path: sourcePath, source } of importScanSources) {
     if (/\.py$/i.test(sourcePath)) {
+      for (const check of inspectPythonAbsoluteImports(sourcePath, source)) {
+        importChecks.push(check);
+        if (!check.present) addFinding(findings, "high",
+          isAllowedDiagnosticSourcePath(sourcePath) ? "python_absolute_import_target_missing" : "protected_python_absolute_import_target_missing",
+          sourcePath + " -> " + check.target,
+          isAllowedDiagnosticSourcePath(sourcePath)
+            ? { targetPath: sourcePath, missingSpecifier: check.target }
+            : { missingSpecifier: check.target });
+      }
       for (const check of inspectPythonRelativeImports(sourcePath, source)) {
         importChecks.push(check);
         if (!check.present) addFinding(findings, "high",
