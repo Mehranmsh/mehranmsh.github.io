@@ -199,7 +199,7 @@ test("Python relative-import diagnosis checks every name in comma-separated impo
   ]);
   const checks = inspectPythonRelativeImports(
     "pkg/subpkg/consumer.py",
-    "from . import alpha, missing\\nfrom . import (\\n  alpha,\\n  missing,\\n)",
+    "from . import alpha, missing\nfrom . import (\n  alpha,\n  missing,\n)",
     path => files.has(path)
   );
   assert.deepEqual(checks.map(item => ({ target: item.target, present: item.present })), [
