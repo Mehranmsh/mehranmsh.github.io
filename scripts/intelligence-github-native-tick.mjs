@@ -719,7 +719,7 @@ function maskJavaScriptCommentsAndStrings(source) {
 /** Resolve absolute Python imports only when their module path is anchored in the source directory. */
 export function inspectPythonAbsoluteImports(sourcePath, source, fileExists = existsSync) {
   const checks = [];
-  const searchable = maskPythonCommentsAndStrings(String(source || ""));
+  const searchable = maskPythonCommentsAndStrings(String(source || "")).replace(/\\\r?\n/g, " ");
   const modules = [];
   const fromPattern = /(?:^|[;\n])\s*from\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+import\b/gm;
   for (const match of searchable.matchAll(fromPattern)) modules.push(match[1]);
