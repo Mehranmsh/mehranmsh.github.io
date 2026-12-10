@@ -119,6 +119,20 @@ export function analyzeRecentGithubNativeFailures(records, {
       detail: id + ": " + codes.join(",").slice(0, 180)
     });
   }
+  if (recordsInvalidTimestamp > 0) {
+    findings.push({
+      severity: "medium",
+      code: "failed_mission_timestamp_unclassifiable",
+      detail: recordsInvalidTimestamp + " failed mission record(s) have missing or invalid timestamps; their recency could not be verified."
+    });
+  }
+  if (recordsWithoutRecognizedFailure > 0) {
+    findings.push({
+      severity: "medium",
+      code: "failed_mission_outcome_unrecognized",
+      detail: recordsWithoutRecognizedFailure + " recent failed mission record(s) contain no recognized failure code; their cause could not be classified."
+    });
+  }
   return {
     windowHours: Math.round(Math.min(Math.max(1, windowMs), WINDOW_MS) / 3600000),
     recordsInspected: Math.min(Array.isArray(records) ? records.length : 0, MAX_RECORDS),
