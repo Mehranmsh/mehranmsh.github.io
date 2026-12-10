@@ -76,7 +76,7 @@ test("HTML diagnostics ignore tag-like text inside raw-text elements and comment
   );
   assert.equal(extractInlineHtmlScripts(["index.html"], () => html).length, 1);
   const styles = extractInlineHtmlStyles(["index.html"], () => html);
-  assert.equal(styles.length, 2);
+  assert.equal(styles.length, 3);
   assert.ok(styles.some(item => item.path.endsWith("#inline-style-attribute-2") && item.source.includes("/assets/inline.png")));
 });
 
@@ -466,6 +466,7 @@ test("extracts CSS references from inline style blocks and attributes", () => {
   const html = [
     '<style>.hero{background:url("../img/hero.svg")} @import "/css/theme.css";</style>',
     '<div style="mask:url(\'/icons/mask.svg\')"></div>',
+    '<div style=background:url(/icons/unquoted.svg)></div>',
     '<script>const fake = \'<style>.x{background:url(\\"/fake.png\\")}</style>\';</script>',
     '<!-- <style>.old{background:url("/removed.png")}</style> -->'
   ].join("");
@@ -474,11 +475,12 @@ test("extracts CSS references from inline style blocks and attributes", () => {
   const sources = new Map(styles.map(item => [item.path, item.source]));
   const refs = inspectCssAssetTargets(styles.map(item => item.path),
     path => sources.get(path), path => new Set([
-      "img/hero.svg", "css/theme.css", "icons/mask.svg"
+      "img/hero.svg", "css/theme.css", "icons/mask.svg", "icons/unquoted.svg"
     ]).has(path));
   assert.deepEqual(refs.map(item => [item.targetPath, item.present]), [
     ["img/hero.svg", true],
     ["css/theme.css", true],
-    ["icons/mask.svg", true]
+    ["icons/mask.svg", true],
+    ["icons/unquoted.svg", true]
   ]);
 });
