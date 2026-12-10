@@ -819,7 +819,7 @@ export function inspectPythonAbsoluteImports(sourcePath, source, fileExists = ex
       const target = join(packagePath, member);
       const present = fileExists(target + ".py") ||
         fileExists(join(target, "__init__.py")) || fileExists(target);
-      checks.push({ target: match[1] + "." + member, path: target, present });
+      if (!present) checks.push({ target: match[1] + "." + member, path: target, present });
     }
   }
   const importPattern = /(?:^|[;\n])\s*import\s+([^\r\n;]+)/gm;
