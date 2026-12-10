@@ -9,7 +9,7 @@ import { readFileSync, existsSync, writeFileSync, readdirSync, mkdtempSync, rmSy
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
-import { isAllowedPatchPath, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { buildIntelligenceStaticSecurityAudit } from "./intelligence-static-security-audit.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
@@ -530,7 +530,7 @@ export function findSingleTrailingWhitespaceLines(sourceFiles, readSource = path
 /** True only for application source files eligible for diagnostic repair routing. */
 export function isAllowedDiagnosticSourcePath(path) {
   return typeof path === "string" &&
-    /\.(?:mjs|js|cjs)$/i.test(path) &&
+    /\.(?:mjs|js|cjs|py)$/i.test(path) &&
     path !== "worker.js" &&
     !/^scripts\/intelligence-/i.test(path) &&
     !isTestSourcePath(path) &&
@@ -781,7 +781,8 @@ export function observeGithubNativeFindings() {
   const jsonChecks = inspectRepositoryJsonFiles(jsonFiles, undefined, onScanReadError);
   for (const check of jsonChecks) {
     if (!check.passed && check.reason === "invalid_json") {
-      addFinding(findings, "high", "repository_json_invalid", check.path + ": " + check.detail);
+      addFinding(findings, "high", "repository_json_invalid", check.path + ": " + check.detail,
+        isAllowedAIPatchTarget(check.path) ? { targetPath: check.path } : {});
     }
   }
   const workflowFiles = collectWorkflowFiles(onScanReadError);

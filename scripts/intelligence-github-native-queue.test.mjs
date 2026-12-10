@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { enqueueGithubNativeMission, claimNextGithubNativeMission, executeGithubNativeMission } from "./intelligence-github-native-queue.mjs";
+import { enqueueGithubNativeMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding } from "./intelligence-github-native-queue.mjs";
 import { readdirSync } from "node:fs";
 
 test("diagnostic queue claimant skips bounded repair missions", () => {
@@ -366,4 +366,38 @@ test("multi-file AI mission builder rejects duplicate, disallowed, deterministic
     assert.equal(result.mission.ai_required, false);
     assert.equal(result.mission.scope.patch_target_paths, undefined);
   }
+});
+
+
+test("Python syntax and JSON parse findings enter only their language-validated AI repair lane", () => {
+  for (const finding of [
+    { severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/tool.py" },
+    { severity: "high", code: "repository_json_invalid", targetPath: "scripts/settings.json" }
+  ]) {
+    const classification = classifyGithubNativeFinding(finding);
+    assert.equal(classification.lane, "ai_assisted");
+    assert.equal(classification.automated, true);
+  }
+  for (const finding of [
+    { severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/quality-check.py" },
+    { severity: "high", code: "repository_json_invalid", targetPath: "scripts/secrets.json" }
+  ]) {
+    assert.equal(classifyGithubNativeFinding(finding).lane, "manual_review");
+  }
+});
+
+
+test("single Python syntax and JSON parse failures produce language-neutral bounded objectives", () => {
+  const baseSha = "c".repeat(40);
+  const python = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [{ severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/tool.py", detail: "invalid syntax" }]
+  });
+  const json = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [{ severity: "high", code: "repository_json_invalid", targetPath: "scripts/settings.json", detail: "unexpected token" }]
+  });
+  assert.equal(python.mission.ai_required, true);
+  assert.match(python.mission.objective, /source syntax error/);
+  assert.doesNotMatch(python.mission.objective, /JavaScript/);
+  assert.equal(json.mission.ai_required, true);
+  assert.match(json.mission.objective, /settings\.json/);
 });
