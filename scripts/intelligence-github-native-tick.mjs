@@ -46,6 +46,17 @@ function addFinding(findings, severity, code, detail, extra = {}) {
   findings.push({ severity, code, detail: String(detail || "").slice(0, 240), ...extra });
 }
 
+export function buildSourceSyntaxFinding(path, detail) {
+  return {
+    severity: "high",
+    code: isAllowedDiagnosticSourcePath(path)
+      ? "critical_source_syntax_invalid"
+      : "protected_source_syntax_invalid",
+    detail: String(path) + ": " + String(detail || "syntax_check_failed").slice(0, 180),
+    targetPath: path
+  };
+}
+
 /**
  * Static-only inventory of Worker D1 references. This never opens a D1
  * connection; it makes remaining legacy dependencies visible to GitHub-native
@@ -687,7 +698,7 @@ export function observeGithubNativeFindings() {
     } catch (error) {
       const detail = String(error?.stderr || error?.message || "syntax_check_failed")
         .replace(/\s+/g, " ").slice(0, 180);
-      if (isAllowedDiagnosticSourcePath(path)) addFinding(findings, "high", "critical_source_syntax_invalid", path + ": " + detail, { targetPath: path });
+      findings.push(buildSourceSyntaxFinding(path, detail));
       return { path, language: /\.py$/.test(path) ? "python" : "javascript", passed: false, detail };
     }
   });
