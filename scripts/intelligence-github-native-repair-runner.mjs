@@ -198,11 +198,13 @@ export async function fetchGithubNativeAiPatchProposal({
 }
 
 export async function executeNextGithubNativeRepair({ baseSha, runId = "", agentUrl = process.env.MEHRAN_AGENT_URL || DEFAULT_AGENT_URL, ownerToken = process.env.MEHRAN_ORCHESTRATOR_TOKEN || "", fetchImpl = fetch } = {}) {
-  const candidates = listGithubNativeMissions("queued")
-    // Keep stale bounded missions visible so the executor can terminally reject
-    // and record them as failed instead of silently leaving them queued forever.
+  const boundedCandidates = listGithubNativeMissions("queued")
     .filter(entry => isBoundedGithubNativeRepairMission(entry.mission) &&
       isAllowedGithubNativeRepairTarget(entry.mission.scope?.patch_target_path));
+  // Prefer a mission bound to this checkout. If none exists, select one stale
+  // bounded mission so it is explicitly rejected and recorded as failed.
+  const currentBaseCandidates = boundedCandidates.filter(entry => entry.mission.base_sha === baseSha);
+  const candidates = currentBaseCandidates.length ? currentBaseCandidates : boundedCandidates;
   if (!candidates.length) return { success: true, skipped: true, reason: "no_bounded_repair_mission" };
 
   const entry = candidates[0];
