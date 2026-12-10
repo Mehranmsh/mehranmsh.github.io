@@ -1487,7 +1487,20 @@ export function runGithubNativeIntelligenceTick(options = {}) {
   }
   const observed = typeof options.observeFindings === "function" ? options.observeFindings() : observeGithubNativeFindings();
   if (options.diagnosticsOnly === true) {
-    const result = { success: true, mode: "diagnostics_only", executionDisabled: true, reason: "repair_execution_disabled_by_policy", baseSha, startedAt, finishedAt: new Date().toISOString(), independence: observed.independence, diagnostics: observed, findings: observed.findings, selfRepair: { skipped: true, reason: "diagnostics_only" }, execution: null, queue: null, nextActions: ["run_one_bounded_repair_when_eligible_mission_exists"] };
+    const operationalRisks = Array.isArray(observed.operationalRisks) ? observed.operationalRisks : [];
+    const healthy = observed.findings.length === 0 && operationalRisks.length === 0;
+    const result = {
+      success: true, healthy, mode: "diagnostics_only", executionDisabled: true,
+      reason: "repair_execution_disabled_by_policy", baseSha, startedAt,
+      finishedAt: new Date().toISOString(), independence: observed.independence,
+      diagnostics: observed, findings: observed.findings, operationalRisks,
+      selfRepair: { skipped: true, reason: "diagnostics_only" }, execution: null, queue: null,
+      nextActions: observed.findings.length
+        ? ["repair_reported_diagnostic_findings"]
+        : operationalRisks.length
+          ? ["review_scheduled_cloudflare_worker_quota_paths"]
+          : ["continue_github_native_schedule"]
+    };
     if (options.outputPath) writeFileSync(options.outputPath, JSON.stringify(result, null, 2));
     return result;
   }

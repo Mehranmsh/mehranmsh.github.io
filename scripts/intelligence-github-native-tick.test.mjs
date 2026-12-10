@@ -13,6 +13,33 @@ test("diagnostics-only tick observes findings but never creates, claims, or exec
 });
 
 
+test("diagnostics-only tick separates execution success from repository health", () => {
+  const unhealthy = runGithubNativeIntelligenceTick({
+    baseSha: "a".repeat(40), diagnosticsOnly: true,
+    observeFindings: () => ({
+      findings: [{ severity: "high", code: "fixture_failure", detail: "fixture" }],
+      operationalRisks: [{ code: "fixture_risk" }],
+      independence: { d1RequiredForThisTick: false, aiRequiredForThisTick: false }
+    })
+  });
+  assert.equal(unhealthy.success, true);
+  assert.equal(unhealthy.healthy, false);
+  assert.equal(unhealthy.findings.length, 1);
+  assert.equal(unhealthy.operationalRisks.length, 1);
+  assert.deepEqual(unhealthy.nextActions, ["repair_reported_diagnostic_findings"]);
+
+  const healthy = runGithubNativeIntelligenceTick({
+    baseSha: "b".repeat(40), diagnosticsOnly: true,
+    observeFindings: () => ({
+      findings: [], operationalRisks: [],
+      independence: { d1RequiredForThisTick: false, aiRequiredForThisTick: false }
+    })
+  });
+  assert.equal(healthy.success, true);
+  assert.equal(healthy.healthy, true);
+  assert.deepEqual(healthy.nextActions, ["continue_github_native_schedule"]);
+});
+
 test("JavaScript relative-import diagnosis ignores comments and ordinary strings", async () => {
   const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
   const files = new Set(["src", "src/real.mjs"]);
