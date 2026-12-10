@@ -19,6 +19,8 @@ on:
       - "scripts/intelligence-github-native-css-assets.test.mjs"
       - "scripts/intelligence-github-native-html-media-assets.test.mjs"
       - "scripts/intelligence-github-native-scan-completeness.test.mjs"
+      - "scripts/intelligence-github-native-failure-diagnostics.mjs"
+      - "scripts/intelligence-github-native-failure-diagnostics.test.mjs"
       - "scripts/intelligence-github-native-patch-request-store.mjs"
       - "scripts/intelligence-github-native-patch-request-store.test.mjs"
       - "scripts/intelligence-github-native-patch-generation.mjs"
