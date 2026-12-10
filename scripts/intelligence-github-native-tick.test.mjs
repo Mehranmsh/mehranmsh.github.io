@@ -42,7 +42,7 @@ test("JavaScript relative-import diagnosis preserves specifiers after comments b
     'import /* comment */("./commented-dynamic.mjs");',
     'require /* comment */("./commented-require.cjs");',
     'import { value } /* comment */ from "./commented-from.mjs";'
-  ].join("\\n"), () => false);
+  ].join("\n"), () => false);
   assert.deepEqual(checks.map(item => item.target), expected);
 });
 
