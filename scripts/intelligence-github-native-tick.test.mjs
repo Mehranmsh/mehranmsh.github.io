@@ -26,7 +26,10 @@ test("diagnostics-only tick separates execution success from repository health",
   assert.equal(unhealthy.healthy, false);
   assert.equal(unhealthy.findings.length, 1);
   assert.equal(unhealthy.operationalRisks.length, 1);
-  assert.deepEqual(unhealthy.nextActions, ["repair_reported_diagnostic_findings"]);
+  assert.deepEqual(unhealthy.nextActions, [
+    "repair_reported_diagnostic_findings",
+    "review_scheduled_cloudflare_worker_quota_paths"
+  ]);
 
   const healthy = runGithubNativeIntelligenceTick({
     baseSha: "b".repeat(40), diagnosticsOnly: true,
