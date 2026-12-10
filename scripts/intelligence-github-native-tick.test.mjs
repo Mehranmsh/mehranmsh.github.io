@@ -52,6 +52,16 @@ test("JavaScript relative-import diagnosis ignores regex literals after control-
   assert.deepEqual(checks.map(item => item.target), ["./real-after-control.mjs"]);
 });
 
+test("JavaScript scanner cancels pending control block when another token follows condition", async () => {
+  const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
+  const checks = inspectJavaScriptRelativeImports("src/consumer.mjs", [
+    "if (ready) /pattern/.test(value);",
+    "const object = { value: true };",
+    'import "./real-after-condition.mjs";'
+  ].join("\n"), path => path === "src/real-after-condition.mjs");
+  assert.deepEqual(checks.map(item => item.target), ["./real-after-condition.mjs"]);
+});
+
 test("JavaScript relative-import diagnosis recognizes regex literals after control blocks", async () => {
   const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
   const checks = inspectJavaScriptRelativeImports("src/consumer.mjs", [
