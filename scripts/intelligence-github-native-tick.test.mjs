@@ -24,3 +24,21 @@ test("Python syntax and allowlisted JSON parse targets pass the diagnostic eligi
   assert.equal(checks[0].reason, "invalid_json");
   assert.equal(checks[1].reason, "invalid_json");
 });
+
+
+test("syntax failures are reported for protected files without making them repairable", async () => {
+  const { buildSourceSyntaxFinding } = await import("./intelligence-github-native-tick.mjs");
+  const { classifyGithubNativeFinding } = await import("./intelligence-github-native-queue.mjs");
+  const allowed = buildSourceSyntaxFinding("scripts/tool.py", "invalid syntax");
+  assert.equal(allowed.code, "critical_source_syntax_invalid");
+  assert.equal(allowed.targetPath, "scripts/tool.py");
+  assert.equal(classifyGithubNativeFinding(allowed).lane, "ai_assisted");
+
+  for (const path of ["worker.js", "scripts/intelligence-github-native-tick.mjs", ".github/workflows/main.yml"]) {
+    const protectedFinding = buildSourceSyntaxFinding(path, "invalid syntax");
+    assert.equal(protectedFinding.code, "protected_source_syntax_invalid");
+    assert.equal(protectedFinding.targetPath, path);
+    assert.equal(classifyGithubNativeFinding(protectedFinding).lane, "manual_review");
+    assert.equal(classifyGithubNativeFinding(protectedFinding).automated, false);
+  }
+});
