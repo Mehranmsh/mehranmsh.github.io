@@ -835,7 +835,21 @@ export function inspectPythonAbsoluteImports(sourcePath, source, fileExists = ex
 export function inspectPythonDynamicImports(sourcePath, source, fileExists = existsSync, externalModules = getPythonExternalModuleRoots()) {
   const original = String(source || "");
   const searchable = maskPythonCommentsAndStrings(original);
-  const callPattern = /\b(?:__import__|importlib\s*\.\s*(?:import_module|util\s*\.\s*find_spec))\s*\(/g;
+  // Resolve simple importlib aliases before scanning call sites. This remains
+  // deliberately static: reassigned/computed callables are not inferred.
+  const moduleAliases = ["importlib"];
+  const importModuleAliases = [];
+  const findSpecAliases = [];
+  for (const match of searchable.matchAll(/\bimport\s+importlib\s+as\s+([A-Za-z_]\w*)/g)) moduleAliases.push(match[1]);
+  for (const match of searchable.matchAll(/\bfrom\s+importlib\s+import_module\s+as\s+([A-Za-z_]\w*)/g)) importModuleAliases.push(match[1]);
+  for (const match of searchable.matchAll(/\bfrom\s+importlib\s*\.\s*util\s+import\s+find_spec\s+as\s+([A-Za-z_]\w*)/g)) findSpecAliases.push(match[1]);
+  const alternatives = [
+    "__import__",
+    ...moduleAliases.flatMap(alias => [alias + "\\s*\\.\\s*import_module", alias + "\\s*\\.\\s*util\\s*\\.\\s*find_spec"]),
+    ...importModuleAliases,
+    ...findSpecAliases
+  ];
+  const callPattern = new RegExp("\\b(?:" + alternatives.join("|") + ")\\s*\\(", "g");
   const checks = [];
   for (const match of searchable.matchAll(callPattern)) {
     const argsStart = match.index + match[0].length;
