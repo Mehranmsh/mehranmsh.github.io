@@ -627,6 +627,7 @@ function maskJavaScriptCommentsAndStrings(source) {
   const parenStack = [];
   const braceStack = [];
   const controlParenKeywords = new Set(["if", "while", "for", "with", "switch", "catch"]);
+  const statementBlockKeywords = new Set(["else", "do", "try", "finally"]);
   const mask = index => { if (text[index] !== "\n" && text[index] !== "\r") chars[index] = " "; };
   const idStart = c => /[A-Za-z_$]/.test(c || "");
   const idPart = c => /[A-Za-z0-9_$]/.test(c || "");
@@ -693,6 +694,7 @@ function maskJavaScriptCommentsAndStrings(source) {
       const word = text.slice(i,end);
       canStartRegex = regexKeywords.has(word);
       pendingControlParen = controlParenKeywords.has(word);
+      if (statementBlockKeywords.has(word)) pendingControlBlock = true;
       i = end - 1; continue;
     }
     if (/\d/.test(c)) { while (/[A-Za-z0-9_.]/.test(text[i+1] || "")) i += 1; canStartRegex = false; continue; }
