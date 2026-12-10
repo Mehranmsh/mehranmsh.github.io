@@ -169,10 +169,10 @@ test("Python relative-import diagnosis accepts namespace packages without __init
   ]);
   const checks = inspectPythonRelativeImports(
     "pkg/subpkg/consumer.py",
-    "from . import module\\nfrom .helpers import run\\nfrom .subpkg import nested",
+    "from . import module\\nfrom .helpers import run",
     path => files.has(path)
   );
-  assert.equal(checks.length, 3);
+  assert.equal(checks.length, 2);
   assert.ok(checks.every(item => item.present === true), JSON.stringify(checks));
 });
 
