@@ -284,7 +284,7 @@ function maskHtmlRawTextElements(html, options = {}) {
   const preserveOpenings = new Set(options.preserveOpenings || []);
   return String(html)
     .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<(script|style|textarea|title)\b([^>]*)>[\s\S]*?(?:<\/\1\s*>|$)/gi,
+    .replace(/<(script|style|textarea|title)\b((?:"[^"]*"|'[^']*'|[^'">])*)>[\s\S]*?(?:<\/\1\s*>|$)/gi,
       (whole, tag, attributes) => {
         const name = tag.toLowerCase();
         if (preserveBlocks.has(name)) return whole;
@@ -306,7 +306,7 @@ export function extractExternalHtmlScripts(htmlFiles, readSource = path => readF
     try { html = readSource(pagePath); } catch (error) { noteScanReadError(onReadError, pagePath, "read_html_external_scripts", error); continue; }
     let index = 0;
     const scriptOpenings = maskHtmlRawTextElements(html, { preserveOpenings: ["script"] });
-    for (const match of scriptOpenings.matchAll(/<script\b([^>]*)>/gi)) {
+    for (const match of scriptOpenings.matchAll(/<script\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi)) {
       const attributes = match[1] || "";
       const srcAttribute = findHtmlAttribute(attributes, "src");
       if (!srcAttribute) continue;
@@ -346,7 +346,7 @@ export function extractHtmlMediaReferences(htmlFiles, readSource = path => readF
     // commented-out examples are not real DOM asset references.
     const staticHtml = maskHtmlRawTextElements(html);
     let index = 0;
-    for (const match of staticHtml.matchAll(/<(img|source|video|audio|track|link)\b([^>]*)>/gi)) {
+    for (const match of staticHtml.matchAll(/<(img|source|video|audio|track|link)\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi)) {
       const tag = match[1].toLowerCase();
       const attributes = match[2] || "";
       const readAttr = name => findHtmlAttribute(attributes, name)?.value || "";
@@ -398,7 +398,7 @@ export function extractInlineHtmlScripts(htmlFiles, readSource = path => readFil
     try { html = readSource(path); } catch (error) { noteScanReadError(onReadError, path, "read_inline_html_scripts", error); continue; }
     let index = 0;
     const scriptBlocks = maskHtmlRawTextElements(html, { preserveBlocks: ["script"] });
-    for (const match of scriptBlocks.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+    for (const match of scriptBlocks.matchAll(/<script\b((?:"[^"]*"|'[^']*'|[^'">])*)>([\s\S]*?)<\/script\s*>/gi)) {
       const attributes = match[1] || "";
       const source = match[2] || "";
       if (findHtmlAttribute(attributes, "src") || !source.trim()) continue;
