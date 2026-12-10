@@ -57,6 +57,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: main
+          fetch-depth: 100
           persist-credentials: true
 
       - name: Bridge private inbox → github-native queue (no D1)

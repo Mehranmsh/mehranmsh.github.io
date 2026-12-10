@@ -84,7 +84,7 @@ test("failed-mission reader reports unreadable and malformed records without dro
   const errors = [];
   const result = readRecentGithubNativeFailures("failed", {
     nowMs: Date.parse("2026-12-10T12:00:00.000Z"),
-    pathExists: () => true,
+    pathExists: path => path === "failed",
     readDirectory: () => ["a.json", "b.json", "c.txt"],
     readSource: path => {
       if (path.endsWith("a.json")) return JSON.stringify({
@@ -108,7 +108,7 @@ test("failed-mission reader reports unreadable and malformed records without dro
 test("failed-mission reader reports inventory truncation instead of silently hiding older records", () => {
   const result = readRecentGithubNativeFailures("failed", {
     nowMs: Date.parse("2026-12-10T12:00:00.000Z"),
-    pathExists: () => true,
+    pathExists: path => path === "failed",
     readDirectory: () => Array.from({ length: 53 }, (_, index) => String(index).padStart(3, "0") + ".json"),
     readSource: () => JSON.stringify({
       id: "mission123", created_at: "2026-12-10T11:00:00.000Z",
@@ -123,7 +123,7 @@ test("failed-mission reader reports inventory truncation instead of silently hid
 test("failed-mission reader reports directory read failures", () => {
   const errors = [];
   const result = readRecentGithubNativeFailures("failed", {
-    pathExists: () => true,
+    pathExists: path => path === "failed",
     readDirectory: () => { throw new Error("EACCES"); },
     onReadError: item => errors.push(item)
   });
@@ -162,4 +162,147 @@ test("legacy automatic-AI flag check is distinguished from current budget-gated 
     }
   }], { nowMs: Date.parse("2026-12-09T03:00:00.000Z") });
   assert.deepEqual(result.failures[0].failedChecks, ["legacy_automatic_ai_flag_policy_mismatch"]);
+});
+
+
+test("later successful full-suite evidence on a descendant commit supersedes historical repository test failures", () => {
+  const failedSha = "a".repeat(40);
+  const passedSha = "b".repeat(40);
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "failedtest1",
+      created_at: "2026-12-09T02:08:51.000Z",
+      base_sha: failedSha,
+      outcome: {
+        checks: [{
+          name: "action_dispatch:run_repository_tests",
+          passed: false,
+          tests_passed: 1003,
+          tests_failed: 2,
+          tests_total: 1005
+        }]
+      }
+    }
+  }], {
+    nowMs: Date.parse("2026-12-10T00:00:00.000Z"),
+    completedRecords: [{
+      mission: {
+        id: "passedtest1",
+        created_at: "2026-12-09T02:36:05.000Z",
+        base_sha: passedSha,
+        outcome: {
+          success: true,
+          checks: [{
+            name: "action_dispatch:run_repository_tests",
+            passed: true,
+            tests_passed: 1005,
+            tests_failed: 0,
+            tests_total: 1005
+          }]
+        }
+      }
+    }],
+    isAncestor: (older, newer) => older === failedSha && newer === passedSha
+  });
+  assert.equal(result.supersededFailures, 1);
+  assert.deepEqual(result.failures, []);
+  assert.deepEqual(result.findings, []);
+});
+
+test("failed repository test evidence is retained without a later descendant full-suite pass", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "failedtest2",
+      created_at: "2026-12-09T02:08:51.000Z",
+      base_sha: "a".repeat(40),
+      outcome: {
+        checks: [{
+          name: "action_dispatch:run_repository_tests",
+          passed: false,
+          tests_passed: 1003,
+          tests_failed: 2,
+          tests_total: 1005
+        }]
+      }
+    }
+  }], {
+    nowMs: Date.parse("2026-12-10T00:00:00.000Z"),
+    completedRecords: [{
+      mission: {
+        created_at: "2026-12-09T02:36:05.000Z",
+        base_sha: "b".repeat(40),
+        outcome: {
+          success: true,
+          checks: [{
+            name: "action_dispatch:run_repository_tests",
+            passed: true,
+            tests_passed: 1005,
+            tests_failed: 0,
+            tests_total: 1005
+          }]
+        }
+      }
+    }],
+    isAncestor: () => false
+  });
+  assert.equal(result.failures.length, 1);
+  assert.equal(result.findings.length, 1);
+});
+
+test("failed repair against a test-only target is superseded by the current test-target policy", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "oldtestrepair1",
+      created_at: "2026-12-09T21:04:57.000Z",
+      scope: { patch_target_path: "scripts/test-intelligence-production-rollout-workflow.mjs" },
+      outcome: { success: false, error: "isolated_repository_tests_not_verified_pass" }
+    }
+  }], { nowMs: Date.parse("2026-12-10T00:00:00.000Z") });
+  assert.equal(result.obsoleteTestTargetFailures, 1);
+  assert.deepEqual(result.failures, []);
+  assert.deepEqual(result.findings, []);
+});
+
+test("failed-mission reader loads completed test evidence to reconcile superseded failures", () => {
+  const failedSha = "c".repeat(40);
+  const passedSha = "d".repeat(40);
+  const files = {
+    "failed/failed.json": JSON.stringify({
+      id: "oldfailed1",
+      created_at: "2026-12-09T02:08:51.000Z",
+      base_sha: failedSha,
+      outcome: { checks: [{
+        name: "action_dispatch:run_repository_tests",
+        passed: false,
+        tests_passed: 1003,
+        tests_failed: 2,
+        tests_total: 1005
+      }] }
+    }),
+    "completed/passed.json": JSON.stringify({
+      id: "newpassed1",
+      created_at: "2026-12-09T02:36:05.000Z",
+      base_sha: passedSha,
+      outcome: { success: true, checks: [{
+        name: "action_dispatch:run_repository_tests",
+        passed: true,
+        tests_passed: 1005,
+        tests_failed: 0,
+        tests_total: 1005
+      }] }
+    })
+  };
+  const result = readRecentGithubNativeFailures("failed", {
+    completedRoot: "completed",
+    nowMs: Date.parse("2026-12-10T00:00:00.000Z"),
+    pathExists: path => path === "failed" || path === "completed",
+    readDirectory: path => path === "failed" ? ["failed.json"] : ["passed.json"],
+    readSource: path => files[path],
+    isAncestor: (older, newer) => older === failedSha && newer === passedSha
+  });
+  assert.equal(result.completedRecordsDiscovered, 1);
+  assert.equal(result.supersededFailures, 1);
+  assert.deepEqual(result.failures, []);
+  assert.deepEqual(result.findings, []);
+  assert.equal(result.readErrors.length, 0);
 });
