@@ -293,6 +293,12 @@ function maskHtmlRawTextElements(html, options = {}) {
       });
 }
 
+function findHtmlAttribute(attributes, name) {
+  const found = new RegExp("(?<![\\w:-])" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i")
+    .exec(String(attributes || ""));
+  return found ? { value: String(found[1] ?? found[2] ?? found[3] ?? "").trim() } : null;
+}
+
 export function extractExternalHtmlScripts(htmlFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
   const scripts = [];
   for (const pagePath of htmlFiles) {
@@ -302,9 +308,9 @@ export function extractExternalHtmlScripts(htmlFiles, readSource = path => readF
     const scriptOpenings = maskHtmlRawTextElements(html, { preserveOpenings: ["script"] });
     for (const match of scriptOpenings.matchAll(/<script\b([^>]*)>/gi)) {
       const attributes = match[1] || "";
-      const srcMatch = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attributes);
-      if (!srcMatch) continue;
-      const src = String(srcMatch[1] ?? srcMatch[2] ?? srcMatch[3] ?? "").trim();
+      const srcAttribute = findHtmlAttribute(attributes, "src");
+      if (!srcAttribute) continue;
+      const src = srcAttribute.value;
       if (!src || /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith("//") || src.startsWith("#")) continue;
       const localPath = src.split(/[?#]/, 1)[0];
       if (!localPath) continue;
@@ -343,10 +349,7 @@ export function extractHtmlMediaReferences(htmlFiles, readSource = path => readF
     for (const match of staticHtml.matchAll(/<(img|source|video|audio|track|link)\b([^>]*)>/gi)) {
       const tag = match[1].toLowerCase();
       const attributes = match[2] || "";
-      const readAttr = name => {
-        const found = new RegExp("(?<![\\w:-])" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i").exec(attributes);
-        return found ? String(found[1] ?? found[2] ?? found[3] ?? "").trim() : "";
-      };
+      const readAttr = name => findHtmlAttribute(attributes, name)?.value || "";
       if (tag === "link") {
         const rels = readAttr("rel").toLowerCase().split(/\s+/);
         if (!rels.some(rel => allowedLinkRels.has(rel))) continue;
@@ -398,12 +401,12 @@ export function extractInlineHtmlScripts(htmlFiles, readSource = path => readFil
     for (const match of scriptBlocks.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
       const attributes = match[1] || "";
       const source = match[2] || "";
-      if (/\bsrc\s*=/i.test(attributes) || !source.trim()) continue;
+      if (findHtmlAttribute(attributes, "src") || !source.trim()) continue;
       index += 1;
       scripts.push({
         path: path + "#inline-script-" + index,
         source,
-        module: /\btype\s*=\s*["']module["']/i.test(attributes)
+        module: findHtmlAttribute(attributes, "type")?.value.toLowerCase() === "module"
       });
     }
   }
