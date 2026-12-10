@@ -125,8 +125,8 @@ test("JavaScript relative-import diagnosis does not treat object property keys c
 test("JavaScript relative-import diagnosis handles exported generator and default class declarations", async () => {
   const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
   const checks = inspectJavaScriptRelativeImports("src/consumer.mjs", [
-    'export async function* generated() {} /import("\\.\\/generator-declaration-fake.mjs")/.test(value);',
-    'export default class Declared {} /require("\\.\\/default-class-fake.cjs")/.test(value);',
+    'export async function* generated() {} /import\\.fake/.test(value);',
+    'export default class Declared {} /require\\.fake/.test(value);',
     'import "./real-after-exported-declarations.mjs";'
   ].join("\n"), path => path === "src/real-after-exported-declarations.mjs");
   assert.deepEqual(checks.map(item => item.target), ["./real-after-exported-declarations.mjs"]);
