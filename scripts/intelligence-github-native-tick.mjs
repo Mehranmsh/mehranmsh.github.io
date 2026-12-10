@@ -1495,11 +1495,11 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       finishedAt: new Date().toISOString(), independence: observed.independence,
       diagnostics: observed, findings: observed.findings, operationalRisks,
       selfRepair: { skipped: true, reason: "diagnostics_only" }, execution: null, queue: null,
-      nextActions: observed.findings.length
-        ? ["repair_reported_diagnostic_findings"]
-        : operationalRisks.length
-          ? ["review_scheduled_cloudflare_worker_quota_paths"]
-          : ["continue_github_native_schedule"]
+      nextActions: [
+        ...(observed.findings.length ? ["repair_reported_diagnostic_findings"] : []),
+        ...(operationalRisks.length ? ["review_scheduled_cloudflare_worker_quota_paths"] : []),
+        ...(!observed.findings.length && !operationalRisks.length ? ["continue_github_native_schedule"] : [])
+      ]
     };
     if (options.outputPath) writeFileSync(options.outputPath, JSON.stringify(result, null, 2));
     return result;
@@ -1606,7 +1606,11 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     },
     findings: observed.findings, selfRepair: enqueueResult, execution,
     queue,
-    nextActions: observed.findings.length ? ["repair_reported_diagnostic_findings"] : observed.operationalRisks.length ? ["review_scheduled_cloudflare_worker_quota_paths"] : ["continue_github_native_schedule"]
+    nextActions: [
+      ...(observed.findings.length ? ["repair_reported_diagnostic_findings"] : []),
+      ...(observed.operationalRisks.length ? ["review_scheduled_cloudflare_worker_quota_paths"] : []),
+      ...(!observed.findings.length && !observed.operationalRisks.length ? ["continue_github_native_schedule"] : [])
+    ]
   };
   if (options.outputPath) writeFileSync(options.outputPath, JSON.stringify(result, null, 2));
   return result;
