@@ -370,10 +370,10 @@ test("extracts CSS references from inline style blocks and attributes", () => {
   const sources = new Map(styles.map(item => [item.path, item.source]));
   const refs = inspectCssAssetTargets(styles.map(item => item.path),
     path => sources.get(path), path => new Set([
-      "pages/img/hero.svg", "css/theme.css", "icons/mask.svg"
+      "img/hero.svg", "css/theme.css", "icons/mask.svg"
     ]).has(path));
   assert.deepEqual(refs.map(item => [item.targetPath, item.present]), [
-    ["pages/img/hero.svg", true],
+    ["img/hero.svg", true],
     ["css/theme.css", true],
     ["icons/mask.svg", true]
   ]);
