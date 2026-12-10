@@ -39,13 +39,25 @@ function run(command, args, { cwd, timeout = 120000, allowFailure = false } = {}
 }
 
 export function isAllowedGithubNativeRepairTarget(path) {
-  // The isolated validator currently uses Node syntax checks for the target.
-  // Keep autonomous execution to Node-native source until language-specific
-  // validators exist for HTML, CSS, JSON, Python, TypeScript, and JSX.
+  // Python and JSON have dedicated offline validators in the isolated image.
+  // Other formats remain blocked until an appropriate parser is installed.
   return typeof path === "string" &&
-    /\.(?:mjs|js|cjs)$/i.test(path) &&
+    /\.(?:mjs|js|cjs|py|json)$/i.test(path) &&
     isAllowedPatchPath(path) &&
     !isTestSourcePath(path);
+}
+
+export function buildRepairTargetValidationCommand(targetPath) {
+  if (!isAllowedGithubNativeRepairTarget(targetPath)) return null;
+  const extension = targetPath.slice(targetPath.lastIndexOf(".")).toLowerCase();
+  if ([".mjs", ".js", ".cjs"].includes(extension)) return "node --check " + targetPath;
+  if (extension === ".py") {
+    return "python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); compile(p.read_text(encoding=\"utf-8\"), str(p), \"exec\")' " + targetPath;
+  }
+  if (extension === ".json") {
+    return "node -e 'JSON.parse(require(\"node:fs\").readFileSync(process.argv[1], \"utf8\"))' " + targetPath;
+  }
+  return null;
 }
 
 export function isBoundedGithubNativeRepairMission(mission) {
@@ -276,7 +288,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
       "--cpus", "1", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=64m",
       "--mount", "type=bind,src=" + workspace + ",dst=/workspace,readonly",
       "--workdir", "/workspace", IMAGE, "sh", "-c",
-      "node --check worker.js && node --check " + targetPath + " && node --test --test-reporter=tap"
+      "node --check worker.js && " + buildRepairTargetValidationCommand(targetPath) + " && node --test --test-reporter=tap"
     ];
     const test = run(DOCKER, dockerArgs, { timeout: 240000, allowFailure: true });
     const testEvidence = summarizeIntelligenceTestOutput({
