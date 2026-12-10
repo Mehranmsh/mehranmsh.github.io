@@ -161,6 +161,22 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
 });
 
 
+test("Python relative-import diagnosis accepts namespace packages without __init__.py", () => {
+  const files = new Set([
+    "pkg/subpkg",
+    "pkg/subpkg/module.py",
+    "pkg/subpkg/helpers.py"
+  ]);
+  const checks = inspectPythonRelativeImports(
+    "pkg/subpkg/consumer.py",
+    "from . import module\\nfrom .helpers import run",
+    path => files.has(path)
+  );
+  assert.equal(checks.length, 2);
+  assert.ok(checks.every(item => item.present === true), JSON.stringify(checks));
+});
+
+
 test("Python relative-import diagnosis ignores comments and string literals", () => {
   const files = new Set([
     "pkg/subpkg",
