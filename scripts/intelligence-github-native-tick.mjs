@@ -676,7 +676,7 @@ function maskJavaScriptCommentsAndStrings(source) {
     }
     if (c === "'" || c === '"') {
       quote = c; escaped = false;
-      const prefix = text.slice(0, i).replace(/\s+$/, "");
+      const prefix = chars.slice(0, i).join("").replace(/\s+$/, "");
       if (/(?:\bfrom|\bimport|\brequire)\s*\(?$/.test(prefix)) {
         let end = i + 1, esc = false;
         while (end < text.length) { const x = text[end]; if (esc) { esc = false; end += 1; continue; } if (x === "\\") { esc = true; end += 1; continue; } if (x === quote) break; end += 1; }

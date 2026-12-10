@@ -28,6 +28,24 @@ test("JavaScript relative-import diagnosis ignores comments and ordinary strings
   ]);
 });
 
+
+test("JavaScript relative-import diagnosis preserves specifiers after comments between import keywords and strings", async () => {
+  const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
+  const expected = [
+    "./commented-static.mjs",
+    "./commented-dynamic.mjs",
+    "./commented-require.cjs",
+    "./commented-from.mjs"
+  ];
+  const checks = inspectJavaScriptRelativeImports("src/consumer.mjs", [
+    'import /* comment */ "./commented-static.mjs";',
+    'import /* comment */("./commented-dynamic.mjs");',
+    'require /* comment */("./commented-require.cjs");',
+    'import { value } /* comment */ from "./commented-from.mjs";'
+  ].join("\n"), () => false);
+  assert.deepEqual(checks.map(item => item.target), expected);
+});
+
 test("JavaScript relative-import diagnosis scans template expressions and ignores regex literals", async () => {
   const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
   const files = new Set(["src", "src/inside.mjs", "src/after-regex.mjs"]);
