@@ -92,6 +92,15 @@ test("JavaScript relative-import diagnosis ignores regex literals after function
   assert.deepEqual(checks.map(item => item.target), ["./real-after-function.mjs"]);
 });
 
+test("JavaScript relative-import diagnosis ignores regex literals after class declarations", async () => {
+  const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
+  const checks = inspectJavaScriptRelativeImports("src/consumer.mjs", [
+    'class Declared {} /import "\\.\\/class-regex-missing.mjs"/.test(value);',
+    'import "./real-after-class.mjs";'
+  ].join("\\n"), path => path === "src/real-after-class.mjs");
+  assert.deepEqual(checks.map(item => item.target), ["./real-after-class.mjs"]);
+});
+
 test("Python absolute-import diagnosis resolves local modules and nested packages without flagging external imports", async () => {
   const { inspectPythonAbsoluteImports } = await import("./intelligence-github-native-tick.mjs");
   const files = new Set([
