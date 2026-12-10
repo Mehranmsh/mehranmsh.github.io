@@ -94,6 +94,22 @@ test("Python absolute-import diagnosis resolves local modules and nested package
   ]);
 });
 
+test("Python absolute-import diagnosis handles explicit line continuations", async () => {
+  const { inspectPythonAbsoluteImports } = await import("./intelligence-github-native-tick.mjs");
+  const files = new Set([
+    "ai-singer/continued.py",
+    "ai-singer/first.py",
+    "ai-singer/second.py"
+  ]);
+  const checks = inspectPythonAbsoluteImports("ai-singer/server.py", [
+    "from continued \\",
+    "    import item",
+    "import first, \\",
+    "    second"
+  ].join("\n"), path => files.has(path));
+  assert.deepEqual(checks.map(item => item.target), ["continued", "first", "second"]);
+});
+
 test("Python relative-import diagnosis handles explicit line continuations", async () => {
   const { inspectPythonRelativeImports } = await import("./intelligence-github-native-tick.mjs");
   const files = new Set(["pkg/subpkg", "pkg/subpkg/available.py"]);
