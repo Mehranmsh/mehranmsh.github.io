@@ -143,7 +143,7 @@ test("JavaScript relative-import diagnosis keeps imports visible after function 
     "./class-expression-real.mjs"
   ]);
 });
-\ntest("Python absolute-import diagnosis resolves local modules and nested packages without flagging external imports", async () => {
+test("Python absolute-import diagnosis resolves local modules and nested packages without flagging external imports", async () => {
   const { inspectPythonAbsoluteImports } = await import("./intelligence-github-native-tick.mjs");
   const files = new Set([
     "ai-singer/job_schema.py",
