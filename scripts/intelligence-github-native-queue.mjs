@@ -34,7 +34,7 @@ export function classifyGithubNativeFinding(finding = {}) {
   if (BLOCKED_REPAIR_CODES.has(code)) return { code, lane: "blocked", automated: false, reason: "integrity_or_infrastructure_recovery_required" };
   if (["standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error"].includes(code) && allowed) return { code, lane: "deterministic", automated: true, reason: "allowlisted_single_source_cleanup" };
   if (["critical_source_syntax_invalid", "relative_import_target_missing", "repository_json_invalid"].includes(code) && aiTarget) return { code, lane: "ai_assisted", automated: true, reason: "bounded_source_target_requires_language_validation_and_isolated_tests" };
-  if (["standalone_debugger_statement", "critical_source_syntax_invalid", "relative_import_target_missing"].includes(code)) return { code, lane: "manual_review", automated: false, reason: "target_missing_or_disallowed" };
+  if (["standalone_debugger_statement", "critical_source_syntax_invalid", "relative_import_target_missing", "repository_json_invalid"].includes(code)) return { code, lane: "manual_review", automated: false, reason: "target_missing_or_disallowed" };
   return { code, lane: "manual_review", automated: false, reason: "no_approved_repair_rule" };
 }
 
