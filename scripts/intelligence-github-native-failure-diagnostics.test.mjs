@@ -24,13 +24,13 @@ test("recent failed missions produce bounded allowlisted findings only", () => {
   assert.equal(JSON.stringify(result).includes("unknown-private-check"), false);
 });
 
-test("stale records, future records, and unrecognized checks do not create findings", () => {
+test("stale and future records are excluded while recent unrecognized checks are reported", () => {
   const result = analyzeRecentGithubNativeFailures([
     { mission: { id: "old", created_at: "2026-12-07T00:00:00.000Z", outcome: { failed_checks: ["wrangler_parse"] } } },
     { mission: { id: "future", created_at: "2026-12-10T00:00:00.000Z", outcome: { failed_checks: ["wrangler_parse"] } } },
     { mission: { id: "unknown", created_at: "2026-12-09T03:00:00.000Z", outcome: { failed_checks: ["raw-provider-error"] } } }
   ], { nowMs: Date.parse("2026-12-09T04:00:00.000Z") });
-  assert.deepEqual(result.findings, []);
+  assert.deepEqual(result.findings.map(finding => finding.code), ["failed_mission_outcome_unrecognized"]);
   assert.equal(result.recordsInspected, 3);
   assert.equal(result.recordsOutsideWindow, 1);
   assert.equal(result.recordsFutureDated, 1);
@@ -51,7 +51,10 @@ test("failure inventory explicitly counts records with missing or invalid timest
   assert.equal(result.recordsOutsideWindow, 0);
   assert.equal(result.recordsFutureDated, 0);
   assert.equal(result.recordsWithRecognizedFailure, 1);
-  assert.equal(result.findings.length, 1);
+  assert.deepEqual(result.findings.map(finding => finding.code), [
+    "recent_github_native_mission_failure",
+    "failed_mission_timestamp_unclassifiable"
+  ]);
 });
 
 test("check names are mapped only through explicit safe allowlists", () => {
