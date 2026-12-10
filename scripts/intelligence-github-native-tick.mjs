@@ -603,7 +603,7 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
   const checks = [];
   const text = String(source || "");
   const searchable = maskPythonCommentsAndStrings(text);
-  const pattern = /^\s*from\s+(\.+)([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)?\s+import\b/gm;
+  const pattern = /(?:^|;)\s*from\s+(\.+)([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)?\s+import\b/gm;
   for (const match of searchable.matchAll(pattern)) {
     const level = match[1].length;
     const module = match[2] || "";

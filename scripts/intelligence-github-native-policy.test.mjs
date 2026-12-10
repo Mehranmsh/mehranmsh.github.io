@@ -192,6 +192,19 @@ test("Python relative-import diagnosis ignores comments and string literals", ()
   assert.ok(checks.every(item => item.present === true), JSON.stringify(checks));
 });
 
+test("Python relative-import diagnosis detects imports after a semicolon", () => {
+  const files = new Set(["pkg/subpkg", "pkg/subpkg/available.py"]);
+  const checks = inspectPythonRelativeImports(
+    "pkg/subpkg/consumer.py",
+    "value = 1; from . import available, missing",
+    path => files.has(path)
+  );
+  assert.deepEqual(checks.map(item => ({ target: item.target, present: item.present })), [
+    { target: ".available", present: true },
+    { target: ".missing", present: false }
+  ]);
+});
+
 test("Python relative-import diagnosis checks every name in comma-separated imports", () => {
   const files = new Set([
     "pkg/subpkg",
