@@ -388,7 +388,7 @@ test("detects missing namespace-package children in multiline parenthesized impo
     "  existing,",
     "  missing_two as alias,",
     ")"
-  ].join("\\n"), path => present.has(path), new Set());
+  ].join("\n"), path => present.has(path), new Set());
   assert.deepEqual(checks.filter(item => !item.present).map(item => item.target), [
     "ns.missing_one", "ns.missing_two"
   ]);
