@@ -257,11 +257,10 @@ export function extractInlineHtmlStyles(htmlFiles, readSource = path => readFile
     let html = "";
     try { html = readSource(pagePath); }
     catch (error) { noteScanReadError(onReadError, pagePath, "read_inline_html_styles", error); continue; }
-    const staticHtml = String(html)
-      .replace(/<!--[\s\S]*?-->/g, " ")
-      .replace(/<script\b[^>]*>[\s\S]*?(?:<\/script\s*>|$)/gi, " ");
+    const staticHtml = maskHtmlRawTextElements(html, { preserveBlocks: ["style"] });
     let index = 0;
-    for (const match of staticHtml.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) {
+    const attributeHtml = staticHtml.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, " ");
+    for (const match of attributeHtml.matchAll(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
       index += 1;
       styles.push({ path: pagePath + "#inline-style-" + index, source: match[1] || "" });
     }
@@ -280,13 +279,28 @@ export function inspectCssAssetTargets(stylesheetFiles, readSource, fileExists =
   }));
 }
 
+function maskHtmlRawTextElements(html, options = {}) {
+  const preserveBlocks = new Set(options.preserveBlocks || []);
+  const preserveOpenings = new Set(options.preserveOpenings || []);
+  return String(html)
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|textarea|title)\b([^>]*)>[\s\S]*?(?:<\/\1\s*>|$)/gi,
+      (whole, tag, attributes) => {
+        const name = tag.toLowerCase();
+        if (preserveBlocks.has(name)) return whole;
+        if (preserveOpenings.has(name)) return "<" + tag + attributes + ">";
+        return " ";
+      });
+}
+
 export function extractExternalHtmlScripts(htmlFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
   const scripts = [];
   for (const pagePath of htmlFiles) {
     let html = "";
     try { html = readSource(pagePath); } catch (error) { noteScanReadError(onReadError, pagePath, "read_html_external_scripts", error); continue; }
     let index = 0;
-    for (const match of String(html).matchAll(/<script\b([^>]*)>/gi)) {
+    const scriptOpenings = maskHtmlRawTextElements(html, { preserveOpenings: ["script"] });
+    for (const match of scriptOpenings.matchAll(/<script\b([^>]*)>/gi)) {
       const attributes = match[1] || "";
       const srcMatch = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attributes);
       if (!srcMatch) continue;
@@ -324,9 +338,7 @@ export function extractHtmlMediaReferences(htmlFiles, readSource = path => readF
     try { html = readSource(pagePath); } catch (error) { noteScanReadError(onReadError, pagePath, "read_html_media", error); continue; }
     // Only inspect static HTML: markup-like strings in inline JavaScript and
     // commented-out examples are not real DOM asset references.
-    const staticHtml = String(html)
-      .replace(/<!--[\s\S]*?-->/g, " ")
-      .replace(/<script\b[^>]*>[\s\S]*?(?:<\/script\s*>|$)/gi, " ");
+    const staticHtml = maskHtmlRawTextElements(html);
     let index = 0;
     for (const match of staticHtml.matchAll(/<(img|source|video|audio|track|link)\b([^>]*)>/gi)) {
       const tag = match[1].toLowerCase();
@@ -382,7 +394,8 @@ export function extractInlineHtmlScripts(htmlFiles, readSource = path => readFil
     let html = "";
     try { html = readSource(path); } catch (error) { noteScanReadError(onReadError, path, "read_inline_html_scripts", error); continue; }
     let index = 0;
-    for (const match of String(html).matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+    const scriptBlocks = maskHtmlRawTextElements(html, { preserveBlocks: ["script"] });
+    for (const match of scriptBlocks.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
       const attributes = match[1] || "";
       const source = match[2] || "";
       if (/\bsrc\s*=/i.test(attributes) || !source.trim()) continue;
