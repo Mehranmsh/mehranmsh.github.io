@@ -58,3 +58,27 @@ test("repository inspection fails closed when any repository scan read failed", 
   diagnostics.scanCompleteness = { complete: false, readErrors: 1, errors: [{ path: "scripts", operation: "readdir_source_directory" }] };
   assert.equal(dispatchGithubNativeAction("inspect_repository", diagnostics).passed, false);
 });
+
+
+test("Python from-dot imports recognize symbols exported by the package initializer", async () => {
+  const { inspectPythonRelativeImports } = await import("./intelligence-github-native-tick.mjs");
+  const existing = new Set(["scripts/pkg/__init__.py"]);
+  const checks = inspectPythonRelativeImports(
+    "scripts/pkg/module.py",
+    "from . import exported_symbol\n",
+    path => existing.has(path)
+  );
+  assert.equal(checks.length, 1);
+  assert.equal(checks[0].present, true);
+});
+
+test("Python from-dot imports still detect a missing submodule when no package initializer exists", async () => {
+  const { inspectPythonRelativeImports } = await import("./intelligence-github-native-tick.mjs");
+  const checks = inspectPythonRelativeImports(
+    "scripts/pkg/module.py",
+    "from . import missing_module\n",
+    () => false
+  );
+  assert.equal(checks.length, 1);
+  assert.equal(checks[0].present, false);
+});
