@@ -194,6 +194,30 @@ export function extractCssAssetReferences(stylesheetFiles, readSource = path => 
   return references;
 }
 
+
+/** Extract inline style blocks and style attributes as CSS-only scan inputs. */
+export function extractInlineHtmlStyles(htmlFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
+  const styles = [];
+  for (const pagePath of htmlFiles) {
+    let html = "";
+    try { html = readSource(pagePath); }
+    catch (error) { noteScanReadError(onReadError, pagePath, "read_inline_html_styles", error); continue; }
+    const staticHtml = String(html)
+      .replace(/<!--[\s\S]*?-->/g, " ")
+      .replace(/<script\b[^>]*>[\s\S]*?(?:<\/script\s*>|$)/gi, " ");
+    let index = 0;
+    for (const match of staticHtml.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) {
+      index += 1;
+      styles.push({ path: pagePath + "#inline-style-" + index, source: match[1] || "" });
+    }
+    for (const match of staticHtml.matchAll(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+      index += 1;
+      styles.push({ path: pagePath + "#inline-style-attribute-" + index, source: match[1] ?? match[2] ?? "" });
+    }
+  }
+  return styles;
+}
+
 export function inspectCssAssetTargets(stylesheetFiles, readSource, fileExists = existsSync, onReadError) {
   return extractCssAssetReferences(stylesheetFiles, readSource, onReadError).map(reference => ({
     ...reference,
@@ -807,7 +831,31 @@ export function inspectPythonAbsoluteImports(sourcePath, source, fileExists = ex
   return checks;
 }
 
-
+/** Detect literal Python runtime imports without executing application code. */
+export function inspectPythonDynamicImports(sourcePath, source, fileExists = existsSync, externalModules = getPythonExternalModuleRoots()) {
+  const original = String(source || "");
+  const searchable = maskPythonCommentsAndStrings(original);
+  const callPattern = /\b(?:__import__|importlib\s*\.\s*(?:import_module|util\s*\.\s*find_spec))\s*\(/g;
+  const checks = [];
+  for (const match of searchable.matchAll(callPattern)) {
+    const argsStart = match.index + match[0].length;
+    const literal = /^\s*(?:r|u)?(['"])([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\1/.exec(original.slice(argsStart));
+    // Computed expressions, f-strings, escaped names and non-module strings are
+    // intentionally ignored: a static scanner must not guess their runtime value.
+    if (!literal) continue;
+    const module = literal[2];
+    const parts = module.split(".");
+    const target = join(dirname(sourcePath), ...parts);
+    const parentPath = join(dirname(sourcePath), parts[0]);
+    // A parent package directory does not prove a dotted child module exists.
+    // Require the exact module path to avoid hiding missing nested imports.
+    const present = fileExists(target + ".py") ||
+      fileExists(join(target, "__init__.py")) || fileExists(target);
+    if (!present && externalModules.has(parts[0])) continue;
+    checks.push({ source: sourcePath, target: module, path: target, present, dynamic: true });
+  }
+  return checks;
+}
 
 export function inspectPythonRelativeImports(sourcePath, source, fileExists = existsSync) {
   const checks = [];
@@ -945,7 +993,13 @@ export function observeGithubNativeFindings() {
   const sourceFiles = collectRepositorySourceFiles(onScanReadError);
   const htmlFiles = collectRepositoryHtmlFiles(onScanReadError);
   const stylesheetFiles = collectRepositoryStylesheetFiles(onScanReadError);
-  const cssAssetReferences = inspectCssAssetTargets(stylesheetFiles, undefined, existsSync, onScanReadError);
+  const inlineHtmlStyles = extractInlineHtmlStyles(htmlFiles, undefined, onScanReadError);
+  const inlineStyleSources = new Map(inlineHtmlStyles.map(item => [item.path, item.source]));
+  const cssAssetReferences = [
+    ...inspectCssAssetTargets(stylesheetFiles, undefined, existsSync, onScanReadError),
+    ...inspectCssAssetTargets(inlineHtmlStyles.map(item => item.path),
+      path => inlineStyleSources.get(path) || "", existsSync, onScanReadError)
+  ];
   for (const asset of cssAssetReferences) {
     if (!asset.present) addFinding(findings, "high", "css_asset_target_missing",
       asset.stylesheetPath + " -> " + asset.source);
@@ -1017,7 +1071,10 @@ export function observeGithubNativeFindings() {
   const importChecks = [];
   for (const { path: sourcePath, source } of importScanSources) {
     if (/\.py$/i.test(sourcePath)) {
-      for (const check of inspectPythonAbsoluteImports(sourcePath, source)) {
+      for (const check of [
+        ...inspectPythonAbsoluteImports(sourcePath, source),
+        ...inspectPythonDynamicImports(sourcePath, source)
+      ]) {
         importChecks.push(check);
         if (!check.present) addFinding(findings, "high",
           isAllowedDiagnosticSourcePath(sourcePath) ? "python_absolute_import_target_missing" : "protected_python_absolute_import_target_missing",
@@ -1317,7 +1374,7 @@ export function observeGithubNativeFindings() {
   };
   return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
     externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
-    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
+    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
 }
 
 export function runGithubNativeIntelligenceTick(options = {}) {
