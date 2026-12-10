@@ -51,11 +51,11 @@ jobs:
             mission.base_sha === process.env.GITHUB_SHA
           );
           if (candidates.length === 0) {
-            appendFileSync(process.env.GITHUB_OUTPUT, "eligible=false\\n");
+            appendFileSync(process.env.GITHUB_OUTPUT, "eligible=false" + String.fromCharCode(10));
             console.log("No current-base bounded production repair is queued; nothing executed.");
             process.exit(0);
           }
-          appendFileSync(process.env.GITHUB_OUTPUT, "eligible=true\\n");
+          appendFileSync(process.env.GITHUB_OUTPUT, "eligible=true" + String.fromCharCode(10));
           console.log("One bounded mission is eligible. Runner will process only the first candidate.");
           NODE
 
