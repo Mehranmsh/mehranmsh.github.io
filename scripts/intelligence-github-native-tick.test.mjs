@@ -42,3 +42,19 @@ test("syntax failures are reported for protected files without making them repai
     assert.equal(classifyGithubNativeFinding(protectedFinding).automated, false);
   }
 });
+
+
+test("repository inspection fails closed when any repository scan read failed", async () => {
+  const { dispatchGithubNativeAction } = await import("./intelligence-github-native-queue.mjs");
+  const diagnostics = {
+    scanCompleteness: { complete: true, readErrors: 0 },
+    sourceScan: { truncated: false, filesDiscovered: 2, filesChecked: 2 },
+    syntaxChecks: [{ passed: true }],
+    importScan: { filesChecked: 1, importsChecked: 1 },
+    importChecks: [{ present: true }]
+  };
+  assert.equal(dispatchGithubNativeAction("inspect_repository", diagnostics).passed, true);
+
+  diagnostics.scanCompleteness = { complete: false, readErrors: 1, errors: [{ path: "scripts", operation: "readdir_source_directory" }] };
+  assert.equal(dispatchGithubNativeAction("inspect_repository", diagnostics).passed, false);
+});
