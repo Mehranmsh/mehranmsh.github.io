@@ -199,8 +199,9 @@ export async function fetchGithubNativeAiPatchProposal({
 
 export async function executeNextGithubNativeRepair({ baseSha, runId = "", agentUrl = process.env.MEHRAN_AGENT_URL || DEFAULT_AGENT_URL, ownerToken = process.env.MEHRAN_ORCHESTRATOR_TOKEN || "", fetchImpl = fetch } = {}) {
   const candidates = listGithubNativeMissions("queued")
+    // Keep stale bounded missions visible so the executor can terminally reject
+    // and record them as failed instead of silently leaving them queued forever.
     .filter(entry => isBoundedGithubNativeRepairMission(entry.mission) &&
-      entry.mission.base_sha === baseSha &&
       isAllowedGithubNativeRepairTarget(entry.mission.scope?.patch_target_path));
   if (!candidates.length) return { success: true, skipped: true, reason: "no_bounded_repair_mission" };
 
