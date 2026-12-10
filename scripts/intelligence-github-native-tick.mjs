@@ -652,6 +652,9 @@ function maskJavaScriptCommentsAndStrings(source) {
     }
     if (c === "/" && n === "/") { mask(i); mask(i + 1); i += 1; state = "line"; continue; }
     if (c === "/" && n === "*") { mask(i); mask(i + 1); i += 1; state = "block"; continue; }
+    // A control-condition parenthesis only predicts an immediately following block.
+    // Any other significant token cancels that prediction; whitespace/comments do not.
+    if (pendingControlBlock && c !== "{") pendingControlBlock = false;
     if (c === "/" && canStartRegex && n !== "=") {
       mask(i); let inClass = false, slashEscaped = false;
       for (i += 1; i < text.length; i += 1) {
