@@ -624,7 +624,10 @@ function maskJavaScriptCommentsAndStrings(source) {
   let canStartRegex = true;
   let pendingControlParen = false;
   let pendingControlBlock = false;
+  let pendingFunctionParams = false;
+  let pendingDeclarationBlock = false;
   const parenStack = [];
+  const functionParenStack = [];
   const braceStack = [];
   const controlParenKeywords = new Set(["if", "while", "for", "with", "switch", "catch"]);
   const statementBlockKeywords = new Set(["else", "do", "try", "finally"]);
@@ -695,18 +698,33 @@ function maskJavaScriptCommentsAndStrings(source) {
       canStartRegex = regexKeywords.has(word);
       pendingControlParen = controlParenKeywords.has(word);
       if (statementBlockKeywords.has(word)) pendingControlBlock = true;
+      if (word === "function") {
+        const prefix = text.slice(0, i);
+        const boundary = Math.max(prefix.lastIndexOf(";"), prefix.lastIndexOf("{"),
+          prefix.lastIndexOf("}"), prefix.lastIndexOf("\\n"));
+        const statementPrefix = prefix.slice(boundary + 1).trim();
+        pendingFunctionParams = /^(?:(?:export\\s+)?(?:default\\s+)?(?:async\\s+)?)$/.test(statementPrefix);
+      }
       i = end - 1; continue;
     }
     if (/\d/.test(c)) { while (/[A-Za-z0-9_.]/.test(text[i+1] || "")) i += 1; canStartRegex = false; continue; }
     if (/\s/.test(c)) continue;
-    if (c === "(") { parenStack.push(pendingControlParen); pendingControlParen = false; canStartRegex = true; }
+    if (c === "(") {
+      parenStack.push(pendingControlParen);
+      functionParenStack.push(pendingFunctionParams);
+      pendingControlParen = false;
+      pendingFunctionParams = false;
+      canStartRegex = true;
+    }
     else if (c === ")") {
       pendingControlBlock = parenStack.pop() === true;
-      canStartRegex = pendingControlBlock;
+      pendingDeclarationBlock = functionParenStack.pop() === true;
+      canStartRegex = pendingControlBlock || pendingDeclarationBlock;
     }
     else if (c === "{") {
-      braceStack.push(pendingControlBlock);
+      braceStack.push(pendingControlBlock || pendingDeclarationBlock);
       pendingControlBlock = false;
+      pendingDeclarationBlock = false;
       canStartRegex = true;
     }
     else if (c === "}") canStartRegex = braceStack.pop() === true;
