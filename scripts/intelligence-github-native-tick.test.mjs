@@ -28,6 +28,20 @@ test("JavaScript relative-import diagnosis ignores comments and ordinary strings
   ]);
 });
 
+test("JavaScript relative-import diagnosis scans template expressions and ignores regex literals", async () => {
+  const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
+  const files = new Set(["src", "src/inside.mjs", "src/after-regex.mjs"]);
+  const checks = inspectJavaScriptRelativeImports("src/consumer.mjs", [
+    'const pattern = /https?:\\/\\/import\\("\\.\\/regex-missing.mjs"\\)\\/\\* fake \\*\\//;',
+    'const nested = `value: ${(() => import("./inside.mjs"))()}`;',
+    'import "./after-regex.mjs";'
+  ].join("\\n"), path => files.has(path));
+  assert.deepEqual(checks.map(item => ({ target: item.target, present: item.present })), [
+    { target: "./inside.mjs", present: true },
+    { target: "./after-regex.mjs", present: true }
+  ]);
+});
+
 test("Python relative-import diagnosis handles explicit line continuations", async () => {
   const { inspectPythonRelativeImports } = await import("./intelligence-github-native-tick.mjs");
   const files = new Set(["pkg/subpkg", "pkg/subpkg/available.py"]);
