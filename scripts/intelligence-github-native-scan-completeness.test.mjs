@@ -54,6 +54,32 @@ test("CSS asset scanning ignores url and import-like text inside CSS strings", (
   ]);
 });
 
+test("HTML diagnostics ignore tag-like text inside raw-text elements and comments", () => {
+  const html = [
+    '<style>.fake { content: \'<img src="/fake-style.png"><script src="/fake-style.js"></script>\'; style="color:red"; }</style>',
+    '<script>const markup = \'<img src="/fake-script.png"><script src="/fake-nested.js">\';</script>',
+    '<!-- <script src="/fake-comment.js"></script><img src="/fake-comment.png"> -->',
+    '<textarea><img src="/fake-textarea.png"></textarea>',
+    '<title><img src="/fake-title.png"></title>',
+    '<script src="/assets/real.js"></script>',
+    '<img src="/assets/real.png">',
+    '<div style="background:url(/assets/inline.png)"></div>'
+  ].join("\\n");
+
+  assert.deepEqual(
+    extractExternalHtmlScripts(["index.html"], () => html).map(item => item.source),
+    ["/assets/real.js"]
+  );
+  assert.deepEqual(
+    extractHtmlMediaReferences(["index.html"], () => html).map(item => item.source),
+    ["/assets/real.png"]
+  );
+  assert.equal(extractInlineHtmlScripts(["index.html"], () => html).length, 1);
+  const styles = extractInlineHtmlStyles(["index.html"], () => html);
+  assert.equal(styles.length, 2);
+  assert.ok(styles.some(item => item.path.endsWith("#inline-style-attribute-2") && item.source.includes("/assets/inline.png")));
+});
+
 test("records unreadable stylesheet and HTML inputs instead of silently skipping them", () => {
   const errors = [];
   const failRead = path => { throw new Error("EACCES: " + path); };
