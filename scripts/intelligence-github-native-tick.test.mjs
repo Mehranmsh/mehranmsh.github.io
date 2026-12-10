@@ -79,7 +79,7 @@ test("JavaScript relative-import diagnosis recognizes regex literals after state
     'do { run(); } while (ready); /require\\("\\.\\/do-regex-missing.cjs"\\)/.test(value);',
     'if (ready) { run(); } else { runAgain(); } /import\\("\\.\\/else-regex-missing.mjs"\\)/.test(value);',
     'import "./real-after-statement-block.mjs";'
-  ].join("\\n"), path => path === "src/real-after-statement-block.mjs");
+  ].join("\n"), path => path === "src/real-after-statement-block.mjs");
   assert.deepEqual(checks.map(item => item.target), ["./real-after-statement-block.mjs"]);
 });
 
