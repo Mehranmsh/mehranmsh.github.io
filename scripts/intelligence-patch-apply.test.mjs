@@ -107,8 +107,8 @@ test("applies multi-file patches atomically against one immutable base", async (
   const result = applyValidatedPatchesInMemory({
     baseSha, expectedBaseSha: baseSha, summary: "Apply two coordinated bounded source changes",
     files: [
-      { targetPath: firstPath, source: "export const original = true;\\n", diff: firstDiff },
-      { targetPath: secondPath, source: "export const original = false;\\n", diff: secondDiff }
+      { targetPath: firstPath, source: "export const original = true;\n", diff: firstDiff },
+      { targetPath: secondPath, source: "export const original = false;\n", diff: secondDiff }
     ]
   });
   assert.equal(result.ok, true);
@@ -119,8 +119,8 @@ test("applies multi-file patches atomically against one immutable base", async (
   const rejected = applyValidatedPatchesInMemory({
     baseSha, expectedBaseSha: baseSha, summary: "Reject the complete set when one target is stale",
     files: [
-      { targetPath: firstPath, source: "export const original = true;\\n", diff: firstDiff },
-      { targetPath: secondPath, source: "different source\\n", diff: secondDiff }
+      { targetPath: firstPath, source: "export const original = true;\n", diff: firstDiff },
+      { targetPath: secondPath, source: "different source\n", diff: secondDiff }
     ]
   });
   assert.equal(rejected.ok, false);
