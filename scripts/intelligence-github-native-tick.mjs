@@ -617,62 +617,83 @@ export function inspectJavaScriptRelativeImports(sourcePath, source, fileExists 
 function maskJavaScriptCommentsAndStrings(source) {
   const text = String(source || "");
   const chars = text.split("");
-  const preserveSpecifier = new Array(text.length).fill(false);
+  const templates = [];
   let state = "code";
   let quote = "";
   let escaped = false;
-  for (let index = 0; index < chars.length; index += 1) {
-    const character = text[index];
-    const next = text[index + 1];
-    if (state === "line_comment") {
-      if (character === "\n" || character === "\r") state = "code";
-      else chars[index] = " ";
-      continue;
-    }
-    if (state === "block_comment") {
-      if (character === "*" && next === "/") {
-        chars[index] = " "; chars[index + 1] = " "; index += 1; state = "code";
-      } else if (character !== "\n" && character !== "\r") chars[index] = " ";
-      continue;
-    }
-    if (state === "string" || state === "template") {
-      if (state === "template" || !preserveSpecifier[index]) {
-        if (character !== "\n" && character !== "\r") chars[index] = " ";
-      }
+  let canStartRegex = true;
+  const mask = index => { if (text[index] !== "\n" && text[index] !== "\r") chars[index] = " "; };
+  const idStart = c => /[A-Za-z_$]/.test(c || "");
+  const idPart = c => /[A-Za-z0-9_$]/.test(c || "");
+  const regexKeywords = new Set(["return","throw","case","delete","void","typeof","instanceof","in","of","yield","await","else","do","new"]);
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i], n = text[i + 1];
+    if (state === "line") { if (c === "\n" || c === "\r") state = "code"; else mask(i); continue; }
+    if (state === "block") { mask(i); if (c === "*" && n === "/") { mask(i + 1); i += 1; state = "code"; } continue; }
+    if (state === "string") {
+      mask(i);
       if (escaped) { escaped = false; continue; }
-      if (character === "\\") { escaped = true; continue; }
-      if (character === quote) state = "code";
+      if (c === "\\") { escaped = true; continue; }
+      if (c === quote) state = "code";
       continue;
     }
-    if (character === "/" && next === "/") {
-      chars[index] = " "; chars[index + 1] = " "; index += 1; state = "line_comment"; continue;
+    if (state === "template") {
+      mask(i);
+      if (escaped) { escaped = false; continue; }
+      if (c === "\\") { escaped = true; continue; }
+      if (c === "`") { templates.pop(); state = "code"; canStartRegex = false; continue; }
+      if (c === "$" && n === "{") { mask(i + 1); i += 1; const t = templates[templates.length - 1]; t.expression = true; t.depth = 0; state = "code"; canStartRegex = true; }
+      continue;
     }
-    if (character === "/" && next === "*") {
-      chars[index] = " "; chars[index + 1] = " "; index += 1; state = "block_comment"; continue;
-    }
-    if (character === "'" || character === '"') {
-      quote = character; escaped = false; state = "string";
-      const prefix = text.slice(0, index).replace(/\s+$/, "");
-      const isSpecifier = /(?:\bfrom|\bimport|\brequire)\s*\(?$/.test(prefix);
-      if (isSpecifier) {
-        let end = index + 1; let slash = false;
-        while (end < text.length) {
-          const ch = text[end];
-          if (slash) { slash = false; end += 1; continue; }
-          if (ch === "\\") { slash = true; end += 1; continue; }
-          if (ch === quote) break;
-          end += 1;
-        }
-        for (let cursor = index; cursor <= end && cursor < preserveSpecifier.length; cursor += 1) preserveSpecifier[cursor] = true;
+    if (c === "/" && n === "/") { mask(i); mask(i + 1); i += 1; state = "line"; continue; }
+    if (c === "/" && n === "*") { mask(i); mask(i + 1); i += 1; state = "block"; continue; }
+    if (c === "/" && canStartRegex && n !== "=") {
+      mask(i); let inClass = false, slashEscaped = false;
+      for (i += 1; i < text.length; i += 1) {
+        const x = text[i]; mask(i);
+        if (slashEscaped) { slashEscaped = false; continue; }
+        if (x === "\\") { slashEscaped = true; continue; }
+        if (x === "[") inClass = true;
+        else if (x === "]") inClass = false;
+        else if (x === "/" && !inClass) break;
+        else if (x === "\n" || x === "\r") { i -= 1; break; }
       }
-      if (!preserveSpecifier[index]) chars[index] = " ";
+      while (idPart(text[i + 1])) { i += 1; mask(i); }
+      canStartRegex = false; continue;
+    }
+    if (c === "'" || c === '"') {
+      quote = c; escaped = false;
+      const prefix = text.slice(0, i).replace(/\s+$/, "");
+      if (/(?:\bfrom|\bimport|\brequire)\s*\(?$/.test(prefix)) {
+        let end = i + 1, esc = false;
+        while (end < text.length) { const x = text[end]; if (esc) { esc = false; end += 1; continue; } if (x === "\\") { esc = true; end += 1; continue; } if (x === quote) break; end += 1; }
+        i = end; canStartRegex = false;
+      } else { mask(i); state = "string"; }
       continue;
     }
-    if (character === "\`") { quote = "\`"; escaped = false; state = "template"; chars[index] = " "; }
+    if (c === "`") { templates.push({expression:false,depth:0}); mask(i); state = "template"; escaped = false; continue; }
+    const t = templates[templates.length - 1];
+    if (t?.expression) {
+      if (c === "{") t.depth += 1;
+      else if (c === "}") {
+        if (t.depth === 0) { mask(i); t.expression = false; state = "template"; escaped = false; continue; }
+        t.depth -= 1;
+      }
+    }
+    if (idStart(c)) {
+      let end = i + 1; while (idPart(text[end])) end += 1;
+      canStartRegex = regexKeywords.has(text.slice(i,end)); i = end - 1; continue;
+    }
+    if (/\d/.test(c)) { while (/[A-Za-z0-9_.]/.test(text[i+1] || "")) i += 1; canStartRegex = false; continue; }
+    if (/\s/.test(c)) continue;
+    if (c === ")" || c === "]" || c === "}") canStartRegex = false;
+    else if (c === "." ) canStartRegex = false;
+    else if (/[([{,:;=!?&|+*%~^<>-]/.test(c)) canStartRegex = true;
+    else if (c === "/") canStartRegex = true;
+    else canStartRegex = false;
   }
   return chars.join("");
 }
-
 export function inspectPythonRelativeImports(sourcePath, source, fileExists = existsSync) {
   const checks = [];
   const text = String(source || "");
