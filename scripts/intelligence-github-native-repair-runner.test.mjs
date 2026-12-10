@@ -210,6 +210,7 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     if (realDockerPath) process.env.MEHRAN_REPAIR_DOCKER_BIN = realDockerPath;
     process.env.GH_TOKEN = "test-token";
     process.env.GITHUB_TOKEN = "test-token";
+    process.env.MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED = "true";
     process.chdir(repo);
 
     const result = await executeNextGithubNativeRepair({ baseSha, runId: "e2e-test" });
