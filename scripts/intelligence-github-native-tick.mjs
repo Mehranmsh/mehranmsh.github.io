@@ -869,14 +869,21 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
       const importedNames = namesSource.split(",")
         .map(item => item.trim().split(/\s+as\s+/i, 1)[0].trim())
         .filter(name => /^[A-Za-z_]\w*$/.test(name) && name !== "*");
+      const packageInitializerExists = fileExists(join(modulePath, "__init__.py"));
       for (const name of importedNames) {
         const symbolPath = join(modulePath, name);
+        const candidatesForName = beyondPackageRoot ? [] : [
+          symbolPath + ".py",
+          join(symbolPath, "__init__.py")
+        ];
+        const submoduleExists = candidatesForName.some(fileExists);
+        // "from . import name" may resolve to a package attribute rather than a submodule.
+        // When __init__.py exists, do not report an absent submodule as missing:
+        // static inspection cannot safely distinguish exported attributes from missing modules.
+        if (packageInitializerExists && !submoduleExists) continue;
         targetChecks.push({
           target: `${".".repeat(level)}${name}`,
-          candidates: beyondPackageRoot ? [] : [
-            symbolPath + ".py",
-            join(symbolPath, "__init__.py")
-          ]
+          candidates: candidatesForName
         });
       }
     }
