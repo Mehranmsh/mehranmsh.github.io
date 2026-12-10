@@ -330,3 +330,30 @@ test("AI proposal fetch rejects test and Intelligence control-plane targets befo
     assert.equal(fetchCalls, 0, targetPath);
   }
 });
+
+
+test("executes Python and JSON validators against valid and invalid files", t => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-validator-runtime-"));
+  try {
+    try { execFileSync("python3", ["--version"], { stdio: "ignore" }); }
+    catch { t.skip("Python 3 is unavailable in this test environment"); return; }
+    process.chdir(root);
+    mkdirSync("scripts", { recursive: true });
+
+    writeFileSync("scripts/valid.py", "value = 42\\n");
+    writeFileSync("scripts/invalid.py", "def broken(:\\n");
+    writeFileSync("scripts/valid.json", "{\\\"enabled\\\":true}\\n");
+    writeFileSync("scripts/invalid.json", "{\\\"enabled\\\":}\\n");
+
+    for (const target of ["scripts/valid.py", "scripts/valid.json"]) {
+      execFileSync("sh", ["-c", buildRepairTargetValidationCommand(target)]);
+    }
+    for (const target of ["scripts/invalid.py", "scripts/invalid.json"]) {
+      assert.throws(() => execFileSync("sh", ["-c", buildRepairTargetValidationCommand(target)]), undefined, target);
+    }
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
