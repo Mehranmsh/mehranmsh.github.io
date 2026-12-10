@@ -703,7 +703,7 @@ function maskJavaScriptCommentsAndStrings(source) {
         const boundary = Math.max(prefix.lastIndexOf(";"), prefix.lastIndexOf("{"),
           prefix.lastIndexOf("}"), prefix.lastIndexOf("\\n"));
         const statementPrefix = prefix.slice(boundary + 1).trim();
-        pendingFunctionParams = /^(?:(?:export\\s+)?(?:default\\s+)?(?:async\\s+)?)$/.test(statementPrefix);
+        pendingFunctionParams = /^(?:(?:export(?:\\s+default)?(?:\\s+async)?|async))?$/.test(statementPrefix);
       }
       i = end - 1; continue;
     }
