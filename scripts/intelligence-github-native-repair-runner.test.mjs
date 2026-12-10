@@ -343,8 +343,8 @@ test("executes Python and JSON validators against valid and invalid files", t =>
 
     writeFileSync("scripts/valid.py", "value = 42\n");
     writeFileSync("scripts/invalid.py", "def broken(:\n");
-    writeFileSync("scripts/valid.json", "{\\\"enabled\\\":true}\n");
-    writeFileSync("scripts/invalid.json", "{\\\"enabled\\\":}\n");
+    writeFileSync("scripts/valid.json", '{"enabled":true}\\n');
+    writeFileSync("scripts/invalid.json", '{"enabled":}\\n');
 
     for (const target of ["scripts/valid.py", "scripts/valid.json"]) {
       execFileSync("sh", ["-c", buildRepairTargetValidationCommand(target)]);
