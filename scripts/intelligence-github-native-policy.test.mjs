@@ -169,7 +169,7 @@ test("Python relative-import diagnosis accepts namespace packages without __init
   ]);
   const checks = inspectPythonRelativeImports(
     "pkg/subpkg/consumer.py",
-    "from . import module\\nfrom .helpers import run",
+    "from . import module\nfrom .helpers import run",
     path => files.has(path)
   );
   assert.equal(checks.length, 2);
@@ -221,8 +221,8 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
     for (const path of files) {
       mkdirSync(join(root, path, ".."), { recursive: true });
       const fixture = path === "index.html" ? "<script>const = ;</script><script type=\"module\">import './missing-inline-module.mjs';</script>"
-        : path === "worker.js" ? "const = ;\\n"
-        : path.endsWith(".py") ? "def broken(:\\n    pass\\n"
+        : path === "worker.js" ? "const = ;\n"
+        : path.endsWith(".py") ? "def broken(:\n    pass\n"
         : path === "scripts/intelligence-github-native-tick.mjs" ? 'import "./missing-module.mjs";\nexport const ok = true;\n'
         : path === "wrangler.jsonc" ? "{}"
         : path.startsWith(".github/workflows/")
@@ -304,7 +304,7 @@ test("GitHub-native diagnosis still flags an AI budget helper that directly uses
     writeFileSync("worker.js", [
       "async function runIntelligenceAI(env) { return reserveSocialWorkersAIBudget(env, 100, \"intelligence\"); }",
       "async function reserveSocialWorkersAIBudget(env) { return env.DB.prepare(\"SELECT 1\").first(); }"
-    ].join("\\n"));
+    ].join("\n"));
     writeFileSync("wrangler.jsonc", JSON.stringify({ triggers: { crons: [] } }));
     const observed = observeGithubNativeFindings();
     assert.equal(observed.independence.complexAiBudgetUsesD1, true);
