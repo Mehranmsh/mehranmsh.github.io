@@ -841,7 +841,7 @@ export function inspectPythonDynamicImports(sourcePath, source, fileExists = exi
   const importModuleAliases = [];
   const findSpecAliases = [];
   for (const match of searchable.matchAll(/\bimport\s+importlib\s+as\s+([A-Za-z_]\w*)/g)) moduleAliases.push(match[1]);
-  for (const match of searchable.matchAll(/\bfrom\s+importlib\s+import_module\s+as\s+([A-Za-z_]\w*)/g)) importModuleAliases.push(match[1]);
+  for (const match of searchable.matchAll(/\bfrom\s+importlib\s+import\s+import_module\s+as\s+([A-Za-z_]\w*)/g)) importModuleAliases.push(match[1]);
   for (const match of searchable.matchAll(/\bfrom\s+importlib\s*\.\s*util\s+import\s+find_spec\s+as\s+([A-Za-z_]\w*)/g)) findSpecAliases.push(match[1]);
   const alternatives = [
     "__import__",
