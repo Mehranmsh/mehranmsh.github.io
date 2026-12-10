@@ -467,6 +467,7 @@ test("extracts CSS references from inline style blocks and attributes", () => {
     '<style>.hero{background:url("../img/hero.svg")} @import "/css/theme.css";</style>',
     '<div style="mask:url(\'/icons/mask.svg\')"></div>',
     '<div style=background:url(/icons/unquoted.svg)></div>',
+    '<div data-style=background:url(/icons/false-positive.svg)></div>',
     '<script>const fake = \'<style>.x{background:url(\\"/fake.png\\")}</style>\';</script>',
     '<!-- <style>.old{background:url("/removed.png")}</style> -->'
   ].join("");
