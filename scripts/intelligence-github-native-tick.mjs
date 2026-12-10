@@ -626,6 +626,7 @@ function maskJavaScriptCommentsAndStrings(source) {
   let pendingControlBlock = false;
   let pendingFunctionParams = false;
   let pendingDeclarationBlock = false;
+  let pendingClassBody = false;
   const parenStack = [];
   const functionParenStack = [];
   const braceStack = [];
@@ -698,6 +699,13 @@ function maskJavaScriptCommentsAndStrings(source) {
       canStartRegex = regexKeywords.has(word);
       pendingControlParen = controlParenKeywords.has(word);
       if (statementBlockKeywords.has(word)) pendingControlBlock = true;
+      if (word === "class") {
+        const prefix = text.slice(0, i);
+        const boundary = Math.max(prefix.lastIndexOf(";"), prefix.lastIndexOf("{"),
+          prefix.lastIndexOf("}"), prefix.lastIndexOf("\n"));
+        const statementPrefix = prefix.slice(boundary + 1).trim();
+        pendingClassBody = /^(?:(?:export(?:\s+default)?|export\s+default))?$/.test(statementPrefix);
+      }
       if (word === "function") {
         const prefix = text.slice(0, i);
         const boundary = Math.max(prefix.lastIndexOf(";"), prefix.lastIndexOf("{"),
@@ -722,9 +730,10 @@ function maskJavaScriptCommentsAndStrings(source) {
       canStartRegex = pendingControlBlock || pendingDeclarationBlock;
     }
     else if (c === "{") {
-      braceStack.push(pendingControlBlock || pendingDeclarationBlock);
+      braceStack.push(pendingControlBlock || pendingDeclarationBlock || pendingClassBody);
       pendingControlBlock = false;
       pendingDeclarationBlock = false;
+      pendingClassBody = false;
       canStartRegex = true;
     }
     else if (c === "}") canStartRegex = braceStack.pop() === true;
