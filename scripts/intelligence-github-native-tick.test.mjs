@@ -212,6 +212,30 @@ test("Python absolute-import diagnosis handles explicit line continuations", asy
   assert.deepEqual(checks.map(item => item.target), ["continued", "first", "second"]);
 });
 
+test("Python relative-import diagnosis does not flag package attributes as missing submodules", async () => {
+  const { inspectPythonRelativeImports } = await import("./intelligence-github-native-tick.mjs");
+  const files = new Set(["pkg", "pkg/__init__.py"]);
+  const checks = inspectPythonRelativeImports(
+    "pkg/consumer.py",
+    "from . import exported_attribute, dynamically_loaded",
+    path => files.has(path)
+  );
+  assert.deepEqual(checks, []);
+});
+
+test("Python relative-import diagnosis still detects missing submodules in namespace packages", async () => {
+  const { inspectPythonRelativeImports } = await import("./intelligence-github-native-tick.mjs");
+  const files = new Set(["pkg"]);
+  const checks = inspectPythonRelativeImports(
+    "pkg/consumer.py",
+    "from . import missing_submodule",
+    path => files.has(path)
+  );
+  assert.deepEqual(checks.map(item => ({ target: item.target, present: item.present })), [
+    { target: ".missing_submodule", present: false }
+  ]);
+});
+
 test("Python relative-import diagnosis handles explicit line continuations", async () => {
   const { inspectPythonRelativeImports } = await import("./intelligence-github-native-tick.mjs");
   const files = new Set(["pkg/subpkg", "pkg/subpkg/available.py"]);
