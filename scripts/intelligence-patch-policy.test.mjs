@@ -87,3 +87,20 @@ test("AI patch targets exclude test fixtures and all Intelligence control-plane 
     assert.equal(isAllowedAIPatchTarget(path), false, path);
   }
 });
+
+
+test("AI patch target policy supports isolated Python and JSON source files with existing exclusions", () => {
+  for (const path of ["scripts/tool.py", "scripts/nested/settings.json"]) {
+    assert.equal(isAllowedAIPatchTarget(path), true, path);
+  }
+  for (const path of [
+    "scripts/quality-check.py",
+    "scripts/tool.test.py",
+    "scripts/settings.test.json",
+    "scripts/intelligence-private.py",
+    "scripts/secrets.json",
+    "scripts/../src/tool.py"
+  ]) {
+    assert.equal(isAllowedAIPatchTarget(path), false, path);
+  }
+});
