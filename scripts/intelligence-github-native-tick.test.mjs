@@ -55,10 +55,10 @@ test("JavaScript relative-import diagnosis ignores regex literals after control-
 test("JavaScript relative-import diagnosis recognizes regex literals after control blocks", async () => {
   const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
   const checks = inspectJavaScriptRelativeImports("src/consumer.mjs", [
-    'if (ready) { run(); } /import\\(" missing \\.\\/block-regex-missing.mjs"\\)/.test(value);',
-    'while (ready) { run(); } /require\\(" missing \\.\\/while-block-missing.cjs"\\)/.test(value);',
+    'if (ready) { run(); } /import\\("\\.\\/block-regex-missing.mjs"\\)/.test(value);',
+    'while (ready) { run(); } /require\\("\\.\\/while-block-missing.cjs"\\)/.test(value);',
     'import "./real-after-block.mjs";'
-  ].join("\\n"), path => path === "src/real-after-block.mjs");
+  ].join("\n"), path => path === "src/real-after-block.mjs");
   assert.deepEqual(checks.map(item => item.target), ["./real-after-block.mjs"]);
 });
 
