@@ -163,6 +163,43 @@ function collectRepositoryStylesheetFiles(onReadError) {
   return [...new Set(found)].sort();
 }
 
+function stripCssComments(css = "") {
+  const source = String(css);
+  let output = "";
+  let quote = "";
+  let escaped = false;
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index];
+    if (quote) {
+      output += char;
+      if (escaped) escaped = false;
+      else if (char === "\\\\") escaped = true;
+      else if (char === quote) quote = "";
+      continue;
+    }
+    if (char === "'" || char === '"') {
+      quote = char;
+      output += char;
+      continue;
+    }
+    if (char === "/" && source[index + 1] === "*") {
+      output += "  ";
+      index += 2;
+      while (index < source.length && !(source[index] === "*" && source[index + 1] === "/")) {
+        output += source[index] === "\\n" || source[index] === "\\r" ? source[index] : " ";
+        index += 1;
+      }
+      if (index < source.length) {
+        output += "  ";
+        index += 1;
+      }
+      continue;
+    }
+    output += char;
+  }
+  return output;
+}
+
 export function extractCssAssetReferences(stylesheetFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
   const references = [];
   for (const stylesheetPath of stylesheetFiles) {
@@ -174,7 +211,7 @@ export function extractCssAssetReferences(stylesheetFiles, readSource = path => 
       /@import\s+(?:"([^"]+)"|'([^']+)')/gi
     ];
     for (const pattern of patterns) {
-      for (const match of String(css).matchAll(pattern)) {
+      for (const match of stripCssComments(css).matchAll(pattern)) {
         const raw = String(match[1] ?? match[2] ?? match[3] ?? "").trim();
         if (!raw || /^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith("//") || raw.startsWith("#") || /^(?:var|none)\(/i.test(raw)) continue;
         const localPath = raw.split(/[?#]/, 1)[0].trim();
