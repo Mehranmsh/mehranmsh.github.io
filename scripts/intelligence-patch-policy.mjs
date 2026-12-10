@@ -19,7 +19,8 @@ export function isTestSourcePath(path) {
     /^test[-_]/i.test(stem) ||
     stem.toLowerCase().endsWith(".test") ||
     stem.toLowerCase().endsWith(".spec") ||
-    stem.toLowerCase().endsWith("-test");
+    stem.toLowerCase().endsWith("-test") ||
+    stem.toLowerCase().endsWith("_test");
 }
 
 function fail(code) { return { ok: false, code }; }
