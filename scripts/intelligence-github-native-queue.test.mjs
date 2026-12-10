@@ -327,3 +327,43 @@ test("missing asset references and embedded HTML syntax findings remain manual r
   assert.equal(mission.mission.ai_required, false);
   assert.equal(mission.mission.d1_required, false);
 });
+
+
+test("two to four explicit AI findings become one bounded multi-file repair mission", async () => {
+  const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha: "a".repeat(40),
+    runId: "multi-finding-regression",
+    findings: [
+      { severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/first.mjs", detail: "Unexpected token in first module" },
+      { severity: "high", code: "relative_import_target_missing", targetPath: "scripts/second.mjs", missingSpecifier: "./helper.mjs", detail: "Unresolved import in second module" }
+    ]
+  });
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.deepEqual(result.mission.scope.patch_target_paths, ["scripts/first.mjs", "scripts/second.mjs"]);
+  assert.equal(result.mission.scope.patch_target_path, undefined);
+  assert.deepEqual(result.mission.scope.inspect_paths, ["scripts/first.mjs", "scripts/second.mjs"]);
+  assert.equal(result.mission.ai_required, true);
+  assert.equal(result.mission.d1_required, false);
+  assert.ok(!result.mission.scope.forbidden.includes("ai_inference"));
+  assert.match(result.mission.objective, /first\.mjs/);
+  assert.match(result.mission.objective, /second\.mjs/);
+});
+
+test("multi-file AI mission builder rejects duplicate, disallowed, deterministic, and excessive findings", async () => {
+  const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const baseSha = "b".repeat(40);
+  const issue = targetPath => ({ severity: "high", code: "critical_source_syntax_invalid", targetPath, detail: "syntax issue" });
+  for (const findings of [
+    [issue("scripts/one.mjs"), issue("scripts/one.mjs")],
+    [issue("scripts/one.mjs"), issue("scripts/intelligence-agent.mjs")],
+    [issue("scripts/one.mjs"), { severity: "medium", code: "standalone_debugger_statement", targetPath: "scripts/two.mjs" }],
+    [issue("scripts/one.mjs"), issue("scripts/two.mjs"), issue("scripts/three.mjs"), issue("scripts/four.mjs"), issue("scripts/five.mjs")]
+  ]) {
+    const result = buildGithubNativeSelfRepairMission({ baseSha, findings });
+    assert.equal(result.mission.mode, "read_only_diagnostic");
+    assert.equal(result.mission.ai_required, false);
+    assert.equal(result.mission.scope.patch_target_paths, undefined);
+  }
+});
