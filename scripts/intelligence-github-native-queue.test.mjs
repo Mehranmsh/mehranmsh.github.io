@@ -385,3 +385,19 @@ test("Python syntax and JSON parse findings enter only their language-validated 
     assert.equal(classifyGithubNativeFinding(finding).lane, "manual_review");
   }
 });
+
+
+test("single Python syntax and JSON parse failures produce language-neutral bounded objectives", () => {
+  const baseSha = "c".repeat(40);
+  const python = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [{ severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/tool.py", detail: "invalid syntax" }]
+  });
+  const json = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [{ severity: "high", code: "repository_json_invalid", targetPath: "scripts/settings.json", detail: "unexpected token" }]
+  });
+  assert.equal(python.mission.ai_required, true);
+  assert.match(python.mission.objective, /source syntax error/);
+  assert.doesNotMatch(python.mission.objective, /JavaScript/);
+  assert.equal(json.mission.ai_required, true);
+  assert.match(json.mission.objective, /settings\.json/);
+});
