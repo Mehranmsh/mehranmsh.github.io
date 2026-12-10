@@ -264,7 +264,7 @@ export function extractInlineHtmlStyles(htmlFiles, readSource = path => readFile
       styles.push({ path: pagePath + "#inline-style-" + index, source: match[1] || "" });
     }
     const attributeHtml = staticHtml.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, " ");
-    for (const match of attributeHtml.matchAll(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'\x60=<>]+))/gi)) {
+    for (const match of attributeHtml.matchAll(/(?:^|\s)style\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'\x60=<>]+))/gi)) {
       index += 1;
       styles.push({ path: pagePath + "#inline-style-attribute-" + index, source: match[1] ?? match[2] ?? match[3] ?? "" });
     }
