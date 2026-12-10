@@ -72,6 +72,28 @@ test("JavaScript relative-import diagnosis recognizes regex literals after contr
   assert.deepEqual(checks.map(item => item.target), ["./real-after-block.mjs"]);
 });
 
+test("Python absolute-import diagnosis resolves local modules and nested packages without flagging external imports", async () => {
+  const { inspectPythonAbsoluteImports } = await import("./intelligence-github-native-tick.mjs");
+  const files = new Set([
+    "ai-singer/job_schema.py",
+    "ai-singer/pkg",
+    "ai-singer/pkg/available.py"
+  ]);
+  const checks = inspectPythonAbsoluteImports("ai-singer/server.py", [
+    "from job_schema import SingingJob",
+    "from pkg import available",
+    "from pkg.missing import Thing",
+    "import fastapi",
+    "# from pkg.fake import Thing",
+    "message = 'import pkg.fake'"
+  ].join("\n"), path => files.has(path));
+  assert.deepEqual(checks.map(item => ({ target: item.target, present: item.present })), [
+    { target: "job_schema", present: true },
+    { target: "pkg", present: true },
+    { target: "pkg.missing", present: false }
+  ]);
+});
+
 test("Python relative-import diagnosis handles explicit line continuations", async () => {
   const { inspectPythonRelativeImports } = await import("./intelligence-github-native-tick.mjs");
   const files = new Set(["pkg/subpkg", "pkg/subpkg/available.py"]);
