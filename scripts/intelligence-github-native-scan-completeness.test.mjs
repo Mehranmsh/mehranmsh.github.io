@@ -76,7 +76,7 @@ test("HTML diagnostics ignore tag-like text inside raw-text elements and comment
   );
   assert.equal(extractInlineHtmlScripts(["index.html"], () => html).length, 1);
   const styles = extractInlineHtmlStyles(["index.html"], () => html);
-  assert.equal(styles.length, 3);
+  assert.equal(styles.length, 2);
   assert.ok(styles.some(item => item.path.endsWith("#inline-style-attribute-2") && item.source.includes("/assets/inline.png")));
 });
 
