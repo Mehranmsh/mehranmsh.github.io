@@ -10,6 +10,9 @@ import {
   inspectWorkflowYamlSyntax,
   collectWorkflowFiles,
   inspectPythonRelativeImports,
+  inspectPythonDynamicImports,
+  extractInlineHtmlStyles,
+  inspectCssAssetTargets,
   isAllowedDiagnosticSourcePath,
   isImportDiagnosticSourcePath,
   findStandaloneDebuggerStatements,
@@ -325,4 +328,45 @@ test("workflow inventory keeps readable files and records each unreadable workfl
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+
+test("detects literal Python dynamic imports while ignoring comments, strings, and computed arguments", () => {
+  const exists = new Set(["pkg/local_mod.py", "pkg/inside/__init__.py"]);
+  const checks = inspectPythonDynamicImports("pkg/worker.py", [
+    "__import__('local_mod')",
+    "importlib.import_module(\"inside\")",
+    "importlib.util.find_spec('missing_mod')",
+    "__import__(module_name)",
+    "importlib.import_module(f\"{prefix}.dynamic\")",
+    "# __import__('commented_out')",
+    "message = \"importlib.import_module('string_only')\"",
+    "importlib.import_module('json')"
+  ].join("\\n"), path => exists.has(path), new Set(["json"]));
+  assert.deepEqual(checks.map(item => [item.target, item.present]), [
+    ["local_mod", true],
+    ["inside", true],
+    ["missing_mod", false]
+  ]);
+});
+
+test("extracts CSS references from inline style blocks and attributes", () => {
+  const html = [
+    '<style>.hero{background:url("../img/hero.svg")} @import "/css/theme.css";</style>',
+    '<div style="mask:url(\'/icons/mask.svg\')"></div>',
+    '<script>const fake = \'<style>.x{background:url(\\"/fake.png\\")}</style>\';</script>',
+    '<!-- <style>.old{background:url("/removed.png")}</style> -->'
+  ].join("");
+  const styles = extractInlineHtmlStyles(["pages/home.html"], () => html);
+  assert.equal(styles.length, 2);
+  const sources = new Map(styles.map(item => [item.path, item.source]));
+  const refs = inspectCssAssetTargets(styles.map(item => item.path),
+    path => sources.get(path), path => new Set([
+      "img/hero.svg", "css/theme.css", "icons/mask.svg"
+    ]).has(path));
+  assert.deepEqual(refs.map(item => [item.targetPath, item.present]), [
+    ["img/hero.svg", true],
+    ["css/theme.css", true],
+    ["icons/mask.svg", true]
+  ]);
 });
