@@ -10,6 +10,7 @@ import {
   inspectWorkflowYamlSyntax,
   collectWorkflowFiles,
   inspectPythonRelativeImports,
+  inspectJavaScriptRelativeImports,
   inspectPythonAbsoluteImports,
   inspectPythonDynamicImports,
   extractInlineHtmlStyles,
@@ -99,6 +100,17 @@ test("diagnostic repair candidates exclude test fixtures and test-prefixed scrip
   assert.deepEqual(findStandaloneDebuggerStatements(files, read), [{ targetPath: "scripts/app.mjs" }]);
   assert.deepEqual(findSingleStandaloneConsoleStatements(files, read).map(item => item.targetPath), ["scripts/app.mjs"]);
   assert.deepEqual(findSingleTrailingWhitespaceLines(files, read), [{ targetPath: "scripts/app.mjs" }]);
+});
+
+test("detects local require.resolve targets while ignoring comments and string literals", () => {
+  const checks = inspectJavaScriptRelativeImports("scripts/worker.js", [
+    "const resolved = require.resolve(\"./missing-module\");",
+    "// require.resolve(\"./commented-out\")",
+    "const example = 'require.resolve(\\\"./string-only\\\")';"
+  ].join("\n"), path => path === "scripts/existing.js");
+  assert.deepEqual(checks.map(item => [item.target, item.present]), [
+    ["./missing-module", false]
+  ]);
 });
 
 test("Python relative import diagnostics resolve package and parent-package targets without execution", () => {
