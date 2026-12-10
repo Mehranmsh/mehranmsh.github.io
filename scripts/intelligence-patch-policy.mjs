@@ -13,7 +13,7 @@ export function isTestSourcePath(path) {
   if (typeof path !== "string") return false;
   const segments = path.split("/");
   const filename = segments.at(-1) || "";
-  const extension = [".mjs", ".cjs", ".js", ".py"].some(ext => filename.toLowerCase().endsWith(ext));
+  const extension = [".mjs", ".cjs", ".js", ".py", ".json"].some(ext => filename.toLowerCase().endsWith(ext));
   const stem = extension ? filename.slice(0, filename.lastIndexOf(".")) : "";
   return segments.some(segment => /^(?:__tests__|tests?|test[-_].*)$/i.test(segment)) ||
     /^test[-_]/i.test(stem) ||
