@@ -10,6 +10,7 @@ import {
   inspectWorkflowYamlSyntax,
   collectWorkflowFiles,
   inspectPythonRelativeImports,
+  inspectPythonAbsoluteImports,
   inspectPythonDynamicImports,
   extractInlineHtmlStyles,
   inspectCssAssetTargets,
@@ -350,6 +351,33 @@ test("detects literal Python dynamic imports while ignoring comments, strings, a
     ["missing_mod", false],
     ["inside.missing", false]
   ]);
+});
+
+test("detects importlib utility-module aliases and unaliased imported functions", () => {
+  const checks = inspectPythonDynamicImports("pkg/worker.py", [
+    "import importlib.util as iu\niu.find_spec('utility_alias_missing')",
+    "from importlib import import_module\nimport_module('plain_function_missing')",
+    "from importlib.util import find_spec\nfind_spec('plain_spec_missing')"
+  ].join("\n"), () => false, new Set());
+  assert.deepEqual(checks.map(item => item.target), [
+    "utility_alias_missing", "plain_function_missing", "plain_spec_missing"
+  ]);
+});
+
+test("detects missing children imported from namespace packages but preserves regular package attributes", () => {
+  const present = new Set([
+    "pkg/namespace",
+    "pkg/namespace/existing.py",
+    "pkg/regular",
+    "pkg/regular/__init__.py"
+  ]);
+  const checks = inspectPythonAbsoluteImports("pkg/worker.py", [
+    "from namespace import missing_child",
+    "from namespace import existing",
+    "from regular import exported_attribute"
+  ].join("\n"), path => present.has(path), new Set());
+  assert.deepEqual(checks.filter(item => !item.present).map(item => item.target),
+    ["namespace.missing_child"]);
 });
 
 test("extracts CSS references from inline style blocks and attributes", () => {
