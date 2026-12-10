@@ -101,7 +101,8 @@ test("applies multi-file patches atomically against one immutable base", async (
 `;
   const secondDiff = `--- a/${secondPath}
 +++ b/${secondPath}
-@@ -1,0 +2,1 @@
+@@ -1,1 +1,2 @@
+ export const original = false;
 +export const second = true;
 `;
   const result = applyValidatedPatchesInMemory({
