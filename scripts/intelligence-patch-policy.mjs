@@ -70,7 +70,7 @@ export function validatePatchProposal(input) {
 
 export function isAllowedAIPatchTarget(path) {
   return typeof path === "string" &&
-    /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs)$/i.test(path) &&
+    /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path) &&
     !path.split("/").includes("..") &&
     !isTestSourcePath(path) &&
     !/^scripts\/intelligence-/i.test(path) &&
