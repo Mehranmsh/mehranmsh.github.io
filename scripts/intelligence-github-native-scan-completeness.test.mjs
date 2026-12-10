@@ -493,7 +493,7 @@ test("HTML media diagnostics require exact attribute names, not data-* lookalike
     '<link data-rel="stylesheet" data-href="/missing/fake.css">',
     '<img src="/assets/real.png" srcset="/assets/one.png 1x, /assets/two.png 2x">',
     '<link rel="stylesheet" href="/assets/site.css">'
-  ].join("\\n");
+  ].join("\n");
   const references = extractHtmlMediaReferences(["index.html"], () => html);
   assert.deepEqual(references.map(item => item.source), [
     "/assets/real.png",
