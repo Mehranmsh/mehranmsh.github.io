@@ -2,8 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   extractCssAssetReferences,
-  inspectCssAssetTargets
+  inspectCssAssetTargets,
+  extractInlineHtmlStyles
 } from "./intelligence-github-native-tick.mjs";
+
+test("HTML style blocks preserve CSS after greater-than signs in quoted tag attributes", () => {
+  const html = '<style data-note="a > b">.hero{background:url("/assets/hero.png")}</style><div style="content: &quot;a > b&quot;"></div>';
+  const styles = extractInlineHtmlStyles(["index.html"], () => html);
+  assert.equal(styles.length, 2);
+  assert.equal(styles[0].source, '.hero{background:url("/assets/hero.png")}');
+  assert.match(styles[1].source, /a > b/);
+});
 
 test("discovers relative, root-relative, and imported CSS assets", () => {
   const files = ["styles/site.css"];
