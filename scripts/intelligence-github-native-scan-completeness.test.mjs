@@ -351,7 +351,10 @@ test("detects literal Python dynamic imports while ignoring comments, strings, a
     ["local_mod", true],
     ["inside", true],
     ["missing_mod", false],
-    ["inside.missing", false]
+    ["inside.missing", false],
+    ["alias_missing", false],
+    ["from_alias_missing", false],
+    ["spec_alias_missing", false]
   ]);
 });
 
