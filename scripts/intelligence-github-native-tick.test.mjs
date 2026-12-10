@@ -1,6 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runGithubNativeIntelligenceTick } from "./intelligence-github-native-tick.mjs";
+import { runGithubNativeIntelligenceTick, buildGithubNativeNextActions } from "./intelligence-github-native-tick.mjs";
+
+test("GitHub-native next-action contract preserves finding and risk actions together", () => {
+  assert.deepEqual(
+    buildGithubNativeNextActions([{ severity: "high", code: "finding" }], [{ code: "risk" }]),
+    ["repair_reported_diagnostic_findings", "review_scheduled_cloudflare_worker_quota_paths"]
+  );
+  assert.deepEqual(
+    buildGithubNativeNextActions([{ severity: "high", code: "finding" }], []),
+    ["repair_reported_diagnostic_findings"]
+  );
+  assert.deepEqual(
+    buildGithubNativeNextActions([], [{ code: "risk" }]),
+    ["review_scheduled_cloudflare_worker_quota_paths"]
+  );
+  assert.deepEqual(buildGithubNativeNextActions([], []), ["continue_github_native_schedule"]);
+});
 
 test("diagnostics-only tick observes findings but never creates, claims, or executes missions", () => {
   let observations = 0;
