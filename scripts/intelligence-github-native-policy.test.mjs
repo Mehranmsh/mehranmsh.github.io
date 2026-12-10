@@ -192,6 +192,24 @@ test("Python relative-import diagnosis ignores comments and string literals", ()
   assert.ok(checks.every(item => item.present === true), JSON.stringify(checks));
 });
 
+test("Python relative-import diagnosis checks every name in comma-separated imports", () => {
+  const files = new Set([
+    "pkg/subpkg",
+    "pkg/subpkg/alpha.py"
+  ]);
+  const checks = inspectPythonRelativeImports(
+    "pkg/subpkg/consumer.py",
+    "from . import alpha, missing\\nfrom . import (\\n  alpha,\\n  missing,\\n)",
+    path => files.has(path)
+  );
+  assert.deepEqual(checks.map(item => ({ target: item.target, present: item.present })), [
+    { target: ".alpha", present: true },
+    { target: ".missing", present: false },
+    { target: ".alpha", present: true },
+    { target: ".missing", present: false }
+  ]);
+});
+
 test("GitHub-native diagnosis detects invalid syntax in critical source files", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-github-native-syntax-"));
