@@ -897,6 +897,10 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
       }
       continue;
     }
+    // A bare "from . import ..." is handled name-by-name above. If every
+    // name is a possible package attribute, do not fall back to a false "."
+    // package-path finding.
+    if (!module) continue;
     checks.push({
       source: sourcePath,
       target: match[0].trim().replace(/^from\s+|\s+import\b.*$/g, ""),
