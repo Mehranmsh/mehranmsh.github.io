@@ -72,6 +72,17 @@ test("JavaScript relative-import diagnosis recognizes regex literals after contr
   assert.deepEqual(checks.map(item => item.target), ["./real-after-block.mjs"]);
 });
 
+test("JavaScript relative-import diagnosis recognizes regex literals after statement blocks", async () => {
+  const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
+  const checks = inspectJavaScriptRelativeImports("src/consumer.mjs", [
+    'try { run(); } finally { finish(); } /import\\("\\.\\/finally-regex-missing.mjs"\\)/.test(value);',
+    'do { run(); } while (ready); /require\\("\\.\\/do-regex-missing.cjs"\\)/.test(value);',
+    'if (ready) { run(); } else { runAgain(); } /import\\("\\.\\/else-regex-missing.mjs"\\)/.test(value);',
+    'import "./real-after-statement-block.mjs";'
+  ].join("\\n"), path => path === "src/real-after-statement-block.mjs");
+  assert.deepEqual(checks.map(item => item.target), ["./real-after-statement-block.mjs"]);
+});
+
 test("Python absolute-import diagnosis resolves local modules and nested packages without flagging external imports", async () => {
   const { inspectPythonAbsoluteImports } = await import("./intelligence-github-native-tick.mjs");
   const files = new Set([
