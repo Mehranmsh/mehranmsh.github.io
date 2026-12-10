@@ -808,6 +808,20 @@ export function inspectPythonAbsoluteImports(sourcePath, source, fileExists = ex
   const modules = [];
   const fromPattern = /(?:^|[;\n])\s*from\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+import\b/gm;
   for (const match of searchable.matchAll(fromPattern)) modules.push(match[1]);
+  // Namespace packages have no __init__.py, so imported names are submodule candidates.
+  const fromMembersPattern = /(?:^|[;\n])\s*from\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+import\s+([^\r\n;]+)/gm;
+  for (const match of searchable.matchAll(fromMembersPattern)) {
+    const packagePath = join(dirname(sourcePath), ...match[1].split("."));
+    if (!fileExists(packagePath) || fileExists(join(packagePath, "__init__.py"))) continue;
+    for (const part of match[2].split(",")) {
+      const member = /^\s*([A-Za-z_]\w*)/.exec(part)?.[1];
+      if (!member) continue;
+      const target = join(packagePath, member);
+      const present = fileExists(target + ".py") ||
+        fileExists(join(target, "__init__.py")) || fileExists(target);
+      checks.push({ target: match[1] + "." + member, path: target, present });
+    }
+  }
   const importPattern = /(?:^|[;\n])\s*import\s+([^\r\n;]+)/gm;
   for (const match of searchable.matchAll(importPattern)) {
     for (const part of match[1].split(",")) {
@@ -835,7 +849,22 @@ export function inspectPythonAbsoluteImports(sourcePath, source, fileExists = ex
 export function inspectPythonDynamicImports(sourcePath, source, fileExists = existsSync, externalModules = getPythonExternalModuleRoots()) {
   const original = String(source || "");
   const searchable = maskPythonCommentsAndStrings(original);
-  const callPattern = /\b(?:__import__|importlib\s*\.\s*(?:import_module|util\s*\.\s*find_spec))\s*\(/g;
+  const moduleAliases = ["importlib"];
+  const importlibUtilAliases = [];
+  const importModuleAliases = [];
+  const findSpecAliases = [];
+  for (const match of searchable.matchAll(/\bimport\s+importlib\s+as\s+([A-Za-z_]\w*)/g)) moduleAliases.push(match[1]);
+  for (const match of searchable.matchAll(/\bimport\s+importlib\s*\.\s*util\s+as\s+([A-Za-z_]\w*)/g)) importlibUtilAliases.push(match[1]);
+  for (const match of searchable.matchAll(/\bfrom\s+importlib\s+import\s+import_module(?:\s+as\s+([A-Za-z_]\w*))?/g)) importModuleAliases.push(match[1] || "import_module");
+  for (const match of searchable.matchAll(/\bfrom\s+importlib\s*\.\s*util\s+import\s+find_spec(?:\s+as\s+([A-Za-z_]\w*))?/g)) findSpecAliases.push(match[1] || "find_spec");
+  const alternatives = [
+    "__import__",
+    ...moduleAliases.flatMap(alias => [alias + "\\s*\\.\\s*import_module", alias + "\\s*\\.\\s*util\\s*\\.\\s*find_spec"]),
+    ...importlibUtilAliases.map(alias => alias + "\\s*\\.\\s*find_spec"),
+    ...importModuleAliases,
+    ...findSpecAliases
+  ];
+  const callPattern = new RegExp("\\b(?:" + alternatives.join("|") + ")\\s*\\(", "g");
   const checks = [];
   for (const match of searchable.matchAll(callPattern)) {
     const argsStart = match.index + match[0].length;
