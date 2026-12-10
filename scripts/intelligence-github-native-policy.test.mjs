@@ -169,7 +169,7 @@ test("Python relative-import diagnosis ignores comments and string literals", ()
   ]);
   const checks = inspectPythonRelativeImports(
     "pkg/subpkg/consumer.py",
-    "# from .ghost import missing\\nmessage = \"from .fake import missing\"\\nnotes = \"\"\"\\nfrom .triple_fake import missing\\n\"\"\"\\nfrom . import module\\nfrom .helpers import run",
+    "# from .ghost import missing\nmessage = \"from .fake import missing\"\nnotes = \"\"\"\nfrom .triple_fake import missing\n\"\"\"\nfrom . import module\nfrom .helpers import run",
     path => files.has(path)
   );
   assert.equal(checks.length, 2, JSON.stringify(checks));
