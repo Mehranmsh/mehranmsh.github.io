@@ -64,7 +64,7 @@ test("HTML diagnostics ignore tag-like text inside raw-text elements and comment
     '<script src="/assets/real.js"></script>',
     '<img src="/assets/real.png">',
     '<div style="background:url(/assets/inline.png)"></div>'
-  ].join("\\n");
+  ].join("\n");
 
   assert.deepEqual(
     extractExternalHtmlScripts(["index.html"], () => html).map(item => item.source),
