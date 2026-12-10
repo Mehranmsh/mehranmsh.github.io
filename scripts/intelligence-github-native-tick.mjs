@@ -530,7 +530,7 @@ export function findSingleTrailingWhitespaceLines(sourceFiles, readSource = path
 /** True only for application source files eligible for diagnostic repair routing. */
 export function isAllowedDiagnosticSourcePath(path) {
   return typeof path === "string" &&
-    /\.(?:mjs|js|cjs)$/i.test(path) &&
+    /\.(?:mjs|js|cjs|py)$/i.test(path) &&
     path !== "worker.js" &&
     !/^scripts\/intelligence-/i.test(path) &&
     !isTestSourcePath(path) &&
