@@ -10,6 +10,7 @@ import {
   isAllowedGithubNativeRepairTarget,
   executeNextGithubNativeRepair,
   fetchGithubNativeAiPatchProposal,
+  buildRepairTargetValidationCommand,
   reconcileAwaitingMergeMissions
 } from "./intelligence-github-native-repair-runner.mjs";
 import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
@@ -26,10 +27,19 @@ test("repair runner refuses test fixtures and test directories as autonomous tar
   assert.equal(isAllowedGithubNativeRepairTarget("scripts/application.mjs"), true);
   for (const path of [
     "scripts/application.html", "assets/css/application.css",
-    "scripts/config.json", "scripts/application.py",
     "scripts/application.ts", "scripts/application.tsx",
     "scripts/application.jsx"
   ]) assert.equal(isAllowedGithubNativeRepairTarget(path), false, path);
+  assert.equal(isAllowedGithubNativeRepairTarget("scripts/config.json"), true);
+  assert.equal(isAllowedGithubNativeRepairTarget("scripts/application.py"), true);
+});
+
+test("selects offline syntax validators for each enabled target language", () => {
+  assert.equal(buildRepairTargetValidationCommand("scripts/app.mjs"), "node --check scripts/app.mjs");
+  assert.match(buildRepairTargetValidationCommand("scripts/app.py"), /^python3 -c /);
+  assert.match(buildRepairTargetValidationCommand("scripts/config.json"), /^node -e /);
+  assert.equal(buildRepairTargetValidationCommand("scripts/app.html"), null);
+  assert.equal(buildRepairTargetValidationCommand("scripts/app.ts"), null);
 });
 
 test("recognizes only bounded repair missions explicitly permitting patch proposals", () => {
