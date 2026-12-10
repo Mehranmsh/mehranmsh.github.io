@@ -21,7 +21,7 @@ test("JavaScript relative-import diagnosis ignores comments and ordinary strings
     '// import "./comment-missing.mjs"',
     '/* require("./block-comment-missing.cjs") */',
     "const text = 'import \"./string-missing.mjs\"';",
-    'const template = "import(./template-missing.mjs)";'
+    'const template = `import("./template-missing.mjs")`;'
   ].join("\n"), path => files.has(path));
   assert.deepEqual(checks.map(item => ({ target: item.target, present: item.present })), [
     { target: "./real.mjs", present: true }
