@@ -716,8 +716,35 @@ function maskJavaScriptCommentsAndStrings(source) {
   }
   return chars.join("");
 }
-/** Resolve absolute Python imports only when their module path is anchored in the source directory. */
-export function inspectPythonAbsoluteImports(sourcePath, source, fileExists = existsSync) {
+let pythonExternalModuleRoots = null;
+function getPythonExternalModuleRoots() {
+  if (pythonExternalModuleRoots) return pythonExternalModuleRoots;
+  const roots = new Set(["fastapi", "uvicorn", "pydantic", "numpy", "torch", "playwright"]);
+  const fallbackStdlib = [
+    "__future__", "abc", "argparse", "array", "ast", "base64", "binascii",
+    "collections", "contextlib", "csv", "dataclasses", "datetime", "fcntl",
+    "hashlib", "html", "http", "importlib", "io", "ipaddress", "json", "math",
+    "msvcrt", "os", "pathlib", "platform", "random", "re", "secrets", "shutil",
+    "sqlite3", "struct", "subprocess", "sys", "tempfile", "textwrap", "threading",
+    "time", "typing", "unicodedata", "urllib", "uuid", "wave"
+  ];
+  for (const name of fallbackStdlib) roots.add(name);
+  try {
+    const result = spawnSync("python3", ["-c",
+      "import json,sys; print(json.dumps(sorted(sys.stdlib_module_names)))"
+    ], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] });
+    if (result.status === 0) {
+      for (const name of JSON.parse(result.stdout || "[]")) {
+        if (typeof name === "string") roots.add(name);
+      }
+    }
+  } catch {}
+  pythonExternalModuleRoots = roots;
+  return roots;
+}
+
+/** Resolve absolute Python imports and flag unresolved names outside stdlib/dependency roots. */
+export function inspectPythonAbsoluteImports(sourcePath, source, fileExists = existsSync, externalModules = getPythonExternalModuleRoots()) {
   const checks = [];
   const searchable = maskPythonCommentsAndStrings(String(source || "")).replace(/\\\r?\n/g, " ");
   const modules = [];
@@ -736,14 +763,17 @@ export function inspectPythonAbsoluteImports(sourcePath, source, fileExists = ex
     const present = fileExists(target + ".py") ||
       fileExists(join(target, "__init__.py")) ||
       fileExists(target);
-    // An existing local top-level package anchors nested imports as repository-local.
-    // Unresolved stdlib/third-party imports without that evidence are intentionally ignored.
-    if (present || (module.includes(".") && fileExists(parentPath))) {
+    const knownExternal = externalModules.has(module.split(".")[0]);
+    // Existing local package anchors resolve nested names; unknown top-level names
+    // are treated as missing local imports, not silently discarded.
+    if (present || (module.includes(".") && fileExists(parentPath)) || !knownExternal) {
       checks.push({ target: module, path: target, present });
     }
   }
   return checks;
 }
+
+
 
 export function inspectPythonRelativeImports(sourcePath, source, fileExists = existsSync) {
   const checks = [];
