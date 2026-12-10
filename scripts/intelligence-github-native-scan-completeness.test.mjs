@@ -332,11 +332,12 @@ test("workflow inventory keeps readable files and records each unreadable workfl
 
 
 test("detects literal Python dynamic imports while ignoring comments, strings, and computed arguments", () => {
-  const exists = new Set(["pkg/local_mod.py", "pkg/inside/__init__.py"]);
+  const exists = new Set(["pkg/local_mod.py", "pkg/inside", "pkg/inside/__init__.py"]);
   const checks = inspectPythonDynamicImports("pkg/worker.py", [
     "__import__('local_mod')",
     "importlib.import_module(\"inside\")",
     "importlib.util.find_spec('missing_mod')",
+    "importlib.import_module('inside.missing')",
     "__import__(module_name)",
     "importlib.import_module(f\"{prefix}.dynamic\")",
     "# __import__('commented_out')",
@@ -346,7 +347,8 @@ test("detects literal Python dynamic imports while ignoring comments, strings, a
   assert.deepEqual(checks.map(item => [item.target, item.present]), [
     ["local_mod", true],
     ["inside", true],
-    ["missing_mod", false]
+    ["missing_mod", false],
+    ["inside.missing", false]
   ]);
 });
 
