@@ -5,6 +5,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isTestSourcePath } from "./intelligence-patch-policy.mjs";
 
 const MAX_RECORDS = 50;
 const WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -53,6 +54,32 @@ function safeFailedChecks(mission) {
   return [...new Set(mappedChecks)].sort();
 }
 
+
+function safeFailureEvidence(mission) {
+  const outcome = mission?.outcome || {};
+  const failedTests = Array.isArray(outcome.checks)
+    ? outcome.checks.filter(item => item?.passed === false).flatMap(item =>
+        Array.isArray(item.failed_tests) ? item.failed_tests : [])
+    : [];
+  const names = failedTests.slice(0, 8).flatMap(value => {
+    if (typeof value !== "string") return [];
+    const name = value.replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim().slice(0, 180);
+    return name && !/(?:secret|token|credential|wallet|authorization|bearer|password)/i.test(name) ? [name] : [];
+  });
+  const targetPath = mission?.scope?.patch_target_path;
+  const repairTargetClass = typeof targetPath === "string"
+    ? isTestSourcePath(targetPath) ? "test_source" : "non_test_source"
+    : null;
+  const failureClass = typeof outcome.checks?.find(item => item?.passed === false)?.failure_class === "string"
+    ? outcome.checks.find(item => item?.passed === false).failure_class.replace(/[^a-z0-9_]/gi, "").slice(0, 48)
+    : null;
+  return {
+    ...(failureClass ? { failureClass } : {}),
+    ...(names.length ? { failedTests: names, failedTestsTruncated: Math.max(0, failedTests.length - names.length) } : {}),
+    ...(repairTargetClass ? { repairTargetClass } : {})
+  };
+}
+
 export function analyzeRecentGithubNativeFailures(records, {
   nowMs = Date.now(),
   windowMs = WINDOW_MS
@@ -85,7 +112,7 @@ export function analyzeRecentGithubNativeFailures(records, {
       continue;
     }
     const id = typeof mission?.id === "string" ? mission.id.slice(0, 8) : "unknown";
-    summaries.push({ missionId: id, failedChecks: codes });
+    summaries.push({ missionId: id, failedChecks: codes, ...safeFailureEvidence(mission) });
     findings.push({
       severity: codes.some(code => code === "critical_path_missing" || code === "wrangler_config_parse_failed") ? "high" : "medium",
       code: "recent_github_native_mission_failure",
