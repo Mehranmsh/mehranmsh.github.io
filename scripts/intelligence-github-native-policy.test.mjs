@@ -348,6 +348,7 @@ test("scheduled Worker D1 detection separates source dependency from trigger act
 
 test("GitHub-native action dispatch requires complete evidence for each capability", () => {
   const evidence = {
+    scanCompleteness: { complete: true, readErrors: 0 },
     sourceScan: { filesDiscovered: 12, filesChecked: 12, truncated: false },
     syntaxChecks: [{ passed: true }, { passed: true }],
     importScan: { filesChecked: 10, importsChecked: 2 },
