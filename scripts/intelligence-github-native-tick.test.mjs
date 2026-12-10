@@ -52,6 +52,16 @@ test("JavaScript relative-import diagnosis ignores regex literals after control-
   assert.deepEqual(checks.map(item => item.target), ["./real-after-control.mjs"]);
 });
 
+test("JavaScript relative-import diagnosis recognizes regex literals after control blocks", async () => {
+  const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
+  const checks = inspectJavaScriptRelativeImports("src/consumer.mjs", [
+    'if (ready) { run(); } /import\\(" missing \\.\\/block-regex-missing.mjs"\\)/.test(value);',
+    'while (ready) { run(); } /require\\(" missing \\.\\/while-block-missing.cjs"\\)/.test(value);',
+    'import "./real-after-block.mjs";'
+  ].join("\\n"), path => path === "src/real-after-block.mjs");
+  assert.deepEqual(checks.map(item => item.target), ["./real-after-block.mjs"]);
+});
+
 test("Python relative-import diagnosis handles explicit line continuations", async () => {
   const { inspectPythonRelativeImports } = await import("./intelligence-github-native-tick.mjs");
   const files = new Set(["pkg/subpkg", "pkg/subpkg/available.py"]);
