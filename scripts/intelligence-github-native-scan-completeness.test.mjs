@@ -40,6 +40,20 @@ test("CSS asset scanning ignores comments while preserving comment markers insid
   ]);
 });
 
+test("CSS asset scanning ignores url and import-like text inside CSS strings", () => {
+  const css = [
+    '.label::before { content: "url(\\'/missing/from-content.png\\')"; }',
+    '.label::after { content: \'@import "/missing/from-content.css"\'; }',
+    '.hero { background: url("/assets/real.png"); }',
+    '@import "/assets/real.css";'
+  ].join("\\n");
+  const references = extractCssAssetReferences(["styles/site.css"], () => css);
+  assert.deepEqual(references.map(item => item.source), [
+    "/assets/real.png",
+    "/assets/real.css"
+  ]);
+});
+
 test("records unreadable stylesheet and HTML inputs instead of silently skipping them", () => {
   const errors = [];
   const failRead = path => { throw new Error("EACCES: " + path); };
