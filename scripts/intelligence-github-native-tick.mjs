@@ -726,8 +726,12 @@ export function observeGithubNativeFindings() {
     if (/\.py$/i.test(sourcePath)) {
       for (const check of inspectPythonRelativeImports(sourcePath, source)) {
         importChecks.push(check);
-        if (!check.present) addFinding(findings, "high", "python_relative_import_target_missing",
-          sourcePath + " -> " + check.target, { missingSpecifier: check.target });
+        if (!check.present) addFinding(findings, "high",
+          isAllowedDiagnosticSourcePath(sourcePath) ? "python_relative_import_target_missing" : "protected_python_relative_import_target_missing",
+          sourcePath + " -> " + check.target,
+          isAllowedDiagnosticSourcePath(sourcePath)
+            ? { targetPath: sourcePath, missingSpecifier: check.target }
+            : { missingSpecifier: check.target });
       }
       continue;
     }

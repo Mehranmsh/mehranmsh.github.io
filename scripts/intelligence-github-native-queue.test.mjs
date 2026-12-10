@@ -401,3 +401,34 @@ test("single Python syntax and JSON parse failures produce language-neutral boun
   assert.equal(json.mission.ai_required, true);
   assert.match(json.mission.objective, /settings\.json/);
 });
+
+
+test("Python relative-import findings route only allowlisted importers into bounded AI repair", () => {
+  const baseSha = "d".repeat(40);
+  const finding = {
+    severity: "high",
+    code: "python_relative_import_target_missing",
+    targetPath: "scripts/tool.py",
+    missingSpecifier: ".helpers",
+    detail: "scripts/tool.py -> .helpers"
+  };
+  const classification = classifyGithubNativeFinding(finding);
+  assert.equal(classification.lane, "ai_assisted");
+  assert.equal(classification.automated, true);
+  const result = buildGithubNativeSelfRepairMission({ baseSha, findings: [finding] });
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(result.mission.scope.patch_target_path, "scripts/tool.py");
+  assert.equal(result.mission.scope.ai_patch_allowed, true);
+  assert.match(result.mission.objective, /unresolved relative import/);
+  assert.match(result.mission.objective, /\.helpers/);
+
+  const protectedFinding = {
+    ...finding,
+    code: "protected_python_relative_import_target_missing",
+    targetPath: undefined
+  };
+  assert.equal(classifyGithubNativeFinding(protectedFinding).lane, "manual_review");
+  const protectedMission = buildGithubNativeSelfRepairMission({ baseSha, findings: [protectedFinding] });
+  assert.equal(protectedMission.mission.mode, "read_only_diagnostic");
+  assert.equal(protectedMission.mission.scope.patch_target_path, undefined);
+});
