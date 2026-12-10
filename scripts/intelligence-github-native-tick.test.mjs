@@ -86,9 +86,9 @@ test("JavaScript relative-import diagnosis recognizes regex literals after state
 test("JavaScript relative-import diagnosis ignores regex literals after function declarations but scans following imports", async () => {
   const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
   const checks = inspectJavaScriptRelativeImports("src/consumer.mjs", [
-    "function declared() {} /import \"\\\\.\\\\/function-regex-missing.mjs\"/.test(value);",
+    'function declared() {} /import "\\.\\/function-regex-missing.mjs"/.test(value);',
     "import \"./real-after-function.mjs\";"
-  ].join("\\n"), path => path === "src/real-after-function.mjs");
+  ].join("\n"), path => path === "src/real-after-function.mjs");
   assert.deepEqual(checks.map(item => item.target), ["./real-after-function.mjs"]);
 });
 
