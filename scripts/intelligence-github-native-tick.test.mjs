@@ -13,6 +13,28 @@ test("diagnostics-only tick observes findings but never creates, claims, or exec
 });
 
 
+test("Python relative-import diagnosis handles explicit line continuations", async () => {
+  const { inspectPythonRelativeImports } = await import("./intelligence-github-native-tick.mjs");
+  const files = new Set(["pkg/subpkg", "pkg/subpkg/available.py"]);
+  const continuedHeader = inspectPythonRelativeImports(
+    "pkg/subpkg/consumer.py",
+    "from . " + "\\" + "\n import available",
+    path => files.has(path)
+  );
+  assert.deepEqual(continuedHeader.map(item => ({ target: item.target, present: item.present })), [
+    { target: ".available", present: true }
+  ]);
+  const continuedNames = inspectPythonRelativeImports(
+    "pkg/subpkg/consumer.py",
+    "from . import " + "\\" + "\n available, " + "\\" + "\n missing",
+    path => files.has(path)
+  );
+  assert.deepEqual(continuedNames.map(item => ({ target: item.target, present: item.present })), [
+    { target: ".available", present: true },
+    { target: ".missing", present: false }
+  ]);
+});
+
 test("Python syntax and allowlisted JSON parse targets pass the diagnostic eligibility gate", async () => {
   const { isAllowedDiagnosticSourcePath, inspectRepositoryJsonFiles } = await import("./intelligence-github-native-tick.mjs");
   assert.equal(isAllowedDiagnosticSourcePath("scripts/tool.py"), true);
