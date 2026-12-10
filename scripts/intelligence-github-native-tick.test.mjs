@@ -102,6 +102,25 @@ test("JavaScript relative-import diagnosis ignores regex literals after class de
   assert.deepEqual(checks.map(item => item.target), ["./real-after-class.mjs"]);
 });
 
+test("JavaScript relative-import diagnosis does not treat object property keys class or function as declarations", async () => {
+  const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
+  const checks = inspectJavaScriptRelativeImports("src/consumer.mjs", [
+    'const classKey = { class: true, nested: {} / import("./class-key-real.mjs") };',
+    'const functionKey = { function: true, nested: {} / import("./function-key-real.mjs") };',
+    'const methodKeys = ({ class() {}, function() {} });',
+    'import "./real-after-key-properties.mjs";'
+  ].join("\n"), path => [
+    "src/class-key-real.mjs",
+    "src/function-key-real.mjs",
+    "src/real-after-key-properties.mjs"
+  ].includes(path));
+  assert.deepEqual(checks.map(item => item.target), [
+    "./class-key-real.mjs",
+    "./function-key-real.mjs",
+    "./real-after-key-properties.mjs"
+  ]);
+});
+
 test("Python absolute-import diagnosis resolves local modules and nested packages without flagging external imports", async () => {
   const { inspectPythonAbsoluteImports } = await import("./intelligence-github-native-tick.mjs");
   const files = new Set([
