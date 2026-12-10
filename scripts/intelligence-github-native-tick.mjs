@@ -622,6 +622,9 @@ function maskJavaScriptCommentsAndStrings(source) {
   let quote = "";
   let escaped = false;
   let canStartRegex = true;
+  let pendingControlParen = false;
+  const parenStack = [];
+  const controlParenKeywords = new Set(["if", "while", "for", "with", "switch", "catch"]);
   const mask = index => { if (text[index] !== "\n" && text[index] !== "\r") chars[index] = " "; };
   const idStart = c => /[A-Za-z_$]/.test(c || "");
   const idPart = c => /[A-Za-z0-9_$]/.test(c || "");
@@ -682,11 +685,16 @@ function maskJavaScriptCommentsAndStrings(source) {
     }
     if (idStart(c)) {
       let end = i + 1; while (idPart(text[end])) end += 1;
-      canStartRegex = regexKeywords.has(text.slice(i,end)); i = end - 1; continue;
+      const word = text.slice(i,end);
+      canStartRegex = regexKeywords.has(word);
+      pendingControlParen = controlParenKeywords.has(word);
+      i = end - 1; continue;
     }
     if (/\d/.test(c)) { while (/[A-Za-z0-9_.]/.test(text[i+1] || "")) i += 1; canStartRegex = false; continue; }
     if (/\s/.test(c)) continue;
-    if (c === ")" || c === "]" || c === "}") canStartRegex = false;
+    if (c === "(") { parenStack.push(pendingControlParen); pendingControlParen = false; canStartRegex = true; }
+    else if (c === ")") canStartRegex = parenStack.pop() === true;
+    else if (c === "]" || c === "}") canStartRegex = false;
     else if (c === "." ) canStartRegex = false;
     else if (/[([{,:;=!?&|+*%~^<>-]/.test(c)) canStartRegex = true;
     else if (c === "/") canStartRegex = true;
