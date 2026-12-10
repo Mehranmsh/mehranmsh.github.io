@@ -58,3 +58,37 @@ export function applyValidatedPatchInMemory(input = {}) {
   };
 }
 export { readBoundedResponse } from "./intelligence-bounded-response.mjs";
+
+
+/**
+ * Apply a bounded multi-file proposal atomically in memory. No result is
+ * returned as successful unless every target validates against the same base.
+ */
+export function applyValidatedPatchesInMemory(input = {}) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return { ok: false, code: "invalid_input" };
+  }
+  const { baseSha, expectedBaseSha, files, summary } = input;
+  if (typeof expectedBaseSha !== "string" || !/^[a-f0-9]{40}$/.test(expectedBaseSha) ||
+      baseSha !== expectedBaseSha) return { ok: false, code: "stale_base_sha" };
+  if (!Array.isArray(files) || files.length < 2 || files.length > 4) {
+    return { ok: false, code: "invalid_file_count" };
+  }
+  const seen = new Set();
+  const applied = [];
+  for (const file of files) {
+    if (!file || typeof file !== "object" || Array.isArray(file) ||
+        typeof file.targetPath !== "string" || seen.has(file.targetPath)) {
+      return { ok: false, code: "invalid_or_duplicate_path" };
+    }
+    seen.add(file.targetPath);
+    const result = applyValidatedPatchInMemory({
+      baseSha, expectedBaseSha, source: file.source,
+      targetPath: file.targetPath, summary, diff: file.diff
+    });
+    if (!result.ok) return { ...result, targetPath: file.targetPath };
+    applied.push({ targetPath: file.targetPath, content: result.content,
+      additions: result.additions, deletions: result.deletions });
+  }
+  return { ok: true, files: applied, baseSha, mode: "in_memory_atomic" };
+}
