@@ -367,3 +367,21 @@ test("multi-file AI mission builder rejects duplicate, disallowed, deterministic
     assert.equal(result.mission.scope.patch_target_paths, undefined);
   }
 });
+
+
+test("Python syntax and JSON parse findings enter only their language-validated AI repair lane", () => {
+  for (const finding of [
+    { severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/tool.py" },
+    { severity: "high", code: "repository_json_invalid", targetPath: "scripts/settings.json" }
+  ]) {
+    const classification = classifyGithubNativeFinding(finding);
+    assert.equal(classification.lane, "ai_assisted");
+    assert.equal(classification.automated, true);
+  }
+  for (const finding of [
+    { severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/quality-check.py" },
+    { severity: "high", code: "repository_json_invalid", targetPath: "scripts/secrets.json" }
+  ]) {
+    assert.equal(classifyGithubNativeFinding(finding).lane, "manual_review");
+  }
+});
