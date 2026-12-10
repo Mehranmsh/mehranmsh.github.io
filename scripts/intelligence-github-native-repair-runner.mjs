@@ -83,8 +83,14 @@ function moveMissionState(entry, status, outcome) {
 }
 
 function finishMission(entry, outcome) {
-  if (outcome.success === true && outcome.auto_merge_queued === true) {
-    outcome = { ...outcome, repair_status: "awaiting_merge", repair_merged: false };
+  // A created PR is not a completed repair. Keep it awaiting authoritative
+  // GitHub merge confirmation, whether auto-merge is enabled or not.
+  if (outcome.success === true && outcome.proposal_created === true) {
+    outcome = {
+      ...outcome,
+      repair_status: outcome.auto_merge_queued === true ? "awaiting_merge" : "pr_created_pending_merge",
+      repair_merged: false
+    };
     moveMissionState(entry, "awaiting_merge", outcome);
     return;
   }
@@ -192,8 +198,13 @@ export async function fetchGithubNativeAiPatchProposal({
 }
 
 export async function executeNextGithubNativeRepair({ baseSha, runId = "", agentUrl = process.env.MEHRAN_AGENT_URL || DEFAULT_AGENT_URL, ownerToken = process.env.MEHRAN_ORCHESTRATOR_TOKEN || "", fetchImpl = fetch } = {}) {
-  const candidates = listGithubNativeMissions("queued")
-    .filter(entry => isBoundedGithubNativeRepairMission(entry.mission));
+  const boundedCandidates = listGithubNativeMissions("queued")
+    .filter(entry => isBoundedGithubNativeRepairMission(entry.mission) &&
+      isAllowedGithubNativeRepairTarget(entry.mission.scope?.patch_target_path));
+  // Prefer a mission bound to this checkout. If none exists, select one stale
+  // bounded mission so it is explicitly rejected and recorded as failed.
+  const currentBaseCandidates = boundedCandidates.filter(entry => entry.mission.base_sha === baseSha);
+  const candidates = currentBaseCandidates.length ? currentBaseCandidates : boundedCandidates;
   if (!candidates.length) return { success: true, skipped: true, reason: "no_bounded_repair_mission" };
 
   const entry = candidates[0];
@@ -321,7 +332,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
         "- Isolated validation: " + testEvidence.summary.passed + " passed, 0 failed",
         "- D1: not used; AI: " + (aiRequired ? "used for a complex bounded patch" : "not used"),
         "",
-        "This PR was generated from a validated, allowlisted patch. Auto-merge is queued only after GitHub required checks pass."
+        "This PR was generated from a validated, allowlisted patch. Auto-merge is disabled; the repair remains pending until GitHub confirms an explicit merge."
       ].join("\n");
       const created = run("gh", ["pr", "create", "--repo", REPOSITORY, "--base", "main",
         "--head", branch, "--title", "[INTELLIGENCE] " + proposal.summary.slice(0, 110),
@@ -332,13 +343,16 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
       throw new Error("pull_request_url_unverified");
     }
 
-    const autoMerge = run("gh", ["pr", "merge", prUrl, "--auto", "--squash", "--delete-branch"], {
-      timeout: 60000, allowFailure: true
-    });
+    const autoMergeEnabled = process.env.MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED === "true";
+    const autoMerge = autoMergeEnabled
+      ? run("gh", ["pr", "merge", prUrl, "--auto", "--squash", "--delete-branch"], {
+          timeout: 60000, allowFailure: true
+        })
+      : { status: 1, stdout: "", stderr: "auto_merge_disabled_by_policy" };
     const autoMergeQueued = autoMerge.status === 0;
     const outcome = {
-      success: autoMergeQueued, proposal_created: true,
-      ...(autoMergeQueued ? {} : { error: "pull_request_created_but_auto_merge_not_queued" }),
+      success: true, proposal_created: true,
+      ...(!autoMergeQueued ? { error: autoMergeEnabled ? "pull_request_created_but_auto_merge_not_queued" : "auto_merge_disabled_by_policy" } : {}),
       mission_id: mission.id, mode: aiRequired ? "github_native_ai_repair" : "github_native_deterministic_repair",
       d1_required: false, ai_required: aiRequired, repair_rule: route.repairRuleId || null,
       ai_request_id: aiRequestId,

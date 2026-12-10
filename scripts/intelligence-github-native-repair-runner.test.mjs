@@ -132,6 +132,7 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
   const previousDockerBin = process.env.MEHRAN_REPAIR_DOCKER_BIN;
   const previousGhToken = process.env.GH_TOKEN;
   const previousGithubToken = process.env.GITHUB_TOKEN;
+  const previousAutoMerge = process.env.MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED;
   const root = mkdtempSync(join(tmpdir(), "mehran-native-repair-e2e-"));
   const repo = join(root, "repo");
   const remote = join(root, "remote.git");
@@ -210,6 +211,7 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     if (realDockerPath) process.env.MEHRAN_REPAIR_DOCKER_BIN = realDockerPath;
     process.env.GH_TOKEN = "test-token";
     process.env.GITHUB_TOKEN = "test-token";
+    process.env.MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED = "true";
     process.chdir(repo);
 
     const result = await executeNextGithubNativeRepair({ baseSha, runId: "e2e-test" });
@@ -240,6 +242,8 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     else process.env.GH_TOKEN = previousGhToken;
     if (previousGithubToken === undefined) delete process.env.GITHUB_TOKEN;
     else process.env.GITHUB_TOKEN = previousGithubToken;
+    if (previousAutoMerge === undefined) delete process.env.MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED;
+    else process.env.MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED = previousAutoMerge;
     rmSync(root, { recursive: true, force: true });
   }
 });
