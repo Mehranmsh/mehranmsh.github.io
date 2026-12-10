@@ -681,7 +681,7 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
     }
     checks.push({
       source: sourcePath,
-      target: match[0].trim().replace(/^from\\s+|\\s+import\\b.*$/g, ""),
+      target: match[0].trim().replace(/^from\s+|\s+import\b.*$/g, ""),
       present: candidates.some(fileExists)
     });
   }
