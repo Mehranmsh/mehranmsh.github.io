@@ -63,7 +63,7 @@ function safeFailureEvidence(mission) {
     : [];
   const names = failedTests.slice(0, 8).flatMap(value => {
     if (typeof value !== "string") return [];
-    const name = value.replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim().slice(0, 180);
+    const name = value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 180);
     return name && !/(?:private|secret|token|credential|wallet|authorization|bearer|password)/i.test(name) ? [name] : [];
   });
   const targetPath = mission?.scope?.patch_target_path;
