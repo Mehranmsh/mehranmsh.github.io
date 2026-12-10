@@ -32,6 +32,26 @@ test("stale records, future records, and unrecognized checks do not create findi
   ], { nowMs: Date.parse("2026-12-09T04:00:00.000Z") });
   assert.deepEqual(result.findings, []);
   assert.equal(result.recordsInspected, 3);
+  assert.equal(result.recordsOutsideWindow, 1);
+  assert.equal(result.recordsFutureDated, 1);
+  assert.equal(result.recordsInvalidTimestamp, 0);
+  assert.equal(result.recordsWithoutRecognizedFailure, 1);
+  assert.equal(result.recordsWithRecognizedFailure, 0);
+});
+
+
+test("failure inventory explicitly counts records with missing or invalid timestamps", () => {
+  const result = analyzeRecentGithubNativeFailures([
+    { mission: { id: "missing1", outcome: { failed_checks: ["wrangler_parse"] } } },
+    { mission: { id: "invalid1", created_at: "not-a-date", outcome: { failed_checks: ["wrangler_parse"] } } },
+    { mission: { id: "valid001", created_at: "2026-12-10T11:00:00.000Z", outcome: { failed_checks: ["wrangler_parse"] } } }
+  ], { nowMs: Date.parse("2026-12-10T12:00:00.000Z") });
+  assert.equal(result.recordsInspected, 3);
+  assert.equal(result.recordsInvalidTimestamp, 2);
+  assert.equal(result.recordsOutsideWindow, 0);
+  assert.equal(result.recordsFutureDated, 0);
+  assert.equal(result.recordsWithRecognizedFailure, 1);
+  assert.equal(result.findings.length, 1);
 });
 
 test("check names are mapped only through explicit safe allowlists", () => {

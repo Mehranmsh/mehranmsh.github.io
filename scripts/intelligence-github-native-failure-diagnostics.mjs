@@ -60,12 +60,30 @@ export function analyzeRecentGithubNativeFailures(records, {
   const cutoff = nowMs - Math.min(Math.max(1, windowMs), WINDOW_MS);
   const findings = [];
   const summaries = [];
+  let recordsInvalidTimestamp = 0;
+  let recordsOutsideWindow = 0;
+  let recordsFutureDated = 0;
+  let recordsWithoutRecognizedFailure = 0;
   for (const record of (Array.isArray(records) ? records : []).slice(0, MAX_RECORDS)) {
     const mission = record?.mission;
     const timestamp = Date.parse(mission?.created_at || "");
-    if (!Number.isFinite(timestamp) || timestamp < cutoff || timestamp > nowMs + 5 * 60 * 1000) continue;
+    if (!Number.isFinite(timestamp)) {
+      recordsInvalidTimestamp += 1;
+      continue;
+    }
+    if (timestamp > nowMs + 5 * 60 * 1000) {
+      recordsFutureDated += 1;
+      continue;
+    }
+    if (timestamp < cutoff) {
+      recordsOutsideWindow += 1;
+      continue;
+    }
     const codes = safeFailedChecks(mission);
-    if (!codes.length) continue;
+    if (!codes.length) {
+      recordsWithoutRecognizedFailure += 1;
+      continue;
+    }
     const id = typeof mission?.id === "string" ? mission.id.slice(0, 8) : "unknown";
     summaries.push({ missionId: id, failedChecks: codes });
     findings.push({
@@ -77,6 +95,11 @@ export function analyzeRecentGithubNativeFailures(records, {
   return {
     windowHours: Math.round(Math.min(Math.max(1, windowMs), WINDOW_MS) / 3600000),
     recordsInspected: Math.min(Array.isArray(records) ? records.length : 0, MAX_RECORDS),
+    recordsInvalidTimestamp,
+    recordsOutsideWindow,
+    recordsFutureDated,
+    recordsWithoutRecognizedFailure,
+    recordsWithRecognizedFailure: summaries.length,
     failures: summaries,
     findings
   };
