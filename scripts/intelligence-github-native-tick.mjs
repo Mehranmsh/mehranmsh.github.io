@@ -615,6 +615,7 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
     const candidates = beyondPackageRoot ? [] : module
       ? [modulePath, modulePath + ".py", join(modulePath, "__init__.py")]
       : [];
+    const targetChecks = [];
     if (!module) {
       const remainder = text.slice(match.index + match[0].length);
       const lines = remainder.split(/\r?\n/);
@@ -657,12 +658,26 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
       const importedNames = namesSource.split(",")
         .map(item => item.trim().split(/\s+as\s+/i, 1)[0].trim())
         .filter(name => /^[A-Za-z_]\w*$/.test(name) && name !== "*");
-      if (!beyondPackageRoot) {
-        for (const name of importedNames) {
-          const symbolPath = join(modulePath, name);
-          candidates.push(symbolPath + ".py", join(symbolPath, "__init__.py"));
-        }
+      for (const name of importedNames) {
+        const symbolPath = join(modulePath, name);
+        targetChecks.push({
+          target: `${".".repeat(level)}${name}`,
+          candidates: beyondPackageRoot ? [] : [
+            symbolPath + ".py",
+            join(symbolPath, "__init__.py")
+          ]
+        });
       }
+    }
+    if (targetChecks.length) {
+      for (const item of targetChecks) {
+        checks.push({
+          source: sourcePath,
+          target: item.target,
+          present: item.candidates.some(fileExists)
+        });
+      }
+      continue;
     }
     checks.push({
       source: sourcePath,

@@ -127,7 +127,7 @@ test("Python relative import diagnostics resolve package and parent-package targ
     "from . import (\n    constants as config,\n    helpers,\n)\n",
     path => path === "ai-singer/pkg/constants.py" || path === "ai-singer/pkg/helpers/__init__.py"
   );
-  assert.deepEqual(multilineSymbols.map(item => item.present), [true]);
+  assert.deepEqual(multilineSymbols.map(item => item.present), [true, true]);
   const commentedMultiline = inspectPythonRelativeImports(
     "ai-singer/pkg/worker.py",
     "from . import (\n    # a close parenthesis ) in a comment must be ignored\n    constants,\n)\n",
