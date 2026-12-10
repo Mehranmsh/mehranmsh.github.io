@@ -557,7 +557,7 @@ export function isImportDiagnosticSourcePath(path) {
 
 function maskPythonCommentsAndStrings(source) {
   const text = String(source || "");
-  const chars = [...text];
+  const chars = text.split("");
   let quote = "";
   let triple = false;
   let escaped = false;
