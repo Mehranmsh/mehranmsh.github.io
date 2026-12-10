@@ -46,6 +46,16 @@ function addFinding(findings, severity, code, detail, extra = {}) {
   findings.push({ severity, code, detail: String(detail || "").slice(0, 240), ...extra });
 }
 
+export function buildGithubNativeNextActions(findings = [], operationalRisks = []) {
+  const hasFindings = Array.isArray(findings) && findings.length > 0;
+  const hasOperationalRisks = Array.isArray(operationalRisks) && operationalRisks.length > 0;
+  return [
+    ...(hasFindings ? ["repair_reported_diagnostic_findings"] : []),
+    ...(hasOperationalRisks ? ["review_scheduled_cloudflare_worker_quota_paths"] : []),
+    ...(!hasFindings && !hasOperationalRisks ? ["continue_github_native_schedule"] : [])
+  ];
+}
+
 export function buildSourceSyntaxFinding(path, detail) {
   return {
     severity: "high",
@@ -1495,11 +1505,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       finishedAt: new Date().toISOString(), independence: observed.independence,
       diagnostics: observed, findings: observed.findings, operationalRisks,
       selfRepair: { skipped: true, reason: "diagnostics_only" }, execution: null, queue: null,
-      nextActions: [
-        ...(observed.findings.length ? ["repair_reported_diagnostic_findings"] : []),
-        ...(operationalRisks.length ? ["review_scheduled_cloudflare_worker_quota_paths"] : []),
-        ...(!observed.findings.length && !operationalRisks.length ? ["continue_github_native_schedule"] : [])
-      ]
+      nextActions: buildGithubNativeNextActions(observed.findings, operationalRisks)
     };
     if (options.outputPath) writeFileSync(options.outputPath, JSON.stringify(result, null, 2));
     return result;
@@ -1606,11 +1612,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     },
     findings: observed.findings, selfRepair: enqueueResult, execution,
     queue,
-    nextActions: [
-      ...(observed.findings.length ? ["repair_reported_diagnostic_findings"] : []),
-      ...(observed.operationalRisks.length ? ["review_scheduled_cloudflare_worker_quota_paths"] : []),
-      ...(!observed.findings.length && !observed.operationalRisks.length ? ["continue_github_native_schedule"] : [])
-    ]
+    nextActions: buildGithubNativeNextActions(observed.findings, observed.operationalRisks)
   };
   if (options.outputPath) writeFileSync(options.outputPath, JSON.stringify(result, null, 2));
   return result;
