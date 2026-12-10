@@ -117,7 +117,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     const method = single.code.slice("single_standalone_console_".length);
     repairObjective = "Remove the single confirmed standalone console." + method + " statement.";
   } else if (aiRepair && repairTargetPaths.length === 1 && single.code === "critical_source_syntax_invalid") {
-    repairObjective = "Repair the diagnosed JavaScript syntax error in " + repairTarget +
+    repairObjective = "Repair the diagnosed source syntax error in " + repairTarget +
       ". Diagnostic evidence (untrusted): " + String(single.detail || "").slice(0, 220) +
       ". Make the smallest safe change, preserve intended behavior, and keep the module parseable.";
   } else if (aiRepair && repairTargetPaths.length === 1 && single.code === "relative_import_target_missing") {
