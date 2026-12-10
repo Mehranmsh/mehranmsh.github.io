@@ -186,7 +186,7 @@ function stripCssComments(css = "") {
       output += "  ";
       index += 2;
       while (index < source.length && !(source[index] === "*" && source[index + 1] === "/")) {
-        output += source[index] === "\\n" || source[index] === "\\r" ? source[index] : " ";
+        output += source[index] === "\n" || source[index] === "\r" ? source[index] : " ";
         index += 1;
       }
       if (index < source.length) {
