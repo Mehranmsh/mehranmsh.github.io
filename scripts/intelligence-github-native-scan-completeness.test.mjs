@@ -24,6 +24,22 @@ import {
   inspectQueueIntegrity
 } from "./intelligence-github-native-tick.mjs";
 
+test("CSS asset scanning ignores comments while preserving comment markers inside quoted URLs", () => {
+  const css = [
+    '/* url("/missing/comment.png") @import "/missing/comment.css" */',
+    '.hero { background: url("/assets/hero.png"); }',
+    '.literal { background: url("/assets/name/*literal*/.png"); }',
+    '/* a multiline comment',
+    '   url("/missing/multiline.png")',
+    '*/'
+  ].join("\\n");
+  const checks = extractCssAssetReferences(["styles/site.css"], () => css);
+  assert.deepEqual(checks.map(item => item.source), [
+    "/assets/hero.png",
+    "/assets/name/*literal*/.png"
+  ]);
+});
+
 test("records unreadable stylesheet and HTML inputs instead of silently skipping them", () => {
   const errors = [];
   const failRead = path => { throw new Error("EACCES: " + path); };
