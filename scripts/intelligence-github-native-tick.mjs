@@ -259,12 +259,12 @@ export function extractInlineHtmlStyles(htmlFiles, readSource = path => readFile
     catch (error) { noteScanReadError(onReadError, pagePath, "read_inline_html_styles", error); continue; }
     const staticHtml = maskHtmlRawTextElements(html, { preserveBlocks: ["style"] });
     let index = 0;
-    const attributeHtml = staticHtml.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, " ");
-    for (const match of attributeHtml.matchAll(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+    for (const match of staticHtml.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) {
       index += 1;
       styles.push({ path: pagePath + "#inline-style-" + index, source: match[1] || "" });
     }
-    for (const match of staticHtml.matchAll(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+    const attributeHtml = staticHtml.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, " ");
+    for (const match of attributeHtml.matchAll(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
       index += 1;
       styles.push({ path: pagePath + "#inline-style-attribute-" + index, source: match[1] ?? match[2] ?? "" });
     }
