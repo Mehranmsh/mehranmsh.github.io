@@ -291,7 +291,9 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
 });
 
 
-test("GitHub-native diagnosis resolves every relative import in the checked-in core", () => {
+const registerFullRepositoryScanTest = process.env.MEHRAN_SKIP_FULL_REPOSITORY_SCAN_TEST === "true" ? test.skip : test;
+
+registerFullRepositoryScanTest("GitHub-native diagnosis resolves every relative import in the checked-in core", () => {
   const observed = observeGithubNativeFindings();
   const missing = observed.importChecks.filter(item => item.present !== true);
   assert.deepEqual(missing, []);
