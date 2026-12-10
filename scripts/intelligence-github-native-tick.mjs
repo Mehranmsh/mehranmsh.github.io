@@ -599,6 +599,80 @@ function maskPythonCommentsAndStrings(source) {
   return chars.join("");
 }
 
+export function inspectJavaScriptRelativeImports(sourcePath, source, fileExists = existsSync) {
+  const checks = [];
+  const searchableSource = maskJavaScriptCommentsAndStrings(source);
+  const pattern = /\bfrom\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)|\brequire\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
+  for (const match of searchableSource.matchAll(pattern)) {
+    const specifier = match[1] || match[2] || match[3] || match[4];
+    const target = join(dirname(sourcePath), specifier);
+    const present = fileExists(target) ||
+      [".mjs", ".js", ".cjs", ".json"].some(ext => fileExists(target + ext)) ||
+      [".mjs", ".js", ".cjs"].some(ext => fileExists(join(target, "index" + ext)));
+    checks.push({ source: sourcePath, target: specifier, present });
+  }
+  return checks;
+}
+
+function maskJavaScriptCommentsAndStrings(source) {
+  const text = String(source || "");
+  const chars = text.split("");
+  const preserveSpecifier = new Array(text.length).fill(false);
+  let state = "code";
+  let quote = "";
+  let escaped = false;
+  for (let index = 0; index < chars.length; index += 1) {
+    const character = text[index];
+    const next = text[index + 1];
+    if (state === "line_comment") {
+      if (character === "\n" || character === "\r") state = "code";
+      else chars[index] = " ";
+      continue;
+    }
+    if (state === "block_comment") {
+      if (character === "*" && next === "/") {
+        chars[index] = " "; chars[index + 1] = " "; index += 1; state = "code";
+      } else if (character !== "\n" && character !== "\r") chars[index] = " ";
+      continue;
+    }
+    if (state === "string" || state === "template") {
+      if (state === "template" || !preserveSpecifier[index]) {
+        if (character !== "\n" && character !== "\r") chars[index] = " ";
+      }
+      if (escaped) { escaped = false; continue; }
+      if (character === "\\") { escaped = true; continue; }
+      if (character === quote) state = "code";
+      continue;
+    }
+    if (character === "/" && next === "/") {
+      chars[index] = " "; chars[index + 1] = " "; index += 1; state = "line_comment"; continue;
+    }
+    if (character === "/" && next === "*") {
+      chars[index] = " "; chars[index + 1] = " "; index += 1; state = "block_comment"; continue;
+    }
+    if (character === "'" || character === '"') {
+      quote = character; escaped = false; state = "string";
+      const prefix = text.slice(0, index).replace(/\s+$/, "");
+      const isSpecifier = /(?:\bfrom|\bimport|\brequire)\s*\(?$/.test(prefix);
+      if (isSpecifier) {
+        let end = index + 1; let slash = false;
+        while (end < text.length) {
+          const ch = text[end];
+          if (slash) { slash = false; end += 1; continue; }
+          if (ch === "\\") { slash = true; end += 1; continue; }
+          if (ch === quote) break;
+          end += 1;
+        }
+        for (let cursor = index; cursor <= end && cursor < preserveSpecifier.length; cursor += 1) preserveSpecifier[cursor] = true;
+      }
+      if (!preserveSpecifier[index]) chars[index] = " ";
+      continue;
+    }
+    if (character === "\`") { quote = "\`"; escaped = false; state = "template"; chars[index] = " "; }
+  }
+  return chars.join("");
+}
+
 export function inspectPythonRelativeImports(sourcePath, source, fileExists = existsSync) {
   const checks = [];
   const text = String(source || "");
@@ -807,20 +881,14 @@ export function observeGithubNativeFindings() {
       }
       continue;
     }
-    const pattern = /\bfrom\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)|\brequire\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
-    for (const match of source.matchAll(pattern)) {
-      const specifier = match[1] || match[2] || match[3] || match[4];
-      const target = join(dirname(sourcePath), specifier);
-      const present = existsSync(target) ||
-        [".mjs", ".js", ".cjs", ".json"].some(ext => existsSync(target + ext)) ||
-        [".mjs", ".js", ".cjs"].some(ext => existsSync(join(target, "index" + ext)));
-      importChecks.push({ source: sourcePath, target: specifier, present });
-      if (!present) {
+    for (const check of inspectJavaScriptRelativeImports(sourcePath, source)) {
+      importChecks.push(check);
+      if (!check.present) {
         const repairEligible = isAllowedDiagnosticSourcePath(sourcePath);
         addFinding(findings, "high",
           repairEligible ? "relative_import_target_missing" : "protected_relative_import_target_missing",
-          sourcePath + " -> " + specifier,
-          repairEligible ? { targetPath: sourcePath, missingSpecifier: specifier } : { missingSpecifier: specifier });
+          sourcePath + " -> " + check.target,
+          repairEligible ? { targetPath: sourcePath, missingSpecifier: check.target } : { missingSpecifier: check.target });
       }
     }
   }
