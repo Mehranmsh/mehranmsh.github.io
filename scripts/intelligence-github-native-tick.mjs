@@ -173,7 +173,7 @@ function stripCssComments(css = "") {
     if (quote) {
       output += char;
       if (escaped) escaped = false;
-      else if (char === "\\\\") escaped = true;
+      else if (char === "\\") escaped = true;
       else if (char === quote) quote = "";
       continue;
     }
