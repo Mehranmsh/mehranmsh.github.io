@@ -45,11 +45,15 @@ jobs:
           import { appendFileSync } from "node:fs";
           import { listGithubNativeMissions } from "./scripts/intelligence-github-native-queue.mjs";
           import { isBoundedGithubNativeRepairMission, isAllowedGithubNativeRepairTarget } from "./scripts/intelligence-github-native-repair-runner.mjs";
-          const candidates = listGithubNativeMissions("queued").filter(({mission}) =>
-            isBoundedGithubNativeRepairMission(mission) &&
-            isAllowedGithubNativeRepairTarget(mission.scope?.patch_target_path) &&
-            mission.base_sha === process.env.GITHUB_SHA
-          );
+          const candidates = listGithubNativeMissions("queued").filter(({mission}) => {
+            const targets = Array.isArray(mission.scope?.patch_target_paths)
+              ? mission.scope.patch_target_paths : [mission.scope?.patch_target_path];
+            return isBoundedGithubNativeRepairMission(mission) &&
+              targets.length >= 1 && targets.length <= 4 &&
+              new Set(targets).size === targets.length &&
+              targets.every(isAllowedGithubNativeRepairTarget) &&
+              mission.base_sha === process.env.GITHUB_SHA;
+          });
           if (candidates.length === 0) {
             appendFileSync(process.env.GITHUB_OUTPUT, "eligible=false" + String.fromCharCode(10));
             console.log("No current-base bounded production repair is queued; nothing executed.");

@@ -84,40 +84,59 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   const actionable = findings.filter(item => item?.severity === "high" || item?.severity === "medium");
   if (!actionable.length) return { skipped: true, reason: "no_actionable_findings" };
 
-  // Only one structured, allowlisted finding may enter an automatic repair lane.
-  // Never infer a target from free-form detail text.
-  const repairFinding = actionable.length === 1 ? actionable[0] : null;
+  // Automatic repair accepts either one deterministic finding, one AI finding,
+  // or 2–4 independently classified AI findings with explicit, unique targets.
+  // Paths are never inferred from diagnostic prose.
   const repairability = summarizeGithubNativeRepairability(actionable);
-  const selectedRepairability = repairFinding ? classifyGithubNativeFinding(repairFinding) : null;
-  const deterministicTarget = selectedRepairability?.lane === "deterministic" ? repairFinding.targetPath : null;
-  const candidateTarget = typeof repairFinding?.targetPath === "string" ? repairFinding.targetPath : "";
-  const aiTargetAllowed = isAllowedAIPatchTarget(candidateTarget);
-  const aiRepairableCode = selectedRepairability?.lane === "ai_assisted";
-  const aiRepairTarget = aiRepairableCode && aiTargetAllowed ? candidateTarget : null;
-  const aiRepairable = Boolean(aiRepairTarget);
-  const repairTarget = deterministicTarget || aiRepairTarget;
-  const validBase = /^[a-f0-9]{40}$/.test(String(baseSha || ""));
-  const aiRepair = Boolean(aiRepairable && !deterministicTarget && validBase);
-  const repairable = Boolean(repairTarget && validBase);
+  const single = actionable.length === 1 ? actionable[0] : null;
+  const singleClassification = single ? classifyGithubNativeFinding(single) : null;
+  const deterministicTarget = singleClassification?.lane === "deterministic" ? single.targetPath : null;
+  const multiAiFindings = actionable.length >= 2 && actionable.length <= 4 &&
+    actionable.every(item => classifyGithubNativeFinding(item).lane === "ai_assisted");
+  const candidateFindings = multiAiFindings ? actionable : single ? [single] : [];
+  const aiTargetPaths = candidateFindings.map(item => item.targetPath);
+  const uniqueAiTargets = new Set(aiTargetPaths).size === aiTargetPaths.length;
+  const aiRepairable = candidateFindings.length > 0 &&
+    candidateFindings.every(item => classifyGithubNativeFinding(item).lane === "ai_assisted" &&
+      isAllowedAIPatchTarget(item.targetPath)) &&
+    uniqueAiTargets;
+  const aiRepair = Boolean(aiRepairable && !deterministicTarget &&
+    /^[a-f0-9]{40}$/.test(String(baseSha || "")));
+  const repairTargetPaths = deterministicTarget ? [deterministicTarget] : aiRepair ? aiTargetPaths : [];
+  const repairTarget = repairTargetPaths[0] || null;
+  const repairable = repairTargetPaths.length > 0 &&
+    /^[a-f0-9]{40}$/.test(String(baseSha || ""));
   const id = randomUUID();
+
   let repairObjective = "";
-  if (deterministicTarget && repairFinding.code === "standalone_debugger_statement") {
+  if (deterministicTarget && single.code === "standalone_debugger_statement") {
     repairObjective = "Remove the single confirmed standalone debugger statement.";
-  } else if (deterministicTarget && repairFinding.code === "single_trailing_whitespace_line") {
+  } else if (deterministicTarget && single.code === "single_trailing_whitespace_line") {
     repairObjective = "Remove trailing whitespace from the single confirmed source line.";
-  } else if (deterministicTarget && /^single_standalone_console_(?:debug|log|info|warn|error)$/.test(repairFinding.code)) {
-    const method = repairFinding.code.slice("single_standalone_console_".length);
+  } else if (deterministicTarget && /^single_standalone_console_(?:debug|log|info|warn|error)$/.test(single.code)) {
+    const method = single.code.slice("single_standalone_console_".length);
     repairObjective = "Remove the single confirmed standalone console." + method + " statement.";
-  } else if (aiRepair && repairFinding.code === "critical_source_syntax_invalid") {
+  } else if (aiRepair && repairTargetPaths.length === 1 && single.code === "critical_source_syntax_invalid") {
     repairObjective = "Repair the diagnosed JavaScript syntax error in " + repairTarget +
-      ". Diagnostic evidence (untrusted): " + String(repairFinding.detail || "").slice(0, 220) +
+      ". Diagnostic evidence (untrusted): " + String(single.detail || "").slice(0, 220) +
       ". Make the smallest safe change, preserve intended behavior, and keep the module parseable.";
-  } else if (aiRepair && repairFinding.code === "relative_import_target_missing") {
+  } else if (aiRepair && repairTargetPaths.length === 1 && single.code === "relative_import_target_missing") {
     repairObjective = "Repair the unresolved relative import in " + repairTarget +
-      ". Missing specifier (untrusted): " + String(repairFinding.missingSpecifier || "").slice(0, 180) +
-      ". Diagnostic evidence: " + String(repairFinding.detail || "").slice(0, 180) +
+      ". Missing specifier (untrusted): " + String(single.missingSpecifier || "").slice(0, 180) +
+      ". Diagnostic evidence: " + String(single.detail || "").slice(0, 180) +
       ". Correct the importer only; do not create files or change unrelated behavior.";
+  } else if (aiRepair) {
+    repairObjective = [
+      "Repair only the independently diagnosed issues listed below in one coordinated, bounded patch.",
+      "Edit only these explicitly allowlisted files: " + repairTargetPaths.join(", ") + ".",
+      "Preserve behavior outside each diagnosed issue; do not create files or touch tests, secrets, deployment, or control-plane code.",
+      ...candidateFindings.map((item, index) =>
+        (index + 1) + ". " + item.code + " in " + item.targetPath +
+        (item.missingSpecifier ? " (missing specifier: " + String(item.missingSpecifier).slice(0, 120) + ")" : "") +
+        ": " + String(item.detail || "").slice(0, 140))
+    ].join(" ").slice(0, 780);
   }
+
   const mission = {
     schema_version: 1,
     id,
@@ -127,7 +146,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     run_id: String(runId || "").slice(0, 40),
     objective: repairable
       ? repairObjective
-      : ["GitHub-native diagnostic review (no D1).", "Unsupported or multiple findings require manual review.",
+      : ["GitHub-native diagnostic review (no D1).", "Unsupported, ambiguous, or excessive findings require manual review.",
           ...actionable.slice(0, 5).map((item, index) => (index + 1) + ". [" + item.severity + "] " + item.code + ": " + (item.detail || "")).map(value => value.slice(0, 200))
         ].join(" ").slice(0, 700),
     mode: repairable ? "bounded_app_repair" : "read_only_diagnostic",
@@ -135,7 +154,9 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
       allowed_actions: repairable
         ? [...ALLOWED_ACTIONS, "run_repository_tests", "propose_code_patch"]
         : [...ALLOWED_ACTIONS],
-      ...(repairable ? { patch_target_path: repairTarget } : {}),
+      ...(repairable ? (repairTargetPaths.length > 1
+        ? { patch_target_paths: repairTargetPaths }
+        : { patch_target_path: repairTarget }) : {}),
       ...(aiRepair ? { ai_patch_allowed: true, ai_patch_provider: "cloudflare_workers_ai" } : {}),
       forbidden: repairable
         ? ["direct_source_writes","production_patch_application","unisolated_branch_creation",
@@ -146,7 +167,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         : ["source_changes","patch_application","branch_creation","pull_request_creation",
             "merge","deployment","secret_access","arbitrary_shell","changes_to_production_state",
             "wallet_operations","ai_inference"],
-      inspect_paths: repairable ? [repairTarget] : ["@app-inventory"]
+      inspect_paths: repairable ? repairTargetPaths : ["@app-inventory"]
     },
     repairability,
     findings: actionable.slice(0, 5).map(item => ({
