@@ -380,6 +380,20 @@ test("detects missing children imported from namespace packages but preserves re
     ["namespace.missing_child"]);
 });
 
+test("detects missing namespace-package children in multiline parenthesized imports", () => {
+  const present = new Set(["pkg/ns", "pkg/ns/existing.py"]);
+  const checks = inspectPythonAbsoluteImports("pkg/worker.py", [
+    "from ns import (",
+    "  missing_one,",
+    "  existing,",
+    "  missing_two as alias,",
+    ")"
+  ].join("\n"), path => present.has(path), new Set());
+  assert.deepEqual(checks.filter(item => !item.present).map(item => item.target), [
+    "ns.missing_one", "ns.missing_two"
+  ]);
+});
+
 test("extracts CSS references from inline style blocks and attributes", () => {
   const html = [
     '<style>.hero{background:url("../img/hero.svg")} @import "/css/theme.css";</style>',

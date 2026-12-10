@@ -809,13 +809,14 @@ export function inspectPythonAbsoluteImports(sourcePath, source, fileExists = ex
   const fromPattern = /(?:^|[;\n])\s*from\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+import\b/gm;
   for (const match of searchable.matchAll(fromPattern)) modules.push(match[1]);
   // Namespace packages have no __init__.py, so imported names are submodule candidates.
-  const fromMembersPattern = /(?:^|[;\n])\s*from\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+import\s+([^\r\n;]+)/gm;
+  const fromMembersPattern = /(?:^|[;\n])\s*from\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+import\s*(?:\(([\s\S]*?)\)|([^\r\n;]+))/gm;
   for (const match of searchable.matchAll(fromMembersPattern)) {
     const packagePath = join(dirname(sourcePath), ...match[1].split("."));
     if (!fileExists(packagePath) || fileExists(join(packagePath, "__init__.py"))) continue;
-    for (const part of match[2].split(",")) {
+    const importedNames = match[2] ?? match[3] ?? "";
+    for (const part of importedNames.split(",")) {
       const member = /^\s*([A-Za-z_]\w*)/.exec(part)?.[1];
-      if (!member) continue;
+      if (!member || member === "*") continue;
       const target = join(packagePath, member);
       const present = fileExists(target + ".py") ||
         fileExists(join(target, "__init__.py")) || fileExists(target);
