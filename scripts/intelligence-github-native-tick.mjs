@@ -344,7 +344,7 @@ export function extractHtmlMediaReferences(htmlFiles, readSource = path => readF
       const tag = match[1].toLowerCase();
       const attributes = match[2] || "";
       const readAttr = name => {
-        const found = new RegExp("\\b" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i").exec(attributes);
+        const found = new RegExp("(?:^|\\\\s)" + name + "\\\\s*=\\\\s*(?:\\"([^\\\"]*)\\"|'([^']*)'|([^\\\\s>]+))", "i").exec(attributes);
         return found ? String(found[1] ?? found[2] ?? found[3] ?? "").trim() : "";
       };
       if (tag === "link") {
