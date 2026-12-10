@@ -183,3 +183,36 @@ test("legacy automatic-AI flag check is distinguished from current budget-gated 
   }], { nowMs: Date.parse("2026-12-09T03:00:00.000Z") });
   assert.deepEqual(result.failures[0].failedChecks, ["legacy_automatic_ai_flag_policy_mismatch"]);
 });
+
+
+test("failure inventory preserves bounded test failure names and blocks test-source repair targets", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "oldrepair1",
+      created_at: "2026-12-10T01:00:00.000Z",
+      scope: { patch_target_path: "scripts/test-intelligence-production-rollout-workflow.mjs" },
+      outcome: {
+        error: "isolated_repository_tests_not_verified_pass",
+        checks: [{
+          name: "action_dispatch:run_repository_tests",
+          passed: false,
+          failure_class: "test_failure_unclassified",
+          failed_tests: [
+            "does not retry generated diff failures without exact context-only evidence",
+            "Worker invalidates only the exact stale checkpoint and schedules a bounded retry",
+            "authorization token must not appear"
+          ]
+        }]
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-10T02:00:00.000Z") });
+  assert.equal(result.failures.length, 1);
+  assert.equal(result.failures[0].failureClass, "test_failure_unclassified");
+  assert.equal(result.failures[0].repairTargetClass, "test_source");
+  assert.deepEqual(result.failures[0].failedTests, [
+    "does not retry generated diff failures without exact context-only evidence",
+    "Worker invalidates only the exact stale checkpoint and schedules a bounded retry"
+  ]);
+  assert.equal(result.failures[0].failedTestsTruncated, 1);
+  assert.equal(JSON.stringify(result).includes("authorization token"), false);
+});
