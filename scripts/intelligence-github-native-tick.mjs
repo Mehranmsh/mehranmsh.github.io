@@ -599,6 +599,21 @@ function maskPythonCommentsAndStrings(source) {
   return chars.join("");
 }
 
+export function inspectJavaScriptRelativeImports(sourcePath, source, fileExists = existsSync) {
+  const checks = [];
+  const searchableSource = maskJavaScriptCommentsAndStrings(source);
+  const pattern = /\bfrom\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)|\brequire\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
+  for (const match of searchableSource.matchAll(pattern)) {
+    const specifier = match[1] || match[2] || match[3] || match[4];
+    const target = join(dirname(sourcePath), specifier);
+    const present = fileExists(target) ||
+      [".mjs", ".js", ".cjs", ".json"].some(ext => fileExists(target + ext)) ||
+      [".mjs", ".js", ".cjs"].some(ext => fileExists(join(target, "index" + ext)));
+    checks.push({ source: sourcePath, target: specifier, present });
+  }
+  return checks;
+}
+
 function maskJavaScriptCommentsAndStrings(source) {
   const text = String(source || "");
   const chars = text.split("");
@@ -866,21 +881,14 @@ export function observeGithubNativeFindings() {
       }
       continue;
     }
-    const searchableSource = maskJavaScriptCommentsAndStrings(source);
-    const pattern = /\bfrom\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)|\brequire\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
-    for (const match of searchableSource.matchAll(pattern)) {
-      const specifier = match[1] || match[2] || match[3] || match[4];
-      const target = join(dirname(sourcePath), specifier);
-      const present = existsSync(target) ||
-        [".mjs", ".js", ".cjs", ".json"].some(ext => existsSync(target + ext)) ||
-        [".mjs", ".js", ".cjs"].some(ext => existsSync(join(target, "index" + ext)));
-      importChecks.push({ source: sourcePath, target: specifier, present });
-      if (!present) {
+    for (const check of inspectJavaScriptRelativeImports(sourcePath, source)) {
+      importChecks.push(check);
+      if (!check.present) {
         const repairEligible = isAllowedDiagnosticSourcePath(sourcePath);
         addFinding(findings, "high",
           repairEligible ? "relative_import_target_missing" : "protected_relative_import_target_missing",
-          sourcePath + " -> " + specifier,
-          repairEligible ? { targetPath: sourcePath, missingSpecifier: specifier } : { missingSpecifier: specifier });
+          sourcePath + " -> " + check.target,
+          repairEligible ? { targetPath: sourcePath, missingSpecifier: check.target } : { missingSpecifier: check.target });
       }
     }
   }
