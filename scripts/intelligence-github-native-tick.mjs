@@ -1028,7 +1028,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
   }
   const observed = typeof options.observeFindings === "function" ? options.observeFindings() : observeGithubNativeFindings();
   if (options.diagnosticsOnly === true) {
-    const result = { success: true, mode: "diagnostics_only", executionDisabled: true, reason: "repair_engine_not_certified", baseSha, startedAt, finishedAt: new Date().toISOString(), independence: observed.independence, diagnostics: observed, findings: observed.findings, selfRepair: { skipped: true, reason: "diagnostics_only" }, execution: null, queue: null, nextActions: ["complete_and_certify_repair_engine"] };
+    const result = { success: true, mode: "diagnostics_only", executionDisabled: true, reason: "repair_execution_disabled_by_policy", baseSha, startedAt, finishedAt: new Date().toISOString(), independence: observed.independence, diagnostics: observed, findings: observed.findings, selfRepair: { skipped: true, reason: "diagnostics_only" }, execution: null, queue: null, nextActions: ["run_one_bounded_repair_when_eligible_mission_exists"] };
     if (options.outputPath) writeFileSync(options.outputPath, JSON.stringify(result, null, 2));
     return result;
   }
