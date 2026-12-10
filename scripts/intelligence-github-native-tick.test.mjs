@@ -121,6 +121,28 @@ test("JavaScript relative-import diagnosis does not treat object property keys c
   ]);
 });
 
+
+test("JavaScript relative-import diagnosis handles exported generator and default class declarations", async () => {
+  const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
+  const checks = inspectJavaScriptRelativeImports("src/consumer.mjs", [
+    'export async function* generated() {} /import\\.fake/.test(value);',
+    'export default class Declared {} /require\\.fake/.test(value);',
+    'import "./real-after-exported-declarations.mjs";'
+  ].join("\n"), path => path === "src/real-after-exported-declarations.mjs");
+  assert.deepEqual(checks.map(item => item.target), ["./real-after-exported-declarations.mjs"]);
+});
+
+test("JavaScript relative-import diagnosis keeps imports visible after function and class expressions", async () => {
+  const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
+  const checks = inspectJavaScriptRelativeImports("src/consumer.mjs", [
+    'const factory = function named() {} / import("./function-expression-real.mjs");',
+    'const klass = class Named {} / import("./class-expression-real.mjs");'
+  ].join("\n"), path => path.endsWith("-real.mjs"));
+  assert.deepEqual(checks.map(item => item.target), [
+    "./function-expression-real.mjs",
+    "./class-expression-real.mjs"
+  ]);
+});
 test("Python absolute-import diagnosis resolves local modules and nested packages without flagging external imports", async () => {
   const { inspectPythonAbsoluteImports } = await import("./intelligence-github-native-tick.mjs");
   const files = new Set([
