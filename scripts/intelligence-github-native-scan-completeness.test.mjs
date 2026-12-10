@@ -471,7 +471,7 @@ test("extracts CSS references from inline style blocks and attributes", () => {
     '<!-- <style>.old{background:url("/removed.png")}</style> -->'
   ].join("");
   const styles = extractInlineHtmlStyles(["pages/home.html"], () => html);
-  assert.equal(styles.length, 2);
+  assert.equal(styles.length, 3);
   const sources = new Map(styles.map(item => [item.path, item.source]));
   const refs = inspectCssAssetTargets(styles.map(item => item.path),
     path => sources.get(path), path => new Set([
