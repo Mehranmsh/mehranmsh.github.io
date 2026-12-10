@@ -65,7 +65,7 @@ test("Python from-dot imports recognize symbols exported by the package initiali
   const existing = new Set(["scripts/pkg/__init__.py"]);
   const checks = inspectPythonRelativeImports(
     "scripts/pkg/module.py",
-    "from . import exported_symbol\\n",
+    "from . import exported_symbol\n",
     path => existing.has(path)
   );
   assert.equal(checks.length, 1);
@@ -76,7 +76,7 @@ test("Python from-dot imports still detect a missing submodule when no package i
   const { inspectPythonRelativeImports } = await import("./intelligence-github-native-tick.mjs");
   const checks = inspectPythonRelativeImports(
     "scripts/pkg/module.py",
-    "from . import missing_module\\n",
+    "from . import missing_module\n",
     () => false
   );
   assert.equal(checks.length, 1);
