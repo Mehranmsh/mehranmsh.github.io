@@ -13,6 +13,21 @@ test("diagnostics-only tick observes findings but never creates, claims, or exec
 });
 
 
+test("JavaScript relative-import diagnosis ignores comments and ordinary strings", async () => {
+  const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
+  const files = new Set(["src", "src/real.mjs"]);
+  const checks = inspectJavaScriptRelativeImports("src/consumer.mjs", [
+    'import "./real.mjs";',
+    '// import "./comment-missing.mjs"',
+    '/* require("./block-comment-missing.cjs") */',
+    'const text = "import ./string-missing.mjs";',
+    'const template = "import(./template-missing.mjs)";'
+  ].join("\n"), path => files.has(path));
+  assert.deepEqual(checks.map(item => ({ target: item.target, present: item.present })), [
+    { target: "./real.mjs", present: true }
+  ]);
+});
+
 test("Python relative-import diagnosis handles explicit line continuations", async () => {
   const { inspectPythonRelativeImports } = await import("./intelligence-github-native-tick.mjs");
   const files = new Set(["pkg/subpkg", "pkg/subpkg/available.py"]);
