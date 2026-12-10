@@ -303,3 +303,16 @@ test("repository inspection fails closed when any repository scan read failed", 
   diagnostics.scanCompleteness = { complete: false, readErrors: 1, errors: [{ path: "scripts", operation: "readdir_source_directory" }] };
   assert.equal(dispatchGithubNativeAction("inspect_repository", diagnostics).passed, false);
 });
+
+test("Python absolute-import diagnosis recognizes every declared project dependency root", async () => {
+  const { inspectPythonAbsoluteImports } = await import("./intelligence-github-native-tick.mjs");
+  const checks = inspectPythonAbsoluteImports("ai-singer/server.py", [
+    "import fastapi",
+    "import uvicorn",
+    "import pydantic",
+    "import numpy",
+    "import torch",
+    "from playwright.sync_api import sync_playwright"
+  ].join("\\n"), () => false);
+  assert.deepEqual(checks, []);
+});
