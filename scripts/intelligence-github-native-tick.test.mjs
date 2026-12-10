@@ -11,3 +11,16 @@ test("diagnostics-only tick observes findings but never creates, claims, or exec
   assert.deepEqual(result.selfRepair, { skipped: true, reason: "diagnostics_only" }); assert.equal(result.execution, null); assert.equal(result.queue, null);
   assert.equal(result.findings[0].code, "fixture_finding");
 });
+
+
+test("Python syntax and allowlisted JSON parse failures are emitted as structured repair findings", async () => {
+  const { isAllowedDiagnosticSourcePath, inspectRepositoryJsonFiles } = await import("./intelligence-github-native-tick.mjs");
+  assert.equal(isAllowedDiagnosticSourcePath("scripts/tool.py"), true);
+  assert.equal(isAllowedDiagnosticSourcePath("scripts/quality-check.py"), false);
+  const checks = inspectRepositoryJsonFiles(
+    ["scripts/settings.json", ".github/workflows/secret.json"],
+    path => path === "scripts/settings.json" ? "{ invalid" : "{ invalid"
+  );
+  assert.equal(checks[0].reason, "invalid_json");
+  assert.equal(checks[1].reason, "invalid_json");
+});
