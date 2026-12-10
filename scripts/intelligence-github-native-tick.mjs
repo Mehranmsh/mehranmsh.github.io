@@ -880,7 +880,7 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
         // "from . import name" may resolve to a package attribute rather than a submodule.
         // When __init__.py exists, do not report an absent submodule as missing:
         // static inspection cannot safely distinguish exported attributes from missing modules.
-        if (packageInitializerExists && !submoduleExists) continue;
+        if (!beyondPackageRoot && packageInitializerExists && !submoduleExists) continue;
         targetChecks.push({
           target: `${".".repeat(level)}${name}`,
           candidates: candidatesForName
