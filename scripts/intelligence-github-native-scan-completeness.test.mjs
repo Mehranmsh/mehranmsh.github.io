@@ -32,7 +32,7 @@ test("CSS asset scanning ignores comments while preserving comment markers insid
     '/* a multiline comment',
     '   url("/missing/multiline.png")',
     '*/'
-  ].join("\\n");
+  ].join("\n");
   const checks = extractCssAssetReferences(["styles/site.css"], () => css);
   assert.deepEqual(checks.map(item => item.source), [
     "/assets/hero.png",
