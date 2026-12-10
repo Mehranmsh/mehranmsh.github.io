@@ -189,7 +189,7 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
         "cd \"$mount\"",
         "node --check worker.js",
         "if grep -q 'debugger;' scripts/example.js; then exit 93; fi",
-        "printf '%s\\n' 'TAP version 13' '1..1' 'ok 1 - deterministic patch applied' '# tests 1' '# suites 0' '# pass 1' '# fail 0' '# cancelled 0' '# skipped 0' '# todo 0' '# duration_ms 1'"
+        "printf '%s\n' 'TAP version 13' '1..1' 'ok 1 - deterministic patch applied' '# tests 1' '# suites 0' '# pass 1' '# fail 0' '# cancelled 0' '# skipped 0' '# todo 0' '# duration_ms 1'"
       ].join("\n") + "\n");
       chmodSync(dockerPath, 0o755);
     }
@@ -341,10 +341,10 @@ test("executes Python and JSON validators against valid and invalid files", t =>
     process.chdir(root);
     mkdirSync("scripts", { recursive: true });
 
-    writeFileSync("scripts/valid.py", "value = 42\\n");
-    writeFileSync("scripts/invalid.py", "def broken(:\\n");
-    writeFileSync("scripts/valid.json", "{\\\"enabled\\\":true}\\n");
-    writeFileSync("scripts/invalid.json", "{\\\"enabled\\\":}\\n");
+    writeFileSync("scripts/valid.py", "value = 42\n");
+    writeFileSync("scripts/invalid.py", "def broken(:\n");
+    writeFileSync("scripts/valid.json", "{\\\"enabled\\\":true}\n");
+    writeFileSync("scripts/invalid.json", "{\\\"enabled\\\":}\n");
 
     for (const target of ["scripts/valid.py", "scripts/valid.json"]) {
       execFileSync("sh", ["-c", buildRepairTargetValidationCommand(target)]);
