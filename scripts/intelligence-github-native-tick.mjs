@@ -734,7 +734,7 @@ function maskJavaScriptCommentsAndStrings(source) {
       braceStack.push(pendingControlBlock || pendingDeclarationBlock || opensClassDeclaration);
       pendingControlBlock = false;
       pendingDeclarationBlock = false;
-      pendingClassBody = false;
+      if (opensClassDeclaration) pendingClassBody = false;
       canStartRegex = true;
     }
     else if (c === "}") canStartRegex = braceStack.pop() === true;
