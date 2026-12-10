@@ -75,6 +75,28 @@ test("does not mistake dynamic script markup for missing targets while preservin
 });
 
 
+
+test("HTML tag parsing preserves attributes after greater-than signs inside quoted values", () => {
+  const html = [
+    '<script data-note="a > b" src="/assets/real-external.js"></script>',
+    '<script data-note="a > b">const inlineAfterQuotedGreaterThan = 1;</script>',
+    '<img data-note="a > b" src="/assets/quoted-image.png">',
+    '<video data-note=\'a > b\' poster="/assets/quoted-poster.png"></video>'
+  ].join("\\n");
+
+  assert.deepEqual(
+    extractExternalHtmlScripts(["index.html"], () => html).map(item => item.source),
+    ["/assets/real-external.js"]
+  );
+  const inline = extractInlineHtmlScripts(["index.html"], () => html);
+  assert.equal(inline.length, 1);
+  assert.match(inline[0].source, /inlineAfterQuotedGreaterThan/);
+  assert.deepEqual(
+    extractHtmlMediaReferences(["index.html"], () => html).map(item => item.source),
+    ["/assets/quoted-image.png", "/assets/quoted-poster.png"]
+  );
+});
+
 test("script diagnostics require exact src and type attribute names", () => {
   const html = [
     '<script data-src="/assets/fake-external.js" data-type="module">const inlineOne = 1;</script>',
