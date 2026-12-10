@@ -704,14 +704,18 @@ function maskJavaScriptCommentsAndStrings(source) {
         const boundary = Math.max(prefix.lastIndexOf(";"), prefix.lastIndexOf("{"),
           prefix.lastIndexOf("}"), prefix.lastIndexOf("\n"));
         const statementPrefix = prefix.slice(boundary + 1).trim();
-        pendingClassBody = /^(?:(?:export(?:\s+default)?|export\s+default))?$/.test(statementPrefix);
+        const nextToken = text.slice(end).match(/\S/)?.[0] || "";
+        pendingClassBody = ![":", "(", ",", "}", "=", ";"].includes(nextToken)
+          && /^(?:(?:export(?:\s+default)?|export\s+default))?$/.test(statementPrefix);
       }
       if (word === "function") {
         const prefix = text.slice(0, i);
         const boundary = Math.max(prefix.lastIndexOf(";"), prefix.lastIndexOf("{"),
           prefix.lastIndexOf("}"), prefix.lastIndexOf("\n"));
         const statementPrefix = prefix.slice(boundary + 1).trim();
-        pendingFunctionParams = /^(?:(?:export(?:\s+default)?(?:\s+async)?|async))?$/.test(statementPrefix);
+        const nextToken = text.slice(end).match(/\S/)?.[0] || "";
+        pendingFunctionParams = ![":", "(", ",", "}", "=", ";"].includes(nextToken)
+          && /^(?:(?:export(?:\s+default)?(?:\s+async)?|async))?$/.test(statementPrefix);
       }
       i = end - 1; continue;
     }
