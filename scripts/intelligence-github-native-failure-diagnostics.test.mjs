@@ -93,8 +93,12 @@ test("bounded repair runner error codes create safe recent-failure findings", ()
     missionId: "repair12",
     failedChecks: ["isolated_repair_tests_failed"]
   }]);
-  assert.equal(result.findings.length, 1);
-  assert.equal(result.findings[0].code, "recent_github_native_mission_failure");
+  assert.equal(result.findings.length, 2);
+  assert.deepEqual(result.findings.map(finding => finding.code).sort(), [
+    "failed_mission_outcome_unrecognized",
+    "recent_github_native_mission_failure"
+  ]);
+  assert.equal(result.findings.find(finding => finding.code === "recent_github_native_mission_failure").severity, "medium");
   assert.equal(JSON.stringify(result).includes("private repair objective"), false);
   assert.equal(JSON.stringify(result).includes("raw-token"), false);
 });
