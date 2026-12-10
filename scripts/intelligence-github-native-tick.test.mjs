@@ -94,6 +94,19 @@ test("Python absolute-import diagnosis resolves local modules and nested package
   ]);
 });
 
+test("Python absolute-import diagnosis reports missing top-level local modules but ignores known external modules", async () => {
+  const { inspectPythonAbsoluteImports } = await import("./intelligence-github-native-tick.mjs");
+  const checks = inspectPythonAbsoluteImports("ai-singer/server.py", [
+    "from missing_local_module import Missing",
+    "import fastapi",
+    "from pathlib import Path",
+    "import numpy as np"
+  ].join("\n"), () => false, new Set(["fastapi", "pathlib", "numpy"]));
+  assert.deepEqual(checks.map(item => ({ target: item.target, present: item.present })), [
+    { target: "missing_local_module", present: false }
+  ]);
+});
+
 test("Python absolute-import diagnosis handles explicit line continuations", async () => {
   const { inspectPythonAbsoluteImports } = await import("./intelligence-github-native-tick.mjs");
   const files = new Set([
