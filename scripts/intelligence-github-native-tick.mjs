@@ -568,7 +568,7 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
     for (let index = 1; index < level && !beyondPackageRoot; index += 1) base = dirname(base);
     const modulePath = module ? join(base, ...module.split(".")) : base;
     const candidates = beyondPackageRoot ? [] : module
-      ? [modulePath + ".py", join(modulePath, "__init__.py")]
+      ? [modulePath, modulePath + ".py", join(modulePath, "__init__.py")]
       : [];
     if (!module) {
       const remainder = text.slice(match.index + match[0].length);
