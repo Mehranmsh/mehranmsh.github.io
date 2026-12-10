@@ -259,11 +259,11 @@ export function extractInlineHtmlStyles(htmlFiles, readSource = path => readFile
     catch (error) { noteScanReadError(onReadError, pagePath, "read_inline_html_styles", error); continue; }
     const staticHtml = maskHtmlRawTextElements(html, { preserveBlocks: ["style"] });
     let index = 0;
-    for (const match of staticHtml.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) {
+    for (const match of staticHtml.matchAll(/<style\b((?:"[^"]*"|'[^']*'|[^'">])*)>([\s\S]*?)<\/style\s*>/gi)) {
       index += 1;
-      styles.push({ path: pagePath + "#inline-style-" + index, source: match[1] || "" });
+      styles.push({ path: pagePath + "#inline-style-" + index, source: match[2] || "" });
     }
-    const attributeHtml = staticHtml.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, " ");
+    const attributeHtml = staticHtml.replace(/<style\b((?:"[^"]*"|'[^']*'|[^'">])*)>[\s\S]*?<\/style\s*>/gi, " ");
     for (const match of attributeHtml.matchAll(/(?:^|\s)style\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'\x60=<>]+))/gi)) {
       index += 1;
       styles.push({ path: pagePath + "#inline-style-attribute-" + index, source: match[1] ?? match[2] ?? match[3] ?? "" });
