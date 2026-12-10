@@ -88,3 +88,41 @@ test("applies a validated deletion and rejects a patch targeting another file", 
     summary: "Append a focused regression test", diff: wrongPath
   }).code, "path_not_allowed");
 });
+
+
+test("applies multi-file patches atomically against one immutable base", async () => {
+  const { applyValidatedPatchesInMemory } = await import("./intelligence-patch-apply.mjs");
+  const firstPath = "scripts/first.mjs";
+  const secondPath = "scripts/second.mjs";
+  const firstDiff = `--- a/${firstPath}
++++ b/${firstPath}
+@@ -1,0 +2,1 @@
++export const first = true;
+`;
+  const secondDiff = `--- a/${secondPath}
++++ b/${secondPath}
+@@ -1,0 +2,1 @@
++export const second = true;
+`;
+  const result = applyValidatedPatchesInMemory({
+    baseSha, expectedBaseSha: baseSha, summary: "Apply two coordinated bounded source changes",
+    files: [
+      { targetPath: firstPath, source: "export const original = true;\\n", diff: firstDiff },
+      { targetPath: secondPath, source: "export const original = false;\\n", diff: secondDiff }
+    ]
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.mode, "in_memory_atomic");
+  assert.equal(result.files.length, 2);
+  assert.match(result.files[0].content, /first = true/);
+  assert.match(result.files[1].content, /second = true/);
+  const rejected = applyValidatedPatchesInMemory({
+    baseSha, expectedBaseSha: baseSha, summary: "Reject the complete set when one target is stale",
+    files: [
+      { targetPath: firstPath, source: "export const original = true;\\n", diff: firstDiff },
+      { targetPath: secondPath, source: "different source\\n", diff: secondDiff }
+    ]
+  });
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.code, "context_mismatch");
+});
