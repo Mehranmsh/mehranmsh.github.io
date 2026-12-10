@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractHtmlMediaReferences, inspectHtmlMediaTargets } from "./intelligence-github-native-tick.mjs";
+import {
+  extractHtmlMediaReferences, inspectHtmlMediaTargets,
+  extractExternalHtmlScripts, extractInlineHtmlScripts
+} from "./intelligence-github-native-tick.mjs";
 
 test("discovers local image, media, stylesheet, icon, manifest and srcset targets", () => {
   const html = [
@@ -69,4 +72,27 @@ test("does not mistake dynamic script markup for missing targets while preservin
   assert.equal(result.length, 1);
   assert.equal(result[0].present, false);
   assert.equal(result[0].targetPath, "assets/absent.png");
+});
+
+
+test("script diagnostics require exact src and type attribute names", () => {
+  const html = [
+    '<script data-src="/assets/fake-external.js" data-type="module">const inlineOne = 1;</script>',
+    '<script src="/assets/real-external.js"></script>',
+    '<script data-src="/assets/also-fake.js">const inlineTwo = 2;</script>',
+    '<script type="module">const inlineModule = 3;</script>'
+  ].join("\n");
+
+  assert.deepEqual(
+    extractExternalHtmlScripts(["index.html"], () => html).map(item => item.source),
+    ["/assets/real-external.js"]
+  );
+  const inline = extractInlineHtmlScripts(["index.html"], () => html);
+  assert.equal(inline.length, 3);
+  assert.deepEqual(inline.map(item => item.module), [false, false, true]);
+  assert.deepEqual(inline.map(item => item.source.trim()), [
+    "const inlineOne = 1;",
+    "const inlineTwo = 2;",
+    "const inlineModule = 3;"
+  ]);
 });
