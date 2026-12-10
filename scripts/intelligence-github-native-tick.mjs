@@ -701,9 +701,9 @@ function maskJavaScriptCommentsAndStrings(source) {
       if (word === "function") {
         const prefix = text.slice(0, i);
         const boundary = Math.max(prefix.lastIndexOf(";"), prefix.lastIndexOf("{"),
-          prefix.lastIndexOf("}"), prefix.lastIndexOf("\\n"));
+          prefix.lastIndexOf("}"), prefix.lastIndexOf("\n"));
         const statementPrefix = prefix.slice(boundary + 1).trim();
-        pendingFunctionParams = /^(?:(?:export(?:\\s+default)?(?:\\s+async)?|async))?$/.test(statementPrefix);
+        pendingFunctionParams = /^(?:(?:export(?:\s+default)?(?:\s+async)?|async))?$/.test(statementPrefix);
       }
       i = end - 1; continue;
     }
