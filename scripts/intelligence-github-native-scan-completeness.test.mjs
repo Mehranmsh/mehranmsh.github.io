@@ -46,7 +46,7 @@ test("CSS asset scanning ignores url and import-like text inside CSS strings", (
     '.label::after { content: \'@import "/missing/from-content.css"\'; }',
     '.hero { background: url("/assets/real.png"); }',
     '@import "/assets/real.css";'
-  ].join("\\n");
+  ].join("\n");
   const references = extractCssAssetReferences(["styles/site.css"], () => css);
   assert.deepEqual(references.map(item => item.source), [
     "/assets/real.png",
