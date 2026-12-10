@@ -9,7 +9,7 @@ import { readFileSync, existsSync, writeFileSync, readdirSync, mkdtempSync, rmSy
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
-import { isAllowedPatchPath, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { buildIntelligenceStaticSecurityAudit } from "./intelligence-static-security-audit.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
