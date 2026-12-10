@@ -223,3 +223,41 @@ test("failure inventory preserves bounded test failure names and blocks test-sou
   assert.equal(result.failures[0].failedTestsTruncated, 1);
   assert.equal(JSON.stringify(result).includes("authorization token"), false);
 });
+
+
+test("historical failed missions are classified separately without becoming active repair findings", () => {
+  const result = analyzeRecentGithubNativeFailures([
+    { mission: {
+      id: "historic1",
+      created_at: "2026-12-01T10:00:00.000Z",
+      outcome: { failed_checks: ["wrangler_parse", "path_exists:worker.js", "private-raw-check"] }
+    } },
+    { mission: {
+      id: "historic2",
+      created_at: "2026-12-02T10:00:00.000Z",
+      outcome: { error: "private-provider-payload" }
+    } },
+    { mission: {
+      id: "current01",
+      created_at: "2026-12-10T11:30:00.000Z",
+      outcome: { failed_checks: ["action_dispatch:run_repository_tests"] }
+    } }
+  ], { nowMs: Date.parse("2026-12-10T12:00:00.000Z") });
+
+  assert.equal(result.recordsOutsideWindow, 2);
+  assert.equal(result.historicalRecordsWithRecognizedFailure, 1);
+  assert.equal(result.historicalRecordsWithoutRecognizedFailure, 1);
+  assert.deepEqual(result.historicalFailureCountsByCode, {
+    critical_path_missing: 1,
+    wrangler_config_parse_failed: 1
+  });
+  assert.deepEqual(result.historicalFailures, [{
+    missionId: "historic1",
+    failedChecks: ["critical_path_missing", "wrangler_config_parse_failed"]
+  }]);
+  assert.deepEqual(result.findings.map(finding => finding.code), [
+    "recent_github_native_mission_failure"
+  ]);
+  assert.equal(JSON.stringify(result).includes("private-raw-check"), false);
+  assert.equal(JSON.stringify(result).includes("private-provider-payload"), false);
+});
