@@ -221,7 +221,8 @@ export function claimNextGithubNativeMission() {
  * successful merely because a path exists or another action passed.
  */
 export function dispatchGithubNativeAction(action, diagnostics = {}, { baseSha } = {}) {
-  const completeScan = diagnostics.sourceScan &&
+  const completeScan = diagnostics.scanCompleteness?.complete === true &&
+    diagnostics.sourceScan &&
     diagnostics.sourceScan.truncated === false &&
     Number.isSafeInteger(diagnostics.sourceScan.filesDiscovered) &&
     diagnostics.sourceScan.filesDiscovered > 0 &&
