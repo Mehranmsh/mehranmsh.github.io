@@ -23,6 +23,7 @@ on:
       - ".github/workflows/intelligence-worker-d1-diagnostic.yml"
       - ".github/workflows/intelligence-github-native.yml"
       - ".github/workflows/intelligence-github-native.yml"
+      - ".github/workflows/intelligence-github-native.yml"
   pull_request:
     paths:
       - "index.html"
