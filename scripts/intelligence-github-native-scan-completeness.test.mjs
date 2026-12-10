@@ -466,19 +466,22 @@ test("extracts CSS references from inline style blocks and attributes", () => {
   const html = [
     '<style>.hero{background:url("../img/hero.svg")} @import "/css/theme.css";</style>',
     '<div style="mask:url(\'/icons/mask.svg\')"></div>',
+    '<div style=background:url(/icons/unquoted.svg)></div>',
+    '<div data-style=background:url(/icons/false-positive.svg)></div>',
     '<script>const fake = \'<style>.x{background:url(\\"/fake.png\\")}</style>\';</script>',
     '<!-- <style>.old{background:url("/removed.png")}</style> -->'
   ].join("");
   const styles = extractInlineHtmlStyles(["pages/home.html"], () => html);
-  assert.equal(styles.length, 2);
+  assert.equal(styles.length, 3);
   const sources = new Map(styles.map(item => [item.path, item.source]));
   const refs = inspectCssAssetTargets(styles.map(item => item.path),
     path => sources.get(path), path => new Set([
-      "img/hero.svg", "css/theme.css", "icons/mask.svg"
+      "img/hero.svg", "css/theme.css", "icons/mask.svg", "icons/unquoted.svg"
     ]).has(path));
   assert.deepEqual(refs.map(item => [item.targetPath, item.present]), [
     ["img/hero.svg", true],
     ["css/theme.css", true],
-    ["icons/mask.svg", true]
+    ["icons/mask.svg", true],
+    ["icons/unquoted.svg", true]
   ]);
 });
