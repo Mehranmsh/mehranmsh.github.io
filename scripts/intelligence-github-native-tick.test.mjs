@@ -13,7 +13,7 @@ test("diagnostics-only tick observes findings but never creates, claims, or exec
 });
 
 
-test("Python syntax and allowlisted JSON parse failures are emitted as structured repair findings", async () => {
+test("Python syntax and allowlisted JSON parse targets pass the diagnostic eligibility gate", async () => {
   const { isAllowedDiagnosticSourcePath, inspectRepositoryJsonFiles } = await import("./intelligence-github-native-tick.mjs");
   assert.equal(isAllowedDiagnosticSourcePath("scripts/tool.py"), true);
   assert.equal(isAllowedDiagnosticSourcePath("scripts/quality-check.py"), false);
