@@ -35,7 +35,7 @@ test("JavaScript relative-import diagnosis scans template expressions and ignore
     'const pattern = /https?:\\/\\/import\\("\\.\\/regex-missing.mjs"\\)\\/\\* fake \\*\\//;',
     'const nested = `value: ${(() => import("./inside.mjs"))()}`;',
     'import "./after-regex.mjs";'
-  ].join("\\n"), path => files.has(path));
+  ].join("\n"), path => files.has(path));
   assert.deepEqual(checks.map(item => ({ target: item.target, present: item.present })), [
     { target: "./inside.mjs", present: true },
     { target: "./after-regex.mjs", present: true }
