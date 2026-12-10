@@ -555,11 +555,56 @@ export function isImportDiagnosticSourcePath(path) {
     !isTestSourcePath(path);
 }
 
+function maskPythonCommentsAndStrings(source) {
+  const text = String(source || "");
+  const chars = [...text];
+  let quote = "";
+  let triple = false;
+  let escaped = false;
+  let comment = false;
+  for (let index = 0; index < chars.length; index += 1) {
+    const character = chars[index];
+    if (comment) {
+      if (character === "\n" || character === "\r") comment = false;
+      else chars[index] = " ";
+      continue;
+    }
+    if (quote) {
+      if (character !== "\n" && character !== "\r") chars[index] = " ";
+      if (escaped) { escaped = false; continue; }
+      if (character === "\\") { escaped = true; continue; }
+      if (triple) {
+        if (character === quote && chars[index + 1] === quote && chars[index + 2] === quote) {
+          chars[index + 1] = " ";
+          chars[index + 2] = " ";
+          index += 2;
+          quote = "";
+          triple = false;
+        }
+      } else if (character === quote) quote = "";
+      continue;
+    }
+    if (character === "#") { comment = true; chars[index] = " "; continue; }
+    if (character === "'" || character === '"') {
+      quote = character;
+      triple = chars[index + 1] === character && chars[index + 2] === character;
+      chars[index] = " ";
+      if (triple) {
+        chars[index + 1] = " ";
+        chars[index + 2] = " ";
+        index += 2;
+      }
+    }
+  }
+  return chars.join("");
+}
+
 export function inspectPythonRelativeImports(sourcePath, source, fileExists = existsSync) {
   const checks = [];
   const text = String(source || "");
+  const searchable = maskPythonCommentsAndStrings(text);
   const pattern = /^\s*from\s+(\.+)([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)?\s+import\b/gm;
-  for (const match of text.matchAll(pattern)) {
+  for (const match of searchable.matchAll(pattern)) {
     const level = match[1].length;
     const module = match[2] || "";
     let base = dirname(sourcePath);
