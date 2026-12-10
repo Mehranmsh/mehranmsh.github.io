@@ -342,7 +342,7 @@ test("detects literal Python dynamic imports while ignoring comments, strings, a
     "# __import__('commented_out')",
     "message = \"importlib.import_module('string_only')\"",
     "importlib.import_module('json')"
-  ].join("\\n"), path => exists.has(path), new Set(["json"]));
+  ].join("\n"), path => exists.has(path), new Set(["json"]));
   assert.deepEqual(checks.map(item => [item.target, item.present]), [
     ["local_mod", true],
     ["inside", true],
