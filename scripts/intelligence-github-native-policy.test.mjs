@@ -247,7 +247,16 @@ test("GitHub-native diagnosis resolves every relative import in the checked-in c
     syntaxFailures: observed.syntaxChecks.filter(item => item.passed !== true).slice(0, 10),
     dispatch: inspectionDispatch
   }));
-  assert.equal(dispatchGithubNativeAction("repository_quality_check", observed).passed, true);
+  const qualityDispatch = dispatchGithubNativeAction("repository_quality_check", observed);
+  assert.equal(qualityDispatch.passed, true, JSON.stringify({
+    workflowChecks: observed.workflowChecks,
+    isolationChecks: observed.isolationChecks,
+    aiBudgetChecks: observed.aiBudgetChecks,
+    queueMalformed: observed.queueIntegrity?.malformed,
+    sourceScan: observed.sourceScan,
+    importScan: observed.importScan,
+    dispatch: qualityDispatch
+  }));
   assert.equal(dispatchGithubNativeAction("source_security_audit", observed).passed, true);
   assert.ok(observed.syntaxChecks.every(item => item.passed === true));
   assert.ok(observed.workflowInventory.length > 0);
