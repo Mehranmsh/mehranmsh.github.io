@@ -86,7 +86,7 @@ test("Python absolute-import diagnosis resolves local modules and nested package
     "import fastapi",
     "# from pkg.fake import Thing",
     "message = 'import pkg.fake'"
-  ].join("\\n"), path => files.has(path));
+  ].join("\n"), path => files.has(path));
   assert.deepEqual(checks.map(item => ({ target: item.target, present: item.present })), [
     { target: "job_schema", present: true },
     { target: "pkg", present: true },
