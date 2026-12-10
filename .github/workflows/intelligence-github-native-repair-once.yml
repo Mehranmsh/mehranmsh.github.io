@@ -1,0 +1,85 @@
+name: MEHRAN INTELLIGENCE — one bounded repair
+
+on:
+  workflow_dispatch:
+    inputs:
+      execute_one_repair:
+        description: "Execute exactly one already-queued, allowlisted repair mission"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: mehran-intelligence-github-native
+  cancel-in-progress: false
+
+jobs:
+  one-bounded-repair:
+    if: github.ref == 'refs/heads/main' && inputs.execute_one_repair == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED: "false"
+      MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER: "true"
+      MEHRAN_REPAIR_DOCKER_IMAGE: mehran-repair-runner:${{ github.sha }}
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+      GITHUB_RUN_ID: ${{ github.run_id }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+
+      - name: Confirm one bounded queued mission exists
+        id: mission
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { listGithubNativeMissions } from "./scripts/intelligence-github-native-queue.mjs";
+          import { isBoundedGithubNativeRepairMission, isAllowedGithubNativeRepairTarget } from "./scripts/intelligence-github-native-repair-runner.mjs";
+          const candidates = listGithubNativeMissions("queued").filter(({mission}) =>
+            isBoundedGithubNativeRepairMission(mission) &&
+            isAllowedGithubNativeRepairTarget(mission.scope?.patch_target_path) &&
+            mission.base_sha === process.env.GITHUB_SHA
+          );
+          if (candidates.length === 0) {
+            console.log("No current-base bounded production repair is queued; nothing executed.");
+            process.exit(0);
+          }
+          console.log("One bounded mission is eligible. Runner will process only the first candidate.");
+          NODE
+
+      - name: Run policy and repair-runner tests
+        run: node --test scripts/intelligence-github-native-policy.test.mjs scripts/intelligence-github-native-repair-runner.test.mjs
+
+      - name: Build isolated repair image
+        run: docker build --file scripts/intelligence-github-native-repair-runner.Dockerfile --tag "${MEHRAN_REPAIR_DOCKER_IMAGE}" .
+
+      - name: Execute one repair and open PR (auto-merge disabled)
+        env:
+          MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
+          MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-github-native-repair-runner.mjs | tee "$RUNNER_TEMP/repair-result.json"
+          cat "$RUNNER_TEMP/repair-result.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Persist mission state
+        run: |
+          set -euo pipefail
+          git config user.name "Mehranmsh Intelligence"
+          git config user.email "actions@users.noreply.github.com"
+          git add intelligence/github-native/queue intelligence/github-native/awaiting_merge intelligence/github-native/completed intelligence/github-native/failed
+          if git diff --cached --quiet; then
+            echo "No mission state changed."
+          else
+            git commit -m "chore(intelligence): record one bounded repair outcome"
+            git push origin HEAD:main
+          fi
