@@ -569,7 +569,7 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
     const modulePath = module ? join(base, ...module.split(".")) : base;
     const candidates = beyondPackageRoot ? [] : module
       ? [modulePath + ".py", join(modulePath, "__init__.py")]
-      : [];
+      : [join(base, "__init__.py")];
     if (!module) {
       const remainder = text.slice(match.index + match[0].length);
       const lines = remainder.split(/\r?\n/);
