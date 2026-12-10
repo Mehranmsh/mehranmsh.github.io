@@ -781,7 +781,8 @@ export function observeGithubNativeFindings() {
   const jsonChecks = inspectRepositoryJsonFiles(jsonFiles, undefined, onScanReadError);
   for (const check of jsonChecks) {
     if (!check.passed && check.reason === "invalid_json") {
-      addFinding(findings, "high", "repository_json_invalid", check.path + ": " + check.detail,\n        isAllowedAIPatchTarget(check.path) ? { targetPath: check.path } : {});
+      addFinding(findings, "high", "repository_json_invalid", check.path + ": " + check.detail,
+        isAllowedAIPatchTarget(check.path) ? { targetPath: check.path } : {});
     }
   }
   const workflowFiles = collectWorkflowFiles(onScanReadError);
