@@ -730,7 +730,8 @@ function maskJavaScriptCommentsAndStrings(source) {
       canStartRegex = pendingControlBlock || pendingDeclarationBlock;
     }
     else if (c === "{") {
-      braceStack.push(pendingControlBlock || pendingDeclarationBlock || pendingClassBody);
+      const opensClassDeclaration = pendingClassBody && parenStack.length === 0;
+      braceStack.push(pendingControlBlock || pendingDeclarationBlock || opensClassDeclaration);
       pendingControlBlock = false;
       pendingDeclarationBlock = false;
       pendingClassBody = false;
