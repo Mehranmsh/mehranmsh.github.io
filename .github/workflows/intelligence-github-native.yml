@@ -61,7 +61,7 @@ jobs:
           persist-credentials: true
 
       - name: Bridge private inbox → github-native queue (no D1)
-        if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
+        if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true' && env.GITHUB_NATIVE_DIAGNOSTICS_ONLY != 'true'
         id: inbox_bridge
         env:
           # Prefer the dedicated reports token (private repo). Fall back to GITHUB_TOKEN only if granted.
@@ -128,7 +128,7 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Persist queue/results through a state branch and PR
-        if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
+        if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true' && env.GITHUB_NATIVE_DIAGNOSTICS_ONLY != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_RUN_ID: ${{ github.run_id }}
