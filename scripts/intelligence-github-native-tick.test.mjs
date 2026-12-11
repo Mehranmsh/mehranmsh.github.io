@@ -68,7 +68,7 @@ test("JavaScript relative-import diagnosis ignores comments and ordinary strings
     '/* require("./block-comment-missing.cjs") */',
     "const text = 'import \"./string-missing.mjs\"';",
     'const template = `import("./template-missing.mjs")`;'
-  ].join("\n"), path => files.has(path));
+  ].join("\n");
   assert.deepEqual(checks.map(item => ({ target: item.target, present: item.present })), [
     { target: "./real.mjs", present: true }
   ]);
@@ -395,7 +395,7 @@ test("JavaScript DOM event inventory counts direct calls but ignores comments an
     "button.addEventListener('click', onClick);",
     "window?.addEventListener('resize', onResize);",
     "button.removeEventListener('click', onClick);",
-    "const pattern = /element\\\\.addEventListener\\\\(/;"
+    "const pattern = /element\.addEventListener\(/;"
   ].join("\\n");
   assert.deepEqual(inspectJavaScriptDomEventBindings(["fixture.js"], () => source), {
     filesChecked: 1,
