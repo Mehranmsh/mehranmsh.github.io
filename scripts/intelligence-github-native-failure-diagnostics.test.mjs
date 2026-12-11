@@ -216,11 +216,9 @@ test("failure inventory preserves bounded test failure names and blocks test-sou
   assert.equal(result.failures.length, 1);
   assert.equal(result.failures[0].failureClass, "test_failure_unclassified");
   assert.equal(result.failures[0].repairTargetClass, "test_source");
-  assert.deepEqual(result.failures[0].failedTests, [
-    "does not retry generated diff failures without exact context-only evidence",
-    "Worker invalidates only the exact stale checkpoint and schedules a bounded retry"
-  ]);
-  assert.equal(result.failures[0].failedTestsTruncated, 1);
+  assert.equal(Object.hasOwn(result.failures[0], "failedTests"), false);
+  assert.equal(Object.hasOwn(result.failures[0], "failedTestsTruncated"), false);
+  assert.equal(JSON.stringify(result).includes("does not retry generated diff failures"), false);
   assert.equal(JSON.stringify(result).includes("authorization token"), false);
 });
 
