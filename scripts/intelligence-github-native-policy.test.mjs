@@ -477,19 +477,22 @@ test("preserves bounded same-commit test failure details for diagnosis", () => {
   assert.equal(result.detail, "same_commit_repository_tests_failed");
 });
 
-test("GitHub-native workflow enables GitHub-only deterministic repair without Worker credentials", () => {
+test("GitHub-native workflow keeps diagnosis armed and gates repair until certification", () => {
   const workflow = readFileSync(new URL("../.github/workflows/intelligence-github-native.yml", import.meta.url), "utf8");
   assert.match(workflow, /MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED:\s*"true"/);
-  assert.match(workflow, /GITHUB_NATIVE_DIAGNOSTICS_ONLY:\s*"false"/);
+  assert.match(workflow, /GITHUB_NATIVE_DIAGNOSTICS_ONLY:\s*"true"/);
   assert.match(workflow, /permissions:\s*\n\s+contents:\s*write\n\s+pull-requests:\s*write/);
   assert.doesNotMatch(workflow, /mehran-msh-auth\.mehran79mehran\.workers\.dev|MEHRAN_ORCHESTRATOR_TOKEN/);
   assert.doesNotMatch(workflow, /- "intelligence\/github-native\/\*\*"/);
   const inboxStep = workflow.match(/- name: Bridge private inbox → github-native queue \(no D1\)([\s\S]*?)(?=\n      - name:|$)/);
   assert.ok(inboxStep, "private inbox bridge must remain present");
   assert.match(inboxStep[1], /if:\s*env\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'/);
+  const certificationStep = workflow.match(/- name: Validate isolated repairer with controlled test fixtures([\s\S]*?)(?=\n      - name:|$)/);
+  assert.ok(certificationStep, "isolated repairer certification must run separately");
+  assert.match(certificationStep[1], /node --test scripts\/intelligence-github-native-repair-runner\.test\.mjs/);
   const runnerStep = workflow.match(/- name: Execute one bounded repair and open a gated PR([\s\S]*?)(?=\n      - name:|$)/);
   assert.ok(runnerStep, "bounded repair workflow step must remain present");
-  assert.match(runnerStep[1], /if:\s*env\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'/);
+  assert.match(runnerStep[1], /if:\s*env\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true' && env\.GITHUB_NATIVE_DIAGNOSTICS_ONLY != 'true'/);
   assert.match(runnerStep[1], /MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED:\s*"true"/);
   assert.doesNotMatch(runnerStep[1], /MEHRAN_AGENT_URL|MEHRAN_ORCHESTRATOR_TOKEN/);
 });
