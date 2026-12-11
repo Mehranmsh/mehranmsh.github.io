@@ -52,7 +52,7 @@ export function buildGithubNativeNextActions(findings = [], operationalRisks = [
   const hasOperationalRisks = Array.isArray(operationalRisks) && operationalRisks.length > 0;
   return [
     ...(hasFindings ? ["repair_reported_diagnostic_findings"] : []),
-    ...(hasOperationalRisks ? ["review_scheduled_cloudflare_worker_quota_paths"] : []),
+    ...(hasOperationalRisks ? ["review_legacy_worker_scheduler_paths"] : []),
     ...(!hasFindings && !hasOperationalRisks ? ["continue_github_native_schedule"] : [])
   ];
 }

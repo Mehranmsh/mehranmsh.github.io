@@ -5,7 +5,7 @@ import { runGithubNativeIntelligenceTick, buildGithubNativeNextActions, inspectH
 test("GitHub-native next-action contract preserves finding and risk actions together", () => {
   assert.deepEqual(
     buildGithubNativeNextActions([{ severity: "high", code: "finding" }], [{ code: "risk" }]),
-    ["repair_reported_diagnostic_findings", "review_scheduled_cloudflare_worker_quota_paths"]
+    ["repair_reported_diagnostic_findings", "review_legacy_worker_scheduler_paths"]
   );
   assert.deepEqual(
     buildGithubNativeNextActions([{ severity: "high", code: "finding" }], []),
@@ -13,7 +13,7 @@ test("GitHub-native next-action contract preserves finding and risk actions toge
   );
   assert.deepEqual(
     buildGithubNativeNextActions([], [{ code: "risk" }]),
-    ["review_scheduled_cloudflare_worker_quota_paths"]
+    ["review_legacy_worker_scheduler_paths"]
   );
   assert.deepEqual(buildGithubNativeNextActions([], []), ["continue_github_native_schedule"]);
 });
@@ -44,7 +44,7 @@ test("diagnostics-only tick separates execution success from repository health",
   assert.equal(unhealthy.operationalRisks.length, 1);
   assert.deepEqual(unhealthy.nextActions, [
     "repair_reported_diagnostic_findings",
-    "review_scheduled_cloudflare_worker_quota_paths"
+    "review_legacy_worker_scheduler_paths"
   ]);
 
   const healthy = runGithubNativeIntelligenceTick({
