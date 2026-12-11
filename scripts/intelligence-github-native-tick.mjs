@@ -626,7 +626,7 @@ export function checkRepositorySourceSyntax(sourceFiles = [], readSource = path 
     try {
       const item = { path, source: readSource(path) };
       if (/\.py$/i.test(path)) python.push(item);
-      else javascript.push({ ...item, module: /\.mjs$/i.test(path) });
+      else javascript.push({ ...item, module: /\.mjs$/i.test(path) || (/\.js$/i.test(path) && /^\s*(?:import\s+(?:[\w*{]|["\'])|export\s+)/m.test(item.source)) });
     } catch (error) {
       noteScanReadError(onReadError, path, "read_source_syntax", error);
       checks.push({ path, language: /\.py$/i.test(path) ? "python" : "javascript", passed: false,
