@@ -1578,6 +1578,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
   }
   const observed = typeof options.observeFindings === "function" ? options.observeFindings() : observeGithubNativeFindings();
   const findingGroups = () => groupDiagnosticFindings(observed.findings);
+  observed.findingGroups = findingGroups();
   if (options.diagnosticsOnly === true) {
     const operationalRisks = Array.isArray(observed.operationalRisks) ? observed.operationalRisks : [];
     const healthy = observed.findings.length === 0 && operationalRisks.length === 0;
