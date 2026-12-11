@@ -311,7 +311,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         "- Isolated validation: " + testEvidence.summary.passed + " passed, 0 failed",
         "- D1: not used; AI: " + (aiRequired ? "used for a complex bounded patch" : "not used"),
         "",
-        "This PR was generated from a validated, allowlisted patch. Auto-merge is disabled; the repair remains pending until GitHub confirms an explicit merge."
+        "This PR was generated from a validated, allowlisted patch. GitHub auto-merge is requested; actual merging remains subject to repository branch protection and required checks."
       ].join("\n");
       const created = run("gh", ["pr", "create", "--repo", REPOSITORY, "--base", "main",
         "--head", branch, "--title", "[INTELLIGENCE] " + proposal.summary.slice(0, 110),
