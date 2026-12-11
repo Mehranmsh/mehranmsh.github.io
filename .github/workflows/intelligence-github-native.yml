@@ -120,8 +120,11 @@ jobs:
           cat "$RUNNER_TEMP/github-native-repair.json" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Persist queue/results on main when state changes
+      - name: Persist queue/results through a state branch and PR
         if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
           git config user.name "Mehranmsh"
@@ -133,10 +136,13 @@ jobs:
           done
           git add intelligence/github-native
           if git diff --cached --quiet; then
-            echo "No queue state changes to commit"
+            echo "No queue state changes to persist"
           else
-            git commit -m "chore(intelligence): github-native queue state from private inbox"
-            git push origin HEAD:main
+            branch="intelligence/queue-state-${GITHUB_RUN_ID}"
+            git switch -c "$branch"
+            git commit -m "chore(intelligence): persist GitHub-native queue state"
+            git push --set-upstream origin "$branch"
+            gh pr create --base main --head "$branch" --title "chore(intelligence): persist queue state" --body "Automated GitHub-native queue/result state snapshot. This PR contains state files only; it does not change runtime code."
           fi
 
       - name: Upload evidence artifacts
