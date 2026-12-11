@@ -110,6 +110,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER: "true"
+          MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED: "true"
           MEHRAN_REPAIR_DOCKER_IMAGE: mehran-repair-runner:${{ github.sha }}
         run: |
           set -euo pipefail
