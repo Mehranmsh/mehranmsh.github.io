@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
-import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
+import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";\nimport { buildDeterministicRepairBatch } from "./intelligence-deterministic-repair-batch.mjs";
 import { applyValidatedPatchInMemory, applyValidatedPatchesInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedPatchPath, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { verifyPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
@@ -197,15 +197,24 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       currentSources.set(path, readFileSync(checkoutRealPath, "utf8"));
     }
     const currentSource = currentSources.get(targetPath);
+    const batchRuleId = mission.scope?.deterministic_rule_id;
     const route = targetPaths.length === 1
       ? planIntelligenceRepairRoute({ baseSha, targetPath, source: currentSource, objective: mission.objective })
-      : { mode: "manual_review_required", reason: "multi_file_requires_manual_review" };
+      : (typeof batchRuleId === "string"
+        ? { mode: "deterministic_no_ai_batch", repairRuleId: batchRuleId }
+        : { mode: "manual_review_required", reason: "multi_file_requires_manual_review" });
     let proposal;
     const aiRequired = false;
     if (mission.scope?.ai_patch_allowed === true || mission.ai_required === true) {
       throw new Error("ai_patch_provider_not_configured_github_only");
     }
-    if (route.mode === "deterministic_no_ai" && route.repairRuleId) {
+    if (route.mode === "deterministic_no_ai_batch" && route.repairRuleId) {
+      proposal = buildDeterministicRepairBatch({
+        ruleId: route.repairRuleId, baseSha,
+        files: targetPaths.map(path => ({ targetPath: path, source: currentSources.get(path) }))
+      });
+      if (!proposal.ok) throw new Error("deterministic_batch_rejected:" + proposal.code);
+    } else if (route.mode === "deterministic_no_ai" && route.repairRuleId) {
       proposal = buildDeterministicRepairPatch({
         ruleId: route.repairRuleId, baseSha, targetPath, source: currentSource
       });

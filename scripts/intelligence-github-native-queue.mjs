@@ -88,8 +88,24 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   const repairability = summarizeGithubNativeRepairability(actionable);
   const single = actionable.length === 1 ? actionable[0] : null;
   const singleClassification = single ? classifyGithubNativeFinding(single) : null;
+  const ruleByCode = {
+    standalone_debugger_statement: "remove-standalone-debugger-v1",
+    single_trailing_whitespace_line: "trim-single-line-trailing-whitespace-v1",
+    single_standalone_console_debug: "remove-standalone-console-debug-v1",
+    single_standalone_console_log: "remove-standalone-console-log-v1",
+    single_standalone_console_info: "remove-standalone-console-info-v1",
+    single_standalone_console_warn: "remove-standalone-console-warn-v1",
+    single_standalone_console_error: "remove-standalone-console-error-v1"
+  };
+  const batchCode = actionable.length >= 2 && actionable.length <= 4 &&
+    actionable.every(item => item.code === actionable[0].code) &&
+    new Set(actionable.map(item => item.targetPath)).size === actionable.length &&
+    actionable.every(item => classifyGithubNativeFinding(item).lane === "deterministic" &&
+      typeof item.targetPath === "string") ? actionable[0].code : null;
+  const batchRuleId = batchCode ? ruleByCode[batchCode] : null;
   const deterministicTarget = singleClassification?.lane === "deterministic" ? single.targetPath : null;
-  const repairTargetPaths = deterministicTarget ? [deterministicTarget] : [];
+  const repairTargetPaths = deterministicTarget ? [deterministicTarget] :
+    (batchRuleId ? actionable.map(item => item.targetPath) : []);
   const repairTarget = repairTargetPaths[0] || null;
   const repairable = repairTargetPaths.length > 0 &&
     /^[a-f0-9]{40}$/.test(String(baseSha || ""));
@@ -100,7 +116,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     repairObjective = "Remove the single confirmed standalone debugger statement.";
   } else if (deterministicTarget && single.code === "single_trailing_whitespace_line") {
     repairObjective = "Remove trailing whitespace from the single confirmed source line.";
-  } else if (deterministicTarget && /^single_standalone_console_(?:debug|log|info|warn|error)$/.test(single.code)) {
+  } else if (batchRuleId) {\n    repairObjective = "Apply the same confirmed deterministic cleanup to " + repairTargetPaths.length + " source files.";\n  } else if (deterministicTarget && /^single_standalone_console_(?:debug|log|info|warn|error)$/.test(single.code)) {
     const method = single.code.slice("single_standalone_console_".length);
     repairObjective = "Remove the single confirmed standalone console." + method + " statement.";
   }

@@ -439,3 +439,29 @@ test("GitHub-native mission builder contains no retired Cloudflare repair provid
   const source = readFileSync(new URL("./intelligence-github-native-queue.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(source, /cloudflare_workers_ai|workers_ai|isAllowedAIPatchTarget|fetchGithubNativeAiPatchProposal|ai_patch_provider/i);
 });
+
+test("same-code deterministic findings in two to four distinct files become one bounded batch mission", async () => {
+  const baseSha = "e".repeat(40);
+  const findings = ["scripts/one.mjs", "scripts/two.mjs", "scripts/three.mjs"].map(targetPath => ({
+    severity: "high", code: "standalone_debugger_statement", targetPath
+  }));
+  const result = buildGithubNativeSelfRepairMission({ baseSha, findings });
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.deepEqual(result.mission.scope.patch_target_paths, findings.map(item => item.targetPath));
+  assert.equal(result.mission.scope.deterministic_rule_id, "remove-standalone-debugger-v1");
+  assert.equal(result.mission.ai_required, false);
+  assert.equal(result.mission.d1_required, false);
+});
+test("mixed deterministic findings and duplicate targets never become batch repair", () => {
+  const baseSha = "f".repeat(40);
+  const mixed = buildGithubNativeSelfRepairMission({ baseSha, findings: [
+    { severity: "high", code: "standalone_debugger_statement", targetPath: "scripts/one.mjs" },
+    { severity: "high", code: "single_trailing_whitespace_line", targetPath: "scripts/two.mjs" }
+  ] });
+  assert.equal(mixed.mission.mode, "read_only_diagnostic");
+  const duplicate = buildGithubNativeSelfRepairMission({ baseSha, findings: [
+    { severity: "high", code: "standalone_debugger_statement", targetPath: "scripts/one.mjs" },
+    { severity: "high", code: "standalone_debugger_statement", targetPath: "scripts/one.mjs" }
+  ] });
+  assert.equal(duplicate.mission.mode, "read_only_diagnostic");
+});

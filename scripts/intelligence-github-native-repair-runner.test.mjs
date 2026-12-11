@@ -319,3 +319,10 @@ test("GitHub-only repair runner has no retired Worker or AI patch route", () => 
   assert.match(source, /multi_file_requires_manual_review/);
   assert.match(source, /ai_patch_provider_not_configured_github_only/);
 });
+
+test("multi-file deterministic missions are eligible only with explicit batch rule", () => {
+  assert.equal(isBoundedGithubNativeRepairMission({
+    mode: "bounded_app_repair",
+    scope: { allowed_actions: ["propose_code_patch"], patch_target_paths: ["scripts/a.mjs", "scripts/b.mjs"], deterministic_rule_id: "remove-standalone-debugger-v1" }
+  }), true);
+});
