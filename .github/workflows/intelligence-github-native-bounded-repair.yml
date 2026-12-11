@@ -1,0 +1,66 @@
+name: MEHRAN INTELLIGENCE bounded GitHub repair
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_bounded_repair:
+        description: "Explicitly authorize one deterministic, allowlisted repair PR (never auto-merge)"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mehran-intelligence-bounded-repair
+  cancel-in-progress: false
+
+jobs:
+  bounded-repair:
+    permissions:
+      contents: write
+      pull-requests: write
+    if: github.ref == 'refs/heads/main' && inputs.confirm_bounded_repair == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: "true"
+      GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"
+      MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED: "false"
+      MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER: "true"
+      MEHRAN_REPAIR_DOCKER_IMAGE: mehran-repair-runner:${{ github.sha }}
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+      GITHUB_RUN_ID: ${{ github.run_id }}
+    steps:
+      - name: Check out immutable main commit
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+
+      - name: Build isolated repair image
+        run: docker build --file scripts/intelligence-github-native-repair-runner.Dockerfile --tag "$MEHRAN_REPAIR_DOCKER_IMAGE" .
+
+      - name: Certify isolated repair runner with controlled fixtures
+        run: node --test scripts/intelligence-github-native-repair-runner.test.mjs
+
+      - name: Execute at most one deterministic bounded repair and open PR
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-github-native-repair-runner.mjs | tee "$RUNNER_TEMP/github-native-repair.json"
+          echo "## Bounded GitHub-native repair" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/github-native-repair.json" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload bounded repair evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: github-native-bounded-repair
+          path: ${{ runner.temp }}/github-native-repair.json
+          if-no-files-found: warn
+          retention-days: 7
