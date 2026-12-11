@@ -87,10 +87,13 @@ export function analyzeRecentGithubNativeFailures(records, {
   const cutoff = nowMs - Math.min(Math.max(1, windowMs), WINDOW_MS);
   const findings = [];
   const summaries = [];
+  const historicalSummaries = [];
+  const historicalFailureCountsByCode = {};
   let recordsInvalidTimestamp = 0;
   let recordsOutsideWindow = 0;
   let recordsFutureDated = 0;
   let recordsWithoutRecognizedFailure = 0;
+  let historicalRecordsWithoutRecognizedFailure = 0;
   for (const record of (Array.isArray(records) ? records : []).slice(0, MAX_RECORDS)) {
     const mission = record?.mission;
     const timestamp = Date.parse(mission?.created_at || "");
@@ -104,6 +107,16 @@ export function analyzeRecentGithubNativeFailures(records, {
     }
     if (timestamp < cutoff) {
       recordsOutsideWindow += 1;
+      const historicalCodes = safeFailedChecks(mission);
+      if (!historicalCodes.length) {
+        historicalRecordsWithoutRecognizedFailure += 1;
+        continue;
+      }
+      const historicalId = typeof mission?.id === "string" ? mission.id.slice(0, 8) : "unknown";
+      historicalSummaries.push({ missionId: historicalId, failedChecks: historicalCodes });
+      for (const code of historicalCodes) {
+        historicalFailureCountsByCode[code] = (historicalFailureCountsByCode[code] || 0) + 1;
+      }
       continue;
     }
     const codes = safeFailedChecks(mission);
@@ -141,6 +154,12 @@ export function analyzeRecentGithubNativeFailures(records, {
     recordsFutureDated,
     recordsWithoutRecognizedFailure,
     recordsWithRecognizedFailure: summaries.length,
+    historicalRecordsWithRecognizedFailure: historicalSummaries.length,
+    historicalRecordsWithoutRecognizedFailure,
+    historicalFailureCountsByCode: Object.fromEntries(
+      Object.entries(historicalFailureCountsByCode).sort(([a], [b]) => a.localeCompare(b))
+    ),
+    historicalFailures: historicalSummaries,
     failures: summaries,
     findings
   };
