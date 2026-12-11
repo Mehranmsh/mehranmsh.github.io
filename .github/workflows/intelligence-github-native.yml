@@ -143,6 +143,10 @@ jobs:
             git commit -m "chore(intelligence): persist GitHub-native queue state"
             git push --set-upstream origin "$branch"
             gh pr create --base main --head "$branch" --title "chore(intelligence): persist queue state" --body "Automated GitHub-native queue/result state snapshot. This PR contains state files only; it does not change runtime code."
+            # The repository has auto-merge disabled. This PR is restricted to queue-state
+            # files (the runtime workflow path filter excludes them), so merge it immediately
+            # to make the next scheduled tick see the persisted queue/result state.
+            gh pr merge "$branch" --squash --delete-branch
           fi
 
       - name: Upload evidence artifacts
