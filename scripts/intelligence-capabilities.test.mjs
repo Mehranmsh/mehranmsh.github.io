@@ -1704,6 +1704,15 @@ test("Intelligence AI router is hard-limited to the capped Cloudflare provider",
   assert.ok(workerSource.includes('purpose:"owner_chat"'));
   assert.ok(workerSource.includes("runIntelligenceAI(env"));
 });
+test("Cloudflare inference uses the complexity policy token ceiling", () => {
+  const start = workerSource.indexOf("async function runIntelligenceAI(env, options)");
+  const end = workerSource.indexOf("\nasync function ", start + 20);
+  assert.ok(start >= 0 && end > start, "provider router boundaries must exist");
+  const router = workerSource.slice(start, end);
+  assert.match(router, /max_tokens: budgetPolicy\.maxTokens/);
+  assert.doesNotMatch(router, /max_tokens: options\.maxTokens \|\| 1600/);
+});
+
 test("Intelligence mission planning and repository semantic analysis use the provider router", () => {
   const plannerStart = workerSource.indexOf("async function planIntelligenceMission(env, input)");
   const plannerEnd = workerSource.indexOf("export function verifyIntelligenceReport", plannerStart);
