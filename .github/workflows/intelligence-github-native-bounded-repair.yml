@@ -10,8 +10,7 @@ on:
         default: false
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: mehran-intelligence-bounded-repair
@@ -19,6 +18,9 @@ concurrency:
 
 jobs:
   bounded-repair:
+    permissions:
+      contents: write
+      pull-requests: write
     if: github.ref == 'refs/heads/main' && inputs.confirm_bounded_repair == true
     runs-on: ubuntu-latest
     timeout-minutes: 15
