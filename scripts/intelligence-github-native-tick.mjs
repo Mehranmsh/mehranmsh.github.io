@@ -369,6 +369,7 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
     totals.pagesChecked += 1;
     const staticHtml = maskHtmlRawTextElements(html, { preserveOpenings: ["textarea"] });
     const ids = new Map();
+    const labelableIds = new Set();
     const labelTargets = new Set();
     const pendingLabels = [];
     const controls = [];
@@ -401,7 +402,12 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
         /(?:^|;)visibility:hidden(?:;|$)/.test(style);
       const hiddenByAncestor = hiddenAncestors.some(item => item.hidden);
       const id = attrs.get("id");
-      if (id) ids.set(id, (ids.get(id) || 0) + 1);
+      if (id) {
+        ids.set(id, (ids.get(id) || 0) + 1);
+        const labelableTag = ["button", "fieldset", "input", "meter", "output", "progress", "select", "textarea"].includes(tag);
+        const hiddenInput = tag === "input" && (attrs.get("type") || "").toLowerCase() === "hidden";
+        if (labelableTag && !hiddenInput) labelableIds.add(id);
+      }
       if (tag === "form") totals.forms += 1;
       if (tag === "button") totals.buttons += 1;
       if (tag === "input" || tag === "select" || tag === "textarea") {
@@ -432,7 +438,7 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
       }
     }
     for (const target of pendingLabels) {
-      if (!ids.has(target)) totals.labelsWithoutTarget += 1;
+      if (!labelableIds.has(target)) totals.labelsWithoutTarget += 1;
     }
     let unnamedControlsOnPage = 0;
     for (const control of controls) {
