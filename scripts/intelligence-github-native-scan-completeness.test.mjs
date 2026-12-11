@@ -323,8 +323,8 @@ test("repository source syntax is parsed in bounded language batches with per-fi
     ["src/valid.mjs", "export const ready = true;"],
     ["src/broken.mjs", "export const = ;"],
     ["src/common.cjs", "module.exports = 1;"],
-    ["pkg/valid.py", "VALUE = 1\\n"],
-    ["pkg/broken.py", "def broken(:\\n  pass\\n"]
+    ["pkg/valid.py", "VALUE = 1\n"],
+    ["pkg/broken.py", "def broken(:\n  pass\n"]
   ]);
   const readErrors = [];
   const checks = checkRepositorySourceSyntax([...sources.keys(), "locked.js"],
