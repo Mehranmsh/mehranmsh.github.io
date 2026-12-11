@@ -334,7 +334,6 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       ...(!autoMergeQueued ? { error: autoMergeEnabled ? "pull_request_created_but_auto_merge_not_queued" : "auto_merge_disabled_by_policy" } : {}),
       mission_id: mission.id, mode: aiRequired ? "github_native_ai_repair" : "github_native_deterministic_repair",
       d1_required: false, ai_required: aiRequired, repair_rule: route.repairRuleId || null,
-      ai_request_id: aiRequestId,
       target_path: targetPath, target_paths: targetPaths, base_sha: baseSha, pr_url: prUrl,
       pr_number: Number(prUrl.match(/\/pull\/(\d+)/)?.[1] || 0),
       isolated_tests: { passed: testEvidence.summary.passed, failed: testEvidence.summary.failed },
@@ -369,8 +368,6 @@ if (process.argv[1]?.endsWith("intelligence-github-native-repair-runner.mjs")) {
   console.log(JSON.stringify({ reconciliation }, null, 2));
   const outcome = await executeNextGithubNativeRepair({
     baseSha, runId: process.env.GITHUB_RUN_ID || "",
-    agentUrl: process.env.MEHRAN_AGENT_URL || DEFAULT_AGENT_URL,
-    ownerToken: process.env.MEHRAN_ORCHESTRATOR_TOKEN || ""
   });
   // Persist failed mission outcomes in the later queue-state step; do not abort the workflow here.
   console.log(JSON.stringify(outcome, null, 2));
