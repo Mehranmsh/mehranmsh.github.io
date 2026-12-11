@@ -58,10 +58,10 @@ test("patch-generation provider failures preserve only sanitized diagnostics", (
   assert.doesNotMatch(patchGenerationSource, /error\.message|error\.stack|Authorization|Bearer /);
 });
 
-test("automatic Workers AI is configured for complexity-gated analysis and patch proposals", () => {
+test("automatic Workers AI is disabled by default and requires explicit opt-in for patch tasks", () => {
   assert.equal(isAutomaticIntelligenceAIEnabled({}), false);
-  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \\$\\{\\{ vars\\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \\|\\| 'true' \\}\\}/);
-  assert.match(wranglerSource, /"MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED": "true"/);
+  assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: \\$\\{\\{ vars\\.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED \\|\\| 'false' \\}\\}/);
+  assert.match(wranglerSource, /"MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED": "false"/);
   assert.equal(isAutomaticIntelligenceAIEnabled({ MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "TRUE" }), false);
   assert.equal(isAutomaticIntelligenceAIEnabled({ MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }), true);
   assert.match(runnerSource, /MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: \\$\\{\\{ vars\\.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED \\|\\| 'true' \\}\\}/);
