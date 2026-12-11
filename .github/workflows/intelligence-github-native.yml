@@ -52,7 +52,7 @@ jobs:
     # Certified GitHub-native intake and isolated repair execution; AI remains budget-gated.
     env:
       MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: "true"
-      GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"
+      GITHUB_NATIVE_DIAGNOSTICS_ONLY: "true"
     steps:
       - name: Check out main
         uses: actions/checkout@v4
@@ -61,7 +61,7 @@ jobs:
           persist-credentials: true
 
       - name: Bridge private inbox → github-native queue (no D1)
-        if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
+        if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true' && env.GITHUB_NATIVE_DIAGNOSTICS_ONLY != 'true'
         id: inbox_bridge
         env:
           # Prefer the dedicated reports token (private repo). Fall back to GITHUB_TOKEN only if granted.
@@ -88,7 +88,7 @@ jobs:
         env:
           GITHUB_NATIVE_TICK_OUT: ${{ runner.temp }}/github-native-tick.json
           GITHUB_RUN_ID: ${{ github.run_id }}
-          GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"
+          GITHUB_NATIVE_DIAGNOSTICS_ONLY: "true"
         run: |
           set -euo pipefail
           node scripts/intelligence-github-native-tick.mjs
@@ -102,8 +102,15 @@ jobs:
         if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
         run: docker build --file scripts/intelligence-github-native-repair-runner.Dockerfile --tag "mehran-repair-runner:${GITHUB_SHA}" .
 
-      - name: Execute one bounded repair and open a gated PR
+      - name: Validate isolated repairer with controlled test fixtures
         if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
+        env:
+          MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER: "true"
+          MEHRAN_REPAIR_DOCKER_IMAGE: mehran-repair-runner:${{ github.sha }}
+        run: node --test scripts/intelligence-github-native-repair-runner.test.mjs
+
+      - name: Execute one bounded repair and open a gated PR
+        if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true' && env.GITHUB_NATIVE_DIAGNOSTICS_ONLY != 'true'
         id: deterministic_repair
         env:
           GH_TOKEN: ${{ github.token }}
@@ -114,7 +121,6 @@ jobs:
           MEHRAN_REPAIR_DOCKER_IMAGE: mehran-repair-runner:${{ github.sha }}
         run: |
           set -euo pipefail
-          node --test scripts/intelligence-github-native-repair-runner.test.mjs
           node scripts/intelligence-github-native-repair-runner.mjs | tee "$RUNNER_TEMP/github-native-repair.json"
           echo "## GitHub-native bounded repair" >> "$GITHUB_STEP_SUMMARY"
           echo '```json' >> "$GITHUB_STEP_SUMMARY"
@@ -122,7 +128,7 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Persist queue/results through a state branch and PR
-        if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
+        if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true' && env.GITHUB_NATIVE_DIAGNOSTICS_ONLY != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_RUN_ID: ${{ github.run_id }}
@@ -185,7 +191,7 @@ jobs:
             }
             if (totalBytes > 5 * 1024 * 1024) throw new Error("Aggregate queue state exceeds 5 MiB");
             console.log("Validated " + paths.length + " bounded queue-state files (" + totalBytes + " bytes).");
-            NODE
+          NODE
             branch="intelligence/queue-state-${GITHUB_RUN_ID}"
             git switch -c "$branch"
             git commit -m "chore(intelligence): persist GitHub-native queue state"
