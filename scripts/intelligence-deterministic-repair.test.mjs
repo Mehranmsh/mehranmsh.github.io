@@ -136,7 +136,7 @@ for (const method of ["info", "warn", "error"]) {
 
 
 test("automatic selection rejects overlapping deterministic rules instead of choosing the first", () => {
-  const source = 'console.log("temporary trace");   \\n';
+  const source = 'console.log("temporary trace");   \n';
   assert.equal(selectDeterministicRepairRule({ baseSha, targetPath, source }), null);
   assert.equal(
     buildDeterministicRepairPatch({
