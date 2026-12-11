@@ -93,6 +93,7 @@ jobs:
           set -euo pipefail
           node --check scripts/intelligence-github-native-tick.mjs
           node --test scripts/intelligence-github-native-html-script-assets.test.mjs scripts/intelligence-github-native-css-assets.test.mjs scripts/intelligence-github-native-html-media-assets.test.mjs
+          node --test --test-name-pattern="repository source syntax is parsed in bounded language batches" scripts/intelligence-github-native-scan-completeness.test.mjs
 
       - name: Run Git-backed self-repair end-to-end test on the hosted runner
         run: |

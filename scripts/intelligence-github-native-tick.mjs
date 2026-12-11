@@ -569,30 +569,90 @@ export function extractInlineHtmlScripts(htmlFiles, readSource = path => readFil
   return scripts;
 }
 
+/**
+ * Parse many JavaScript sources in one Node process instead of spawning
+ * \`node --check\` once per file. Module and CommonJS parsing stay distinct.
+ */
+function checkJavaScriptSourceBatch(sources = []) {
+  if (!sources.length) return [];
+  const parser = [
+    "const vm = require('node:vm');",
+    "const files = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));",
+    "const checks = files.map(file => {",
+    "  try {",
+    "    if (file.module) new vm.SourceTextModule(file.source, { identifier: file.path });",
+    "    else new vm.Script(file.source, { filename: file.path });",
+    "    return { path: file.path, passed: true };",
+    "  } catch (error) {",
+    "    return { path: file.path, passed: false, detail: String(error?.message || error).replace(/\\s+/g, ' ').slice(0, 180) };",
+    "  }",
+    "});",
+    "process.stdout.write(JSON.stringify(checks));"
+  ].join("\n");
+  const output = execFileSync(process.execPath,
+    ["--no-warnings", "--experimental-vm-modules", "-e", parser], {
+      input: JSON.stringify(sources), encoding: "utf8", timeout: 60000,
+      maxBuffer: 8 * 1024 * 1024, stdio: ["pipe", "pipe", "pipe"]
+    });
+  return JSON.parse(output);
+}
+
+function checkPythonSourceBatch(sources = []) {
+  if (!sources.length) return [];
+  const parser = [
+    "import ast, json, sys",
+    "files = json.load(sys.stdin)",
+    "checks = []",
+    "for item in files:",
+    "    try:",
+    "        ast.parse(item['source'], filename=item['path'])",
+    "        checks.append({'path': item['path'], 'passed': True})",
+    "    except Exception as error:",
+    "        checks.append({'path': item['path'], 'passed': False, 'detail': str(error).replace('\\n', ' ')[:180]})",
+    "json.dump(checks, sys.stdout)"
+  ].join("\n");
+  const output = execFileSync("python3", ["-c", parser], {
+    input: JSON.stringify(sources), encoding: "utf8", timeout: 60000,
+    maxBuffer: 8 * 1024 * 1024, stdio: ["pipe", "pipe", "pipe"]
+  });
+  return JSON.parse(output);
+}
+
+export function checkRepositorySourceSyntax(sourceFiles = [], readSource = path => readFileSync(path, "utf8"), onReadError) {
+  const javascript = [];
+  const python = [];
+  const checks = [];
+  for (const path of sourceFiles) {
+    try {
+      const item = { path, source: readSource(path) };
+      if (/\.py$/i.test(path)) python.push(item);
+      else javascript.push({ ...item, module: /\.mjs$/i.test(path) || (/\.js$/i.test(path) && /^\s*(?:import\s+(?:[\w*{]|["\'])|export\s+)/m.test(item.source)) });
+    } catch (error) {
+      noteScanReadError(onReadError, path, "read_source_syntax", error);
+      checks.push({ path, language: /\.py$/i.test(path) ? "python" : "javascript", passed: false,
+        detail: String(error?.message || error).replace(/\s+/g, " ").slice(0, 180) });
+    }
+  }
+  const jsChecks = checkJavaScriptSourceBatch(javascript);
+  const pyChecks = checkPythonSourceBatch(python);
+  for (const check of jsChecks) checks.push({ ...check, language: javascript.find(item => item.path === check.path)?.module ? "javascript_module" : "javascript" });
+  for (const check of pyChecks) checks.push({ ...check, language: "python" });
+  const order = new Map(sourceFiles.map((path, index) => [path, index]));
+  return checks.sort((a, b) => (order.get(a.path) ?? 0) - (order.get(b.path) ?? 0));
+}
+
 function checkInlineHtmlScriptSyntax(scripts, findings) {
   if (!scripts.length) return [];
-  const root = mkdtempSync(join(tmpdir(), "mehran-inline-html-syntax-"));
-  const checks = [];
-  try {
-    scripts.forEach((script, index) => {
-      const path = join(root, "inline-" + index + (script.module ? ".mjs" : ".js"));
-      try {
-        writeFileSync(path, script.source);
-        execFileSync(process.execPath, ["--check", path], {
-          encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"]
-        });
-        checks.push({ path: script.path, language: script.module ? "javascript_module" : "javascript", passed: true });
-      } catch (error) {
-        const detail = String(error?.stderr || error?.message || "syntax_check_failed")
-          .replace(/\s+/g, " ").slice(0, 180);
-        addFinding(findings, "high", "embedded_html_script_syntax_invalid", script.path + ": " + detail);
-        checks.push({ path: script.path, language: script.module ? "javascript_module" : "javascript", passed: false, detail });
-      }
-    });
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-  return checks;
+  const checks = checkJavaScriptSourceBatch(scripts.map(script => ({
+    path: script.path, source: script.source, module: script.module === true
+  })));
+  return checks.map(check => {
+    const script = scripts.find(item => item.path === check.path);
+    const language = script?.module ? "javascript_module" : "javascript";
+    if (!check.passed) addFinding(findings, "high", "embedded_html_script_syntax_invalid",
+      script.path + ": " + check.detail);
+    return { ...check, language };
+  });
 }
 
 export function inspectWorkflowYamlSyntax(workflowFiles, parseSource = source =>
@@ -1283,22 +1343,10 @@ export function observeGithubNativeFindings() {
   const sourceScanTruncated = sourceScanPlan.truncated;
   const syntaxTargets = sourceScanPlan.syntaxTargets;
   const embeddedScriptTargets = sourceScanPlan.embeddedScriptTargets;
-  const syntaxChecks = syntaxTargets.map(path => {
-    try {
-      const python = /\.py$/.test(path);
-      execFileSync(python ? "python3" : process.execPath,
-        python
-          ? ["-c", "import ast,pathlib,sys; ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'), filename=sys.argv[1])", path]
-          : ["--check", path],
-        { encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"] });
-      return { path, language: python ? "python" : "javascript", passed: true };
-    } catch (error) {
-      const detail = String(error?.stderr || error?.message || "syntax_check_failed")
-        .replace(/\s+/g, " ").slice(0, 180);
-      findings.push(buildSourceSyntaxFinding(path, detail));
-      return { path, language: /\.py$/.test(path) ? "python" : "javascript", passed: false, detail };
-    }
-  });
+  const syntaxChecks = checkRepositorySourceSyntax(syntaxTargets, undefined, onScanReadError);
+  for (const check of syntaxChecks) {
+    if (!check.passed) findings.push(buildSourceSyntaxFinding(check.path, check.detail));
+  }
   const embeddedScriptSyntaxChecks = checkInlineHtmlScriptSyntax(embeddedScriptTargets, findings);
   syntaxChecks.push(...embeddedScriptSyntaxChecks);
 

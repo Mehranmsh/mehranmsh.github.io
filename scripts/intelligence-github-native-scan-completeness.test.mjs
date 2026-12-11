@@ -12,6 +12,7 @@ import {
   extractInlineHtmlScripts,
   inspectRepositoryJsonFiles,
   inspectWorkflowYamlSyntax,
+  checkRepositorySourceSyntax,
   collectWorkflowFiles,
   inspectPythonRelativeImports,
   inspectJavaScriptRelativeImports,
@@ -315,6 +316,36 @@ test("controlled fault injection detects missing imports in protected applicatio
   assert.deepEqual(pyChecks.map(item => ({ target: item.target, present: item.present })), [
     { target: "injected_missing_package", present: false }
   ]);
+});
+
+test("repository source syntax is parsed in bounded language batches with per-file results", () => {
+  const sources = new Map([
+    ["src/valid.mjs", "export const ready = true;"],
+    ["src/broken.mjs", "export const = ;"],
+    ["src/common.cjs", "module.exports = 1;"],
+    ["src/worker.js", "import { value } from \"./value.mjs\"; export const ready = value;"],
+    ["pkg/valid.py", "VALUE = 1\n"],
+    ["pkg/broken.py", "def broken(:\n  pass\n"]
+  ]);
+  const readErrors = [];
+  const checks = checkRepositorySourceSyntax([...sources.keys(), "locked.js"],
+    path => {
+      if (!sources.has(path)) throw new Error("EACCES");
+      return sources.get(path);
+    }, item => readErrors.push(item));
+  assert.deepEqual(checks.map(item => [item.path, item.language, item.passed]), [
+    ["src/valid.mjs", "javascript_module", true],
+    ["src/broken.mjs", "javascript_module", false],
+    ["src/common.cjs", "javascript", true],
+    ["src/worker.js", "javascript_module", true],
+    ["pkg/valid.py", "python", true],
+    ["pkg/broken.py", "python", false],
+    ["locked.js", "javascript", false]
+  ]);
+  assert.ok(checks.find(item => item.path === "src/broken.mjs").detail);
+  assert.match(checks.find(item => item.path === "pkg/broken.py").detail, /invalid syntax/);
+  assert.equal(readErrors.length, 1);
+  assert.equal(readErrors[0].operation, "read_source_syntax");
 });
 
 test("source scan has no fixed file cap and includes every physical and embedded source", () => {
