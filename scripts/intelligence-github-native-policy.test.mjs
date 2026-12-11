@@ -477,15 +477,18 @@ test("preserves bounded same-commit test failure details for diagnosis", () => {
   assert.equal(result.detail, "same_commit_repository_tests_failed");
 });
 
-test("GitHub-native workflow remains diagnostics-only until repair certification", () => {
+test("GitHub-native workflow enables GitHub-only deterministic repair without Worker credentials", () => {
   const workflow = readFileSync(new URL("../.github/workflows/intelligence-github-native.yml", import.meta.url), "utf8");
-  assert.match(workflow, /MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED:\s*"false"/);
-  assert.match(workflow, /GITHUB_NATIVE_DIAGNOSTICS_ONLY:\s*"true"/);
-  assert.match(workflow, /permissions:\s*\n\s+contents:\s*read/);
+  assert.match(workflow, /MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED:\s*"true"/);
+  assert.match(workflow, /GITHUB_NATIVE_DIAGNOSTICS_ONLY:\s*"false"/);
+  assert.match(workflow, /permissions:\s*\n\s+contents:\s*write\n\s+pull-requests:\s*write/);
+  assert.doesNotMatch(workflow, /mehran-msh-auth\.mehran79mehran\.workers\.dev|MEHRAN_ORCHESTRATOR_TOKEN/);
+  assert.doesNotMatch(workflow, /- "intelligence\/github-native\/\*\*"/);
   const inboxStep = workflow.match(/- name: Bridge private inbox → github-native queue \(no D1\)([\s\S]*?)(?=\n      - name:|$)/);
   assert.ok(inboxStep, "private inbox bridge must remain present");
   assert.match(inboxStep[1], /if:\s*env\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'/);
   const runnerStep = workflow.match(/- name: Execute one bounded repair and open a gated PR([\s\S]*?)(?=\n      - name:|$)/);
   assert.ok(runnerStep, "bounded repair workflow step must remain present");
   assert.match(runnerStep[1], /if:\s*env\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'/);
+  assert.doesNotMatch(runnerStep[1], /MEHRAN_AGENT_URL|MEHRAN_ORCHESTRATOR_TOKEN/);
 });
