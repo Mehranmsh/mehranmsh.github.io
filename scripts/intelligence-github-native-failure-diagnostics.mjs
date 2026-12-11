@@ -201,7 +201,7 @@ export function readRecentGithubNativeFailures(root = "intelligence/github-nativ
   const selectedCanonical = canonicalNames.slice(-MAX_RECORDS);
   const remainingSlots = Math.max(0, MAX_RECORDS - selectedCanonical.length);
   const selected = [
-    ...malformedNames.slice(-remainingSlots),
+    ...(remainingSlots > 0 ? malformedNames.slice(-remainingSlots) : []),
     ...selectedCanonical
   ];
   const records = [];
