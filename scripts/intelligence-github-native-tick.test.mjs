@@ -418,3 +418,35 @@ test("diagnostics-only tick groups repeated findings by shared root-cause family
   assert.equal(result.findingGroups[0].recurrence, "frequent");
   assert.equal(result.diagnostics.findingGroups[0].rootCauseKey, "source_syntax");
 });
+
+
+test("diagnostics-only pipeline aggregates simultaneous injected findings into deterministic cause groups", () => {
+  const injected = [
+    { severity: "high", code: "missing_import_target", targetPath: "src/a.mjs", detail: "fixture A" },
+    { severity: "medium", code: "missing_import_target", targetPath: "src/b.mjs", detail: "fixture B" },
+    { severity: "high", code: "critical_source_syntax_invalid", targetPath: "src/c.mjs", detail: "fixture C" },
+    { severity: "low", code: "css_asset_missing", targetPath: "styles/site.css", detail: "fixture D" }
+  ];
+  const result = runGithubNativeIntelligenceTick({
+    baseSha: "c".repeat(40),
+    diagnosticsOnly: true,
+    observeFindings: () => ({
+      findings: structuredClone(injected),
+      operationalRisks: [],
+      independence: { d1RequiredForThisTick: false, aiRequiredForThisTick: false }
+    })
+  });
+  assert.equal(result.success, true);
+  assert.equal(result.healthy, false);
+  assert.equal(result.findings.length, 4);
+  assert.deepEqual(result.findingGroups.map(group => group.rootCauseKey), [
+    "source_syntax", "module_resolution", "asset_references"
+  ]);
+  const imports = result.findingGroups.find(group => group.rootCauseKey === "module_resolution");
+  assert.equal(imports.count, 2);
+  assert.equal(imports.maxSeverity, "high");
+  assert.deepEqual(imports.affectedTargets, ["src/a.mjs", "src/b.mjs"]);
+  assert.equal(result.selfRepair.skipped, true);
+  assert.equal(result.execution, null);
+  assert.equal(result.queue, null);
+});

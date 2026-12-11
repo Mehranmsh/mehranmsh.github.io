@@ -23,7 +23,13 @@ import {
 function runGit(args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
-export const GITHUB_NATIVE_SOURCE_SCAN_LIMIT = 400;
+export const GITHUB_NATIVE_SOURCE_SCAN_LIMIT = Number.POSITIVE_INFINITY;
+
+export function buildRepositorySourceScanPlan(sourceFiles = [], embeddedScripts = []) {
+  const physical = [...new Set(sourceFiles)].sort();
+  const embedded = [...embeddedScripts];
+  return { syntaxTargets: physical, embeddedScriptTargets: embedded, filesDiscovered: physical.length + embedded.length, truncated: false };
+}
 
 export function summarizeRepositoryScanCompleteness(readErrors = [], truncated = false) {
   const errors = Array.isArray(readErrors) ? readErrors : [];
@@ -119,26 +125,26 @@ export function inspectWorkerScheduledD1Usage(workerSource = "") {
 
 function collectRepositorySourceFiles(onReadError) {
   const found = [];
-  const roots = ["worker.js", "instrument-sampler.js", "scripts", "engine", "ai-singer"];
-  const visit = (path) => {
-    if (!existsSync(path)) return;
-    try {
-      const entries = readdirSync(path, { withFileTypes: true });
-      for (const entry of entries) {
-        if (entry.name === ".git" || entry.name === "node_modules" || entry.name === "dist") continue;
-        const child = join(path, entry.name);
-        if (entry.isDirectory()) visit(child);
-        else if (entry.isFile() && /\.(?:mjs|cjs|js|py)$/.test(entry.name)) found.push(child);
-      }
-    } catch (error) { noteScanReadError(onReadError, path, "readdir_source_directory", error); }
+  const ignored = new Set([
+    ".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor",
+    ".venv", "venv", "__pycache__", ".pytest_cache", ".turbo", ".vercel",
+    "build", "target", "out"
+  ]);
+  const visit = path => {
+    let entries = [];
+    try { entries = readdirSync(path, { withFileTypes: true }); }
+    catch (error) { noteScanReadError(onReadError, path, "readdir_source_directory", error); return; }
+    for (const entry of entries) {
+      if (entry.isDirectory() && ignored.has(entry.name)) continue;
+      const child = join(path, entry.name);
+      if (entry.isDirectory()) visit(child);
+      else if (entry.isFile() && /\.(?:mjs|cjs|js|py)$/.test(entry.name)) found.push(child);
+    }
   };
-  for (const root of roots) {
-    if (!existsSync(root)) continue;
-    if (/\.(?:mjs|cjs|js|py)$/.test(root)) found.push(root);
-    else visit(root);
-  }
+  visit(".");
   return [...new Set(found)].sort();
 }
+
 function collectRepositoryHtmlFiles(onReadError) {
   const found = [];
   const ignored = new Set([".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor"]);
@@ -1207,13 +1213,11 @@ export function observeGithubNativeFindings() {
     if (!script.present) addFinding(findings, "high", "html_script_target_missing",
       script.pagePath + " -> " + script.source);
   }
-  const sourceScanLimit = GITHUB_NATIVE_SOURCE_SCAN_LIMIT;
-  const sourceScanDiscovered = sourceFiles.length + embeddedScripts.length;
-  const sourceScanTruncated = sourceScanDiscovered > sourceScanLimit;
-  const syntaxTargets = sourceFiles.slice(0, sourceScanLimit);
-  const embeddedScriptTargets = embeddedScripts.slice(0, Math.max(0, sourceScanLimit - syntaxTargets.length));
-  if (sourceScanTruncated) addFinding(findings, "high", "source_scan_limit_exceeded",
-    "Repository source and embedded-script inventory exceeded the bounded scan limit of " + sourceScanLimit);
+  const sourceScanPlan = buildRepositorySourceScanPlan(sourceFiles, embeddedScripts);
+  const sourceScanDiscovered = sourceScanPlan.filesDiscovered;
+  const sourceScanTruncated = sourceScanPlan.truncated;
+  const syntaxTargets = sourceScanPlan.syntaxTargets;
+  const embeddedScriptTargets = sourceScanPlan.embeddedScriptTargets;
   const syntaxChecks = syntaxTargets.map(path => {
     try {
       const python = /\.py$/.test(path);
@@ -1253,7 +1257,7 @@ export function observeGithubNativeFindings() {
       "One source line has trailing horizontal whitespace.", finding);
   }
 
-  const importScanTargets = syntaxTargets.filter(isImportDiagnosticSourcePath);
+  const importScanTargets = sourceFiles.filter(isImportDiagnosticSourcePath);
   const importScanSources = [];
   for (const path of importScanTargets) {
     try { importScanSources.push({ path, source: readFileSync(path, "utf8") }); }
@@ -1267,7 +1271,7 @@ export function observeGithubNativeFindings() {
         ...inspectPythonAbsoluteImports(sourcePath, source),
         ...inspectPythonDynamicImports(sourcePath, source)
       ]) {
-        importChecks.push(check);
+        importChecks.push({ ...check, source: check.source || sourcePath });
         if (!check.present) addFinding(findings, "high",
           isAllowedDiagnosticSourcePath(sourcePath) ? "python_absolute_import_target_missing" : "protected_python_absolute_import_target_missing",
           sourcePath + " -> " + check.target,
@@ -1276,7 +1280,7 @@ export function observeGithubNativeFindings() {
             : { missingSpecifier: check.target });
       }
       for (const check of inspectPythonRelativeImports(sourcePath, source)) {
-        importChecks.push(check);
+        importChecks.push({ ...check, source: check.source || sourcePath });
         if (!check.present) addFinding(findings, "high",
           isAllowedDiagnosticSourcePath(sourcePath) ? "python_relative_import_target_missing" : "protected_python_relative_import_target_missing",
           sourcePath + " -> " + check.target,
@@ -1287,7 +1291,7 @@ export function observeGithubNativeFindings() {
       continue;
     }
     for (const check of inspectJavaScriptRelativeImports(sourcePath, source)) {
-      importChecks.push(check);
+      importChecks.push({ ...check, source: check.source || sourcePath });
       if (!check.present) {
         const repairEligible = isAllowedDiagnosticSourcePath(sourcePath);
         addFinding(findings, "high",
