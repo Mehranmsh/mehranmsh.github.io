@@ -57,25 +57,20 @@ function safeFailedChecks(mission) {
 
 function safeFailureEvidence(mission) {
   const outcome = mission?.outcome || {};
-  const failedTests = Array.isArray(outcome.checks)
-    ? outcome.checks.filter(item => item?.passed === false).flatMap(item =>
-        Array.isArray(item.failed_tests) ? item.failed_tests : [])
-    : [];
-  const names = failedTests.slice(0, 8).flatMap(value => {
-    if (typeof value !== "string") return [];
-    const name = value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 180);
-    return name && !/(?:private|secret|token|credential|wallet|authorization|bearer|password)/i.test(name) ? [name] : [];
-  });
+  const failedCheck = Array.isArray(outcome.checks)
+    ? outcome.checks.find(item => item?.passed === false)
+    : null;
+  // Failure class is untrusted mission data: expose only a known taxonomy value.
+  const failureClass = failedCheck?.failure_class === "test_failure_unclassified"
+    ? "test_failure_unclassified"
+    : null;
   const targetPath = mission?.scope?.patch_target_path;
   const repairTargetClass = typeof targetPath === "string"
     ? isTestSourcePath(targetPath) ? "test_source" : "non_test_source"
     : null;
-  const failureClass = typeof outcome.checks?.find(item => item?.passed === false)?.failure_class === "string"
-    ? outcome.checks.find(item => item?.passed === false).failure_class.replace(/[^a-z0-9_]/gi, "").slice(0, 48)
-    : null;
+  // Test names are arbitrary strings and may contain private data. Never emit them.
   return {
     ...(failureClass ? { failureClass } : {}),
-    ...(names.length ? { failedTests: names, failedTestsTruncated: Math.max(0, failedTests.length - names.length) } : {}),
     ...(repairTargetClass ? { repairTargetClass } : {})
   };
 }
