@@ -386,6 +386,38 @@ test("HTML semantic inventory counts controls, labels, ARIA and inline handlers 
   });
 });
 
+test("JavaScript DOM event inventory counts direct calls but ignores comments and string contents", async () => {
+  const { inspectJavaScriptDomEventBindings } = await import("./intelligence-github-native-tick.mjs");
+  const source = [
+    "// element.addEventListener('comment', handler);",
+    "const example = \"element.addEventListener('string', handler)\";",
+    "const template = `element.addEventListener('template', handler)`;",
+    "button.addEventListener('click', onClick);",
+    "window?.addEventListener('resize', onResize);",
+    "button.removeEventListener('click', onClick);",
+    "const pattern = /element\.addEventListener\(/;"
+  ].join("\n");
+  assert.deepEqual(inspectJavaScriptDomEventBindings(["fixture.js"], () => source), {
+    filesChecked: 1,
+    filesWithAddEventListener: 1,
+    addEventListenerCalls: 2,
+    unreadableFiles: 0
+  });
+});
+
+test("JavaScript DOM event inventory continues after unreadable files", async () => {
+  const { inspectJavaScriptDomEventBindings } = await import("./intelligence-github-native-tick.mjs");
+  const errors = [];
+  const result = inspectJavaScriptDomEventBindings(["broken.js", "valid.js"], path => {
+    if (path === "broken.js") throw new Error("private filesystem detail");
+    return "target.addEventListener('click', handler);";
+  }, item => errors.push(item));
+  assert.equal(result.filesChecked, 1);
+  assert.equal(result.unreadableFiles, 1);
+  assert.equal(result.addEventListenerCalls, 1);
+  assert.equal(errors.length, 1);
+});
+
 test("HTML semantic inventory records unreadable pages without aborting the scan", () => {
   const errors = [];
   const result = inspectHtmlSemanticInventory(["broken.html", "ok.html"], path => {
