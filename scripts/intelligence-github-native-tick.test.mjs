@@ -385,7 +385,8 @@ test("HTML semantic inventory counts controls, labels, ARIA and inline handlers 
     pagesChecked: 1, forms: 1, buttons: 1, inputs: 3, selects: 1, textareas: 0,
     controls: 4, controlsWithAccessibleName: 2, controlsWithoutAccessibleName: 2,
     ariaAttributes: 2, inlineEventHandlers: 1, duplicateIds: 1, labelsWithoutTarget: 1,
-    unreadablePages: 0, pagesWithUnnamedControls: [{ pagePath: "index.html", count: 2 }]
+    unreadablePages: 0, hiddenControlsExcluded: 1,
+    pagesWithUnnamedControls: [{ pagePath: "index.html", count: 2 }]
   });
 });
 
