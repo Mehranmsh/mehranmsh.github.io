@@ -160,7 +160,7 @@ jobs:
             import { readFileSync, statSync } from "node:fs";
             import { execFileSync } from "node:child_process";
             const paths = execFileSync("git", ["diff", "--cached", "--name-only"], { encoding: "utf8" })
-              .trim().split("\\n").filter(Boolean);
+              .trim().split(/\r?\n/).filter(Boolean);
             if (paths.length > 500) throw new Error("Queue state file count exceeds 500");
             let totalBytes = 0;
             for (const path of paths) {
@@ -173,7 +173,7 @@ jobs:
                   throw new Error("Queue state JSON must contain an object: " + path);
                 }
               } else if (path.endsWith(".jsonl")) {
-                const lines = readFileSync(path, "utf8").split(/\\r?\\n/).filter(Boolean);
+                const lines = readFileSync(path, "utf8").split(/\r?\n/).filter(Boolean);
                 for (const [index, line] of lines.entries()) {
                   const value = JSON.parse(line);
                   if (!value || typeof value !== "object" || Array.isArray(value)) {
