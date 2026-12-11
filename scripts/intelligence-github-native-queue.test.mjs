@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { enqueueGithubNativeMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding } from "./intelligence-github-native-queue.mjs";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 test("diagnostic queue claimant skips bounded repair missions", () => {
   const previous = process.cwd();
@@ -432,4 +432,16 @@ test("Python relative-import findings remain manual-review without an AI provide
   const protectedMission = buildGithubNativeSelfRepairMission({ baseSha, findings: [protectedFinding] });
   assert.equal(protectedMission.mission.mode, "read_only_diagnostic");
   assert.equal(protectedMission.mission.scope.patch_target_path, undefined);
+});
+
+
+test("GitHub-native queue persistence validates bounded state before creating its state PR", () => {
+  const workflow = readFileSync(".github/workflows/intelligence-github-native.yml", "utf8");
+  assert.match(workflow, /git diff --cached --name-only -z/);
+  assert.match(workflow, /read -r -d '' path/);
+  assert.match(workflow, /paths\.length > 500/);
+  assert.match(workflow, /1024 \* 1024/);
+  assert.match(workflow, /5 \* 1024 \* 1024/);
+  assert.match(workflow, /JSON\.parse\(readFileSync\(path, "utf8"\)\)/);
+  assert.match(workflow, /GITHUB_TOKEN-created PRs do not trigger a second PR workflow/);
 });
