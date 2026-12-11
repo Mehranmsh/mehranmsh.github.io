@@ -9,6 +9,7 @@ on:
       - "index.html"
       - "music-studio.html"
       - "worker.js"
+      - ".github/workflows/intelligence-github-native.yml"
       - "scripts/**"
       - "engine/**"
       - "instrument-sampler.js"
