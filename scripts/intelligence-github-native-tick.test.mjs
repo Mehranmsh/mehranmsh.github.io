@@ -440,7 +440,7 @@ test("diagnostics-only pipeline aggregates simultaneous injected findings into d
   assert.equal(result.healthy, false);
   assert.equal(result.findings.length, 4);
   assert.deepEqual(result.findingGroups.map(group => group.rootCauseKey), [
-    "source_syntax", "module_resolution", "asset_references"
+    "module_resolution", "source_syntax", "asset_references"
   ]);
   const imports = result.findingGroups.find(group => group.rootCauseKey === "module_resolution");
   assert.equal(imports.count, 2);
