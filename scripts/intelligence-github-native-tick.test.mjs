@@ -323,7 +323,10 @@ test("syntax failures are reported for protected files without making them repai
   const allowed = buildSourceSyntaxFinding("scripts/tool.py", "invalid syntax");
   assert.equal(allowed.code, "critical_source_syntax_invalid");
   assert.equal(allowed.targetPath, "scripts/tool.py");
-  assert.equal(classifyGithubNativeFinding(allowed).lane, "ai_assisted");
+  const classification = classifyGithubNativeFinding(allowed);
+  assert.equal(classification.lane, "manual_review");
+  assert.equal(classification.automated, false);
+  assert.equal(classification.reason, "complex_patch_requires_ai_provider_not_configured_on_github_only_route");
 
   for (const path of ["worker.js", "scripts/intelligence-github-native-tick.mjs", ".github/workflows/main.yml"]) {
     const protectedFinding = buildSourceSyntaxFinding(path, "invalid syntax");

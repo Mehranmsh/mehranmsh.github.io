@@ -147,7 +147,12 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     objective: repairable
       ? repairObjective
       : ["GitHub-native diagnostic review (no D1).", "Unsupported, ambiguous, or excessive findings require manual review.",
-          ...actionable.slice(0, 5).map((item, index) => (index + 1) + ". [" + item.severity + "] " + item.code + ": " + (item.detail || "")).map(value => value.slice(0, 200))
+          ...actionable.slice(0, 5).map((item, index) => {
+            const target = typeof item.targetPath === "string" ? " in " + item.targetPath : "";
+            const specifier = typeof item.missingSpecifier === "string" ? " (" + item.missingSpecifier + ")" : "";
+            const description = item.code === "python_relative_import_target_missing" ? "unresolved relative import" : item.code;
+            return (index + 1) + ". [" + item.severity + "] " + description + target + specifier + ": " + (item.detail || "");
+          }).map(value => value.slice(0, 200))
         ].join(" ").slice(0, 700),
     mode: repairable ? "bounded_app_repair" : "read_only_diagnostic",
     scope: {

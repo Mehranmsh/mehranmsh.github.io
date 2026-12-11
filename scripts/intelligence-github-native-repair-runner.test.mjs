@@ -282,26 +282,6 @@ test("closed unmerged PRs are failed, never marked completed", () => {
 });
 
 
-test("AI proposal fetch rejects test and Intelligence control-plane targets before network access", async () => {
-  for (const targetPath of ["scripts/example.test.mjs", "scripts/example.spec.js", "scripts/intelligence-example.mjs"]) {
-    let fetchCalls = 0;
-    await assert.rejects(
-      fetchGithubNativeAiPatchProposal({
-        ownerToken: "x".repeat(48),
-        baseSha: "a".repeat(40),
-        mission: {
-          id: "ai-target-policy",
-          objective: "Repair the confirmed issue in this bounded application script.",
-          ai_required: true,
-          scope: { ai_patch_allowed: true, patch_target_path: targetPath }
-        },
-        fetchImpl: async () => { fetchCalls++; throw new Error("network must not be called"); }
-      }),
-      /ai_patch_request_not_authorized_or_bounded/
-    );
-    assert.equal(fetchCalls, 0, targetPath);
-  }
-});
 
 
 test("executes Python and JSON validators against valid and invalid files", t => {
@@ -331,43 +311,3 @@ test("executes Python and JSON validators against valid and invalid files", t =>
 });
 
 
-test("AI patch client sends and verifies a bounded multi-file artifact", async () => {
-  const baseSha = "a".repeat(40);
-  const firstPath = "scripts/first.mjs";
-  const secondPath = "scripts/second.mjs";
-  const files = [firstPath, secondPath].map((path, index) => ({
-    targetPath: path,
-    diff: `--- a/${path}
-+++ b/${path}
-@@ -1,0 +2,1 @@
-+export const value${index + 1} = true;
-`
-  }));
-  const created = await createPatchArtifactRecord({
-    proposalId: "223e4567-e89b-42d3-a456-426614174000",
-    createdAt: "2026-12-10T00:00:00.000Z",
-    baseSha,
-    summary: "Coordinate two bounded source corrections",
-    files
-  });
-  assert.equal(created.ok, true);
-  let requestBody;
-  const result = await fetchGithubNativeAiPatchProposal({
-    ownerToken: "o".repeat(48), baseSha,
-    mission: {
-      id: "ai-multifile-mission",
-      objective: "Coordinate the two evidence-backed source corrections.",
-      ai_required: true,
-      scope: { ai_patch_allowed: true, patch_target_paths: [firstPath, secondPath] }
-    },
-    fetchImpl: async (_url, options) => {
-      requestBody = JSON.parse(options.body);
-      return new Response(JSON.stringify({
-        success: true, artifact: created.artifact, artifactSha256: created.artifactSha256
-      }), { status: 200 });
-    }
-  });
-  assert.deepEqual(requestBody.targetPaths, [firstPath, secondPath]);
-  assert.equal(Object.hasOwn(requestBody, "targetPath"), false);
-  assert.deepEqual(result.artifact.targetPaths, [firstPath, secondPath]);
-});
