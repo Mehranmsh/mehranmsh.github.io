@@ -35,10 +35,10 @@ on:
       - "scripts/intelligence-static-security-audit.test.mjs"
       - ".github/INTELLIGENCE_EXECUTION_PROTOCOL.md"
       - "wrangler.jsonc"
-      - "intelligence/github-native/**"
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
 
 concurrency:
   group: mehran-intelligence-github-native
@@ -51,8 +51,8 @@ jobs:
     timeout-minutes: 10
     # Certified GitHub-native intake and isolated repair execution; AI remains budget-gated.
     env:
-      MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: "false"
-      GITHUB_NATIVE_DIAGNOSTICS_ONLY: "true"
+      MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: "true"
+      GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"
     steps:
       - name: Check out main
         uses: actions/checkout@v4
@@ -88,7 +88,7 @@ jobs:
         env:
           GITHUB_NATIVE_TICK_OUT: ${{ runner.temp }}/github-native-tick.json
           GITHUB_RUN_ID: ${{ github.run_id }}
-          GITHUB_NATIVE_DIAGNOSTICS_ONLY: "true"
+          GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"
         run: |
           set -euo pipefail
           node scripts/intelligence-github-native-tick.mjs
@@ -109,8 +109,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_RUN_ID: ${{ github.run_id }}
-          MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
-          MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
           MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER: "true"
           MEHRAN_REPAIR_DOCKER_IMAGE: mehran-repair-runner:${{ github.sha }}
         run: |
