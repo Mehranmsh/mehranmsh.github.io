@@ -40,6 +40,24 @@ jobs:
           ref: main
           persist-credentials: true
 
+      - name: Restore durable GitHub-native queue state
+        env:
+          STATE_BRANCH: intelligence-state
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
+            git fetch origin "refs/heads/$STATE_BRANCH"
+            mkdir -p "$RUNNER_TEMP/mehran-state"
+            git archive FETCH_HEAD intelligence/github-native | tar -x -C "$RUNNER_TEMP/mehran-state"
+            if [ -d "$RUNNER_TEMP/mehran-state/intelligence/github-native" ]; then
+              rm -rf intelligence/github-native
+              mkdir -p intelligence
+              cp -a "$RUNNER_TEMP/mehran-state/intelligence/github-native" intelligence/
+            fi
+          else
+            echo "No durable state branch yet; starting with an empty queue."
+          fi
+
       - name: Diagnose current main and enqueue one eligible repair mission
         env:
           GITHUB_NATIVE_TICK_OUT: ${{ runner.temp }}/github-native-tick.json
@@ -68,6 +86,44 @@ jobs:
           echo '```json' >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/github-native-repair.json" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Persist durable queue and repair outcomes
+        if: always()
+        env:
+          STATE_BRANCH: intelligence-state
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          STATE_WORKTREE="$RUNNER_TEMP/mehran-intelligence-state-worktree"
+          mkdir -p intelligence/github-native/queue intelligence/github-native/awaiting_merge intelligence/github-native/completed intelligence/github-native/failed
+          if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
+            git fetch origin "refs/heads/$STATE_BRANCH"
+            git worktree add -B "$STATE_BRANCH" "$STATE_WORKTREE" "origin/$STATE_BRANCH"
+          else
+            git worktree add -b "$STATE_BRANCH" "$STATE_WORKTREE" HEAD
+          fi
+          mkdir -p "$STATE_WORKTREE/intelligence"
+          rm -rf "$STATE_WORKTREE/intelligence/github-native"
+          cp -a intelligence/github-native "$STATE_WORKTREE/intelligence/"
+          git -C "$STATE_WORKTREE" add -A -- intelligence/github-native
+          if ! git -C "$STATE_WORKTREE" diff --cached --quiet; then
+            while IFS= read -r -d '' state_path; do
+              case "$state_path" in
+                intelligence/github-native/queue/*.json|intelligence/github-native/awaiting_merge/*.json|intelligence/github-native/completed/*.json|intelligence/github-native/failed/*.json) ;;
+                *) echo "Refusing unexpected state path: $state_path" >&2; exit 1 ;;
+              esac
+              if [ -L "$STATE_WORKTREE/$state_path" ] || [ ! -f "$STATE_WORKTREE/$state_path" ]; then
+                echo "Refusing non-regular state file: $state_path" >&2
+                exit 1
+              fi
+              node -e 'const fs=require("node:fs"); const p=process.argv[1]; const s=fs.statSync(p); if(s.size>1048576) throw Error("state_file_too_large"); const v=JSON.parse(fs.readFileSync(p,"utf8")); if(!v || typeof v!=="object" || Array.isArray(v)) throw Error("state_json_must_be_object");' "$STATE_WORKTREE/$state_path"
+            done < <(git -C "$STATE_WORKTREE" diff --cached --name-only -z)
+            git -C "$STATE_WORKTREE" commit -m "chore(intelligence): persist bounded repair state"
+            git -C "$STATE_WORKTREE" push origin "HEAD:refs/heads/$STATE_BRANCH"
+          else
+            echo "No queue-state changes to persist."
+          fi
 
       - name: Upload bounded repair evidence
         if: always()
