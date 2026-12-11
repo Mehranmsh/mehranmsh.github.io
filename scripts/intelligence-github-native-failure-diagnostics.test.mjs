@@ -252,7 +252,7 @@ test("historical failed missions are classified separately without becoming acti
     wrangler_config_parse_failed: 1
   });
   assert.deepEqual(result.historicalFailures, [{
-    missionId: "historic1",
+    missionId: "historic",
     failedChecks: ["critical_path_missing", "wrangler_config_parse_failed"]
   }]);
   assert.deepEqual(result.findings.map(finding => finding.code), [
