@@ -388,6 +388,29 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
   return totals;
 }
 
+/**
+ * Static inventory of direct addEventListener call sites. Comments and
+ * string/template contents are masked first; this is not runtime event tracing.
+ */
+export function inspectJavaScriptDomEventBindings(sourceFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
+  const totals = { filesChecked: 0, filesWithAddEventListener: 0, addEventListenerCalls: 0, unreadableFiles: 0 };
+  for (const sourcePath of sourceFiles) {
+    let source = "";
+    try { source = readSource(sourcePath); }
+    catch (error) {
+      totals.unreadableFiles += 1;
+      noteScanReadError(onReadError, sourcePath, "read_dom_event_binding_source", error);
+      continue;
+    }
+    totals.filesChecked += 1;
+    const searchable = maskJavaScriptCommentsAndStrings(source);
+    const matches = [...searchable.matchAll(/(?:\\.|\\?\\.)\\s*addEventListener\\s*\\(/g)];
+    if (matches.length) totals.filesWithAddEventListener += 1;
+    totals.addEventListenerCalls += matches.length;
+  }
+  return totals;
+}
+
 export function extractExternalHtmlScripts(htmlFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
   const scripts = [];
   for (const pagePath of htmlFiles) {
@@ -1210,6 +1233,11 @@ export function observeGithubNativeFindings() {
   const sourceScanDiscovered = sourceFiles.length + embeddedScripts.length;
   const sourceScanTruncated = sourceScanDiscovered > sourceScanLimit;
   const syntaxTargets = sourceFiles.slice(0, sourceScanLimit);
+  const domEventBindingInventory = inspectJavaScriptDomEventBindings(
+    syntaxTargets.filter(path => /\\.(?:mjs|cjs|js)$/i.test(path)),
+    undefined,
+    onScanReadError
+  );
   const embeddedScriptTargets = embeddedScripts.slice(0, Math.max(0, sourceScanLimit - syntaxTargets.length));
   if (sourceScanTruncated) addFinding(findings, "high", "source_scan_limit_exceeded",
     "Repository source and embedded-script inventory exceeded the bounded scan limit of " + sourceScanLimit);
@@ -1565,7 +1593,7 @@ export function observeGithubNativeFindings() {
   };
   return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
     externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
-    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
+    externalHtmlScripts, domEventBindingInventory, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
 }
 
 export function runGithubNativeIntelligenceTick(options = {}) {
@@ -1676,7 +1704,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     startedAt, finishedAt: new Date().toISOString(),
     independence: observed.independence, inventory: observed.inventory,
     diagnostics: {
-      scanCompleteness: observed.scanCompleteness, sourceScan: observed.sourceScan, embeddedScriptScan: observed.embeddedScriptScan, externalHtmlScriptScan: observed.externalHtmlScriptScan, htmlMediaScan: observed.htmlMediaScan, htmlSemanticInventory: observed.htmlSemanticInventory, cssAssetScan: observed.cssAssetScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, workflowYamlChecks: observed.workflowYamlChecks, jsonScan: observed.jsonScan, jsonChecks: observed.jsonChecks, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
+      scanCompleteness: observed.scanCompleteness, sourceScan: observed.sourceScan, embeddedScriptScan: observed.embeddedScriptScan, externalHtmlScriptScan: observed.externalHtmlScriptScan, domEventBindingInventory: observed.domEventBindingInventory, htmlMediaScan: observed.htmlMediaScan, htmlSemanticInventory: observed.htmlSemanticInventory, cssAssetScan: observed.cssAssetScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, workflowYamlChecks: observed.workflowYamlChecks, jsonScan: observed.jsonScan, jsonChecks: observed.jsonChecks, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
       isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity, recentMissionFailures: observed.recentMissionFailures,
       workerD1Inventory: observed.workerD1Inventory, securityAudit: observed.securityAudit,
       repositoryTests: execution?.checks?.find(item => item.name === "action_dispatch:run_repository_tests") ? {
