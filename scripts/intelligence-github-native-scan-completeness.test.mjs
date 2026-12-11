@@ -27,6 +27,7 @@ import {
   summarizeRepositoryScanCompleteness,
   inspectQueueIntegrity,
   inspectLegacyIndependenceConfiguration,
+  inspectHtmlSemanticInventory,
   runGithubNativeIntelligenceTick,
   observeGithubNativeFindings
 } from "./intelligence-github-native-tick.mjs";
@@ -643,4 +644,23 @@ test("legacy independence inventory stays clear when old AI and D1 settings are 
     referencesD1: false,
     schedulingDisabled: true
   }), []);
+});
+
+
+test("HTML semantic inventory reports pages with controls missing accessible names", () => {
+  const pages = new Map([
+    ["forms/mixed.html", [
+      '<label for="email">Email</label><input id="email" type="email">',
+      '<input type="text"><select><option>One</option></select>',
+      '<textarea aria-label="Notes"></textarea>'
+    ].join("\\n")],
+    ["forms/accessible.html", '<input aria-label="Search"><textarea title="Details"></textarea>']
+  ]);
+  const inventory = inspectHtmlSemanticInventory([...pages.keys()], path => pages.get(path));
+  assert.equal(inventory.controls, 6);
+  assert.equal(inventory.controlsWithAccessibleName, 4);
+  assert.equal(inventory.controlsWithoutAccessibleName, 2);
+  assert.deepEqual(inventory.pagesWithUnnamedControls, [
+    { pagePath: "forms/mixed.html", count: 2 }
+  ]);
 });
