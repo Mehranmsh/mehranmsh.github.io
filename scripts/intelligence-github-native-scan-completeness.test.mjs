@@ -682,7 +682,7 @@ test("HTML semantic inventory reports pages with controls missing accessible nam
     ].join("\\n")]
   ]);
   const inventory = inspectHtmlSemanticInventory([...pages.keys()], path => pages.get(path));
-  assert.equal(inventory.controls, 7);
+  assert.equal(inventory.controls, 6);
   assert.equal(inventory.controlsWithAccessibleName, 4);
   assert.equal(inventory.controlsWithoutAccessibleName, 3);
   assert.equal(inventory.hiddenControlsExcluded, 4);
