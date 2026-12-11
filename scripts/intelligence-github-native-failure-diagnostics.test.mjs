@@ -174,7 +174,7 @@ test("canonical timestamp filenames outrank malformed names when selecting the n
   assert.equal(result.inventoryTruncated, true);
   assert.equal(result.failures.length, 50);
   assert.equal(result.failures.some(item => item.missionId === "malformed"), false);
-  assert.equal(result.failures.some(item => item.missionId === "m003"), false);
+  assert.equal(result.failures.some(item => item.missionId === "m002"), false);
   assert.equal(result.failures.some(item => item.missionId === "m052"), true);
 });
 
