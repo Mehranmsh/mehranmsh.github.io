@@ -144,7 +144,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         ? [...ALLOWED_ACTIONS, "run_repository_tests", "propose_code_patch"]
         : [...ALLOWED_ACTIONS],
       ...(repairable ? (repairTargetPaths.length > 1
-        ? { patch_target_paths: repairTargetPaths }
+        ? { patch_target_paths: repairTargetPaths, deterministic_rule_id: batchRuleId }
         : { patch_target_path: repairTarget }) : {}),
       forbidden: repairable
         ? ["direct_source_writes","production_patch_application","unisolated_branch_creation",
