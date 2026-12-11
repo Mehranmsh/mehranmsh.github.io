@@ -486,7 +486,7 @@ async function runIntelligenceAI(env, options) {
             ...(options.jsonMode ? {response_format:{type:"json_object"}} : {}),
             ...(options.tools ? {tools:options.tools,tool_choice:options.toolChoice || "auto"} : {}),
             temperature: options.temperature ?? 0,
-            max_tokens: options.maxTokens || 1600
+            max_tokens: budgetPolicy.maxTokens
           });
           return {result, provider, model, attempts};
         } catch (error) {
