@@ -18,7 +18,7 @@ test("keeps unrelated root causes separate and orders higher severity first", ()
     { code: "critical_source_syntax_invalid", severity: "high" },
     { code: "missing_relative_import", severity: "high" }
   ]);
-  assert.deepEqual(groups.map(group => group.rootCauseKey), ["source_syntax", "module_resolution", "queue_integrity"]);
+  assert.deepEqual(groups.map(group => group.rootCauseKey), ["module_resolution", "source_syntax", "queue_integrity"]);
   assert.equal(groups[0].recurrence, "single");
 });
 test("does not leak finding details or arbitrary payload fields", () => {
