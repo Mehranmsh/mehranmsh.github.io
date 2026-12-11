@@ -184,7 +184,7 @@ jobs:
             }
             if (totalBytes > 5 * 1024 * 1024) throw new Error("Aggregate queue state exceeds 5 MiB");
             console.log("Validated " + paths.length + " bounded queue-state files (" + totalBytes + " bytes).");
-            NODE
+          NODE
             branch="intelligence/queue-state-${GITHUB_RUN_ID}"
             git switch -c "$branch"
             git commit -m "chore(intelligence): persist GitHub-native queue state"
