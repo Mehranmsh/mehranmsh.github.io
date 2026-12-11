@@ -62,8 +62,7 @@ test("rejects stale repair bases without invoking AI or creating a proposal", as
       mode: "bounded_app_repair",
       base_sha: "b".repeat(40),
       objective: "Remove the standalone debugger statement",
-      scope: { mode: "bounded_app_repair", patch_target_paths: ["scripts/example.js", "scripts/second.js"], allowed_actions: ["propose_code_patch"] }
-        deterministic_rule_id: "remove-standalone-debugger-v1",
+      scope: { mode: "bounded_app_repair", patch_target_path: "scripts/example.js", allowed_actions: ["propose_code_patch"] }
     };
     writeFileSync("intelligence/github-native/queue/mission.json", JSON.stringify(mission));
     const result = await executeNextGithubNativeRepair({ baseSha: "a".repeat(40) });
@@ -188,7 +187,8 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
       objective: "Remove the single confirmed standalone debugger statement.",
       scope: {
         mode: "bounded_app_repair",
-        patch_target_path: "scripts/example.js",
+        patch_target_paths: ["scripts/example.js", "scripts/second.js"],
+        deterministic_rule_id: "remove-standalone-debugger-v1",
         allowed_actions: ["propose_code_patch"]
       }
     }));
