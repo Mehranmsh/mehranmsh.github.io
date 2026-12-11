@@ -414,7 +414,8 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
           totals.controls += 1;
           controls.push({
             id,
-            namedByAttribute: Boolean(attrs.get("aria-label") || attrs.get("aria-labelledby") || attrs.get("title")),
+            namedByAttribute: Boolean(attrs.get("aria-label") || attrs.get("title")),
+            labelledByIds: (attrs.get("aria-labelledby") || "").split(/\s+/).filter(Boolean),
             insideLabel: labelDepth > 0
           });
         }
@@ -435,7 +436,8 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
     }
     let unnamedControlsOnPage = 0;
     for (const control of controls) {
-      const named = control.namedByAttribute || control.insideLabel || (control.id && labelTargets.has(control.id));
+      const named = control.namedByAttribute || control.insideLabel ||
+        control.labelledByIds.some(target => ids.has(target)) || (control.id && labelTargets.has(control.id));
       if (named) totals.controlsWithAccessibleName += 1;
       else {
         totals.controlsWithoutAccessibleName += 1;
