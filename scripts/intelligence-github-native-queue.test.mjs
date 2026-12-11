@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { enqueueGithubNativeMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding } from "./intelligence-github-native-queue.mjs";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 
 test("diagnostic queue claimant skips bounded repair missions", () => {
   const previous = process.cwd();
@@ -204,7 +204,7 @@ test("every diagnostic finding has an explicit repairability lane", async () => 
   assert.equal(summary.manual_review, 7);
   for (const finding of findings) {
     const classification = classifyGithubNativeFinding(finding);
-    assert.ok(["deterministic", "ai_assisted", "manual_review", "blocked"].includes(classification.lane), finding.code);
+    assert.ok(["deterministic", "manual_review", "blocked"].includes(classification.lane), finding.code);
     assert.equal(typeof classification.reason, "string");
   }
 });
@@ -351,7 +351,7 @@ test("two to four complex findings remain diagnostic-only without a GitHub-only 
   assert.match(result.mission.objective, /second\.mjs/);
 });
 
-test("multi-file AI mission builder rejects duplicate, disallowed, deterministic, and excessive findings", async () => {
+test("multi-file complex findings remain diagnostic-only without an AI provider", async () => {
   const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
   const baseSha = "b".repeat(40);
   const issue = targetPath => ({ severity: "high", code: "critical_source_syntax_invalid", targetPath, detail: "syntax issue" });
@@ -435,13 +435,18 @@ test("Python relative-import findings remain manual-review without an AI provide
 });
 
 
+test("GitHub-native mission builder contains no retired Cloudflare repair provider", () => {
+  const source = readFileSync(new URL("./intelligence-github-native-queue.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /cloudflare_workers_ai|workers_ai|isAllowedAIPatchTarget|fetchGithubNativeAiPatchProposal|ai_patch_provider/i);
+});
+
 test("GitHub-native queue persistence validates bounded state before creating its state PR", () => {
   const workflow = readFileSync(".github/workflows/intelligence-github-native.yml", "utf8");
   assert.match(workflow, /git diff --cached --name-only -z/);
   assert.match(workflow, /read -r -d '' path/);
-  assert.match(workflow, /paths\.length > 500/);
-  assert.match(workflow, /1024 \* 1024/);
-  assert.match(workflow, /5 \* 1024 \* 1024/);
-  assert.match(workflow, /JSON\.parse\(readFileSync\(path, "utf8"\)\)/);
+  assert.match(workflow, /paths\\.length > 500/);
+  assert.match(workflow, /1024 \\* 1024/);
+  assert.match(workflow, /5 \\* 1024 \\* 1024/);
+  assert.match(workflow, /JSON\\.parse\\(readFileSync\\(path, "utf8"\\)\\)/);
   assert.match(workflow, /GITHUB_TOKEN-created PRs do not trigger a second CI run/);
 });
