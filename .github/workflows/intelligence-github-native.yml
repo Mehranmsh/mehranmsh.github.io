@@ -134,18 +134,32 @@ jobs:
             f="intelligence/github-native/$d/.gitkeep"
             if [ ! -f "$f" ]; then echo "" > "$f"; fi
           done
-          git add intelligence/github-native
+          git add -A -- intelligence/github-native/queue intelligence/github-native/awaiting_merge intelligence/github-native/completed intelligence/github-native/failed
           if git diff --cached --quiet; then
             echo "No queue state changes to persist"
           else
+            # Fail closed: only regular JSON/JSONL state files and .gitkeep markers
+            # in the four dedicated state directories may enter this auto-merged PR.
+            while IFS= read -r path; do
+              case "$path" in
+                intelligence/github-native/queue/*|intelligence/github-native/awaiting_merge/*|intelligence/github-native/completed/*|intelligence/github-native/failed/*) ;;
+                *) echo "Refusing non-state path: $path" >&2; exit 1 ;;
+              esac
+              case "$path" in
+                *.json|*.jsonl|*/.gitkeep) ;;
+                *) echo "Refusing unsupported state file: $path" >&2; exit 1 ;;
+              esac
+              if [ -L "$path" ] || [ ! -f "$path" ]; then
+                echo "Refusing non-regular state file: $path" >&2
+                exit 1
+              fi
+            done < <(git diff --cached --name-only)
             branch="intelligence/queue-state-${GITHUB_RUN_ID}"
             git switch -c "$branch"
             git commit -m "chore(intelligence): persist GitHub-native queue state"
             git push --set-upstream origin "$branch"
-            gh pr create --base main --head "$branch" --title "chore(intelligence): persist queue state" --body "Automated GitHub-native queue/result state snapshot. This PR contains state files only; it does not change runtime code."
-            # The repository has auto-merge disabled. This PR is restricted to queue-state
-            # files (the runtime workflow path filter excludes them), so merge it immediately
-            # to make the next scheduled tick see the persisted queue/result state.
+            gh pr create --base main --head "$branch" --title "chore(intelligence): persist queue state" --body "Automated GitHub-native queue/result state snapshot. Only validated JSON/JSONL state files and .gitkeep markers in dedicated queue-state directories are permitted."
+            # The PR is auto-merged only after the strict state-path and file-type allowlist above.
             gh pr merge "$branch" --squash --delete-branch
           fi
 
