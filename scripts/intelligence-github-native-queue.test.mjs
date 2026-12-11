@@ -204,7 +204,7 @@ test("every diagnostic finding has an explicit repairability lane", async () => 
   assert.equal(summary.manual_review, 7);
   for (const finding of findings) {
     const classification = classifyGithubNativeFinding(finding);
-    assert.ok(["deterministic", "ai_assisted", "manual_review", "blocked"].includes(classification.lane), finding.code);
+    assert.ok(["deterministic", "manual_review", "blocked"].includes(classification.lane), finding.code);
     assert.equal(typeof classification.reason, "string");
   }
 });
@@ -351,7 +351,7 @@ test("two to four complex findings remain diagnostic-only without a GitHub-only 
   assert.match(result.mission.objective, /second\.mjs/);
 });
 
-test("multi-file AI mission builder rejects duplicate, disallowed, deterministic, and excessive findings", async () => {
+test("multi-file complex findings remain diagnostic-only without an AI provider", async () => {
   const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
   const baseSha = "b".repeat(40);
   const issue = targetPath => ({ severity: "high", code: "critical_source_syntax_invalid", targetPath, detail: "syntax issue" });
