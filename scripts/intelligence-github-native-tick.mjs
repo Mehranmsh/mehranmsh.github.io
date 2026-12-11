@@ -339,7 +339,7 @@ function maskHtmlRawTextElements(html, options = {}) {
       (whole, tag, attributes) => {
         const name = tag.toLowerCase();
         if (preserveBlocks.has(name)) return whole;
-        if (preserveOpenings.has(name)) return "<" + tag + attributes + ">";
+        if (preserveOpenings.has(name)) return "<" + tag + attributes + "></" + tag + ">";
         return " ";
       });
 }
