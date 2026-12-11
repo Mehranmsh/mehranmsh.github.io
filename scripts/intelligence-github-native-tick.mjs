@@ -372,7 +372,7 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
     const labelTargets = new Set();
     const pendingLabels = [];
     const controls = [];
-    const tags = /<(\/)?([a-z][a-z0-9:-]*)\\b((" [^"]*"|'[^']*'|[^'">])*)>/gi;
+    const tags = /<(\/)?([a-z][a-z0-9:-]*)\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi;
     const hiddenAncestors = [];
     let labelDepth = 0;
     for (const match of staticHtml.matchAll(tags)) {
@@ -386,7 +386,7 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
         continue;
       }
       const attrs = new Map();
-      const attrPattern = /([^\\s=/>]+)(?:\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'\\x60=<>]+)))?/g;
+      const attrPattern = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'\x60=<>]+)))?/g;
       for (const attribute of rawAttributes.matchAll(attrPattern)) {
         const name = attribute[1].toLowerCase();
         if (name === "/") continue;
@@ -394,7 +394,7 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
         if (name.startsWith("aria-")) totals.ariaAttributes += 1;
         if (/^on[a-z][a-z0-9_-]*$/i.test(name)) totals.inlineEventHandlers += 1;
       }
-      const style = (attrs.get("style") || "").toLowerCase().replace(/\\s+/g, "");
+      const style = (attrs.get("style") || "").toLowerCase().replace(/\s+/g, "");
       const hiddenSelf = attrs.has("hidden") ||
         (attrs.get("aria-hidden") || "").toLowerCase() === "true" ||
         /(?:^|;)display:none(?:;|$)/.test(style) ||
@@ -426,7 +426,7 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
           pendingLabels.push(target);
         } else labelDepth += 1;
       }
-      if (!voidTags.has(tag) && !/\\/\\s*$/.test(rawAttributes)) {
+      if (!voidTags.has(tag) && !/\/\s*$/.test(rawAttributes)) {
         hiddenAncestors.push({ tag, hidden: hiddenSelf || hiddenByAncestor });
       }
     }
