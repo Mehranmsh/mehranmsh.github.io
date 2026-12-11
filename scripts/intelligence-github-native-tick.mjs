@@ -415,7 +415,7 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
           controls.push({
             id,
             namedByAttribute: Boolean(attrs.get("aria-label") || attrs.get("title")),
-            labelledByIds: (attrs.get("aria-labelledby") || "").split(/\\s+/).filter(Boolean),
+            labelledByIds: (attrs.get("aria-labelledby") || "").split(/\s+/).filter(Boolean),
             insideLabel: labelDepth > 0
           });
         }
