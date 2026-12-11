@@ -98,7 +98,7 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
         : path === ".github/workflows/intelligence-proposal-pr-runner.yml"
           ? 'name: proposal runner fixture\non:\n  workflow_dispatch:\n  workflow_run:\n    workflows: ["legacy"]\n    types: [completed]\n'
         : path === ".github/workflows/intelligence-github-native.yml"
-          ? 'name: native fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n    env:\n      MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev\n      MEHRAN_ORCHESTRATOR_TOKEN: secret\n'
+          ? 'name: native fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n    env:\n      MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: \"true\"\n      GITHUB_NATIVE_DIAGNOSTICS_ONLY: \"false\"\n'
         : path.startsWith(".github/workflows/")
           ? 'name: fixture\non:\n  workflow_dispatch:\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n'
             : "// fixture\n";
