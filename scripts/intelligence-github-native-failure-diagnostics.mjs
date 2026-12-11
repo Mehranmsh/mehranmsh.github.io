@@ -189,7 +189,21 @@ export function readRecentGithubNativeFailures(root = "intelligence/github-nativ
     return { ...analyzeRecentGithubNativeFailures([], options), recordsDiscovered: null,
       inventoryTruncated: false, readErrors: readErrors.slice(0, 20), readErrorsTruncated: 0 };
   }
-  const selected = names.slice(-MAX_RECORDS);
+  // Canonical queue names begin with the UTC creation timestamp
+  // (YYYYMMDDhhmmss). Select by that timestamp rather than allowing
+  // malformed filenames that sort late to displace genuinely recent records.
+  const canonicalNames = names.filter(name => /^\d{14}_.+\.json$/.test(name)).sort((a, b) => {
+    const stampA = a.slice(0, 14);
+    const stampB = b.slice(0, 14);
+    return stampA.localeCompare(stampB) || a.localeCompare(b);
+  });
+  const malformedNames = names.filter(name => !/^\d{14}_.+\.json$/.test(name)).sort();
+  const selectedCanonical = canonicalNames.slice(-MAX_RECORDS);
+  const remainingSlots = Math.max(0, MAX_RECORDS - selectedCanonical.length);
+  const selected = [
+    ...(remainingSlots > 0 ? malformedNames.slice(-remainingSlots) : []),
+    ...selectedCanonical
+  ];
   const records = [];
   for (const name of selected) {
     const path = join(root, name);
