@@ -11,7 +11,8 @@ import {
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
-import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";\nimport { buildDeterministicRepairBatch } from "./intelligence-deterministic-repair-batch.mjs";
+import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
+import { buildDeterministicRepairBatch } from "./intelligence-deterministic-repair-batch.mjs";
 import { applyValidatedPatchInMemory, applyValidatedPatchesInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedPatchPath, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { verifyPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
