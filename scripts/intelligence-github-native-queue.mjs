@@ -116,7 +116,9 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     repairObjective = "Remove the single confirmed standalone debugger statement.";
   } else if (deterministicTarget && single.code === "single_trailing_whitespace_line") {
     repairObjective = "Remove trailing whitespace from the single confirmed source line.";
-  } else if (batchRuleId) {\n    repairObjective = "Apply the same confirmed deterministic cleanup to " + repairTargetPaths.length + " source files.";\n  } else if (deterministicTarget && /^single_standalone_console_(?:debug|log|info|warn|error)$/.test(single.code)) {
+  } else if (batchRuleId) {
+    repairObjective = "Apply the same confirmed deterministic cleanup to " + repairTargetPaths.length + " source files.";
+  } else if (deterministicTarget && /^single_standalone_console_(?:debug|log|info|warn|error)$/.test(single.code)) {
     const method = single.code.slice("single_standalone_console_".length);
     repairObjective = "Remove the single confirmed standalone console." + method + " statement.";
   }
