@@ -1,6 +1,7 @@
 /**
  * Deterministic, quota-free grouping of diagnostic findings by likely shared cause.
  * This is a classification aid, not proof of causality; it never reads file contents.
+ * Recurrence describes frequency only and must not be interpreted as causal confidence.
  */
 const RULES = [
   { key: "source_syntax", label: "Source syntax defects", match: code => /(?:source_syntax|syntax_invalid)/i.test(code) },
@@ -31,7 +32,7 @@ export function groupDiagnosticFindings(findings = []) {
   return [...groups.values()].map(group => ({
     rootCauseKey: group.rootCauseKey, label: group.label, count: group.count,
     maxSeverity: group.maxSeverity,
-    confidence: group.count >= 3 ? "high" : group.count === 2 ? "medium" : "low",
+    recurrence: group.count >= 3 ? "frequent" : group.count === 2 ? "repeated" : "single",
     findingCodes: [...group.findingCodes].sort().slice(0, 20),
     affectedTargets: [...group.affectedTargets].sort().slice(0, 20)
   })).sort((a, b) =>

@@ -4,11 +4,11 @@ import { runGithubNativeIntelligenceTick, buildGithubNativeNextActions, inspectH
 
 test("GitHub-native next-action contract preserves finding and risk actions together", () => {
   assert.deepEqual(
-    buildGithubNativeNextActions([{ severity: "high", code: "finding" }], [{ code: "risk" }]),
+    buildGithubNativeNextActions([{ severity: "frequent", code: "finding" }], [{ code: "risk" }]),
     ["repair_reported_diagnostic_findings", "review_scheduled_cloudflare_worker_quota_paths"]
   );
   assert.deepEqual(
-    buildGithubNativeNextActions([{ severity: "high", code: "finding" }], []),
+    buildGithubNativeNextActions([{ severity: "frequent", code: "finding" }], []),
     ["repair_reported_diagnostic_findings"]
   );
   assert.deepEqual(
@@ -20,7 +20,7 @@ test("GitHub-native next-action contract preserves finding and risk actions toge
 
 test("diagnostics-only tick observes findings but never creates, claims, or executes missions", () => {
   let observations = 0;
-  const observed = { findings: [{ severity: "low", code: "fixture_finding", detail: "fixture" }], independence: { d1RequiredForThisTick: false, aiRequiredForThisTick: false } };
+  const observed = { findings: [{ severity: "single", code: "fixture_finding", detail: "fixture" }], independence: { d1RequiredForThisTick: false, aiRequiredForThisTick: false } };
   const result = runGithubNativeIntelligenceTick({ baseSha: "a".repeat(40), diagnosticsOnly: true, observeFindings: () => { observations++; return structuredClone(observed); } });
   assert.equal(observations, 1); assert.equal(result.success, true); assert.equal(result.mode, "diagnostics_only");
   assert.equal(result.executionDisabled, true); assert.equal(result.reason, "repair_execution_disabled_by_policy");
@@ -33,7 +33,7 @@ test("diagnostics-only tick separates execution success from repository health",
   const unhealthy = runGithubNativeIntelligenceTick({
     baseSha: "a".repeat(40), diagnosticsOnly: true,
     observeFindings: () => ({
-      findings: [{ severity: "high", code: "fixture_failure", detail: "fixture" }],
+      findings: [{ severity: "frequent", code: "fixture_failure", detail: "fixture" }],
       operationalRisks: [{ code: "fixture_risk" }],
       independence: { d1RequiredForThisTick: false, aiRequiredForThisTick: false }
     })
@@ -407,14 +407,14 @@ test("diagnostics-only tick groups repeated findings by shared root-cause family
   const result = runGithubNativeIntelligenceTick({
     baseSha: "c".repeat(40), diagnosticsOnly: true,
     observeFindings: () => ({ findings: [
-      { severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/a.mjs" },
-      { severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/b.mjs" },
+      { severity: "frequent", code: "critical_source_syntax_invalid", targetPath: "scripts/a.mjs" },
+      { severity: "frequent", code: "critical_source_syntax_invalid", targetPath: "scripts/b.mjs" },
       { severity: "medium", code: "protected_source_syntax_invalid", targetPath: "scripts/c.mjs" }
     ], operationalRisks: [], independence: { d1RequiredForThisTick: false, aiRequiredForThisTick: false } })
   });
   assert.equal(result.findingGroups.length, 1);
   assert.equal(result.findingGroups[0].rootCauseKey, "source_syntax");
   assert.equal(result.findingGroups[0].count, 3);
-  assert.equal(result.findingGroups[0].confidence, "high");
+  assert.equal(result.findingGroups[0].recurrence, "frequent");
   assert.equal(result.diagnostics.findingGroups[0].rootCauseKey, "source_syntax");
 });
