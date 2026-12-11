@@ -123,6 +123,40 @@ export function inspectWorkerScheduledD1Usage(workerSource = "") {
   };
 }
 
+/** Report configured legacy quota paths even when runtime guards currently suppress them. */
+export function inspectLegacyIndependenceConfiguration(wrangler = {}, scheduledD1Usage = {}) {
+  const risks = [];
+  if (wrangler?.vars?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true") {
+    risks.push({
+      code: "legacy_worker_automatic_ai_enabled_in_config",
+      path: "wrangler.jsonc",
+      confirmedD1Use: false,
+      detail: "Legacy Worker configuration enables automatic AI. This GitHub-native tick does not invoke it, but the setting conflicts with the GitHub-only operating policy."
+    });
+  }
+  if (Array.isArray(wrangler?.d1_databases) && wrangler.d1_databases.length > 0) {
+    risks.push({
+      code: "legacy_worker_d1_binding_configured",
+      path: "wrangler.jsonc",
+      confirmedD1Use: false,
+      detail: "A legacy Cloudflare D1 binding remains configured. Its presence does not prove quota consumption, but it is an active configuration dependency that must be retired or explicitly isolated."
+    });
+  }
+  if (scheduledD1Usage.referencesD1) {
+    risks.push({
+      code: "legacy_worker_scheduled_handler_d1_dependency",
+      path: "worker.js",
+      confirmedD1Use: false,
+      schedulingDisabled: scheduledD1Usage.schedulingDisabled === true,
+      triggerActivationUnknown: true,
+      detail: scheduledD1Usage.schedulingDisabled
+        ? "The legacy scheduled Worker handler still contains D1-backed operations, although its in-code guard currently disables execution."
+        : "The legacy scheduled Worker handler contains D1-backed operations without a verified in-code execution guard."
+    });
+  }
+  return risks;
+}
+
 function collectRepositorySourceFiles(onReadError) {
   const found = [];
   const ignored = new Set([
@@ -1381,16 +1415,7 @@ export function observeGithubNativeFindings() {
   const wrangler = existsSync("wrangler.jsonc") ? safeReadJson("wrangler.jsonc") : null;
   if (!wrangler) addFinding(findings, "high", "wrangler_config_invalid", "wrangler.jsonc is missing or is not valid JSON/JSONC-compatible JSON");
   const cron = Array.isArray(wrangler?.triggers?.crons) ? wrangler.triggers.crons : [];
-  if (workerScheduledD1Usage.referencesD1 && !workerScheduledD1Usage.schedulingDisabled) {
-    operationalRisks.push({
-      code: "legacy_worker_scheduled_handler_d1_dependency",
-      path: "worker.js",
-      confirmedD1Use: false,
-      triggerConfiguredInWrangler: cron.length > 0,
-      triggerActivationUnknown: cron.length === 0,
-      detail: "The legacy scheduled Worker handler contains D1-backed scheduler/intake operations. Wrangler has no declared Cron trigger; dashboard-managed trigger state is not observable from this repository scan."
-    });
-  }
+  operationalRisks.push(...inspectLegacyIndependenceConfiguration(wrangler, workerScheduledD1Usage));
   const aiFunctionIndex = workerSource.indexOf("async function runIntelligenceAI");
   const aiBudgetFunctionNames = [
     "runIntelligenceAI",
