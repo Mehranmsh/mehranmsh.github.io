@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { enqueueGithubNativeMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding } from "./intelligence-github-native-queue.mjs";
@@ -432,4 +432,10 @@ test("Python relative-import findings remain manual-review without an AI provide
   const protectedMission = buildGithubNativeSelfRepairMission({ baseSha, findings: [protectedFinding] });
   assert.equal(protectedMission.mission.mode, "read_only_diagnostic");
   assert.equal(protectedMission.mission.scope.patch_target_path, undefined);
+});
+
+
+test("GitHub-native mission builder contains no retired Cloudflare repair provider", () => {
+  const source = readFileSync(new URL("./intelligence-github-native-queue.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /cloudflare|workers_ai|isAllowedAIPatchTarget/i);
 });
