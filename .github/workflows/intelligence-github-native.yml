@@ -6,6 +6,12 @@ on:
   schedule:
     - cron: "20 * * * *"
   workflow_dispatch:
+    inputs:
+      run_one_repair:
+        description: "Run exactly one queued deterministic repair (no inbox intake, D1, or AI)"
+        required: false
+        default: false
+        type: boolean
   push:
     branches: [main]
     paths:
@@ -212,3 +218,66 @@ jobs:
             ${{ runner.temp }}/inbox-bridge.json
           if-no-files-found: warn
           retention-days: 7
+  bounded-repair-one:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_one_repair == true && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+      MEHRAN_REPAIR_DOCKER_IMAGE: mehran-repair-runner:${{ github.sha }}
+      MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER: "true"
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+
+      - name: Build isolated repair image
+        run: docker build --file scripts/intelligence-github-native-repair-runner.Dockerfile --tag "$MEHRAN_REPAIR_DOCKER_IMAGE" .
+
+      - name: Require one queued deterministic repair only
+        run: |
+          node --input-type=module <<'NODE'
+          import { readdirSync, readFileSync } from "node:fs";
+          const dir = "intelligence/github-native/queue";
+          const missions = readdirSync(dir).filter(name => name.endsWith(".json"))
+            .map(name => JSON.parse(readFileSync(dir + "/" + name, "utf8")))
+            .filter(m => ["bounded_app_repair", "auto_classify"].includes(m.mode) &&
+              Array.isArray(m.scope?.allowed_actions) && m.scope.allowed_actions.includes("propose_code_patch"));
+          if (!missions.length) {
+            console.log("No bounded repair mission is queued; nothing executed.");
+            process.exit(0);
+          }
+          if (missions.some(m => m.ai_required === true || m.scope?.ai_patch_allowed === true)) {
+            throw new Error("AI-required mission present; deterministic-only lane refuses the queue.");
+          }
+          console.log("Deterministic bounded repair candidates:", missions.length, "- runner will execute one.");
+          NODE
+
+      - name: Validate repair runner and execute one mission
+        run: |
+          set -euo pipefail
+          node --test scripts/intelligence-github-native-repair-runner.test.mjs
+          node scripts/intelligence-github-native-repair-runner.mjs | tee "$RUNNER_TEMP/github-native-repair.json"
+          echo "## Explicit one-mission repair" >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/github-native-repair.json" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Persist queue state when changed
+        run: |
+          set -euo pipefail
+          git config user.name "Mehranmsh Intelligence"
+          git config user.email "actions@users.noreply.github.com"
+          git add intelligence/github-native
+          if git diff --cached --quiet; then
+            echo "No queue state changes to commit"
+          else
+            git commit -m "chore(intelligence): persist one bounded repair outcome"
+            git push origin HEAD:main
+          fi
