@@ -339,7 +339,7 @@ function maskHtmlRawTextElements(html, options = {}) {
       (whole, tag, attributes) => {
         const name = tag.toLowerCase();
         if (preserveBlocks.has(name)) return whole;
-        if (preserveOpenings.has(name)) return "<" + tag + attributes + ">";
+        if (preserveOpenings.has(name)) return "<" + tag + attributes + "></" + tag + ">";
         return " ";
       });
 }
@@ -357,6 +357,7 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
     ariaAttributes: 0, inlineEventHandlers: 0, duplicateIds: 0, labelsWithoutTarget: 0,
     unreadablePages: 0, hiddenControlsExcluded: 0, pagesWithUnnamedControls: []
   };
+  const voidTags = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
   for (const pagePath of htmlFiles) {
     let html = "";
     try { html = readSource(pagePath); }
@@ -372,12 +373,15 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
     const pendingLabels = [];
     const controls = [];
     const tags = /<(\/)?([a-z][a-z0-9:-]*)\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi;
+    const hiddenAncestors = [];
     let labelDepth = 0;
     for (const match of staticHtml.matchAll(tags)) {
       const closing = Boolean(match[1]);
       const tag = match[2].toLowerCase();
       const rawAttributes = match[3] || "";
       if (closing) {
+        const ancestorIndex = hiddenAncestors.map(item => item.tag).lastIndexOf(tag);
+        if (ancestorIndex >= 0) hiddenAncestors.length = ancestorIndex;
         if (tag === "label" && labelDepth > 0) labelDepth -= 1;
         continue;
       }
@@ -390,13 +394,19 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
         if (name.startsWith("aria-")) totals.ariaAttributes += 1;
         if (/^on[a-z][a-z0-9_-]*$/i.test(name)) totals.inlineEventHandlers += 1;
       }
+      const style = (attrs.get("style") || "").toLowerCase().replace(/\s+/g, "");
+      const hiddenSelf = attrs.has("hidden") ||
+        (attrs.get("aria-hidden") || "").toLowerCase() === "true" ||
+        /(?:^|;)display:none(?:;|$)/.test(style) ||
+        /(?:^|;)visibility:hidden(?:;|$)/.test(style);
+      const hiddenByAncestor = hiddenAncestors.some(item => item.hidden);
       const id = attrs.get("id");
       if (id) ids.set(id, (ids.get(id) || 0) + 1);
       if (tag === "form") totals.forms += 1;
       if (tag === "button") totals.buttons += 1;
       if (tag === "input" || tag === "select" || tag === "textarea") {
         const inputTypeHidden = tag === "input" && (attrs.get("type") || "").toLowerCase() === "hidden";
-        if (attrs.has("hidden") || inputTypeHidden) {
+        if (hiddenSelf || hiddenByAncestor || inputTypeHidden) {
           totals.hiddenControlsExcluded += 1;
         } else {
           if (tag === "input") totals.inputs += 1;
@@ -416,7 +426,9 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
           pendingLabels.push(target);
         } else labelDepth += 1;
       }
-      if (/\/\s*$/.test(rawAttributes) && tag === "label" && labelDepth > 0) labelDepth -= 1;
+      if (!voidTags.has(tag) && !/\/\s*$/.test(rawAttributes)) {
+        hiddenAncestors.push({ tag, hidden: hiddenSelf || hiddenByAncestor });
+      }
     }
     for (const target of pendingLabels) {
       if (!ids.has(target)) totals.labelsWithoutTarget += 1;
@@ -430,16 +442,11 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
         unnamedControlsOnPage += 1;
       }
     }
-    if (unnamedControlsOnPage > 0) {
-      totals.pagesWithUnnamedControls.push({ pagePath, count: unnamedControlsOnPage });
-    }
-    for (const count of ids.values()) {
-      if (count > 1) totals.duplicateIds += 1;
-    }
+    if (unnamedControlsOnPage > 0) totals.pagesWithUnnamedControls.push({ pagePath, count: unnamedControlsOnPage });
+    for (const count of ids.values()) if (count > 1) totals.duplicateIds += 1;
   }
   return totals;
 }
-
 export function extractExternalHtmlScripts(htmlFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
   const scripts = [];
   for (const pagePath of htmlFiles) {

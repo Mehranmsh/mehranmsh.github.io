@@ -647,6 +647,24 @@ test("legacy independence inventory stays clear when old AI and D1 settings are 
 });
 
 
+
+test("HTML semantic inventory excludes controls hidden by ancestors, aria-hidden, and inline display rules", () => {
+  const html = [
+    '<section hidden><input id="a"><div><select id="b"></select></div></section>',
+    '<div aria-hidden="true"><textarea id="c"></textarea></div>',
+    '<div style="display: none"><input id="d"></div>',
+    '<div style="visibility:hidden"><input id="e"></div>',
+    '<div><input id="visible"></div>'
+  ].join("\\n");
+  const inventory = inspectHtmlSemanticInventory(["forms/ancestor-hidden.html"], () => html);
+  assert.equal(inventory.controls, 1);
+  assert.equal(inventory.controlsWithoutAccessibleName, 1);
+  assert.equal(inventory.hiddenControlsExcluded, 5);
+  assert.deepEqual(inventory.pagesWithUnnamedControls, [
+    { pagePath: "forms/ancestor-hidden.html", count: 1 }
+  ]);
+});
+
 test("HTML semantic inventory reports pages with controls missing accessible names", () => {
   const pages = new Map([
     ["forms/mixed.html", [
