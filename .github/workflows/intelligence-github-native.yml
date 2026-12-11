@@ -153,14 +153,14 @@ jobs:
                 echo "Refusing non-regular state file: $path" >&2
                 exit 1
               fi
-            done < <(git diff --cached --name-only)
+            done < <(git diff --cached --name-only -z)
             # Validate persisted state payloads before creating the state-only PR.
             # Bound both individual and aggregate input sizes to keep parsing predictable.
             node --input-type=module <<'NODE'
             import { readFileSync, statSync } from "node:fs";
             import { execFileSync } from "node:child_process";
-            const paths = execFileSync("git", ["diff", "--cached", "--name-only"], { encoding: "utf8" })
-              .trim().split(/\r?\n/).filter(Boolean);
+            const paths = execFileSync("git", ["diff", "--cached", "--name-only", "-z"], { encoding: "utf8" })
+              .split("\0").filter(Boolean);
             if (paths.length > 500) throw new Error("Queue state file count exceeds 500");
             let totalBytes = 0;
             for (const path of paths) {
