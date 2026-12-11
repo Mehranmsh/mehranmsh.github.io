@@ -1,6 +1,6 @@
 /**
  * GitHub-native bounded repair executor.
- * Deterministic-first; bounded complex repairs use the authenticated D1-free Worker patch route.
+ * GitHub-only deterministic repair. Complex and multi-file repairs require manual review.
  * Every validated patch is tested in a network-disabled container before a PR is opened.
  */
 import { spawnSync } from "node:child_process";
@@ -13,7 +13,7 @@ import { join, sep } from "node:path";
 import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
 import { applyValidatedPatchInMemory, applyValidatedPatchesInMemory } from "./intelligence-patch-apply.mjs";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { verifyPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import {
   GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR,
@@ -199,10 +199,10 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     const currentSource = currentSources.get(targetPath);
     const route = targetPaths.length === 1
       ? planIntelligenceRepairRoute({ baseSha, targetPath, source: currentSource, objective: mission.objective })
-      : { mode: "manual_review_required", reason: "multi_file_requires_ai" };
+      : { mode: "manual_review_required", reason: "multi_file_requires_manual_review" };
     let proposal;
-    let aiRequired = false;
-      if (mission.scope?.ai_patch_allowed === true || mission.ai_required === true) {
+    const aiRequired = false;
+    if (mission.scope?.ai_patch_allowed === true || mission.ai_required === true) {
       throw new Error("ai_patch_provider_not_configured_github_only");
     }
     if (route.mode === "deterministic_no_ai" && route.repairRuleId) {
