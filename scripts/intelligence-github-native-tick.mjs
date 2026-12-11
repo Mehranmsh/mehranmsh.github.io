@@ -309,6 +309,85 @@ function findHtmlAttribute(attributes, name) {
   return found ? { value: String(found[1] ?? found[2] ?? found[3] ?? "").trim() } : null;
 }
 
+export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
+  const totals = {
+    pagesChecked: 0, forms: 0, buttons: 0, inputs: 0, selects: 0, textareas: 0,
+    controls: 0, controlsWithAccessibleName: 0, controlsWithoutAccessibleName: 0,
+    ariaAttributes: 0, inlineEventHandlers: 0, duplicateIds: 0, labelsWithoutTarget: 0,
+    unreadablePages: 0
+  };
+  for (const pagePath of htmlFiles) {
+    let html = "";
+    try { html = readSource(pagePath); }
+    catch (error) {
+      totals.unreadablePages += 1;
+      noteScanReadError(onReadError, pagePath, "read_html_semantics", error);
+      continue;
+    }
+    totals.pagesChecked += 1;
+    const staticHtml = maskHtmlRawTextElements(html);
+    const ids = new Map();
+    const labelTargets = new Set();
+    const pendingLabels = [];
+    const tags = /<(\/)?([a-z][a-z0-9:-]*)\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi;
+    let labelDepth = 0;
+    for (const match of staticHtml.matchAll(tags)) {
+      const closing = Boolean(match[1]);
+      const tag = match[2].toLowerCase();
+      const rawAttributes = match[3] || "";
+      if (closing) {
+        if (tag === "label" && labelDepth > 0) labelDepth -= 1;
+        continue;
+      }
+      const attrs = new Map();
+      const attrPattern = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'\x60=<>]+)))?/g;
+      for (const attribute of rawAttributes.matchAll(attrPattern)) {
+        const name = attribute[1].toLowerCase();
+        if (name === "/") continue;
+        attrs.set(name, String(attribute[2] ?? attribute[3] ?? attribute[4] ?? "").trim());
+        if (name.startsWith("aria-")) totals.ariaAttributes += 1;
+        if (/^on[a-z][a-z0-9_-]*$/i.test(name)) totals.inlineEventHandlers += 1;
+      }
+      const id = attrs.get("id");
+      if (id) ids.set(id, (ids.get(id) || 0) + 1);
+      if (tag === "form") totals.forms += 1;
+      if (tag === "button") totals.buttons += 1;
+      if (tag === "input") {
+        if ((attrs.get("type") || "").toLowerCase() !== "hidden") {
+          totals.inputs += 1;
+          totals.controls += 1;
+          const named = Boolean(attrs.get("aria-label") || attrs.get("aria-labelledby") || attrs.get("title") ||
+            (id && labelTargets.has(id)) || labelDepth > 0);
+          if (named) totals.controlsWithAccessibleName += 1;
+          else totals.controlsWithoutAccessibleName += 1;
+        }
+      } else if (tag === "select" || tag === "textarea") {
+        totals[tag === "select" ? "selects" : "textareas"] += 1;
+        totals.controls += 1;
+        const named = Boolean(attrs.get("aria-label") || attrs.get("aria-labelledby") || attrs.get("title") ||
+          (id && labelTargets.has(id)) || labelDepth > 0);
+        if (named) totals.controlsWithAccessibleName += 1;
+        else totals.controlsWithoutAccessibleName += 1;
+      }
+      if (tag === "label") {
+        const target = attrs.get("for");
+        if (target) {
+          labelTargets.add(target);
+          pendingLabels.push(target);
+        } else labelDepth += 1;
+      }
+      if (/\/\s*$/.test(rawAttributes) && tag === "label" && labelDepth > 0) labelDepth -= 1;
+    }
+    for (const target of pendingLabels) {
+      if (!ids.has(target)) totals.labelsWithoutTarget += 1;
+    }
+    for (const count of ids.values()) {
+      if (count > 1) totals.duplicateIds += 1;
+    }
+  }
+  return totals;
+}
+
 export function extractExternalHtmlScripts(htmlFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
   const scripts = [];
   for (const pagePath of htmlFiles) {
@@ -1118,6 +1197,7 @@ export function observeGithubNativeFindings() {
   const embeddedScripts = extractInlineHtmlScripts(htmlFiles, undefined, onScanReadError);
   const externalHtmlScripts = inspectExternalHtmlScriptTargets(htmlFiles, undefined, existsSync, onScanReadError);
   const htmlMediaReferences = inspectHtmlMediaTargets(htmlFiles, undefined, existsSync, onScanReadError);
+  const htmlSemanticInventory = inspectHtmlSemanticInventory(htmlFiles, undefined, onScanReadError);
   for (const media of htmlMediaReferences) {
     if (!media.present) addFinding(findings, "high", "html_media_target_missing",
       media.pagePath + " -> " + media.tag + "[" + media.attribute + "] " + media.source);
@@ -1485,7 +1565,7 @@ export function observeGithubNativeFindings() {
   };
   return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
     externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
-    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
+    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
 }
 
 export function runGithubNativeIntelligenceTick(options = {}) {
@@ -1596,7 +1676,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     startedAt, finishedAt: new Date().toISOString(),
     independence: observed.independence, inventory: observed.inventory,
     diagnostics: {
-      scanCompleteness: observed.scanCompleteness, sourceScan: observed.sourceScan, embeddedScriptScan: observed.embeddedScriptScan, externalHtmlScriptScan: observed.externalHtmlScriptScan, htmlMediaScan: observed.htmlMediaScan, cssAssetScan: observed.cssAssetScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, workflowYamlChecks: observed.workflowYamlChecks, jsonScan: observed.jsonScan, jsonChecks: observed.jsonChecks, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
+      scanCompleteness: observed.scanCompleteness, sourceScan: observed.sourceScan, embeddedScriptScan: observed.embeddedScriptScan, externalHtmlScriptScan: observed.externalHtmlScriptScan, htmlMediaScan: observed.htmlMediaScan, htmlSemanticInventory: observed.htmlSemanticInventory, cssAssetScan: observed.cssAssetScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, workflowYamlChecks: observed.workflowYamlChecks, jsonScan: observed.jsonScan, jsonChecks: observed.jsonChecks, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
       isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity, recentMissionFailures: observed.recentMissionFailures,
       workerD1Inventory: observed.workerD1Inventory, securityAudit: observed.securityAudit,
       repositoryTests: execution?.checks?.find(item => item.name === "action_dispatch:run_repository_tests") ? {
