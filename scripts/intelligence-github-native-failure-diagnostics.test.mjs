@@ -259,3 +259,42 @@ test("historical failed missions are classified separately without becoming acti
   assert.equal(JSON.stringify(result).includes("private-raw-check"), false);
   assert.equal(JSON.stringify(result).includes("private-provider-payload"), false);
 });
+
+
+test("failure evidence distinguishes valid non-test paths from invalid or unknown paths", () => {
+  const records = [
+    { mission: {
+      id: "valid001",
+      created_at: "2026-12-10T11:00:00.000Z",
+      scope: { patch_target_path: "src/application.js" },
+      outcome: { failed_checks: ["action_dispatch:run_repository_tests"] }
+    } },
+    { mission: {
+      id: "invalid01",
+      created_at: "2026-12-10T11:01:00.000Z",
+      scope: { patch_target_path: "../outside.js" },
+      outcome: { failed_checks: ["action_dispatch:run_repository_tests"] }
+    } },
+    { mission: {
+      id: "absolute1",
+      created_at: "2026-12-10T11:02:00.000Z",
+      scope: { patch_target_path: "/etc/private.js" },
+      outcome: { failed_checks: ["action_dispatch:run_repository_tests"] }
+    } },
+    { mission: {
+      id: "testpath1",
+      created_at: "2026-12-10T11:03:00.000Z",
+      scope: { patch_target_path: "scripts/tests/fixture.js" },
+      outcome: { failed_checks: ["action_dispatch:run_repository_tests"] }
+    } }
+  ];
+  const result = analyzeRecentGithubNativeFailures(records, {
+    nowMs: Date.parse("2026-12-10T12:00:00.000Z")
+  });
+  assert.deepEqual(result.failures.map(item => item.repairTargetClass), [
+    "valid_non_test_source",
+    "invalid_or_unknown",
+    "invalid_or_unknown",
+    "test_source"
+  ]);
+});
