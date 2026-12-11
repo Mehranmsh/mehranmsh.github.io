@@ -22,6 +22,9 @@ on:
       - ".github/workflows/intelligence-recovery-e2e-harness.yml"
       - ".github/workflows/intelligence-worker-d1-diagnostic.yml"
       - ".github/workflows/intelligence-github-native.yml"
+      - "wrangler.jsonc"
+      - "scripts/intelligence-capabilities.test.mjs"
+      - ".github/workflows/mehran-intelligence-runner.yml"
   pull_request:
     paths:
       - "index.html"
@@ -39,6 +42,9 @@ on:
       - ".github/workflows/intelligence-recovery-e2e-harness.yml"
       - ".github/workflows/intelligence-worker-d1-diagnostic.yml"
       - ".github/workflows/intelligence-github-native.yml"
+      - "wrangler.jsonc"
+      - "scripts/intelligence-capabilities.test.mjs"
+      - ".github/workflows/mehran-intelligence-runner.yml"
   workflow_dispatch:
 
 permissions:

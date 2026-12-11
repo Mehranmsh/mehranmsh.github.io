@@ -85,8 +85,8 @@ jobs:
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
           # Optional complex proposals are enabled by default but remain subject to the Worker AI policy and per-request quota reservation.
           # Set the repository variable to 'false' to hold AI patch tasks while deterministic tasks continue.
-          MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: ${{ vars.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED || 'true' }}
-          MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: ${{ vars.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED || 'true' }}
+          MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED: ${{ vars.MEHRAN_INTELLIGENCE_AI_TASKS_ENABLED || 'false' }}
+          MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: ${{ vars.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED || 'false' }}
           MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
           GITHUB_TOKEN: ${{ github.token }}
           SELF_REPAIR_SUBMITTED: ${{ steps.self_repair.outputs.submitted || 'false' }}
