@@ -39,8 +39,7 @@ on:
       - "wrangler.jsonc"
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: mehran-intelligence-github-native
@@ -53,7 +52,7 @@ jobs:
     timeout-minutes: 10
     # Certified GitHub-native intake and isolated repair execution; AI remains budget-gated.
     env:
-      MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: "true"
+      MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: "false"
       GITHUB_NATIVE_DIAGNOSTICS_ONLY: "true"
     steps:
       - name: Check out main
