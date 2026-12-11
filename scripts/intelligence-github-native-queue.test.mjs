@@ -443,5 +443,5 @@ test("GitHub-native queue persistence validates bounded state before creating it
   assert.match(workflow, /1024 \* 1024/);
   assert.match(workflow, /5 \* 1024 \* 1024/);
   assert.match(workflow, /JSON\.parse\(readFileSync\(path, "utf8"\)\)/);
-  assert.match(workflow, /GITHUB_TOKEN-created PRs do not trigger a second PR workflow/);
+  assert.match(workflow, /GITHUB_TOKEN-created PRs do not trigger a second CI run/);
 });
