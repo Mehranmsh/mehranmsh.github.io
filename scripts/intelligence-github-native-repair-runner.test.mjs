@@ -9,11 +9,9 @@ import {
   isBoundedGithubNativeRepairMission,
   isAllowedGithubNativeRepairTarget,
   executeNextGithubNativeRepair,
-  fetchGithubNativeAiPatchProposal,
   buildRepairTargetValidationCommand,
   reconcileAwaitingMergeMissions
 } from "./intelligence-github-native-repair-runner.mjs";
-import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 
 test("repair runner refuses test fixtures and test directories as autonomous targets", () => {
   for (const path of [
@@ -80,58 +78,32 @@ test("rejects stale repair bases without invoking AI or creating a proposal", as
 });
 
 
-test("AI patch client authenticates to the fixed Worker origin and verifies immutable artifact identity", async () => {
-  const baseSha = "a".repeat(40);
-  const targetPath = "scripts/example.mjs";
-  const diff = [
-    "--- a/scripts/example.mjs",
-    "+++ b/scripts/example.mjs",
-    "@@ -1,1 +1,1 @@",
-    "-export const value = 1;",
-    "+export const value = 2;",
-    ""
-  ].join("\n");
-  const created = await createPatchArtifactRecord({
-    proposalId: "123e4567-e89b-42d3-a456-426614174000",
-    createdAt: "2026-12-09T00:00:00.000Z",
-    baseSha, targetPath, targetPaths: [targetPath], summary: "Correct the bounded example regression", diff
-  });
-  assert.equal(created.ok, true);
-  let requested;
-  const mission = {
-    id: "ai-repair-mission-1",
-    objective: "Repair the diagnosed JavaScript syntax error in scripts/example.mjs.",
-    ai_required: true,
-    scope: { ai_patch_allowed: true, patch_target_path: targetPath }
-  };
-  const result = await fetchGithubNativeAiPatchProposal({
-    agentUrl: "https://mehran-msh-auth.mehran79mehran.workers.dev",
-    ownerToken: "o".repeat(48), baseSha, mission,
-    fetchImpl: async (url, options) => {
-      requested = { url, options };
-      return new Response(JSON.stringify({
-        success: true, artifact: created.artifact, artifactSha256: created.artifactSha256
-      }), { status: 200 });
-    }
-  });
-  assert.equal(result.artifactSha256, created.artifactSha256);
-  assert.equal(result.artifact.baseSha, baseSha);
-  assert.equal(requested.url, "https://mehran-msh-auth.mehran79mehran.workers.dev/agent/v1/github-native/patch-proposals/generate");
-  assert.equal(requested.options.method, "POST");
-  assert.equal(requested.options.headers.Authorization, "Bearer " + "o".repeat(48));
-  assert.equal(JSON.parse(requested.options.body).targetPath, targetPath);
-  assert.equal(JSON.parse(requested.options.body).requestId.length, 64);
-});
-
-test("AI patch client rejects arbitrary origins and Worker control-plane targets", async () => {
-  const mission = {
-    id: "ai-repair-mission-2", objective: "Repair source syntax",
-    ai_required: true, scope: { ai_patch_allowed: true, patch_target_path: "worker.js" }
-  };
-  await assert.rejects(() => fetchGithubNativeAiPatchProposal({
-    agentUrl: "https://attacker.example", ownerToken: "o".repeat(48),
-    baseSha: "a".repeat(40), mission, fetchImpl: async () => { throw new Error("must not fetch"); }
-  }), /ai_patch_request_not_authorized_or_bounded/);
+test("rejects queued AI-dependent missions without contacting an external provider", async () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-ai-disabled-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "completed", "awaiting_merge", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    mkdirSync("scripts", { recursive: true });
+    writeFileSync("scripts/example.js", "export const value = 1;\\n");
+    const baseSha = "a".repeat(40);
+    writeFileSync("intelligence/github-native/queue/mission.json", JSON.stringify({
+      id: "legacy-ai-mission",
+      mode: "bounded_app_repair",
+      base_sha: baseSha,
+      objective: "Repair a complex source issue",
+      ai_required: true,
+      scope: { ai_patch_allowed: true, patch_target_path: "scripts/example.js", allowed_actions: ["propose_code_patch"] }
+    }));
+    const result = await executeNextGithubNativeRepair({ baseSha });
+    assert.equal(result.success, false);
+    assert.match(result.error, /ai_patch_provider_not_configured_github_only/);
+    assert.deepEqual(readdirSync("intelligence/github-native/queue"), []);
+    assert.deepEqual(readdirSync("intelligence/github-native/failed"), ["mission.json"]);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("executes a deterministic repair through isolated tests, PR creation, and gated auto-merge", async t => {
