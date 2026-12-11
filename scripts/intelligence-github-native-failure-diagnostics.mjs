@@ -5,7 +5,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { isAllowedInspectionPath, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedInspectionPath, isAllowedPatchPath, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 
 const MAX_RECORDS = 50;
 const WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -67,7 +67,7 @@ function safeFailureEvidence(mission) {
   const targetPath = mission?.scope?.patch_target_path;
   const repairTargetClass = typeof targetPath !== "string"
     ? null
-    : !isAllowedInspectionPath(targetPath)
+    : (!isAllowedInspectionPath(targetPath) || !isAllowedPatchPath(targetPath))
       ? "invalid_or_unknown"
       : isTestSourcePath(targetPath) ? "test_source" : "valid_non_test_source";
   // Test names are arbitrary strings and may contain private data. Never emit them.
