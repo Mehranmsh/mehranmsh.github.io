@@ -44,6 +44,11 @@ on:
 permissions:
   contents: read
 
+# New commits supersede older validation runs for the same PR/ref.
+concurrency:
+  group: quality-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   syntax-checks:
     name: JavaScript, HTML, and Worker smoke tests
