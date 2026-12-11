@@ -140,7 +140,7 @@ jobs:
           else
             # Fail closed: only regular JSON/JSONL state files and .gitkeep markers
             # in the four dedicated state directories may enter this auto-merged PR.
-            while IFS= read -r path; do
+            while IFS= read -r -d '' path; do
               case "$path" in
                 intelligence/github-native/queue/*|intelligence/github-native/awaiting_merge/*|intelligence/github-native/completed/*|intelligence/github-native/failed/*) ;;
                 *) echo "Refusing non-state path: $path" >&2; exit 1 ;;
