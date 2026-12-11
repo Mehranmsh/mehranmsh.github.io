@@ -490,6 +490,10 @@ test("GitHub-native workflow keeps diagnosis armed and gates repair until certif
   const certificationStep = workflow.match(/- name: Validate isolated repairer with controlled test fixtures([\s\S]*?)(?=\n      - name:|$)/);
   assert.ok(certificationStep, "isolated repairer certification must run separately");
   assert.match(certificationStep[1], /node --test scripts\/intelligence-github-native-repair-runner\.test\.mjs/);
+  assert.match(certificationStep[1], /MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER:\s*"true"/,
+    "repairer certification must exercise the real Docker CLI, never a mock");
+  assert.match(certificationStep[1], /MEHRAN_REPAIR_DOCKER_IMAGE:\s*mehran-repair-runner:/,
+    "repairer certification must use the image built by this workflow");
   const runnerStep = workflow.match(/- name: Execute one bounded repair and open a gated PR([\s\S]*?)(?=\n      - name:|$)/);
   assert.ok(runnerStep, "bounded repair workflow step must remain present");
   assert.match(runnerStep[1], /if:\s*env\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true' && env\.GITHUB_NATIVE_DIAGNOSTICS_ONLY != 'true'/);
