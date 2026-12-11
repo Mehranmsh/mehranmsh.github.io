@@ -1500,7 +1500,7 @@ export function observeGithubNativeFindings() {
     { name: "tests_gate_pull_request", passed: testCommandIndex >= 0 && pullRequestCommandIndex > testCommandIndex },
     { name: "auto_merge_uses_github_gate", passed: runner.includes("--auto") },
     { name: "bounded_timeout", passed: /timeout:\s*240000/.test(runner) || runner.includes("timeout: 240000") },
-    { name: "d1_free_explicitly_gated_ai_route", passed: /d1_required:\s*false/.test(runner) && runner.includes("fetchGithubNativeAiPatchProposal") && runner.includes("mission.scope?.ai_patch_allowed === true && mission.ai_required === true") && !/CLOUDFLARE_API_TOKEN|OPENAI_API_KEY/.test(runner) }
+    { name: "github_only_rejects_ai_dependent_missions", passed: /d1_required:\s*false/.test(runner) && runner.includes("queued_ai_dependent_mission_rejected") && !runner.includes("fetchGithubNativeAiPatchProposal") && !/CLOUDFLARE_API_TOKEN|OPENAI_API_KEY/.test(runner) }
   ];
   for (const check of isolationChecks) {
     if (!check.passed) addFinding(findings, "high", "repair_isolation_contract_broken", check.name);
