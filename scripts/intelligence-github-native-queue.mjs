@@ -103,6 +103,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   } else if (deterministicTarget && /^single_standalone_console_(?:debug|log|info|warn|error)$/.test(single.code)) {
     const method = single.code.slice("single_standalone_console_".length);
     repairObjective = "Remove the single confirmed standalone console." + method + " statement.";
+  }
 
   const mission = {
     schema_version: 1,
