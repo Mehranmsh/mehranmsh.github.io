@@ -150,7 +150,7 @@ test("failed-mission reader reports inventory truncation instead of silently hid
 test("canonical timestamp filenames outrank malformed names when selecting the newest bounded records", () => {
   const files = Array.from({ length: 53 }, (_, index) => {
     const minute = String(index).padStart(2, "0");
-    const name = `20261210${minute}00_id${String(index).padStart(2, "0")}.json`;
+    const name = `2026121011${minute}00_id${String(index).padStart(2, "0")}.json`;
     return [name, JSON.stringify({
       id: `mission${String(index).padStart(3, "0")}`,
       created_at: `2026-12-10T11:${minute}:00.000Z`,
