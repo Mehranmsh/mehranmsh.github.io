@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { enqueueGithubNativeMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding } from "./intelligence-github-native-queue.mjs";
@@ -464,4 +464,46 @@ test("mixed deterministic findings and duplicate targets never become batch repa
     { severity: "high", code: "standalone_debugger_statement", targetPath: "scripts/one.mjs" }
   ] });
   assert.equal(duplicate.mission.mode, "read_only_diagnostic");
+});
+
+
+test("tick does not enqueue a duplicate repair while a previous repair PR awaits merge", async () => {
+  const { runGithubNativeIntelligenceTick } = await import("./intelligence-github-native-tick.mjs");
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-awaiting-merge-dedupe-"));
+  try {
+    process.chdir(root);
+    const awaiting = join("intelligence", "github-native", "awaiting_merge");
+    mkdirSync(awaiting, { recursive: true });
+    writeFileSync(join(awaiting, "pending-repair.json"), JSON.stringify({
+      id: "pending-repair",
+      base_sha: "a".repeat(40),
+      mode: "bounded_app_repair",
+      status: "awaiting_merge",
+      outcome: { pr_number: 123, pr_url: "https://github.com/Mehranmsh/mehranmsh.github.io/pull/123" }
+    }));
+    const result = runGithubNativeIntelligenceTick({
+      baseSha: "a".repeat(40),
+      runId: "dedupe-test",
+      observeFindings: () => ({
+        findings: [{
+          severity: "medium",
+          code: "standalone_debugger_statement",
+          targetPath: "scripts/example.js",
+          detail: "same finding while the previous PR remains open"
+        }],
+        operationalRisks: [],
+        independence: {},
+        inventory: {}
+      })
+    });
+    assert.equal(result.selfRepair.skipped, true);
+    assert.equal(result.selfRepair.reason, "repair_pr_awaiting_merge");
+    assert.equal(result.selfRepair.awaitingMerge, 1);
+    assert.equal(result.queue.queued, 0);
+    assert.equal(result.queue.awaiting_merge, 1);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
 });
