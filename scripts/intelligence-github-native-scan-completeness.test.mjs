@@ -691,3 +691,19 @@ test("HTML semantic inventory reports pages with controls missing accessible nam
     { pagePath: "forms/hidden.html", count: 1 }
   ]);
 });
+
+
+test("HTML semantic inventory validates aria-labelledby ID references", () => {
+  const html = [
+    '<input aria-labelledby="search-label">',
+    '<span id="search-label">Search</span>',
+    '<textarea aria-labelledby="missing-label"></textarea>'
+  ].join("\\n");
+  const inventory = inspectHtmlSemanticInventory(["forms/aria-labelledby.html"], () => html);
+  assert.equal(inventory.controls, 2);
+  assert.equal(inventory.controlsWithAccessibleName, 1);
+  assert.equal(inventory.controlsWithoutAccessibleName, 1);
+  assert.deepEqual(inventory.pagesWithUnnamedControls, [
+    { pagePath: "forms/aria-labelledby.html", count: 1 }
+  ]);
+});
