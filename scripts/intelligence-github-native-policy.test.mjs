@@ -25,7 +25,7 @@ test("GitHub-native executor never marks an unimplemented bounded repair as comp
       const fixture = path === "wrangler.jsonc"
         ? JSON.stringify({ vars: { MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }, triggers: { crons: [] } })
         : path === ".github/workflows/intelligence-github-native.yml"
-          ? 'name: native fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n    env:\n      MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev\n      MEHRAN_ORCHESTRATOR_TOKEN: secret\n'
+          ? 'name: native fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n    env:\n      MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: "true"\n      GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"\n'
         : "// fixture\n";
       writeFileSync(join(root, path), fixture + (path === ".github/workflows/intelligence-github-native.yml" ? "\nREPORTS_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}\n" : ""));
     }
@@ -114,7 +114,7 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
     assert.equal(observed.independence.d1RequiredForThisTick, false);
     assert.equal(observed.independence.scheduledWorkerQuotaRisk, false);
     assert.deepEqual(observed.independence.scheduledWorkerWorkflows, []);
-    assert.equal(observed.workflowInventory.find(item => item.path === ".github/workflows/intelligence-github-native.yml")?.conditionalGithubNativeAiRepair, true);
+    assert.equal(observed.workflowInventory.find(item => item.path === ".github/workflows/intelligence-github-native.yml")?.conditionalGithubNativeAiRepair, false);
     assert.equal(observed.independence.cloudflareD1BindingConfigured, true);
     assert.equal(observed.independence.legacyWorkerD1UseConfirmed, false);
     assert.equal(observed.independence.legacyWorkerScheduledD1DependencyPresent, true);
