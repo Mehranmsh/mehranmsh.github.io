@@ -323,6 +323,7 @@ test("repository source syntax is parsed in bounded language batches with per-fi
     ["src/valid.mjs", "export const ready = true;"],
     ["src/broken.mjs", "export const = ;"],
     ["src/common.cjs", "module.exports = 1;"],
+    ["src/worker.js", "import { value } from \"./value.mjs\"; export const ready = value;"],
     ["pkg/valid.py", "VALUE = 1\n"],
     ["pkg/broken.py", "def broken(:\n  pass\n"]
   ]);
@@ -336,6 +337,7 @@ test("repository source syntax is parsed in bounded language batches with per-fi
     ["src/valid.mjs", "javascript_module", true],
     ["src/broken.mjs", "javascript_module", false],
     ["src/common.cjs", "javascript", true],
+    ["src/worker.js", "javascript_module", true],
     ["pkg/valid.py", "python", true],
     ["pkg/broken.py", "python", false],
     ["locked.js", "javascript", false]
