@@ -329,6 +329,7 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
     const ids = new Map();
     const labelTargets = new Set();
     const pendingLabels = [];
+    const controls = [];
     const tags = /<(\/)?([a-z][a-z0-9:-]*)\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi;
     let labelDepth = 0;
     for (const match of staticHtml.matchAll(tags)) {
@@ -356,18 +357,12 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
         if ((attrs.get("type") || "").toLowerCase() !== "hidden") {
           totals.inputs += 1;
           totals.controls += 1;
-          const named = Boolean(attrs.get("aria-label") || attrs.get("aria-labelledby") || attrs.get("title") ||
-            (id && labelTargets.has(id)) || labelDepth > 0);
-          if (named) totals.controlsWithAccessibleName += 1;
-          else totals.controlsWithoutAccessibleName += 1;
+          controls.push({ id, namedByAttribute: Boolean(attrs.get("aria-label") || attrs.get("aria-labelledby") || attrs.get("title")), insideLabel: labelDepth > 0 });
         }
       } else if (tag === "select" || tag === "textarea") {
         totals[tag === "select" ? "selects" : "textareas"] += 1;
         totals.controls += 1;
-        const named = Boolean(attrs.get("aria-label") || attrs.get("aria-labelledby") || attrs.get("title") ||
-          (id && labelTargets.has(id)) || labelDepth > 0);
-        if (named) totals.controlsWithAccessibleName += 1;
-        else totals.controlsWithoutAccessibleName += 1;
+        controls.push({ id, namedByAttribute: Boolean(attrs.get("aria-label") || attrs.get("aria-labelledby") || attrs.get("title")), insideLabel: labelDepth > 0 });
       }
       if (tag === "label") {
         const target = attrs.get("for");
@@ -380,6 +375,11 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
     }
     for (const target of pendingLabels) {
       if (!ids.has(target)) totals.labelsWithoutTarget += 1;
+    }
+    for (const control of controls) {
+      const named = control.namedByAttribute || control.insideLabel || (control.id && labelTargets.has(control.id));
+      if (named) totals.controlsWithAccessibleName += 1;
+      else totals.controlsWithoutAccessibleName += 1;
     }
     for (const count of ids.values()) {
       if (count > 1) totals.duplicateIds += 1;
