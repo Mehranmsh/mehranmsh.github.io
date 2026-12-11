@@ -148,6 +148,7 @@ export function inspectLegacyIndependenceConfiguration(wrangler = {}, scheduledD
       path: "worker.js",
       confirmedD1Use: false,
       schedulingDisabled: scheduledD1Usage.schedulingDisabled === true,
+      triggerActivationUnknown: true,
       detail: scheduledD1Usage.schedulingDisabled
         ? "The legacy scheduled Worker handler still contains D1-backed operations, although its in-code guard currently disables execution."
         : "The legacy scheduled Worker handler contains D1-backed operations without a verified in-code execution guard."
