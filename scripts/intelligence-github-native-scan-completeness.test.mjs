@@ -654,13 +654,22 @@ test("HTML semantic inventory reports pages with controls missing accessible nam
       '<input type="text"><select><option>One</option></select>',
       '<textarea aria-label="Notes"></textarea>'
     ].join("\\n")],
-    ["forms/accessible.html", '<input aria-label="Search"><textarea title="Details"></textarea>']
+    ["forms/accessible.html", '<input aria-label="Search"><textarea title="Details"></textarea>'],
+    ["forms/hidden.html", [
+      '<input hidden id="collapsedInput">',
+      '<select hidden id="collapsedSelect"></select>',
+      '<textarea hidden id="collapsedNotes"></textarea>',
+      '<input type="hidden" name="csrf">',
+      '<input id="visibleUnlabelled">'
+    ].join("\\n")]
   ]);
   const inventory = inspectHtmlSemanticInventory([...pages.keys()], path => pages.get(path));
-  assert.equal(inventory.controls, 6);
+  assert.equal(inventory.controls, 7);
   assert.equal(inventory.controlsWithAccessibleName, 4);
-  assert.equal(inventory.controlsWithoutAccessibleName, 2);
+  assert.equal(inventory.controlsWithoutAccessibleName, 3);
+  assert.equal(inventory.hiddenControlsExcluded, 4);
   assert.deepEqual(inventory.pagesWithUnnamedControls, [
-    { pagePath: "forms/mixed.html", count: 2 }
+    { pagePath: "forms/mixed.html", count: 2 },
+    { pagePath: "forms/hidden.html", count: 1 }
   ]);
 });

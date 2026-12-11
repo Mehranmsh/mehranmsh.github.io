@@ -355,7 +355,7 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
     pagesChecked: 0, forms: 0, buttons: 0, inputs: 0, selects: 0, textareas: 0,
     controls: 0, controlsWithAccessibleName: 0, controlsWithoutAccessibleName: 0,
     ariaAttributes: 0, inlineEventHandlers: 0, duplicateIds: 0, labelsWithoutTarget: 0,
-    unreadablePages: 0, pagesWithUnnamedControls: []
+    unreadablePages: 0, hiddenControlsExcluded: 0, pagesWithUnnamedControls: []
   };
   for (const pagePath of htmlFiles) {
     let html = "";
@@ -394,16 +394,20 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
       if (id) ids.set(id, (ids.get(id) || 0) + 1);
       if (tag === "form") totals.forms += 1;
       if (tag === "button") totals.buttons += 1;
-      if (tag === "input") {
-        if ((attrs.get("type") || "").toLowerCase() !== "hidden") {
-          totals.inputs += 1;
+      if (tag === "input" || tag === "select" || tag === "textarea") {
+        const inputTypeHidden = tag === "input" && (attrs.get("type") || "").toLowerCase() === "hidden";
+        if (attrs.has("hidden") || inputTypeHidden) {
+          totals.hiddenControlsExcluded += 1;
+        } else {
+          if (tag === "input") totals.inputs += 1;
+          else totals[tag === "select" ? "selects" : "textareas"] += 1;
           totals.controls += 1;
-          controls.push({ id, namedByAttribute: Boolean(attrs.get("aria-label") || attrs.get("aria-labelledby") || attrs.get("title")), insideLabel: labelDepth > 0 });
+          controls.push({
+            id,
+            namedByAttribute: Boolean(attrs.get("aria-label") || attrs.get("aria-labelledby") || attrs.get("title")),
+            insideLabel: labelDepth > 0
+          });
         }
-      } else if (tag === "select" || tag === "textarea") {
-        totals[tag === "select" ? "selects" : "textareas"] += 1;
-        totals.controls += 1;
-        controls.push({ id, namedByAttribute: Boolean(attrs.get("aria-label") || attrs.get("aria-labelledby") || attrs.get("title")), insideLabel: labelDepth > 0 });
       }
       if (tag === "label") {
         const target = attrs.get("for");
