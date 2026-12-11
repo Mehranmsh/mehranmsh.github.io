@@ -325,7 +325,7 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
       continue;
     }
     totals.pagesChecked += 1;
-    const staticHtml = maskHtmlRawTextElements(html);
+    const staticHtml = maskHtmlRawTextElements(html, { preserveOpenings: ["textarea"] });
     const ids = new Map();
     const labelTargets = new Set();
     const pendingLabels = [];
