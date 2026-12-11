@@ -1,7 +1,11 @@
 import test from "node:test";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 import {
   GITHUB_NATIVE_SOURCE_SCAN_LIMIT,
+  buildRepositorySourceScanPlan,
   extractCssAssetReferences,
   extractExternalHtmlScripts,
   extractHtmlMediaReferences,
@@ -21,7 +25,9 @@ import {
   findSingleStandaloneConsoleStatements,
   findSingleTrailingWhitespaceLines,
   summarizeRepositoryScanCompleteness,
-  inspectQueueIntegrity
+  inspectQueueIntegrity,
+  runGithubNativeIntelligenceTick,
+  observeGithubNativeFindings
 } from "./intelligence-github-native-tick.mjs";
 
 test("CSS asset scanning ignores comments while preserving comment markers inside quoted URLs", () => {
@@ -283,8 +289,41 @@ test("import diagnostics cover all non-test JavaScript and Python sources indepe
 });
 
 
-test("source scan capacity has bounded headroom above the current 300 checked items", () => {
-  assert.equal(GITHUB_NATIVE_SOURCE_SCAN_LIMIT, 400);
+
+test("controlled fault injection detects missing imports in protected application sources without granting repair access", () => {
+  const jsPath = "worker.js";
+  const jsChecks = inspectJavaScriptRelativeImports(jsPath,
+    'import missingRuntime from "./fault-injected-missing-module.js";',
+    () => false
+  );
+  assert.equal(isImportDiagnosticSourcePath(jsPath), true);
+  assert.equal(isAllowedDiagnosticSourcePath(jsPath), false);
+  assert.deepEqual(jsChecks.map(item => ({ target: item.target, present: item.present })), [
+    { target: "./fault-injected-missing-module.js", present: false }
+  ]);
+
+  const pyPath = "ai-singer/pkg/worker.py";
+  const pyChecks = inspectPythonAbsoluteImports(pyPath,
+    "from injected_missing_package import runtime\n",
+    () => false,
+    new Set()
+  );
+  assert.equal(isImportDiagnosticSourcePath(pyPath), true);
+  assert.equal(isAllowedDiagnosticSourcePath(pyPath), false);
+  assert.deepEqual(pyChecks.map(item => ({ target: item.target, present: item.present })), [
+    { target: "injected_missing_package", present: false }
+  ]);
+});
+
+test("source scan has no fixed file cap and includes every physical and embedded source", () => {
+  assert.equal(GITHUB_NATIVE_SOURCE_SCAN_LIMIT, Number.POSITIVE_INFINITY);
+  const physical = Array.from({ length: 650 }, (_, index) => "src/module-" + index + ".mjs");
+  const embedded = Array.from({ length: 35 }, (_, index) => ({ path: "page-" + index + ".html#inline-" + index, source: "export {};" }));
+  const plan = buildRepositorySourceScanPlan(physical, embedded);
+  assert.equal(plan.filesDiscovered, 685);
+  assert.equal(plan.syntaxTargets.length, 650);
+  assert.equal(plan.embeddedScriptTargets.length, 35);
+  assert.equal(plan.truncated, false);
 });
 
 
@@ -501,4 +540,78 @@ test("HTML media diagnostics require exact attribute names, not data-* lookalike
     "/assets/two.png",
     "/assets/site.css"
   ]);
+});
+
+
+test("diagnostics-only pipeline aggregates simultaneous injected findings into deterministic cause groups", () => {
+  const injected = [
+    { severity: "high", code: "missing_import_target", targetPath: "src/a.mjs", detail: "fixture A" },
+    { severity: "medium", code: "missing_import_target", targetPath: "src/b.mjs", detail: "fixture B" },
+    { severity: "high", code: "critical_source_syntax_invalid", targetPath: "src/c.mjs", detail: "fixture C" },
+    { severity: "low", code: "css_asset_missing", targetPath: "styles/site.css", detail: "fixture D" }
+  ];
+  const result = runGithubNativeIntelligenceTick({
+    baseSha: "c".repeat(40),
+    diagnosticsOnly: true,
+    observeFindings: () => ({
+      findings: structuredClone(injected),
+      operationalRisks: [],
+      independence: { d1RequiredForThisTick: false, aiRequiredForThisTick: false }
+    })
+  });
+  assert.equal(result.success, true);
+  assert.equal(result.healthy, false);
+  assert.equal(result.findings.length, 4);
+  assert.deepEqual(result.findingGroups.map(group => group.rootCauseKey), [
+    "module_resolution", "source_syntax", "asset_references"
+  ]);
+  const imports = result.findingGroups.find(group => group.rootCauseKey === "module_resolution");
+  assert.equal(imports.count, 2);
+  assert.equal(imports.maxSeverity, "high");
+  assert.deepEqual(imports.affectedTargets, ["src/a.mjs", "src/b.mjs"]);
+  assert.equal(result.selfRepair.skipped, true);
+  assert.equal(result.execution, null);
+  assert.equal(result.queue, null);
+});
+
+
+test("real repository scanner reports simultaneous missing JS and Python imports in diagnostics groups", () => {
+  const previousCwd = process.cwd();
+  const fixtureRoot = mkdtempSync(join(tmpdir(), "mehran-native-scan-e2e-"));
+  try {
+    mkdirSync(join(fixtureRoot, "src"), { recursive: true });
+    mkdirSync(join(fixtureRoot, "pkg"), { recursive: true });
+    writeFileSync(join(fixtureRoot, "src", "entry.mjs"),
+      'import "./missing-module.mjs";\nexport const ready = true;\n');
+    writeFileSync(join(fixtureRoot, "pkg", "worker.py"),
+      "import definitely_missing_fixture_package_84721\nVALUE = 1\n");
+    process.chdir(fixtureRoot);
+    const result = runGithubNativeIntelligenceTick({
+      baseSha: "d".repeat(40),
+      diagnosticsOnly: true,
+      observeFindings: () => observeGithubNativeFindings()
+    });
+    assert.equal(result.success, true);
+    assert.equal(result.selfRepair.skipped, true);
+    assert.equal(result.execution, null);
+    assert.equal(result.queue, null);
+    assert.ok(result.diagnostics.importChecks.some(item =>
+      item.source === join("src", "entry.mjs") && item.present === false
+    ), "real scanner must inspect the missing JavaScript import");
+    assert.ok(result.diagnostics.importChecks.some(item =>
+      item.source === join("pkg", "worker.py") &&
+      item.target === "definitely_missing_fixture_package_84721" && item.present === false
+    ), "real scanner must inspect the missing Python import");
+    assert.ok(result.findings.some(item =>
+      /^(?:protected_)?python_absolute_import_target_missing$/.test(item.code) &&
+      item.missingSpecifier === "definitely_missing_fixture_package_84721"
+    ), "real scanner must report the missing Python import");
+    assert.ok(result.findings.some(item => /relative_import_target_missing/.test(item.code)));
+    assert.ok(result.findings.some(item => /python_absolute_import_target_missing/.test(item.code)));
+    assert.ok(result.findingGroups.some(group => group.rootCauseKey === "module_resolution" && group.count >= 2));
+    assert.equal(result.diagnostics.sourceScan.truncated, false);
+  } finally {
+    process.chdir(previousCwd);
+    rmSync(fixtureRoot, { recursive: true, force: true });
+  }
 });
