@@ -316,7 +316,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         "",
         "- Mission: `" + mission.id + "`",
         "- Immutable base: `" + baseSha + "`",
-        "- Target: `" + targetPath + "`",
+        "- Targets: " + targetPaths.map(path => "`" + path + "`").join(", "),
         "- Repair route: `" + (aiRequired ? "none" : "deterministic_no_ai") + "`",
         "- Isolated validation: " + testEvidence.summary.passed + " passed, 0 failed",
         "- D1: not used; AI: " + (aiRequired ? "used for a complex bounded patch" : "not used"),

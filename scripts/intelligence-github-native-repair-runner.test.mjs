@@ -62,7 +62,8 @@ test("rejects stale repair bases without invoking AI or creating a proposal", as
       mode: "bounded_app_repair",
       base_sha: "b".repeat(40),
       objective: "Remove the standalone debugger statement",
-      scope: { mode: "bounded_app_repair", patch_target_path: "scripts/example.js", allowed_actions: ["propose_code_patch"] }
+      scope: { mode: "bounded_app_repair", patch_target_paths: ["scripts/example.js", "scripts/second.js"], allowed_actions: ["propose_code_patch"] }
+        deterministic_rule_id: "remove-standalone-debugger-v1",
     };
     writeFileSync("intelligence/github-native/queue/mission.json", JSON.stringify(mission));
     const result = await executeNextGithubNativeRepair({ baseSha: "a".repeat(40) });
@@ -115,6 +116,7 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
   const previousGhToken = process.env.GH_TOKEN;
   const previousGithubToken = process.env.GITHUB_TOKEN;
   const previousAutoMerge = process.env.MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED;
+  const previousGhCapture = process.env.GH_CAPTURE;
   const root = mkdtempSync(join(tmpdir(), "mehran-native-repair-e2e-"));
   const repo = join(root, "repo");
   const remote = join(root, "remote.git");
@@ -131,8 +133,9 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     mkdirSync(join(repo, "intelligence/github-native/failed"), { recursive: true });
     writeFileSync(join(repo, "worker.js"), "export const workerHealthy = true;\n");
     writeFileSync(join(repo, "scripts/example.js"), "debugger;\nexport const value = 42;\n");
+    writeFileSync(join(repo, "scripts/second.js"), "debugger;\nexport const secondValue = 7;\n");
     writeFileSync(join(repo, "scripts/example.test.mjs"),
-      'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { readFileSync } from "node:fs";\ntest("repaired source no longer contains standalone debugger", () => { assert.doesNotMatch(readFileSync("scripts/example.js", "utf8"), /^debugger;?$/m); });\n');
+      'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { readFileSync } from "node:fs";\ntest("both repaired sources no longer contain standalone debugger", () => { for (const path of ["scripts/example.js", "scripts/second.js"]) assert.doesNotMatch(readFileSync(path, "utf8"), /^debugger;?$/m); });\n');
     execFileSync("git", ["add", "."], { cwd: repo, stdio: "ignore" });
     execFileSync("git", ["commit", "-m", "fixture base"], { cwd: repo, stdio: "ignore" });
     execFileSync("git", ["init", "--bare", remote], { stdio: "ignore" });
@@ -161,6 +164,7 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
         "cd \"$mount\"",
         "node --check worker.js",
         "if grep -q 'debugger;' scripts/example.js; then exit 93; fi",
+        "if grep -q 'debugger;' scripts/second.js; then exit 94; fi",
         "printf '%s\n' 'TAP version 13' '1..1' 'ok 1 - deterministic patch applied' '# tests 1' '# suites 0' '# pass 1' '# fail 0' '# cancelled 0' '# skipped 0' '# todo 0' '# duration_ms 1'"
       ].join("\n") + "\n");
       chmodSync(dockerPath, 0o755);
@@ -171,7 +175,7 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
       "#!/bin/sh",
       "set -eu",
       "if [ \"$1\" = pr ] && [ \"$2\" = list ]; then printf '[]\n'; exit 0; fi",
-      "if [ \"$1\" = pr ] && [ \"$2\" = create ]; then printf 'https://github.com/Mehranmsh/mehranmsh.github.io/pull/99999\n'; exit 0; fi",
+      "if [ \"$1\" = pr ] && [ \"$2\" = create ]; then printf '%s\\n' \"$@\" > \"$GH_CAPTURE\"; printf 'https://github.com/Mehranmsh/mehranmsh.github.io/pull/99999\n'; exit 0; fi",
       "if [ \"$1\" = pr ] && [ \"$2\" = merge ]; then printf 'auto-merge queued\n'; exit 0; fi",
       "exit 92"
     ].join("\n") + "\n");
@@ -194,12 +198,17 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     process.env.GH_TOKEN = "test-token";
     process.env.GITHUB_TOKEN = "test-token";
     process.env.MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED = "true";
+    process.env.GH_CAPTURE = join(root, "gh-args.txt");
     process.chdir(repo);
 
     const result = await executeNextGithubNativeRepair({ baseSha, runId: "e2e-test" });
     assert.equal(result.success, true, result.error);
     assert.equal(result.proposal_created, true);
     assert.equal(result.repair_rule, "remove-standalone-debugger-v1");
+    assert.deepEqual(result.target_paths, ["scripts/example.js", "scripts/second.js"]);
+    const prArgs = readFileSync(process.env.GH_CAPTURE, "utf8");
+    assert.match(prArgs, /scripts\/example\.js/);
+    assert.match(prArgs, /scripts\/second\.js/);
     assert.equal(result.isolated_tests.passed, 1);
     assert.equal(result.isolated_tests.failed, 0);
     assert.equal(result.auto_merge_queued, true);
@@ -216,6 +225,10 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     const pushed = execFileSync("git", ["--git-dir", remote, "show-ref", "--verify",
       "refs/heads/intelligence/github-native-native-e2e-repair-test"], { encoding: "utf8" });
     assert.match(pushed, /refs\/heads\/intelligence\/github-native-native-e2e-repair-test/);
+    for (const path of ["scripts/example.js", "scripts/second.js"]) {
+      const committed = execFileSync("git", ["--git-dir", remote, "show", "refs/heads/intelligence/github-native-native-e2e-repair-test:" + path], { encoding: "utf8" });
+      assert.doesNotMatch(committed, /^debugger;?$/m, path);
+    }
   } finally {
     process.chdir(previous);
     if (previousPath === undefined) delete process.env.PATH;
@@ -226,6 +239,8 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     else process.env.GITHUB_TOKEN = previousGithubToken;
     if (previousAutoMerge === undefined) delete process.env.MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED;
     else process.env.MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED = previousAutoMerge;
+    if (previousGhCapture === undefined) delete process.env.GH_CAPTURE;
+    else process.env.GH_CAPTURE = previousGhCapture;
     rmSync(root, { recursive: true, force: true });
   }
 });
