@@ -355,7 +355,7 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
     pagesChecked: 0, forms: 0, buttons: 0, inputs: 0, selects: 0, textareas: 0,
     controls: 0, controlsWithAccessibleName: 0, controlsWithoutAccessibleName: 0,
     ariaAttributes: 0, inlineEventHandlers: 0, duplicateIds: 0, labelsWithoutTarget: 0,
-    unreadablePages: 0
+    unreadablePages: 0, pagesWithUnnamedControls: []
   };
   for (const pagePath of htmlFiles) {
     let html = "";
@@ -417,10 +417,17 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
     for (const target of pendingLabels) {
       if (!ids.has(target)) totals.labelsWithoutTarget += 1;
     }
+    let unnamedControlsOnPage = 0;
     for (const control of controls) {
       const named = control.namedByAttribute || control.insideLabel || (control.id && labelTargets.has(control.id));
       if (named) totals.controlsWithAccessibleName += 1;
-      else totals.controlsWithoutAccessibleName += 1;
+      else {
+        totals.controlsWithoutAccessibleName += 1;
+        unnamedControlsOnPage += 1;
+      }
+    }
+    if (unnamedControlsOnPage > 0) {
+      totals.pagesWithUnnamedControls.push({ pagePath, count: unnamedControlsOnPage });
     }
     for (const count of ids.values()) {
       if (count > 1) totals.duplicateIds += 1;
@@ -1239,6 +1246,11 @@ export function observeGithubNativeFindings() {
   const externalHtmlScripts = inspectExternalHtmlScriptTargets(htmlFiles, undefined, existsSync, onScanReadError);
   const htmlMediaReferences = inspectHtmlMediaTargets(htmlFiles, undefined, existsSync, onScanReadError);
   const htmlSemanticInventory = inspectHtmlSemanticInventory(htmlFiles, undefined, onScanReadError);
+  for (const page of htmlSemanticInventory.pagesWithUnnamedControls || []) {
+    addFinding(findings, "medium", "html_control_accessible_name_missing",
+      page.pagePath + ": " + page.count + " form control(s) lack an accessible name",
+      { targetPath: page.pagePath, affectedCount: page.count });
+  }
   for (const media of htmlMediaReferences) {
     if (!media.present) addFinding(findings, "high", "html_media_target_missing",
       media.pagePath + " -> " + media.tag + "[" + media.attribute + "] " + media.source);
