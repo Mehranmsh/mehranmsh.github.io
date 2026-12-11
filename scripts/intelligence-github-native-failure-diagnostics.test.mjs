@@ -298,3 +298,23 @@ test("failure evidence distinguishes valid non-test paths from invalid or unknow
     "test_source"
   ]);
 });
+
+
+test("repair target evidence requires patch permission, not inspection permission alone", () => {
+  const paths = [
+    ["scripts/application.mjs", "valid_non_test_source"],
+    ["wrangler.jsonc", "invalid_or_unknown"],
+    ["docs/operations.md", "invalid_or_unknown"],
+    ["scripts/tests/fixture.js", "test_source"],
+    ["scripts/intelligence-patch-policy.mjs", "invalid_or_unknown"]
+  ];
+  const result = analyzeRecentGithubNativeFailures(paths.map(([path], index) => ({
+    mission: {
+      id: "policy" + String(index).padStart(4, "0"),
+      created_at: "2026-12-10T11:00:00.000Z",
+      scope: { patch_target_path: path },
+      outcome: { failed_checks: ["action_dispatch:run_repository_tests"] }
+    }
+  })), { nowMs: Date.parse("2026-12-10T12:00:00.000Z") });
+  assert.deepEqual(result.failures.map(item => item.repairTargetClass), paths.map(([, expected]) => expected));
+});
