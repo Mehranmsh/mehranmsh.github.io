@@ -145,7 +145,6 @@ test("single safe JavaScript syntax and import findings become bounded AI repair
       targetPath: "scripts/example.mjs", detail: "Unexpected token at line 12"
     }]
   });
-  assert.equal(syntax.mission.mode, "bounded_app_repair");
   assert.equal(syntax.mission.mode, "read_only_diagnostic");
   assert.equal(syntax.mission.scope.patch_target_path, undefined);
   assert.equal(syntax.mission.scope.ai_patch_allowed, undefined);
@@ -331,7 +330,7 @@ test("missing asset references and embedded HTML syntax findings remain manual r
 });
 
 
-test("two to four explicit AI findings become one bounded multi-file repair mission", async () => {
+test("two to four complex findings remain diagnostic-only without a GitHub-only AI provider", async () => {
   const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
   const result = buildGithubNativeSelfRepairMission({
     baseSha: "a".repeat(40),
@@ -342,13 +341,12 @@ test("two to four explicit AI findings become one bounded multi-file repair miss
     ]
   });
   assert.equal(result.skipped, false);
-  assert.equal(result.mission.mode, "bounded_app_repair");
-  assert.deepEqual(result.mission.scope.patch_target_paths, ["scripts/first.mjs", "scripts/second.mjs"]);
+  assert.equal(result.mission.mode, "read_only_diagnostic");
+  assert.equal(result.mission.scope.patch_target_paths, undefined);
   assert.equal(result.mission.scope.patch_target_path, undefined);
-  assert.deepEqual(result.mission.scope.inspect_paths, ["scripts/first.mjs", "scripts/second.mjs"]);
-  assert.equal(result.mission.ai_required, true);
+  assert.equal(result.mission.ai_required, false);
   assert.equal(result.mission.d1_required, false);
-  assert.ok(!result.mission.scope.forbidden.includes("ai_inference"));
+  assert.ok(result.mission.scope.forbidden.includes("ai_inference"));
   assert.match(result.mission.objective, /first\.mjs/);
   assert.match(result.mission.objective, /second\.mjs/);
 });
