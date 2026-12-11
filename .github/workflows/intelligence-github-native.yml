@@ -104,6 +104,9 @@ jobs:
 
       - name: Validate isolated repairer with controlled test fixtures
         if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
+        env:
+          MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER: "true"
+          MEHRAN_REPAIR_DOCKER_IMAGE: mehran-repair-runner:${{ github.sha }}
         run: node --test scripts/intelligence-github-native-repair-runner.test.mjs
 
       - name: Execute one bounded repair and open a gated PR
