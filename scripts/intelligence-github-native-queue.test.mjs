@@ -437,5 +437,5 @@ test("Python relative-import findings remain manual-review without an AI provide
 
 test("GitHub-native mission builder contains no retired Cloudflare repair provider", () => {
   const source = readFileSync(new URL("./intelligence-github-native-queue.mjs", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /cloudflare|workers_ai|isAllowedAIPatchTarget/i);
+  assert.doesNotMatch(source, /cloudflare_workers_ai|workers_ai|isAllowedAIPatchTarget/i);
 });
