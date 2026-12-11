@@ -311,3 +311,11 @@ test("executes Python and JSON validators against valid and invalid files", t =>
 });
 
 
+
+
+test("GitHub-only repair runner has no retired Worker or AI patch route", () => {
+  const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /D1-free Worker patch route|isAllowedAIPatchTarget|multi_file_requires_ai/);
+  assert.match(source, /multi_file_requires_manual_review/);
+  assert.match(source, /ai_patch_provider_not_configured_github_only/);
+});
