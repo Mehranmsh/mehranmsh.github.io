@@ -486,7 +486,7 @@ test("GitHub-native workflow keeps diagnosis armed and gates repair until certif
   assert.doesNotMatch(workflow, /- "intelligence\/github-native\/\*\*"/);
   const inboxStep = workflow.match(/- name: Bridge private inbox → github-native queue \(no D1\)([\s\S]*?)(?=\n      - name:|$)/);
   assert.ok(inboxStep, "private inbox bridge must remain present");
-  assert.match(inboxStep[1], /if:\s*env\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'/);
+  assert.match(inboxStep[1], /if:\s*env\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true' && env\.GITHUB_NATIVE_DIAGNOSTICS_ONLY != 'true'/);
   const certificationStep = workflow.match(/- name: Validate isolated repairer with controlled test fixtures([\s\S]*?)(?=\n      - name:|$)/);
   assert.ok(certificationStep, "isolated repairer certification must run separately");
   assert.match(certificationStep[1], /node --test scripts\/intelligence-github-native-repair-runner\.test\.mjs/);
@@ -497,6 +497,9 @@ test("GitHub-native workflow keeps diagnosis armed and gates repair until certif
   const runnerStep = workflow.match(/- name: Execute one bounded repair and open a gated PR([\s\S]*?)(?=\n      - name:|$)/);
   assert.ok(runnerStep, "bounded repair workflow step must remain present");
   assert.match(runnerStep[1], /if:\s*env\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true' && env\.GITHUB_NATIVE_DIAGNOSTICS_ONLY != 'true'/);
+  const persistenceStep = workflow.match(/- name: Persist queue\/results through a state branch and PR([\s\S]*?)(?=\n      - name:|$)/);
+  assert.ok(persistenceStep, "queue-state persistence step must remain present");
+  assert.match(persistenceStep[1], /if:\s*env\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true' && env\.GITHUB_NATIVE_DIAGNOSTICS_ONLY != 'true'/);
   assert.match(runnerStep[1], /MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED:\s*"true"/);
   assert.doesNotMatch(runnerStep[1], /MEHRAN_AGENT_URL|MEHRAN_ORCHESTRATOR_TOKEN/);
 });
