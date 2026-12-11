@@ -693,6 +693,18 @@ test("HTML semantic inventory reports pages with controls missing accessible nam
 });
 
 
+test("HTML semantic inventory rejects label-for references to non-labelable elements", () => {
+  const html = [
+    '<label for="not-control">Not a control</label><div id="not-control">Content</div>',
+    '<label for="real-control">Real control</label><input id="real-control">'
+  ].join("\\n");
+  const inventory = inspectHtmlSemanticInventory(["forms/invalid-label-target.html"], () => html);
+  assert.equal(inventory.controls, 1);
+  assert.equal(inventory.controlsWithAccessibleName, 1);
+  assert.equal(inventory.controlsWithoutAccessibleName, 0);
+  assert.equal(inventory.labelsWithoutTarget, 1);
+});
+
 test("HTML semantic inventory validates aria-labelledby ID references", () => {
   const html = [
     '<input aria-labelledby="search-label">',
