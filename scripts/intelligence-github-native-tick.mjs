@@ -5,6 +5,7 @@
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { readRecentGithubNativeFailures } from "./intelligence-github-native-failure-diagnostics.mjs";
+import { groupDiagnosticFindings } from "./intelligence-diagnostic-clustering.mjs";
 import { readFileSync, existsSync, writeFileSync, readdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
@@ -51,7 +52,7 @@ export function buildGithubNativeNextActions(findings = [], operationalRisks = [
   const hasOperationalRisks = Array.isArray(operationalRisks) && operationalRisks.length > 0;
   return [
     ...(hasFindings ? ["repair_reported_diagnostic_findings"] : []),
-    ...(hasOperationalRisks ? ["review_scheduled_cloudflare_worker_quota_paths"] : []),
+    ...(hasOperationalRisks ? ["review_legacy_worker_scheduler_paths"] : []),
     ...(!hasFindings && !hasOperationalRisks ? ["continue_github_native_schedule"] : [])
   ];
 }
@@ -1500,7 +1501,7 @@ export function observeGithubNativeFindings() {
     { name: "tests_gate_pull_request", passed: testCommandIndex >= 0 && pullRequestCommandIndex > testCommandIndex },
     { name: "auto_merge_uses_github_gate", passed: runner.includes("--auto") },
     { name: "bounded_timeout", passed: /timeout:\s*240000/.test(runner) || runner.includes("timeout: 240000") },
-    { name: "d1_free_explicitly_gated_ai_route", passed: /d1_required:\s*false/.test(runner) && runner.includes("fetchGithubNativeAiPatchProposal") && runner.includes("mission.scope?.ai_patch_allowed === true && mission.ai_required === true") && !/CLOUDFLARE_API_TOKEN|OPENAI_API_KEY/.test(runner) }
+    { name: "github_only_rejects_ai_dependent_missions", passed: /d1_required:\s*false/.test(runner) && runner.includes("mission.scope?.ai_patch_allowed === true || mission.ai_required === true") && !runner.includes("fetchGithubNativeAiPatchProposal") && !/CLOUDFLARE_API_TOKEN|OPENAI_API_KEY/.test(runner) }
   ];
   for (const check of isolationChecks) {
     if (!check.passed) addFinding(findings, "high", "repair_isolation_contract_broken", check.name);
@@ -1576,6 +1577,8 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       startedAt, finishedAt: new Date().toISOString() };
   }
   const observed = typeof options.observeFindings === "function" ? options.observeFindings() : observeGithubNativeFindings();
+  const findingGroups = () => groupDiagnosticFindings(observed.findings);
+  observed.findingGroups = findingGroups();
   if (options.diagnosticsOnly === true) {
     const operationalRisks = Array.isArray(observed.operationalRisks) ? observed.operationalRisks : [];
     const healthy = observed.findings.length === 0 && operationalRisks.length === 0;
@@ -1583,7 +1586,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       success: true, healthy, mode: "diagnostics_only", executionDisabled: true,
       reason: "repair_execution_disabled_by_policy", baseSha, startedAt,
       finishedAt: new Date().toISOString(), independence: observed.independence,
-      diagnostics: observed, findings: observed.findings, operationalRisks,
+      diagnostics: observed, findings: observed.findings, findingGroups: findingGroups(), operationalRisks,
       selfRepair: { skipped: true, reason: "diagnostics_only" }, execution: null, queue: null,
       nextActions: buildGithubNativeNextActions(observed.findings, operationalRisks)
     };
@@ -1679,6 +1682,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       scanCompleteness: observed.scanCompleteness, sourceScan: observed.sourceScan, embeddedScriptScan: observed.embeddedScriptScan, externalHtmlScriptScan: observed.externalHtmlScriptScan, htmlMediaScan: observed.htmlMediaScan, htmlSemanticInventory: observed.htmlSemanticInventory, cssAssetScan: observed.cssAssetScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, workflowYamlChecks: observed.workflowYamlChecks, jsonScan: observed.jsonScan, jsonChecks: observed.jsonChecks, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
       isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity, recentMissionFailures: observed.recentMissionFailures,
       workerD1Inventory: observed.workerD1Inventory, securityAudit: observed.securityAudit,
+      findingGroups: findingGroups(),
       repositoryTests: execution?.checks?.find(item => item.name === "action_dispatch:run_repository_tests") ? {
         status: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").passed ? "passed" : "failed",
         baseSha,
@@ -1690,7 +1694,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
         failedTestsTruncated: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").failed_tests_truncated || 0
       } : null
     },
-    findings: observed.findings, selfRepair: enqueueResult, execution,
+    findings: observed.findings, findingGroups: findingGroups(), selfRepair: enqueueResult, execution,
     queue,
     nextActions: buildGithubNativeNextActions(observed.findings, observed.operationalRisks)
   };

@@ -133,3 +133,43 @@ for (const method of ["info", "warn", "error"]) {
     assert.equal(result.validation.additions, 0);
   });
 }
+
+
+test("automatic selection rejects overlapping deterministic rules instead of choosing the first", () => {
+  const source = 'console.log("temporary trace");   \n';
+  assert.equal(selectDeterministicRepairRule({ baseSha, targetPath, source }), null);
+  assert.equal(
+    buildDeterministicRepairPatch({
+      ruleId: "trim-single-line-trailing-whitespace-v1",
+      baseSha, targetPath, source
+    }).ok,
+    true
+  );
+  assert.equal(
+    buildDeterministicRepairPatch({
+      ruleId: "remove-standalone-console-log-v1",
+      baseSha, targetPath, source
+    }).ok,
+    true
+  );
+});
+
+test("deterministic batch accepts 2-4 files only when every target matches the same rule", async () => {
+  const { buildDeterministicRepairBatch } = await import("./intelligence-deterministic-repair-batch.mjs");
+  const baseSha = "d".repeat(40);
+  const result = buildDeterministicRepairBatch({ ruleId: "remove-standalone-debugger-v1", baseSha, files: [
+    { targetPath: "scripts/one.mjs", source: "debugger;\nexport const one = 1;\n" },
+    { targetPath: "scripts/two.mjs", source: "debugger;\nexport const two = 2;\n" }
+  ] });
+  assert.equal(result.ok, true);
+  assert.equal(result.files.length, 2);
+  assert.equal(result.mode, "deterministic_no_ai_atomic_batch");
+  const partialFailure = buildDeterministicRepairBatch({ ruleId: "remove-standalone-debugger-v1", baseSha, files: [
+    { targetPath: "scripts/one.mjs", source: "debugger;\n" },
+    { targetPath: "scripts/two.mjs", source: "export const safe = true;\n" }
+  ] });
+  assert.equal(partialFailure.ok, false);
+  assert.equal(partialFailure.targetPath, "scripts/two.mjs");
+  assert.equal(buildDeterministicRepairBatch({ ruleId: "remove-standalone-debugger-v1", baseSha, files: [] }).code, "invalid_batch_file_count");
+  assert.equal(buildDeterministicRepairBatch({ ruleId: "remove-standalone-debugger-v1", baseSha, files: Array.from({length:5},(_,i)=>({targetPath:"scripts/"+i+".mjs",source:"debugger;\n"})) }).code, "invalid_batch_file_count");
+});

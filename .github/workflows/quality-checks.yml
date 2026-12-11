@@ -22,8 +22,6 @@ on:
       - ".github/workflows/intelligence-recovery-e2e-harness.yml"
       - ".github/workflows/intelligence-worker-d1-diagnostic.yml"
       - ".github/workflows/intelligence-github-native.yml"
-      - ".github/workflows/intelligence-github-native.yml"
-      - ".github/workflows/intelligence-github-native.yml"
   pull_request:
     paths:
       - "index.html"
@@ -40,6 +38,7 @@ on:
       - ".github/workflows/intelligence-recovery-supervisor.yml"
       - ".github/workflows/intelligence-recovery-e2e-harness.yml"
       - ".github/workflows/intelligence-worker-d1-diagnostic.yml"
+      - ".github/workflows/intelligence-github-native.yml"
   workflow_dispatch:
 
 permissions:

@@ -5,7 +5,7 @@ import { runGithubNativeIntelligenceTick, buildGithubNativeNextActions, inspectH
 test("GitHub-native next-action contract preserves finding and risk actions together", () => {
   assert.deepEqual(
     buildGithubNativeNextActions([{ severity: "high", code: "finding" }], [{ code: "risk" }]),
-    ["repair_reported_diagnostic_findings", "review_scheduled_cloudflare_worker_quota_paths"]
+    ["repair_reported_diagnostic_findings", "review_legacy_worker_scheduler_paths"]
   );
   assert.deepEqual(
     buildGithubNativeNextActions([{ severity: "high", code: "finding" }], []),
@@ -13,7 +13,7 @@ test("GitHub-native next-action contract preserves finding and risk actions toge
   );
   assert.deepEqual(
     buildGithubNativeNextActions([], [{ code: "risk" }]),
-    ["review_scheduled_cloudflare_worker_quota_paths"]
+    ["review_legacy_worker_scheduler_paths"]
   );
   assert.deepEqual(buildGithubNativeNextActions([], []), ["continue_github_native_schedule"]);
 });
@@ -44,7 +44,7 @@ test("diagnostics-only tick separates execution success from repository health",
   assert.equal(unhealthy.operationalRisks.length, 1);
   assert.deepEqual(unhealthy.nextActions, [
     "repair_reported_diagnostic_findings",
-    "review_scheduled_cloudflare_worker_quota_paths"
+    "review_legacy_worker_scheduler_paths"
   ]);
 
   const healthy = runGithubNativeIntelligenceTick({
@@ -323,7 +323,10 @@ test("syntax failures are reported for protected files without making them repai
   const allowed = buildSourceSyntaxFinding("scripts/tool.py", "invalid syntax");
   assert.equal(allowed.code, "critical_source_syntax_invalid");
   assert.equal(allowed.targetPath, "scripts/tool.py");
-  assert.equal(classifyGithubNativeFinding(allowed).lane, "ai_assisted");
+  const classification = classifyGithubNativeFinding(allowed);
+  assert.equal(classification.lane, "manual_review");
+  assert.equal(classification.automated, false);
+  assert.equal(classification.reason, "complex_patch_requires_ai_provider_not_configured_on_github_only_route");
 
   for (const path of ["worker.js", "scripts/intelligence-github-native-tick.mjs", ".github/workflows/main.yml"]) {
     const protectedFinding = buildSourceSyntaxFinding(path, "invalid syntax");
@@ -397,4 +400,21 @@ test("HTML semantic inventory records unreadable pages without aborting the scan
   assert.equal(result.controlsWithAccessibleName, 1);
   assert.equal(errors.length, 1);
   assert.equal(JSON.stringify(result).includes("private read detail"), false);
+});
+
+
+test("diagnostics-only tick groups repeated findings by shared root-cause family", () => {
+  const result = runGithubNativeIntelligenceTick({
+    baseSha: "c".repeat(40), diagnosticsOnly: true,
+    observeFindings: () => ({ findings: [
+      { severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/a.mjs" },
+      { severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/b.mjs" },
+      { severity: "medium", code: "protected_source_syntax_invalid", targetPath: "scripts/c.mjs" }
+    ], operationalRisks: [], independence: { d1RequiredForThisTick: false, aiRequiredForThisTick: false } })
+  });
+  assert.equal(result.findingGroups.length, 1);
+  assert.equal(result.findingGroups[0].rootCauseKey, "source_syntax");
+  assert.equal(result.findingGroups[0].count, 3);
+  assert.equal(result.findingGroups[0].recurrence, "frequent");
+  assert.equal(result.diagnostics.findingGroups[0].rootCauseKey, "source_syntax");
 });

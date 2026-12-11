@@ -35,10 +35,10 @@ on:
       - "scripts/intelligence-static-security-audit.test.mjs"
       - ".github/INTELLIGENCE_EXECUTION_PROTOCOL.md"
       - "wrangler.jsonc"
-      - "intelligence/github-native/**"
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
 
 concurrency:
   group: mehran-intelligence-github-native
@@ -51,8 +51,8 @@ jobs:
     timeout-minutes: 10
     # Certified GitHub-native intake and isolated repair execution; AI remains budget-gated.
     env:
-      MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: "false"
-      GITHUB_NATIVE_DIAGNOSTICS_ONLY: "true"
+      MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: "true"
+      GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"
     steps:
       - name: Check out main
         uses: actions/checkout@v4
@@ -88,7 +88,7 @@ jobs:
         env:
           GITHUB_NATIVE_TICK_OUT: ${{ runner.temp }}/github-native-tick.json
           GITHUB_RUN_ID: ${{ github.run_id }}
-          GITHUB_NATIVE_DIAGNOSTICS_ONLY: "true"
+          GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"
         run: |
           set -euo pipefail
           node scripts/intelligence-github-native-tick.mjs
@@ -109,9 +109,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_RUN_ID: ${{ github.run_id }}
-          MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
-          MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
           MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER: "true"
+          MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED: "true"
           MEHRAN_REPAIR_DOCKER_IMAGE: mehran-repair-runner:${{ github.sha }}
         run: |
           set -euo pipefail
@@ -122,8 +121,11 @@ jobs:
           cat "$RUNNER_TEMP/github-native-repair.json" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Persist queue/results on main when state changes
+      - name: Persist queue/results through a state branch and PR
         if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
           git config user.name "Mehranmsh"
@@ -133,12 +135,65 @@ jobs:
             f="intelligence/github-native/$d/.gitkeep"
             if [ ! -f "$f" ]; then echo "" > "$f"; fi
           done
-          git add intelligence/github-native
+          git add -A -- intelligence/github-native/queue intelligence/github-native/awaiting_merge intelligence/github-native/completed intelligence/github-native/failed
           if git diff --cached --quiet; then
-            echo "No queue state changes to commit"
+            echo "No queue state changes to persist"
           else
-            git commit -m "chore(intelligence): github-native queue state from private inbox"
-            git push origin HEAD:main
+            # Fail closed: only regular JSON/JSONL state files and .gitkeep markers
+            # in the four dedicated state directories may enter this auto-merged PR.
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                intelligence/github-native/queue/*|intelligence/github-native/awaiting_merge/*|intelligence/github-native/completed/*|intelligence/github-native/failed/*) ;;
+                *) echo "Refusing non-state path: $path" >&2; exit 1 ;;
+              esac
+              case "$path" in
+                *.json|*.jsonl|*/.gitkeep) ;;
+                *) echo "Refusing unsupported state file: $path" >&2; exit 1 ;;
+              esac
+              if [ -L "$path" ] || [ ! -f "$path" ]; then
+                echo "Refusing non-regular state file: $path" >&2
+                exit 1
+              fi
+            done < <(git diff --cached --name-only -z)
+            # Validate persisted state payloads before creating the state-only PR.
+            # Bound both individual and aggregate input sizes to keep parsing predictable.
+            node --input-type=module <<'NODE'
+            import { readFileSync, statSync } from "node:fs";
+            import { execFileSync } from "node:child_process";
+            const paths = execFileSync("git", ["diff", "--cached", "--name-only", "-z"], { encoding: "utf8" })
+              .split("\0").filter(Boolean);
+            if (paths.length > 500) throw new Error("Queue state file count exceeds 500");
+            let totalBytes = 0;
+            for (const path of paths) {
+              const size = statSync(path).size;
+              totalBytes += size;
+              if (size > 1024 * 1024) throw new Error("Queue state file exceeds 1 MiB: " + path);
+              if (path.endsWith(".json")) {
+                const value = JSON.parse(readFileSync(path, "utf8"));
+                if (!value || typeof value !== "object" || Array.isArray(value)) {
+                  throw new Error("Queue state JSON must contain an object: " + path);
+                }
+              } else if (path.endsWith(".jsonl")) {
+                const lines = readFileSync(path, "utf8").split(/\r?\n/).filter(Boolean);
+                for (const [index, line] of lines.entries()) {
+                  const value = JSON.parse(line);
+                  if (!value || typeof value !== "object" || Array.isArray(value)) {
+                    throw new Error("Queue state JSONL records must be objects: " + path + ":" + (index + 1));
+                  }
+                }
+              }
+            }
+            if (totalBytes > 5 * 1024 * 1024) throw new Error("Aggregate queue state exceeds 5 MiB");
+            console.log("Validated " + paths.length + " bounded queue-state files (" + totalBytes + " bytes).");
+            NODE
+            branch="intelligence/queue-state-${GITHUB_RUN_ID}"
+            git switch -c "$branch"
+            git commit -m "chore(intelligence): persist GitHub-native queue state"
+            git push --set-upstream origin "$branch"
+            gh pr create --base main --head "$branch" --title "chore(intelligence): persist queue state" --body "Automated GitHub-native queue/result state snapshot. Only validated JSON/JSONL state files and .gitkeep markers in dedicated queue-state directories are permitted."
+            # This state-only PR is merged only after strict path, file-type, JSON-shape,
+            # and size validation. GITHUB_TOKEN-created PRs do not trigger a second CI run.
+            gh pr merge "$branch" --squash --delete-branch
           fi
 
       - name: Upload evidence artifacts

@@ -9,11 +9,9 @@ import {
   isBoundedGithubNativeRepairMission,
   isAllowedGithubNativeRepairTarget,
   executeNextGithubNativeRepair,
-  fetchGithubNativeAiPatchProposal,
   buildRepairTargetValidationCommand,
   reconcileAwaitingMergeMissions
 } from "./intelligence-github-native-repair-runner.mjs";
-import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 
 test("repair runner refuses test fixtures and test directories as autonomous targets", () => {
   for (const path of [
@@ -80,58 +78,32 @@ test("rejects stale repair bases without invoking AI or creating a proposal", as
 });
 
 
-test("AI patch client authenticates to the fixed Worker origin and verifies immutable artifact identity", async () => {
-  const baseSha = "a".repeat(40);
-  const targetPath = "scripts/example.mjs";
-  const diff = [
-    "--- a/scripts/example.mjs",
-    "+++ b/scripts/example.mjs",
-    "@@ -1,1 +1,1 @@",
-    "-export const value = 1;",
-    "+export const value = 2;",
-    ""
-  ].join("\n");
-  const created = await createPatchArtifactRecord({
-    proposalId: "123e4567-e89b-42d3-a456-426614174000",
-    createdAt: "2026-12-09T00:00:00.000Z",
-    baseSha, targetPath, targetPaths: [targetPath], summary: "Correct the bounded example regression", diff
-  });
-  assert.equal(created.ok, true);
-  let requested;
-  const mission = {
-    id: "ai-repair-mission-1",
-    objective: "Repair the diagnosed JavaScript syntax error in scripts/example.mjs.",
-    ai_required: true,
-    scope: { ai_patch_allowed: true, patch_target_path: targetPath }
-  };
-  const result = await fetchGithubNativeAiPatchProposal({
-    agentUrl: "https://mehran-msh-auth.mehran79mehran.workers.dev",
-    ownerToken: "o".repeat(48), baseSha, mission,
-    fetchImpl: async (url, options) => {
-      requested = { url, options };
-      return new Response(JSON.stringify({
-        success: true, artifact: created.artifact, artifactSha256: created.artifactSha256
-      }), { status: 200 });
-    }
-  });
-  assert.equal(result.artifactSha256, created.artifactSha256);
-  assert.equal(result.artifact.baseSha, baseSha);
-  assert.equal(requested.url, "https://mehran-msh-auth.mehran79mehran.workers.dev/agent/v1/github-native/patch-proposals/generate");
-  assert.equal(requested.options.method, "POST");
-  assert.equal(requested.options.headers.Authorization, "Bearer " + "o".repeat(48));
-  assert.equal(JSON.parse(requested.options.body).targetPath, targetPath);
-  assert.equal(JSON.parse(requested.options.body).requestId.length, 64);
-});
-
-test("AI patch client rejects arbitrary origins and Worker control-plane targets", async () => {
-  const mission = {
-    id: "ai-repair-mission-2", objective: "Repair source syntax",
-    ai_required: true, scope: { ai_patch_allowed: true, patch_target_path: "worker.js" }
-  };
-  await assert.rejects(() => fetchGithubNativeAiPatchProposal({
-    agentUrl: "https://attacker.example", ownerToken: "o".repeat(48),
-    baseSha: "a".repeat(40), mission, fetchImpl: async () => { throw new Error("must not fetch"); }
-  }), /ai_patch_request_not_authorized_or_bounded/);
+test("rejects queued AI-dependent missions without contacting an external provider", async () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-ai-disabled-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "completed", "awaiting_merge", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    mkdirSync("scripts", { recursive: true });
+    writeFileSync("scripts/example.js", "export const value = 1;\\n");
+    const baseSha = "a".repeat(40);
+    writeFileSync("intelligence/github-native/queue/mission.json", JSON.stringify({
+      id: "legacy-ai-mission",
+      mode: "bounded_app_repair",
+      base_sha: baseSha,
+      objective: "Repair a complex source issue",
+      ai_required: true,
+      scope: { ai_patch_allowed: true, patch_target_path: "scripts/example.js", allowed_actions: ["propose_code_patch"] }
+    }));
+    const result = await executeNextGithubNativeRepair({ baseSha });
+    assert.equal(result.success, false);
+    assert.match(result.error, /ai_patch_provider_not_configured_github_only/);
+    assert.deepEqual(readdirSync("intelligence/github-native/queue"), []);
+    assert.deepEqual(readdirSync("intelligence/github-native/failed"), ["mission.json"]);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("executes a deterministic repair through isolated tests, PR creation, and gated auto-merge", async t => {
@@ -143,6 +115,7 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
   const previousGhToken = process.env.GH_TOKEN;
   const previousGithubToken = process.env.GITHUB_TOKEN;
   const previousAutoMerge = process.env.MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED;
+  const previousGhCapture = process.env.GH_CAPTURE;
   const root = mkdtempSync(join(tmpdir(), "mehran-native-repair-e2e-"));
   const repo = join(root, "repo");
   const remote = join(root, "remote.git");
@@ -159,8 +132,9 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     mkdirSync(join(repo, "intelligence/github-native/failed"), { recursive: true });
     writeFileSync(join(repo, "worker.js"), "export const workerHealthy = true;\n");
     writeFileSync(join(repo, "scripts/example.js"), "debugger;\nexport const value = 42;\n");
+    writeFileSync(join(repo, "scripts/second.js"), "debugger;\nexport const secondValue = 7;\n");
     writeFileSync(join(repo, "scripts/example.test.mjs"),
-      'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { readFileSync } from "node:fs";\ntest("repaired source no longer contains standalone debugger", () => { assert.doesNotMatch(readFileSync("scripts/example.js", "utf8"), /^debugger;?$/m); });\n');
+      'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { readFileSync } from "node:fs";\ntest("both repaired sources no longer contain standalone debugger", () => { for (const path of ["scripts/example.js", "scripts/second.js"]) assert.doesNotMatch(readFileSync(path, "utf8"), /^debugger;?$/m); });\n');
     execFileSync("git", ["add", "."], { cwd: repo, stdio: "ignore" });
     execFileSync("git", ["commit", "-m", "fixture base"], { cwd: repo, stdio: "ignore" });
     execFileSync("git", ["init", "--bare", remote], { stdio: "ignore" });
@@ -189,6 +163,7 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
         "cd \"$mount\"",
         "node --check worker.js",
         "if grep -q 'debugger;' scripts/example.js; then exit 93; fi",
+        "if grep -q 'debugger;' scripts/second.js; then exit 94; fi",
         "printf '%s\n' 'TAP version 13' '1..1' 'ok 1 - deterministic patch applied' '# tests 1' '# suites 0' '# pass 1' '# fail 0' '# cancelled 0' '# skipped 0' '# todo 0' '# duration_ms 1'"
       ].join("\n") + "\n");
       chmodSync(dockerPath, 0o755);
@@ -199,7 +174,7 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
       "#!/bin/sh",
       "set -eu",
       "if [ \"$1\" = pr ] && [ \"$2\" = list ]; then printf '[]\n'; exit 0; fi",
-      "if [ \"$1\" = pr ] && [ \"$2\" = create ]; then printf 'https://github.com/Mehranmsh/mehranmsh.github.io/pull/99999\n'; exit 0; fi",
+      "if [ \"$1\" = pr ] && [ \"$2\" = create ]; then printf '%s\\n' \"$@\" > \"$GH_CAPTURE\"; printf 'https://github.com/Mehranmsh/mehranmsh.github.io/pull/99999\n'; exit 0; fi",
       "if [ \"$1\" = pr ] && [ \"$2\" = merge ]; then printf 'auto-merge queued\n'; exit 0; fi",
       "exit 92"
     ].join("\n") + "\n");
@@ -212,7 +187,8 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
       objective: "Remove the single confirmed standalone debugger statement.",
       scope: {
         mode: "bounded_app_repair",
-        patch_target_path: "scripts/example.js",
+        patch_target_paths: ["scripts/example.js", "scripts/second.js"],
+        deterministic_rule_id: "remove-standalone-debugger-v1",
         allowed_actions: ["propose_code_patch"]
       }
     }));
@@ -222,12 +198,17 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     process.env.GH_TOKEN = "test-token";
     process.env.GITHUB_TOKEN = "test-token";
     process.env.MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED = "true";
+    process.env.GH_CAPTURE = join(root, "gh-args.txt");
     process.chdir(repo);
 
     const result = await executeNextGithubNativeRepair({ baseSha, runId: "e2e-test" });
     assert.equal(result.success, true, result.error);
     assert.equal(result.proposal_created, true);
     assert.equal(result.repair_rule, "remove-standalone-debugger-v1");
+    assert.deepEqual(result.target_paths, ["scripts/example.js", "scripts/second.js"]);
+    const prArgs = readFileSync(process.env.GH_CAPTURE, "utf8");
+    assert.match(prArgs, /scripts\/example\.js/);
+    assert.match(prArgs, /scripts\/second\.js/);
     assert.equal(result.isolated_tests.passed, 1);
     assert.equal(result.isolated_tests.failed, 0);
     assert.equal(result.auto_merge_queued, true);
@@ -244,6 +225,10 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     const pushed = execFileSync("git", ["--git-dir", remote, "show-ref", "--verify",
       "refs/heads/intelligence/github-native-native-e2e-repair-test"], { encoding: "utf8" });
     assert.match(pushed, /refs\/heads\/intelligence\/github-native-native-e2e-repair-test/);
+    for (const path of ["scripts/example.js", "scripts/second.js"]) {
+      const committed = execFileSync("git", ["--git-dir", remote, "show", "refs/heads/intelligence/github-native-native-e2e-repair-test:" + path], { encoding: "utf8" });
+      assert.doesNotMatch(committed, /^debugger;?$/m, path);
+    }
   } finally {
     process.chdir(previous);
     if (previousPath === undefined) delete process.env.PATH;
@@ -254,6 +239,8 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     else process.env.GITHUB_TOKEN = previousGithubToken;
     if (previousAutoMerge === undefined) delete process.env.MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED;
     else process.env.MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED = previousAutoMerge;
+    if (previousGhCapture === undefined) delete process.env.GH_CAPTURE;
+    else process.env.GH_CAPTURE = previousGhCapture;
     rmSync(root, { recursive: true, force: true });
   }
 });
@@ -310,26 +297,6 @@ test("closed unmerged PRs are failed, never marked completed", () => {
 });
 
 
-test("AI proposal fetch rejects test and Intelligence control-plane targets before network access", async () => {
-  for (const targetPath of ["scripts/example.test.mjs", "scripts/example.spec.js", "scripts/intelligence-example.mjs"]) {
-    let fetchCalls = 0;
-    await assert.rejects(
-      fetchGithubNativeAiPatchProposal({
-        ownerToken: "x".repeat(48),
-        baseSha: "a".repeat(40),
-        mission: {
-          id: "ai-target-policy",
-          objective: "Repair the confirmed issue in this bounded application script.",
-          ai_required: true,
-          scope: { ai_patch_allowed: true, patch_target_path: targetPath }
-        },
-        fetchImpl: async () => { fetchCalls++; throw new Error("network must not be called"); }
-      }),
-      /ai_patch_request_not_authorized_or_bounded/
-    );
-    assert.equal(fetchCalls, 0, targetPath);
-  }
-});
 
 
 test("executes Python and JSON validators against valid and invalid files", t => {
@@ -359,43 +326,18 @@ test("executes Python and JSON validators against valid and invalid files", t =>
 });
 
 
-test("AI patch client sends and verifies a bounded multi-file artifact", async () => {
-  const baseSha = "a".repeat(40);
-  const firstPath = "scripts/first.mjs";
-  const secondPath = "scripts/second.mjs";
-  const files = [firstPath, secondPath].map((path, index) => ({
-    targetPath: path,
-    diff: `--- a/${path}
-+++ b/${path}
-@@ -1,0 +2,1 @@
-+export const value${index + 1} = true;
-`
-  }));
-  const created = await createPatchArtifactRecord({
-    proposalId: "223e4567-e89b-42d3-a456-426614174000",
-    createdAt: "2026-12-10T00:00:00.000Z",
-    baseSha,
-    summary: "Coordinate two bounded source corrections",
-    files
-  });
-  assert.equal(created.ok, true);
-  let requestBody;
-  const result = await fetchGithubNativeAiPatchProposal({
-    ownerToken: "o".repeat(48), baseSha,
-    mission: {
-      id: "ai-multifile-mission",
-      objective: "Coordinate the two evidence-backed source corrections.",
-      ai_required: true,
-      scope: { ai_patch_allowed: true, patch_target_paths: [firstPath, secondPath] }
-    },
-    fetchImpl: async (_url, options) => {
-      requestBody = JSON.parse(options.body);
-      return new Response(JSON.stringify({
-        success: true, artifact: created.artifact, artifactSha256: created.artifactSha256
-      }), { status: 200 });
-    }
-  });
-  assert.deepEqual(requestBody.targetPaths, [firstPath, secondPath]);
-  assert.equal(Object.hasOwn(requestBody, "targetPath"), false);
-  assert.deepEqual(result.artifact.targetPaths, [firstPath, secondPath]);
+
+
+test("GitHub-only repair runner has no retired Worker or AI patch route", () => {
+  const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /D1-free Worker patch route|isAllowedAIPatchTarget|multi_file_requires_ai/);
+  assert.match(source, /multi_file_requires_manual_review/);
+  assert.match(source, /ai_patch_provider_not_configured_github_only/);
+});
+
+test("multi-file deterministic missions are eligible only with explicit batch rule", () => {
+  assert.equal(isBoundedGithubNativeRepairMission({
+    mode: "bounded_app_repair",
+    scope: { allowed_actions: ["propose_code_patch"], patch_target_paths: ["scripts/a.mjs", "scripts/b.mjs"], deterministic_rule_id: "remove-standalone-debugger-v1" }
+  }), true);
 });

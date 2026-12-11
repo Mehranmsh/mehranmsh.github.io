@@ -25,7 +25,7 @@ test("GitHub-native executor never marks an unimplemented bounded repair as comp
       const fixture = path === "wrangler.jsonc"
         ? JSON.stringify({ vars: { MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }, triggers: { crons: [] } })
         : path === ".github/workflows/intelligence-github-native.yml"
-          ? 'name: native fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n    env:\n      MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev\n      MEHRAN_ORCHESTRATOR_TOKEN: secret\n'
+          ? 'name: native fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n    env:\n      MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: "true"\n      GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"\n'
         : "// fixture\n";
       writeFileSync(join(root, path), fixture + (path === ".github/workflows/intelligence-github-native.yml" ? "\nREPORTS_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}\n" : ""));
     }
@@ -90,7 +90,7 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
         : path === "wrangler.jsonc"
         ? JSON.stringify({ d1_databases: [{ binding: "DB" }], vars: { MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }, triggers: { crons: [] } })
         : path === "scripts/intelligence-github-native-repair-runner.mjs"
-          ? 'const dockerArgs = ["--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m", "--cpus", "1", "--mount", "dst=/workspace,readonly"]; const pathGuard = "isAllowedPatchPath startsWith(root + sep) lstatSync mission.base_sha !== baseSha"; const tests = "node --check worker.js && node --check scripts/example.mjs && node --test --test-reporter=tap"; const ai = "fetchGithubNativeAiPatchProposal mission.scope?.ai_patch_allowed === true && mission.ai_required === true"; // "pr", "create" --auto timeout: 240000 d1_required: false ai_required: true\n'
+          ? 'const dockerArgs = ["--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m", "--cpus", "1", "--mount", "dst=/workspace,readonly"]; const pathGuard = "isAllowedPatchPath startsWith(root + sep) lstatSync mission.base_sha !== baseSha"; const tests = "node --check worker.js && node --check scripts/example.mjs && node --test --test-reporter=tap"; const ai = "mission.scope?.ai_patch_allowed === true || mission.ai_required === true"; // "pr", "create" --auto timeout: 240000 d1_required: false ai_required: true\n'
         : path === ".github/workflows/mehran-intelligence-runner.yml"
           ? 'name: legacy runner\non:\n  workflow_dispatch:\nenv:\n  MEHRAN_AGENT_URL: https://example.workers.dev\n'
         : path === ".github/workflows/intelligence-error-watchdog.yml"
@@ -98,7 +98,7 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
         : path === ".github/workflows/intelligence-proposal-pr-runner.yml"
           ? 'name: proposal runner fixture\non:\n  workflow_dispatch:\n  workflow_run:\n    workflows: ["legacy"]\n    types: [completed]\n'
         : path === ".github/workflows/intelligence-github-native.yml"
-          ? 'name: native fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n    env:\n      MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev\n      MEHRAN_ORCHESTRATOR_TOKEN: secret\n'
+          ? 'name: native fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n    env:\n      MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: \"true\"\n      GITHUB_NATIVE_DIAGNOSTICS_ONLY: \"false\"\n'
         : path.startsWith(".github/workflows/")
           ? 'name: fixture\non:\n  workflow_dispatch:\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n'
             : "// fixture\n";
@@ -114,7 +114,7 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
     assert.equal(observed.independence.d1RequiredForThisTick, false);
     assert.equal(observed.independence.scheduledWorkerQuotaRisk, false);
     assert.deepEqual(observed.independence.scheduledWorkerWorkflows, []);
-    assert.equal(observed.workflowInventory.find(item => item.path === ".github/workflows/intelligence-github-native.yml")?.conditionalGithubNativeAiRepair, true);
+    assert.equal(observed.workflowInventory.find(item => item.path === ".github/workflows/intelligence-github-native.yml")?.conditionalGithubNativeAiRepair, false);
     assert.equal(observed.independence.cloudflareD1BindingConfigured, true);
     assert.equal(observed.independence.legacyWorkerD1UseConfirmed, false);
     assert.equal(observed.independence.legacyWorkerScheduledD1DependencyPresent, true);
@@ -477,15 +477,19 @@ test("preserves bounded same-commit test failure details for diagnosis", () => {
   assert.equal(result.detail, "same_commit_repository_tests_failed");
 });
 
-test("GitHub-native workflow remains diagnostics-only until repair certification", () => {
+test("GitHub-native workflow enables GitHub-only deterministic repair without Worker credentials", () => {
   const workflow = readFileSync(new URL("../.github/workflows/intelligence-github-native.yml", import.meta.url), "utf8");
-  assert.match(workflow, /MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED:\s*"false"/);
-  assert.match(workflow, /GITHUB_NATIVE_DIAGNOSTICS_ONLY:\s*"true"/);
-  assert.match(workflow, /permissions:\s*\n\s+contents:\s*read/);
+  assert.match(workflow, /MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED:\s*"true"/);
+  assert.match(workflow, /GITHUB_NATIVE_DIAGNOSTICS_ONLY:\s*"false"/);
+  assert.match(workflow, /permissions:\s*\n\s+contents:\s*write\n\s+pull-requests:\s*write/);
+  assert.doesNotMatch(workflow, /mehran-msh-auth\.mehran79mehran\.workers\.dev|MEHRAN_ORCHESTRATOR_TOKEN/);
+  assert.doesNotMatch(workflow, /- "intelligence\/github-native\/\*\*"/);
   const inboxStep = workflow.match(/- name: Bridge private inbox → github-native queue \(no D1\)([\s\S]*?)(?=\n      - name:|$)/);
   assert.ok(inboxStep, "private inbox bridge must remain present");
   assert.match(inboxStep[1], /if:\s*env\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'/);
   const runnerStep = workflow.match(/- name: Execute one bounded repair and open a gated PR([\s\S]*?)(?=\n      - name:|$)/);
   assert.ok(runnerStep, "bounded repair workflow step must remain present");
   assert.match(runnerStep[1], /if:\s*env\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'/);
+  assert.match(runnerStep[1], /MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED:\s*"true"/);
+  assert.doesNotMatch(runnerStep[1], /MEHRAN_AGENT_URL|MEHRAN_ORCHESTRATOR_TOKEN/);
 });

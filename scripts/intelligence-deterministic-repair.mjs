@@ -90,9 +90,11 @@ export function buildDeterministicRepairPatch({ ruleId, baseSha, targetPath, sou
 }
 
 export function selectDeterministicRepairRule({ baseSha, targetPath, source } = {}) {
+  const matches = [];
   for (const ruleId of listDeterministicRepairRules()) {
     const candidate = buildDeterministicRepairPatch({ ruleId, baseSha, targetPath, source });
-    if (candidate.ok) return candidate.ruleId;
+    if (candidate.ok) matches.push(candidate.ruleId);
+    if (matches.length > 1) return null;
   }
-  return null;
+  return matches.length === 1 ? matches[0] : null;
 }
