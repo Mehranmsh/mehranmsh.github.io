@@ -404,7 +404,7 @@ export function inspectJavaScriptDomEventBindings(sourceFiles, readSource = path
     }
     totals.filesChecked += 1;
     const searchable = maskJavaScriptCommentsAndStrings(source);
-    const matches = [...searchable.matchAll(/(?:\\.|\\?\\.)\\s*addEventListener\\s*\\(/g)];
+    const matches = [...searchable.matchAll(/(?:\.|\?\.)\s*addEventListener\s*\(/g)];
     if (matches.length) totals.filesWithAddEventListener += 1;
     totals.addEventListenerCalls += matches.length;
   }
