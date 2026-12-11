@@ -4,7 +4,6 @@
  * Every validated patch is tested in a network-disabled container before a PR is opened.
  */
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
   existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
   renameSync, rmSync, writeFileSync
@@ -23,7 +22,6 @@ import {
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 
 const REPOSITORY = "Mehranmsh/mehranmsh.github.io";
-const DEFAULT_AGENT_URL = "https://mehran-msh-auth.mehran79mehran.workers.dev";
 const IMAGE = process.env.MEHRAN_REPAIR_DOCKER_IMAGE || "node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a";
 const DOCKER = process.env.MEHRAN_REPAIR_DOCKER_BIN || "docker";
 
@@ -159,60 +157,7 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
   return summary;
 }
 
-export async function fetchGithubNativeAiPatchProposal({
-  agentUrl = DEFAULT_AGENT_URL, ownerToken, baseSha, mission, fetchImpl = fetch
-} = {}) {
-  const targetPaths = Array.isArray(mission?.scope?.patch_target_paths)
-    ? mission.scope.patch_target_paths : [mission?.scope?.patch_target_path];
-  if (mission?.scope?.ai_patch_allowed !== true || mission?.ai_required !== true ||
-      !/^[a-f0-9]{40}$/.test(String(baseSha || "")) ||
-      !Array.isArray(targetPaths) || targetPaths.length < 1 || targetPaths.length > 4 ||
-      new Set(targetPaths).size !== targetPaths.length || !targetPaths.every(isAllowedAIPatchTarget) ||
-      typeof ownerToken !== "string" || ownerToken.trim().length < 40) {
-    throw new Error("ai_patch_request_not_authorized_or_bounded");
-  }
-  let origin;
-  try { origin = new URL(agentUrl).origin; } catch { throw new Error("agent_url_invalid"); }
-  if (origin !== DEFAULT_AGENT_URL) throw new Error("agent_origin_not_allowlisted");
-  const requestId = createHash("sha256")
-    .update(["github-native-ai-patch", mission.id, baseSha, mission.objective, ...targetPaths].join("\n"))
-    .digest("hex");
-  let response;
-  try {
-    response = await fetchImpl(origin + "/agent/v1/github-native/patch-proposals/generate", {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + ownerToken.trim(),
-        "Content-Type": "application/json",
-        Accept: "application/json"
-      },
-      body: JSON.stringify({ requestId, baseSha, objective: mission.objective, ...(targetPaths.length === 1 ? { targetPath: targetPaths[0] } : { targetPaths }) }),
-      signal: AbortSignal.timeout(90000)
-    });
-  } catch {
-    throw new Error("github_native_ai_patch_request_failed");
-  }
-  let payload;
-  try { payload = await response.json(); } catch { throw new Error("github_native_ai_patch_response_invalid"); }
-  if (!response.ok || payload?.success !== true) {
-    const code = /^[a-z0-9_]{1,64}$/.test(String(payload?.error || ""))
-      ? String(payload.error) : "github_native_ai_patch_rejected";
-    throw new Error(code);
-  }
-  const verified = await verifyPatchArtifactRecord(payload.artifact, payload.artifactSha256);
-  if (!verified.ok || payload.artifact.baseSha !== baseSha ||
-      payload.artifact.targetPath !== targetPaths[0] ||
-      JSON.stringify(verified.targetPaths) !== JSON.stringify(targetPaths)) {
-    throw new Error("github_native_ai_patch_artifact_verification_failed");
-  }
-  return {
-    requestId, artifact: payload.artifact,
-    artifactSha256: payload.artifactSha256,
-    replayed: payload.replayed === true
-  };
-}
-
-export async function executeNextGithubNativeRepair({ baseSha, runId = "", agentUrl = process.env.MEHRAN_AGENT_URL || DEFAULT_AGENT_URL, ownerToken = process.env.MEHRAN_ORCHESTRATOR_TOKEN || "", fetchImpl = fetch } = {}) {
+export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}) {
   const boundedCandidates = listGithubNativeMissions("queued")
     .filter(entry => isBoundedGithubNativeRepairMission(entry.mission) &&
       (Array.isArray(entry.mission.scope?.patch_target_paths)
@@ -257,21 +202,10 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
       : { mode: "manual_review_required", reason: "multi_file_requires_ai" };
     let proposal;
     let aiRequired = false;
-    let aiRequestId = null;
-    if (mission.scope?.ai_patch_allowed === true && mission.ai_required === true) {
-      const generated = await fetchGithubNativeAiPatchProposal({
-        agentUrl, ownerToken, baseSha, mission, fetchImpl
-      });
-      aiRequestId = generated.requestId;
-      proposal = {
-        ok: true,
-        summary: generated.artifact.summary,
-        ...(generated.artifact.schemaVersion === 2
-          ? { files: generated.artifact.files }
-          : { diff: generated.artifact.diff })
-      };
-      aiRequired = true;
-    } else if (route.mode === "deterministic_no_ai" && route.repairRuleId) {
+      if (mission.scope?.ai_patch_allowed === true || mission.ai_required === true) {
+      throw new Error("ai_patch_provider_not_configured_github_only");
+    }
+    if (route.mode === "deterministic_no_ai" && route.repairRuleId) {
       proposal = buildDeterministicRepairPatch({
         ruleId: route.repairRuleId, baseSha, targetPath, source: currentSource
       });
@@ -373,7 +307,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "", agent
         "- Mission: `" + mission.id + "`",
         "- Immutable base: `" + baseSha + "`",
         "- Target: `" + targetPath + "`",
-        "- Repair route: `" + (aiRequired ? "cloudflare_workers_ai" : "deterministic_no_ai") + "`",
+        "- Repair route: `" + (aiRequired ? "none" : "deterministic_no_ai") + "`",
         "- Isolated validation: " + testEvidence.summary.passed + " passed, 0 failed",
         "- D1: not used; AI: " + (aiRequired ? "used for a complex bounded patch" : "not used"),
         "",
