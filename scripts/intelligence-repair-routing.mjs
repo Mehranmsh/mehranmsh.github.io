@@ -59,7 +59,7 @@ export function selectDeterministicRepairRuleForObjective(objective) {
 /**
  * Choose a repair path only when one deterministic rule matches both the
  * immutable source and the stated objective. Ambiguous or unrelated tasks
- * stay on the quota-guarded AI path; unsafe inputs remain blocked.
+ * stay in manual review on the GitHub-only route; unsafe inputs remain blocked.
  */
 export function planIntelligenceRepairRoute({ baseSha, targetPath, source, objective } = {}) {
   const taskObjective = String(objective || "");
