@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runGithubNativeIntelligenceTick, buildGithubNativeNextActions } from "./intelligence-github-native-tick.mjs";
+import { runGithubNativeIntelligenceTick, buildGithubNativeNextActions, inspectHtmlSemanticInventory } from "./intelligence-github-native-tick.mjs";
 
 test("GitHub-native next-action contract preserves finding and risk actions together", () => {
   assert.deepEqual(
@@ -361,4 +361,40 @@ test("Python absolute-import diagnosis recognizes every declared project depende
     "from playwright.sync_api import sync_playwright"
   ].join("\n"), () => false);
   assert.deepEqual(checks, []);
+});
+
+
+test("HTML semantic inventory counts controls, labels, ARIA and inline handlers without parsing raw text", () => {
+  const html = `
+    <!-- <input id="commented"> -->
+    <script>const fake = '<input id="scripted">';</script>
+    <form>
+      <label for="email">Email</label><input id="email" oninput="save()">
+      <label><select aria-label="Country"><option>UK</option></select></label>
+      <input type="hidden" name="token">
+      <button aria-label="Save">Save</button>
+      <input id="lonely">
+      <input id="lonely">
+      <label for="missing">Missing</label>
+    </form>`;
+  const result = inspectHtmlSemanticInventory(["index.html"], () => html);
+  assert.deepEqual(result, {
+    pagesChecked: 1, forms: 1, buttons: 1, inputs: 3, selects: 1, textareas: 0,
+    controls: 4, controlsWithAccessibleName: 2, controlsWithoutAccessibleName: 2,
+    ariaAttributes: 2, inlineEventHandlers: 1, duplicateIds: 1, labelsWithoutTarget: 1,
+    unreadablePages: 0
+  });
+});
+
+test("HTML semantic inventory records unreadable pages without aborting the scan", () => {
+  const errors = [];
+  const result = inspectHtmlSemanticInventory(["broken.html", "ok.html"], path => {
+    if (path === "broken.html") throw new Error("private read detail");
+    return '<label for="field">Field</label><input id="field">';
+  }, error => errors.push(error));
+  assert.equal(result.pagesChecked, 1);
+  assert.equal(result.unreadablePages, 1);
+  assert.equal(result.controlsWithAccessibleName, 1);
+  assert.equal(errors.length, 1);
+  assert.equal(JSON.stringify(result).includes("private read detail"), false);
 });
