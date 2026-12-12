@@ -43,6 +43,7 @@ function safeSource(root,path) {
   return source;
 }
 export function buildTestContent({baseSha,targetPath,summary,diff,source}) {
+  if(!isAllowedTestAuthoringTarget(targetPath)) throw new Error("test_authoring_target_rejected");
   if(source!==null) {
     if(!additiveOnly(diff)) throw new Error("test_authoring_patch_must_be_additive");
     const result=applyValidatedPatchInMemory({baseSha,expectedBaseSha:baseSha,source,targetPath,summary,diff});
