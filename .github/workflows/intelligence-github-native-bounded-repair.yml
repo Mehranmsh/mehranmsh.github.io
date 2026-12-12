@@ -35,7 +35,7 @@ jobs:
       contents: write
       pull-requests: write
       actions: write
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.confirm_bounded_repair == true)
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || inputs.confirm_bounded_repair == true)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
