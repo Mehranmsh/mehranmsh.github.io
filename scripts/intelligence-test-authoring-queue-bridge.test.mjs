@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { enqueueNextTestAuthoringMission } from "./intelligence-test-authoring-queue-bridge.mjs";
+
+const SHA = "b".repeat(40);
+function mission(overrides = {}) {
+  return {
+    id: "evolution-0123456789abcdef",
+    backlogId: "test_coverage_0123456789ab",
+    lane: "ai_assisted",
+    requiresAI: true,
+    executable: false,
+    status: "awaiting_ai_quota",
+    baseSha: SHA,
+    targetPath: "scripts/example.test.mjs",
+    objective: "Add focused regression tests for the uncovered module.",
+    evidence: "No paired tests were found.",
+    priority: "high",
+    ...overrides
+  };
+}
+function withQueue(run) {
+  const root = mkdtempSync(join(tmpdir(), "test-authoring-queue-"));
+  try { run(join(root, "queue.json")); } finally { rmSync(root, { recursive: true, force: true }); }
+}
+
+test("promotes exactly one eligible mission without making it executable", () => withQueue(path => {
+  const result = enqueueNextTestAuthoringMission({ missionState: { schemaVersion: 1, missions: [mission()] }, queuePath: path, currentBaseSha: SHA, queuedAt: "2026-12-12T00:00:00.000Z" });
+  const queue = JSON.parse(readFileSync(path, "utf8"));
+  assert.equal(result.enqueued, true);
+  assert.equal(queue.missions.length, 1);
+  assert.equal(queue.missions[0].status, "queued");
+  assert.equal(queue.missions[0].attempts, 0);
+  assert.equal(queue.missions[0].targetPath, "scripts/example.test.mjs");
+}));
+
+test("rejects stale base SHA and production targets", () => withQueue(path => {
+  const stale = enqueueNextTestAuthoringMission({ missionState: { schemaVersion: 1, missions: [mission({ baseSha: "c".repeat(40) })] }, queuePath: path, currentBaseSha: SHA });
+  const production = enqueueNextTestAuthoringMission({ missionState: { schemaVersion: 1, missions: [mission({ targetPath: "worker.js" })] }, queuePath: path, currentBaseSha: SHA });
+  assert.equal(stale.enqueued, false);
+  assert.equal(production.enqueued, false);
+}));
+
+test("requires explicit AI lane and non-executable planned state", () => withQueue(path => {
+  const items = [
+    mission({ requiresAI: false }),
+    mission({ lane: "manual_review" }),
+    mission({ executable: true }),
+    mission({ status: "manual_review" })
+  ];
+  const result = enqueueNextTestAuthoringMission({ missionState: { schemaVersion: 1, missions: items }, queuePath: path, currentBaseSha: SHA });
+  assert.equal(result.enqueued, false);
+}));
+
+test("is idempotent and never duplicates an already queued mission", () => withQueue(path => {
+  const state = { schemaVersion: 1, missions: [mission()] };
+  assert.equal(enqueueNextTestAuthoringMission({ missionState: state, queuePath: path, currentBaseSha: SHA }).enqueued, true);
+  const second = enqueueNextTestAuthoringMission({ missionState: state, queuePath: path, currentBaseSha: SHA });
+  assert.equal(second.enqueued, false);
+  assert.equal(second.reason, "no_current_eligible_test_authoring_mission");
+  assert.equal(JSON.parse(readFileSync(path, "utf8")).missions.length, 1);
+}));
+
+test("selects only the first eligible mission per invocation", () => withQueue(path => {
+  const state = { schemaVersion: 1, missions: [mission(), mission({ id: "evolution-fedcba9876543210", backlogId: "test_coverage_fedcba987654" })] };
+  const result = enqueueNextTestAuthoringMission({ missionState: state, queuePath: path, currentBaseSha: SHA });
+  assert.equal(result.enqueued, true);
+  assert.equal(JSON.parse(readFileSync(path, "utf8")).missions.length, 1);
+}));
