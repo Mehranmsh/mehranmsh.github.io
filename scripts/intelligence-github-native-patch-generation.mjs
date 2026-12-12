@@ -58,7 +58,7 @@ export async function generateGithubNativePatchProposal({
 
   const targetPaths = Array.isArray(body.targetPaths) ? [...body.targetPaths] : [body.targetPath];
   const objective = body.objective.trim();
-  const objectiveSha256 = await digestText(objective);
+  const objectiveSha256 = await digestText(`${body.lane || "repair"}\n${objective}`);
   const reservation = await reserveGithubNativePatchRequest({
     token, requestId: body.requestId, baseSha: body.baseSha,
     objectiveSha256, targetPaths, fetchImpl, now: now()
