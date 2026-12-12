@@ -104,8 +104,8 @@ jobs:
       - name: Build isolated repair image
         run: docker build --file scripts/intelligence-github-native-repair-runner.Dockerfile --tag "$MEHRAN_REPAIR_DOCKER_IMAGE" .
 
-      - name: Certify isolated repair runner with controlled fixtures
-        run: node --test scripts/intelligence-github-native-repair-runner.test.mjs
+      - name: Certify isolated repair runner and Worker AI transport
+        run: node --test scripts/intelligence-github-native-repair-runner.test.mjs scripts/intelligence-github-native-ai-transport.test.mjs
 
       - name: Execute at most one bounded repair and open PR
         env:
