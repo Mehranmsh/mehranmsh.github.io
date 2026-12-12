@@ -69,7 +69,13 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
   if (mission.assessmentDigest && !/^[a-f0-9]{64}$/.test(mission.assessmentDigest)) {
     throw new Error("assessment_digest_invalid");
   }
-  const next = [...state.missions, mission].slice(-MAX_RECORDED_MISSIONS);
+  const superseded = state.missions.map(item =>
+    item.backlogId === mission.backlogId && item.baseSha !== mission.baseSha &&
+    (item.status === "awaiting_ai_quota" || item.status === "manual_review")
+      ? { ...item, status: "superseded", supersededAt: recordedAt }
+      : item
+  );
+  const next = [...superseded, mission].slice(-MAX_RECORDED_MISSIONS);
   const output = { schemaVersion: SELF_EVOLUTION_STATE_SCHEMA, updatedAt: recordedAt, missions: next };
   mkdirSync(dirname(statePath), { recursive: true });
   const temporaryPath = statePath + ".tmp-" + process.pid + "-" + stableDigest(mission).slice(0, 8);
