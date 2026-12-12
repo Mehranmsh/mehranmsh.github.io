@@ -336,11 +336,12 @@ test("executes Python and JSON validators against valid and invalid files", t =>
 
 
 
-test("GitHub-only repair runner has no retired Worker or AI patch route", () => {
+test("GitHub-native AI repair uses the authenticated Worker transport and keeps multi-file fallback blocked", () => {
   const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /D1-free Worker patch route|isAllowedAIPatchTarget|multi_file_requires_ai/);
+  assert.match(source, /generateGithubNativeAIProposal/);
+  assert.match(source, /ai_assisted_worker/);
   assert.match(source, /multi_file_requires_manual_review/);
-  assert.match(source, /ai_patch_provider_not_configured_github_only/);
+  assert.doesNotMatch(source, /ai_patch_provider_not_configured_github_only/);
 });
 
 test("multi-file deterministic missions are eligible only with explicit batch rule", () => {
