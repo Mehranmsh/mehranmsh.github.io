@@ -128,7 +128,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
     ...uncovered.sort((a, b) => (a.priority === "high" ? -1 : 1) - (b.priority === "high" ? -1 : 1) || a.path.localeCompare(b.path))
       .slice(0, 20).map(item => ({
         id: "test_coverage_" + createHash("sha256").update(item.path).digest("hex").slice(0, 12),
-        capability: item.capability, priority: item.priority,
+        capability: item.capability, priority: item.priority, targetPath: item.path,
         evidence: "No conventionally paired test file was found for " + item.path,
         objective: "Add focused tests for the observed public contracts of " + item.path + "."
       }))
