@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import { buildGithubNativeAIRequestId, generateGithubNativeAIProposal } from "./intelligence-github-native-ai-transport.mjs";
 
@@ -33,6 +34,12 @@ async function validPayload() {
     artifact: artifact.artifact
   };
 }
+
+test("only the scoped GitHub-native AI repair gate is enabled", () => {
+  const config = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+  assert.match(config, /"MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED"\\s*:\\s*"true"/);
+  assert.match(config, /"MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED"\\s*:\\s*"false"/);
+});
 
 test("request identity is stable for the same immutable repair mission", () => {
   const input = { baseSha: BASE, objective: OBJECTIVE, targetPaths: [TARGET] };
