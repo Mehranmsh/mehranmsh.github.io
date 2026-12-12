@@ -44,6 +44,15 @@ test("verifier runs isolated full-SHA tests and queues auto-merge only after suc
   assert.match(verifier, /p\.headRefOid !== process\.env\.EXPECTED_HEAD_SHA/);
 });
 
+test("bounded repair is scheduled on main and remains single-run, allowlisted, and verifier-gated", () => {
+  assert.match(dispatcher, /schedule:\s*[\s\S]*cron: "40 \* \* \* \*"/);
+  assert.match(dispatcher, /github\.ref == 'refs\/heads\/main' && \(github\.event_name == 'schedule' \|\| inputs\.confirm_bounded_repair == true\)/);
+  assert.match(dispatcher, /concurrency:[\s\S]*group: mehran-intelligence-bounded-repair[\s\S]*cancel-in-progress: false/);
+  assert.match(dispatcher, /Execute at most one deterministic bounded repair/);
+  assert.match(dispatcher, /gh workflow run intelligence-github-native-pr-verifier\.yml/);
+  assert.match(dispatcher, /MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED: "false"/);
+});
+
 test("bounded repair dispatches the verifier but keeps direct auto-merge disabled", () => {
   assert.match(dispatcher, /actions: write/);
   assert.match(dispatcher, /gh workflow run intelligence-github-native-pr-verifier\.yml/);
