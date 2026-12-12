@@ -63,7 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           node --check scripts/intelligence-test-authoring-executor.mjs
-          node --test             scripts/intelligence-test-authoring-queue-bridge.test.mjs             scripts/intelligence-github-native-ai-transport.test.mjs             scripts/intelligence-github-native-repair-runner.test.mjs
+          node --test scripts/intelligence-test-authoring-executor.test.mjs scripts/intelligence-test-authoring-queue-bridge.test.mjs             scripts/intelligence-github-native-ai-transport.test.mjs             scripts/intelligence-github-native-repair-runner.test.mjs
 
       - name: Execute at most one queued test-authoring mission
         id: execute
