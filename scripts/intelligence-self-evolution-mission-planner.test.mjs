@@ -44,12 +44,13 @@ test("empty backlog returns an empty plan and malformed backlog is rejected", ()
   assert.throws(() => planNextSelfEvolutionMission(null), /backlog_must_be_an_array/);
 });
 
-test("mission identifier is stable for the same evidence and assessment digest", () => {
+test("mission identifier is stable across assessment digests for one base SHA and changes with the base SHA", () => {
   const backlog = [{ id: "test_coverage_0123456789ab", priority: "high", evidence: "same evidence" }];
-  const first = planNextSelfEvolutionMission(backlog, { assessmentDigest: "same" });
-  const second = planNextSelfEvolutionMission(backlog, { assessmentDigest: "same" });
+  const baseSha = "a".repeat(40);
+  const first = planNextSelfEvolutionMission(backlog, { assessmentDigest: "same", baseSha });
+  const second = planNextSelfEvolutionMission(backlog, { assessmentDigest: "different", baseSha });
   assert.equal(first.selected.id, second.selected.id);
-  assert.notEqual(first.selected.id, planNextSelfEvolutionMission(backlog, { assessmentDigest: "different" }).selected.id);
+  assert.notEqual(first.selected.id, planNextSelfEvolutionMission(backlog, { assessmentDigest: "same", baseSha: "b".repeat(40) }).selected.id);
 });
 
 test("planner skips backlog items already persisted in the durable mission state", () => {
