@@ -137,6 +137,41 @@ test("complex repairs fail closed when owner automatic AI policy is disabled", a
 });
 
 
+test("dedicated GitHub-native repair flag enables only this patch route without enabling global automatic AI", async () => {
+  const memory = makeGitHub("export const value = 1;\n");
+  let aiCalls = 0;
+  const result = await generateGithubNativePatchProposal({
+    ...request({
+      env: {
+        MEHRAN_REPORTS_GITHUB_TOKEN: TOKEN,
+        MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "false",
+        MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED: "true"
+      }
+    }),
+    runAI: async () => {
+      aiCalls++;
+      return {
+        ok: true, provider: "cloudflare", model: "test-model",
+        text: JSON.stringify({
+          summary: "Correct the confirmed example regression",
+          diff: [
+            "--- a/scripts/example.mjs",
+            "+++ b/scripts/example.mjs",
+            "@@ -1,1 +1,1 @@",
+            "-export const value = 1;",
+            "+export const value = 2;",
+            ""
+          ].join("\n")
+        })
+      };
+    },
+    fetchImpl: memory.fetchImpl
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.mode, "generate_validate_only");
+  assert.equal(aiCalls, 1);
+});
+
 test("Worker patch-generation endpoint bypasses all D1 initialization", () => {
   const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
   const routeIndex = worker.indexOf("if (githubNativePatchGenerationRoute)");
@@ -146,12 +181,13 @@ test("Worker patch-generation endpoint bypasses all D1 initialization", () => {
   assert.match(worker, /path\.startsWith\("\/agent\/v1\/"\) && !githubNativePatchGenerationRoute/);
   assert.match(worker, /path === "\/agent\/v1\/github-native\/patch-proposals\/generate" && method === "POST"/);
   assert.equal(worker.slice(routeIndex, d1Initialization).includes("env.DB"), false);
+  assert.match(worker, /MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED/);
 });
 
 
 test("AI patch generation rejects test and Intelligence control-plane targets before inference", async () => {
   for (const targetPath of ["scripts/example.test.mjs", "scripts/example.spec.js", "scripts/intelligence-example.mjs"]) {
-    const memory = makeGitHub("export const value = 1;\\n");
+    const memory = makeGitHub("export const value = 1;\n");
     let aiCalls = 0;
     const result = await generateGithubNativePatchProposal({
       ...request({
