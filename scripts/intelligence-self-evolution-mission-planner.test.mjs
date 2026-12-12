@@ -21,10 +21,11 @@ test("mission planner selects one highest-priority evidence-backed candidate", (
 
 test("focused test-authoring candidates are routed to a future AI lane, never executed", () => {
   const plan = planNextSelfEvolutionMission([
-    { id: "test_coverage_0123456789ab", priority: "high", evidence: "test gap", objective: "Add tests." }
+    { id: "test_coverage_0123456789ab", priority: "high", evidence: "test gap", objective: "Add tests.", targetPath: "scripts/example.test.mjs" }
   ]);
   assert.equal(plan.selected.lane, "ai_assisted");
   assert.equal(plan.selected.requiresAI, true);
+  assert.equal(plan.selected.targetPath, "scripts/example.test.mjs");
   assert.equal(plan.selected.executable, false);
   assert.match(plan.selected.reason, /ai_route_is_not_connected/);
 });
@@ -70,4 +71,14 @@ test("planner skips backlog items already persisted in the durable mission state
     excludedBacklogIds: backlog.map(item => item.id)
   }).status, "empty");
   assert.throws(() => planNextSelfEvolutionMission(backlog, { excludedBacklogIds: "not-an-array" }), /excluded_backlog_ids_must_be_an_array/);
+});
+
+test("test-authoring missions without an allowlisted test target stay manual", () => {
+  const plan = planNextSelfEvolutionMission([
+    { id: "test_coverage_0123456789ab", priority: "high", evidence: "test gap", objective: "Add tests.", targetPath: "worker.js" }
+  ]);
+  assert.equal(plan.selected.lane, "manual_review");
+  assert.equal(plan.selected.requiresAI, false);
+  assert.equal(plan.selected.targetPath, undefined);
+  assert.match(plan.selected.reason, /target_missing_or_disallowed/);
 });
