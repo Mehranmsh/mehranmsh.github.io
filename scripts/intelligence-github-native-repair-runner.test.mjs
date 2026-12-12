@@ -78,10 +78,14 @@ test("rejects stale repair bases without invoking AI or creating a proposal", as
 });
 
 
-test("rejects queued AI-dependent missions without contacting an external provider", async () => {
+test("keeps AI-dependent missions queued when Worker credentials are not configured", async () => {
   const previous = process.cwd();
-  const root = mkdtempSync(join(tmpdir(), "mehran-native-ai-disabled-"));
+  const previousBase = process.env.MEHRAN_WORKER_BASE_URL;
+  const previousToken = process.env.MEHRAN_ORCHESTRATOR_TOKEN;
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-ai-deferred-"));
   try {
+    delete process.env.MEHRAN_WORKER_BASE_URL;
+    delete process.env.MEHRAN_ORCHESTRATOR_TOKEN;
     process.chdir(root);
     for (const dir of ["queue", "completed", "awaiting_merge", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
     mkdirSync("scripts", { recursive: true });
@@ -97,10 +101,14 @@ test("rejects queued AI-dependent missions without contacting an external provid
     }));
     const result = await executeNextGithubNativeRepair({ baseSha });
     assert.equal(result.success, false);
-    assert.match(result.error, /ai_patch_provider_not_configured_github_only/);
-    assert.deepEqual(readdirSync("intelligence/github-native/queue"), []);
-    assert.deepEqual(readdirSync("intelligence/github-native/failed"), ["mission.json"]);
+    assert.equal(result.deferred, true);
+    assert.equal(result.queued, true);
+    assert.equal(result.reason, "ai_worker_not_configured");
+    assert.deepEqual(readdirSync("intelligence/github-native/queue"), ["mission.json"]);
+    assert.deepEqual(readdirSync("intelligence/github-native/failed"), []);
   } finally {
+    if (previousBase === undefined) delete process.env.MEHRAN_WORKER_BASE_URL; else process.env.MEHRAN_WORKER_BASE_URL = previousBase;
+    if (previousToken === undefined) delete process.env.MEHRAN_ORCHESTRATOR_TOKEN; else process.env.MEHRAN_ORCHESTRATOR_TOKEN = previousToken;
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
   }
