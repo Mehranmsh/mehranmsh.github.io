@@ -138,7 +138,7 @@ test("complex repairs fail closed when owner automatic AI policy is disabled", a
 
 
 test("dedicated GitHub-native repair flag enables only this patch route without enabling global automatic AI", async () => {
-  const memory = makeGitHub("export const value = 1;\\n");
+  const memory = makeGitHub("export const value = 1;\n");
   let aiCalls = 0;
   const result = await generateGithubNativePatchProposal({
     ...request({
@@ -161,7 +161,7 @@ test("dedicated GitHub-native repair flag enables only this patch route without 
             "-export const value = 1;",
             "+export const value = 2;",
             ""
-          ].join("\\n")
+          ].join("\n")
         })
       };
     },
@@ -187,7 +187,7 @@ test("Worker patch-generation endpoint bypasses all D1 initialization", () => {
 
 test("AI patch generation rejects test and Intelligence control-plane targets before inference", async () => {
   for (const targetPath of ["scripts/example.test.mjs", "scripts/example.spec.js", "scripts/intelligence-example.mjs"]) {
-    const memory = makeGitHub("export const value = 1;\\n");
+    const memory = makeGitHub("export const value = 1;\n");
     let aiCalls = 0;
     const result = await generateGithubNativePatchProposal({
       ...request({
