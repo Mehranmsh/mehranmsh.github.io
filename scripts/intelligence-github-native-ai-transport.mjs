@@ -1,0 +1,157 @@
+import { createHash } from "node:crypto";
+import { verifyPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
+import { getPrivatePatchArtifactPath } from "./intelligence-private-patch-store.mjs";
+import { isAllowedAIPatchTarget } from "./intelligence-patch-policy.mjs";
+
+const ENDPOINT = "/agent/v1/github-native/patch-proposals/generate";
+const MAX_RESPONSE_BYTES = 48 * 1024;
+const DEFERRED_HTTP = new Set([401, 403, 408, 425, 429, 500, 502, 503, 504]);
+
+function fail(code, deferred = false, advanceRequestId = false) {
+  return { ok: false, code, deferred, advanceRequestId };
+}
+
+export function buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, attempt = 0 } = {}) {
+  const safeAttempt = Number.isSafeInteger(attempt) && attempt >= 0 && attempt <= 10000 ? attempt : 0;
+  const identity = JSON.stringify({
+    schemaVersion: 1,
+    baseSha,
+    objective: String(objective || "").trim(),
+    targetPaths,
+    attempt: safeAttempt
+  });
+  return createHash("sha256").update(identity, "utf8").digest("hex");
+}
+
+async function readBoundedJson(response) {
+  const declared = Number(response.headers?.get?.("content-length") || 0);
+  if (Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES) {
+    try { await response.body?.cancel(); } catch {}
+    return null;
+  }
+  if (!response.body?.getReader) {
+    const text = await response.text();
+    return Buffer.byteLength(text, "utf8") <= MAX_RESPONSE_BYTES ? JSON.parse(text) : null;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_RESPONSE_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    try { await reader.cancel(); } catch {}
+    return null;
+  }
+}
+
+/**
+ * Calls the authenticated Worker proposal endpoint. The Worker owns all AI
+ * inference and quota reservation; this GitHub runner never reserves AI budget.
+ */
+export async function generateGithubNativeAIProposal({
+  baseSha,
+  objective,
+  targetPaths,
+  attempt = 0,
+  env = process.env,
+  fetchImpl = fetch,
+  timeoutMs = 25000
+} = {}) {
+  if (!/^[a-f0-9]{40}$/.test(String(baseSha || "")) ||
+      typeof objective !== "string" || objective.trim().length < 12 || objective.length > 800 ||
+      !Array.isArray(targetPaths) || targetPaths.length !== 1 ||
+      !targetPaths.every(isAllowedAIPatchTarget)) {
+    return fail("ai_patch_request_out_of_scope");
+  }
+  const rawBase = typeof env?.MEHRAN_WORKER_BASE_URL === "string" ? env.MEHRAN_WORKER_BASE_URL.trim() : "";
+  const token = typeof env?.MEHRAN_ORCHESTRATOR_TOKEN === "string" ? env.MEHRAN_ORCHESTRATOR_TOKEN.trim() : "";
+  if (!rawBase || token.length < 40) return fail("ai_worker_not_configured", true);
+
+  let base;
+  try {
+    base = new URL(rawBase);
+    if (base.protocol !== "https:" || base.username || base.password ||
+        base.search || base.hash || base.pathname !== "/") {
+      return fail("ai_worker_url_invalid");
+    }
+  } catch {
+    return fail("ai_worker_url_invalid");
+  }
+
+  const requestId = buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, attempt });
+  let response;
+  try {
+    response = await fetchImpl(new URL(ENDPOINT, base).toString(), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token
+      },
+      body: JSON.stringify({ baseSha, requestId, objective: objective.trim(), targetPath: targetPaths[0] }),
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+  } catch {
+    return fail("ai_worker_unreachable", true);
+  }
+
+  const payload = await readBoundedJson(response);
+  if (!response.ok) {
+    const providerCode = typeof payload?.error === "string"
+      ? payload.error.match(/([a-z0-9_]{3,64})$/i)?.[1]?.toLowerCase()
+      : "";
+    if (response.status === 409 && providerCode === "patch_request_in_progress") {
+      return fail(providerCode, true, false);
+    }
+    if (response.status === 429 || providerCode === "ai_budget_exhausted") {
+      return fail("ai_budget_exhausted", true, true);
+    }
+    if (DEFERRED_HTTP.has(response.status)) {
+      return fail(providerCode || ("ai_worker_http_" + response.status), true, true);
+    }
+    return fail(providerCode || "ai_worker_request_rejected");
+  }
+  if (!payload || payload.success !== true || payload.ok !== true ||
+      payload.requestId !== requestId || typeof payload.artifactPath !== "string" ||
+      !/^[a-f0-9]{64}$/.test(String(payload.artifactSha256 || "")) ||
+      !payload.artifact || typeof payload.artifact !== "object") {
+    return fail("ai_worker_response_invalid");
+  }
+
+  let expectedArtifactPath;
+  try { expectedArtifactPath = getPrivatePatchArtifactPath(payload.artifact); }
+  catch { return fail("ai_patch_artifact_verification_failed"); }
+  const verified = await verifyPatchArtifactRecord(payload.artifact, payload.artifactSha256);
+  if (!verified.ok || payload.artifactPath !== expectedArtifactPath ||
+      payload.artifact.baseSha !== baseSha ||
+      payload.artifact.schemaVersion !== 1 ||
+      payload.artifact.targetPath !== targetPaths[0] ||
+      verified.targetPaths.length !== 1 || verified.targetPaths[0] !== targetPaths[0]) {
+    return fail("ai_patch_artifact_verification_failed");
+  }
+  return {
+    ok: true,
+    artifact: payload.artifact,
+    artifactPath: payload.artifactPath,
+    artifactSha256: payload.artifactSha256,
+    verification: verified,
+    requestId,
+    mode: "worker_ai_generate_validate_only"
+  };
+}

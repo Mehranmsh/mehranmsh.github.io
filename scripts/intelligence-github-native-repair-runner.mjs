@@ -1,7 +1,7 @@
 /**
  * GitHub-native bounded repair executor.
- * GitHub-only deterministic repair. Complex and multi-file repairs require manual review.
- * Every validated patch is tested in a network-disabled container before a PR is opened.
+ * Deterministic repairs bypass AI; eligible complex single-file repairs request a
+ * quota-guarded Worker proposal. Every accepted patch is tested offline before PR creation.
  */
 import { spawnSync } from "node:child_process";
 import {
@@ -15,7 +15,7 @@ import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repa
 import { buildDeterministicRepairBatch } from "./intelligence-deterministic-repair-batch.mjs";
 import { applyValidatedPatchInMemory, applyValidatedPatchesInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedPatchPath, isTestSourcePath } from "./intelligence-patch-policy.mjs";
-import { verifyPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
+import { generateGithubNativeAIProposal } from "./intelligence-github-native-ai-transport.mjs";
 import {
   GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR,
   listGithubNativeMissions
@@ -199,17 +199,39 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     }
     const currentSource = currentSources.get(targetPath);
     const batchRuleId = mission.scope?.deterministic_rule_id;
-    const route = targetPaths.length === 1
-      ? planIntelligenceRepairRoute({ baseSha, targetPath, source: currentSource, objective: mission.objective })
-      : (typeof batchRuleId === "string"
-        ? { mode: "deterministic_no_ai_batch", repairRuleId: batchRuleId }
-        : { mode: "manual_review_required", reason: "multi_file_requires_manual_review" });
+    const aiRequired = mission.ai_required === true || mission.scope?.ai_patch_allowed === true;
+    const route = aiRequired
+      ? { mode: "ai_assisted_worker", reason: "complex_finding_requires_quota_guarded_worker_proposal" }
+      : (targetPaths.length === 1
+        ? planIntelligenceRepairRoute({ baseSha, targetPath, source: currentSource, objective: mission.objective })
+        : (typeof batchRuleId === "string"
+          ? { mode: "deterministic_no_ai_batch", repairRuleId: batchRuleId }
+          : { mode: "manual_review_required", reason: "multi_file_requires_manual_review" }));
     let proposal;
-    const aiRequired = false;
-    if (mission.scope?.ai_patch_allowed === true || mission.ai_required === true) {
-      throw new Error("ai_patch_provider_not_configured_github_only");
-    }
-    if (route.mode === "deterministic_no_ai_batch" && route.repairRuleId) {
+    if (aiRequired) {
+      if (mission.scope?.ai_patch_allowed !== true || targetPaths.length !== 1) {
+        throw new Error("ai_repair_scope_not_approved");
+      }
+      const generated = await generateGithubNativeAIProposal({
+        baseSha, objective: mission.objective, targetPaths,
+        attempt: Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0
+      });
+      if (!generated.ok) {
+        const error = new Error(generated.code);
+        error.code = generated.code;
+        error.deferred = generated.deferred === true;
+        error.advanceRequestId = generated.advanceRequestId === true;
+        throw error;
+      }
+      proposal = {
+        ok: true,
+        summary: generated.artifact.summary,
+        diff: generated.artifact.diff,
+        artifact_sha256: generated.artifactSha256,
+        artifact_path: generated.artifactPath,
+        request_id: generated.requestId
+      };
+    } else if (route.mode === "deterministic_no_ai_batch" && route.repairRuleId) {
       proposal = buildDeterministicRepairBatch({
         ruleId: route.repairRuleId, baseSha,
         files: targetPaths.map(path => ({ targetPath: path, source: currentSources.get(path) }))
@@ -299,7 +321,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     const branch = "intelligence/github-native-" + safeId;
     run("git", ["switch", "-c", branch], { cwd: workspace });
     run("git", ["add", "--", ...targetPaths], { cwd: workspace });
-    run("git", ["-c", "user.name=Mehranmsh Intelligence", "-c", "user.email=actions@users.noreply.github.com",
+    run("git", ["-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
       "commit", "-m", "INTELLIGENCE: " + proposal.summary.slice(0, 100)], { cwd: workspace });
     run("git", ["push", "origin", "HEAD:refs/heads/" + branch], { cwd: workspace, timeout: 120000 });
 
@@ -317,7 +339,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         "- Mission: `" + mission.id + "`",
         "- Immutable base: `" + baseSha + "`",
         "- Targets: " + targetPaths.map(path => "`" + path + "`").join(", "),
-        "- Repair route: `" + (aiRequired ? "none" : "deterministic_no_ai") + "`",
+        "- Repair route: `" + (aiRequired ? "worker_ai_assisted_quota_gated" : "deterministic_no_ai") + "`",
         "- Isolated validation: " + testEvidence.summary.passed + " passed, 0 failed",
         "- D1: not used; AI: " + (aiRequired ? "used for a complex bounded patch" : "not used"),
         "",
@@ -344,6 +366,11 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       ...(!autoMergeQueued ? { error: autoMergeEnabled ? "pull_request_created_but_auto_merge_not_queued" : "auto_merge_disabled_by_policy" } : {}),
       mission_id: mission.id, mode: aiRequired ? "github_native_ai_repair" : "github_native_deterministic_repair",
       d1_required: false, ai_required: aiRequired, repair_rule: route.repairRuleId || null,
+      ...(aiRequired ? {
+        ai_request_id: proposal.request_id,
+        ai_artifact_sha256: proposal.artifact_sha256,
+        ai_artifact_path: proposal.artifact_path
+      } : {}),
       target_path: targetPath, target_paths: targetPaths, base_sha: baseSha, pr_url: prUrl,
       pr_number: Number(prUrl.match(/\/pull\/(\d+)/)?.[1] || 0),
       isolated_tests: { passed: testEvidence.summary.passed, failed: testEvidence.summary.failed },
@@ -356,6 +383,29 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     finishMission(entry, outcome);
     return outcome;
   } catch (error) {
+    const deferred = error?.deferred === true || [
+      "ai_worker_not_configured", "ai_worker_unreachable", "ai_budget_exhausted",
+      "ai_worker_http_401", "ai_worker_http_403", "ai_worker_http_408",
+      "ai_worker_http_425", "ai_worker_http_429", "ai_worker_http_500",
+      "ai_worker_http_502", "ai_worker_http_503", "ai_worker_http_504",
+      "private_reports_store_unavailable", "ai_patch_generation_disabled_by_owner_policy"
+    ].includes(String(error?.code || ""));
+    if (deferred) {
+      if (error?.advanceRequestId === true) {
+        const previousAttempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
+        mission.ai_request_attempt = Math.min(10000, previousAttempt + 1);
+        mission.ai_last_retry_reason = String(error?.code || "worker_request_failed").slice(0, 80);
+        writeFileSync(entry.path, JSON.stringify({ ...mission, status: "queued" }, null, 2) + "\n");
+      }
+      return {
+        success: false, skipped: true, deferred: true, queued: true,
+        mission_id: mission.id, mode: "github_native_ai_repair",
+        d1_required: false, ai_required: true,
+        reason: String(error?.code || error?.message || "ai_repair_temporarily_unavailable").slice(0, 100),
+        request_attempt: Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0,
+        retry: "next_bounded_repair_run"
+      };
+    }
     const outcome = {
       success: false, mission_id: mission.id, mode: mission.ai_required === true ? "github_native_ai_repair" : "github_native_deterministic_repair",
       d1_required: false, ai_required: mission.ai_required === true,
