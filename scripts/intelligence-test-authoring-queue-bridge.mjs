@@ -1,0 +1,73 @@
+/**
+ * Promote one durable self-evolution test-coverage mission into its isolated
+ * authoring queue. This is a queue bridge only; it never calls AI or applies patches.
+ */
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { pathToFileURL } from "node:url";
+import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
+
+export const TEST_AUTHORING_QUEUE_SCHEMA = 1;
+const MAX_QUEUE_ITEMS = 100;
+
+export function readTestAuthoringQueue(queuePath) {
+  if (!existsSync(queuePath)) return { schemaVersion: TEST_AUTHORING_QUEUE_SCHEMA, missions: [] };
+  const state = JSON.parse(readFileSync(queuePath, "utf8"));
+  if (!state || state.schemaVersion !== TEST_AUTHORING_QUEUE_SCHEMA || !Array.isArray(state.missions) ||
+      state.missions.length > MAX_QUEUE_ITEMS) throw new Error("test_authoring_queue_invalid");
+  return state;
+}
+
+export function enqueueNextTestAuthoringMission({ missionState, queuePath, currentBaseSha, queuedAt = new Date().toISOString() } = {}) {
+  if (!missionState || missionState.schemaVersion !== 1 || !Array.isArray(missionState.missions)) {
+    throw new Error("self_evolution_mission_state_invalid");
+  }
+  if (typeof queuePath !== "string" || !queuePath) throw new TypeError("queue_path_required");
+  if (!/^[a-f0-9]{40}$/.test(String(currentBaseSha || ""))) throw new Error("current_base_sha_invalid");
+
+  const queue = readTestAuthoringQueue(queuePath);
+  const queuedIds = new Set(queue.missions.map(item => item?.missionId).filter(Boolean));
+  const candidate = missionState.missions.find(mission =>
+    mission && mission.status === "awaiting_ai_quota" &&
+    mission.lane === "ai_assisted" && mission.requiresAI === true &&
+    mission.executable === false &&
+    /^test_coverage_[a-f0-9]{12}$/.test(String(mission.backlogId || "")) &&
+    /^[a-f0-9]{40}$/.test(String(mission.baseSha || "")) &&
+    mission.baseSha === currentBaseSha &&
+    isAllowedTestAuthoringTarget(mission.targetPath) &&
+    !queuedIds.has(mission.id)
+  );
+
+  if (!candidate) return { enqueued: false, reason: "no_current_eligible_test_authoring_mission", queued: queue.missions.length };
+  if (queue.missions.length >= MAX_QUEUE_ITEMS) return { enqueued: false, reason: "test_authoring_queue_full", queued: queue.missions.length };
+
+  const item = {
+    missionId: candidate.id,
+    backlogId: candidate.backlogId,
+    baseSha: currentBaseSha,
+    targetPath: candidate.targetPath,
+    objective: String(candidate.objective || "").slice(0, 300),
+    evidence: String(candidate.evidence || "").slice(0, 300),
+    priority: String(candidate.priority || "low"),
+    status: "queued",
+    attempts: 0,
+    queuedAt
+  };
+  const next = { schemaVersion: TEST_AUTHORING_QUEUE_SCHEMA, updatedAt: queuedAt, missions: [...queue.missions, item] };
+  mkdirSync(dirname(queuePath), { recursive: true });
+  const temporaryPath = queuePath + ".tmp";
+  writeFileSync(temporaryPath, JSON.stringify(next, null, 2) + "\n");
+  renameSync(temporaryPath, queuePath);
+  return { enqueued: true, missionId: item.missionId, targetPath: item.targetPath, queued: next.missions.length };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const args = process.argv.slice(2);
+  const get = name => { const index = args.indexOf(name); return index >= 0 ? args[index + 1] : ""; };
+  const statePath = get("--state");
+  const queuePath = get("--queue");
+  const baseSha = get("--base-sha");
+  if (!statePath || !queuePath || !baseSha) throw new Error("usage: node intelligence-test-authoring-queue-bridge.mjs --state FILE --queue FILE --base-sha SHA");
+  const missionState = JSON.parse(readFileSync(statePath, "utf8"));
+  process.stdout.write(JSON.stringify(enqueueNextTestAuthoringMission({ missionState, queuePath, currentBaseSha: baseSha })) + "\n");
+}
