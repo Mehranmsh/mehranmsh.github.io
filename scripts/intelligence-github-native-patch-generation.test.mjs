@@ -206,3 +206,71 @@ test("AI patch generation rejects test and Intelligence control-plane targets be
     assert.equal(aiCalls, 0, targetPath);
   }
 });
+
+
+test("explicit test-authoring lane can propose only allowlisted test files", async () => {
+  const memory = makeGitHub("export const existing = true;\\n");
+  let aiCalls = 0;
+  const result = await generateGithubNativePatchProposal({
+    ...request({
+      body: {
+        baseSha: BASE_SHA,
+        lane: "test_authoring",
+        objective: "Add a focused regression test for the verified edge case in this module.",
+        requestId: "d".repeat(64),
+        targetPath: "scripts/example.test.mjs"
+      }
+    }),
+    runAI: async () => {
+      aiCalls++;
+      return {
+        ok: true, provider: "cloudflare", model: "test-model",
+        text: JSON.stringify({
+          summary: "Add focused regression coverage",
+          diff: [
+            "--- a/scripts/example.test.mjs",
+            "+++ b/scripts/example.test.mjs",
+            "@@ -1,0 +2,1 @@",
+            "+import test from \\"node:test\\";",
+            ""
+          ].join("\\n")
+        })
+      };
+    },
+    fetchImpl: memory.fetchImpl
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.artifact.targetPaths[0], "scripts/example.test.mjs");
+  assert.equal(aiCalls, 1);
+});
+
+test("test-authoring lane rejects production files and ordinary lane rejects test files", async () => {
+  const memory = makeGitHub("export const existing = true;\\n");
+  let aiCalls = 0;
+  const runAI = async () => { aiCalls++; return { ok: true, text: "{}" }; };
+  const rejectedTestLane = await generateGithubNativePatchProposal({
+    ...request({
+      body: {
+        baseSha: BASE_SHA, lane: "test_authoring",
+        objective: "Modify a production module through the test-authoring lane.",
+        requestId: "e".repeat(64), targetPath: "scripts/example.mjs"
+      }
+    }),
+    runAI, fetchImpl: memory.fetchImpl
+  });
+  const rejectedOrdinaryLane = await generateGithubNativePatchProposal({
+    ...request({
+      body: {
+        baseSha: BASE_SHA,
+        objective: "Add a regression test using the ordinary repair lane.",
+        requestId: "f".repeat(64), targetPath: "scripts/example.test.mjs"
+      }
+    }),
+    runAI, fetchImpl: memory.fetchImpl
+  });
+  assert.equal(rejectedTestLane.ok, false);
+  assert.equal(rejectedTestLane.code, "test_authoring_target_not_allowed");
+  assert.equal(rejectedOrdinaryLane.ok, false);
+  assert.equal(rejectedOrdinaryLane.code, "ai_patch_target_not_allowed");
+  assert.equal(aiCalls, 0);
+});
