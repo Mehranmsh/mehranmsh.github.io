@@ -83,7 +83,7 @@ export function isAllowedAIPatchTarget(path) {
 export function isAllowedTestAuthoringTarget(path) {
   if (typeof path !== "string" || !path.startsWith("scripts/") || !isTestSourcePath(path)) return false;
   if (/^scripts\/intelligence-recovery-supervisor(?:\.test)?\.cjs$/i.test(path) ||
-      /^scripts\/quality-check\.py$/i.test(path)) return false;
+      /^scripts\/quality-check(?:\.test)?\.py$/i.test(path)) return false;
   return isAllowedPatchPath(path);
 }
 
