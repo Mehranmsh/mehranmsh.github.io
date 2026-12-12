@@ -24,7 +24,7 @@ export function classifySelfEvolutionWork(mission = {}) {
   if (mission.executable !== true) {
     return { lane: "manual_review", reason: "mission_not_execution_eligible" };
   }
-  if (mission.deterministic === true || mission.complexity === "simple" || mission.requiresAI === false) {
+  if (mission.deterministic === true || mission.complexity === "simple") {
     return { lane: "deterministic", reason: "simple_or_deterministic_work_bypasses_ai" };
   }
   if (mission.requiresAI === true || mission.complexity === "complex") {
