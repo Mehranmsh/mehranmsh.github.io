@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T06:29:57.075Z",
+  "updatedAt": "2026-12-12T18:59:55.112Z",
   "missions": [
     {
       "id": "evolution-5f3046c55d1ecb4c",
@@ -17,6 +17,22 @@
       "baseSha": null,
       "assessmentDigest": "e566fe91818828468c19f68f281e106bba5bc21447dca9adec988c34acee0c6b",
       "recordedAt": "2026-12-12T06:29:57.075Z"
+    },
+    {
+      "id": "evolution-bf78d059b9572084",
+      "backlogId": "test_coverage_2f50bf479317",
+      "priority": "medium",
+      "capability": "general",
+      "objective": "Add focused tests for the observed public contracts of scripts/test-intelligence-staging-ui.py.",
+      "evidence": "No conventionally paired test file was found for scripts/test-intelligence-staging-ui.py",
+      "lane": "ai_assisted",
+      "requiresAI": true,
+      "executable": false,
+      "status": "awaiting_ai_quota",
+      "reason": "focused_test_authoring_requires_semantic_code_review_and_ai_route_is_not_connected",
+      "baseSha": "c2f350ccbbb7823e070445bcff978b7866933b30",
+      "assessmentDigest": "cae87500d75fda816b6efcd4182d800aadceb5461629635946e23b3c606e0a72",
+      "recordedAt": "2026-12-12T18:59:55.112Z"
     }
   ]
 }
