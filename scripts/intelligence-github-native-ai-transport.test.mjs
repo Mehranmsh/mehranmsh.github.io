@@ -7,18 +7,19 @@ import { buildGithubNativeAIRequestId, generateGithubNativeAIProposal } from "./
 const TOKEN = "t".repeat(48);
 const BASE = "a".repeat(40);
 const TARGET = "scripts/example.mjs";
+const TEST_TARGET = "scripts/example.test.mjs";
 const OBJECTIVE = "Repair the confirmed syntax issue in the target source file.";
 
-async function validPayload() {
+async function validPayload({ lane = "repair", targetPath = TARGET, objective = OBJECTIVE } = {}) {
   const artifact = await createPatchArtifactRecord({
     proposalId: "123e4567-e89b-42d3-a456-426614174000",
     createdAt: "2026-12-12T00:00:00.000Z",
     baseSha: BASE,
-    targetPaths: [TARGET],
+    targetPaths: [targetPath],
     summary: "Correct the confirmed source syntax issue",
     diff: [
-      "--- a/scripts/example.mjs",
-      "+++ b/scripts/example.mjs",
+      "--- a/" + targetPath,
+      "+++ b/" + targetPath,
       "@@ -1,1 +1,1 @@",
       "-export const value = 1;",
       "+export const value = 2;",
@@ -28,7 +29,7 @@ async function validPayload() {
   assert.equal(artifact.ok, true);
   return {
     success: true, ok: true,
-    requestId: buildGithubNativeAIRequestId({ baseSha: BASE, objective: OBJECTIVE, targetPaths: [TARGET] }),
+    requestId: buildGithubNativeAIRequestId({ baseSha: BASE, objective, targetPaths: [targetPath], lane }),
     artifactPath: "patch-proposals/2026/12/123e4567-e89b-42d3-a456-426614174000.json",
     artifactSha256: artifact.artifactSha256,
     artifact: artifact.artifact
@@ -45,6 +46,7 @@ test("request identity is stable for the same immutable repair mission", () => {
   const input = { baseSha: BASE, objective: OBJECTIVE, targetPaths: [TARGET] };
   assert.equal(buildGithubNativeAIRequestId(input), buildGithubNativeAIRequestId(input));
   assert.notEqual(buildGithubNativeAIRequestId(input), buildGithubNativeAIRequestId({ ...input, attempt: 1 }));
+  assert.notEqual(buildGithubNativeAIRequestId(input), buildGithubNativeAIRequestId({ ...input, lane: "test_authoring" }));
   assert.match(buildGithubNativeAIRequestId(input), /^[a-f0-9]{64}$/);
 });
 
@@ -139,6 +141,43 @@ test("rejects protected source and JSON configuration targets before network acc
       env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
       fetchImpl: async () => { calls++; throw new Error("must not call"); }
     });
+    assert.equal(result.code, "ai_patch_request_out_of_scope");
+    assert.equal(calls, 0);
+  }
+});
+
+test("test-authoring transport sends the explicit lane and verifies only its test target", async () => {
+  const objective = "Add deterministic regression tests for the observed module contracts.";
+  const payload = await validPayload({ lane: "test_authoring", targetPath: TEST_TARGET, objective });
+  let request;
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective, targetPaths: [TEST_TARGET], lane: "test_authoring",
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example/", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.artifact.targetPath, TEST_TARGET);
+  const body = JSON.parse(request.options.body);
+  assert.equal(body.lane, "test_authoring");
+  assert.equal(body.targetPath, TEST_TARGET);
+  assert.equal(body.requestId, result.requestId);
+});
+
+test("test-authoring lane rejects production targets and ordinary repair rejects test files", async () => {
+  for (const input of [
+    { lane: "test_authoring", targetPath: "worker.js" },
+    { lane: "repair", targetPath: TEST_TARGET }
+  ]) {
+    let calls = 0;
+    const result = await generateGithubNativeAIProposal({
+      baseSha: BASE, objective: OBJECTIVE, targetPaths: [input.targetPath], lane: input.lane,
+      env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+      fetchImpl: async () => { calls++; throw new Error("must not call"); }
+    });
+    assert.equal(result.ok, false);
     assert.equal(result.code, "ai_patch_request_out_of_scope");
     assert.equal(calls, 0);
   }
