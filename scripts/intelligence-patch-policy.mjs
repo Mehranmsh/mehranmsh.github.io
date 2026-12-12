@@ -43,13 +43,13 @@ export function validatePatchProposal(input) {
   if (!Array.isArray(targetPaths)||targetPaths.length!==1) return fail("invalid_target_count");
   const targetPath=targetPaths[0]; if(!isAllowedPatchPath(targetPath)) return fail("path_not_allowed");
   if(typeof diff!=="string"||diff.length<20||new TextEncoder().encode(diff).byteLength>MAX_PATCH_BYTES) return fail("patch_size_invalid");
-  if(diff.includes("\\u0000")||diff.includes("\\r")||!diff.endsWith("\\n")) return fail("patch_encoding_invalid");
-  const lines=diff.slice(0,-1).split("\\n");
+  if(diff.includes("\u0000")||diff.includes("\r")||!diff.endsWith("\n")) return fail("patch_encoding_invalid");
+  const lines=diff.slice(0,-1).split("\n");
   if(lines.length<4||lines[0]!=="--- a/"+targetPath||lines[1]!=="+++ b/"+targetPath) return fail("patch_path_mismatch");
   if(lines.some(line=>/^(?:diff --git |index |GIT binary patch|Binary files |rename |copy |(?:old|new) mode |deleted file mode |new file mode |similarity index )/.test(line))) return fail("unsupported_patch_feature");
   let i=2,hunks=0,adds=0,dels=0;
   while(i<lines.length){
-    const m=/^@@ -(\\d+)(?:,(\\d+))? \\+(\\d+)(?:,(\\d+))? @@(?: .*)?$/.exec(lines[i++]);
+    const m=/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: .*)?$/.exec(lines[i++]);
     if(!m)return fail("invalid_hunk_header"); hunks++;
     const oldStart=Number(m[1]),newStart=Number(m[3]);
     let old=count(m[2]),neu=count(m[4]); if(old===null||neu===null||(old===0&&neu===0))return fail("invalid_hunk_counts");
