@@ -498,7 +498,7 @@ test("GitHub-native workflow keeps diagnosis read-only and gates repair until ce
   const runnerStep = workflow.match(/- name: Execute one bounded repair and open a gated PR([\s\S]*?)(?=\n      - name:|$)/);
   assert.ok(runnerStep, "bounded repair workflow step must remain present");
   assert.match(runnerStep[1], /if:\s*env\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true' && env\.GITHUB_NATIVE_DIAGNOSTICS_ONLY != 'true'/);
-  assert.doesNotMatch(workflow, /- name: Persist queue\\/results through a state branch and PR/,
+  assert.doesNotMatch(workflow, /Persist queue.*state branch and PR/,
     "scheduled diagnostics workflow must not create or immediately merge queue-state PRs");
   assert.match(workflow, /Durable queue state is persisted by the separately gated bounded-repair workflow/);
   assert.match(workflow, /dedicated intelligence-state branch/);
