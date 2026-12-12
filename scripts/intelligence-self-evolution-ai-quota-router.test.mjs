@@ -13,6 +13,7 @@ test("simple deterministic missions bypass AI and remain gated unless execution-
     lane: "deterministic", reason: "simple_or_deterministic_work_bypasses_ai"
   });
   assert.deepEqual(classifySelfEvolutionWork({ executable: true, complexity: "simple" }).lane, "deterministic");
+  assert.equal(classifySelfEvolutionWork({ executable: true, requiresAI: false }).lane, "manual_review");
 });
 
 test("complex mission is routed to AI only when explicitly marked execution-eligible", () => {
