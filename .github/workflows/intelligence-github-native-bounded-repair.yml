@@ -5,6 +5,15 @@ on:
   # Each run diagnoses first and may execute at most one allowlisted repair.
   schedule:
     - cron: "40 * * * *"
+  # A main-branch workflow/config change also kicks one bounded run immediately.
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/intelligence-github-native-bounded-repair.yml"
+      - "scripts/intelligence-github-native-tick.mjs"
+      - "scripts/intelligence-github-native-repair-runner.mjs"
+      - "scripts/intelligence-github-native-repair-runner.Dockerfile"
+      - "scripts/intelligence-self-evolution-engine.mjs"
   workflow_dispatch:
     inputs:
       confirm_bounded_repair:
@@ -26,7 +35,7 @@ jobs:
       contents: write
       pull-requests: write
       actions: write
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.confirm_bounded_repair == true)
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || inputs.confirm_bounded_repair == true)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
