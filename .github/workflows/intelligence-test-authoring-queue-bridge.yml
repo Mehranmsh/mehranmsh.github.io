@@ -54,10 +54,10 @@ jobs:
             done
           fi
           if [ ! -f intelligence/self-evolution/missions.json ]; then
-            printf '%s\\n' '{"schemaVersion":1,"missions":[]}' > intelligence/self-evolution/missions.json
+            printf '%s\n' '{"schemaVersion":1,"missions":[]}' > intelligence/self-evolution/missions.json
           fi
           if [ ! -f intelligence/github-native/test-authoring/queue.json ]; then
-            printf '%s\\n' '{"schemaVersion":1,"missions":[]}' > intelligence/github-native/test-authoring/queue.json
+            printf '%s\n' '{"schemaVersion":1,"missions":[]}' > intelligence/github-native/test-authoring/queue.json
           fi
 
       - name: Enqueue at most one current-base test-authoring mission
