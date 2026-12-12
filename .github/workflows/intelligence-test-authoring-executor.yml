@@ -47,7 +47,7 @@ jobs:
           if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
             git fetch origin "refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
             mkdir -p "$RUNNER_TEMP/mehran-state"
-            git archive "origin/$STATE_BRANCH" intelligence/github-native/test-authoring | tar -x -C "$RUNNER_TEMP/mehran-state"
+            git archive "origin/$STATE_BRANCH" intelligence | tar -x -C "$RUNNER_TEMP/mehran-state"
             if [ -f "$RUNNER_TEMP/mehran-state/intelligence/github-native/test-authoring/queue.json" ]; then
               cp "$RUNNER_TEMP/mehran-state/intelligence/github-native/test-authoring/queue.json" intelligence/github-native/test-authoring/queue.json
             fi
