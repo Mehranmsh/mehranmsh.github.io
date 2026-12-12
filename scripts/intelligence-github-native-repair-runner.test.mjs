@@ -104,6 +104,9 @@ test("keeps AI-dependent missions queued when Worker credentials are not configu
     assert.equal(result.deferred, true);
     assert.equal(result.queued, true);
     assert.equal(result.reason, "ai_worker_not_configured");
+    assert.equal(result.request_attempt, 0);
+    const queued = JSON.parse(readFileSync("intelligence/github-native/queue/mission.json", "utf8"));
+    assert.equal(queued.ai_request_attempt, undefined);
     assert.deepEqual(readdirSync("intelligence/github-native/queue"), ["mission.json"]);
     assert.deepEqual(readdirSync("intelligence/github-native/failed"), []);
   } finally {
