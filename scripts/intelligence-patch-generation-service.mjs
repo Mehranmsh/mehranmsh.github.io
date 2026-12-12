@@ -1,5 +1,5 @@
 import { buildPatchGenerationPrompt, buildBoundedPatchSourceContext, validateGeneratedPatch, MAX_PATCH_GENERATION_INPUT_CHARS } from "./intelligence-patch-generation.mjs";
-import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
 import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import { buildDeterministicRepairPatch, listDeterministicRepairRules } from "./intelligence-deterministic-repair.mjs";
 import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
@@ -389,7 +389,8 @@ export async function generatePatchArtifact({
   now = () => new Date().toISOString(),
   proposalId = () => crypto.randomUUID(),
   deterministicRuleId,
-  allowAiFallback = false
+  allowAiFallback = false,
+  allowTestAuthoring = false
 } = {}) {
   const deterministicMode = typeof deterministicRuleId === "string" && deterministicRuleId.length > 0;
   if (Array.isArray(targetPaths)) {
@@ -404,7 +405,7 @@ export async function generatePatchArtifact({
       env, baseSha, objective, targetPaths, reserveBudget, runAI, fetchImpl, now, proposalId
     });
   }
-  if (!isAllowedPatchPath(targetPath)) return fail("path_not_allowed");
+  if (allowTestAuthoring ? !isAllowedTestAuthoringTarget(targetPath) : !isAllowedPatchPath(targetPath)) return fail("path_not_allowed");
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) return fail("invalid_base_sha");
 
   const mainCommit = await fetchCurrentMainCommit(fetchImpl);
@@ -484,7 +485,7 @@ export async function generatePatchArtifact({
   if (!runAI && (!env.AI || typeof env.AI.run !== "function")) return fail("ai_unavailable");
   if (!runAI && typeof reserveBudget !== "function") return fail("budget_guard_unavailable");
 
-  const prompt = buildPatchGenerationPrompt({ baseSha, objective, source, targetPath });
+  const prompt = buildPatchGenerationPrompt({ baseSha, objective, source, targetPath, testAuthoring: allowTestAuthoring });
   if (!prompt.ok) return prompt;
 
   let raw = "";

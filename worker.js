@@ -5,7 +5,7 @@ import { extractPatchModelText, generatePatchArtifact } from "./scripts/intellig
 import { generateGithubNativePatchProposal } from "./scripts/intelligence-github-native-patch-generation.mjs";
 import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";
 import { selectDeterministicRepairRuleForObjective } from "./scripts/intelligence-repair-routing.mjs";
-import { isAllowedPatchPath, isAllowedInspectionPath, normalizeInspectionPaths } from "./scripts/intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedTestAuthoringTarget, isAllowedInspectionPath, normalizeInspectionPaths } from "./scripts/intelligence-patch-policy.mjs";
 import { validatePrivateIntelligenceMission, classifyPrivateIntelligenceMission, resolvePrivateIntelligenceInspectionPaths } from "./scripts/intelligence-inbox-schema.mjs";
 import { selectMemoryContext } from "./scripts/intelligence-memory-ranking.mjs";
 // Shared owner-scoped feedback analysis; Worker persists proposals but never applies them.
@@ -8397,15 +8397,19 @@ export default {
           const body = await readBody(request);
           const requestKeys = body && Object.keys(body).sort().join(",");
           const singleRequest = requestKeys === "baseSha,objective,requestId,targetPath";
+          const testAuthoringRequest = requestKeys === "baseSha,lane,objective,requestId,targetPath" && body?.lane === "test_authoring";
           const multiRequest = requestKeys === "baseSha,objective,requestId,targetPaths";
           const targetPaths = Array.isArray(body?.targetPaths) ? body.targetPaths : [body?.targetPath];
-          if (!body || (!singleRequest && !multiRequest) ||
+          const targetPolicyValid = testAuthoringRequest
+            ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
+            : targetPaths.every(isAllowedPatchPath);
+          if (!body || (!singleRequest && !testAuthoringRequest && !multiRequest) ||
               typeof body.baseSha !== "string" || !/^[a-f0-9]{40}$/.test(body.baseSha) ||
               typeof body.requestId !== "string" || !/^[a-f0-9]{64}$/.test(body.requestId) ||
               typeof body.objective !== "string" || body.objective.trim().length < 12 ||
               body.objective.length > 800 || !Array.isArray(targetPaths) ||
               targetPaths.length < (multiRequest ? 2 : 1) || targetPaths.length > 4 ||
-              new Set(targetPaths).size !== targetPaths.length || !targetPaths.every(isAllowedPatchPath)) {
+              new Set(targetPaths).size !== targetPaths.length || !targetPolicyValid) {
             return error("A bounded immutable-base patch request with allowlisted targets is required.",400);
           }
           const runAI = async ({ messages, maxTokens, temperature }) => {
