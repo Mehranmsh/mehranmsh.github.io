@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { planNextSelfEvolutionMission } from "./intelligence-self-evolution-mission-planner.mjs";
+
+test("mission planner selects one highest-priority evidence-backed candidate", () => {
+  const plan = planNextSelfEvolutionMission([
+    { id: "test_coverage_aaaaaaaaaaaa", priority: "high", capability: "repair", evidence: "missing test", objective: "Add focused tests." },
+    { id: "hourly_repair_schedule", priority: "high", capability: "autonomy", evidence: "schedule gap", objective: "Review schedule." },
+    { id: "restore_diagnosis", priority: "critical", capability: "diagnostics", evidence: "missing core", objective: "Restore diagnosis." }
+  ], { assessmentDigest: "digest", baseSha: "a".repeat(40) });
+  assert.equal(plan.status, "planned_not_executed");
+  assert.equal(plan.remaining, 2);
+  assert.equal(plan.selected.backlogId, "restore_diagnosis");
+  assert.equal(plan.selected.lane, "manual_review");
+  assert.equal(plan.selected.executable, false);
+  assert.equal(plan.selected.requiresAI, false);
+  assert.equal(plan.selected.baseSha, "a".repeat(40));
+  assert.equal(plan.guardrails.maxMissionsPerPlan, 1);
+  assert.equal(plan.guardrails.queueMutation, false);
+});
+
+test("focused test-authoring candidates are routed to a future AI lane, never executed", () => {
+  const plan = planNextSelfEvolutionMission([
+    { id: "test_coverage_0123456789ab", priority: "high", evidence: "test gap", objective: "Add tests." }
+  ]);
+  assert.equal(plan.selected.lane, "ai_assisted");
+  assert.equal(plan.selected.requiresAI, true);
+  assert.equal(plan.selected.executable, false);
+  assert.match(plan.selected.reason, /ai_route_is_not_connected/);
+});
+
+test("protected schedule and control-plane candidates stay in manual review", () => {
+  const plan = planNextSelfEvolutionMission([
+    { id: "hourly_diagnosis_schedule", priority: "high", evidence: "schedule gap" }
+  ]);
+  assert.equal(plan.selected.lane, "manual_review");
+  assert.equal(plan.selected.executable, false);
+  assert.match(plan.selected.reason, /protected/);
+});
+
+test("empty backlog returns an empty plan and malformed backlog is rejected", () => {
+  assert.equal(planNextSelfEvolutionMission([]).status, "empty");
+  assert.throws(() => planNextSelfEvolutionMission(null), /backlog_must_be_an_array/);
+});
+
+test("mission identifier is stable for the same evidence and assessment digest", () => {
+  const backlog = [{ id: "test_coverage_0123456789ab", priority: "high", evidence: "same evidence" }];
+  const first = planNextSelfEvolutionMission(backlog, { assessmentDigest: "same" });
+  const second = planNextSelfEvolutionMission(backlog, { assessmentDigest: "same" });
+  assert.equal(first.selected.id, second.selected.id);
+  assert.notEqual(first.selected.id, planNextSelfEvolutionMission(backlog, { assessmentDigest: "different" }).selected.id);
+});
