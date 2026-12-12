@@ -18,6 +18,7 @@ import {
   inspectJavaScriptRelativeImports,
   inspectPythonAbsoluteImports,
   inspectPythonDynamicImports,
+  createMemoizedFileExists,
   extractInlineHtmlStyles,
   inspectCssAssetTargets,
   isAllowedDiagnosticSourcePath,
@@ -165,6 +166,19 @@ test("diagnostic repair candidates exclude test fixtures and test-prefixed scrip
   assert.deepEqual(findStandaloneDebuggerStatements(files, read), [{ targetPath: "scripts/app.mjs" }]);
   assert.deepEqual(findSingleStandaloneConsoleStatements(files, read).map(item => item.targetPath), ["scripts/app.mjs"]);
   assert.deepEqual(findSingleTrailingWhitespaceLines(files, read), [{ targetPath: "scripts/app.mjs" }]);
+});
+
+test("memoizes import target existence checks across the repository scan", () => {
+  const calls = [];
+  const fileExists = createMemoizedFileExists(path => {
+    calls.push(path);
+    return path === "src/module.mjs";
+  });
+  assert.equal(fileExists("src/module.mjs"), true);
+  assert.equal(fileExists("src/missing.mjs"), false);
+  assert.equal(fileExists("src/module.mjs"), true);
+  assert.equal(fileExists("src/missing.mjs"), false);
+  assert.deepEqual(calls, ["src/module.mjs", "src/missing.mjs"]);
 });
 
 test("detects local require.resolve targets while ignoring comments and string literals", () => {
