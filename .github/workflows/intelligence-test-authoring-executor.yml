@@ -1,0 +1,134 @@
+name: MEHRAN INTELLIGENCE test-authoring executor
+
+on:
+  schedule:
+    - cron: "57 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/intelligence-test-authoring-executor.yml"
+      - "scripts/intelligence-test-authoring-executor.mjs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mehran-intelligence-bounded-repair
+  cancel-in-progress: false
+
+jobs:
+  execute-one-test-mission:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+      GITHUB_RUN_ID: ${{ github.run_id }}
+      MEHRAN_REPAIR_DOCKER_IMAGE: mehran-repair-runner:${{ github.sha }}
+    steps:
+      - name: Check out immutable main commit
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+
+      - name: Restore durable test-authoring queue
+        env:
+          STATE_BRANCH: intelligence-state
+        run: |
+          set -euo pipefail
+          mkdir -p intelligence/github-native/test-authoring
+          if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
+            git fetch origin "refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
+            mkdir -p "$RUNNER_TEMP/mehran-state"
+            git archive "origin/$STATE_BRANCH" intelligence | tar -x -C "$RUNNER_TEMP/mehran-state"
+            if [ -f "$RUNNER_TEMP/mehran-state/intelligence/github-native/test-authoring/queue.json" ]; then
+              cp "$RUNNER_TEMP/mehran-state/intelligence/github-native/test-authoring/queue.json" intelligence/github-native/test-authoring/queue.json
+            fi
+          fi
+          if [ ! -f intelligence/github-native/test-authoring/queue.json ]; then
+            printf '%s\n' '{"schemaVersion":1,"missions":[]}' > intelligence/github-native/test-authoring/queue.json
+          fi
+
+      - name: Build isolated test-authoring image
+        run: docker build --file scripts/intelligence-github-native-repair-runner.Dockerfile --tag "$MEHRAN_REPAIR_DOCKER_IMAGE" .
+
+      - name: Validate executor and existing safety contracts
+        run: |
+          set -euo pipefail
+          node --check scripts/intelligence-test-authoring-executor.mjs
+          node --test scripts/intelligence-test-authoring-executor.test.mjs scripts/intelligence-test-authoring-queue-bridge.test.mjs             scripts/intelligence-github-native-ai-transport.test.mjs             scripts/intelligence-github-native-repair-runner.test.mjs
+
+      - name: Execute at most one queued test-authoring mission
+        id: execute
+        env:
+          MEHRAN_WORKER_BASE_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
+          MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-test-authoring-executor.mjs | tee "$RUNNER_TEMP/test-authoring-execution.json"
+          echo "## Test-authoring execution" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/test-authoring-execution.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Dispatch independent exact-SHA verifier
+        if: success()
+        run: |
+          set -euo pipefail
+          RESULT="$RUNNER_TEMP/test-authoring-execution.json"
+          PR_NUMBER="$(node -e 'const r=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(String(r.prNumber||""))' "$RESULT")"
+          if [ -z "$PR_NUMBER" ]; then
+            echo "No PR was created in this run."
+            exit 0
+          fi
+          PR_JSON="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json state,baseRefName,headRefName,headRefOid)"
+          EXPECTED_SHA="$(node -e '
+            const p=JSON.parse(process.argv[1]);
+            if(p.state!=="OPEN"||p.baseRefName!=="main"||
+              !/^intelligence\/github-native-[a-z0-9-]{1,48}$/.test(p.headRefName||"")||
+              !/^[a-f0-9]{40}$/.test(p.headRefOid||"")) throw Error("test_authoring_pr_identity_invalid");
+            process.stdout.write(p.headRefOid);
+          ' "$PR_JSON")"
+          gh workflow run intelligence-github-native-pr-verifier.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f "pr_number=$PR_NUMBER" -f "expected_head_sha=$EXPECTED_SHA"
+          echo "Dispatched exact-SHA verifier for PR #$PR_NUMBER."
+
+      - name: Persist durable test-authoring queue
+        if: always()
+        env:
+          STATE_BRANCH: intelligence-state
+        run: |
+          set -euo pipefail
+          node -e 'const fs=require("node:fs");const p="intelligence/github-native/test-authoring/queue.json";const s=fs.statSync(p);if(s.size>1048576)throw Error("queue_too_large");const v=JSON.parse(fs.readFileSync(p,"utf8"));if(!v||v.schemaVersion!==1||!Array.isArray(v.missions)||v.missions.length>100)throw Error("queue_invalid");'
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          STATE_WORKTREE="$RUNNER_TEMP/mehran-intelligence-state-worktree"
+          if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
+            git fetch origin "refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
+            git worktree add -B "$STATE_BRANCH" "$STATE_WORKTREE" "origin/$STATE_BRANCH"
+          else
+            git worktree add -b "$STATE_BRANCH" "$STATE_WORKTREE" HEAD
+          fi
+          mkdir -p "$STATE_WORKTREE/intelligence/github-native/test-authoring"
+          cp intelligence/github-native/test-authoring/queue.json "$STATE_WORKTREE/intelligence/github-native/test-authoring/queue.json"
+          git -C "$STATE_WORKTREE" add -- intelligence/github-native/test-authoring/queue.json
+          if ! git -C "$STATE_WORKTREE" diff --cached --quiet; then
+            git -C "$STATE_WORKTREE" commit -m "chore(intelligence): persist test-authoring execution state"
+            git -C "$STATE_WORKTREE" push origin "HEAD:refs/heads/$STATE_BRANCH"
+          else
+            echo "No queue state changes to persist."
+          fi
+
+      - name: Upload execution evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-authoring-execution
+          path: ${{ runner.temp }}/test-authoring-execution.json
+          if-no-files-found: warn
+          retention-days: 14
