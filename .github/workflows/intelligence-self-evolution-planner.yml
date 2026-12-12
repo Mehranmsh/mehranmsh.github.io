@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: mehran-self-evolution-mission-planning
+  group: mehran-intelligence-bounded-repair
   cancel-in-progress: false
 
 jobs:
@@ -51,7 +51,7 @@ jobs:
           mkdir -p intelligence/self-evolution
           if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
             git fetch origin "refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
-            git archive "origin/$STATE_BRANCH" intelligence/self-evolution | tar -x -C "$RUNNER_TEMP"
+            git archive "origin/$STATE_BRANCH" intelligence | tar -x -C "$RUNNER_TEMP"
             if [ -f "$RUNNER_TEMP/intelligence/self-evolution/missions.json" ]; then
               cp "$RUNNER_TEMP/intelligence/self-evolution/missions.json" intelligence/self-evolution/missions.json
             fi
