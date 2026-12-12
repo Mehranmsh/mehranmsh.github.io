@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { generateGithubNativeAIProposal } from "./intelligence-github-native-ai-transport.mjs";
 import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
+import { validatePatchProposal } from "./intelligence-patch-policy.mjs";
 import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 
@@ -32,11 +33,32 @@ function additiveOnly(diff) {
 }
 function safeSource(root,path) {
   if(!isAllowedTestAuthoringTarget(path)) throw new Error("test_authoring_target_rejected");
-  const file=join(root,path), real=realpathSync(file), stat=lstatSync(file), base=realpathSync(root);
+  const base=realpathSync(root), file=join(root,path), parent=realpathSync(join(root,path.split("/").slice(0,-1).join("/")));
+  if(!parent.startsWith(base+sep)) throw new Error("test_target_parent_outside_worktree");
+  if(!existsSync(file)) return null;
+  const real=realpathSync(file), stat=lstatSync(file);
   if(!real.startsWith(base+sep)||!stat.isFile()||stat.isSymbolicLink()) throw new Error("test_target_not_regular_file");
   const source=readFileSync(real,"utf8");
   if(Buffer.byteLength(source)>128*1024) throw new Error("test_target_too_large");
   return source;
+}
+function buildTestContent({baseSha,targetPath,summary,diff,source}) {
+  if(source!==null) {
+    if(!additiveOnly(diff)) throw new Error("test_authoring_patch_must_be_additive");
+    const result=applyValidatedPatchInMemory({baseSha,expectedBaseSha:baseSha,source,targetPath,summary,diff});
+    if(!result.ok||typeof result.content!=="string") throw new Error("validated_test_patch_rejected:"+String(result.code||"unknown"));
+    return result.content;
+  }
+  const checked=validatePatchProposal({baseSha,targetPaths:[targetPath],summary,diff});
+  if(!checked.ok) throw new Error("new_test_patch_invalid:"+checked.code);
+  const lines=diff.split("\\n");
+  const header=new RegExp("^@@ -0,0 \\+1,(\\d+) @@$").exec(lines[2]||"");
+  if(!header||!additiveOnly(diff)||lines.at(-1)!==""||
+      lines.slice(3,-1).some(line=>!line.startsWith("+"))||
+      Number(header[1])!==lines.length-4) throw new Error("new_test_file_must_be_additive_from_line_one");
+  const content=lines.slice(3,-1).map(line=>line.slice(1)).join("\\n")+"\\n";
+  if(!content.trim()) throw new Error("new_test_file_empty");
+  return content;
 }
 function updateItem(queue,item,status,extra={}) {
   item.status=status; item.updatedAt=new Date().toISOString(); Object.assign(item,extra);
@@ -62,17 +84,12 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       const error=new Error(generated.code); error.code=generated.code; error.deferred=generated.deferred===true; throw error;
     }
     const proposal=generated.artifact;
-    if(!additiveOnly(proposal.diff)) throw new Error("test_authoring_patch_must_be_additive");
-    const applied=applyValidatedPatchInMemory({
-      baseSha,expectedBaseSha:baseSha,source,targetPath:item.targetPath,
-      summary:proposal.summary,diff:proposal.diff
-    });
-    if(!applied.ok||typeof applied.content!=="string") throw new Error("validated_test_patch_rejected:"+String(applied.code||"unknown"));
+    const patchedContent=buildTestContent({baseSha,targetPath:item.targetPath,summary:proposal.summary,diff:proposal.diff,source});
     tempRoot=mkdtempSync(join(tmpdir(),"mehran-test-authoring-"));
     workspace=join(tempRoot,"repo");
     run("git",["worktree","add","--detach",workspace,baseSha]);
     if(safeSource(workspace,item.targetPath)!==source) throw new Error("worktree_source_mismatch");
-    writeFileSync(join(workspace,item.targetPath),applied.content,"utf8");
+    writeFileSync(join(workspace,item.targetPath),patchedContent,source===null?{encoding:"utf8",flag:"wx"}:"utf8");
     const dockerArgs=[
       "run","--rm","--network","none","--read-only","--cap-drop","ALL",
       "--security-opt","no-new-privileges","--pids-limit","64","--memory","768m","--cpus","1",
