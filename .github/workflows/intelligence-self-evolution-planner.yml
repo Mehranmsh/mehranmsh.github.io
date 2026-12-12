@@ -1,0 +1,98 @@
+name: MEHRAN INTELLIGENCE self-evolution mission planning
+
+on:
+  schedule:
+    - cron: "50 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mehran-self-evolution-mission-planning
+  cancel-in-progress: false
+
+jobs:
+  plan-and-persist:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out immutable main commit
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+
+      - name: Assess capabilities and plan at most one mission
+        env:
+          ASSESSMENT_PATH: ${{ runner.temp }}/self-evolution-assessment.json
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-self-evolution-engine.mjs > "$ASSESSMENT_PATH"
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          const report = JSON.parse(readFileSync(process.env.ASSESSMENT_PATH, "utf8"));
+          console.log(JSON.stringify({ summary: report.summary, missionPlan: report.missionPlan }, null, 2));
+          NODE
+
+      - name: Restore durable self-evolution state
+        env:
+          STATE_BRANCH: intelligence-state
+        run: |
+          set -euo pipefail
+          mkdir -p intelligence/self-evolution
+          if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
+            git fetch origin "refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
+            git archive "origin/$STATE_BRANCH" intelligence/self-evolution | tar -x -C "$RUNNER_TEMP"
+            if [ -f "$RUNNER_TEMP/intelligence/self-evolution/missions.json" ]; then
+              cp "$RUNNER_TEMP/intelligence/self-evolution/missions.json" intelligence/self-evolution/missions.json
+            fi
+          fi
+
+      - name: Persist one idempotent, non-executable mission plan
+        env:
+          ASSESSMENT_PATH: ${{ runner.temp }}/self-evolution-assessment.json
+          STATE_PATH: intelligence/self-evolution/missions.json
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-self-evolution-mission-store.mjs --assessment "$ASSESSMENT_PATH" --state "$STATE_PATH" | tee "$RUNNER_TEMP/self-evolution-store-result.json"
+          echo "## Durable self-evolution mission state" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/self-evolution-store-result.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Persist durable state branch
+        env:
+          STATE_BRANCH: intelligence-state
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          STATE_WORKTREE="$RUNNER_TEMP/self-evolution-state-worktree"
+          if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
+            git fetch origin "refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
+            git worktree add -B "$STATE_BRANCH" "$STATE_WORKTREE" "origin/$STATE_BRANCH"
+          else
+            git worktree add -b "$STATE_BRANCH" "$STATE_WORKTREE" HEAD
+          fi
+          mkdir -p "$STATE_WORKTREE/intelligence/self-evolution"
+          if [ -f intelligence/self-evolution/missions.json ]; then
+            cp intelligence/self-evolution/missions.json "$STATE_WORKTREE/intelligence/self-evolution/missions.json"
+          fi
+          git -C "$STATE_WORKTREE" add -- intelligence/self-evolution/missions.json
+          if ! git -C "$STATE_WORKTREE" diff --cached --quiet; then
+            git -C "$STATE_WORKTREE" commit -m "chore(intelligence): persist self-evolution mission plan"
+            git -C "$STATE_WORKTREE" push origin "HEAD:refs/heads/$STATE_BRANCH"
+          else
+            echo "No new self-evolution plan to persist."
+          fi
+
+      - name: Upload self-evolution planning evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: self-evolution-mission-plan
+          path: |
+            ${{ runner.temp }}/self-evolution-assessment.json
+            ${{ runner.temp }}/self-evolution-store-result.json
+          if-no-files-found: warn
+          retention-days: 14
