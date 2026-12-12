@@ -79,7 +79,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       "--tmpfs","/tmp:rw,exec,nosuid,nodev,size=64m",
       "--mount","type=bind,src="+workspace+",dst=/workspace,readonly",
       "--workdir","/workspace",IMAGE,"sh","-c",
-      "node --test --test-reporter=tap "+JSON.stringify(item.targetPath)+" && node --test --test-reporter=tap"
+      "node --test --test-reporter=tap "+JSON.stringify(item.targetPath)+" >/tmp/target-tests.tap && node --test --test-reporter=tap"
     ];
     const test=run("docker",dockerArgs,{timeout:240000,allowFailure:true});
     const evidence=summarizeIntelligenceTestOutput({
@@ -88,7 +88,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     });
     if(!evidence.valid||!evidence.passed||!evidence.summary?.total) throw new Error("isolated_test_suite_not_verified_pass");
     const slug=item.missionId.toLowerCase().replace(/[^a-z0-9-]/g,"-").slice(0,48);
-    const branch="intelligence/test-authoring-"+slug;
+    const branch="intelligence/github-native-"+slug;
     run("git",["switch","-c",branch],{cwd:workspace});
     run("git",["add","--",item.targetPath],{cwd:workspace});
     run("git",["-c","user.name=github-actions[bot]","-c","user.email=41898282+github-actions[bot]@users.noreply.github.com","commit","-m","INTELLIGENCE: add regression tests"],{cwd:workspace});
