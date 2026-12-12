@@ -78,7 +78,8 @@ export async function generateGithubNativePatchProposal({
   if (reservation.inProgress) return fail("patch_request_in_progress");
   if (reservation.failed) return fail(reservation.record.failureCode || "patch_request_failed");
 
-  const allowAiFallback = env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
+  const allowAiFallback = env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true" ||
+    env?.MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED === "true";
   if (Array.isArray(body.targetPaths) && !targetPaths.every(isAllowedAIPatchTarget)) {
     return fail("ai_patch_target_not_allowed");
   }
