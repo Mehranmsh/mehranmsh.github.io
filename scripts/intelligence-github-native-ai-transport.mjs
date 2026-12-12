@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { verifyPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import { getPrivatePatchArtifactPath } from "./intelligence-private-patch-store.mjs";
-import { isAllowedAIPatchTarget } from "./intelligence-patch-policy.mjs";
+import { isAllowedAIPatchTarget, isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
 
 const ENDPOINT = "/agent/v1/github-native/patch-proposals/generate";
 const MAX_RESPONSE_BYTES = 48 * 1024;
@@ -11,15 +11,17 @@ function fail(code, deferred = false, advanceRequestId = false) {
   return { ok: false, code, deferred, advanceRequestId };
 }
 
-export function buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, attempt = 0 } = {}) {
+export function buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, attempt = 0, lane = "repair" } = {}) {
   const safeAttempt = Number.isSafeInteger(attempt) && attempt >= 0 && attempt <= 10000 ? attempt : 0;
-  const identity = JSON.stringify({
+  const identityInput = {
     schemaVersion: 1,
     baseSha,
     objective: String(objective || "").trim(),
     targetPaths,
-    attempt: safeAttempt
-  });
+    attempt: safeAttempt,
+    ...(lane === "test_authoring" ? { lane } : {})
+  };
+  const identity = JSON.stringify(identityInput);
   return createHash("sha256").update(identity, "utf8").digest("hex");
 }
 
@@ -73,6 +75,7 @@ export async function generateGithubNativeAIProposal({
   objective,
   targetPaths,
   attempt = 0,
+  lane = "repair",
   env = process.env,
   fetchImpl = fetch,
   timeoutMs = 25000
@@ -80,7 +83,10 @@ export async function generateGithubNativeAIProposal({
   if (!/^[a-f0-9]{40}$/.test(String(baseSha || "")) ||
       typeof objective !== "string" || objective.trim().length < 12 || objective.length > 800 ||
       !Array.isArray(targetPaths) || targetPaths.length !== 1 ||
-      !targetPaths.every(path => isAllowedAIPatchTarget(path) && !/\.json$/i.test(path))) {
+      !["repair", "test_authoring"].includes(lane) ||
+      !targetPaths.every(path => lane === "test_authoring"
+        ? isAllowedTestAuthoringTarget(path)
+        : isAllowedAIPatchTarget(path) && !/\.json$/i.test(path))) {
     return fail("ai_patch_request_out_of_scope");
   }
   const rawBase = typeof env?.MEHRAN_WORKER_BASE_URL === "string" ? env.MEHRAN_WORKER_BASE_URL.trim() : "";
@@ -98,7 +104,7 @@ export async function generateGithubNativeAIProposal({
     return fail("ai_worker_url_invalid", true);
   }
 
-  const requestId = buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, attempt });
+  const requestId = buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, attempt, lane });
   let response;
   try {
     response = await fetchImpl(new URL(ENDPOINT, base).toString(), {
@@ -108,7 +114,7 @@ export async function generateGithubNativeAIProposal({
         "Content-Type": "application/json",
         Authorization: "Bearer " + token
       },
-      body: JSON.stringify({ baseSha, requestId, objective: objective.trim(), targetPath: targetPaths[0] }),
+      body: JSON.stringify({ baseSha, ...(lane === "test_authoring" ? { lane } : {}), requestId, objective: objective.trim(), targetPath: targetPaths[0] }),
       signal: AbortSignal.timeout(timeoutMs)
     });
   } catch {
