@@ -1,7 +1,7 @@
 /**
  * GitHub-native bounded repair executor.
- * GitHub-only deterministic repair. Complex and multi-file repairs require manual review.
- * Every validated patch is tested in a network-disabled container before a PR is opened.
+ * Deterministic repairs bypass AI; eligible complex single-file repairs request a
+ * quota-guarded Worker proposal. Every accepted patch is tested offline before PR creation.
  */
 import { spawnSync } from "node:child_process";
 import {
@@ -15,7 +15,6 @@ import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repa
 import { buildDeterministicRepairBatch } from "./intelligence-deterministic-repair-batch.mjs";
 import { applyValidatedPatchInMemory, applyValidatedPatchesInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedPatchPath, isTestSourcePath } from "./intelligence-patch-policy.mjs";
-import { verifyPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import { generateGithubNativeAIProposal } from "./intelligence-github-native-ai-transport.mjs";
 import {
   GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR,
