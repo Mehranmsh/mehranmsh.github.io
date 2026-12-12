@@ -24,6 +24,13 @@ jobs:
           ref: main
           persist-credentials: true
 
+      - name: Validate planner and durable mission-store contracts
+        run: |
+          set -euo pipefail
+          node --check scripts/intelligence-self-evolution-mission-planner.mjs
+          node --check scripts/intelligence-self-evolution-mission-store.mjs
+          node --test scripts/intelligence-self-evolution-mission-planner.test.mjs scripts/intelligence-self-evolution-mission-store.test.mjs
+
       - name: Assess capabilities and plan at most one mission
         env:
           ASSESSMENT_PATH: ${{ runner.temp }}/self-evolution-assessment.json
