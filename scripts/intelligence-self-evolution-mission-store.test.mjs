@@ -86,3 +86,22 @@ test("rejects AI test-authoring plans with a production target", () => {
     assert.throws(() => recordSelfEvolutionMissionPlan({ assessment: bad, statePath: join(root, "missions.json") }), /rejected/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("supersedes an active mission when the same backlog item is replanned for a new base SHA", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-"));
+  try {
+    const path = join(root, "missions.json");
+    const first = fixture("ai_assisted", "evolution-1111111111111111");
+    recordSelfEvolutionMissionPlan({ assessment: first, statePath: path, recordedAt: "2026-12-12T00:00:00.000Z" });
+    const next = fixture("ai_assisted", "evolution-2222222222222222");
+    next.missionPlan.selected.baseSha = "c".repeat(40);
+    recordSelfEvolutionMissionPlan({ assessment: next, statePath: path, recordedAt: "2026-12-12T01:00:00.000Z" });
+    const missions = readSelfEvolutionMissionState(path).missions;
+    assert.equal(missions.length, 2);
+    assert.equal(missions[0].status, "superseded");
+    assert.equal(missions[0].supersededAt, "2026-12-12T01:00:00.000Z");
+    assert.equal(missions[1].status, "awaiting_ai_quota");
+    assert.equal(missions[1].baseSha, "c".repeat(40));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
