@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildIntelligenceSelfEvolutionAssessment } from "./intelligence-self-evolution-engine.mjs";
+import { buildIntelligenceSelfEvolutionAssessment, testTargetPathForSource } from "./intelligence-self-evolution-engine.mjs";
 
 test("self-evolution assessment inventories capabilities and detects uncovered modules", () => {
   const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-"));
@@ -31,7 +31,7 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
     assert.ok(report.summary.sourceFiles >= 4);
     assert.ok(report.capabilities.orchestration >= 1);
     assert.ok(report.backlog.some(item => item.evidence.includes("scripts/intelligence-new-capability.mjs")));
-    assert.ok(report.backlog.some(item => item.targetPath === "scripts/intelligence-new-capability.mjs"));
+    assert.ok(report.backlog.some(item => item.targetPath === "scripts/intelligence-new-capability.test.mjs"));
     assert.equal(report.guardrails.sourceMutation, false);
     assert.equal(report.guardrails.secretAccess, false);
     assert.equal(report.missionPlan.mode, "self_evolution_mission_plan");
@@ -56,4 +56,12 @@ test("self-evolution assessment reports missing schedules and required component
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("maps Node source gaps to a separate test-authoring target", () => {
+  assert.equal(testTargetPathForSource("scripts/example.mjs"), "scripts/example.test.mjs");
+  assert.equal(testTargetPathForSource("scripts/example.js"), "scripts/example.test.mjs");
+  assert.equal(testTargetPathForSource("scripts/example.cjs"), "scripts/example.test.mjs");
+  assert.equal(testTargetPathForSource("scripts/example.py"), null);
+  assert.equal(testTargetPathForSource("src/example.mjs"), null);
 });
