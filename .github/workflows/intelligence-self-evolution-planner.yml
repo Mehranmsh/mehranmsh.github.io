@@ -31,18 +31,6 @@ jobs:
           node --check scripts/intelligence-self-evolution-mission-store.mjs
           node --test scripts/intelligence-self-evolution-mission-planner.test.mjs scripts/intelligence-self-evolution-mission-store.test.mjs
 
-      - name: Assess capabilities and plan at most one mission
-        env:
-          ASSESSMENT_PATH: ${{ runner.temp }}/self-evolution-assessment.json
-        run: |
-          set -euo pipefail
-          node scripts/intelligence-self-evolution-engine.mjs > "$ASSESSMENT_PATH"
-          node --input-type=module <<'NODE'
-          import { readFileSync } from "node:fs";
-          const report = JSON.parse(readFileSync(process.env.ASSESSMENT_PATH, "utf8"));
-          console.log(JSON.stringify({ summary: report.summary, missionPlan: report.missionPlan }, null, 2));
-          NODE
-
       - name: Restore durable self-evolution state
         env:
           STATE_BRANCH: intelligence-state
@@ -56,6 +44,34 @@ jobs:
               cp "$RUNNER_TEMP/intelligence/self-evolution/missions.json" intelligence/self-evolution/missions.json
             fi
           fi
+
+      - name: Assess capabilities and plan the next unrecorded mission
+        env:
+          ASSESSMENT_PATH: ${{ runner.temp }}/self-evolution-assessment.json
+          STATE_PATH: intelligence/self-evolution/missions.json
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-self-evolution-engine.mjs > "$ASSESSMENT_PATH"
+          node --input-type=module <<'NODE'
+          import { existsSync, readFileSync, writeFileSync } from "node:fs";
+          import { planNextSelfEvolutionMission } from "./scripts/intelligence-self-evolution-mission-planner.mjs";
+          import { readSelfEvolutionMissionState } from "./scripts/intelligence-self-evolution-mission-store.mjs";
+          const report = JSON.parse(readFileSync(process.env.ASSESSMENT_PATH, "utf8"));
+          const state = readSelfEvolutionMissionState(process.env.STATE_PATH);
+          const excludedBacklogIds = state.missions.map(mission => mission.backlogId);
+          report.missionPlan = planNextSelfEvolutionMission(report.backlog, {
+            assessmentDigest: report.digest,
+            excludedBacklogIds
+          });
+          report.summary.persistedMissions = state.missions.length;
+          report.summary.unrecordedBacklogItems = report.missionPlan.remaining + (report.missionPlan.selected ? 1 : 0);
+          writeFileSync(process.env.ASSESSMENT_PATH, JSON.stringify(report, null, 2) + "\n");
+          console.log(JSON.stringify({
+            summary: report.summary,
+            excludedBacklogItems: excludedBacklogIds.length,
+            missionPlan: report.missionPlan
+          }, null, 2));
+          NODE
 
       - name: Persist one idempotent, non-executable mission plan
         env:
