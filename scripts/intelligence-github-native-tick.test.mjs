@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runGithubNativeIntelligenceTick, buildGithubNativeNextActions, inspectHtmlSemanticInventory } from "./intelligence-github-native-tick.mjs";
+import { runGithubNativeIntelligenceTick, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader } from "./intelligence-github-native-tick.mjs";
 
 test("GitHub-native next-action contract preserves finding and risk actions together", () => {
   assert.deepEqual(
@@ -450,4 +450,54 @@ test("diagnostics-only pipeline aggregates simultaneous injected findings into d
   assert.equal(result.selfRepair.skipped, true);
   assert.equal(result.execution, null);
   assert.equal(result.queue, null);
+});
+
+test("reuses bounded source snapshots across repeated diagnostics", () => {
+  let reads = 0;
+  const reader = createBoundedDiagnosticSourceReader({
+    maxBytes: 32,
+    maxFileBytes: 24,
+    readSource: path => { reads += 1; return path === "small.js" ? "const a = 1;" : "x".repeat(40); }
+  });
+  assert.equal(reader.read("small.js"), "const a = 1;");
+  assert.equal(reader.read("small.js"), "const a = 1;");
+  assert.equal(reads, 1);
+  assert.deepEqual(reader.summary(), {
+    hits: 1, misses: 1, retainedFiles: 1,
+    retainedBytes: Buffer.byteLength("const a = 1;"),
+    maxBytes: 32, maxFileBytes: 24
+  });
+});
+
+test("does not retain files that exceed per-file or total cache budgets", () => {
+  let reads = 0;
+  const reader = createBoundedDiagnosticSourceReader({
+    maxBytes: 8,
+    maxFileBytes: 6,
+    readSource: path => { reads += 1; return path === "large" ? "1234567" : "123456"; }
+  });
+  reader.read("large");
+  reader.read("large");
+  reader.read("small-a");
+  reader.read("small-b");
+  reader.read("small-b");
+  assert.equal(reads, 5);
+  assert.equal(reader.summary().retainedFiles, 1);
+  assert.equal(reader.summary().retainedBytes, 6);
+});
+
+test("does not cache failed source reads", () => {
+  let reads = 0;
+  const reader = createBoundedDiagnosticSourceReader({
+    readSource: () => { reads += 1; throw new Error("temporary_read_failure"); }
+  });
+  assert.throws(() => reader.read("missing"), /temporary_read_failure/);
+  assert.throws(() => reader.read("missing"), /temporary_read_failure/);
+  assert.equal(reads, 2);
+  assert.equal(reader.summary().retainedFiles, 0);
+});
+
+test("rejects invalid diagnostic source cache budgets", () => {
+  assert.throws(() => createBoundedDiagnosticSourceReader({ maxBytes: -1 }), /invalid_diagnostic_source_cache_options/);
+  assert.throws(() => createBoundedDiagnosticSourceReader({ maxFileBytes: 1.5 }), /invalid_diagnostic_source_cache_options/);
 });

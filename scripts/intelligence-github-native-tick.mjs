@@ -1275,6 +1275,44 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
   return checks;
 }
 
+/**
+ * Reuse bounded source snapshots across independent read-only diagnostics.
+ * Large files are read normally but not retained, keeping cache memory bounded.
+ */
+export function createBoundedDiagnosticSourceReader({
+  maxBytes = 24 * 1024 * 1024,
+  maxFileBytes = 512 * 1024,
+  readSource = path => readFileSync(path, "utf8")
+} = {}) {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0 ||
+      !Number.isSafeInteger(maxFileBytes) || maxFileBytes < 0 ||
+      typeof readSource !== "function") {
+    throw new TypeError("invalid_diagnostic_source_cache_options");
+  }
+  const cache = new Map();
+  let retainedBytes = 0;
+  let hits = 0;
+  let misses = 0;
+  const read = path => {
+    if (cache.has(path)) {
+      hits += 1;
+      return cache.get(path);
+    }
+    misses += 1;
+    const source = readSource(path);
+    const bytes = Buffer.byteLength(source, "utf8");
+    if (bytes <= maxFileBytes && retainedBytes + bytes <= maxBytes) {
+      cache.set(path, source);
+      retainedBytes += bytes;
+    }
+    return source;
+  };
+  return {
+    read,
+    summary: () => ({ hits, misses, retainedFiles: cache.size, retainedBytes, maxBytes, maxFileBytes })
+  };
+}
+
 export function observeGithubNativeFindings() {
   const findings = [];
   const criticalPaths = [
@@ -1307,13 +1345,15 @@ export function observeGithubNativeFindings() {
 
   const scanReadErrors = [];
   const onScanReadError = item => scanReadErrors.push(item);
+  const sourceReader = createBoundedDiagnosticSourceReader();
+  const readSourceCached = sourceReader.read;
   const sourceFiles = collectRepositorySourceFiles(onScanReadError);
   const htmlFiles = collectRepositoryHtmlFiles(onScanReadError);
   const stylesheetFiles = collectRepositoryStylesheetFiles(onScanReadError);
-  const inlineHtmlStyles = extractInlineHtmlStyles(htmlFiles, undefined, onScanReadError);
+  const inlineHtmlStyles = extractInlineHtmlStyles(htmlFiles, readSourceCached, onScanReadError);
   const inlineStyleSources = new Map(inlineHtmlStyles.map(item => [item.path, item.source]));
   const cssAssetReferences = [
-    ...inspectCssAssetTargets(stylesheetFiles, undefined, existsSync, onScanReadError),
+    ...inspectCssAssetTargets(stylesheetFiles, readSourceCached, existsSync, onScanReadError),
     ...inspectCssAssetTargets(inlineHtmlStyles.map(item => item.path),
       path => inlineStyleSources.get(path) || "", existsSync, onScanReadError)
   ];
@@ -1321,10 +1361,10 @@ export function observeGithubNativeFindings() {
     if (!asset.present) addFinding(findings, "high", "css_asset_target_missing",
       asset.stylesheetPath + " -> " + asset.source);
   }
-  const embeddedScripts = extractInlineHtmlScripts(htmlFiles, undefined, onScanReadError);
-  const externalHtmlScripts = inspectExternalHtmlScriptTargets(htmlFiles, undefined, existsSync, onScanReadError);
-  const htmlMediaReferences = inspectHtmlMediaTargets(htmlFiles, undefined, existsSync, onScanReadError);
-  const htmlSemanticInventory = inspectHtmlSemanticInventory(htmlFiles, undefined, onScanReadError);
+  const embeddedScripts = extractInlineHtmlScripts(htmlFiles, readSourceCached, onScanReadError);
+  const externalHtmlScripts = inspectExternalHtmlScriptTargets(htmlFiles, readSourceCached, existsSync, onScanReadError);
+  const htmlMediaReferences = inspectHtmlMediaTargets(htmlFiles, readSourceCached, existsSync, onScanReadError);
+  const htmlSemanticInventory = inspectHtmlSemanticInventory(htmlFiles, readSourceCached, onScanReadError);
   for (const page of htmlSemanticInventory.pagesWithUnnamedControls || []) {
     addFinding(findings, "medium", "html_control_accessible_name_missing",
       page.pagePath + ": " + page.count + " form control(s) lack an accessible name",
@@ -1343,7 +1383,7 @@ export function observeGithubNativeFindings() {
   const sourceScanTruncated = sourceScanPlan.truncated;
   const syntaxTargets = sourceScanPlan.syntaxTargets;
   const embeddedScriptTargets = sourceScanPlan.embeddedScriptTargets;
-  const syntaxChecks = checkRepositorySourceSyntax(syntaxTargets, undefined, onScanReadError);
+  const syntaxChecks = checkRepositorySourceSyntax(syntaxTargets, readSourceCached, onScanReadError);
   for (const check of syntaxChecks) {
     if (!check.passed) findings.push(buildSourceSyntaxFinding(check.path, check.detail));
   }
@@ -1352,20 +1392,20 @@ export function observeGithubNativeFindings() {
 
   // Detect only one standalone debugger statement in an allowlisted source file.
   // Keep this scanner independently testable; paths remain structured data.
-  for (const finding of findStandaloneDebuggerStatements(syntaxTargets, undefined, onScanReadError)) {
+  for (const finding of findStandaloneDebuggerStatements(syntaxTargets, readSourceCached, onScanReadError)) {
     addFinding(findings, "medium", "standalone_debugger_statement",
       "One standalone debugger statement detected in an allowlisted source file.", finding);
   }
 
   // Only one simple standalone console call per method is eligible for deterministic removal.
-  for (const finding of findSingleStandaloneConsoleStatements(syntaxTargets, undefined, onScanReadError)) {
+  for (const finding of findSingleStandaloneConsoleStatements(syntaxTargets, readSourceCached, onScanReadError)) {
     addFinding(findings, "medium", finding.code,
       "One simple standalone console." + finding.method + " statement detected.", { targetPath: finding.targetPath });
   }
 
   // A file is eligible only when exactly one line matches the deterministic
   // whitespace rule. The patch builder independently rechecks the source.
-  for (const finding of findSingleTrailingWhitespaceLines(syntaxTargets, undefined, onScanReadError)) {
+  for (const finding of findSingleTrailingWhitespaceLines(syntaxTargets, readSourceCached, onScanReadError)) {
     addFinding(findings, "medium", "single_trailing_whitespace_line",
       "One source line has trailing horizontal whitespace.", finding);
   }
@@ -1373,7 +1413,7 @@ export function observeGithubNativeFindings() {
   const importScanTargets = sourceFiles.filter(isImportDiagnosticSourcePath);
   const importScanSources = [];
   for (const path of importScanTargets) {
-    try { importScanSources.push({ path, source: readFileSync(path, "utf8") }); }
+    try { importScanSources.push({ path, source: readSourceCached(path) }); }
     catch (error) { noteScanReadError(onScanReadError, path, "read_import_scan_source", error); }
   }
   importScanSources.push(...embeddedScriptTargets.map(script => ({ path: script.path, source: script.source })));
@@ -1444,14 +1484,14 @@ export function observeGithubNativeFindings() {
     selfImprovementSource.includes(route)
   );
   const jsonFiles = collectRepositoryJsonFiles(onScanReadError);
-  const jsonChecks = inspectRepositoryJsonFiles(jsonFiles, undefined, onScanReadError);
+  const jsonChecks = inspectRepositoryJsonFiles(jsonFiles, readSourceCached, onScanReadError);
   for (const check of jsonChecks) {
     if (!check.passed && check.reason === "invalid_json") {
       addFinding(findings, "high", "repository_json_invalid", check.path + ": " + check.detail,
         isAllowedAIPatchTarget(check.path) ? { targetPath: check.path } : {});
     }
   }
-  const workflowFiles = collectWorkflowFiles(onScanReadError);
+  const workflowFiles = collectWorkflowFiles(onScanReadError, ".github/workflows", undefined, readSourceCached);
   const workflowYamlChecks = inspectWorkflowYamlSyntax(workflowFiles);
   for (const check of workflowYamlChecks) {
     if (!check.passed) addFinding(findings, "high", "workflow_yaml_invalid", check.path + ": " + check.detail);
@@ -1674,7 +1714,7 @@ export function observeGithubNativeFindings() {
   };
   return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
     externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
-    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence };
+    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
 }
 
 export function runGithubNativeIntelligenceTick(options = {}) {
@@ -1798,7 +1838,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     diagnostics: {
       scanCompleteness: observed.scanCompleteness, sourceScan: observed.sourceScan, embeddedScriptScan: observed.embeddedScriptScan, externalHtmlScriptScan: observed.externalHtmlScriptScan, htmlMediaScan: observed.htmlMediaScan, htmlSemanticInventory: observed.htmlSemanticInventory, cssAssetScan: observed.cssAssetScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, workflowYamlChecks: observed.workflowYamlChecks, jsonScan: observed.jsonScan, jsonChecks: observed.jsonChecks, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
       isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity, recentMissionFailures: observed.recentMissionFailures,
-      workerD1Inventory: observed.workerD1Inventory, securityAudit: observed.securityAudit,
+      workerD1Inventory: observed.workerD1Inventory, securityAudit: observed.securityAudit, sourceReadCache: observed.sourceReadCache,
       findingGroups: findingGroups(),
       repositoryTests: execution?.checks?.find(item => item.name === "action_dispatch:run_repository_tests") ? {
         status: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").passed ? "passed" : "failed",
