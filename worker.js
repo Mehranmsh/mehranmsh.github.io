@@ -8413,7 +8413,7 @@ export default {
               const routed = await runIntelligenceAI(env, {
                 messages, purpose: "patch_generation", jsonMode: true, temperature, maxTokens,
                 cloudflareReservation: multiRequest ? 180 : 100,
-                automatic: true, operation: "patch_proposal"
+                automatic: env?.MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED !== "true", operation: "patch_proposal"
               });
               const text = extractPatchModelText(routed?.result);
               if (typeof text !== "string" || !text.trim()) {
