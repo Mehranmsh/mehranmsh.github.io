@@ -61,6 +61,7 @@ test("rejects non-HTTPS Worker endpoints before sending credentials", async () =
     fetchImpl: async () => { calls++; throw new Error("must not call"); }
   });
   assert.equal(result.code, "ai_worker_url_invalid");
+  assert.equal(result.deferred, true);
   assert.equal(calls, 0);
 });
 
