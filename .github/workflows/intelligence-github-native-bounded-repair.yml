@@ -104,7 +104,7 @@ jobs:
           PR_NUMBER="$(node --input-type=module -e '
             import { readFileSync } from "node:fs";
             const source = readFileSync(process.env.REPAIR_RESULT_PATH, "utf8");
-            const matches = [...source.matchAll(/"pr_number"\s*:\s*(\\d+)/g)];
+            const matches = [...source.matchAll(/"pr_number"\s*:\s*(\d+)/g)];
             const number = Number(matches.at(-1)?.[1] || 0);
             if (!Number.isSafeInteger(number) || number < 1) process.exit(0);
             process.stdout.write(String(number));
