@@ -56,7 +56,7 @@ export function planNextSelfEvolutionMission(backlog = [], { assessmentDigest = 
     return { schemaVersion: 1, mode: "self_evolution_mission_plan", status: "empty", selected: null, remaining: 0 };
   }
   const routing = classifyCandidate(item);
-  const stableInput = JSON.stringify({ id: item.id, evidence: item.evidence || "", assessmentDigest });
+  const stableInput = JSON.stringify({ id: item.id, evidence: item.evidence || "", targetPath: item.targetPath || "", assessmentDigest });
   const missionId = "evolution-" + createHash("sha256").update(stableInput).digest("hex").slice(0, 16);
   return {
     schemaVersion: 1,
