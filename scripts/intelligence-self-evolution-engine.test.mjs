@@ -33,6 +33,9 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
     assert.ok(report.backlog.some(item => item.evidence.includes("scripts/intelligence-new-capability.mjs")));
     assert.equal(report.guardrails.sourceMutation, false);
     assert.equal(report.guardrails.secretAccess, false);
+    assert.equal(report.missionPlan.mode, "self_evolution_mission_plan");
+    assert.equal(report.missionPlan.guardrails.maxMissionsPerPlan, 1);
+    assert.equal(report.missionPlan.guardrails.automaticExecution, false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -47,6 +50,8 @@ test("self-evolution assessment reports missing schedules and required component
     assert.ok(report.summary.missingCoreComponents > 0);
     assert.ok(report.backlog.some(item => item.id === "hourly_diagnosis_schedule"));
     assert.ok(report.backlog.some(item => item.id === "hourly_repair_schedule"));
+    assert.equal(report.missionPlan.status, "planned_not_executed");
+    assert.equal(report.missionPlan.selected.executable, false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
