@@ -1,0 +1,122 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
+import { buildGithubNativeAIRequestId, generateGithubNativeAIProposal } from "./intelligence-github-native-ai-transport.mjs";
+
+const TOKEN = "t".repeat(48);
+const BASE = "a".repeat(40);
+const TARGET = "scripts/example.mjs";
+const OBJECTIVE = "Repair the confirmed syntax issue in the target source file.";
+
+async function validPayload() {
+  const artifact = await createPatchArtifactRecord({
+    proposalId: "123e4567-e89b-42d3-a456-426614174000",
+    createdAt: "2026-12-12T00:00:00.000Z",
+    baseSha: BASE,
+    targetPaths: [TARGET],
+    summary: "Correct the confirmed source syntax issue",
+    diff: [
+      "--- a/scripts/example.mjs",
+      "+++ b/scripts/example.mjs",
+      "@@ -1,1 +1,1 @@",
+      "-export const value = 1;",
+      "+export const value = 2;",
+      ""
+    ].join("\n")
+  });
+  assert.equal(artifact.ok, true);
+  return {
+    success: true, ok: true,
+    artifactPath: "patch-proposals/2026/12/123e4567-e89b-42d3-a456-426614174000.json",
+    artifactSha256: artifact.artifactSha256,
+    artifact: artifact.artifact
+  };
+}
+
+test("request identity is stable for the same immutable repair mission", () => {
+  const input = { baseSha: BASE, objective: OBJECTIVE, targetPaths: [TARGET] };
+  assert.equal(buildGithubNativeAIRequestId(input), buildGithubNativeAIRequestId(input));
+  assert.match(buildGithubNativeAIRequestId(input), /^[a-f0-9]{64}$/);
+});
+
+test("missing Worker configuration defers without making a network request", async () => {
+  let calls = 0;
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [TARGET],
+    env: {}, fetchImpl: async () => { calls++; throw new Error("must not call"); }
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.deferred, true);
+  assert.equal(result.code, "ai_worker_not_configured");
+  assert.equal(calls, 0);
+});
+
+test("rejects non-HTTPS Worker endpoints before sending credentials", async () => {
+  let calls = 0;
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [TARGET],
+    env: { MEHRAN_WORKER_BASE_URL: "http://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async () => { calls++; throw new Error("must not call"); }
+  });
+  assert.equal(result.code, "ai_worker_url_invalid");
+  assert.equal(calls, 0);
+});
+
+test("posts only the bounded request and verifies the returned immutable artifact", async () => {
+  const payload = await validPayload();
+  let request;
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [TARGET],
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example/", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.artifact.baseSha, BASE);
+  assert.equal(result.artifact.targetPath, TARGET);
+  assert.equal(request.url, "https://worker.example/agent/v1/github-native/patch-proposals/generate");
+  assert.equal(request.options.method, "POST");
+  assert.equal(request.options.headers.Authorization, "Bearer " + TOKEN);
+  const body = JSON.parse(request.options.body);
+  assert.equal(body.baseSha, BASE);
+  assert.equal(body.targetPath, TARGET);
+  assert.equal(body.requestId, result.requestId);
+});
+
+test("quota exhaustion is deferred and the caller can retain the mission", async () => {
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [TARGET],
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async () => new Response(JSON.stringify({
+      success: false, error: "GitHub-native patch generation rejected: ai_budget_exhausted"
+    }), { status: 429, headers: { "content-type": "application/json" } })
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.deferred, true);
+  assert.equal(result.code, "ai_budget_exhausted");
+});
+
+test("rejects an artifact whose digest or target does not match the request", async () => {
+  const payload = await validPayload();
+  payload.artifactSha256 = "f".repeat(64);
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [TARGET],
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async () => new Response(JSON.stringify(payload), { status: 200 })
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "ai_patch_artifact_verification_failed");
+});
+
+test("rejects protected or out-of-scope targets before network access", async () => {
+  let calls = 0;
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: ["scripts/intelligence-agent.mjs"],
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async () => { calls++; throw new Error("must not call"); }
+  });
+  assert.equal(result.code, "ai_patch_request_out_of_scope");
+  assert.equal(calls, 0);
+});
