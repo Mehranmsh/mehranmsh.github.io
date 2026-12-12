@@ -30,6 +30,17 @@ test("focused test-authoring candidates are routed to a future AI lane, never ex
   assert.match(plan.selected.reason, /ai_route_is_not_connected/);
 });
 
+test("planner prioritizes allowlisted executable test targets over manual-review test gaps at equal priority", () => {
+  const plan = planNextSelfEvolutionMission([
+    { id: "test_coverage_000000000001", priority: "medium", evidence: "Python gap", objective: "Review Python tests." },
+    { id: "test_coverage_ffffffffffff", priority: "medium", evidence: "Node gap", objective: "Add Node tests.", targetPath: "scripts/example.test.mjs" }
+  ]);
+  assert.equal(plan.selected.backlogId, "test_coverage_ffffffffffff");
+  assert.equal(plan.selected.targetPath, "scripts/example.test.mjs");
+  assert.equal(plan.selected.lane, "ai_assisted");
+  assert.equal(plan.remaining, 1);
+});
+
 test("protected schedule and control-plane candidates stay in manual review", () => {
   const plan = planNextSelfEvolutionMission([
     { id: "hourly_diagnosis_schedule", priority: "high", evidence: "schedule gap" }
