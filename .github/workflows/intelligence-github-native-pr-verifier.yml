@@ -44,7 +44,7 @@ jobs:
             const { owner, repo } = context.repo;
             const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
             if (pr.state !== "open" || pr.merged_at) throw new Error("repair_pr_not_open");
-            if (pr.user?.login !== "github-actions[bot]") throw new Error("repair_pr_author_not_github_actions_bot");
+            if (pr.user?.login !== "github-actions[bot]" && pr.user?.login !== owner) throw new Error("repair_pr_author_not_trusted");
             if (pr.base?.ref !== "main") throw new Error("repair_pr_base_not_main");
             if (pr.head?.repo?.full_name !== owner + "/" + repo) throw new Error("repair_pr_head_repository_mismatch");
             if (!/^intelligence\/github-native-[a-z0-9-]{1,48}$/.test(pr.head?.ref || "")) throw new Error("repair_pr_branch_not_allowlisted");
