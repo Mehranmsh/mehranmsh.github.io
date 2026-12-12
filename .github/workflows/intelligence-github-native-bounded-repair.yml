@@ -127,7 +127,8 @@ jobs:
             --repo "${GITHUB_REPOSITORY}" --ref main \
             -f "pr_number=$PR_NUMBER" -f "expected_head_sha=$EXPECTED_HEAD_SHA"
           echo "Dispatched exact-SHA verifier for PR #$PR_NUMBER ($EXPECTED_HEAD_SHA)."
-\n      - name: Persist durable queue and repair outcomes
+
+      - name: Persist durable queue and repair outcomes
         if: always() && steps.checkout_main.outcome == 'success'
         env:
           STATE_BRANCH: intelligence-state
