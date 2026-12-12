@@ -92,10 +92,10 @@ export async function generateGithubNativeAIProposal({
     base = new URL(rawBase);
     if (base.protocol !== "https:" || base.username || base.password ||
         base.search || base.hash || base.pathname !== "/") {
-      return fail("ai_worker_url_invalid");
+      return fail("ai_worker_url_invalid", true);
     }
   } catch {
-    return fail("ai_worker_url_invalid");
+    return fail("ai_worker_url_invalid", true);
   }
 
   const requestId = buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, attempt });
