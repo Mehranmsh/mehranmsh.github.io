@@ -1,0 +1,121 @@
+name: MEHRAN INTELLIGENCE durable test-authoring queue bridge
+
+on:
+  # Run after the hourly planner (:50) and bounded repair (:40).
+  schedule:
+    - cron: "55 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mehran-intelligence-bounded-repair
+  cancel-in-progress: false
+
+jobs:
+  bridge-one-mission:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out immutable main commit
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+
+      - name: Validate queue bridge contracts
+        run: |
+          set -euo pipefail
+          node --check scripts/intelligence-test-authoring-queue-bridge.mjs
+          node --test \
+            scripts/intelligence-test-authoring-queue-bridge.test.mjs \
+            scripts/intelligence-self-evolution-mission-planner.test.mjs \
+            scripts/intelligence-self-evolution-mission-store.test.mjs
+
+      - name: Restore durable mission and test-authoring queue state
+        env:
+          STATE_BRANCH: intelligence-state
+        run: |
+          set -euo pipefail
+          mkdir -p intelligence/self-evolution intelligence/github-native/test-authoring
+          if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
+            git fetch origin "refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
+            mkdir -p "$RUNNER_TEMP/mehran-state"
+            git archive "origin/$STATE_BRANCH" intelligence | tar -x -C "$RUNNER_TEMP/mehran-state"
+            for state_file in \
+              intelligence/self-evolution/missions.json \
+              intelligence/github-native/test-authoring/queue.json; do
+              if [ -f "$RUNNER_TEMP/mehran-state/$state_file" ]; then
+                mkdir -p "$(dirname "$state_file")"
+                cp "$RUNNER_TEMP/mehran-state/$state_file" "$state_file"
+              fi
+            done
+          fi
+          if [ ! -f intelligence/self-evolution/missions.json ]; then
+            printf '%s\\n' '{"schemaVersion":1,"missions":[]}' > intelligence/self-evolution/missions.json
+          fi
+          if [ ! -f intelligence/github-native/test-authoring/queue.json ]; then
+            printf '%s\\n' '{"schemaVersion":1,"missions":[]}' > intelligence/github-native/test-authoring/queue.json
+          fi
+
+      - name: Enqueue at most one current-base test-authoring mission
+        id: bridge
+        env:
+          STATE_PATH: intelligence/self-evolution/missions.json
+          QUEUE_PATH: intelligence/github-native/test-authoring/queue.json
+        run: |
+          set -euo pipefail
+          BASE_SHA="$(git rev-parse HEAD | tr '[:upper:]' '[:lower:]')"
+          node scripts/intelligence-test-authoring-queue-bridge.mjs \
+            --state "$STATE_PATH" --queue "$QUEUE_PATH" --base-sha "$BASE_SHA" \
+            | tee "$RUNNER_TEMP/test-authoring-queue-bridge.json"
+          echo "## Durable test-authoring queue bridge" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/test-authoring-queue-bridge.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Persist both durable state files to intelligence-state
+        if: always() && steps.bridge.outcome == 'success'
+        env:
+          STATE_BRANCH: intelligence-state
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          STATE_WORKTREE="$RUNNER_TEMP/mehran-intelligence-state-worktree"
+          if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
+            git fetch origin "refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
+            git worktree add -B "$STATE_BRANCH" "$STATE_WORKTREE" "origin/$STATE_BRANCH"
+          else
+            git worktree add -b "$STATE_BRANCH" "$STATE_WORKTREE" HEAD
+          fi
+          mkdir -p "$STATE_WORKTREE/intelligence/self-evolution" "$STATE_WORKTREE/intelligence/github-native/test-authoring"
+          cp intelligence/self-evolution/missions.json "$STATE_WORKTREE/intelligence/self-evolution/missions.json"
+          cp intelligence/github-native/test-authoring/queue.json "$STATE_WORKTREE/intelligence/github-native/test-authoring/queue.json"
+          for state_file in \
+            "$STATE_WORKTREE/intelligence/self-evolution/missions.json" \
+            "$STATE_WORKTREE/intelligence/github-native/test-authoring/queue.json"; do
+            if [ -L "$state_file" ] || [ ! -f "$state_file" ]; then
+              echo "Refusing non-regular state file: $state_file" >&2
+              exit 1
+            fi
+            node -e 'const fs=require("node:fs");const p=process.argv[1];const s=fs.statSync(p);if(s.size>1048576)throw Error("state_file_too_large");const v=JSON.parse(fs.readFileSync(p,"utf8"));if(!v||typeof v!=="object"||Array.isArray(v)||!Array.isArray(v.missions))throw Error("invalid_state_json");' "$state_file"
+          done
+          git -C "$STATE_WORKTREE" add -- \
+            intelligence/self-evolution/missions.json \
+            intelligence/github-native/test-authoring/queue.json
+          if ! git -C "$STATE_WORKTREE" diff --cached --quiet; then
+            git -C "$STATE_WORKTREE" commit -m "chore(intelligence): persist test-authoring queue bridge"
+            git -C "$STATE_WORKTREE" push origin "HEAD:refs/heads/$STATE_BRANCH"
+          else
+            echo "No durable state changes to persist."
+          fi
+
+      - name: Upload queue bridge evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-authoring-queue-bridge
+          path: ${{ runner.temp }}/test-authoring-queue-bridge.json
+          if-no-files-found: warn
+          retention-days: 14
