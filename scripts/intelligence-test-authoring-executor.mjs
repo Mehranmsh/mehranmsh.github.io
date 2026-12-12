@@ -42,7 +42,7 @@ function safeSource(root,path) {
   if(Buffer.byteLength(source)>128*1024) throw new Error("test_target_too_large");
   return source;
 }
-function buildTestContent({baseSha,targetPath,summary,diff,source}) {
+export function buildTestContent({baseSha,targetPath,summary,diff,source}) {
   if(source!==null) {
     if(!additiveOnly(diff)) throw new Error("test_authoring_patch_must_be_additive");
     const result=applyValidatedPatchInMemory({baseSha,expectedBaseSha:baseSha,source,targetPath,summary,diff});
