@@ -21,6 +21,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      actions: write
     if: github.ref == 'refs/heads/main' && inputs.confirm_bounded_repair == true
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -103,7 +104,7 @@ jobs:
           PR_NUMBER="$(node --input-type=module -e '
             import { readFileSync } from "node:fs";
             const source = readFileSync(process.env.REPAIR_RESULT_PATH, "utf8");
-            const matches = [...source.matchAll(/"pr_number"\\s*:\\s*(\\d+)/g)];
+            const matches = [...source.matchAll(/"pr_number"\s*:\s*(\\d+)/g)];
             const number = Number(matches.at(-1)?.[1] || 0);
             if (!Number.isSafeInteger(number) || number < 1) process.exit(0);
             process.stdout.write(String(number));
@@ -116,7 +117,7 @@ jobs:
           EXPECTED_HEAD_SHA="$(node -e '
             const p = JSON.parse(process.argv[1]);
             if (p.state !== "OPEN" || p.baseRefName !== "main" ||
-                !/^intelligence\\/github-native-[a-z0-9-]{1,48}$/.test(p.headRefName || "") ||
+                !(p.headRefName || "").startsWith("intelligence/github-native-") || !/^[a-z0-9-]{1,48}$/.test((p.headRefName || "").slice("intelligence/github-native-".length)) ||
                 !/^[a-f0-9]{40}$/.test(p.headRefOid || "")) {
               throw new Error("repair PR is not eligible for independent verification");
             }
