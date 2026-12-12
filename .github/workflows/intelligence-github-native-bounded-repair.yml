@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_bounded_repair:
-        description: "Explicitly authorize one deterministic, allowlisted repair PR (never auto-merge)"
+        description: "Authorize one deterministic, allowlisted repair PR; auto-merge is queued only after independent exact-SHA verification and all required checks pass"
         required: true
         type: boolean
         default: false
