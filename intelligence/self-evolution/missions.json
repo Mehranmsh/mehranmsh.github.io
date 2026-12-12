@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T18:59:55.112Z",
+  "updatedAt": "2026-12-12T19:10:42.005Z",
   "missions": [
     {
       "id": "evolution-5f3046c55d1ecb4c",
@@ -33,6 +33,22 @@
       "baseSha": "c2f350ccbbb7823e070445bcff978b7866933b30",
       "assessmentDigest": "cae87500d75fda816b6efcd4182d800aadceb5461629635946e23b3c606e0a72",
       "recordedAt": "2026-12-12T18:59:55.112Z"
+    },
+    {
+      "id": "evolution-c6f929e4b47e5cc7",
+      "backlogId": "test_coverage_4247fff93303",
+      "priority": "medium",
+      "capability": "general",
+      "objective": "Add focused tests for the observed public contracts of scripts/import-vocalset.py.",
+      "evidence": "No conventionally paired test file was found for scripts/import-vocalset.py",
+      "lane": "manual_review",
+      "requiresAI": false,
+      "executable": false,
+      "status": "manual_review",
+      "reason": "test_authoring_target_missing_or_disallowed",
+      "baseSha": "f2783fa68ae1dddfddc12d0ba2b2177a48493669",
+      "assessmentDigest": "4ef17e319bd60052c9bd3d3a0d913d0f5a041b32f21198e5de4c80ff9a7b7d21",
+      "recordedAt": "2026-12-12T19:10:42.005Z"
     }
   ]
 }
