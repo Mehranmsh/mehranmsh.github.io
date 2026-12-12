@@ -31,10 +31,12 @@ function classifyCandidate(item) {
   };
 }
 
-export function planNextSelfEvolutionMission(backlog = [], { assessmentDigest = "", baseSha = "" } = {}) {
+export function planNextSelfEvolutionMission(backlog = [], { assessmentDigest = "", baseSha = "", excludedBacklogIds = [] } = {}) {
   if (!Array.isArray(backlog)) throw new TypeError("backlog_must_be_an_array");
+  if (!Array.isArray(excludedBacklogIds)) throw new TypeError("excluded_backlog_ids_must_be_an_array");
+  const excluded = new Set(excludedBacklogIds.filter(id => typeof id === "string"));
   const candidates = backlog
-    .filter(item => item && typeof item.id === "string" && item.id.length > 0)
+    .filter(item => item && typeof item.id === "string" && item.id.length > 0 && !excluded.has(item.id))
     .slice()
     .sort((a, b) =>
       (PRIORITY[a.priority] ?? 99) - (PRIORITY[b.priority] ?? 99) ||
