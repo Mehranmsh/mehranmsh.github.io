@@ -67,9 +67,11 @@ jobs:
           import { readSelfEvolutionMissionState } from "./scripts/intelligence-self-evolution-mission-store.mjs";
           const report = JSON.parse(readFileSync(process.env.ASSESSMENT_PATH, "utf8"));
           const state = readSelfEvolutionMissionState(process.env.STATE_PATH);
-          const excludedBacklogIds = state.missions.map(mission => mission.backlogId);
           const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
           if (!/^[a-f0-9]{40}$/.test(baseSha)) throw new Error("self_evolution_base_sha_invalid");
+          const excludedBacklogIds = state.missions
+            .filter(mission => mission.baseSha === baseSha && ["awaiting_ai_quota", "manual_review"].includes(mission.status))
+            .map(mission => mission.backlogId);
           report.missionPlan = planNextSelfEvolutionMission(report.backlog, {
             assessmentDigest: report.digest,
             baseSha,
@@ -80,6 +82,7 @@ jobs:
           writeFileSync(process.env.ASSESSMENT_PATH, JSON.stringify(report, null, 2) + "\n");
           console.log(JSON.stringify({
             summary: report.summary,
+            currentBaseSha: baseSha,
             excludedBacklogItems: excludedBacklogIds.length,
             missionPlan: report.missionPlan
           }, null, 2));
