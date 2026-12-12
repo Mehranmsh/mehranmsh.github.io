@@ -89,6 +89,7 @@ jobs:
         run: docker build --file scripts/intelligence-github-native-repair-runner.Dockerfile --tag "mehran-repair-runner:${GITHUB_SHA}" .
 
       - name: Run GitHub-native quota isolation diagnostics tests
+        timeout-minutes: 8
         env:
           MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER: "true"
           MEHRAN_REPAIR_DOCKER_IMAGE: mehran-repair-runner:${{ github.sha }}
