@@ -80,7 +80,7 @@ export async function generateGithubNativeAIProposal({
   if (!/^[a-f0-9]{40}$/.test(String(baseSha || "")) ||
       typeof objective !== "string" || objective.trim().length < 12 || objective.length > 800 ||
       !Array.isArray(targetPaths) || targetPaths.length !== 1 ||
-      !targetPaths.every(isAllowedAIPatchTarget)) {
+      !targetPaths.every(path => isAllowedAIPatchTarget(path) && !/\.json$/i.test(path))) {
     return fail("ai_patch_request_out_of_scope");
   }
   const rawBase = typeof env?.MEHRAN_WORKER_BASE_URL === "string" ? env.MEHRAN_WORKER_BASE_URL.trim() : "";
