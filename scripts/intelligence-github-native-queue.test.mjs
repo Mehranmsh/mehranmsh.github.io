@@ -145,12 +145,13 @@ test("single safe JavaScript syntax and import findings become bounded AI repair
       targetPath: "scripts/example.mjs", detail: "Unexpected token at line 12"
     }]
   });
-  assert.equal(syntax.mission.mode, "read_only_diagnostic");
-  assert.equal(syntax.mission.scope.patch_target_path, undefined);
-  assert.equal(syntax.mission.scope.ai_patch_allowed, undefined);
-  assert.equal(syntax.mission.ai_required, false);
+  assert.equal(syntax.mission.mode, "bounded_app_repair");
+  assert.equal(syntax.mission.scope.patch_target_path, "scripts/example.mjs");
+  assert.equal(syntax.mission.scope.ai_patch_allowed, true);
+  assert.equal(syntax.mission.ai_required, true);
   assert.equal(syntax.mission.d1_required, false);
-  assert.ok(syntax.mission.scope.forbidden.includes("ai_inference"));
+  assert.equal(syntax.mission.scope.forbidden.includes("ai_inference"), false);
+  assert.equal(syntax.mission.repairability.ai_assisted, 1);
 
   const missingImport = buildGithubNativeSelfRepairMission({
     baseSha: "b".repeat(40),
@@ -160,9 +161,10 @@ test("single safe JavaScript syntax and import findings become bounded AI repair
       detail: "scripts/example.mjs -> ./missing-helper.mjs"
     }]
   });
-  assert.equal(missingImport.mission.mode, "read_only_diagnostic");
-  assert.equal(missingImport.mission.scope.patch_target_path, undefined);
-  assert.equal(missingImport.mission.ai_required, false);
+  assert.equal(missingImport.mission.mode, "bounded_app_repair");
+  assert.equal(missingImport.mission.scope.patch_target_path, "scripts/example.mjs");
+  assert.equal(missingImport.mission.scope.ai_patch_allowed, true);
+  assert.equal(missingImport.mission.ai_required, true);
   assert.match(missingImport.mission.objective, /missing-helper\.mjs/);
 });
 
@@ -199,12 +201,12 @@ test("every diagnostic finding has an explicit repairability lane", async () => 
   const summary = summarizeGithubNativeRepairability(findings);
   assert.equal(summary.total, codes.length);
   assert.equal(summary.deterministic, 7);
-  assert.equal(summary.ai_assisted, 0);
+  assert.equal(summary.ai_assisted, 2);
   assert.equal(summary.blocked, 15);
-  assert.equal(summary.manual_review, 7);
+  assert.equal(summary.manual_review, 5);
   for (const finding of findings) {
     const classification = classifyGithubNativeFinding(finding);
-    assert.ok(["deterministic", "manual_review", "blocked"].includes(classification.lane), finding.code);
+    assert.ok(["deterministic", "ai_assisted", "manual_review", "blocked"].includes(classification.lane), finding.code);
     assert.equal(typeof classification.reason, "string");
   }
 });
