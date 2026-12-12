@@ -214,12 +214,14 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         throw new Error("ai_repair_scope_not_approved");
       }
       const generated = await generateGithubNativeAIProposal({
-        baseSha, objective: mission.objective, targetPaths
+        baseSha, objective: mission.objective, targetPaths,
+        attempt: Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0
       });
       if (!generated.ok) {
         const error = new Error(generated.code);
         error.code = generated.code;
         error.deferred = generated.deferred === true;
+        error.advanceRequestId = generated.advanceRequestId === true;
         throw error;
       }
       proposal = {
@@ -384,11 +386,18 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       "private_reports_store_unavailable", "ai_patch_generation_disabled_by_owner_policy"
     ].includes(String(error?.code || ""));
     if (deferred) {
+      if (error?.advanceRequestId === true) {
+        const previousAttempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
+        mission.ai_request_attempt = Math.min(10000, previousAttempt + 1);
+        mission.ai_last_retry_reason = String(error?.code || "worker_request_failed").slice(0, 80);
+        writeFileSync(entry.path, JSON.stringify({ ...mission, status: "queued" }, null, 2) + "\\n");
+      }
       return {
         success: false, skipped: true, deferred: true, queued: true,
         mission_id: mission.id, mode: "github_native_ai_repair",
         d1_required: false, ai_required: true,
         reason: String(error?.code || error?.message || "ai_repair_temporarily_unavailable").slice(0, 100),
+        request_attempt: Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0,
         retry: "next_bounded_repair_run"
       };
     }
