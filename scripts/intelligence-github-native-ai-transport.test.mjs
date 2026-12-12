@@ -101,6 +101,16 @@ test("quota exhaustion is deferred and the caller can retain the mission", async
   assert.equal(result.code, "ai_budget_exhausted");
 });
 
+test("fails closed on an empty or malformed successful Worker response", async () => {
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [TARGET],
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async () => new Response("", { status: 200 })
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "ai_worker_response_invalid");
+});
+
 test("rejects an artifact whose digest or target does not match the request", async () => {
   const payload = await validPayload();
   payload.artifactSha256 = "f".repeat(64);
