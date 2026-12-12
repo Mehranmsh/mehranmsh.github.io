@@ -37,6 +37,7 @@ async function validPayload() {
 test("request identity is stable for the same immutable repair mission", () => {
   const input = { baseSha: BASE, objective: OBJECTIVE, targetPaths: [TARGET] };
   assert.equal(buildGithubNativeAIRequestId(input), buildGithubNativeAIRequestId(input));
+  assert.notEqual(buildGithubNativeAIRequestId(input), buildGithubNativeAIRequestId({ ...input, attempt: 1 }));
   assert.match(buildGithubNativeAIRequestId(input), /^[a-f0-9]{64}$/);
 });
 
@@ -96,6 +97,7 @@ test("quota exhaustion is deferred and the caller can retain the mission", async
   });
   assert.equal(result.ok, false);
   assert.equal(result.deferred, true);
+  assert.equal(result.advanceRequestId, true);
   assert.equal(result.code, "ai_budget_exhausted");
 });
 
