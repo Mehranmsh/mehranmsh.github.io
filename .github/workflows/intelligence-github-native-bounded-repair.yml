@@ -107,7 +107,10 @@ jobs:
       - name: Certify isolated repair runner with controlled fixtures
         run: node --test scripts/intelligence-github-native-repair-runner.test.mjs
 
-      - name: Execute at most one deterministic bounded repair and open PR
+      - name: Execute at most one bounded repair and open PR
+        env:
+          MEHRAN_WORKER_BASE_URL: ${{ vars.MEHRAN_WORKER_BASE_URL }}
+          MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
         run: |
           set -euo pipefail
           node scripts/intelligence-github-native-repair-runner.mjs | tee "$RUNNER_TEMP/github-native-repair.json"
