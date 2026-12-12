@@ -10,7 +10,7 @@ const TARGET = "scripts/example.mjs";
 const TEST_TARGET = "scripts/example.test.mjs";
 const OBJECTIVE = "Repair the confirmed syntax issue in the target source file.";
 
-async function validPayload({ lane = "repair", targetPath = TARGET } = {}) {
+async function validPayload({ lane = "repair", targetPath = TARGET, objective = OBJECTIVE } = {}) {
   const artifact = await createPatchArtifactRecord({
     proposalId: "123e4567-e89b-42d3-a456-426614174000",
     createdAt: "2026-12-12T00:00:00.000Z",
@@ -29,7 +29,7 @@ async function validPayload({ lane = "repair", targetPath = TARGET } = {}) {
   assert.equal(artifact.ok, true);
   return {
     success: true, ok: true,
-    requestId: buildGithubNativeAIRequestId({ baseSha: BASE, objective: OBJECTIVE, targetPaths: [targetPath], lane }),
+    requestId: buildGithubNativeAIRequestId({ baseSha: BASE, objective, targetPaths: [targetPath], lane }),
     artifactPath: "patch-proposals/2026/12/123e4567-e89b-42d3-a456-426614174000.json",
     artifactSha256: artifact.artifactSha256,
     artifact: artifact.artifact
@@ -148,7 +148,7 @@ test("rejects protected source and JSON configuration targets before network acc
 
 test("test-authoring transport sends the explicit lane and verifies only its test target", async () => {
   const objective = "Add deterministic regression tests for the observed module contracts.";
-  const payload = await validPayload({ lane: "test_authoring", targetPath: TEST_TARGET });
+  const payload = await validPayload({ lane: "test_authoring", targetPath: TEST_TARGET, objective });
   let request;
   const result = await generateGithubNativeAIProposal({
     baseSha: BASE, objective, targetPaths: [TEST_TARGET], lane: "test_authoring",
