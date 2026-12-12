@@ -1,4 +1,4 @@
-import { validatePatchProposal, isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
+import { validatePatchProposal, isAllowedPatchPath, isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
 import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
 const MAX_OBJECTIVE_LENGTH = 800;
 export const MAX_PATCH_GENERATION_INPUT_CHARS = 24000;
