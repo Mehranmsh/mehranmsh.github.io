@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, extname, basename } from "node:path";
 import { pathToFileURL } from "node:url";
+import { planNextSelfEvolutionMission } from "./intelligence-self-evolution-mission-planner.mjs";
 
 const SOURCE_ROOTS = Object.freeze([
   "scripts", "src", "components", "modules", "pages", "social",
@@ -153,6 +154,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
     capabilities: Object.fromEntries([...capabilities.entries()].sort(([a], [b]) => a.localeCompare(b))),
     coreRequirements: CORE_REQUIREMENTS.map(item => ({ ...item, present: sourceSet.has(item.path) || existsSync(join(root, item.path)) })),
     backlog: backlog.slice(0, 40),
+    missionPlan: planNextSelfEvolutionMission(backlog, { assessmentDigest: digest }),
     guardrails: {
       sourceMutation: false,
       networkAccess: false,
