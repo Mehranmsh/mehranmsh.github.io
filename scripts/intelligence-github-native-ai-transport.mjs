@@ -30,8 +30,12 @@ async function readBoundedJson(response) {
     return null;
   }
   if (!response.body?.getReader) {
-    const text = await response.text();
-    return Buffer.byteLength(text, "utf8") <= MAX_RESPONSE_BYTES ? JSON.parse(text) : null;
+    try {
+      const text = await response.text();
+      return Buffer.byteLength(text, "utf8") <= MAX_RESPONSE_BYTES ? JSON.parse(text) : null;
+    } catch {
+      return null;
+    }
   }
   const reader = response.body.getReader();
   const chunks = [];
