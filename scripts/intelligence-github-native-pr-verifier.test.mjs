@@ -18,7 +18,8 @@ test("verifier is manually dispatched with narrow write permissions", () => {
 
 test("verifier validates repository, PR state, base, branch, and immutable head SHA", () => {
   assert.match(verifier, /pr\.state !== "open"/);
-  assert.ok(verifier.includes('pr.user?.login !== "github-actions[bot]"'));
+  assert.ok(verifier.includes('pr.user?.login !== "github-actions[bot]" && pr.user?.login !== owner'));
+  assert.match(verifier, /repair_pr_author_not_trusted/);
   assert.match(verifier, /pr\.base\?\.ref !== "main"/);
   assert.match(verifier, /pr\.head\?\.repo\?\.full_name/);
   assert.match(verifier, /github-native-/);
