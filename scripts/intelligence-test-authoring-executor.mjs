@@ -1,0 +1,133 @@
+/**
+ * Executes at most one queued test-authoring mission.
+ * Worker owns AI quota; Docker has no network or credentials; only additive
+ * test-file changes are accepted. Queue state is persisted by the workflow.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, sep } from "node:path";
+import { generateGithubNativeAIProposal } from "./intelligence-github-native-ai-transport.mjs";
+import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
+import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
+import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
+
+const REPO = "Mehranmsh/mehranmsh.github.io";
+const IMAGE = process.env.MEHRAN_REPAIR_DOCKER_IMAGE || "node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a";
+function run(cmd,args,{cwd,timeout=120000,allowFailure=false}={}) {
+  const env={...process.env,GIT_TERMINAL_PROMPT:"0"};
+  delete env.MEHRAN_ORCHESTRATOR_TOKEN;
+  const r=spawnSync(cmd,args,{cwd,encoding:"utf8",timeout,maxBuffer:2*1024*1024,env});
+  if(!allowFailure&&(r.error||r.status!==0)) throw new Error(String(r.error?.message||r.stderr||r.stdout||cmd+"_failed").slice(-1200));
+  return r;
+}
+function readQueue(path) {
+  const value=JSON.parse(readFileSync(path,"utf8"));
+  if(!value||value.schemaVersion!==1||!Array.isArray(value.missions)||value.missions.length>100) throw new Error("test_authoring_queue_invalid");
+  return value;
+}
+function additiveOnly(diff) {
+  const lines=String(diff||"").split("\n");
+  return lines.some(x=>x.startsWith("@@")) && !lines.some(x=>x.startsWith("-")&&!x.startsWith("---"));
+}
+function safeSource(root,path) {
+  if(!isAllowedTestAuthoringTarget(path)) throw new Error("test_authoring_target_rejected");
+  const file=join(root,path), real=realpathSync(file), stat=lstatSync(file), base=realpathSync(root);
+  if(!real.startsWith(base+sep)||!stat.isFile()||stat.isSymbolicLink()) throw new Error("test_target_not_regular_file");
+  const source=readFileSync(real,"utf8");
+  if(Buffer.byteLength(source)>128*1024) throw new Error("test_target_too_large");
+  return source;
+}
+function updateItem(queue,item,status,extra={}) {
+  item.status=status; item.updatedAt=new Date().toISOString(); Object.assign(item,extra);
+  queue.updatedAt=item.updatedAt;
+}
+export async function executeNextTestAuthoringMission({queuePath="intelligence/github-native/test-authoring/queue.json",baseSha,runId=""}={}) {
+  const queue=readQueue(queuePath);
+  const item=queue.missions.find(x=>x&&x.status==="queued");
+  if(!item) return {success:true,skipped:true,reason:"no_queued_test_authoring_mission"};
+  const startedAt=new Date().toISOString();
+  let workspace="",tempRoot="";
+  try {
+    if(!/^[a-f0-9]{40}$/.test(String(baseSha||""))||item.baseSha!==baseSha) throw new Error("stale_mission_base_sha");
+    if(typeof item.missionId!=="string"||!/^evolution-[a-f0-9]{16}$/.test(item.missionId)) throw new Error("mission_id_invalid");
+    if(!isAllowedTestAuthoringTarget(item.targetPath)) throw new Error("test_authoring_target_rejected");
+    if(typeof item.objective!=="string"||item.objective.trim().length<12) throw new Error("mission_objective_invalid");
+    const root=realpathSync(process.cwd()), source=safeSource(root,item.targetPath);
+    const attempt=Number.isSafeInteger(item.attempts)?item.attempts:0;
+    const generated=await generateGithubNativeAIProposal({
+      baseSha,objective:item.objective,targetPaths:[item.targetPath],attempt,lane:"test_authoring"
+    });
+    if(!generated.ok) {
+      const error=new Error(generated.code); error.code=generated.code; error.deferred=generated.deferred===true; throw error;
+    }
+    const proposal=generated.artifact;
+    if(!additiveOnly(proposal.diff)) throw new Error("test_authoring_patch_must_be_additive");
+    const applied=applyValidatedPatchInMemory({
+      baseSha,expectedBaseSha:baseSha,source,targetPath:item.targetPath,
+      summary:proposal.summary,diff:proposal.diff
+    });
+    if(!applied.ok||typeof applied.content!=="string") throw new Error("validated_test_patch_rejected:"+String(applied.code||"unknown"));
+    tempRoot=mkdtempSync(join(tmpdir(),"mehran-test-authoring-"));
+    workspace=join(tempRoot,"repo");
+    run("git",["worktree","add","--detach",workspace,baseSha]);
+    if(safeSource(workspace,item.targetPath)!==source) throw new Error("worktree_source_mismatch");
+    writeFileSync(join(workspace,item.targetPath),applied.content,"utf8");
+    const dockerArgs=[
+      "run","--rm","--network","none","--read-only","--cap-drop","ALL",
+      "--security-opt","no-new-privileges","--pids-limit","64","--memory","768m","--cpus","1",
+      "--tmpfs","/tmp:rw,exec,nosuid,nodev,size=64m",
+      "--mount","type=bind,src="+workspace+",dst=/workspace,readonly",
+      "--workdir","/workspace",IMAGE,"sh","-c",
+      "node --test --test-reporter=tap "+JSON.stringify(item.targetPath)+" && node --test --test-reporter=tap"
+    ];
+    const test=run("docker",dockerArgs,{timeout:240000,allowFailure:true});
+    const evidence=summarizeIntelligenceTestOutput({
+      stdout:String(test.stdout||""),stderr:String(test.stderr||test.error?.message||""),
+      exitCode:Number.isInteger(test.status)?test.status:1
+    });
+    if(!evidence.valid||!evidence.passed||!evidence.summary?.total) throw new Error("isolated_test_suite_not_verified_pass");
+    const slug=item.missionId.toLowerCase().replace(/[^a-z0-9-]/g,"-").slice(0,48);
+    const branch="intelligence/test-authoring-"+slug;
+    run("git",["switch","-c",branch],{cwd:workspace});
+    run("git",["add","--",item.targetPath],{cwd:workspace});
+    run("git",["-c","user.name=github-actions[bot]","-c","user.email=41898282+github-actions[bot]@users.noreply.github.com","commit","-m","INTELLIGENCE: add regression tests"],{cwd:workspace});
+    run("git",["push","origin","HEAD:refs/heads/"+branch],{cwd:workspace,timeout:120000});
+    const pr=run("gh",["pr","create","--repo",REPO,"--base","main","--head",branch,
+      "--title","[INTELLIGENCE] Add regression coverage",
+      "--body",[
+        "## Automated test-authoring proposal","",
+        "- Mission: `"+item.missionId+"`","- Immutable base: `"+baseSha+"`",
+        "- Test target: `"+item.targetPath+"`","- Patch policy: additive-only test changes",
+        "- Isolated Docker validation: "+evidence.summary.passed+" passed, 0 failed",
+        "- Worker owns AI quota; no D1 used; Docker network disabled.",
+        "- Auto-merge is disabled; independent exact-SHA verification and required checks remain mandatory."
+      ].join("\n")],{timeout:60000});
+    const url=String(pr.stdout||"").trim();
+    if(!/^https:\/\/github\.com\/Mehranmsh\/mehranmsh\.github\.io\/pull\/\d+$/.test(url)) throw new Error("test_authoring_pr_url_invalid");
+    updateItem(queue,item,"awaiting_merge",{
+      prUrl:url,prNumber:Number(url.match(/\/(\d+)$/)?.[1]||0),baseSha,
+      isolatedTests:{passed:evidence.summary.passed,failed:evidence.summary.failed},
+      proposalSha256:generated.artifactSha256,finishedAt:new Date().toISOString()
+    });
+    writeFileSync(queuePath,JSON.stringify(queue,null,2)+"\n");
+    return {success:true,missionId:item.missionId,prUrl:url,prNumber:item.prNumber,isolatedTests:item.isolatedTests,runId:String(runId).slice(0,40)};
+  } catch(error) {
+    const deferred=error?.deferred===true;
+    updateItem(queue,item,deferred?"queued":"failed",{
+      attempts:Math.min(10000,(Number.isSafeInteger(item.attempts)?item.attempts:0)+(deferred?1:0)),
+      lastError:String(error?.code||error?.message||"test_authoring_failed").slice(0,120),
+      ...(deferred?{}:{finishedAt:new Date().toISOString()})
+    });
+    writeFileSync(queuePath,JSON.stringify(queue,null,2)+"\n");
+    return {success:false,deferred,missionId:item.missionId,error:item.lastError};
+  } finally {
+    if(workspace) { try { run("git",["worktree","remove","--force",workspace],{allowFailure:true}); } catch {} }
+    if(tempRoot) rmSync(tempRoot,{recursive:true,force:true});
+  }
+}
+if(process.argv[1]?.endsWith("intelligence-test-authoring-executor.mjs")) {
+  const baseSha=run("git",["rev-parse","HEAD"]).stdout.trim().toLowerCase();
+  const result=await executeNextTestAuthoringMission({baseSha,runId:process.env.GITHUB_RUN_ID||""});
+  console.log(JSON.stringify(result,null,2));
+}
