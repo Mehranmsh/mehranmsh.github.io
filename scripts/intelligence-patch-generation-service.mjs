@@ -485,7 +485,7 @@ export async function generatePatchArtifact({
   if (!runAI && (!env.AI || typeof env.AI.run !== "function")) return fail("ai_unavailable");
   if (!runAI && typeof reserveBudget !== "function") return fail("budget_guard_unavailable");
 
-  const prompt = buildPatchGenerationPrompt({ baseSha, objective, source, targetPath });
+  const prompt = buildPatchGenerationPrompt({ baseSha, objective, source, targetPath, testAuthoring: allowTestAuthoring });
   if (!prompt.ok) return prompt;
 
   let raw = "";
