@@ -1,0 +1,77 @@
+/**
+ * Deterministic bridge from self-evolution evidence to one bounded mission plan.
+ * Planning is read-only: it never queues, patches, or executes repository changes.
+ */
+import { createHash } from "node:crypto";
+
+const PRIORITY = Object.freeze({ critical: 0, high: 1, medium: 2, low: 3 });
+
+function classifyCandidate(item) {
+  if (/^test_coverage_[a-f0-9]{12}$/.test(String(item?.id || ""))) {
+    return {
+      lane: "ai_assisted",
+      requiresAI: true,
+      executable: false,
+      reason: "focused_test_authoring_requires_semantic_code_review_and_ai_route_is_not_connected"
+    };
+  }
+  if (/^(?:restore_|hourly_)/.test(String(item?.id || ""))) {
+    return {
+      lane: "manual_review",
+      requiresAI: false,
+      executable: false,
+      reason: "core_control_plane_or_scheduled_workflow_changes_are_protected"
+    };
+  }
+  return {
+    lane: "manual_review",
+    requiresAI: false,
+    executable: false,
+    reason: "no_approved_deterministic_implementation_recipe"
+  };
+}
+
+export function planNextSelfEvolutionMission(backlog = [], { assessmentDigest = "", baseSha = "" } = {}) {
+  if (!Array.isArray(backlog)) throw new TypeError("backlog_must_be_an_array");
+  const candidates = backlog
+    .filter(item => item && typeof item.id === "string" && item.id.length > 0)
+    .slice()
+    .sort((a, b) =>
+      (PRIORITY[a.priority] ?? 99) - (PRIORITY[b.priority] ?? 99) ||
+      a.id.localeCompare(b.id)
+    );
+  const item = candidates[0];
+  if (!item) {
+    return { schemaVersion: 1, mode: "self_evolution_mission_plan", status: "empty", selected: null, remaining: 0 };
+  }
+  const routing = classifyCandidate(item);
+  const stableInput = JSON.stringify({ id: item.id, evidence: item.evidence || "", assessmentDigest });
+  const missionId = "evolution-" + createHash("sha256").update(stableInput).digest("hex").slice(0, 16);
+  return {
+    schemaVersion: 1,
+    mode: "self_evolution_mission_plan",
+    status: "planned_not_executed",
+    selected: {
+      id: missionId,
+      backlogId: item.id,
+      priority: item.priority || "low",
+      capability: item.capability || "general",
+      objective: String(item.objective || "Review the evidence-backed improvement candidate.").slice(0, 300),
+      evidence: String(item.evidence || "").slice(0, 300),
+      lane: routing.lane,
+      requiresAI: routing.requiresAI,
+      executable: routing.executable,
+      reason: routing.reason,
+      baseSha: /^[a-f0-9]{40}$/.test(baseSha) ? baseSha : null
+    },
+    remaining: Math.max(0, candidates.length - 1),
+    guardrails: {
+      maxMissionsPerPlan: 1,
+      sourceMutation: false,
+      queueMutation: false,
+      automaticExecution: false,
+      protectedControlPlaneChanges: "manual_review",
+      complexCodeChangesRequireAI: true
+    }
+  };
+}
