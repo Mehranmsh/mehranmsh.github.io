@@ -910,6 +910,15 @@ function maskPythonCommentsAndStrings(source) {
   return chars.join("");
 }
 
+export function createMemoizedFileExists(fileExists = existsSync) {
+  const cache = new Map();
+  return path => {
+    const key = String(path);
+    if (!cache.has(key)) cache.set(key, Boolean(fileExists(path)));
+    return cache.get(key);
+  };
+}
+
 export function inspectJavaScriptRelativeImports(sourcePath, source, fileExists = existsSync) {
   const checks = [];
   const searchableSource = maskJavaScriptCommentsAndStrings(source);
@@ -1378,11 +1387,13 @@ export function observeGithubNativeFindings() {
   }
   importScanSources.push(...embeddedScriptTargets.map(script => ({ path: script.path, source: script.source })));
   const importChecks = [];
+  // Reuse filesystem existence results across the repository-wide import graph.
+  const importFileExists = createMemoizedFileExists();
   for (const { path: sourcePath, source } of importScanSources) {
     if (/\.py$/i.test(sourcePath)) {
       for (const check of [
-        ...inspectPythonAbsoluteImports(sourcePath, source),
-        ...inspectPythonDynamicImports(sourcePath, source)
+        ...inspectPythonAbsoluteImports(sourcePath, source, importFileExists),
+        ...inspectPythonDynamicImports(sourcePath, source, importFileExists)
       ]) {
         importChecks.push({ ...check, source: check.source || sourcePath });
         if (!check.present) addFinding(findings, "high",
@@ -1392,7 +1403,7 @@ export function observeGithubNativeFindings() {
             ? { targetPath: sourcePath, missingSpecifier: check.target }
             : { missingSpecifier: check.target });
       }
-      for (const check of inspectPythonRelativeImports(sourcePath, source)) {
+      for (const check of inspectPythonRelativeImports(sourcePath, source, importFileExists)) {
         importChecks.push({ ...check, source: check.source || sourcePath });
         if (!check.present) addFinding(findings, "high",
           isAllowedDiagnosticSourcePath(sourcePath) ? "python_relative_import_target_missing" : "protected_python_relative_import_target_missing",
@@ -1403,7 +1414,7 @@ export function observeGithubNativeFindings() {
       }
       continue;
     }
-    for (const check of inspectJavaScriptRelativeImports(sourcePath, source)) {
+    for (const check of inspectJavaScriptRelativeImports(sourcePath, source, importFileExists)) {
       importChecks.push({ ...check, source: check.source || sourcePath });
       if (!check.present) {
         const repairEligible = isAllowedDiagnosticSourcePath(sourcePath);
