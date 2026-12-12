@@ -910,6 +910,15 @@ function maskPythonCommentsAndStrings(source) {
   return chars.join("");
 }
 
+export function createMemoizedFileExists(fileExists = existsSync) {
+  const cache = new Map();
+  return path => {
+    const key = String(path);
+    if (!cache.has(key)) cache.set(key, Boolean(fileExists(path)));
+    return cache.get(key);
+  };
+}
+
 export function inspectJavaScriptRelativeImports(sourcePath, source, fileExists = existsSync) {
   const checks = [];
   const searchableSource = maskJavaScriptCommentsAndStrings(source);
@@ -987,8 +996,30 @@ function maskJavaScriptCommentsAndStrings(source) {
     }
     if (c === "'" || c === '"') {
       quote = c; escaped = false;
-      const prefix = chars.slice(0, i).join("").replace(/\s+$/, "");
-      if (/(?:\bfrom|\bimport|\brequire(?:\s*\.\s*resolve)?)\s*\(?$/.test(prefix)) {
+      // Inspect only the immediately preceding tokens. Building the entire
+      // prefix for every quote made this scan quadratic on large source files.
+      let cursor = i - 1;
+      while (cursor >= 0 && /\s/.test(chars[cursor])) cursor -= 1;
+      if (chars[cursor] === "(") {
+        cursor -= 1;
+        while (cursor >= 0 && /\s/.test(chars[cursor])) cursor -= 1;
+      }
+      const readPreviousWord = () => {
+        const end = cursor + 1;
+        while (cursor >= 0 && /[A-Za-z_$]/.test(chars[cursor])) cursor -= 1;
+        return chars.slice(cursor + 1, end).join("");
+      };
+      let previousWord = readPreviousWord();
+      let importSpecifier = previousWord === "from" || previousWord === "import" || previousWord === "require";
+      if (!importSpecifier && previousWord === "resolve") {
+        while (cursor >= 0 && /\s/.test(chars[cursor])) cursor -= 1;
+        if (chars[cursor] === ".") {
+          cursor -= 1;
+          while (cursor >= 0 && /\s/.test(chars[cursor])) cursor -= 1;
+          importSpecifier = readPreviousWord() === "require";
+        }
+      }
+      if (importSpecifier) {
         let end = i + 1, esc = false;
         while (end < text.length) { const x = text[end]; if (esc) { esc = false; end += 1; continue; } if (x === "\\") { esc = true; end += 1; continue; } if (x === quote) break; end += 1; }
         i = end; canStartRegex = false;
@@ -1011,20 +1042,22 @@ function maskJavaScriptCommentsAndStrings(source) {
       pendingControlParen = controlParenKeywords.has(word);
       if (statementBlockKeywords.has(word)) pendingControlBlock = true;
       if (word === "class") {
-        const prefix = text.slice(0, i);
-        const boundary = Math.max(prefix.lastIndexOf(";"), prefix.lastIndexOf("{"),
-          prefix.lastIndexOf("}"), prefix.lastIndexOf("\n"));
-        const statementPrefix = prefix.slice(boundary + 1).trim();
-        const nextToken = text.slice(end).match(/\S/)?.[0] || "";
+        const boundary = Math.max(text.lastIndexOf(";", i - 1), text.lastIndexOf("{", i - 1),
+          text.lastIndexOf("}", i - 1), text.lastIndexOf("\n", i - 1));
+        const statementPrefix = text.slice(boundary + 1, i).trim();
+        let nextTokenIndex = end;
+        while (nextTokenIndex < text.length && /\s/.test(text[nextTokenIndex])) nextTokenIndex += 1;
+        const nextToken = text[nextTokenIndex] || "";
         pendingClassBody = ![":", "(", ",", "}", "=", ";"].includes(nextToken)
           && /^(?:(?:export(?:\s+default)?|export\s+default))?$/.test(statementPrefix);
       }
       if (word === "function") {
-        const prefix = text.slice(0, i);
-        const boundary = Math.max(prefix.lastIndexOf(";"), prefix.lastIndexOf("{"),
-          prefix.lastIndexOf("}"), prefix.lastIndexOf("\n"));
-        const statementPrefix = prefix.slice(boundary + 1).trim();
-        const nextToken = text.slice(end).match(/\S/)?.[0] || "";
+        const boundary = Math.max(text.lastIndexOf(";", i - 1), text.lastIndexOf("{", i - 1),
+          text.lastIndexOf("}", i - 1), text.lastIndexOf("\n", i - 1));
+        const statementPrefix = text.slice(boundary + 1, i).trim();
+        let nextTokenIndex = end;
+        while (nextTokenIndex < text.length && /\s/.test(text[nextTokenIndex])) nextTokenIndex += 1;
+        const nextToken = text[nextTokenIndex] || "";
         pendingFunctionParams = ![":", "(", ",", "}", "=", ";"].includes(nextToken)
           && /^(?:(?:export(?:\s+default)?(?:\s+async)?|async))?$/.test(statementPrefix);
       }
@@ -1275,7 +1308,12 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
   return checks;
 }
 
-export function observeGithubNativeFindings() {
+export function observeGithubNativeFindings({ onProfile } = {}) {
+  const profileStart = () => process.hrtime.bigint();
+  const profileEnd = (stage, startedAt) => {
+    if (typeof onProfile !== "function") return;
+    onProfile({ stage, durationMs: Number(process.hrtime.bigint() - startedAt) / 1e6 });
+  };
   const findings = [];
   const criticalPaths = [
     "worker.js", "wrangler.jsonc",
@@ -1307,24 +1345,36 @@ export function observeGithubNativeFindings() {
 
   const scanReadErrors = [];
   const onScanReadError = item => scanReadErrors.push(item);
+  let stageStartedAt = profileStart();
   const sourceFiles = collectRepositorySourceFiles(onScanReadError);
+  profileEnd("collect_source_files", stageStartedAt);
+  stageStartedAt = profileStart();
   const htmlFiles = collectRepositoryHtmlFiles(onScanReadError);
+  profileEnd("collect_html_files", stageStartedAt);
+  stageStartedAt = profileStart();
   const stylesheetFiles = collectRepositoryStylesheetFiles(onScanReadError);
+  profileEnd("collect_stylesheet_files", stageStartedAt);
+  stageStartedAt = profileStart();
   const inlineHtmlStyles = extractInlineHtmlStyles(htmlFiles, undefined, onScanReadError);
+  profileEnd("extract_inline_html_styles", stageStartedAt);
   const inlineStyleSources = new Map(inlineHtmlStyles.map(item => [item.path, item.source]));
+  stageStartedAt = profileStart();
   const cssAssetReferences = [
     ...inspectCssAssetTargets(stylesheetFiles, undefined, existsSync, onScanReadError),
     ...inspectCssAssetTargets(inlineHtmlStyles.map(item => item.path),
       path => inlineStyleSources.get(path) || "", existsSync, onScanReadError)
   ];
+  profileEnd("inspect_css_assets", stageStartedAt);
   for (const asset of cssAssetReferences) {
     if (!asset.present) addFinding(findings, "high", "css_asset_target_missing",
       asset.stylesheetPath + " -> " + asset.source);
   }
+  stageStartedAt = profileStart();
   const embeddedScripts = extractInlineHtmlScripts(htmlFiles, undefined, onScanReadError);
   const externalHtmlScripts = inspectExternalHtmlScriptTargets(htmlFiles, undefined, existsSync, onScanReadError);
   const htmlMediaReferences = inspectHtmlMediaTargets(htmlFiles, undefined, existsSync, onScanReadError);
   const htmlSemanticInventory = inspectHtmlSemanticInventory(htmlFiles, undefined, onScanReadError);
+  profileEnd("inspect_html_assets_and_semantics", stageStartedAt);
   for (const page of htmlSemanticInventory.pagesWithUnnamedControls || []) {
     addFinding(findings, "medium", "html_control_accessible_name_missing",
       page.pagePath + ": " + page.count + " form control(s) lack an accessible name",
@@ -1343,15 +1393,20 @@ export function observeGithubNativeFindings() {
   const sourceScanTruncated = sourceScanPlan.truncated;
   const syntaxTargets = sourceScanPlan.syntaxTargets;
   const embeddedScriptTargets = sourceScanPlan.embeddedScriptTargets;
+  stageStartedAt = profileStart();
   const syntaxChecks = checkRepositorySourceSyntax(syntaxTargets, undefined, onScanReadError);
+  profileEnd("check_repository_source_syntax", stageStartedAt);
   for (const check of syntaxChecks) {
     if (!check.passed) findings.push(buildSourceSyntaxFinding(check.path, check.detail));
   }
+  stageStartedAt = profileStart();
   const embeddedScriptSyntaxChecks = checkInlineHtmlScriptSyntax(embeddedScriptTargets, findings);
+  profileEnd("check_embedded_script_syntax", stageStartedAt);
   syntaxChecks.push(...embeddedScriptSyntaxChecks);
 
   // Detect only one standalone debugger statement in an allowlisted source file.
   // Keep this scanner independently testable; paths remain structured data.
+  stageStartedAt = profileStart();
   for (const finding of findStandaloneDebuggerStatements(syntaxTargets, undefined, onScanReadError)) {
     addFinding(findings, "medium", "standalone_debugger_statement",
       "One standalone debugger statement detected in an allowlisted source file.", finding);
@@ -1370,6 +1425,8 @@ export function observeGithubNativeFindings() {
       "One source line has trailing horizontal whitespace.", finding);
   }
 
+  profileEnd("scan_source_hygiene", stageStartedAt);
+  stageStartedAt = profileStart();
   const importScanTargets = sourceFiles.filter(isImportDiagnosticSourcePath);
   const importScanSources = [];
   for (const path of importScanTargets) {
@@ -1378,11 +1435,13 @@ export function observeGithubNativeFindings() {
   }
   importScanSources.push(...embeddedScriptTargets.map(script => ({ path: script.path, source: script.source })));
   const importChecks = [];
+  // Reuse filesystem existence results across the repository-wide import graph.
+  const importFileExists = createMemoizedFileExists();
   for (const { path: sourcePath, source } of importScanSources) {
     if (/\.py$/i.test(sourcePath)) {
       for (const check of [
-        ...inspectPythonAbsoluteImports(sourcePath, source),
-        ...inspectPythonDynamicImports(sourcePath, source)
+        ...inspectPythonAbsoluteImports(sourcePath, source, importFileExists),
+        ...inspectPythonDynamicImports(sourcePath, source, importFileExists)
       ]) {
         importChecks.push({ ...check, source: check.source || sourcePath });
         if (!check.present) addFinding(findings, "high",
@@ -1392,7 +1451,7 @@ export function observeGithubNativeFindings() {
             ? { targetPath: sourcePath, missingSpecifier: check.target }
             : { missingSpecifier: check.target });
       }
-      for (const check of inspectPythonRelativeImports(sourcePath, source)) {
+      for (const check of inspectPythonRelativeImports(sourcePath, source, importFileExists)) {
         importChecks.push({ ...check, source: check.source || sourcePath });
         if (!check.present) addFinding(findings, "high",
           isAllowedDiagnosticSourcePath(sourcePath) ? "python_relative_import_target_missing" : "protected_python_relative_import_target_missing",
@@ -1403,7 +1462,7 @@ export function observeGithubNativeFindings() {
       }
       continue;
     }
-    for (const check of inspectJavaScriptRelativeImports(sourcePath, source)) {
+    for (const check of inspectJavaScriptRelativeImports(sourcePath, source, importFileExists)) {
       importChecks.push({ ...check, source: check.source || sourcePath });
       if (!check.present) {
         const repairEligible = isAllowedDiagnosticSourcePath(sourcePath);
@@ -1415,6 +1474,8 @@ export function observeGithubNativeFindings() {
     }
   }
 
+  profileEnd("inspect_import_graph", stageStartedAt);
+  stageStartedAt = profileStart();
   const workerSource = existsSync("worker.js") ? readFileSync("worker.js", "utf8") : "";
   const runnerWorkflowPath = ".github/workflows/mehran-intelligence-runner.yml";
   const runnerWorkflowSource = existsSync(runnerWorkflowPath) ? readFileSync(runnerWorkflowPath, "utf8") : "";
@@ -1443,6 +1504,8 @@ export function observeGithubNativeFindings() {
   const selfImprovementCallsD1BackedRoutes = d1BackedWorkerRoutes.some(route =>
     selfImprovementSource.includes(route)
   );
+  profileEnd("static_security_and_worker_audit", stageStartedAt);
+  stageStartedAt = profileStart();
   const jsonFiles = collectRepositoryJsonFiles(onScanReadError);
   const jsonChecks = inspectRepositoryJsonFiles(jsonFiles, undefined, onScanReadError);
   for (const check of jsonChecks) {
@@ -1451,11 +1514,15 @@ export function observeGithubNativeFindings() {
         isAllowedAIPatchTarget(check.path) ? { targetPath: check.path } : {});
     }
   }
+  profileEnd("inspect_repository_json", stageStartedAt);
+  stageStartedAt = profileStart();
   const workflowFiles = collectWorkflowFiles(onScanReadError);
   const workflowYamlChecks = inspectWorkflowYamlSyntax(workflowFiles);
   for (const check of workflowYamlChecks) {
     if (!check.passed) addFinding(findings, "high", "workflow_yaml_invalid", check.path + ": " + check.detail);
   }
+  profileEnd("inspect_workflow_yaml", stageStartedAt);
+  stageStartedAt = profileStart();
   const repairRunnerForWorkerGuard = existsSync("scripts/intelligence-github-native-repair-runner.mjs")
     ? readFileSync("scripts/intelligence-github-native-repair-runner.mjs", "utf8") : "";
   const workflowInventory = workflowFiles.map(({ path, source }) => {
