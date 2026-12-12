@@ -240,7 +240,7 @@ test("explicit test-authoring lane can propose only allowlisted test files", asy
     fetchImpl: memory.fetchImpl
   });
   assert.equal(result.ok, true);
-  assert.equal(result.artifact.targetPaths[0], "scripts/example.test.mjs");
+  assert.equal(result.artifact.targetPath, "scripts/example.test.mjs");
   assert.equal(aiCalls, 1);
 });
 
