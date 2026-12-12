@@ -1284,7 +1284,12 @@ export function inspectPythonRelativeImports(sourcePath, source, fileExists = ex
   return checks;
 }
 
-export function observeGithubNativeFindings() {
+export function observeGithubNativeFindings({ onProfile } = {}) {
+  const profileStart = () => process.hrtime.bigint();
+  const profileEnd = (stage, startedAt) => {
+    if (typeof onProfile !== "function") return;
+    onProfile({ stage, durationMs: Number(process.hrtime.bigint() - startedAt) / 1e6 });
+  };
   const findings = [];
   const criticalPaths = [
     "worker.js", "wrangler.jsonc",
@@ -1316,24 +1321,36 @@ export function observeGithubNativeFindings() {
 
   const scanReadErrors = [];
   const onScanReadError = item => scanReadErrors.push(item);
+  let stageStartedAt = profileStart();
   const sourceFiles = collectRepositorySourceFiles(onScanReadError);
+  profileEnd("collect_source_files", stageStartedAt);
+  stageStartedAt = profileStart();
   const htmlFiles = collectRepositoryHtmlFiles(onScanReadError);
+  profileEnd("collect_html_files", stageStartedAt);
+  stageStartedAt = profileStart();
   const stylesheetFiles = collectRepositoryStylesheetFiles(onScanReadError);
+  profileEnd("collect_stylesheet_files", stageStartedAt);
+  stageStartedAt = profileStart();
   const inlineHtmlStyles = extractInlineHtmlStyles(htmlFiles, undefined, onScanReadError);
+  profileEnd("extract_inline_html_styles", stageStartedAt);
   const inlineStyleSources = new Map(inlineHtmlStyles.map(item => [item.path, item.source]));
+  stageStartedAt = profileStart();
   const cssAssetReferences = [
     ...inspectCssAssetTargets(stylesheetFiles, undefined, existsSync, onScanReadError),
     ...inspectCssAssetTargets(inlineHtmlStyles.map(item => item.path),
       path => inlineStyleSources.get(path) || "", existsSync, onScanReadError)
   ];
+  profileEnd("inspect_css_assets", stageStartedAt);
   for (const asset of cssAssetReferences) {
     if (!asset.present) addFinding(findings, "high", "css_asset_target_missing",
       asset.stylesheetPath + " -> " + asset.source);
   }
+  stageStartedAt = profileStart();
   const embeddedScripts = extractInlineHtmlScripts(htmlFiles, undefined, onScanReadError);
   const externalHtmlScripts = inspectExternalHtmlScriptTargets(htmlFiles, undefined, existsSync, onScanReadError);
   const htmlMediaReferences = inspectHtmlMediaTargets(htmlFiles, undefined, existsSync, onScanReadError);
   const htmlSemanticInventory = inspectHtmlSemanticInventory(htmlFiles, undefined, onScanReadError);
+  profileEnd("inspect_html_assets_and_semantics", stageStartedAt);
   for (const page of htmlSemanticInventory.pagesWithUnnamedControls || []) {
     addFinding(findings, "medium", "html_control_accessible_name_missing",
       page.pagePath + ": " + page.count + " form control(s) lack an accessible name",
@@ -1352,15 +1369,20 @@ export function observeGithubNativeFindings() {
   const sourceScanTruncated = sourceScanPlan.truncated;
   const syntaxTargets = sourceScanPlan.syntaxTargets;
   const embeddedScriptTargets = sourceScanPlan.embeddedScriptTargets;
+  stageStartedAt = profileStart();
   const syntaxChecks = checkRepositorySourceSyntax(syntaxTargets, undefined, onScanReadError);
+  profileEnd("check_repository_source_syntax", stageStartedAt);
   for (const check of syntaxChecks) {
     if (!check.passed) findings.push(buildSourceSyntaxFinding(check.path, check.detail));
   }
+  stageStartedAt = profileStart();
   const embeddedScriptSyntaxChecks = checkInlineHtmlScriptSyntax(embeddedScriptTargets, findings);
+  profileEnd("check_embedded_script_syntax", stageStartedAt);
   syntaxChecks.push(...embeddedScriptSyntaxChecks);
 
   // Detect only one standalone debugger statement in an allowlisted source file.
   // Keep this scanner independently testable; paths remain structured data.
+  stageStartedAt = profileStart();
   for (const finding of findStandaloneDebuggerStatements(syntaxTargets, undefined, onScanReadError)) {
     addFinding(findings, "medium", "standalone_debugger_statement",
       "One standalone debugger statement detected in an allowlisted source file.", finding);
@@ -1379,6 +1401,8 @@ export function observeGithubNativeFindings() {
       "One source line has trailing horizontal whitespace.", finding);
   }
 
+  profileEnd("scan_source_hygiene", stageStartedAt);
+  stageStartedAt = profileStart();
   const importScanTargets = sourceFiles.filter(isImportDiagnosticSourcePath);
   const importScanSources = [];
   for (const path of importScanTargets) {
@@ -1426,6 +1450,8 @@ export function observeGithubNativeFindings() {
     }
   }
 
+  profileEnd("inspect_import_graph", stageStartedAt);
+  stageStartedAt = profileStart();
   const workerSource = existsSync("worker.js") ? readFileSync("worker.js", "utf8") : "";
   const runnerWorkflowPath = ".github/workflows/mehran-intelligence-runner.yml";
   const runnerWorkflowSource = existsSync(runnerWorkflowPath) ? readFileSync(runnerWorkflowPath, "utf8") : "";
@@ -1454,6 +1480,8 @@ export function observeGithubNativeFindings() {
   const selfImprovementCallsD1BackedRoutes = d1BackedWorkerRoutes.some(route =>
     selfImprovementSource.includes(route)
   );
+  profileEnd("static_security_and_worker_audit", stageStartedAt);
+  stageStartedAt = profileStart();
   const jsonFiles = collectRepositoryJsonFiles(onScanReadError);
   const jsonChecks = inspectRepositoryJsonFiles(jsonFiles, undefined, onScanReadError);
   for (const check of jsonChecks) {
@@ -1462,11 +1490,15 @@ export function observeGithubNativeFindings() {
         isAllowedAIPatchTarget(check.path) ? { targetPath: check.path } : {});
     }
   }
+  profileEnd("inspect_repository_json", stageStartedAt);
+  stageStartedAt = profileStart();
   const workflowFiles = collectWorkflowFiles(onScanReadError);
   const workflowYamlChecks = inspectWorkflowYamlSyntax(workflowFiles);
   for (const check of workflowYamlChecks) {
     if (!check.passed) addFinding(findings, "high", "workflow_yaml_invalid", check.path + ": " + check.detail);
   }
+  profileEnd("inspect_workflow_yaml", stageStartedAt);
+  stageStartedAt = profileStart();
   const repairRunnerForWorkerGuard = existsSync("scripts/intelligence-github-native-repair-runner.mjs")
     ? readFileSync("scripts/intelligence-github-native-repair-runner.mjs", "utf8") : "";
   const workflowInventory = workflowFiles.map(({ path, source }) => {
