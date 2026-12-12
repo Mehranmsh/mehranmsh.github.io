@@ -27,6 +27,7 @@ async function validPayload() {
   assert.equal(artifact.ok, true);
   return {
     success: true, ok: true,
+    requestId: buildGithubNativeAIRequestId({ baseSha: BASE, objective: OBJECTIVE, targetPaths: [TARGET] }),
     artifactPath: "patch-proposals/2026/12/123e4567-e89b-42d3-a456-426614174000.json",
     artifactSha256: artifact.artifactSha256,
     artifact: artifact.artifact
