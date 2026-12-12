@@ -51,12 +51,12 @@ function buildTestContent({baseSha,targetPath,summary,diff,source}) {
   }
   const checked=validatePatchProposal({baseSha,targetPaths:[targetPath],summary,diff});
   if(!checked.ok) throw new Error("new_test_patch_invalid:"+checked.code);
-  const lines=diff.split("\\n");
+  const lines=diff.split("\n");
   const header=new RegExp("^@@ -0,0 \\+1,(\\d+) @@$").exec(lines[2]||"");
   if(!header||!additiveOnly(diff)||lines.at(-1)!==""||
       lines.slice(3,-1).some(line=>!line.startsWith("+"))||
       Number(header[1])!==lines.length-4) throw new Error("new_test_file_must_be_additive_from_line_one");
-  const content=lines.slice(3,-1).map(line=>line.slice(1)).join("\\n")+"\\n";
+  const content=lines.slice(3,-1).map(line=>line.slice(1)).join("\n")+"\n";
   if(!content.trim()) throw new Error("new_test_file_empty");
   return content;
 }
