@@ -229,7 +229,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         summary: generated.artifact.summary,
         diff: generated.artifact.diff,
         artifact_sha256: generated.artifactSha256,
-        artifact_path: generated.artifactPath
+        artifact_path: generated.artifactPath,
+        request_id: generated.requestId
       };
     } else if (route.mode === "deterministic_no_ai_batch" && route.repairRuleId) {
       proposal = buildDeterministicRepairBatch({
@@ -339,7 +340,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         "- Mission: `" + mission.id + "`",
         "- Immutable base: `" + baseSha + "`",
         "- Targets: " + targetPaths.map(path => "`" + path + "`").join(", "),
-        "- Repair route: `" + (aiRequired ? "none" : "deterministic_no_ai") + "`",
+        "- Repair route: `" + (aiRequired ? "worker_ai_assisted_quota_gated" : "deterministic_no_ai") + "`",
         "- Isolated validation: " + testEvidence.summary.passed + " passed, 0 failed",
         "- D1: not used; AI: " + (aiRequired ? "used for a complex bounded patch" : "not used"),
         "",
@@ -366,6 +367,11 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       ...(!autoMergeQueued ? { error: autoMergeEnabled ? "pull_request_created_but_auto_merge_not_queued" : "auto_merge_disabled_by_policy" } : {}),
       mission_id: mission.id, mode: aiRequired ? "github_native_ai_repair" : "github_native_deterministic_repair",
       d1_required: false, ai_required: aiRequired, repair_rule: route.repairRuleId || null,
+      ...(aiRequired ? {
+        ai_request_id: proposal.request_id,
+        ai_artifact_sha256: proposal.artifact_sha256,
+        ai_artifact_path: proposal.artifact_path
+      } : {}),
       target_path: targetPath, target_paths: targetPaths, base_sha: baseSha, pr_url: prUrl,
       pr_number: Number(prUrl.match(/\/pull\/(\d+)/)?.[1] || 0),
       isolated_tests: { passed: testEvidence.summary.passed, failed: testEvidence.summary.failed },
