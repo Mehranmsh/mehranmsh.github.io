@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { verifyPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
+import { getPrivatePatchArtifactPath } from "./intelligence-private-patch-store.mjs";
 import { isAllowedAIPatchTarget } from "./intelligence-patch-policy.mjs";
 
 const ENDPOINT = "/agent/v1/github-native/patch-proposals/generate";
@@ -121,14 +122,18 @@ export async function generateGithubNativeAIProposal({
     return fail(providerCode || "ai_worker_request_rejected");
   }
   if (!payload || payload.success !== true || payload.ok !== true ||
-      typeof payload.artifactPath !== "string" ||
+      payload.requestId !== requestId || typeof payload.artifactPath !== "string" ||
       !/^[a-f0-9]{64}$/.test(String(payload.artifactSha256 || "")) ||
       !payload.artifact || typeof payload.artifact !== "object") {
     return fail("ai_worker_response_invalid");
   }
 
+  let expectedArtifactPath;
+  try { expectedArtifactPath = getPrivatePatchArtifactPath(payload.artifact); }
+  catch { return fail("ai_patch_artifact_verification_failed"); }
   const verified = await verifyPatchArtifactRecord(payload.artifact, payload.artifactSha256);
-  if (!verified.ok || payload.artifact.baseSha !== baseSha ||
+  if (!verified.ok || payload.artifactPath !== expectedArtifactPath ||
+      payload.artifact.baseSha !== baseSha ||
       payload.artifact.schemaVersion !== 1 ||
       payload.artifact.targetPath !== targetPaths[0] ||
       verified.targetPaths.length !== 1 || verified.targetPaths[0] !== targetPaths[0]) {
