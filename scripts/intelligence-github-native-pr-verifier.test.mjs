@@ -11,7 +11,7 @@ test("verifier is manually dispatched with narrow write permissions", () => {
   assert.match(verifier, /checks: write/);
   assert.match(verifier, /pull-requests: write/);
   assert.match(verifier, /contents: read/);
-  assert.match(verifier, /jobs:[\\s\\S]*permissions:[\\s\\S]*contents: write/);
+  assert.match(verifier, /jobs:[\s\S]*permissions:[\s\S]*contents: write/);
 });
 
 test("verifier validates repository, PR state, base, branch, and immutable head SHA", () => {
