@@ -50,3 +50,23 @@ test("mission identifier is stable for the same evidence and assessment digest",
   assert.equal(first.selected.id, second.selected.id);
   assert.notEqual(first.selected.id, planNextSelfEvolutionMission(backlog, { assessmentDigest: "different" }).selected.id);
 });
+
+test("planner skips backlog items already persisted in the durable mission state", () => {
+  const backlog = [
+    { id: "test_coverage_aaaaaaaaaaaa", priority: "high", evidence: "first" },
+    { id: "test_coverage_bbbbbbbbbbbb", priority: "high", evidence: "second" },
+    { id: "hourly_repair_schedule", priority: "critical", evidence: "protected" }
+  ];
+  const first = planNextSelfEvolutionMission(backlog, { assessmentDigest: "digest" });
+  const second = planNextSelfEvolutionMission(backlog, {
+    assessmentDigest: "digest",
+    excludedBacklogIds: [first.selected.backlogId]
+  });
+  assert.notEqual(second.status, "empty");
+  assert.equal(second.selected.backlogId, "hourly_repair_schedule");
+  assert.equal(second.remaining, 1);
+  assert.equal(planNextSelfEvolutionMission(backlog, {
+    excludedBacklogIds: backlog.map(item => item.id)
+  }).status, "empty");
+  assert.throws(() => planNextSelfEvolutionMission(backlog, { excludedBacklogIds: "not-an-array" }), /excluded_backlog_ids_must_be_an_array/);
+});
