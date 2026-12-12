@@ -50,6 +50,15 @@ function isTestFile(path) {
   return TEST_SUFFIX.test(name.replace(/\.[^.]+$/, ""));
 }
 
+export function testTargetPathForSource(path) {
+  if (typeof path !== "string" || !path.startsWith("scripts/")) return null;
+  const extension = extname(path).toLowerCase();
+  // The current isolated executor runs Node's test runner. Python targets remain
+  // manual-review until a Python-specific isolated test lane exists.
+  if (![".mjs", ".js", ".cjs"].includes(extension)) return null;
+  return path.slice(0, -extension.length) + ".test.mjs";
+}
+
 function pairedTestCandidates(path) {
   const extension = extname(path);
   const stem = path.slice(0, -extension.length);
@@ -126,12 +135,16 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
       objective: "Restore the expected scheduled GitHub-native lifecycle and verify it with workflow policy tests."
     })),
     ...uncovered.sort((a, b) => (a.priority === "high" ? -1 : 1) - (b.priority === "high" ? -1 : 1) || a.path.localeCompare(b.path))
-      .slice(0, 20).map(item => ({
-        id: "test_coverage_" + createHash("sha256").update(item.path).digest("hex").slice(0, 12),
-        capability: item.capability, priority: item.priority, targetPath: item.path,
-        evidence: "No conventionally paired test file was found for " + item.path,
-        objective: "Add focused tests for the observed public contracts of " + item.path + "."
-      }))
+      .slice(0, 20).map(item => {
+        const targetPath = testTargetPathForSource(item.path);
+        return {
+          id: "test_coverage_" + createHash("sha256").update(item.path).digest("hex").slice(0, 12),
+          capability: item.capability, priority: item.priority,
+          ...(targetPath ? { targetPath } : {}),
+          evidence: "No conventionally paired test file was found for " + item.path,
+          objective: "Add focused tests for the observed public contracts of " + item.path + "."
+        };
+      })
   ];
 
   const summary = {
