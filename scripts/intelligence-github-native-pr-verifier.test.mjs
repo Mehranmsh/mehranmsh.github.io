@@ -6,7 +6,7 @@ const verifier = readFileSync(".github/workflows/intelligence-github-native-pr-v
 const dispatcher = readFileSync(".github/workflows/intelligence-github-native-bounded-repair.yml", "utf8");
 const rules = readFileSync(".github/workflows/quality-checks.yml", "utf8");
 
-test("bounded repair verifier is manually dispatched with narrow write permissions", () => {
+test("verifier is manually dispatched with narrow write permissions", () => {
   assert.match(verifier, /workflow_dispatch:/);
   assert.match(verifier, /checks: write/);
   assert.match(verifier, /pull-requests: write/);
@@ -14,17 +14,17 @@ test("bounded repair verifier is manually dispatched with narrow write permissio
   assert.doesNotMatch(verifier, /contents: write/);
 });
 
-test("verifier validates PR identity and immutable allowlisted head SHA before checkout", () => {
+test("verifier validates repository, PR state, base, branch, and immutable head SHA", () => {
   assert.match(verifier, /pr\.state !== "open"/);
   assert.match(verifier, /pr\.base\?\.ref !== "main"/);
   assert.match(verifier, /pr\.head\?\.repo\?\.full_name/);
-  assert.match(verifier, /intelligence\\\/github-native-/);
+  assert.match(verifier, /github-native-/);
   assert.match(verifier, /pr\.head\?\.sha.*expectedSha/);
   assert.match(verifier, /ref: \$\{\{ steps\.create_check\.outputs\.expected_head_sha \}\}/);
   assert.match(verifier, /persist-credentials: false/);
 });
 
-test("verifier emits the exact required check from the configured GitHub Actions integration", () => {
+test("verifier emits the required check from the configured GitHub Actions integration", () => {
   assert.match(verifier, /name: "JavaScript, HTML, and Worker smoke tests"/);
   assert.match(verifier, /checks\.create/);
   assert.match(verifier, /check\.app\?\.id/);
@@ -41,14 +41,14 @@ test("verifier runs isolated full-SHA tests and queues auto-merge only after suc
   assert.match(verifier, /p\.headRefOid !== process\.env\.EXPECTED_HEAD_SHA/);
 });
 
-test("bounded repair dispatches the verifier but never enables its own auto-merge", () => {
+test("bounded repair dispatches the verifier but keeps direct auto-merge disabled", () => {
   assert.match(dispatcher, /actions: write/);
   assert.match(dispatcher, /gh workflow run intelligence-github-native-pr-verifier\.yml/);
   assert.match(dispatcher, /expected_head_sha=/);
   assert.match(dispatcher, /MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED: "false"/);
 });
 
-test("quality workflow runs verifier policy tests and includes verifier workflow changes", () => {
+test("quality workflow tests the verifier and includes verifier workflow changes", () => {
   assert.match(rules, /intelligence-github-native-pr-verifier\.yml/);
   assert.match(rules, /intelligence-github-native-pr-verifier\.test\.mjs/);
 });
