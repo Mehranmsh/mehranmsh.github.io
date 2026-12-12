@@ -1,0 +1,78 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { recordSelfEvolutionMissionPlan, readSelfEvolutionMissionState } from "./intelligence-self-evolution-mission-store.mjs";
+
+function fixture(lane = "ai_assisted", id = "evolution-0123456789abcdef") {
+  return {
+    digest: "a".repeat(64),
+    missionPlan: {
+      mode: "self_evolution_mission_plan",
+      status: "planned_not_executed",
+      selected: {
+        id, backlogId: "test_coverage_0123456789ab", priority: "high",
+        capability: "repair", objective: "Add focused tests.", evidence: "No paired tests.",
+        lane, requiresAI: lane === "ai_assisted", executable: false,
+        reason: "Execution is not enabled.", baseSha: "b".repeat(40)
+      }
+    }
+  };
+}
+
+test("records AI-assisted plans as awaiting quota, never executable", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-"));
+  try {
+    const path = join(root, "missions.json");
+    const result = recordSelfEvolutionMissionPlan({ assessment: fixture(), statePath: path, recordedAt: "2026-12-12T00:00:00.000Z" });
+    const state = readSelfEvolutionMissionState(path);
+    assert.equal(result.recorded, true);
+    assert.equal(state.missions[0].status, "awaiting_ai_quota");
+    assert.equal(state.missions[0].executable, false);
+    assert.equal(state.missions[0].requiresAI, true);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("records protected candidates for manual review", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-"));
+  try {
+    const path = join(root, "missions.json");
+    const result = recordSelfEvolutionMissionPlan({ assessment: fixture("manual_review"), statePath: path });
+    assert.equal(result.status, "manual_review");
+    assert.equal(readSelfEvolutionMissionState(path).missions.length, 1);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("is idempotent for a repeated stable mission id", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-"));
+  try {
+    const path = join(root, "missions.json");
+    recordSelfEvolutionMissionPlan({ assessment: fixture(), statePath: path });
+    const second = recordSelfEvolutionMissionPlan({ assessment: fixture(), statePath: path });
+    assert.equal(second.recorded, false);
+    assert.equal(second.duplicate, true);
+    assert.equal(readSelfEvolutionMissionState(path).missions.length, 1);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("rejects executable or malformed plans", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-"));
+  try {
+    const path = join(root, "missions.json");
+    const bad = fixture();
+    bad.missionPlan.selected.executable = true;
+    assert.throws(() => recordSelfEvolutionMissionPlan({ assessment: bad, statePath: path }), /rejected/);
+    assert.equal(readSelfEvolutionMissionState(path).missions.length, 0);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("does not create state when the assessment has no mission", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-"));
+  try {
+    const path = join(root, "missions.json");
+    const result = recordSelfEvolutionMissionPlan({ assessment: { missionPlan: { status: "empty" } }, statePath: path });
+    assert.equal(result.recorded, false);
+    assert.equal(result.reason, "no_actionable_mission_plan");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
