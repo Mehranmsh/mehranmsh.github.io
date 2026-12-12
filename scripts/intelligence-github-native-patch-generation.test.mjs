@@ -209,7 +209,7 @@ test("AI patch generation rejects test and Intelligence control-plane targets be
 
 
 test("explicit test-authoring lane can propose only allowlisted test files", async () => {
-  const memory = makeGitHub("export const existing = true;\\n");
+  const memory = makeGitHub("export const existing = true;\n");
   let aiCalls = 0;
   const result = await generateGithubNativePatchProposal({
     ...request({
@@ -245,7 +245,7 @@ test("explicit test-authoring lane can propose only allowlisted test files", asy
 });
 
 test("test-authoring lane rejects production files and ordinary lane rejects test files", async () => {
-  const memory = makeGitHub("export const existing = true;\\n");
+  const memory = makeGitHub("export const existing = true;\n");
   let aiCalls = 0;
   const runAI = async () => { aiCalls++; return { ok: true, text: "{}" }; };
   const rejectedTestLane = await generateGithubNativePatchProposal({
