@@ -1,0 +1,53 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildIntelligenceSelfEvolutionAssessment } from "./intelligence-self-evolution-engine.mjs";
+
+test("self-evolution assessment inventories capabilities and detects uncovered modules", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-"));
+  try {
+    mkdirSync(join(root, "scripts"), { recursive: true });
+    mkdirSync(join(root, ".github/workflows"), { recursive: true });
+    for (const path of [
+      "scripts/intelligence-github-native-tick.mjs",
+      "scripts/intelligence-github-native-queue.mjs",
+      "scripts/intelligence-github-native-repair-runner.mjs",
+      "scripts/intelligence-new-capability.mjs",
+      ".github/workflows/intelligence-github-native-pr-verifier.yml",
+      ".github/workflows/intelligence-github-native-bounded-repair.yml",
+      ".github/workflows/intelligence-github-native.yml"
+    ]) {
+      const absolute = join(root, path);
+      mkdirSync(join(absolute, ".."), { recursive: true });
+      writeFileSync(absolute, path.endsWith(".yml")
+        ? 'on:\n  schedule:\n    - cron: "' + (path.endsWith("bounded-repair.yml") ? "40 * * * *" : "20 * * * *") + '"\n'
+        : "export const ready = true;\n");
+    }
+    const report = buildIntelligenceSelfEvolutionAssessment({ root });
+    assert.equal(report.mode, "read_only_self_evolution_assessment");
+    assert.equal(report.summary.missingCoreComponents, 0);
+    assert.ok(report.summary.sourceFiles >= 4);
+    assert.ok(report.capabilities.orchestration >= 1);
+    assert.ok(report.backlog.some(item => item.evidence.includes("scripts/intelligence-new-capability.mjs")));
+    assert.equal(report.guardrails.sourceMutation, false);
+    assert.equal(report.guardrails.secretAccess, false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("self-evolution assessment reports missing schedules and required components", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-gaps-"));
+  try {
+    mkdirSync(join(root, "scripts"), { recursive: true });
+    writeFileSync(join(root, "scripts/intelligence-github-native-tick.mjs"), "export {};\n");
+    const report = buildIntelligenceSelfEvolutionAssessment({ root });
+    assert.ok(report.summary.missingCoreComponents > 0);
+    assert.ok(report.backlog.some(item => item.id === "hourly_diagnosis_schedule"));
+    assert.ok(report.backlog.some(item => item.id === "hourly_repair_schedule"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
