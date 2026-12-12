@@ -996,7 +996,7 @@ function maskJavaScriptCommentsAndStrings(source) {
     }
     if (c === "'" || c === '"') {
       quote = c; escaped = false;
-      const prefix = chars.slice(0, i).join("").replace(/\s+$/, "");
+      const prefix = chars.slice(Math.max(0, i - 256), i).join("").replace(/\s+$/, "");
       if (/(?:\bfrom|\bimport|\brequire(?:\s*\.\s*resolve)?)\s*\(?$/.test(prefix)) {
         let end = i + 1, esc = false;
         while (end < text.length) { const x = text[end]; if (esc) { esc = false; end += 1; continue; } if (x === "\\") { esc = true; end += 1; continue; } if (x === quote) break; end += 1; }
@@ -1020,20 +1020,20 @@ function maskJavaScriptCommentsAndStrings(source) {
       pendingControlParen = controlParenKeywords.has(word);
       if (statementBlockKeywords.has(word)) pendingControlBlock = true;
       if (word === "class") {
-        const prefix = text.slice(0, i);
+        const prefix = text.slice(Math.max(0, i - 4096), i);
         const boundary = Math.max(prefix.lastIndexOf(";"), prefix.lastIndexOf("{"),
           prefix.lastIndexOf("}"), prefix.lastIndexOf("\n"));
         const statementPrefix = prefix.slice(boundary + 1).trim();
-        const nextToken = text.slice(end).match(/\S/)?.[0] || "";
+        const nextToken = text.slice(end, end + 4096).match(/\S/)?.[0] || "";
         pendingClassBody = ![":", "(", ",", "}", "=", ";"].includes(nextToken)
           && /^(?:(?:export(?:\s+default)?|export\s+default))?$/.test(statementPrefix);
       }
       if (word === "function") {
-        const prefix = text.slice(0, i);
+        const prefix = text.slice(Math.max(0, i - 4096), i);
         const boundary = Math.max(prefix.lastIndexOf(";"), prefix.lastIndexOf("{"),
           prefix.lastIndexOf("}"), prefix.lastIndexOf("\n"));
         const statementPrefix = prefix.slice(boundary + 1).trim();
-        const nextToken = text.slice(end).match(/\S/)?.[0] || "";
+        const nextToken = text.slice(end, end + 4096).match(/\S/)?.[0] || "";
         pendingFunctionParams = ![":", "(", ",", "}", "=", ";"].includes(nextToken)
           && /^(?:(?:export(?:\s+default)?(?:\s+async)?|async))?$/.test(statementPrefix);
       }
