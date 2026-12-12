@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedInspectionPath, normalizeInspectionPaths, validatePatchProposal } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedInspectionPath, normalizeInspectionPaths, validatePatchProposal } from "./intelligence-patch-policy.mjs";
 
 const path = "scripts/intelligence-capabilities.test.mjs";
 const base = {
@@ -105,4 +105,22 @@ test("AI patch target policy supports isolated Python and JSON source files with
   ]) {
     assert.equal(isAllowedAIPatchTarget(path), false, path);
   }
+});
+
+test("test-authoring lane permits only test files under scripts without widening ordinary AI repair", () => {
+  for (const path of [
+    "scripts/intelligence-github-native-tick.test.mjs",
+    "scripts/nested/tool.spec.js",
+    "scripts/tool_test.py"
+  ]) assert.equal(isAllowedTestAuthoringTarget(path), true, path);
+  for (const path of [
+    "scripts/intelligence-github-native-tick.mjs",
+    "scripts/example.mjs",
+    "scripts/intelligence-recovery-supervisor.test.cjs",
+    "scripts/quality-check.test.py",
+    "scripts/secrets.test.json",
+    ".github/workflows/test.yml",
+    "src/example.test.js"
+  ]) assert.equal(isAllowedTestAuthoringTarget(path), false, path);
+  assert.equal(isAllowedAIPatchTarget("scripts/intelligence-github-native-tick.test.mjs"), false);
 });
