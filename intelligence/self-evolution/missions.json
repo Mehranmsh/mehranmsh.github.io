@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-12T06:29:57.075Z",
+  "missions": [
+    {
+      "id": "evolution-5f3046c55d1ecb4c",
+      "backlogId": "test_coverage_0a4ad60e2144",
+      "priority": "medium",
+      "capability": "music_and_studio",
+      "objective": "Add focused tests for the observed public contracts of scripts/import-additional-instruments.py.",
+      "evidence": "No conventionally paired test file was found for scripts/import-additional-instruments.py",
+      "lane": "ai_assisted",
+      "requiresAI": true,
+      "executable": false,
+      "status": "awaiting_ai_quota",
+      "reason": "focused_test_authoring_requires_semantic_code_review_and_ai_route_is_not_connected",
+      "baseSha": null,
+      "assessmentDigest": "e566fe91818828468c19f68f281e106bba5bc21447dca9adec988c34acee0c6b",
+      "recordedAt": "2026-12-12T06:29:57.075Z"
+    }
+  ]
+}
