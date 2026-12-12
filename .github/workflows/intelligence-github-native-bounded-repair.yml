@@ -109,7 +109,7 @@ jobs:
 
       - name: Execute at most one bounded repair and open PR
         env:
-          MEHRAN_WORKER_BASE_URL: ${{ vars.MEHRAN_WORKER_BASE_URL }}
+          MEHRAN_WORKER_BASE_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
         run: |
           set -euo pipefail
