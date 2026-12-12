@@ -904,3 +904,19 @@ test("multi-file patch generation is blocked before source fetch or AI quota use
   assert.equal(sourceFetches, 0);
 });
 
+
+
+test("test-authoring prompt is explicitly limited to deterministic regression tests", () => {
+  const input = {
+    baseSha,
+    objective: "Add regression coverage for the validated boundary condition.",
+    targetPath: "scripts/example.test.mjs",
+    source: 'import test from "node:test";\\n'
+  };
+  const testPrompt = buildPatchGenerationPrompt({ ...input, testAuthoring: true });
+  const repairPrompt = buildPatchGenerationPrompt(input);
+  assert.equal(testPrompt.ok, true);
+  assert.match(testPrompt.system, /TEST-AUTHORING ONLY/);
+  assert.match(testPrompt.system, /must not call live services or require credentials/);
+  assert.doesNotMatch(repairPrompt.system, /TEST-AUTHORING ONLY/);
+});
