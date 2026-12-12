@@ -78,10 +78,14 @@ test("rejects stale repair bases without invoking AI or creating a proposal", as
 });
 
 
-test("rejects queued AI-dependent missions without contacting an external provider", async () => {
+test("keeps AI-dependent missions queued when Worker credentials are not configured", async () => {
   const previous = process.cwd();
-  const root = mkdtempSync(join(tmpdir(), "mehran-native-ai-disabled-"));
+  const previousBase = process.env.MEHRAN_WORKER_BASE_URL;
+  const previousToken = process.env.MEHRAN_ORCHESTRATOR_TOKEN;
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-ai-deferred-"));
   try {
+    delete process.env.MEHRAN_WORKER_BASE_URL;
+    delete process.env.MEHRAN_ORCHESTRATOR_TOKEN;
     process.chdir(root);
     for (const dir of ["queue", "completed", "awaiting_merge", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
     mkdirSync("scripts", { recursive: true });
@@ -97,10 +101,17 @@ test("rejects queued AI-dependent missions without contacting an external provid
     }));
     const result = await executeNextGithubNativeRepair({ baseSha });
     assert.equal(result.success, false);
-    assert.match(result.error, /ai_patch_provider_not_configured_github_only/);
-    assert.deepEqual(readdirSync("intelligence/github-native/queue"), []);
-    assert.deepEqual(readdirSync("intelligence/github-native/failed"), ["mission.json"]);
+    assert.equal(result.deferred, true);
+    assert.equal(result.queued, true);
+    assert.equal(result.reason, "ai_worker_not_configured");
+    assert.equal(result.request_attempt, 0);
+    const queued = JSON.parse(readFileSync("intelligence/github-native/queue/mission.json", "utf8"));
+    assert.equal(queued.ai_request_attempt, undefined);
+    assert.deepEqual(readdirSync("intelligence/github-native/queue"), ["mission.json"]);
+    assert.deepEqual(readdirSync("intelligence/github-native/failed"), []);
   } finally {
+    if (previousBase === undefined) delete process.env.MEHRAN_WORKER_BASE_URL; else process.env.MEHRAN_WORKER_BASE_URL = previousBase;
+    if (previousToken === undefined) delete process.env.MEHRAN_ORCHESTRATOR_TOKEN; else process.env.MEHRAN_ORCHESTRATOR_TOKEN = previousToken;
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
   }
@@ -328,11 +339,15 @@ test("executes Python and JSON validators against valid and invalid files", t =>
 
 
 
-test("GitHub-only repair runner has no retired Worker or AI patch route", () => {
+test("GitHub-native AI repair uses the authenticated Worker transport and keeps multi-file fallback blocked", () => {
   const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /D1-free Worker patch route|isAllowedAIPatchTarget|multi_file_requires_ai/);
+  assert.match(source, /generateGithubNativeAIProposal/);
+  assert.match(source, /delete childEnv\.MEHRAN_ORCHESTRATOR_TOKEN/);
+  assert.match(source, /user\.name=github-actions\[bot\]/);
+  assert.match(source, /41898282\+github-actions\[bot\]@users\.noreply\.github\.com/);
+  assert.match(source, /ai_assisted_worker/);
   assert.match(source, /multi_file_requires_manual_review/);
-  assert.match(source, /ai_patch_provider_not_configured_github_only/);
+  assert.doesNotMatch(source, /ai_patch_provider_not_configured_github_only/);
 });
 
 test("multi-file deterministic missions are eligible only with explicit batch rule", () => {

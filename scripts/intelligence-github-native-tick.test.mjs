@@ -317,16 +317,16 @@ test("Python syntax and allowlisted JSON parse targets pass the diagnostic eligi
 });
 
 
-test("syntax failures are reported for protected files without making them repairable", async () => {
+test("allowlisted Python syntax findings enter the quota-gated AI lane while protected files remain manual review", async () => {
   const { buildSourceSyntaxFinding } = await import("./intelligence-github-native-tick.mjs");
   const { classifyGithubNativeFinding } = await import("./intelligence-github-native-queue.mjs");
   const allowed = buildSourceSyntaxFinding("scripts/tool.py", "invalid syntax");
   assert.equal(allowed.code, "critical_source_syntax_invalid");
   assert.equal(allowed.targetPath, "scripts/tool.py");
   const classification = classifyGithubNativeFinding(allowed);
-  assert.equal(classification.lane, "manual_review");
-  assert.equal(classification.automated, false);
-  assert.equal(classification.reason, "complex_patch_requires_ai_provider_not_configured_on_github_only_route");
+  assert.equal(classification.lane, "ai_assisted");
+  assert.equal(classification.automated, true);
+  assert.equal(classification.reason, "bounded_worker_ai_patch_with_cloudflare_quota_gate");
 
   for (const path of ["worker.js", "scripts/intelligence-github-native-tick.mjs", ".github/workflows/main.yml"]) {
     const protectedFinding = buildSourceSyntaxFinding(path, "invalid syntax");

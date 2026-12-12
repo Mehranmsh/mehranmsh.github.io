@@ -49,7 +49,7 @@ test("bounded repair is scheduled on main and remains single-run, allowlisted, a
   assert.match(dispatcher, /schedule:\s*[\s\S]*cron: "40 \* \* \* \*"/);
   assert.match(dispatcher, /github\.ref == 'refs\/heads\/main' && \(github\.event_name == 'schedule' \|\| github\.event_name == 'push' \|\| inputs\.confirm_bounded_repair == true\)/);
   assert.match(dispatcher, /concurrency:[\s\S]*group: mehran-intelligence-bounded-repair[\s\S]*cancel-in-progress: false/);
-  assert.match(dispatcher, /Execute at most one deterministic bounded repair/);
+  assert.match(dispatcher, /Execute at most one bounded repair and open PR/);
   assert.match(dispatcher, /gh workflow run intelligence-github-native-pr-verifier\.yml/);
   assert.match(dispatcher, /MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED: "false"/);
 });
