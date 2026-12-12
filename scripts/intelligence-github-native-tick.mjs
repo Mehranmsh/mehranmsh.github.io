@@ -996,8 +996,30 @@ function maskJavaScriptCommentsAndStrings(source) {
     }
     if (c === "'" || c === '"') {
       quote = c; escaped = false;
-      const prefix = chars.slice(0, i).join("").replace(/\s+$/, "");
-      if (/(?:\bfrom|\bimport|\brequire(?:\s*\.\s*resolve)?)\s*\(?$/.test(prefix)) {
+      // Inspect only the immediately preceding tokens. Building the entire
+      // prefix for every quote made this scan quadratic on large source files.
+      let cursor = i - 1;
+      while (cursor >= 0 && /\s/.test(chars[cursor])) cursor -= 1;
+      if (chars[cursor] === "(") {
+        cursor -= 1;
+        while (cursor >= 0 && /\s/.test(chars[cursor])) cursor -= 1;
+      }
+      const readPreviousWord = () => {
+        const end = cursor + 1;
+        while (cursor >= 0 && /[A-Za-z_$]/.test(chars[cursor])) cursor -= 1;
+        return chars.slice(cursor + 1, end).join("");
+      };
+      let previousWord = readPreviousWord();
+      let importSpecifier = previousWord === "from" || previousWord === "import" || previousWord === "require";
+      if (!importSpecifier && previousWord === "resolve") {
+        while (cursor >= 0 && /\s/.test(chars[cursor])) cursor -= 1;
+        if (chars[cursor] === ".") {
+          cursor -= 1;
+          while (cursor >= 0 && /\s/.test(chars[cursor])) cursor -= 1;
+          importSpecifier = readPreviousWord() === "require";
+        }
+      }
+      if (importSpecifier) {
         let end = i + 1, esc = false;
         while (end < text.length) { const x = text[end]; if (esc) { esc = false; end += 1; continue; } if (x === "\\") { esc = true; end += 1; continue; } if (x === quote) break; end += 1; }
         i = end; canStartRegex = false;
