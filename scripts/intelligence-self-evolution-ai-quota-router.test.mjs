@@ -90,3 +90,19 @@ test("non-ok inference releases quota and preserves provider error code", async 
   assert.equal(result.quotaReservationReleased, true);
   assert.equal(released, true);
 });
+
+test("multi-file inference reserves the higher bounded credit amount", async () => {
+  const reservations = [];
+  const runAI = createQuotaGuardedIntelligenceAI({
+    env: {},
+    reserveBudget: async (_env, credits, product) => {
+      reservations.push({ credits, product });
+      return { allowed: true, reservationId: "reservation", dayKey: "2026-12-12" };
+    },
+    runAI: async () => ({ ok: true, text: "valid" })
+  });
+  const result = await runAI({ maxTokens: 4500 });
+  assert.equal(result.ok, true);
+  assert.equal(result.quotaReservedCredits, 180);
+  assert.deepEqual(reservations, [{ credits: 180, product: "intelligence" }]);
+});
