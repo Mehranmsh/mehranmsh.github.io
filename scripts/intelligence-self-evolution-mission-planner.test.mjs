@@ -58,12 +58,13 @@ test("planner skips backlog items already persisted in the durable mission state
     { id: "hourly_repair_schedule", priority: "critical", evidence: "protected" }
   ];
   const first = planNextSelfEvolutionMission(backlog, { assessmentDigest: "digest" });
+  assert.equal(first.selected.backlogId, "hourly_repair_schedule");
   const second = planNextSelfEvolutionMission(backlog, {
     assessmentDigest: "digest",
     excludedBacklogIds: [first.selected.backlogId]
   });
   assert.notEqual(second.status, "empty");
-  assert.equal(second.selected.backlogId, "hourly_repair_schedule");
+  assert.equal(second.selected.backlogId, "test_coverage_aaaaaaaaaaaa");
   assert.equal(second.remaining, 1);
   assert.equal(planNextSelfEvolutionMission(backlog, {
     excludedBacklogIds: backlog.map(item => item.id)
