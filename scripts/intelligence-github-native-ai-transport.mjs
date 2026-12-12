@@ -7,16 +7,18 @@ const ENDPOINT = "/agent/v1/github-native/patch-proposals/generate";
 const MAX_RESPONSE_BYTES = 48 * 1024;
 const DEFERRED_HTTP = new Set([401, 403, 408, 425, 429, 500, 502, 503, 504]);
 
-function fail(code, deferred = false) {
-  return { ok: false, code, deferred };
+function fail(code, deferred = false, advanceRequestId = false) {
+  return { ok: false, code, deferred, advanceRequestId };
 }
 
-export function buildGithubNativeAIRequestId({ baseSha, objective, targetPaths } = {}) {
+export function buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, attempt = 0 } = {}) {
+  const safeAttempt = Number.isSafeInteger(attempt) && attempt >= 0 && attempt <= 10000 ? attempt : 0;
   const identity = JSON.stringify({
     schemaVersion: 1,
     baseSha,
     objective: String(objective || "").trim(),
-    targetPaths
+    targetPaths,
+    attempt: safeAttempt
   });
   return createHash("sha256").update(identity, "utf8").digest("hex");
 }
@@ -66,6 +68,7 @@ export async function generateGithubNativeAIProposal({
   baseSha,
   objective,
   targetPaths,
+  attempt = 0,
   env = process.env,
   fetchImpl = fetch,
   timeoutMs = 25000
@@ -91,7 +94,7 @@ export async function generateGithubNativeAIProposal({
     return fail("ai_worker_url_invalid");
   }
 
-  const requestId = buildGithubNativeAIRequestId({ baseSha, objective, targetPaths });
+  const requestId = buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, attempt });
   let response;
   try {
     response = await fetchImpl(new URL(ENDPOINT, base).toString(), {
@@ -113,11 +116,14 @@ export async function generateGithubNativeAIProposal({
     const providerCode = typeof payload?.error === "string"
       ? payload.error.match(/([a-z0-9_]{3,64})$/i)?.[1]?.toLowerCase()
       : "";
+    if (response.status === 409 && providerCode === "patch_request_in_progress") {
+      return fail(providerCode, true, false);
+    }
     if (response.status === 429 || providerCode === "ai_budget_exhausted") {
-      return fail("ai_budget_exhausted", true);
+      return fail("ai_budget_exhausted", true, true);
     }
     if (DEFERRED_HTTP.has(response.status)) {
-      return fail(providerCode || ("ai_worker_http_" + response.status), true);
+      return fail(providerCode || ("ai_worker_http_" + response.status), true, true);
     }
     return fail(providerCode || "ai_worker_request_rejected");
   }
