@@ -75,6 +75,21 @@ test("JavaScript relative-import diagnosis ignores comments and ordinary strings
 });
 
 
+test("JavaScript relative-import masking recognizes require.resolve without copying the source prefix", async () => {
+  const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
+  const checks = inspectJavaScriptRelativeImports("src/consumer.mjs", [
+    'require.resolve /* comment */ ( "./resolved.cjs" );',
+    'require /* comment */ . resolve ( "./resolved-spaced.cjs" );',
+    'const ordinary = "not an import: ./ignored.mjs";',
+    'import /* comment */ ( "./dynamic.mjs" );'
+  ].join("\\n"), () => false);
+  assert.deepEqual(checks.map(item => item.target), [
+    "./resolved.cjs",
+    "./resolved-spaced.cjs",
+    "./dynamic.mjs"
+  ]);
+});
+
 test("JavaScript relative-import diagnosis preserves specifiers after comments between import keywords and strings", async () => {
   const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
   const expected = [
