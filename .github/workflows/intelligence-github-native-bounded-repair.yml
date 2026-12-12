@@ -88,7 +88,45 @@ jobs:
           cat "$RUNNER_TEMP/github-native-repair.json" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Persist durable queue and repair outcomes
+
+      - name: Dispatch independent verifier for the exact repair PR SHA
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPAIR_RESULT_PATH: ${{ runner.temp }}/github-native-repair.json
+        run: |
+          set -euo pipefail
+          if [ ! -s "$REPAIR_RESULT_PATH" ]; then
+            echo "No repair result was produced; verifier dispatch is not applicable."
+            exit 0
+          fi
+          PR_NUMBER="$(node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const source = readFileSync(process.env.REPAIR_RESULT_PATH, "utf8");
+            const matches = [...source.matchAll(/"pr_number"\\s*:\\s*(\\d+)/g)];
+            const number = Number(matches.at(-1)?.[1] || 0);
+            if (!Number.isSafeInteger(number) || number < 1) process.exit(0);
+            process.stdout.write(String(number));
+          ')"
+          if [ -z "$PR_NUMBER" ]; then
+            echo "No bounded repair PR was created; nothing to verify."
+            exit 0
+          fi
+          PR_JSON="$(gh pr view "$PR_NUMBER" --repo "${GITHUB_REPOSITORY}" --json state,baseRefName,headRefName,headRefOid)"
+          EXPECTED_HEAD_SHA="$(node -e '
+            const p = JSON.parse(process.argv[1]);
+            if (p.state !== "OPEN" || p.baseRefName !== "main" ||
+                !/^intelligence\\/github-native-[a-z0-9-]{1,48}$/.test(p.headRefName || "") ||
+                !/^[a-f0-9]{40}$/.test(p.headRefOid || "")) {
+              throw new Error("repair PR is not eligible for independent verification");
+            }
+            process.stdout.write(p.headRefOid);
+          ' "$PR_JSON")"
+          gh workflow run intelligence-github-native-pr-verifier.yml \
+            --repo "${GITHUB_REPOSITORY}" --ref main \
+            -f "pr_number=$PR_NUMBER" -f "expected_head_sha=$EXPECTED_HEAD_SHA"
+          echo "Dispatched exact-SHA verifier for PR #$PR_NUMBER ($EXPECTED_HEAD_SHA)."
+\n      - name: Persist durable queue and repair outcomes
         if: always() && steps.checkout_main.outcome == 'success'
         env:
           STATE_BRANCH: intelligence-state
