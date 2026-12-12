@@ -30,6 +30,7 @@ jobs:
       GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"
       MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED: "false"
       MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER: "true"
+      MEHRAN_REPAIR_PROFILE: "true"
       MEHRAN_REPAIR_DOCKER_IMAGE: mehran-repair-runner:${{ github.sha }}
       GH_TOKEN: ${{ github.token }}
       GITHUB_TOKEN: ${{ github.token }}

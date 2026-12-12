@@ -27,10 +27,15 @@ const IMAGE = process.env.MEHRAN_REPAIR_DOCKER_IMAGE || "node:22-alpine@sha256:1
 const DOCKER = process.env.MEHRAN_REPAIR_DOCKER_BIN || "docker";
 
 function run(command, args, { cwd, timeout = 120000, allowFailure = false } = {}) {
+  const started = performance.now();
   const result = spawnSync(command, args, {
     cwd, encoding: "utf8", timeout, maxBuffer: 2 * 1024 * 1024,
     env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }
   });
+  if (process.env.MEHRAN_REPAIR_PROFILE === "true") {
+    // Log command category and duration only; never print arguments or output.
+    console.log("[github-native-repair-profile] " + command + ": " + (performance.now() - started).toFixed(1) + "ms");
+  }
   if (!allowFailure && (result.error || result.status !== 0)) {
     throw new Error(String(result.error?.message || result.stderr || result.stdout || command + "_failed").slice(-1800));
   }
