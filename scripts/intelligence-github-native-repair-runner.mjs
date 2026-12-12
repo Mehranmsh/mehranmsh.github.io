@@ -319,7 +319,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     const branch = "intelligence/github-native-" + safeId;
     run("git", ["switch", "-c", branch], { cwd: workspace });
     run("git", ["add", "--", ...targetPaths], { cwd: workspace });
-    run("git", ["-c", "user.name=Mehranmsh Intelligence", "-c", "user.email=actions@users.noreply.github.com",
+    run("git", ["-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
       "commit", "-m", "INTELLIGENCE: " + proposal.summary.slice(0, 100)], { cwd: workspace });
     run("git", ["push", "origin", "HEAD:refs/heads/" + branch], { cwd: workspace, timeout: 120000 });
 
