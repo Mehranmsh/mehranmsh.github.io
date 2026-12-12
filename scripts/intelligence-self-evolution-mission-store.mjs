@@ -1,0 +1,86 @@
+/**
+ * Durable, idempotent persistence for self-evolution plans.
+ * Plans are recorded as pending work only; this module never executes or patches them.
+ */
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { pathToFileURL } from "node:url";
+
+export const SELF_EVOLUTION_STATE_SCHEMA = 1;
+const MAX_RECORDED_MISSIONS = 250;
+const ALLOWED_STATUSES = new Set(["awaiting_ai_quota", "manual_review"]);
+
+function stableDigest(value) {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
+export function readSelfEvolutionMissionState(statePath) {
+  if (!existsSync(statePath)) return { schemaVersion: SELF_EVOLUTION_STATE_SCHEMA, missions: [] };
+  const state = JSON.parse(readFileSync(statePath, "utf8"));
+  if (!state || state.schemaVersion !== SELF_EVOLUTION_STATE_SCHEMA || !Array.isArray(state.missions)) {
+    throw new Error("self_evolution_state_schema_invalid");
+  }
+  if (state.missions.length > MAX_RECORDED_MISSIONS) throw new Error("self_evolution_state_limit_exceeded");
+  return state;
+}
+
+export function recordSelfEvolutionMissionPlan({ assessment, statePath, recordedAt = new Date().toISOString() } = {}) {
+  if (!assessment || typeof assessment !== "object" || Array.isArray(assessment)) throw new TypeError("assessment_required");
+  if (typeof statePath !== "string" || !statePath) throw new TypeError("state_path_required");
+  const plan = assessment.missionPlan;
+  if (!plan || plan.mode !== "self_evolution_mission_plan" || plan.status !== "planned_not_executed") {
+    return { recorded: false, reason: "no_actionable_mission_plan", total: readSelfEvolutionMissionState(statePath).missions.length };
+  }
+  const selected = plan.selected;
+  if (!selected || typeof selected.id !== "string" || !/^evolution-[a-f0-9]{16}$/.test(selected.id) ||
+      typeof selected.backlogId !== "string" || !selected.backlogId ||
+      typeof selected.objective !== "string" || !selected.objective ||
+      !["ai_assisted", "manual_review"].includes(selected.lane) ||
+      selected.executable !== false) {
+    throw new Error("self_evolution_plan_rejected_by_store_policy");
+  }
+  const status = selected.lane === "ai_assisted" ? "awaiting_ai_quota" : "manual_review";
+  if (!ALLOWED_STATUSES.has(status)) throw new Error("self_evolution_status_not_allowed");
+
+  const state = readSelfEvolutionMissionState(statePath);
+  const existing = state.missions.find(item => item.id === selected.id);
+  if (existing) return { recorded: false, duplicate: true, status: existing.status, missionId: existing.id, total: state.missions.length };
+
+  const mission = {
+    id: selected.id,
+    backlogId: selected.backlogId,
+    priority: String(selected.priority || "low"),
+    capability: String(selected.capability || "general"),
+    objective: selected.objective.slice(0, 300),
+    evidence: String(selected.evidence || "").slice(0, 300),
+    lane: selected.lane,
+    requiresAI: selected.requiresAI === true,
+    executable: false,
+    status,
+    reason: String(selected.reason || "not_executable_without_separate_approval_route").slice(0, 240),
+    baseSha: /^[a-f0-9]{40}$/.test(String(selected.baseSha || "")) ? selected.baseSha : null,
+    assessmentDigest: String(assessment.digest || "").slice(0, 64),
+    recordedAt
+  };
+  if (mission.assessmentDigest && !/^[a-f0-9]{64}$/.test(mission.assessmentDigest)) {
+    throw new Error("assessment_digest_invalid");
+  }
+  const next = [...state.missions, mission].slice(-MAX_RECORDED_MISSIONS);
+  const output = { schemaVersion: SELF_EVOLUTION_STATE_SCHEMA, updatedAt: recordedAt, missions: next };
+  mkdirSync(dirname(statePath), { recursive: true });
+  const temporaryPath = statePath + ".tmp-" + process.pid + "-" + stableDigest(mission).slice(0, 8);
+  writeFileSync(temporaryPath, JSON.stringify(output, null, 2) + "\n", { flag: "wx" });
+  renameSync(temporaryPath, statePath);
+  return { recorded: true, missionId: mission.id, status, total: next.length };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const args = process.argv.slice(2);
+  const get = name => { const index = args.indexOf(name); return index >= 0 ? args[index + 1] : ""; };
+  const assessmentPath = get("--assessment");
+  const statePath = get("--state");
+  if (!assessmentPath || !statePath) throw new Error("usage: node intelligence-self-evolution-mission-store.mjs --assessment FILE --state FILE");
+  const assessment = JSON.parse(readFileSync(assessmentPath, "utf8"));
+  process.stdout.write(JSON.stringify(recordSelfEvolutionMissionPlan({ assessment, statePath })) + "\n");
+}
