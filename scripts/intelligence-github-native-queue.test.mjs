@@ -371,14 +371,14 @@ test("multi-file complex findings remain diagnostic-only without an AI provider"
 });
 
 
-test("Python syntax and JSON parse findings require manual review without an AI provider", () => {
+test("allowlisted Python syntax and JSON parse findings enter the quota-gated AI lane", () => {
   for (const finding of [
     { severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/tool.py" },
     { severity: "high", code: "repository_json_invalid", targetPath: "scripts/settings.json" }
   ]) {
     const classification = classifyGithubNativeFinding(finding);
-    assert.equal(classification.lane, "manual_review");
-    assert.equal(classification.automated, false);
+    assert.equal(classification.lane, "ai_assisted");
+    assert.equal(classification.automated, true);
   }
   for (const finding of [
     { severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/quality-check.py" },
@@ -389,7 +389,7 @@ test("Python syntax and JSON parse findings require manual review without an AI 
 });
 
 
-test("single Python syntax and JSON parse failures remain non-repairable without an AI provider", () => {
+test("single allowlisted Python syntax and JSON parse failures become quota-gated AI repair missions", () => {
   const baseSha = "c".repeat(40);
   const python = buildGithubNativeSelfRepairMission({
     baseSha, findings: [{ severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/tool.py", detail: "invalid syntax" }]
@@ -397,15 +397,17 @@ test("single Python syntax and JSON parse failures remain non-repairable without
   const json = buildGithubNativeSelfRepairMission({
     baseSha, findings: [{ severity: "high", code: "repository_json_invalid", targetPath: "scripts/settings.json", detail: "unexpected token" }]
   });
-  assert.equal(python.mission.mode, "read_only_diagnostic");
-  assert.equal(python.mission.ai_required, false);
-  assert.equal(json.mission.mode, "read_only_diagnostic");
-  assert.equal(json.mission.ai_required, false);
+  for (const result of [python, json]) {
+    assert.equal(result.mission.mode, "bounded_app_repair");
+    assert.equal(result.mission.scope.ai_patch_allowed, true);
+    assert.equal(result.mission.ai_required, true);
+    assert.equal(result.mission.d1_required, false);
+  }
   assert.match(json.mission.objective, /settings\.json/);
 });
 
 
-test("Python relative-import findings remain manual-review without an AI provider", () => {
+test("allowlisted Python relative-import findings enter the quota-gated AI lane", () => {
   const baseSha = "d".repeat(40);
   const finding = {
     severity: "high",
@@ -415,14 +417,14 @@ test("Python relative-import findings remain manual-review without an AI provide
     detail: "scripts/tool.py -> .helpers"
   };
   const classification = classifyGithubNativeFinding(finding);
-  assert.equal(classification.lane, "manual_review");
-  assert.equal(classification.automated, false);
+  assert.equal(classification.lane, "ai_assisted");
+  assert.equal(classification.automated, true);
   const result = buildGithubNativeSelfRepairMission({ baseSha, findings: [finding] });
-  assert.equal(result.mission.mode, "read_only_diagnostic");
-  assert.equal(result.mission.scope.patch_target_path, undefined);
-  assert.equal(result.mission.scope.ai_patch_allowed, undefined);
-  assert.equal(result.mission.ai_required, false);
-  assert.match(result.mission.objective, /unresolved relative import/);
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(result.mission.scope.patch_target_path, "scripts/tool.py");
+  assert.equal(result.mission.scope.ai_patch_allowed, true);
+  assert.equal(result.mission.ai_required, true);
+  assert.match(result.mission.objective, /python_relative_import_target_missing/);
   assert.match(result.mission.objective, /\.helpers/);
 
   const protectedFinding = {
@@ -437,9 +439,10 @@ test("Python relative-import findings remain manual-review without an AI provide
 });
 
 
-test("GitHub-native mission builder contains no retired Cloudflare repair provider", () => {
+test("GitHub-native mission builder uses only the target allowlist and contains no Worker client", () => {
   const source = readFileSync(new URL("./intelligence-github-native-queue.mjs", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /cloudflare_workers_ai|workers_ai|isAllowedAIPatchTarget|fetchGithubNativeAiPatchProposal|ai_patch_provider/i);
+  assert.match(source, /isAllowedAIPatchTarget/);
+  assert.doesNotMatch(source, /cloudflare_workers_ai|workers_ai|fetchGithubNativeAiPatchProposal|ai_patch_provider/i);
 });
 
 test("same-code deterministic findings in two to four distinct files become one bounded batch mission", async () => {
