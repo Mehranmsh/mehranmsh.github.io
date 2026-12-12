@@ -115,8 +115,9 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
 
   let repairObjective = "";
   if (aiTarget) {
+    const specifier = String(single.missingSpecifier || "").replace(/[^a-zA-Z0-9._/@+-]/g, "").slice(0, 120);
     repairObjective = ("Repair the confirmed " + single.code + " finding in " + aiTarget +
-      (single.missingSpecifier ? ". Missing import: " + String(single.missingSpecifier).slice(0, 120) : "")).slice(0, 780);
+      (specifier ? ". Missing import: " + specifier : "")).slice(0, 780);
   } else if (deterministicTarget && single.code === "standalone_debugger_statement") {
     repairObjective = "Remove the single confirmed standalone debugger statement.";
   } else if (deterministicTarget && single.code === "single_trailing_whitespace_line") {
