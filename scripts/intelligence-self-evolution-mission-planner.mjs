@@ -3,11 +3,20 @@
  * Planning is read-only: it never queues, patches, or executes repository changes.
  */
 import { createHash } from "node:crypto";
+import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
 
 const PRIORITY = Object.freeze({ critical: 0, high: 1, medium: 2, low: 3 });
 
 function classifyCandidate(item) {
   if (/^test_coverage_[a-f0-9]{12}$/.test(String(item?.id || ""))) {
+    if (!isAllowedTestAuthoringTarget(item?.targetPath)) {
+      return {
+        lane: "manual_review",
+        requiresAI: false,
+        executable: false,
+        reason: "test_authoring_target_missing_or_disallowed"
+      };
+    }
     return {
       lane: "ai_assisted",
       requiresAI: true,
@@ -47,7 +56,7 @@ export function planNextSelfEvolutionMission(backlog = [], { assessmentDigest = 
     return { schemaVersion: 1, mode: "self_evolution_mission_plan", status: "empty", selected: null, remaining: 0 };
   }
   const routing = classifyCandidate(item);
-  const stableInput = JSON.stringify({ id: item.id, evidence: item.evidence || "", assessmentDigest });
+  const stableInput = JSON.stringify({ id: item.id, evidence: item.evidence || "", targetPath: item.targetPath || "", assessmentDigest });
   const missionId = "evolution-" + createHash("sha256").update(stableInput).digest("hex").slice(0, 16);
   return {
     schemaVersion: 1,
@@ -60,6 +69,7 @@ export function planNextSelfEvolutionMission(backlog = [], { assessmentDigest = 
       capability: item.capability || "general",
       objective: String(item.objective || "Review the evidence-backed improvement candidate.").slice(0, 300),
       evidence: String(item.evidence || "").slice(0, 300),
+      ...(isAllowedTestAuthoringTarget(item.targetPath) ? { targetPath: item.targetPath } : {}),
       lane: routing.lane,
       requiresAI: routing.requiresAI,
       executable: routing.executable,

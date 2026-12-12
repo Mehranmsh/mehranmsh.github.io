@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
 
 export const SELF_EVOLUTION_STATE_SCHEMA = 1;
 const MAX_RECORDED_MISSIONS = 250;
@@ -37,7 +38,8 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
       typeof selected.backlogId !== "string" || !selected.backlogId ||
       typeof selected.objective !== "string" || !selected.objective ||
       !["ai_assisted", "manual_review"].includes(selected.lane) ||
-      selected.executable !== false) {
+      selected.executable !== false ||
+      (selected.lane === "ai_assisted" && !isAllowedTestAuthoringTarget(selected.targetPath))) {
     throw new Error("self_evolution_plan_rejected_by_store_policy");
   }
   const status = selected.lane === "ai_assisted" ? "awaiting_ai_quota" : "manual_review";
@@ -54,6 +56,7 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
     capability: String(selected.capability || "general"),
     objective: selected.objective.slice(0, 300),
     evidence: String(selected.evidence || "").slice(0, 300),
+    ...(isAllowedTestAuthoringTarget(selected.targetPath) ? { targetPath: selected.targetPath } : {}),
     lane: selected.lane,
     requiresAI: selected.requiresAI === true,
     executable: false,

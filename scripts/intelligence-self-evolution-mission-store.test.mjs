@@ -15,7 +15,7 @@ function fixture(lane = "ai_assisted", id = "evolution-0123456789abcdef") {
         id, backlogId: "test_coverage_0123456789ab", priority: "high",
         capability: "repair", objective: "Add focused tests.", evidence: "No paired tests.",
         lane, requiresAI: lane === "ai_assisted", executable: false,
-        reason: "Execution is not enabled.", baseSha: "b".repeat(40)
+        reason: "Execution is not enabled.", targetPath: "scripts/example.test.mjs", baseSha: "b".repeat(40)
       }
     }
   };
@@ -31,6 +31,7 @@ test("records AI-assisted plans as awaiting quota, never executable", () => {
     assert.equal(state.missions[0].status, "awaiting_ai_quota");
     assert.equal(state.missions[0].executable, false);
     assert.equal(state.missions[0].requiresAI, true);
+    assert.equal(state.missions[0].targetPath, "scripts/example.test.mjs");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -74,5 +75,14 @@ test("does not create state when the assessment has no mission", () => {
     const result = recordSelfEvolutionMissionPlan({ assessment: { missionPlan: { status: "empty" } }, statePath: path });
     assert.equal(result.recorded, false);
     assert.equal(result.reason, "no_actionable_mission_plan");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("rejects AI test-authoring plans with a production target", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-"));
+  try {
+    const bad = fixture();
+    bad.missionPlan.selected.targetPath = "worker.js";
+    assert.throws(() => recordSelfEvolutionMissionPlan({ assessment: bad, statePath: join(root, "missions.json") }), /rejected/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
