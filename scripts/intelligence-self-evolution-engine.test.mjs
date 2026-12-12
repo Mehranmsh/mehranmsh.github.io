@@ -31,6 +31,7 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
     assert.ok(report.summary.sourceFiles >= 4);
     assert.ok(report.capabilities.orchestration >= 1);
     assert.ok(report.backlog.some(item => item.evidence.includes("scripts/intelligence-new-capability.mjs")));
+    assert.ok(report.backlog.some(item => item.targetPath === "scripts/intelligence-new-capability.mjs"));
     assert.equal(report.guardrails.sourceMutation, false);
     assert.equal(report.guardrails.secretAccess, false);
     assert.equal(report.missionPlan.mode, "self_evolution_mission_plan");
