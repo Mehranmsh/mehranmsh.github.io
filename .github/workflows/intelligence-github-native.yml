@@ -26,6 +26,8 @@ on:
       - "scripts/intelligence-github-native-patch-generation.mjs"
       - "scripts/intelligence-github-native-patch-generation.test.mjs"
       - "scripts/intelligence-github-native-queue.test.mjs"
+      - "scripts/intelligence-self-evolution-engine.mjs"
+      - "scripts/intelligence-self-evolution-engine.test.mjs"
       - "scripts/intelligence-github-native-repair-runner.test.mjs"
       - "index.html"
       - "music-studio.html"
