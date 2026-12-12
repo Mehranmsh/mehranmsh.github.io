@@ -3,6 +3,14 @@ name: MEHRAN INTELLIGENCE self-evolution mission planning
 on:
   schedule:
     - cron: "50 * * * *"
+  # Kick planning after relevant main-branch workflow or planner changes.
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/intelligence-self-evolution-planner.yml"
+      - "scripts/intelligence-self-evolution-engine.mjs"
+      - "scripts/intelligence-self-evolution-mission-planner.mjs"
+      - "scripts/intelligence-self-evolution-mission-store.mjs"
   workflow_dispatch:
 
 permissions:
