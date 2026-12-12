@@ -1,5 +1,5 @@
 import { generatePatchArtifact } from "./intelligence-patch-generation-service.mjs";
-import { isAllowedAIPatchTarget } from "./intelligence-patch-policy.mjs";
+import { isAllowedAIPatchTarget, isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
 import {
   getPrivatePatchArtifactPath,
   getVerifiedPrivatePatchArtifactAtPath,
@@ -24,11 +24,12 @@ async function digestText(value) {
 function validBody(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return false;
   const keys = Object.keys(body).sort().join(",");
-  const single = keys === "baseSha,objective,requestId,targetPath";
+  const single = keys === "baseSha,objective,requestId,targetPath" || keys === "baseSha,lane,objective,requestId,targetPath";
   const multi = keys === "baseSha,objective,requestId,targetPaths";
   if (!single && !multi) return false;
   const paths = single ? [body.targetPath] : body.targetPaths;
-  return SHA.test(String(body.baseSha || "")) &&
+  const laneValid = body.lane === undefined || body.lane === "test_authoring";
+  return laneValid && SHA.test(String(body.baseSha || "")) &&
     REQUEST_ID.test(String(body.requestId || "")) &&
     typeof body.objective === "string" &&
     body.objective.trim().length >= 12 && body.objective.length <= 800 &&
@@ -80,11 +81,16 @@ export async function generateGithubNativePatchProposal({
 
   const allowAiFallback = env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true" ||
     env?.MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED === "true";
-  if (Array.isArray(body.targetPaths) && !targetPaths.every(isAllowedAIPatchTarget)) {
-    return fail("ai_patch_target_not_allowed");
-  }
+  const testAuthoring = body.lane === "test_authoring";
+  const targetAllowed = testAuthoring
+    ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
+    : targetPaths.every(isAllowedAIPatchTarget);
+  if (!targetAllowed) return fail(testAuthoring ? "test_authoring_target_not_allowed" : "ai_patch_target_not_allowed");
   const guardedRunAI = async input => {
-    if (!targetPaths.every(isAllowedAIPatchTarget)) return fail("ai_patch_target_not_allowed");
+    const stillAllowed = testAuthoring
+      ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
+      : targetPaths.every(isAllowedAIPatchTarget);
+    if (!stillAllowed) return fail(testAuthoring ? "test_authoring_target_not_allowed" : "ai_patch_target_not_allowed");
     return runAI(input);
   };
   const generated = await generatePatchArtifact({
@@ -94,6 +100,7 @@ export async function generateGithubNativePatchProposal({
     targetPath: targetPaths[0],
     ...(Array.isArray(body.targetPaths) ? { targetPaths } : {}),
     allowAiFallback,
+    allowTestAuthoring: testAuthoring,
     runAI: guardedRunAI,
     fetchImpl,
     now
