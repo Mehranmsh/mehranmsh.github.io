@@ -84,6 +84,14 @@ jobs:
           MEHRAN_SKIP_FULL_REPOSITORY_SCAN_TEST: "true"
         run: node --test scripts/intelligence-github-native-policy.test.mjs scripts/intelligence-github-native-html-script-assets.test.mjs scripts/intelligence-github-native-css-assets.test.mjs scripts/intelligence-github-native-html-media-assets.test.mjs scripts/intelligence-github-native-scan-completeness.test.mjs scripts/intelligence-github-native-patch-request-store.test.mjs scripts/intelligence-github-native-patch-generation.test.mjs scripts/intelligence-github-native-queue.test.mjs scripts/intelligence-github-native-repair-runner.test.mjs
 
+      - name: Assess application capabilities and self-evolution opportunities
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-self-evolution-engine.mjs > "$RUNNER_TEMP/self-evolution-assessment.json"
+          node -e 'const r=require(process.env.RUNNER_TEMP+"/self-evolution-assessment.json"); console.log("[self-evolution] "+JSON.stringify(r.summary));' 
+          echo "## Self-evolution assessment" >> "$GITHUB_STEP_SUMMARY"
+          node -e 'const r=require(process.env.RUNNER_TEMP+"/self-evolution-assessment.json"); console.log(JSON.stringify({summary:r.summary,capabilities:r.capabilities,backlog:r.backlog.slice(0,12)},null,2))' >> "$GITHUB_STEP_SUMMARY"
+
       - name: Run GitHub-native tick (diagnostics and self-repair orchestration)
         id: tick
         env:
@@ -138,6 +146,7 @@ jobs:
           name: github-native-tick
           path: |
             ${{ runner.temp }}/github-native-tick.json
+            ${{ runner.temp }}/self-evolution-assessment.json
             ${{ runner.temp }}/inbox-bridge.json
           if-no-files-found: warn
           retention-days: 7
