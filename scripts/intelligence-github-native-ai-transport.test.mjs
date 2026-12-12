@@ -131,13 +131,15 @@ test("rejects an artifact whose digest or target does not match the request", as
   assert.equal(result.code, "ai_patch_artifact_verification_failed");
 });
 
-test("rejects protected or out-of-scope targets before network access", async () => {
-  let calls = 0;
-  const result = await generateGithubNativeAIProposal({
-    baseSha: BASE, objective: OBJECTIVE, targetPaths: ["scripts/intelligence-agent.mjs"],
-    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
-    fetchImpl: async () => { calls++; throw new Error("must not call"); }
-  });
-  assert.equal(result.code, "ai_patch_request_out_of_scope");
-  assert.equal(calls, 0);
+test("rejects protected source and JSON configuration targets before network access", async () => {
+  for (const targetPath of ["scripts/intelligence-agent.mjs", "scripts/settings.json"]) {
+    let calls = 0;
+    const result = await generateGithubNativeAIProposal({
+      baseSha: BASE, objective: OBJECTIVE, targetPaths: [targetPath],
+      env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+      fetchImpl: async () => { calls++; throw new Error("must not call"); }
+    });
+    assert.equal(result.code, "ai_patch_request_out_of_scope");
+    assert.equal(calls, 0);
+  }
 });
