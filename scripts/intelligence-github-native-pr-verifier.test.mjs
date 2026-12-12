@@ -8,6 +8,8 @@ const rules = readFileSync(".github/workflows/quality-checks.yml", "utf8");
 
 test("verifier is manually dispatched with narrow write permissions", () => {
   assert.match(verifier, /workflow_dispatch:/);
+  assert.match(verifier, /context\.payload\.inputs/);
+  assert.doesNotMatch(verifier, /core\.getInput\("pr_number"\)/);
   assert.match(verifier, /checks: write/);
   assert.match(verifier, /pull-requests: write/);
   assert.match(verifier, /contents: read/);
