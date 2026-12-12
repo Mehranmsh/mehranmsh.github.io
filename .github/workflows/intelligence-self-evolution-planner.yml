@@ -61,14 +61,18 @@ jobs:
           set -euo pipefail
           node scripts/intelligence-self-evolution-engine.mjs > "$ASSESSMENT_PATH"
           node --input-type=module <<'NODE'
-          import { existsSync, readFileSync, writeFileSync } from "node:fs";
+          import { execFileSync } from "node:child_process";
+          import { readFileSync, writeFileSync } from "node:fs";
           import { planNextSelfEvolutionMission } from "./scripts/intelligence-self-evolution-mission-planner.mjs";
           import { readSelfEvolutionMissionState } from "./scripts/intelligence-self-evolution-mission-store.mjs";
           const report = JSON.parse(readFileSync(process.env.ASSESSMENT_PATH, "utf8"));
           const state = readSelfEvolutionMissionState(process.env.STATE_PATH);
           const excludedBacklogIds = state.missions.map(mission => mission.backlogId);
+          const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
+          if (!/^[a-f0-9]{40}$/.test(baseSha)) throw new Error("self_evolution_base_sha_invalid");
           report.missionPlan = planNextSelfEvolutionMission(report.backlog, {
             assessmentDigest: report.digest,
+            baseSha,
             excludedBacklogIds
           });
           report.summary.persistedMissions = state.missions.length;
