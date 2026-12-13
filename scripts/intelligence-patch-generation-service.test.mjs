@@ -939,6 +939,7 @@ test("test-authoring creates a new test file using its implementation source wit
   ].join("\n");
   const fetched = [];
   let promptText = "";
+  let initialSystemPrompt = "";
   let observedMaxTokens = 0;
   let aiCalls = 0;
   const result = await generatePatchArtifact({
