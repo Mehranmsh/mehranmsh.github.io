@@ -56,4 +56,5 @@ test("accepts only explicitly scoped test-authoring missions", () => {
   assert.equal(isBoundedTestAuthoringMission(mission), true);
   assert.equal(isBoundedTestAuthoringMission({ ...mission, scope: { ...mission.scope, test_target_path: "worker.js" } }), false);
   assert.equal(isBoundedTestAuthoringMission({ ...mission, ai_required: false }), false);
+  assert.equal(isBoundedTestAuthoringMission({ ...mission, scope: { ...mission.scope, source_target_path: "scripts/other.mjs" } }), false);
 });
