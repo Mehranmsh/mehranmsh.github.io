@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTestContent } from "./intelligence-test-authoring-executor.mjs";
+import { buildTestContent, buildIsolatedTestDiagnostics } from "./intelligence-test-authoring-executor.mjs";
 
 const SHA="b".repeat(40);
 const PATH="scripts/example.test.mjs";
@@ -34,4 +34,34 @@ test("rejects deletion or replacement hunks for a new test file",()=>{
 test("rejects non-test and protected test targets",()=>{
   const diff=["--- a/worker.js","+++ b/worker.js","@@ -0,0 +1,1 @@","+test",""].join("\n");
   assert.throws(()=>buildTestContent({baseSha:SHA,targetPath:"worker.js",summary:SUMMARY,diff,source:null}));
+});
+
+test("preserves bounded Docker and TAP failure evidence without exposing secrets",()=>{
+  const diagnostics=buildIsolatedTestDiagnostics({
+    test:{
+      status:1,signal:"",
+      stdout:"not ok 1 - expected result\n"+"x".repeat(900),
+      stderr:"Authorization: Bearer abcdefghijklmnop token=ghp_abcdefghijklmnopqrstuvwxyz123456"
+    },
+    evidence:{
+      valid:true,passed:false,summary:{total:1,passed:0,failed:1,cancelled:0},
+      failureClass:"assertion",failedTests:["expected result"]
+    }
+  });
+  assert.equal(diagnostics.exitCode,1);
+  assert.equal(diagnostics.evidence.failureClass,"assertion");
+  assert.deepEqual(diagnostics.evidence.failedTests,["expected result"]);
+  assert.ok(diagnostics.stdoutTail.length<=700);
+  assert.ok(diagnostics.stderrTail.length<=700);
+  assert.doesNotMatch(JSON.stringify(diagnostics),/abcdefghijklmnop|ghp_abcdefghijklmnopqrstuvwxyz123456/);
+});
+test("records Docker spawn failures and timeout signals",()=>{
+  const diagnostics=buildIsolatedTestDiagnostics({
+    test:{status:null,signal:"SIGTERM",error:{code:"ETIMEDOUT",syscall:"spawnSync docker",message:"spawnSync docker ETIMEDOUT"}},
+    evidence:{valid:false,code:"tap_summary_missing_or_invalid"}
+  });
+  assert.equal(diagnostics.exitCode,null);
+  assert.equal(diagnostics.signal,"SIGTERM");
+  assert.equal(diagnostics.spawnError.code,"ETIMEDOUT");
+  assert.equal(diagnostics.evidence.failureClass,"tap_summary_missing_or_invalid");
 });
