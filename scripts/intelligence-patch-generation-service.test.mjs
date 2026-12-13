@@ -920,3 +920,51 @@ test("test-authoring prompt is explicitly limited to deterministic regression te
   assert.match(testPrompt.system, /must not call live services or require credentials/);
   assert.doesNotMatch(repairPrompt.system, /TEST-AUTHORING ONLY/);
 });
+
+
+test("test-authoring creates a new test file using its implementation source without fetching the absent target", async () => {
+  const targetPath = "scripts/example.test.mjs";
+  const sourcePath = "scripts/example.mjs";
+  const source = "export function add(left, right) { return left + right; }\n";
+  const diff = [
+    "--- a/scripts/example.test.mjs",
+    "+++ b/scripts/example.test.mjs",
+    "@@ -0,0 +1,4 @@",
+    "+import test from \"node:test\";",
+    "+import assert from \"node:assert/strict\";",
+    "+import { add } from \"./example.mjs\";",
+    "+test(\"add sums two values\", () => assert.equal(add(2, 3), 5));",
+    ""
+  ].join("\n");
+  const fetched = [];
+  let promptText = "";
+  const result = await generatePatchArtifact({
+    env: null,
+    baseSha,
+    targetPath,
+    objective: "Add focused regression tests for the exported add function and its numeric behavior.",
+    allowTestAuthoring: true,
+    allowAiFallback: true,
+    runAI: async ({ messages }) => {
+      promptText = messages[1].content;
+      return { ok: true, text: JSON.stringify({ summary: "Add deterministic tests for add", diff }), model: "test-model", provider: "test" };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>", { status: 200 }
+      );
+      fetched.push(value);
+      if (value.endsWith("/" + sourcePath)) return new Response(source, { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true, result.code);
+  assert.equal(result.artifact.targetPath, targetPath);
+  assert.equal(result.validation.mode, "new_test_file_validate_only");
+  assert.deepEqual(fetched.map(value => value.split("/").slice(-2).join("/")), [sourcePath]);
+  assert.match(promptText, /Implementation source path: scripts\/example\.mjs/);
+  assert.match(promptText, /new test file from line 1/);
+});
