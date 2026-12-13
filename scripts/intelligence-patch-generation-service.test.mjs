@@ -980,6 +980,51 @@ test("test-authoring creates a new test file using its implementation source wit
   assert.equal(aiCalls, 2);
   assert.deepEqual(fetched.map(value => value.split("/").slice(-2).join("/")), [sourcePath]);
   assert.ok(promptText.includes("Implementation source path in repository: scripts/example.mjs"));
-  assert.ok(promptText.includes("Required import specifier from the new test file: ./example.mjs"));
+  assert.ok(promptText.includes("Required relative source specifier from the new test file: ./example.mjs"));
+  assert.ok(promptText.includes("Source access mode: import_explicit_exports_only"));
   assert.match(promptText, /new test file from line 1/);
+});
+
+
+test("test-authoring does not execute source modules that have no exports", async () => {
+  const targetPath = "scripts/example.test.mjs";
+  const sourcePath = "scripts/example.mjs";
+  const source = `const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+if (!accountId) throw new Error("missing account");
+`;
+  const diff = [
+    "--- a/scripts/example.test.mjs",
+    "+++ b/scripts/example.test.mjs",
+    "@@ -0,0 +1,5 @@",
+    "+import test from 'node:test';",
+    "+import assert from 'node:assert/strict';",
+    "+import { readFileSync } from 'node:fs';",
+    "+const source = readFileSync(new URL('./example.mjs', import.meta.url), 'utf8');",
+    "+test('source declares its required environment variable', () => assert.match(source, /CLOUDFLARE_ACCOUNT_ID/));",
+    ""
+  ].join("\n");
+  let systemPrompt = "";
+  const result = await generatePatchArtifact({
+    env: null, baseSha, targetPath,
+    objective: "Add safe static regression coverage for the module source.",
+    allowTestAuthoring: true, allowAiFallback: true,
+    runAI: async ({ messages }) => {
+      systemPrompt = messages[0].content;
+      return { ok: true, text: JSON.stringify({ summary: "Add static source contract test", diff }), model: "test-model", provider: "test" };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response("<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>", { status: 200 });
+      if (value.endsWith("/" + sourcePath)) return new Response(source, { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true, result.code);
+  assert.match(systemPrompt, /no export declarations/);
+  assert.match(systemPrompt, /Do NOT import or execute it/);
+  assert.match(systemPrompt, /readFileSync/);
+  assert.match(systemPrompt, /D1/);
+  assert.doesNotMatch(systemPrompt, /Import only the implementation module/);
 });
