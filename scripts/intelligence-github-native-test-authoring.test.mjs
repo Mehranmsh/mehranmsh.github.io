@@ -50,11 +50,12 @@ test("validates absent target and rejects overwrite or symlinked parents", () =>
 
 test("accepts only explicitly scoped test-authoring missions", () => {
   const mission = {
-    mode: "bounded_test_authoring", ai_required: true,
+    mode: "bounded_test_authoring", status: "queued", ai_required: true,
     scope: { lane: "test_authoring", test_target_path: target, source_target_path: "scripts/example.mjs", allowed_actions: ["propose_code_patch"] }
   };
   assert.equal(isBoundedTestAuthoringMission(mission), true);
   assert.equal(isBoundedTestAuthoringMission({ ...mission, scope: { ...mission.scope, test_target_path: "worker.js" } }), false);
   assert.equal(isBoundedTestAuthoringMission({ ...mission, ai_required: false }), false);
+  assert.equal(isBoundedTestAuthoringMission({ ...mission, status: "awaiting_merge" }), false);
   assert.equal(isBoundedTestAuthoringMission({ ...mission, scope: { ...mission.scope, source_target_path: "scripts/other.mjs" } }), false);
 });
