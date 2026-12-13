@@ -702,7 +702,6 @@ test("multi-file generation binds every requested source and returns a verified 
     ["scripts/example.test.mjs", "const before = 2;\n"]
   ]);
   let promptText = "";
-  let observedMaxTokens = 0;
   const result = await generatePatchArtifact({
     env,
     baseSha,
@@ -939,6 +938,7 @@ test("test-authoring creates a new test file using its implementation source wit
   ].join("\n");
   const fetched = [];
   let promptText = "";
+  let observedMaxTokens = 0;
   const result = await generatePatchArtifact({
     env: null,
     baseSha,
