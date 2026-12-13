@@ -42,6 +42,40 @@ function safeSource(root,path) {
   if(Buffer.byteLength(source)>128*1024) throw new Error("test_target_too_large");
   return source;
 }
+const DIAGNOSTIC_TEXT_LIMIT = 700;
+function redactDiagnosticText(value) {
+  return String(value || "")
+    .replace(/\u001b\[[0-9;]*m/g, "")
+    .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/-]+=*/gi, "$1[REDACTED]")
+    .replace(/\b(gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{12,})\b/g, "[REDACTED_TOKEN]")
+    .replace(/\b(token|secret|password|authorization|api[_-]?key)(\s*[:=]\s*|\s+)[^\s,;]+/gi, "$1$2[REDACTED]")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ").trim();
+}
+function diagnosticTail(value) {
+  return redactDiagnosticText(value).slice(-DIAGNOSTIC_TEXT_LIMIT);
+}
+export function buildIsolatedTestDiagnostics({test={},evidence={}}={}) {
+  const spawnError=test.error ? {
+    code:diagnosticTail(test.error.code || ""),
+    syscall:diagnosticTail(test.error.syscall || ""),
+    message:diagnosticTail(test.error.message || "")
+  } : null;
+  return {
+    exitCode:Number.isInteger(test.status)?test.status:null,
+    signal:diagnosticTail(test.signal || "") || null,
+    spawnError,
+    evidence:{
+      valid:evidence.valid===true,
+      passed:evidence.passed===true,
+      summary:evidence.summary||null,
+      failureClass:diagnosticTail(evidence.failureClass || evidence.code || (spawnError?"docker_spawn_error":"unknown")),
+      failedTests:Array.isArray(evidence.failedTests)?evidence.failedTests.slice(0,8).map(x=>diagnosticTail(x)).filter(Boolean):[]
+    },
+    stdoutTail:diagnosticTail(test.stdout),
+    stderrTail:diagnosticTail(test.stderr)
+  };
+}
 export function buildTestContent({baseSha,targetPath,summary,diff,source}) {
   if(!isAllowedTestAuthoringTarget(targetPath)) throw new Error("test_authoring_target_rejected");
   if(source!==null) {
@@ -97,14 +131,20 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       "--tmpfs","/tmp:rw,exec,nosuid,nodev,size=64m",
       "--mount","type=bind,src="+workspace+",dst=/workspace,readonly",
       "--workdir","/workspace",IMAGE,"sh","-c",
-      "node --test --test-reporter=tap "+JSON.stringify(item.targetPath)+" >/tmp/target-tests.tap && node --test --test-reporter=tap"
+      "node --test --test-reporter=tap "+JSON.stringify(item.targetPath)+" >/tmp/target-tests.tap; target_status=$?; cat /tmp/target-tests.tap; [ \"$target_status\" -eq 0 ] || exit \"$target_status\"; node --test --test-reporter=tap"
     ];
     const test=run("docker",dockerArgs,{timeout:240000,allowFailure:true});
     const evidence=summarizeIntelligenceTestOutput({
       stdout:String(test.stdout||""),stderr:String(test.stderr||test.error?.message||""),
       exitCode:Number.isInteger(test.status)?test.status:1
     });
-    if(!evidence.valid||!evidence.passed||!evidence.summary?.total) throw new Error("isolated_test_suite_not_verified_pass");
+    const testDiagnostics=buildIsolatedTestDiagnostics({test,evidence});
+    if(!evidence.valid||!evidence.passed||!evidence.summary?.total) {
+      const failure=new Error("isolated_test_suite_not_verified_pass");
+      failure.code="isolated_test_suite_not_verified_pass";
+      failure.diagnostics=testDiagnostics;
+      throw failure;
+    }
     const slug=item.missionId.toLowerCase().replace(/[^a-z0-9-]/g,"-").slice(0,48);
     const branch="intelligence/github-native-"+slug;
     run("git",["switch","-c",branch],{cwd:workspace});
@@ -135,10 +175,11 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     updateItem(queue,item,deferred?"queued":"failed",{
       attempts:Math.min(10000,(Number.isSafeInteger(item.attempts)?item.attempts:0)+(deferred?1:0)),
       lastError:String(error?.code||error?.message||"test_authoring_failed").slice(0,120),
+      ...(error?.diagnostics?{lastDiagnostics:error.diagnostics}:{}),
       ...(deferred?{}:{finishedAt:new Date().toISOString()})
     });
     writeFileSync(queuePath,JSON.stringify(queue,null,2)+"\n");
-    return {success:false,deferred,missionId:item.missionId,error:item.lastError};
+    return {success:false,deferred,missionId:item.missionId,error:item.lastError,...(item.lastDiagnostics?{diagnostics:item.lastDiagnostics}:{})};
   } finally {
     if(workspace) { try { run("git",["worktree","remove","--force",workspace],{allowFailure:true}); } catch {} }
     if(tempRoot) rmSync(tempRoot,{recursive:true,force:true});
