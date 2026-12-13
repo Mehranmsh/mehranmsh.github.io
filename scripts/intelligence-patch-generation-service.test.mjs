@@ -13,6 +13,25 @@ test("Workers AI JSON Mode object responses are normalized into JSON text", () =
   assert.equal(extractPatchModelText({ response: payload }), JSON.stringify(payload));
 });
 
+test("bounded model response extraction accepts compact JSON inside a bounded oversized envelope", async () => {
+  const payload = {
+    summary: "Add a bounded test",
+    diff: "--- a/scripts/example.test.mjs\\n+++ b/scripts/example.test.mjs\\n@@ -0,0 +1,1 @@\\n+test(\\\"bounded\\\", () => {});\\n"
+  };
+  const raw = "provider preamble ".repeat(1800) + JSON.stringify(payload) + " provider footer";
+  const parsed = (await import("./intelligence-patch-generation-service.mjs")).parseSingleFileModelOutput(raw);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.generated.summary, payload.summary);
+  assert.equal(parsed.generated.diff, payload.diff);
+});
+
+test("bounded model response extraction rejects responses beyond the hard ceiling", async () => {
+  const parsed = (await import("./intelligence-patch-generation-service.mjs")).parseSingleFileModelOutput("x".repeat(128 * 1024 + 1));
+  assert.equal(parsed.ok, false);
+  assert.equal(parsed.code, "model_output_invalid");
+  assert.equal(parsed.diagnostic.responseLimit, 128 * 1024);
+});
+
 test("patch model response extraction preserves text and output_text fallbacks", () => {
   assert.equal(extractPatchModelText({ response: '{"summary":"ok"}' }), '{"summary":"ok"}');
   assert.equal(extractPatchModelText({ output_text: '{"summary":"fallback"}' }), '{"summary":"fallback"}');
