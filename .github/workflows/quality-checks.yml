@@ -287,5 +287,8 @@ jobs:
       - name: Run bounded Intelligence test-result summary tests
         run: node --check scripts/intelligence-test-result-summary.mjs && node --test scripts/intelligence-test-result-summary.test.mjs
 
+      - name: Run test-authoring executor mission selection tests
+        run: node --check scripts/intelligence-test-authoring-executor.mjs && node --test scripts/intelligence-test-authoring-executor.test.mjs
+
       - name: Run local Music Studio control-plane tests
         run: python -m unittest discover -s engine -p 'test_*.py' -v
