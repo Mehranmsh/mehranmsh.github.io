@@ -232,7 +232,7 @@ function buildNewTestFilePrompt({ baseSha, objective, source, sourcePath, target
     "Write complete, executable Node.js tests using node:test and node:assert/strict. Import only the implementation module " + sourcePath + " and built-in Node modules. Match its actual exported API and observed implementation; never invent exports.",
     "Tests must be deterministic, offline, bounded, and must not call live services or require credentials. Prefer public contracts and edge cases that can be asserted from the supplied source.",
     "Do not modify production implementation, workflows, policies, dependencies, fixtures containing secrets, authentication, security, payment, transaction, or user data. Do not weaken, skip, or delete existing tests.",
-    "Keep additions at or below 160 lines and diff below 16384 UTF-8 bytes. If the implementation context is insufficient or a safe test cannot be written, return an empty diff."
+    "Keep the new test file concise: target 30-60 lines and never exceed 100 additions. Ensure the hunk count N exactly equals the number of + payload lines. Do not abbreviate, omit, or truncate the diff. Keep the diff below 16384 UTF-8 bytes. If a complete test file cannot fit, return an empty diff."
   ].join(" ");
   const user = [
     "Task: add focused regression tests in a new file.",
@@ -254,7 +254,7 @@ function validateNewTestFileDiff({ baseSha, targetPath, summary, diff }) {
   const lines = diff.slice(0, -1).split("\n");
   const header = /^@@ -0,0 \+1,(\d+) @@$/.exec(lines[2] || "");
   const payload = lines.slice(3);
-  if (!header || payload.length !== Number(header[1]) ||
+  if (!header || payload.length > 100 || payload.length !== Number(header[1]) ||
       payload.length !== checked.additions || checked.deletions !== 0 ||
       payload.some(line => !line.startsWith("+"))) return fail("new_test_file_must_be_additive_from_line_one");
   const content = payload.map(line => line.slice(1)).join("\n");
@@ -556,7 +556,7 @@ export async function generatePatchArtifact({
           { role: "system", content: prompt.system },
           { role: "user", content: prompt.user }
         ],
-        maxTokens: 2200,
+        maxTokens: allowTestAuthoring ? 3600 : 2200,
         temperature: 0.1
       });
     } catch {
@@ -586,7 +586,7 @@ export async function generatePatchArtifact({
           { role: "system", content: prompt.system },
           { role: "user", content: prompt.user }
         ],
-        max_tokens: 2200,
+        max_tokens: allowTestAuthoring ? 3600 : 2200,
         temperature: 0.1
       });
     } catch {
@@ -609,7 +609,7 @@ export async function generatePatchArtifact({
     ];
     let formatRetryInference;
     try {
-      formatRetryInference = await runAI({ messages: formatRetryMessages, maxTokens: 2200, temperature: 0.1 });
+      formatRetryInference = await runAI({ messages: formatRetryMessages, maxTokens: allowTestAuthoring ? 3600 : 2200, temperature: 0.1 });
     } catch {
       return fail("model_request_failed");
     }
@@ -661,7 +661,7 @@ export async function generatePatchArtifact({
     ];
     let retryInference;
     try {
-      retryInference = await runAI({ messages: retryMessages, maxTokens: 2200, temperature: 0.1 });
+      retryInference = await runAI({ messages: retryMessages, maxTokens: allowTestAuthoring ? 3600 : 2200, temperature: 0.1 });
     } catch {
       return fail("model_request_failed");
     }
