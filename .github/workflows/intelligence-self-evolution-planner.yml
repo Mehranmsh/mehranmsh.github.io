@@ -10,6 +10,7 @@ on:
       - ".github/workflows/intelligence-self-evolution-planner.yml"
       - ".github/workflows/intelligence-test-authoring-queue-bridge.yml"
       - ".github/workflows/intelligence-test-authoring-executor.yml"
+      - "scripts/intelligence-test-authoring-executor.mjs"
       - "scripts/intelligence-self-evolution-engine.mjs"
       - "scripts/intelligence-self-evolution-mission-planner.mjs"
       - "scripts/intelligence-self-evolution-mission-store.mjs"
