@@ -48,3 +48,28 @@ test("does not enqueue candidates without an approved test path", () => {
     assert.equal(readdirSync("intelligence/github-native/queue").length, 0);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("replans a failed mission only when its immutable base became stale", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-stale-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: "test_coverage_abcdef123456", priority: "high",
+        sourcePath: "scripts/sample.mjs", targetPath: "scripts/sample.test.mjs",
+        objective: "Add focused tests for the sample module."
+      }]
+    };
+    writeFileSync("intelligence/github-native/failed/stale.json", JSON.stringify({
+      backlog_id: "test_coverage_abcdef123456", outcome: { error: "stale_mission_base_sha" }
+    }));
+    const result = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "c".repeat(40) });
+    assert.equal(result.queued, true);
+    assert.equal(result.backlog_id, "test_coverage_abcdef123456");
+    assert.equal(readdirSync("intelligence/github-native/queue").length, 1);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
