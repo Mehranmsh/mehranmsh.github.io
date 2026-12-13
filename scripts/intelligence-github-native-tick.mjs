@@ -10,7 +10,7 @@ import { readFileSync, existsSync, writeFileSync, readdirSync, mkdtempSync, rmSy
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { buildIntelligenceStaticSecurityAudit } from "./intelligence-static-security-audit.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
@@ -65,6 +65,24 @@ export function isConditionallyQuotaGatedGithubNativeRepairWorkflow(path, source
     /mission\.ai_required === true \|\| mission\.scope\?\.ai_patch_allowed === true/.test(runnerSource) &&
     /mission\.scope\?\.ai_patch_allowed !== true/.test(runnerSource) &&
     runnerSource.includes("generateGithubNativeAIProposal");
+}
+
+/** Test-authoring missions share durable storage but must not block repair intake. */
+export function isBlockingGithubNativeRepairWorkPackage(entry = {}) {
+  const mission = entry?.mission && typeof entry.mission === "object" ? entry.mission : entry;
+  const scope = mission?.scope || {};
+  const actions = Array.isArray(scope.allowed_actions) ? scope.allowed_actions : [];
+  const targetPath = typeof scope.test_target_path === "string" ? scope.test_target_path : "";
+  const sourcePath = typeof scope.source_target_path === "string" ? scope.source_target_path : "";
+  const expectedSourcePath = targetPath.replace(/\.test(\.mjs|\.cjs|\.js)$/, "$1");
+  const validTestAuthoringMission = mission?.mode === "bounded_test_authoring" &&
+    mission?.status === "queued" && mission?.ai_required === true &&
+    mission?.d1_required === false && scope.lane === "test_authoring" &&
+    actions.includes("propose_code_patch") &&
+    isAllowedTestAuthoringTarget(targetPath) &&
+    sourcePath === expectedSourcePath &&
+    isAllowedPatchPath(sourcePath) && !isTestSourcePath(sourcePath);
+  return !validTestAuthoringMission;
 }
 
 export function buildGithubNativeNextActions(findings = [], operationalRisks = []) {
@@ -1767,11 +1785,16 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     queueReadError = String(error?.message || error).slice(0, 240);
     observed.findings.push({ severity: "high", code: "queue_read_failed", detail: queueReadError });
   }
+  const blockingQueued = queued.filter(isBlockingGithubNativeRepairWorkPackage);
   let enqueueResult = { skipped: true, reason: "not_attempted" };
   if (queueReadError) {
     enqueueResult = { skipped: true, reason: "queue_unreadable" };
-  } else if (queued.length) {
-    enqueueResult = { skipped: true, reason: "active_work_package_exists", queued: queued.length };
+  } else if (blockingQueued.length) {
+    enqueueResult = {
+      skipped: true, reason: "active_work_package_exists",
+      queued: blockingQueued.length,
+      nonBlockingTestAuthoring: queued.length - blockingQueued.length
+    };
   } else if (awaitingMerge.length) {
     // A repair PR is already awaiting an independent human merge decision.
     // Do not recreate the same finding as a second repair mission/PR.
