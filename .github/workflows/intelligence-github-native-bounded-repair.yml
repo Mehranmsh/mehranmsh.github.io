@@ -17,6 +17,10 @@ on:
       - "scripts/intelligence-self-evolution-mission-planner.mjs"
       - "scripts/intelligence-self-evolution-queue-bridge.mjs"
       - "scripts/intelligence-github-native-test-authoring.mjs"
+      - "scripts/intelligence-self-evolution-mission-planner.test.mjs"
+      - "scripts/intelligence-self-evolution-engine.test.mjs"
+      - "scripts/intelligence-github-native-test-authoring.test.mjs"
+      - "scripts/intelligence-self-evolution-queue-bridge.test.mjs"
   workflow_dispatch:
     inputs:
       confirm_bounded_repair:
@@ -115,7 +119,7 @@ jobs:
         run: docker build --file scripts/intelligence-github-native-repair-runner.Dockerfile --tag "$MEHRAN_REPAIR_DOCKER_IMAGE" .
 
       - name: Certify isolated repair and test-authoring lanes
-        run: node --test scripts/intelligence-github-native-repair-runner.test.mjs scripts/intelligence-github-native-ai-transport.test.mjs scripts/intelligence-github-native-test-authoring.test.mjs scripts/intelligence-self-evolution-queue-bridge.test.mjs
+        run: node --test scripts/intelligence-github-native-repair-runner.test.mjs scripts/intelligence-github-native-ai-transport.test.mjs scripts/intelligence-github-native-test-authoring.test.mjs scripts/intelligence-self-evolution-queue-bridge.test.mjs scripts/intelligence-self-evolution-mission-planner.test.mjs scripts/intelligence-self-evolution-engine.test.mjs
 
       - name: Execute at most one bounded repair and open PR
         env:
