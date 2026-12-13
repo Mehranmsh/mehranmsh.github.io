@@ -151,7 +151,13 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       baseSha,objective:item.objective,targetPaths:[item.targetPath],attempt,lane:"test_authoring"
     });
     if(!generated.ok) {
-      const error=new Error(generated.code); error.code=generated.code; error.deferred=generated.deferred===true; throw error;
+      const error=new Error(generated.code);
+      error.code=generated.code;
+      error.deferred=generated.deferred===true;
+      if(generated.diagnostic && typeof generated.diagnostic==="object" && !Array.isArray(generated.diagnostic)) {
+        error.diagnostics=generated.diagnostic;
+      }
+      throw error;
     }
     const proposal=generated.artifact;
     const patchedContent=buildTestContent({baseSha,targetPath:item.targetPath,summary:proposal.summary,diff:proposal.diff,source});
