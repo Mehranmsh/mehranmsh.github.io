@@ -244,6 +244,45 @@ test("explicit test-authoring lane can propose only allowlisted test files", asy
   assert.equal(aiCalls, 1);
 });
 
+test("test-authoring prompt uses a file-relative implementation import", async () => {
+  const memory = makeGitHub("export const existing = true;\n");
+  let systemPrompt = "";
+  const result = await generateGithubNativePatchProposal({
+    ...request({
+      body: {
+        baseSha: BASE_SHA,
+        lane: "test_authoring",
+        objective: "Add a focused regression test for the verified edge case in this module.",
+        requestId: "9".repeat(64),
+        targetPath: "scripts/example.test.mjs"
+      }
+    }),
+    runAI: async ({ messages }) => {
+      systemPrompt = messages[0].content;
+      return {
+        ok: true, provider: "cloudflare", model: "test-model",
+        text: JSON.stringify({
+          summary: "Add a focused regression test",
+          diff: [
+            "--- a/scripts/example.test.mjs",
+            "+++ b/scripts/example.test.mjs",
+            "@@ -0,0 +1,4 @@",
+            "+import test from \"node:test\";",
+            "+import { existing } from \"./example.mjs\";",
+            "+test(\"existing export is true\", () => { if (!existing) throw new Error(\"unexpected value\"); });",
+            "+",
+            ""
+          ].join("\n")
+        })
+      };
+    },
+    fetchImpl: memory.fetchImpl
+  });
+  assert.equal(result.ok, true);
+  assert.match(systemPrompt, /Import only the implementation module \.\/example\.mjs relative to the new test file/);
+  assert.doesNotMatch(systemPrompt, /Import only the implementation module scripts\/example\.mjs/);
+});
+
 test("test-authoring lane rejects production files and ordinary lane rejects test files", async () => {
   const memory = makeGitHub("export const existing = true;\n");
   let aiCalls = 0;
