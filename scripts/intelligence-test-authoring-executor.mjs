@@ -111,10 +111,33 @@ function updateItem(queue,item,status,extra={}) {
   item.status=status; item.updatedAt=new Date().toISOString(); Object.assign(item,extra);
   queue.updatedAt=item.updatedAt;
 }
+export function selectNextTestAuthoringMission(queue, baseSha) {
+  if (!queue || !Array.isArray(queue.missions) || !/^[a-f0-9]{40}$/.test(String(baseSha || ""))) {
+    throw new Error("test_authoring_selection_input_invalid");
+  }
+  const now = new Date().toISOString();
+  const staleMissionIds = [];
+  for (const mission of queue.missions) {
+    if (mission?.status !== "queued" || mission.baseSha === baseSha) continue;
+    mission.status = "failed";
+    mission.lastError = "stale_mission_base_sha";
+    mission.updatedAt = now;
+    mission.finishedAt = now;
+    staleMissionIds.push(mission.missionId);
+  }
+  const item = queue.missions.find(mission =>
+    mission && mission.status === "queued" && mission.baseSha === baseSha
+  ) || null;
+  if (staleMissionIds.length) queue.updatedAt = now;
+  return { item, staleMissionIds };
+}
 export async function executeNextTestAuthoringMission({queuePath="intelligence/github-native/test-authoring/queue.json",baseSha,runId=""}={}) {
   const queue=readQueue(queuePath);
-  const item=queue.missions.find(x=>x&&x.status==="queued");
-  if(!item) return {success:true,skipped:true,reason:"no_queued_test_authoring_mission"};
+  const {item,staleMissionIds}=selectNextTestAuthoringMission(queue,baseSha);
+  if(!item) {
+    if(staleMissionIds.length) writeFileSync(queuePath,JSON.stringify(queue,null,2)+"\\n");
+    return {success:true,skipped:true,reason:staleMissionIds.length?"stale_queued_missions_rejected":"no_queued_test_authoring_mission",staleMissionIds};
+  }
   const startedAt=new Date().toISOString();
   let workspace="",tempRoot="";
   try {
