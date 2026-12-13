@@ -26,7 +26,7 @@ test("focused test-authoring candidates use the bounded Worker AI lane", () => {
   assert.equal(plan.selected.lane, "ai_assisted");
   assert.equal(plan.selected.requiresAI, true);
   assert.equal(plan.selected.targetPath, "scripts/example.test.mjs");
-  assert.equal(plan.selected.executable, true);
+  assert.equal(plan.selected.executable, false);
   assert.equal(plan.selected.sourcePath, "scripts/example.mjs");
   assert.match(plan.selected.reason, /bounded_worker_ai_test_authoring_lane_connected/);
 });
