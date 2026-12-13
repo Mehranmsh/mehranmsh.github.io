@@ -249,17 +249,39 @@ function buildNewTestFilePrompt({ baseSha, objective, source, sourcePath, target
 }
 
 function validateNewTestFileDiff({ baseSha, targetPath, summary, diff }) {
-  const checked = validatePatchProposal({ baseSha, targetPaths: [targetPath], summary, diff });
-  if (!checked.ok) return checked;
+  if (typeof diff !== "string" || !diff.endsWith("\n") || diff.includes("\r")) {
+    return fail("patch_encoding_invalid");
+  }
   const lines = diff.slice(0, -1).split("\n");
-  const header = /^@@ -0,0 \+1,(\d+) @@$/.exec(lines[2] || "");
+  if (lines.length < 4 || lines[0] !== "--- a/" + targetPath ||
+      lines[1] !== "+++ b/" + targetPath || !lines[2].startsWith("@@")) {
+    return fail("new_test_file_must_be_additive_from_line_one");
+  }
   const payload = lines.slice(3);
-  if (!header || payload.length > 100 || payload.length !== Number(header[1]) ||
-      payload.length !== checked.additions || checked.deletions !== 0 ||
-      payload.some(line => !line.startsWith("+"))) return fail("new_test_file_must_be_additive_from_line_one");
+  if (payload.length > 100 || payload.length === 0 ||
+      payload.some(line => !line.startsWith("+"))) {
+    return fail("new_test_file_must_be_additive_from_line_one");
+  }
+  // The target is proven to be a new, exact allowlisted test path. Rebuild only
+  // its hunk header from the actual additive payload; all content remains intact
+  // and is still passed through the shared immutable patch policy below.
+  const canonicalDiff = [
+    lines[0],
+    lines[1],
+    "@@ -0,0 +1," + payload.length + " @@",
+    ...payload,
+    ""
+  ].join("\n");
+  const checked = validatePatchProposal({
+    baseSha, targetPaths: [targetPath], summary, diff: canonicalDiff
+  });
+  if (!checked.ok) return checked;
+  if (checked.additions !== payload.length || checked.deletions !== 0) {
+    return fail("new_test_file_must_be_additive_from_line_one");
+  }
   const content = payload.map(line => line.slice(1)).join("\n");
   if (!content.trim()) return fail("new_test_file_empty");
-  return { ...checked, mode: "new_test_file_validate_only" };
+  return { ...checked, diff: canonicalDiff, mode: "new_test_file_validate_only" };
 }
 
 async function generateMultiFilePatchArtifact({
@@ -702,6 +724,12 @@ export async function generatePatchArtifact({
         correctiveRetryAttempted
       }
     };
+  }
+
+  // Persist the canonical diff returned by strict test-authoring validation,
+  // not the original model-authored hunk header.
+  if (allowTestAuthoring && validated.ok && typeof validated.diff === "string") {
+    canonicalDiff = validated.diff;
   }
 
   let artifact;
