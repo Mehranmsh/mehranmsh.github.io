@@ -925,7 +925,7 @@ test("test-authoring prompt is explicitly limited to deterministic regression te
 test("test-authoring creates a new test file using its implementation source without fetching the absent target", async () => {
   const targetPath = "scripts/example.test.mjs";
   const sourcePath = "scripts/example.mjs";
-  const source = "export function add(left, right) { return left + right; }\\n";
+  const source = "export function add(left, right) { return left + right; }\n";
   const diff = [
     "--- a/scripts/example.test.mjs",
     "+++ b/scripts/example.test.mjs",
@@ -935,7 +935,7 @@ test("test-authoring creates a new test file using its implementation source wit
     "+import { add } from \"./example.mjs\";",
     "+test(\"add sums two values\", () => assert.equal(add(2, 3), 5));",
     ""
-  ].join("\\n");
+  ].join("\n");
   const fetched = [];
   let promptText = "";
   const result = await generatePatchArtifact({
@@ -965,6 +965,6 @@ test("test-authoring creates a new test file using its implementation source wit
   assert.equal(result.artifact.targetPath, targetPath);
   assert.equal(result.validation.mode, "new_test_file_validate_only");
   assert.deepEqual(fetched.map(value => value.split("/").slice(-2).join("/")), [sourcePath]);
-  assert.match(promptText, /Implementation source path: scripts\\/example\\.mjs/);
+  assert.match(promptText, /Implementation source path: scripts\/example\.mjs/);
   assert.match(promptText, /new test file from line 1/);
 });
