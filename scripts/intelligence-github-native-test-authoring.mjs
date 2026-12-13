@@ -41,12 +41,22 @@ function readQueuedTestMissions() {
   });
 }
 
+function sourcePathForTestTarget(targetPath) {
+  if (typeof targetPath !== "string") return null;
+  for (const extension of [".mjs", ".cjs", ".js"]) {
+    if (targetPath.endsWith(".test" + extension)) return targetPath.slice(0, -(".test" + extension).length) + extension;
+  }
+  return null;
+}
+
 export function isBoundedTestAuthoringMission(mission) {
+  const targetPath = mission?.scope?.test_target_path;
+  const sourcePath = mission?.scope?.source_target_path;
   return Boolean(mission && mission.mode === "bounded_test_authoring" && mission.ai_required === true &&
     mission.scope?.lane === "test_authoring" &&
     Array.isArray(mission.scope?.allowed_actions) && mission.scope.allowed_actions.includes("propose_code_patch") &&
-    isAllowedTestAuthoringTarget(mission.scope?.test_target_path) &&
-    isAllowedPatchPath(mission.scope?.source_target_path) && !isTestSourcePath(mission.scope?.source_target_path));
+    isAllowedTestAuthoringTarget(targetPath) && sourcePath === sourcePathForTestTarget(targetPath) &&
+    isAllowedPatchPath(sourcePath) && !isTestSourcePath(sourcePath));
 }
 
 /** Accept only a pure add-file unified diff with no context or deletion lines. */
@@ -59,7 +69,7 @@ export function applyValidatedNewTestFilePatch({ baseSha, expectedBaseSha, targe
   if (!checked.ok) return checked;
   const lines = diff.slice(0, -1).split("\n");
   const header = /^@@ -0,0 \+1,(\d+) @@$/.exec(lines[2]);
-  if (!header || Number(header[1]) < 1 || lines.length !== 3 + Number(header[1])) {
+  if (!header || Number(header[1]) < 1 || Number(header[1]) > 100 || Buffer.byteLength(diff, "utf8") > 16384 || lines.length !== 3 + Number(header[1])) {
     return { ok: false, code: "new_file_hunk_must_add_only" };
   }
   const contentLines = [];
@@ -119,6 +129,7 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     if (!sourceStat.isFile() || sourceStat.isSymbolicLink() ||
         !realpathSync(sourceAbsolute).startsWith(checkoutRoot + sep)) throw new Error("source_target_must_be_regular_file");
     const sourceContent = readFileSync(sourceAbsolute, "utf8");
+    if (Buffer.byteLength(sourceContent, "utf8") > 64 * 1024) throw new Error("source_target_exceeds_test_authoring_limit");
     const targetCheck = validateNewTestTarget(process.cwd(), targetPath);
     if (!targetCheck.ok) throw new Error(targetCheck.code);
 
