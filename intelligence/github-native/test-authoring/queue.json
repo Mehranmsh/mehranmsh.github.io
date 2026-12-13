@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-13T11:58:49.128Z",
+  "updatedAt": "2026-12-13T11:59:45.899Z",
   "missions": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -100,9 +100,36 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "queued",
+      "status": "failed",
       "attempts": 0,
-      "queuedAt": "2026-12-13T11:58:49.128Z"
+      "queuedAt": "2026-12-13T11:58:49.128Z",
+      "updatedAt": "2026-12-13T11:59:45.899Z",
+      "lastError": "isolated_test_suite_not_verified_pass",
+      "lastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "evidence": {
+          "valid": true,
+          "passed": false,
+          "summary": {
+            "total": 1,
+            "suites": 0,
+            "passed": 0,
+            "failed": 1,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "failureClass": "module_resolution",
+          "failedTests": [
+            "scripts/intelligence-production-d1-check.test.mjs"
+          ]
+        },
+        "stdoutTail": "ForImport (node:internal/modules/esm/loader:320:38) # at ModuleJob._link (node:internal/modules/esm/module_job:182:49) { # code: 'ERR_MODULE_NOT_FOUND', # url: 'file:///workspace/scripts/scripts/intelligence-production-d1-check.mjs' # } # Node.js v22.23.5 # Subtest: scripts/intelligence-production-d1-check.test.mjs not ok 1 - scripts/intelligence-production-d1-check.test.mjs --- duration_ms: 45.612221 type: 'test' location: '/workspace/scripts/intelligence-production-d1-check.test.mjs:1:1' failureType: 'testCodeFailure' exitCode: 1 signal: ~ error: 'test failed' code: 'ERR_TEST_FAILURE' ... 1..1 # tests 1 # suites 0 # pass 0 # fail 1 # cancelled 0 # skipped 0 # todo 0 # duration_ms 56.736088",
+        "stderrTail": ""
+      },
+      "finishedAt": "2026-12-13T11:59:45.899Z"
     }
   ]
 }
