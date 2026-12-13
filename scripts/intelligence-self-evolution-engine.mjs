@@ -141,6 +141,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
           id: "test_coverage_" + createHash("sha256").update(item.path).digest("hex").slice(0, 12),
           capability: item.capability, priority: item.priority,
           ...(targetPath ? { targetPath } : {}),
+          sourcePath: item.path,
           evidence: "No conventionally paired test file was found for " + item.path,
           objective: "Add focused tests for the observed public contracts of " + item.path + "."
         };
