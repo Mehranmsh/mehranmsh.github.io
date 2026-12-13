@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-13T14:19:19.077Z",
+  "updatedAt": "2026-12-13T14:20:11.191Z",
   "missions": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -232,9 +232,12 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "queued",
+      "status": "failed",
       "attempts": 0,
-      "queuedAt": "2026-12-13T14:06:49.377Z"
+      "queuedAt": "2026-12-13T14:06:49.377Z",
+      "lastError": "stale_mission_base_sha",
+      "updatedAt": "2026-12-13T14:19:58.299Z",
+      "finishedAt": "2026-12-13T14:19:58.299Z"
     },
     {
       "missionId": "evolution-45646a97e5ec6ea1",
@@ -244,9 +247,12 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "queued",
+      "status": "failed",
       "attempts": 0,
-      "queuedAt": "2026-12-13T14:19:19.077Z"
+      "queuedAt": "2026-12-13T14:19:19.077Z",
+      "updatedAt": "2026-12-13T14:20:11.191Z",
+      "lastError": "model_output_invalid",
+      "finishedAt": "2026-12-13T14:20:11.190Z"
     }
   ]
 }
