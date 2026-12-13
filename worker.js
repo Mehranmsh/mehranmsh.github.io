@@ -484,7 +484,9 @@ async function runIntelligenceAI(env, options) {
         try {
           const result = await env.AI.run(model, {
             messages,
-            ...(options.jsonMode ? {response_format:{type:"json_object"}} : {}),
+            ...(options.jsonSchema && typeof options.jsonSchema === "object" && !Array.isArray(options.jsonSchema)
+              ? {response_format:{type:"json_schema",json_schema:options.jsonSchema}}
+              : options.jsonMode ? {response_format:{type:"json_object"}} : {}),
             ...(options.tools ? {tools:options.tools,tool_choice:options.toolChoice || "auto"} : {}),
             temperature: options.temperature ?? 0,
             max_tokens: budgetPolicy.maxTokens
