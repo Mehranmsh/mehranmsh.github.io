@@ -939,6 +939,7 @@ test("test-authoring creates a new test file using its implementation source wit
   const fetched = [];
   let promptText = "";
   let observedMaxTokens = 0;
+  let aiCalls = 0;
   const result = await generatePatchArtifact({
     env: null,
     baseSha,
@@ -947,8 +948,15 @@ test("test-authoring creates a new test file using its implementation source wit
     allowTestAuthoring: true,
     allowAiFallback: true,
     runAI: async ({ messages, maxTokens }) => {
+      aiCalls++;
       promptText = messages[1].content;
       observedMaxTokens = maxTokens;
+      if (aiCalls === 1) {
+        const malformed = diff.replace("@@ -0,0 +1,4 @@", "@@ -0,0 +1,5 @@");
+        return { ok: true, text: JSON.stringify({ summary: "Add deterministic tests for add", diff: malformed }), model: "test-model", provider: "test" };
+      }
+      assert.match(messages[0].content, /NEW-FILE HUNK CORRECTION/);
+      assert.match(messages[1].content, /Recount the complete/);
       return { ok: true, text: JSON.stringify({ summary: "Add deterministic tests for add", diff }), model: "test-model", provider: "test" };
     },
     fetchImpl: async url => {
@@ -967,6 +975,7 @@ test("test-authoring creates a new test file using its implementation source wit
   assert.equal(result.artifact.targetPath, targetPath);
   assert.equal(result.validation.mode, "new_test_file_validate_only");
   assert.equal(observedMaxTokens, 3600);
+  assert.equal(aiCalls, 2);
   assert.deepEqual(fetched.map(value => value.split("/").slice(-2).join("/")), [sourcePath]);
   assert.match(promptText, /Implementation source path: scripts\/example\.mjs/);
   assert.match(promptText, /new test file from line 1/);
