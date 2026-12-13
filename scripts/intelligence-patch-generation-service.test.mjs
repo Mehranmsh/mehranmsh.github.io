@@ -980,6 +980,6 @@ test("test-authoring creates a new test file using its implementation source wit
   assert.equal(aiCalls, 2);
   assert.deepEqual(fetched.map(value => value.split("/").slice(-2).join("/")), [sourcePath]);
   assert.match(promptText, /Implementation source path in repository: scripts\\/example\\.mjs/);
-  assert.match(promptText, /Required import specifier from the new test file: \.\\/example\\.mjs/);
+  assert.ok(promptText.includes("Required import specifier from the new test file: ./example.mjs"));
   assert.match(promptText, /new test file from line 1/);
 });
