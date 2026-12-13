@@ -53,6 +53,20 @@ function addFinding(findings, severity, code, detail, extra = {}) {
   findings.push({ severity, code, detail: String(detail || "").slice(0, 240), ...extra });
 }
 
+/**
+ * Recognize the bounded-repair workflow's conditional Worker transport.
+ * Its only Worker call is the complex-AI proposal path, guarded by explicit
+ * mission scope and delegated quota reservation; routine diagnosis stays local.
+ */
+export function isConditionallyQuotaGatedGithubNativeRepairWorkflow(path, source, runnerSource = "") {
+  return path === ".github/workflows/intelligence-github-native-bounded-repair.yml" &&
+    /MEHRAN_WORKER_BASE_URL:\s*https:\/\//.test(source) &&
+    /MEHRAN_ORCHESTRATOR_TOKEN:\s*\$\{\{\s*secrets\.MEHRAN_ORCHESTRATOR_TOKEN\s*\}\}/.test(source) &&
+    /mission\.ai_required === true \|\| mission\.scope\?\.ai_patch_allowed === true/.test(runnerSource) &&
+    /mission\.scope\?\.ai_patch_allowed !== true/.test(runnerSource) &&
+    runnerSource.includes("generateGithubNativeAIProposal");
+}
+
 export function buildGithubNativeNextActions(findings = [], operationalRisks = []) {
   const hasFindings = Array.isArray(findings) && findings.length > 0;
   const hasOperationalRisks = Array.isArray(operationalRisks) && operationalRisks.length > 0;
@@ -1499,10 +1513,12 @@ export function observeGithubNativeFindings() {
   const repairRunnerForWorkerGuard = existsSync("scripts/intelligence-github-native-repair-runner.mjs")
     ? readFileSync("scripts/intelligence-github-native-repair-runner.mjs", "utf8") : "";
   const workflowInventory = workflowFiles.map(({ path, source }) => {
-    const conditionalGithubNativeAiRepair = path === ".github/workflows/intelligence-github-native.yml" &&
-      /MEHRAN_AGENT_URL/.test(source) && /MEHRAN_ORCHESTRATOR_TOKEN/.test(source) &&
-      repairRunnerForWorkerGuard.includes("fetchGithubNativeAiPatchProposal") &&
-      repairRunnerForWorkerGuard.includes("mission.scope?.ai_patch_allowed === true && mission.ai_required === true");
+    const conditionalGithubNativeAiRepair =
+      (path === ".github/workflows/intelligence-github-native.yml" &&
+        /MEHRAN_AGENT_URL/.test(source) && /MEHRAN_ORCHESTRATOR_TOKEN/.test(source) &&
+        repairRunnerForWorkerGuard.includes("fetchGithubNativeAiPatchProposal") &&
+        repairRunnerForWorkerGuard.includes("mission.scope?.ai_patch_allowed === true && mission.ai_required === true")) ||
+      isConditionallyQuotaGatedGithubNativeRepairWorkflow(path, source, repairRunnerForWorkerGuard);
     return {
       path, scheduled: /\bschedule\s*:/.test(source),
       referencesCloudflareWorker: /workers\.dev|MEHRAN_AGENT_URL/i.test(source),
