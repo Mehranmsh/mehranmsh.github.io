@@ -988,18 +988,20 @@ test("test-authoring creates a new test file using its implementation source wit
 test("test-authoring does not execute source modules that have no exports", async () => {
   const targetPath = "scripts/example.test.mjs";
   const sourcePath = "scripts/example.mjs";
-  const source = "const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;\\nif (!accountId) throw new Error(\\"missing account\\");\\n";
+  const source = `const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+if (!accountId) throw new Error("missing account");
+`;
   const diff = [
     "--- a/scripts/example.test.mjs",
     "+++ b/scripts/example.test.mjs",
     "@@ -0,0 +1,5 @@",
-    "+import test from \\"node:test\\";",
-    "+import assert from \\"node:assert/strict\\";",
-    "+import { readFileSync } from \\"node:fs\\";",
-    "+const source = readFileSync(new URL(\\"./example.mjs\\", import.meta.url), \\"utf8\\");",
-    "+test(\\"source declares its required environment variable\\", () => assert.match(source, /CLOUDFLARE_ACCOUNT_ID/));",
+    "+import test from 'node:test';",
+    "+import assert from 'node:assert/strict';",
+    "+import { readFileSync } from 'node:fs';",
+    "+const source = readFileSync(new URL('./example.mjs', import.meta.url), 'utf8');",
+    "+test('source declares its required environment variable', () => assert.match(source, /CLOUDFLARE_ACCOUNT_ID/));",
     ""
-  ].join("\\n");
+  ].join("\n");
   let systemPrompt = "";
   const result = await generatePatchArtifact({
     env: null, baseSha, targetPath,
