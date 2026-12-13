@@ -52,7 +52,7 @@ function sourcePathForTestTarget(targetPath) {
 export function isBoundedTestAuthoringMission(mission) {
   const targetPath = mission?.scope?.test_target_path;
   const sourcePath = mission?.scope?.source_target_path;
-  return Boolean(mission && mission.mode === "bounded_test_authoring" && mission.ai_required === true &&
+  return Boolean(mission && mission.status === "queued" && mission.mode === "bounded_test_authoring" && mission.ai_required === true &&
     mission.scope?.lane === "test_authoring" &&
     Array.isArray(mission.scope?.allowed_actions) && mission.scope.allowed_actions.includes("propose_code_patch") &&
     isAllowedTestAuthoringTarget(targetPath) && sourcePath === sourcePathForTestTarget(targetPath) &&
