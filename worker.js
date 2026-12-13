@@ -8421,7 +8421,24 @@ export default {
               });
               const text = extractPatchModelText(routed?.result);
               if (typeof text !== "string" || !text.trim()) {
-                return { ok: false, code: "model_output_invalid" };
+                const modelResult = routed?.result;
+                const responseValue = modelResult?.response;
+                const outputTextValue = modelResult?.output_text;
+                return {
+                  ok: false,
+                  code: "model_output_invalid",
+                  diagnostic: {
+                    stage: "worker_response_extraction",
+                    provider: typeof routed?.provider === "string" ? routed.provider.slice(0, 80) : "unknown",
+                    model: typeof routed?.model === "string" ? routed.model.slice(0, 120) : "unknown",
+                    resultType: Array.isArray(modelResult) ? "array" : typeof modelResult,
+                    resultKeys: modelResult && typeof modelResult === "object" ? Object.keys(modelResult).filter(key => /^[A-Za-z0-9_]{1,48}$/.test(key)).slice(0, 12) : [],
+                    responseType: Array.isArray(responseValue) ? "array" : typeof responseValue,
+                    responseLength: typeof responseValue === "string" ? responseValue.length : null,
+                    outputTextType: Array.isArray(outputTextValue) ? "array" : typeof outputTextValue,
+                    outputTextLength: typeof outputTextValue === "string" ? outputTextValue.length : null
+                  }
+                };
               }
               return { ok: true, text, provider: routed.provider, model: routed.model };
             } catch (error) {
