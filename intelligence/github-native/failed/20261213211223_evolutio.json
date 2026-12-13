@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "evolution-2c8ea048db845239",
+  "backlog_id": "test_coverage_78065b8a3337",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-13T21:12:23.469Z",
+  "base_sha": "7d97b070b68600273900783c9401c509fc099662",
+  "objective": "Add focused tests for the observed public contracts of scripts/intelligence-inspection-excerpts.mjs.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/intelligence-inspection-excerpts.mjs",
+    "test_target_path": "scripts/intelligence-inspection-excerpts.test.mjs",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-2c8ea048db845239",
+    "backlog_id": "test_coverage_78065b8a3337",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "model_request_failed",
+    "started_at": "2026-12-13T21:16:35.204Z",
+    "finished_at": "2026-12-13T21:16:37.946Z"
+  }
+}
