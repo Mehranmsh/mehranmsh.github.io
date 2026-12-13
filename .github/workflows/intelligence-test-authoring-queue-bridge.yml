@@ -1,23 +1,12 @@
 name: MEHRAN INTELLIGENCE durable test-authoring queue bridge
 
 on:
-  # Run after the hourly planner (:50) and bounded repair (:40).
-  schedule:
-    - cron: "55 * * * *"
   workflow_dispatch:
   # Run only after planning has durably completed, avoiding a push-trigger race.
   workflow_run:
     workflows: ["MEHRAN INTELLIGENCE self-evolution mission planning"]
     types: [completed]
     branches: [main]
-  # Also bridge immediately when the planner/bridge implementation changes on main.
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/intelligence-test-authoring-queue-bridge.yml"
-      - ".github/workflows/intelligence-self-evolution-planner.yml"
-      - "scripts/intelligence-test-authoring-queue-bridge.mjs"
-      - "scripts/intelligence-self-evolution-mission-planner.mjs"
 
 permissions:
   contents: write
