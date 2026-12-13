@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-13T18:11:04.797Z",
+  "updatedAt": "2026-12-13T20:53:43.524Z",
   "missions": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -338,6 +338,18 @@
         "stage": "model_response_format_retry"
       },
       "finishedAt": "2026-12-13T18:11:04.797Z"
+    },
+    {
+      "missionId": "evolution-c963e55d9695ae45",
+      "backlogId": "test_coverage_525988ab02e6",
+      "baseSha": "a7c93343fce84b392e77143f642fa222cc660daf",
+      "targetPath": "scripts/intelligence-production-d1-check.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-13T20:53:43.524Z"
     }
   ]
 }
