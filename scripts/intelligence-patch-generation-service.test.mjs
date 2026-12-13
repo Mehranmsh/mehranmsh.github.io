@@ -702,6 +702,7 @@ test("multi-file generation binds every requested source and returns a verified 
     ["scripts/example.test.mjs", "const before = 2;\n"]
   ]);
   let promptText = "";
+  let initialSystemPrompt = "";
   const result = await generatePatchArtifact({
     env,
     baseSha,
@@ -938,6 +939,7 @@ test("test-authoring creates a new test file using its implementation source wit
   ].join("\n");
   const fetched = [];
   let promptText = "";
+  let initialSystemPrompt = "";
   let observedMaxTokens = 0;
   let aiCalls = 0;
   const result = await generatePatchArtifact({
@@ -950,6 +952,7 @@ test("test-authoring creates a new test file using its implementation source wit
     runAI: async ({ messages, maxTokens }) => {
       aiCalls++;
       promptText = messages[1].content;
+      if (aiCalls === 1) initialSystemPrompt = messages[0].content;
       observedMaxTokens = maxTokens;
       if (aiCalls === 1) {
         const truncated = diff.split("\n").slice(0, 3).join("\n") + "\n";
@@ -982,6 +985,8 @@ test("test-authoring creates a new test file using its implementation source wit
   assert.ok(promptText.includes("Implementation source path in repository: scripts/example.mjs"));
   assert.ok(promptText.includes("Required relative source specifier from the new test file: ./example.mjs"));
   assert.ok(promptText.includes("Source access mode: import_explicit_exports_only"));
+  assert.ok(initialSystemPrompt.includes('import assert from "node:assert/strict";'));
+  assert.match(initialSystemPrompt, /Never use a named import such as \{ assert \}/);
   assert.match(promptText, /new test file from line 1/);
 });
 
