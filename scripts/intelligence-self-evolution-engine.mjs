@@ -56,7 +56,7 @@ export function testTargetPathForSource(path) {
   // The current isolated executor runs Node's test runner. Python targets remain
   // manual-review until a Python-specific isolated test lane exists.
   if (![".mjs", ".js", ".cjs"].includes(extension)) return null;
-  return path.slice(0, -extension.length) + ".test.mjs";
+  return path.slice(0, -extension.length) + ".test" + extension;
 }
 
 function pairedTestCandidates(path) {
