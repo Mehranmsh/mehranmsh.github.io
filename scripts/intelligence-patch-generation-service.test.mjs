@@ -918,6 +918,8 @@ test("test-authoring prompt is explicitly limited to deterministic regression te
   assert.equal(testPrompt.ok, true);
   assert.match(testPrompt.system, /TEST-AUTHORING ONLY/);
   assert.match(testPrompt.system, /must not call live services or require credentials/);
+  assert.match(testPrompt.system, /import assert from \\"node:assert\/strict\\"/);
+  assert.match(testPrompt.system, /Never use a named import such as \{ assert \}/);
   assert.doesNotMatch(repairPrompt.system, /TEST-AUTHORING ONLY/);
 });
 
