@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-13T06:53:45.496Z",
+  "updatedAt": "2026-12-13T06:54:25.933Z",
   "missions": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -25,9 +25,12 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "queued",
+      "status": "failed",
       "attempts": 0,
-      "queuedAt": "2026-12-13T06:53:45.496Z"
+      "queuedAt": "2026-12-13T06:53:45.496Z",
+      "updatedAt": "2026-12-13T06:54:25.933Z",
+      "lastError": "source_fetch_failed",
+      "finishedAt": "2026-12-13T06:54:25.933Z"
     }
   ]
 }
