@@ -13,6 +13,10 @@ on:
       - "scripts/intelligence-self-evolution-engine.mjs"
       - "scripts/intelligence-self-evolution-mission-planner.mjs"
       - "scripts/intelligence-self-evolution-mission-store.mjs"
+      - "scripts/intelligence-patch-generation-service.mjs"
+      - "scripts/intelligence-patch-generation-service.test.mjs"
+      - "scripts/intelligence-github-native-patch-generation.mjs"
+      - "scripts/intelligence-github-native-patch-generation.test.mjs"
   workflow_dispatch:
 
 permissions:
