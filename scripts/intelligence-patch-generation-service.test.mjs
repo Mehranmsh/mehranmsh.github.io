@@ -974,7 +974,8 @@ test("test-authoring creates a new test file using its implementation source wit
   assert.equal(result.ok, true, result.code);
   assert.equal(result.artifact.targetPath, targetPath);
   assert.equal(result.validation.mode, "new_test_file_validate_only");
-  assert.equal(observedMaxTokens, 3600);\n  assert.equal(aiCalls, 2);
+  assert.equal(observedMaxTokens, 3600);
+  assert.equal(aiCalls, 2);
   assert.deepEqual(fetched.map(value => value.split("/").slice(-2).join("/")), [sourcePath]);
   assert.match(promptText, /Implementation source path: scripts\/example\.mjs/);
   assert.match(promptText, /new test file from line 1/);
