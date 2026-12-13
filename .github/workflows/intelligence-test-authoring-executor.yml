@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "57 * * * *"
   workflow_dispatch:
+  # Execute only after the durable queue bridge has persisted its result.
+  workflow_run:
+    workflows: ["MEHRAN INTELLIGENCE durable test-authoring queue bridge"]
+    types: [completed]
+    branches: [main]
   push:
     branches: [main]
     paths:
@@ -19,7 +24,7 @@ concurrency:
 
 jobs:
   execute-one-test-mission:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
