@@ -204,7 +204,7 @@ jobs:
         run: node --check scripts/intelligence-deterministic-repair.mjs && node --test scripts/intelligence-deterministic-repair.test.mjs
 
       - name: Run Intelligence patch generation service retry tests
-        run: node --test scripts/intelligence-patch-generation-service.test.mjs
+        run: node --test scripts/intelligence-patch-generation-service.test.mjs scripts/intelligence-patch-response-schema.test.mjs
 
       - name: Run Intelligence capability policy tests
         run: node --check scripts/intelligence-capabilities.mjs && node --test scripts/intelligence-capabilities.test.mjs
