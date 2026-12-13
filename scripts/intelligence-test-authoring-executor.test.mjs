@@ -53,6 +53,14 @@ test("preserves bounded Docker and TAP failure evidence without exposing secrets
   assert.deepEqual(diagnostics.evidence.failedTests,["expected result"]);
   assert.ok(diagnostics.stdoutTail.length<=700);
   assert.ok(diagnostics.stderrTail.length<=700);
+  const syntaxOutput="SyntaxError: Unexpected token '<'\\n"+"x".repeat(900)+"\\n    at ModuleLoader.load (node:internal/modules/esm/loader:000:00)";
+  const syntaxDiagnostics=buildIsolatedTestDiagnostics({
+    test:{status:1,stdout:syntaxOutput,stderr:""},
+    evidence:{valid:true,passed:false,failureClass:"syntax",failedTests:[PATH]}
+  });
+  assert.match(syntaxDiagnostics.stdoutExcerpt,/SyntaxError: Unexpected token/);
+  assert.match(syntaxDiagnostics.stdoutExcerpt,/ModuleLoader\\.load/);
+  assert.ok(syntaxDiagnostics.stdoutExcerpt.length<1500);
   assert.doesNotMatch(JSON.stringify(diagnostics),/abcdefghijklmnop|ghp_abcdefghijklmnopqrstuvwxyz123456/);
 });
 test("records Docker spawn failures and timeout signals",()=>{

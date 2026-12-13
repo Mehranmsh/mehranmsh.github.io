@@ -52,8 +52,16 @@ function redactDiagnosticText(value) {
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
     .replace(/\s+/g, " ").trim();
 }
+function diagnosticExcerpt(value) {
+  const text = redactDiagnosticText(value);
+  if (text.length <= DIAGNOSTIC_TEXT_LIMIT * 2) return text;
+  return text.slice(0, DIAGNOSTIC_TEXT_LIMIT) + " …[middle omitted]… " + text.slice(-DIAGNOSTIC_TEXT_LIMIT);
+}
 function diagnosticTail(value) {
   return redactDiagnosticText(value).slice(-DIAGNOSTIC_TEXT_LIMIT);
+}
+function diagnosticHead(value) {
+  return redactDiagnosticText(value).slice(0, DIAGNOSTIC_TEXT_LIMIT);
 }
 export function buildIsolatedTestDiagnostics({test={},evidence={}}={}) {
   const spawnError=test.error ? {
@@ -72,8 +80,12 @@ export function buildIsolatedTestDiagnostics({test={},evidence={}}={}) {
       failureClass:diagnosticTail(evidence.failureClass || evidence.code || (spawnError?"docker_spawn_error":"unknown")),
       failedTests:Array.isArray(evidence.failedTests)?evidence.failedTests.slice(0,8).map(x=>diagnosticTail(x)).filter(Boolean):[]
     },
+    stdoutHead:diagnosticHead(test.stdout),
     stdoutTail:diagnosticTail(test.stdout),
-    stderrTail:diagnosticTail(test.stderr)
+    stderrHead:diagnosticHead(test.stderr),
+    stderrTail:diagnosticTail(test.stderr),
+    stdoutExcerpt:diagnosticExcerpt(test.stdout),
+    stderrExcerpt:diagnosticExcerpt(test.stderr)
   };
 }
 export function buildTestContent({baseSha,targetPath,summary,diff,source}) {
