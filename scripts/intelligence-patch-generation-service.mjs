@@ -1,5 +1,5 @@
 import { buildPatchGenerationPrompt, buildBoundedPatchSourceContext, validateGeneratedPatch, MAX_PATCH_GENERATION_INPUT_CHARS } from "./intelligence-patch-generation.mjs";
-import { isAllowedPatchPath, isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedTestAuthoringTarget, validatePatchProposal } from "./intelligence-patch-policy.mjs";
 import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import { buildDeterministicRepairPatch, listDeterministicRepairRules } from "./intelligence-deterministic-repair.mjs";
 import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
