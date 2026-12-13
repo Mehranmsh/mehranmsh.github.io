@@ -245,7 +245,7 @@ test("explicit test-authoring lane can propose only allowlisted test files", asy
 });
 
 test("test-authoring prompt uses a file-relative implementation import", async () => {
-  const memory = makeGitHub("export const existing = true;\\n");
+  const memory = makeGitHub("export const existing = true;\n");
   let systemPrompt = "";
   const result = await generateGithubNativePatchProposal({
     ...request({
@@ -267,12 +267,12 @@ test("test-authoring prompt uses a file-relative implementation import", async (
             "--- a/scripts/example.test.mjs",
             "+++ b/scripts/example.test.mjs",
             "@@ -0,0 +1,4 @@",
-            "+import test from \\"node:test\\";",
-            "+import { existing } from \\"./example.mjs\\";",
-            "+test(\\"existing export is true\\", () => { if (!existing) throw new Error(\\"unexpected value\\"); });",
+            "+import test from \"node:test\";",
+            "+import { existing } from \"./example.mjs\";",
+            "+test(\"existing export is true\", () => { if (!existing) throw new Error(\"unexpected value\"); });",
             "+",
             ""
-          ].join("\\n")
+          ].join("\n")
         })
       };
     },
@@ -280,7 +280,7 @@ test("test-authoring prompt uses a file-relative implementation import", async (
   });
   assert.equal(result.ok, true);
   assert.match(systemPrompt, /Import only the implementation module \.\/example\.mjs relative to the new test file/);
-  assert.doesNotMatch(systemPrompt, /Import only the implementation module scripts\\/example\.mjs/);
+  assert.doesNotMatch(systemPrompt, /Import only the implementation module scripts\/example\.mjs/);
 });
 
 test("test-authoring lane rejects production files and ordinary lane rejects test files", async () => {
