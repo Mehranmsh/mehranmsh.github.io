@@ -4,7 +4,7 @@ on:
   schedule:
     - cron: "57 * * * *"
   workflow_dispatch:
-  # Execute only after the durable queue bridge has persisted its result.
+  # Run after the bridge persists the queue; the job below accepts successful completions only.
   workflow_run:
     workflows: ["MEHRAN INTELLIGENCE durable test-authoring queue bridge"]
     types: [completed]
