@@ -975,7 +975,7 @@ test("test-authoring creates a new test file using its implementation source wit
   assert.equal(result.ok, true, result.code);
   assert.equal(result.artifact.targetPath, targetPath);
   assert.equal(result.validation.mode, "new_test_file_validate_only");
-  assert.match(result.artifact.diff, /@@ -0,0 \\+1,4 @@/);
+  assert.match(result.artifact.diff, /@@ -0,0 \+1,4 @@/);
   assert.equal(observedMaxTokens, 3600);
   assert.equal(aiCalls, 2);
   assert.deepEqual(fetched.map(value => value.split("/").slice(-2).join("/")), [sourcePath]);
