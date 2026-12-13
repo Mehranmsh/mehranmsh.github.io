@@ -980,7 +980,8 @@ test("test-authoring creates a new test file using its implementation source wit
   assert.equal(aiCalls, 2);
   assert.deepEqual(fetched.map(value => value.split("/").slice(-2).join("/")), [sourcePath]);
   assert.ok(promptText.includes("Implementation source path in repository: scripts/example.mjs"));
-  assert.ok(promptText.includes("Required import specifier from the new test file: ./example.mjs"));
+  assert.ok(promptText.includes("Required relative source specifier from the new test file: ./example.mjs"));
+  assert.ok(promptText.includes("Source access mode: import_explicit_exports_only"));
   assert.match(promptText, /new test file from line 1/);
 });
 
