@@ -7,9 +7,19 @@ import { isAllowedPatchPath, isAllowedTestAuthoringTarget, isTestSourcePath } fr
 
 const PRIORITY = Object.freeze({ critical: 0, high: 1, medium: 2, low: 3 });
 
+function expectedTestTarget(sourcePath) {
+  if (typeof sourcePath !== "string") return null;
+  for (const extension of [".mjs", ".cjs", ".js"]) {
+    if (sourcePath.endsWith(extension)) return sourcePath.slice(0, -extension.length) + ".test" + extension;
+  }
+  return null;
+}
+
 function classifyCandidate(item) {
   if (/^test_coverage_[a-f0-9]{12}$/.test(String(item?.id || ""))) {
-    if (!isAllowedTestAuthoringTarget(item?.targetPath)) {
+    const sourceAllowed = isAllowedPatchPath(item?.sourcePath) && !isTestSourcePath(item?.sourcePath);
+    if (!isAllowedTestAuthoringTarget(item?.targetPath) || !sourceAllowed ||
+        expectedTestTarget(item?.sourcePath) !== item?.targetPath) {
       return {
         lane: "manual_review",
         requiresAI: false,
