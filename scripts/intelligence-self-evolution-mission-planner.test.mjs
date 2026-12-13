@@ -28,7 +28,7 @@ test("focused test-authoring candidates use the bounded Worker AI lane", () => {
   assert.equal(plan.selected.targetPath, "scripts/example.test.mjs");
   assert.equal(plan.selected.executable, false);
   assert.equal(plan.selected.sourcePath, "scripts/example.mjs");
-  assert.match(plan.selected.reason, /bounded_worker_ai_test_authoring_lane_connected/);
+  assert.match(plan.selected.reason, /bounded_worker_ai_test_authoring_lane_available_plan_remains_non_executable/);
 });
 
 test("planner prioritizes allowlisted executable test targets over manual-review test gaps at equal priority", () => {
