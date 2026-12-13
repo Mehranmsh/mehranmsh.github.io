@@ -97,6 +97,43 @@ test("posts only the bounded request and verifies the returned immutable artifac
   assert.equal(body.requestId, result.requestId);
 });
 
+test("preserves bounded Worker response-shape diagnostics without raw model output", async () => {
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [TEST_TARGET], lane: "test_authoring",
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async () => new Response(JSON.stringify({
+      success: false,
+      error: "GitHub-native patch generation rejected: model_output_invalid",
+      diagnostic: {
+        stage: "worker_response_extraction",
+        provider: "cloudflare",
+        model: "bounded-model",
+        resultType: "object",
+        resultKeys: ["response"],
+        responseType: "undefined",
+        responseLength: null,
+        outputTextType: "undefined",
+        outputTextLength: null,
+        raw: "must not pass through",
+        prompt: "must not pass through"
+      }
+    }), { status: 422, headers: { "content-type": "application/json" } })
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "model_output_invalid");
+  assert.deepEqual(result.diagnostic, {
+    stage: "worker_response_extraction",
+    provider: "cloudflare",
+    model: "bounded-model",
+    resultType: "object",
+    resultKeys: ["response"],
+    responseType: "undefined",
+    outputTextType: "undefined"
+  });
+  assert.equal(Object.hasOwn(result.diagnostic, "raw"), false);
+  assert.equal(Object.hasOwn(result.diagnostic, "prompt"), false);
+});
+
 test("quota exhaustion is deferred and the caller can retain the mission", async () => {
   const result = await generateGithubNativeAIProposal({
     baseSha: BASE, objective: OBJECTIVE, targetPaths: [TARGET],
