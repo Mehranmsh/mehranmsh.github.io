@@ -5,6 +5,11 @@ on:
   schedule:
     - cron: "55 * * * *"
   workflow_dispatch:
+  # Run only after planning has durably completed, avoiding a push-trigger race.
+  workflow_run:
+    workflows: ["MEHRAN INTELLIGENCE self-evolution mission planning"]
+    types: [completed]
+    branches: [main]
   # Also bridge immediately when the planner/bridge implementation changes on main.
   push:
     branches: [main]
