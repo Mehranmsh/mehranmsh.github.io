@@ -24,7 +24,27 @@ test("bounded repair Worker transport is recognized only behind the explicit quo
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runGithubNativeIntelligenceTick, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow } from "./intelligence-github-native-tick.mjs";
+import { runGithubNativeIntelligenceTick, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage } from "./intelligence-github-native-tick.mjs";
+
+test("queued test-authoring missions do not block bounded repair intake", () => {
+  const testMission = {
+    mode: "bounded_test_authoring", status: "queued", ai_required: true, d1_required: false,
+    scope: {
+      lane: "test_authoring",
+      source_target_path: "scripts/intelligence-inspection-excerpts.mjs",
+      test_target_path: "scripts/intelligence-inspection-excerpts.test.mjs",
+      allowed_actions: ["inspect_repository", "propose_code_patch", "run_repository_tests"]
+    }
+  };
+  assert.equal(isBlockingGithubNativeRepairWorkPackage({ mission: testMission }), false);
+  assert.equal(isBlockingGithubNativeRepairWorkPackage({
+    mission: { ...testMission, scope: { ...testMission.scope, test_target_path: "worker.js" } }
+  }), true);
+  assert.equal(isBlockingGithubNativeRepairWorkPackage({
+    mission: { ...testMission, mode: "bounded_app_repair" }
+  }), true);
+  assert.equal(isBlockingGithubNativeRepairWorkPackage({ mission: { status: "queued", scope: {} } }), true);
+});
 
 test("GitHub-native next-action contract preserves finding and risk actions together", () => {
   assert.deepEqual(
