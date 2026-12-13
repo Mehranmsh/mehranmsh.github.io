@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTestContent, buildIsolatedTestDiagnostics } from "./intelligence-test-authoring-executor.mjs";
+import { buildTestContent, buildIsolatedTestDiagnostics, selectNextTestAuthoringMission } from "./intelligence-test-authoring-executor.mjs";
 
 const SHA="b".repeat(40);
 const PATH="scripts/example.test.mjs";
@@ -72,4 +72,17 @@ test("records Docker spawn failures and timeout signals",()=>{
   assert.equal(diagnostics.signal,"SIGTERM");
   assert.equal(diagnostics.spawnError.code,"ETIMEDOUT");
   assert.equal(diagnostics.evidence.failureClass,"tap_summary_missing_or_invalid");
+});
+
+test("skips stale queued missions and selects the next mission bound to current main SHA",()=>{
+  const current="c".repeat(40);
+  const stale={missionId:"evolution-1111111111111111",baseSha:"a".repeat(40),status:"queued"};
+  const fresh={missionId:"evolution-2222222222222222",baseSha:current,status:"queued"};
+  const queue={schemaVersion:1,missions:[stale,fresh]};
+  const selected=selectNextTestAuthoringMission(queue,current);
+  assert.equal(selected.item,fresh);
+  assert.deepEqual(selected.staleMissionIds,[stale.missionId]);
+  assert.equal(stale.status,"failed");
+  assert.equal(stale.lastError,"stale_mission_base_sha");
+  assert.equal(fresh.status,"queued");
 });
