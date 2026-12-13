@@ -50,7 +50,8 @@ export function parseSingleFileModelOutput(raw) {
   // text. Scan only within the hard response ceiling, then enforce the original
   // strict JSON payload ceiling before parsing or validating any generated diff.
   const jsonText = extractJsonObject(raw);
-  if (!jsonText || jsonText.length > MAX_MODEL_JSON_CHARS) return {
+  if (!jsonText) return fail("model_output_not_json");
+  if (jsonText.length > MAX_MODEL_JSON_CHARS) return {
     ok: false,
     code: "model_output_invalid",
     diagnostic: {
