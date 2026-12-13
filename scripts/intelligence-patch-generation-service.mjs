@@ -437,12 +437,6 @@ async function generateMultiFilePatchArtifact({
     validatedFiles.push({ targetPath: sourceFile.targetPath, diff: canonicalDiff });
   }
 
-  // Test-authoring validation returns the canonicalized, strictly checked diff.
-  // Use that exact value for artifact creation; never persist the raw model header.
-  if (allowTestAuthoring && typeof validated.diff === "string") {
-    canonicalDiff = validated.diff;
-  }
-
   let artifact;
   try {
     artifact = await createPatchArtifactRecord({
@@ -730,6 +724,12 @@ export async function generatePatchArtifact({
         correctiveRetryAttempted
       }
     };
+  }
+
+  // Persist the canonical diff returned by strict test-authoring validation,
+  // not the original model-authored hunk header.
+  if (allowTestAuthoring && validated.ok && typeof validated.diff === "string") {
+    canonicalDiff = validated.diff;
   }
 
   let artifact;
