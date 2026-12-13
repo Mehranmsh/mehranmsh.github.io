@@ -1,6 +1,30 @@
+test("bounded repair Worker transport is recognized only behind the explicit quota-gated AI mission guard", () => {
+  const workflow = [
+    "MEHRAN_WORKER_BASE_URL: https://example.workers.dev",
+    "MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}"
+  ].join("\n");
+  const runner = [
+    "const aiRequired = mission.ai_required === true || mission.scope?.ai_patch_allowed === true;",
+    "if (mission.scope?.ai_patch_allowed !== true || targetPaths.length !== 1) throw new Error();",
+    "await generateGithubNativeAIProposal({ baseSha, objective, targetPaths });"
+  ].join("\n");
+  assert.equal(isConditionallyQuotaGatedGithubNativeRepairWorkflow(
+    ".github/workflows/intelligence-github-native-bounded-repair.yml", workflow, runner
+  ), true);
+  assert.equal(isConditionallyQuotaGatedGithubNativeRepairWorkflow(
+    ".github/workflows/unrelated-scheduled-worker.yml", workflow, runner
+  ), false);
+  assert.equal(isConditionallyQuotaGatedGithubNativeRepairWorkflow(
+    ".github/workflows/intelligence-github-native-bounded-repair.yml", workflow, runner.replace("mission.scope?.ai_patch_allowed !== true", "true"), 
+  ), false);
+  assert.equal(isConditionallyQuotaGatedGithubNativeRepairWorkflow(
+    ".github/workflows/intelligence-github-native-bounded-repair.yml", workflow.replace("MEHRAN_ORCHESTRATOR_TOKEN", "OTHER_TOKEN"), runner
+  ), false);
+});
+
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runGithubNativeIntelligenceTick, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader } from "./intelligence-github-native-tick.mjs";
+import { runGithubNativeIntelligenceTick, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow } from "./intelligence-github-native-tick.mjs";
 
 test("GitHub-native next-action contract preserves finding and risk actions together", () => {
   assert.deepEqual(
