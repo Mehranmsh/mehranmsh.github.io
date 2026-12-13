@@ -56,7 +56,7 @@ export function testTargetPathForSource(path) {
   // The current isolated executor runs Node's test runner. Python targets remain
   // manual-review until a Python-specific isolated test lane exists.
   if (![".mjs", ".js", ".cjs"].includes(extension)) return null;
-  return path.slice(0, -extension.length) + ".test.mjs";
+  return path.slice(0, -extension.length) + ".test" + extension;
 }
 
 function pairedTestCandidates(path) {
@@ -141,6 +141,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
           id: "test_coverage_" + createHash("sha256").update(item.path).digest("hex").slice(0, 12),
           capability: item.capability, priority: item.priority,
           ...(targetPath ? { targetPath } : {}),
+          sourcePath: item.path,
           evidence: "No conventionally paired test file was found for " + item.path,
           objective: "Add focused tests for the observed public contracts of " + item.path + "."
         };

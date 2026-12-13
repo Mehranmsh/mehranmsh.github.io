@@ -1,0 +1,268 @@
+/**
+ * Isolated executor for the GitHub-native test_authoring lane.
+ * It can add one new allowlisted test file, never edit an existing file.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, sep } from "node:path";
+import { validatePatchProposal, isAllowedPatchPath, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { generateGithubNativeAIProposal } from "./intelligence-github-native-ai-transport.mjs";
+import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
+
+const ROOT = "intelligence/github-native";
+const QUEUE = join(ROOT, "queue");
+const AWAITING = join(ROOT, "awaiting_merge");
+const FAILED = join(ROOT, "failed");
+const REPOSITORY = "Mehranmsh/mehranmsh.github.io";
+const IMAGE = process.env.MEHRAN_REPAIR_DOCKER_IMAGE || "node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a";
+const DOCKER = process.env.MEHRAN_REPAIR_DOCKER_BIN || "docker";
+
+function run(command, args, { cwd, timeout = 120000, allowFailure = false } = {}) {
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
+  delete env.MEHRAN_ORCHESTRATOR_TOKEN;
+  const result = spawnSync(command, args, { cwd, encoding: "utf8", timeout, maxBuffer: 2 * 1024 * 1024, env });
+  if (!allowFailure && (result.error || result.status !== 0)) {
+    throw new Error(String(result.error?.message || result.stderr || result.stdout || command + "_failed").slice(-1600));
+  }
+  return result;
+}
+
+function readQueuedTestMissions() {
+  if (!existsSync(QUEUE)) return [];
+  return readdirSync(QUEUE).sort().flatMap(name => {
+    const path = join(QUEUE, name);
+    try {
+      const stat = lstatSync(path);
+      if (!name.endsWith(".json") || !stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024) return [];
+      const mission = JSON.parse(readFileSync(path, "utf8"));
+      return isBoundedTestAuthoringMission(mission) ? [{ name, path, mission }] : [];
+    } catch { return []; }
+  });
+}
+
+function sourcePathForTestTarget(targetPath) {
+  if (typeof targetPath !== "string") return null;
+  for (const extension of [".mjs", ".cjs", ".js"]) {
+    if (targetPath.endsWith(".test" + extension)) return targetPath.slice(0, -(".test" + extension).length) + extension;
+  }
+  return null;
+}
+
+export function isBoundedTestAuthoringMission(mission) {
+  const targetPath = mission?.scope?.test_target_path;
+  const sourcePath = mission?.scope?.source_target_path;
+  return Boolean(mission && mission.status === "queued" && mission.mode === "bounded_test_authoring" && mission.ai_required === true &&
+    mission.scope?.lane === "test_authoring" &&
+    Array.isArray(mission.scope?.allowed_actions) && mission.scope.allowed_actions.includes("propose_code_patch") &&
+    isAllowedTestAuthoringTarget(targetPath) && sourcePath === sourcePathForTestTarget(targetPath) &&
+    isAllowedPatchPath(sourcePath) && !isTestSourcePath(sourcePath));
+}
+
+/** Accept only a pure add-file unified diff with no context or deletion lines. */
+export function applyValidatedNewTestFilePatch({ baseSha, expectedBaseSha, targetPath, summary, diff } = {}) {
+  if (typeof expectedBaseSha !== "string" || !/^[a-f0-9]{40}$/.test(expectedBaseSha) || baseSha !== expectedBaseSha) {
+    return { ok: false, code: "stale_base_sha" };
+  }
+  if (!isAllowedTestAuthoringTarget(targetPath)) return { ok: false, code: "test_target_not_allowlisted" };
+  const checked = validatePatchProposal({ baseSha, targetPaths: [targetPath], summary, diff });
+  if (!checked.ok) return checked;
+  const lines = diff.slice(0, -1).split("\n");
+  const header = /^@@ -0,0 \+1,(\d+) @@$/.exec(lines[2]);
+  if (!header || Number(header[1]) < 1 || Number(header[1]) > 100 || Buffer.byteLength(diff, "utf8") > 16384 || lines.length !== 3 + Number(header[1])) {
+    return { ok: false, code: "new_file_hunk_must_add_only" };
+  }
+  const contentLines = [];
+  for (const line of lines.slice(3)) {
+    if (!line.startsWith("+") || line.startsWith("+++")) return { ok: false, code: "new_file_must_contain_additions_only" };
+    contentLines.push(line.slice(1));
+  }
+  const content = contentLines.join("\n") + "\n";
+  if (!content.trim() || Buffer.byteLength(content, "utf8") > 128 * 1024) return { ok: false, code: "new_test_content_invalid" };
+  return { ok: true, content, targetPath, baseSha, additions: checked.additions, deletions: 0 };
+}
+
+export function validateNewTestTarget(root, targetPath) {
+  if (!isAllowedTestAuthoringTarget(targetPath)) return { ok: false, code: "test_target_not_allowlisted" };
+  const rootReal = realpathSync(root);
+  const absolute = join(rootReal, targetPath);
+  if (existsSync(absolute)) return { ok: false, code: "test_target_already_exists" };
+  let parent = dirname(absolute);
+  while (parent !== rootReal && parent.startsWith(rootReal + sep)) {
+    if (existsSync(parent)) {
+      const stat = lstatSync(parent);
+      const real = realpathSync(parent);
+      if (!stat.isDirectory() || stat.isSymbolicLink() || !real.startsWith(rootReal + sep)) {
+        return { ok: false, code: "test_target_parent_not_safe" };
+      }
+    }
+    parent = dirname(parent);
+  }
+  return { ok: true, absolute };
+}
+
+function moveMission(entry, status, outcome) {
+  const directory = status === "awaiting_merge" ? AWAITING : FAILED;
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(entry.path, JSON.stringify({ ...entry.mission, status, outcome }, null, 2) + "\n");
+  const destination = join(directory, entry.name);
+  if (entry.path !== destination) renameSync(entry.path, destination);
+}
+
+export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = "" } = {}) {
+  const candidates = readQueuedTestMissions();
+  if (!candidates.length) return { success: true, skipped: true, reason: "no_test_authoring_mission" };
+  const matching = candidates.filter(entry => entry.mission.base_sha === baseSha);
+  const entry = matching[0] || candidates[0];
+  const mission = entry.mission;
+  const startedAt = new Date().toISOString();
+  let workspace = "";
+  let tempRoot = "";
+  try {
+    if (!/^[a-f0-9]{40}$/.test(String(baseSha || ""))) throw new Error("invalid_checked_out_base_sha");
+    if (mission.base_sha !== baseSha) throw new Error("stale_mission_base_sha");
+    const targetPath = mission.scope.test_target_path;
+    const sourcePath = mission.scope.source_target_path;
+    const checkoutRoot = realpathSync(process.cwd());
+    const sourceAbsolute = join(checkoutRoot, sourcePath);
+    const sourceStat = lstatSync(sourceAbsolute);
+    if (!sourceStat.isFile() || sourceStat.isSymbolicLink() ||
+        !realpathSync(sourceAbsolute).startsWith(checkoutRoot + sep)) throw new Error("source_target_must_be_regular_file");
+    const sourceContent = readFileSync(sourceAbsolute, "utf8");
+    if (Buffer.byteLength(sourceContent, "utf8") > 64 * 1024) throw new Error("source_target_exceeds_test_authoring_limit");
+    const targetCheck = validateNewTestTarget(process.cwd(), targetPath);
+    if (!targetCheck.ok) throw new Error(targetCheck.code);
+
+    const generated = await generateGithubNativeAIProposal({
+      baseSha, objective: mission.objective, targetPaths: [targetPath],
+      attempt: Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0,
+      lane: "test_authoring"
+    });
+    if (!generated.ok) {
+      const error = new Error(generated.code);
+      error.code = generated.code;
+      error.deferred = generated.deferred === true;
+      error.advanceRequestId = generated.advanceRequestId === true;
+      throw error;
+    }
+    const applied = applyValidatedNewTestFilePatch({
+      baseSha, expectedBaseSha: baseSha, targetPath,
+      summary: generated.artifact.summary, diff: generated.artifact.diff
+    });
+    if (!applied.ok) throw new Error("new_test_patch_rejected:" + applied.code);
+
+    tempRoot = mkdtempSync(join(tmpdir(), "mehran-test-authoring-"));
+    workspace = join(tempRoot, "repo");
+    run("git", ["worktree", "add", "--detach", workspace, baseSha]);
+    const workspaceRoot = realpathSync(workspace);
+    const workSource = join(workspaceRoot, sourcePath);
+    const workSourceStat = lstatSync(workSource);
+    if (!workSourceStat.isFile() || workSourceStat.isSymbolicLink() ||
+        !realpathSync(workSource).startsWith(workspaceRoot + sep) ||
+        readFileSync(workSource, "utf8") !== sourceContent) throw new Error("immutable_source_snapshot_mismatch");
+    const workTarget = validateNewTestTarget(workspace, targetPath);
+    if (!workTarget.ok) throw new Error("worktree_" + workTarget.code);
+    mkdirSync(dirname(workTarget.absolute), { recursive: true });
+    writeFileSync(workTarget.absolute, applied.content, { encoding: "utf8", flag: "wx" });
+
+    const dockerArgs = [
+      "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
+      "--env", "GIT_CONFIG_COUNT=1", "--env", "GIT_CONFIG_KEY_0=safe.directory", "--env", "GIT_CONFIG_VALUE_0=/workspace",
+      "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m",
+      "--cpus", "1", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=64m",
+      "--mount", "type=bind,src=" + workspace + ",dst=/workspace,readonly",
+      "--workdir", "/workspace", IMAGE, "sh", "-c",
+      "node --check worker.js && node --check " + targetPath + " && node --test --test-reporter=tap " + targetPath
+    ];
+    const test = run(DOCKER, dockerArgs, { timeout: 240000, allowFailure: true });
+    const evidence = summarizeIntelligenceTestOutput({
+      stdout: String(test.stdout || ""), stderr: String(test.stderr || test.error?.message || ""),
+      exitCode: Number.isInteger(test.status) ? test.status : 1
+    });
+    if (!evidence.valid || !evidence.passed || !evidence.summary?.total) {
+      throw new Error("isolated_new_test_not_verified_pass:" + JSON.stringify({
+        exitCode: Number.isInteger(test.status) ? test.status : 1,
+        valid: evidence.valid, passed: evidence.passed, summary: evidence.summary || null,
+        failureClass: evidence.failureClass || null
+      }));
+    }
+
+    const safeId = String(mission.id).toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 48);
+    const branch = "intelligence/github-native-" + safeId;
+    run("git", ["switch", "-c", branch], { cwd: workspace });
+    run("git", ["add", "--", targetPath], { cwd: workspace });
+    run("git", ["-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+      "commit", "-m", "INTELLIGENCE: add focused regression tests"], { cwd: workspace });
+    run("git", ["push", "origin", "HEAD:refs/heads/" + branch], { cwd: workspace, timeout: 120000 });
+    const existing = run("gh", ["pr", "list", "--repo", REPOSITORY, "--head", branch, "--state", "open", "--json", "url,number"], { allowFailure: true });
+    let prUrl = "";
+    if (existing.status === 0) {
+      try { prUrl = JSON.parse(existing.stdout || "[]")[0]?.url || ""; } catch {}
+    }
+    if (!prUrl) {
+      const body = [
+        "## GitHub-native AI-assisted test authoring", "", generated.artifact.summary, "",
+        "Mission: " + mission.id, "Backlog candidate: " + mission.backlog_id,
+        "Immutable base: " + baseSha, "Existing source inspected: " + sourcePath,
+        "New test file: " + targetPath, "AI lane: test_authoring (Cloudflare Workers AI quota-gated)",
+        "D1: not used", "Isolated new-test validation: " + evidence.summary.passed + " passed, 0 failed", "",
+        "Only one new allowlisted test file is added. No existing source file is modified. Auto-merge is disabled; the independent exact-SHA verifier and required GitHub checks govern merge."
+      ].join("\n");
+      const created = run("gh", ["pr", "create", "--repo", REPOSITORY, "--base", "main",
+        "--head", branch, "--title", "[INTELLIGENCE] Add focused tests for " + sourcePath,
+        "--body", body], { timeout: 60000 });
+      prUrl = String(created.stdout || "").trim();
+    }
+    if (!/^https:\/\/github\.com\/Mehranmsh\/mehranmsh\.github\.io\/pull\/\d+$/.test(prUrl)) {
+      throw new Error("test_authoring_pull_request_url_unverified");
+    }
+    const outcome = {
+      success: true, proposal_created: true, mission_id: mission.id, backlog_id: mission.backlog_id,
+      mode: "github_native_ai_test_authoring", d1_required: false, ai_required: true, lane: "test_authoring",
+      source_path: sourcePath, target_path: targetPath, base_sha: baseSha, pr_url: prUrl,
+      pr_number: Number(prUrl.match(/\/pull\/(\d+)/)?.[1] || 0),
+      isolated_tests: { passed: evidence.summary.passed, failed: evidence.summary.failed },
+      auto_merge_queued: false, repair_merged: false,
+      run_id: String(runId).slice(0, 40), started_at: startedAt, finished_at: new Date().toISOString()
+    };
+    moveMission(entry, "awaiting_merge", outcome);
+    return outcome;
+  } catch (error) {
+    const deferred = error?.deferred === true || [
+      "ai_worker_not_configured", "ai_worker_unreachable", "ai_budget_exhausted",
+      "ai_worker_http_401", "ai_worker_http_403", "ai_worker_http_408",
+      "ai_worker_http_425", "ai_worker_http_429", "ai_worker_http_500",
+      "ai_worker_http_502", "ai_worker_http_503", "ai_worker_http_504",
+      "private_reports_store_unavailable", "ai_patch_generation_disabled_by_owner_policy"
+    ].includes(String(error?.code || ""));
+    if (deferred) {
+      if (error?.advanceRequestId === true) {
+        mission.ai_request_attempt = Math.min(10000, (Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0) + 1);
+        mission.ai_last_retry_reason = String(error?.code || "worker_request_failed").slice(0, 80);
+        writeFileSync(entry.path, JSON.stringify({ ...mission, status: "queued" }, null, 2) + "\n");
+      }
+      return { success: false, skipped: true, deferred: true, queued: true,
+        mission_id: mission.id, ai_required: true, d1_required: false,
+        reason: String(error?.code || error?.message || "ai_test_authoring_deferred").slice(0, 120) };
+    }
+    const outcome = {
+      success: false, mission_id: mission.id, backlog_id: mission.backlog_id,
+      mode: "github_native_ai_test_authoring", ai_required: true, d1_required: false,
+      error: String(error?.message || error).slice(0, 900),
+      started_at: startedAt, finished_at: new Date().toISOString()
+    };
+    moveMission(entry, "failed", outcome);
+    return outcome;
+  } finally {
+    if (workspace) {
+      try { run("git", ["worktree", "remove", "--force", workspace], { allowFailure: true }); } catch {}
+    }
+    if (tempRoot) rmSync(tempRoot, { recursive: true, force: true });
+  }
+}
+
+if (process.argv[1]?.endsWith("intelligence-github-native-test-authoring.mjs")) {
+  const baseSha = run("git", ["rev-parse", "HEAD"]).stdout.trim().toLowerCase();
+  const outcome = await executeNextGithubNativeTestAuthoring({ baseSha, runId: process.env.GITHUB_RUN_ID || "" });
+  process.stdout.write(JSON.stringify(outcome, null, 2) + "\n");
+}

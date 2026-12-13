@@ -3,13 +3,23 @@
  * Planning is read-only: it never queues, patches, or executes repository changes.
  */
 import { createHash } from "node:crypto";
-import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 
 const PRIORITY = Object.freeze({ critical: 0, high: 1, medium: 2, low: 3 });
 
+function expectedTestTarget(sourcePath) {
+  if (typeof sourcePath !== "string") return null;
+  for (const extension of [".mjs", ".cjs", ".js"]) {
+    if (sourcePath.endsWith(extension)) return sourcePath.slice(0, -extension.length) + ".test" + extension;
+  }
+  return null;
+}
+
 function classifyCandidate(item) {
   if (/^test_coverage_[a-f0-9]{12}$/.test(String(item?.id || ""))) {
-    if (!isAllowedTestAuthoringTarget(item?.targetPath)) {
+    const sourceAllowed = isAllowedPatchPath(item?.sourcePath) && !isTestSourcePath(item?.sourcePath);
+    if (!isAllowedTestAuthoringTarget(item?.targetPath) || !sourceAllowed ||
+        expectedTestTarget(item?.sourcePath) !== item?.targetPath) {
       return {
         lane: "manual_review",
         requiresAI: false,
@@ -20,8 +30,8 @@ function classifyCandidate(item) {
     return {
       lane: "ai_assisted",
       requiresAI: true,
-      executable: false,
-      reason: "focused_test_authoring_requires_semantic_code_review_and_ai_route_is_not_connected"
+      executable: true,
+      reason: "bounded_worker_ai_test_authoring_lane_connected"
     };
   }
   if (/^(?:restore_|hourly_)/.test(String(item?.id || ""))) {
@@ -72,6 +82,7 @@ export function planNextSelfEvolutionMission(backlog = [], { assessmentDigest = 
       objective: String(item.objective || "Review the evidence-backed improvement candidate.").slice(0, 300),
       evidence: String(item.evidence || "").slice(0, 300),
       ...(isAllowedTestAuthoringTarget(item.targetPath) ? { targetPath: item.targetPath } : {}),
+      ...(isAllowedPatchPath(item.sourcePath) && !isTestSourcePath(item.sourcePath) ? { sourcePath: item.sourcePath } : {}),
       lane: routing.lane,
       requiresAI: routing.requiresAI,
       executable: routing.executable,

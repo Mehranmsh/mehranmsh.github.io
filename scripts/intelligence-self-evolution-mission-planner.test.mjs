@@ -19,21 +19,22 @@ test("mission planner selects one highest-priority evidence-backed candidate", (
   assert.equal(plan.guardrails.queueMutation, false);
 });
 
-test("focused test-authoring candidates are routed to a future AI lane, never executed", () => {
+test("focused test-authoring candidates use the bounded Worker AI lane", () => {
   const plan = planNextSelfEvolutionMission([
-    { id: "test_coverage_0123456789ab", priority: "high", evidence: "test gap", objective: "Add tests.", targetPath: "scripts/example.test.mjs" }
+    { id: "test_coverage_0123456789ab", priority: "high", evidence: "test gap", objective: "Add tests.", sourcePath: "scripts/example.mjs", targetPath: "scripts/example.test.mjs" }
   ]);
   assert.equal(plan.selected.lane, "ai_assisted");
   assert.equal(plan.selected.requiresAI, true);
   assert.equal(plan.selected.targetPath, "scripts/example.test.mjs");
-  assert.equal(plan.selected.executable, false);
-  assert.match(plan.selected.reason, /ai_route_is_not_connected/);
+  assert.equal(plan.selected.executable, true);
+  assert.equal(plan.selected.sourcePath, "scripts/example.mjs");
+  assert.match(plan.selected.reason, /bounded_worker_ai_test_authoring_lane_connected/);
 });
 
 test("planner prioritizes allowlisted executable test targets over manual-review test gaps at equal priority", () => {
   const plan = planNextSelfEvolutionMission([
     { id: "test_coverage_000000000001", priority: "medium", evidence: "Python gap", objective: "Review Python tests." },
-    { id: "test_coverage_ffffffffffff", priority: "medium", evidence: "Node gap", objective: "Add Node tests.", targetPath: "scripts/example.test.mjs" }
+    { id: "test_coverage_ffffffffffff", priority: "medium", evidence: "Node gap", objective: "Add Node tests.", sourcePath: "scripts/example.mjs", targetPath: "scripts/example.test.mjs" }
   ]);
   assert.equal(plan.selected.backlogId, "test_coverage_ffffffffffff");
   assert.equal(plan.selected.targetPath, "scripts/example.test.mjs");

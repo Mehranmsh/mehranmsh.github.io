@@ -14,6 +14,13 @@ on:
       - "scripts/intelligence-github-native-repair-runner.mjs"
       - "scripts/intelligence-github-native-repair-runner.Dockerfile"
       - "scripts/intelligence-self-evolution-engine.mjs"
+      - "scripts/intelligence-self-evolution-mission-planner.mjs"
+      - "scripts/intelligence-self-evolution-queue-bridge.mjs"
+      - "scripts/intelligence-github-native-test-authoring.mjs"
+      - "scripts/intelligence-self-evolution-mission-planner.test.mjs"
+      - "scripts/intelligence-self-evolution-engine.test.mjs"
+      - "scripts/intelligence-github-native-test-authoring.test.mjs"
+      - "scripts/intelligence-self-evolution-queue-bridge.test.mjs"
   workflow_dispatch:
     inputs:
       confirm_bounded_repair:
@@ -88,6 +95,13 @@ jobs:
             echo "No durable state branch yet; starting with an empty queue."
           fi
 
+      - name: Enqueue one eligible self-evolution test mission
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-self-evolution-queue-bridge.mjs "$RUNNER_TEMP/self-evolution-assessment.json" | tee "$RUNNER_TEMP/self-evolution-queue-bridge.json"
+          echo "## Self-evolution queue bridge" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/self-evolution-queue-bridge.json" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Diagnose current main and enqueue one eligible repair mission
         env:
           GITHUB_NATIVE_TICK_OUT: ${{ runner.temp }}/github-native-tick.json
@@ -104,8 +118,8 @@ jobs:
       - name: Build isolated repair image
         run: docker build --file scripts/intelligence-github-native-repair-runner.Dockerfile --tag "$MEHRAN_REPAIR_DOCKER_IMAGE" .
 
-      - name: Certify isolated repair runner and Worker AI transport
-        run: node --test scripts/intelligence-github-native-repair-runner.test.mjs scripts/intelligence-github-native-ai-transport.test.mjs
+      - name: Certify isolated repair and test-authoring lanes
+        run: node --test scripts/intelligence-github-native-repair-runner.test.mjs scripts/intelligence-github-native-ai-transport.test.mjs scripts/intelligence-github-native-test-authoring.test.mjs scripts/intelligence-self-evolution-queue-bridge.test.mjs scripts/intelligence-self-evolution-mission-planner.test.mjs scripts/intelligence-self-evolution-engine.test.mjs
 
       - name: Execute at most one bounded repair and open PR
         env:
@@ -120,6 +134,15 @@ jobs:
           cat "$RUNNER_TEMP/github-native-repair.json" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Execute one bounded test-authoring mission
+        env:
+          MEHRAN_WORKER_BASE_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
+          MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-github-native-test-authoring.mjs | tee "$RUNNER_TEMP/github-native-test-authoring.json"
+          echo "## Bounded test authoring" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/github-native-test-authoring.json" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Dispatch independent verifier for the exact repair PR SHA
         if: success()
@@ -158,6 +181,44 @@ jobs:
             --repo "${GITHUB_REPOSITORY}" --ref main \
             -f "pr_number=$PR_NUMBER" -f "expected_head_sha=$EXPECTED_HEAD_SHA"
           echo "Dispatched exact-SHA verifier for PR #$PR_NUMBER ($EXPECTED_HEAD_SHA)."
+
+      - name: Dispatch independent verifier for the exact test-authoring PR SHA
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_RESULT_PATH: ${{ runner.temp }}/github-native-test-authoring.json
+        run: |
+          set -euo pipefail
+          if [ ! -s "$TEST_RESULT_PATH" ]; then
+            echo "No test-authoring result was produced; verifier dispatch is not applicable."
+            exit 0
+          fi
+          PR_NUMBER="$(node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const result = JSON.parse(readFileSync(process.env.TEST_RESULT_PATH, "utf8"));
+            const number = Number(result.pr_number || 0);
+            if (!Number.isSafeInteger(number) || number < 1) process.exit(0);
+            process.stdout.write(String(number));
+          ')"
+          if [ -z "$PR_NUMBER" ]; then
+            echo "No test-authoring PR was created; nothing to verify."
+            exit 0
+          fi
+          PR_JSON="$(gh pr view "$PR_NUMBER" --repo "${GITHUB_REPOSITORY}" --json state,baseRefName,headRefName,headRefOid)"
+          EXPECTED_HEAD_SHA="$(node -e '
+            const p = JSON.parse(process.argv[1]);
+            if (p.state !== "OPEN" || p.baseRefName !== "main" ||
+                !(p.headRefName || "").startsWith("intelligence/github-native-") ||
+                !/^[a-z0-9-]{1,48}$/.test((p.headRefName || "").slice("intelligence/github-native-".length)) ||
+                !/^[a-f0-9]{40}$/.test(p.headRefOid || "")) {
+              throw new Error("test-authoring PR is not eligible for independent verification");
+            }
+            process.stdout.write(p.headRefOid);
+          ' "$PR_JSON")"
+          gh workflow run intelligence-github-native-pr-verifier.yml \
+            --repo "${GITHUB_REPOSITORY}" --ref main \
+            -f "pr_number=$PR_NUMBER" -f "expected_head_sha=$EXPECTED_HEAD_SHA"
+          echo "Dispatched exact-SHA verifier for test-authoring PR #$PR_NUMBER ($EXPECTED_HEAD_SHA)."
 
       - name: Persist durable queue and repair outcomes
         if: always() && steps.checkout_main.outcome == 'success'
@@ -205,6 +266,8 @@ jobs:
           path: |
             ${{ runner.temp }}/github-native-tick.json
             ${{ runner.temp }}/github-native-repair.json
+            ${{ runner.temp }}/github-native-test-authoring.json
+            ${{ runner.temp }}/self-evolution-queue-bridge.json
             ${{ runner.temp }}/self-evolution-assessment.json
           if-no-files-found: warn
           retention-days: 7
