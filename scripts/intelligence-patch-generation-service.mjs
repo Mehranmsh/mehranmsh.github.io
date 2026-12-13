@@ -655,10 +655,15 @@ export async function generatePatchArtifact({
     };
     const retryReason = "the previous unified diff failed exact immutable-source validation (" +
       validated.code + "); safe structural diagnosis: " + JSON.stringify(retryShapeSummary);
-    const retryMessages = [
-      { role: "system", content: prompt.system + " IMPORTANT CORRECTION: " + retryReason + ". Return one valid hunk using exact original lines and coordinates from the supplied source. Replacements must show the exact old line prefixed with - and the new line prefixed with +; unchanged context lines must be prefixed with one space. Do not move changes to another location. If the objective cannot be met safely, return an empty diff." },
-      { role: "user", content: prompt.user + "\n\nCorrection: the previous diff did not validate against the immutable source. Rebuild the smallest exact one-hunk diff with correct original line numbers, exact context/deletion lines, and only the requested change. Return the required JSON schema." }
-    ];
+    const retryMessages = allowTestAuthoring
+      ? [
+          { role: "system", content: prompt.system + " IMPORTANT NEW-FILE HUNK CORRECTION: " + retryReason + ". The target is a new file, so do not use source-file coordinates, context, or deletions. Return exactly one hunk with header @@ -0,0 +1,N @@ where N equals the exact number of following + payload lines. Count every added line, including imports and blank code lines; do not count the diff headers. Include the complete file, with no truncation. If you cannot return a complete file, return an empty diff." },
+          { role: "user", content: prompt.user + "\n\nCorrection: your previous new-file hunk declared a line count that did not match its actual added lines. Recount the complete + payload lines and set N to that exact count in @@ -0,0 +1,N @@. Keep every line prefixed with +, include the complete test file, and return only the required JSON object." }
+        ]
+      : [
+          { role: "system", content: prompt.system + " IMPORTANT CORRECTION: " + retryReason + ". Return one valid hunk using exact original lines and coordinates from the supplied source. Replacements must show the exact old line prefixed with - and the new line prefixed with +; unchanged context lines must be prefixed with one space. Do not move changes to another location. If the objective cannot be met safely, return an empty diff." },
+          { role: "user", content: prompt.user + "\n\nCorrection: the previous diff did not validate against the immutable source. Rebuild the smallest exact one-hunk diff with correct original line numbers, exact context/deletion lines, and only the requested change. Return the required JSON schema." }
+        ];
     let retryInference;
     try {
       retryInference = await runAI({ messages: retryMessages, maxTokens: allowTestAuthoring ? 3600 : 2200, temperature: 0.1 });
