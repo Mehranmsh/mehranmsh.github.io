@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/intelligence-self-evolution-planner.yml"
+      - ".github/workflows/intelligence-test-authoring-queue-bridge.yml"
       - "scripts/intelligence-self-evolution-engine.mjs"
       - "scripts/intelligence-self-evolution-mission-planner.mjs"
       - "scripts/intelligence-self-evolution-mission-store.mjs"
