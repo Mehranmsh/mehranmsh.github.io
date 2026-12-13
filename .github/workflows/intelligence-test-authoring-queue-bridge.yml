@@ -5,6 +5,14 @@ on:
   schedule:
     - cron: "55 * * * *"
   workflow_dispatch:
+  # Also bridge immediately when the planner/bridge implementation changes on main.
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/intelligence-test-authoring-queue-bridge.yml"
+      - ".github/workflows/intelligence-self-evolution-planner.yml"
+      - "scripts/intelligence-test-authoring-queue-bridge.mjs"
+      - "scripts/intelligence-self-evolution-mission-planner.mjs"
 
 permissions:
   contents: write
