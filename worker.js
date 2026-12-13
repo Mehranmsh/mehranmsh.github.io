@@ -2,6 +2,7 @@ import { buildDeterministicRoutinePlan, bindTrustedIntelligenceMissionBaseSha } 
 import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";
 import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";
 import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";
+import { buildPatchGenerationResponseSchema } from "./scripts/intelligence-patch-response-schema.mjs";
 import { generateGithubNativePatchProposal } from "./scripts/intelligence-github-native-patch-generation.mjs";
 import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";
 import { selectDeterministicRepairRuleForObjective } from "./scripts/intelligence-repair-routing.mjs";
@@ -8415,7 +8416,8 @@ export default {
           const runAI = async ({ messages, maxTokens, temperature }) => {
             try {
               const routed = await runIntelligenceAI(env, {
-                messages, purpose: "patch_generation", jsonMode: true, temperature, maxTokens,
+                messages, purpose: "patch_generation", jsonMode: true,
+                jsonSchema: buildPatchGenerationResponseSchema({ multiFile }), temperature, maxTokens,
                 cloudflareReservation: multiRequest ? 180 : 100,
                 automatic: env?.MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED !== "true", operation: "patch_proposal"
               });
@@ -8614,6 +8616,7 @@ export default {
                   messages,
                   purpose: "patch_generation",
                   jsonMode: true,
+                  jsonSchema: buildPatchGenerationResponseSchema({ multiFile }),
                   temperature,
                   maxTokens,
                   cloudflareReservation: multiRequest ? 180 : 100,
