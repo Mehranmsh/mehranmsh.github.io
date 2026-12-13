@@ -34,7 +34,7 @@ test("focused test-authoring candidates use the bounded Worker AI lane", () => {
 test("planner prioritizes allowlisted executable test targets over manual-review test gaps at equal priority", () => {
   const plan = planNextSelfEvolutionMission([
     { id: "test_coverage_000000000001", priority: "medium", evidence: "Python gap", objective: "Review Python tests." },
-    { id: "test_coverage_ffffffffffff", priority: "medium", evidence: "Node gap", objective: "Add Node tests.", targetPath: "scripts/example.test.mjs" }
+    { id: "test_coverage_ffffffffffff", priority: "medium", evidence: "Node gap", objective: "Add Node tests.", sourcePath: "scripts/example.mjs", targetPath: "scripts/example.test.mjs" }
   ]);
   assert.equal(plan.selected.backlogId, "test_coverage_ffffffffffff");
   assert.equal(plan.selected.targetPath, "scripts/example.test.mjs");
