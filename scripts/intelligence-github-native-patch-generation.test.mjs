@@ -230,7 +230,7 @@ test("explicit test-authoring lane can propose only allowlisted test files", asy
           diff: [
             "--- a/scripts/example.test.mjs",
             "+++ b/scripts/example.test.mjs",
-            "@@ -1,0 +2,1 @@",
+            "@@ -0,0 +1,1 @@",
             "+import test from \"node:test\";",
             ""
           ].join("\n")
