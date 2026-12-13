@@ -952,8 +952,8 @@ test("test-authoring creates a new test file using its implementation source wit
       promptText = messages[1].content;
       observedMaxTokens = maxTokens;
       if (aiCalls === 1) {
-        const malformed = diff.replace("@@ -0,0 +1,4 @@", "@@ -0,0 +1,5 @@");
-        return { ok: true, text: JSON.stringify({ summary: "Add deterministic tests for add", diff: malformed }), model: "test-model", provider: "test" };
+        const truncated = diff.split("\n").slice(0, 3).join("\n") + "\n";
+        return { ok: true, text: JSON.stringify({ summary: "Add deterministic tests for add", diff: truncated }), model: "test-model", provider: "test" };
       }
       assert.match(messages[0].content, /NEW-FILE HUNK CORRECTION/);
       assert.match(messages[1].content, /Recount the complete/);
