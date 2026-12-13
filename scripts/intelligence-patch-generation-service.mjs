@@ -32,14 +32,37 @@ export function normalizeGeneratedDiff(diff) {
   return normalized.endsWith("\n") ? normalized : normalized + "\n";
 }
 
-function parseSingleFileModelOutput(raw) {
-  if (!raw || raw.length > 24000) return {
+const MAX_MODEL_RESPONSE_CHARS = 128 * 1024;
+const MAX_MODEL_JSON_CHARS = 24000;
+
+export function parseSingleFileModelOutput(raw) {
+  if (!raw || raw.length > MAX_MODEL_RESPONSE_CHARS) return {
     ok: false,
     code: "model_output_invalid",
-    diagnostic: { stage: "model_response_extraction", responsePresent: !!raw, responseLength: raw.length, responseLimit: 24000 }
+    diagnostic: {
+      stage: "model_response_extraction",
+      responsePresent: !!raw,
+      responseLength: raw.length,
+      responseLimit: MAX_MODEL_RESPONSE_CHARS
+    }
+  };
+  // Providers can wrap a compact JSON answer in lengthy preamble or trailing
+  // text. Scan only within the hard response ceiling, then enforce the original
+  // strict JSON payload ceiling before parsing or validating any generated diff.
+  const jsonText = extractJsonObject(raw);
+  if (!jsonText || jsonText.length > MAX_MODEL_JSON_CHARS) return {
+    ok: false,
+    code: "model_output_invalid",
+    diagnostic: {
+      stage: "model_response_payload",
+      responseLength: raw.length,
+      responseLimit: MAX_MODEL_RESPONSE_CHARS,
+      jsonLength: jsonText.length,
+      jsonLimit: MAX_MODEL_JSON_CHARS
+    }
   };
   let generated;
-  try { generated = JSON.parse(extractJsonObject(raw)); }
+  try { generated = JSON.parse(jsonText); }
   catch { return fail("model_output_not_json"); }
   if (!generated || typeof generated !== "object" || Array.isArray(generated) ||
       typeof generated.summary !== "string" || typeof generated.diff !== "string") {
