@@ -985,7 +985,7 @@ test("test-authoring creates a new test file using its implementation source wit
   assert.ok(promptText.includes("Implementation source path in repository: scripts/example.mjs"));
   assert.ok(promptText.includes("Required relative source specifier from the new test file: ./example.mjs"));
   assert.ok(promptText.includes("Source access mode: import_explicit_exports_only"));
-  assert.match(initialSystemPrompt, /import assert from \\"node:assert\/strict\\"/);
+  assert.ok(initialSystemPrompt.includes('import assert from "node:assert/strict";'));
   assert.match(initialSystemPrompt, /Never use a named import such as \{ assert \}/);
   assert.match(promptText, /new test file from line 1/);
 });
