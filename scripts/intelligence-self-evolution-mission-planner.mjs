@@ -30,8 +30,8 @@ function classifyCandidate(item) {
     return {
       lane: "ai_assisted",
       requiresAI: true,
-      executable: true,
-      reason: "bounded_worker_ai_test_authoring_lane_connected"
+      executable: false,
+      reason: "bounded_worker_ai_test_authoring_lane_available_plan_remains_non_executable"
     };
   }
   if (/^(?:restore_|hourly_)/.test(String(item?.id || ""))) {
