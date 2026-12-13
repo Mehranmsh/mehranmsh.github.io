@@ -88,6 +88,13 @@ jobs:
             echo "No durable state branch yet; starting with an empty queue."
           fi
 
+      - name: Enqueue one eligible self-evolution test mission
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-self-evolution-queue-bridge.mjs "$RUNNER_TEMP/self-evolution-assessment.json" | tee "$RUNNER_TEMP/self-evolution-queue-bridge.json"
+          echo "## Self-evolution queue bridge" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/self-evolution-queue-bridge.json" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Diagnose current main and enqueue one eligible repair mission
         env:
           GITHUB_NATIVE_TICK_OUT: ${{ runner.temp }}/github-native-tick.json
@@ -104,8 +111,8 @@ jobs:
       - name: Build isolated repair image
         run: docker build --file scripts/intelligence-github-native-repair-runner.Dockerfile --tag "$MEHRAN_REPAIR_DOCKER_IMAGE" .
 
-      - name: Certify isolated repair runner and Worker AI transport
-        run: node --test scripts/intelligence-github-native-repair-runner.test.mjs scripts/intelligence-github-native-ai-transport.test.mjs
+      - name: Certify isolated repair and test-authoring lanes
+        run: node --test scripts/intelligence-github-native-repair-runner.test.mjs scripts/intelligence-github-native-ai-transport.test.mjs scripts/intelligence-github-native-test-authoring.test.mjs scripts/intelligence-self-evolution-queue-bridge.test.mjs
 
       - name: Execute at most one bounded repair and open PR
         env:
@@ -120,6 +127,15 @@ jobs:
           cat "$RUNNER_TEMP/github-native-repair.json" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Execute one bounded test-authoring mission
+        env:
+          MEHRAN_WORKER_BASE_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
+          MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-github-native-test-authoring.mjs | tee "$RUNNER_TEMP/github-native-test-authoring.json"
+          echo "## Bounded test authoring" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/github-native-test-authoring.json" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Dispatch independent verifier for the exact repair PR SHA
         if: success()
