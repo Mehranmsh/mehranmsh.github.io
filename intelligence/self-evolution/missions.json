@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-13T11:22:33.658Z",
+  "updatedAt": "2026-12-13T11:58:29.826Z",
   "missions": [
     {
       "id": "evolution-5f3046c55d1ecb4c",
@@ -238,11 +238,29 @@
       "lane": "ai_assisted",
       "requiresAI": true,
       "executable": false,
-      "status": "awaiting_ai_quota",
+      "status": "superseded",
       "reason": "focused_test_authoring_requires_semantic_code_review_and_ai_route_is_not_connected",
       "baseSha": "aa61727c9ce4f9a4d6b0ac76a810558fbdbd8410",
       "assessmentDigest": "1960534759490434f203ed53ecfc34b8fb3cf3961ad9089fdc9c9b67da702aa0",
-      "recordedAt": "2026-12-13T11:22:33.658Z"
+      "recordedAt": "2026-12-13T11:22:33.658Z",
+      "supersededAt": "2026-12-13T11:58:29.826Z"
+    },
+    {
+      "id": "evolution-ac03e6bde4d06feb",
+      "backlogId": "test_coverage_525988ab02e6",
+      "priority": "medium",
+      "capability": "general",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
+      "targetPath": "scripts/intelligence-production-d1-check.test.mjs",
+      "lane": "ai_assisted",
+      "requiresAI": true,
+      "executable": false,
+      "status": "awaiting_ai_quota",
+      "reason": "focused_test_authoring_requires_semantic_code_review_and_ai_route_is_not_connected",
+      "baseSha": "7f1d597898f97e5b5a0b6a8161d871820bfeb923",
+      "assessmentDigest": "1960534759490434f203ed53ecfc34b8fb3cf3961ad9089fdc9c9b67da702aa0",
+      "recordedAt": "2026-12-13T11:58:29.826Z"
     }
   ]
 }
