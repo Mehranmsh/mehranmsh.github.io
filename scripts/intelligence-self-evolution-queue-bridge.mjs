@@ -20,7 +20,11 @@ function persistedBacklogIds() {
         const stat = lstatSync(path);
         if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024) continue;
         const mission = JSON.parse(readFileSync(path, "utf8"));
-        if (typeof mission?.backlog_id === "string") ids.add(mission.backlog_id);
+        if (typeof mission?.backlog_id === "string") {
+          const staleBaseFailure = directory === GITHUB_NATIVE_FAILED_DIR &&
+            ["stale_mission_base_sha", "invalid_checked_out_base_sha"].includes(String(mission?.outcome?.error || ""));
+          if (!staleBaseFailure) ids.add(mission.backlog_id);
+        }
       } catch {}
     }
   }
