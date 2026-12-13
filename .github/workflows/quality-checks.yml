@@ -23,6 +23,7 @@ on:
       - ".github/workflows/intelligence-worker-d1-diagnostic.yml"
       - ".github/workflows/intelligence-github-native.yml"
       - ".github/workflows/intelligence-github-native-bounded-repair.yml"
+      - ".github/workflows/intelligence-test-authoring-executor.yml"
       - ".github/workflows/intelligence-github-native-pr-verifier.yml"
       - ".github/workflows/intelligence-self-evolution-planner.yml"
       - "wrangler.jsonc"
