@@ -918,8 +918,6 @@ test("test-authoring prompt is explicitly limited to deterministic regression te
   assert.equal(testPrompt.ok, true);
   assert.match(testPrompt.system, /TEST-AUTHORING ONLY/);
   assert.match(testPrompt.system, /must not call live services or require credentials/);
-  assert.match(testPrompt.system, /import assert from \\"node:assert\/strict\\"/);
-  assert.match(testPrompt.system, /Never use a named import such as \{ assert \}/);
   assert.doesNotMatch(repairPrompt.system, /TEST-AUTHORING ONLY/);
 });
 
@@ -984,6 +982,8 @@ test("test-authoring creates a new test file using its implementation source wit
   assert.ok(promptText.includes("Implementation source path in repository: scripts/example.mjs"));
   assert.ok(promptText.includes("Required relative source specifier from the new test file: ./example.mjs"));
   assert.ok(promptText.includes("Source access mode: import_explicit_exports_only"));
+  assert.match(promptText, /import assert from \\"node:assert\/strict\\"/);
+  assert.match(promptText, /Never use a named import such as \{ assert \}/);
   assert.match(promptText, /new test file from line 1/);
 });
 
