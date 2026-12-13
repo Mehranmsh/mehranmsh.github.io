@@ -31,6 +31,7 @@ const capabilityImport = 'import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELL
 const patchStoreImport = 'import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";';
 const patchPolicyImport = 'import { isAllowedPatchPath, isAllowedTestAuthoringTarget, isAllowedInspectionPath, normalizeInspectionPaths } from "./scripts/intelligence-patch-policy.mjs";';
 const patchGenerationImport = 'import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";';
+const patchResponseSchemaImport = 'import { buildPatchGenerationResponseSchema } from "./scripts/intelligence-patch-response-schema.mjs";';
 const githubNativePatchGenerationImport = 'import { generateGithubNativePatchProposal } from "./scripts/intelligence-github-native-patch-generation.mjs";';
 const deterministicRepairImport = 'import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";';
 const repairRoutingImport = 'import { selectDeterministicRepairRuleForObjective } from "./scripts/intelligence-repair-routing.mjs";';
@@ -69,6 +70,7 @@ const artifactSource = await readFile(new URL("./intelligence-patch-artifact.mjs
 const patchStoreSource = await readFile(new URL("./intelligence-private-patch-store.mjs", import.meta.url), "utf8");
 const patchGenerationPromptSource = await readFile(new URL("./intelligence-patch-generation.mjs", import.meta.url), "utf8");
 const patchGenerationServiceSource = await readFile(new URL("./intelligence-patch-generation-service.mjs", import.meta.url), "utf8");
+const patchResponseSchemaSource = await readFile(new URL("./intelligence-patch-response-schema.mjs", import.meta.url), "utf8");
 const deterministicRepairSource = await readFile(new URL("./intelligence-deterministic-repair.mjs", import.meta.url), "utf8");
 const repairRoutingSource = await readFile(new URL("./intelligence-repair-routing.mjs", import.meta.url), "utf8");
 const inboxSchemaSource = await readFile(new URL("./intelligence-inbox-schema.mjs", import.meta.url), "utf8");
@@ -132,6 +134,7 @@ const feedbackReviewSource = (await readFile(new URL("./intelligence-feedback-re
 function moduleUrl(source) { return "data:text/javascript;base64," + Buffer.from(source).toString("base64"); }
 const githubApiErrorsUrl = moduleUrl(githubApiErrorsSource);
 const policyUrl = moduleUrl(policySource);
+const patchResponseSchemaUrl = moduleUrl(patchResponseSchemaSource);
 const resultCheckpointPolicyUrl = moduleUrl(resultCheckpointPolicySource);
 const inboxSchemaUrl = moduleUrl(inboxSchemaSource.replace('from "./intelligence-patch-policy.mjs"', "from \"" + policyUrl + "\""));
 const artifactUrl = moduleUrl(artifactSource.replace(
@@ -192,6 +195,7 @@ const workerRest = workerSource.replace(taskNextErrorClassifierImport, "")
   .replace(patchStoreImport, "")
   .replace(patchPolicyImport, "")
   .replace(patchGenerationImport, "")
+  .replace(patchResponseSchemaImport, `import { buildPatchGenerationResponseSchema } from "${patchResponseSchemaUrl}";`)
   .replace(githubNativePatchGenerationImport, "")
   .replace(deterministicRepairImport, "")
   .replace(repairRoutingImport, "")

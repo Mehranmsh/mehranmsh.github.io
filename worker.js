@@ -2,6 +2,7 @@ import { buildDeterministicRoutinePlan, bindTrustedIntelligenceMissionBaseSha } 
 import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";
 import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";
 import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";
+import { buildPatchGenerationResponseSchema } from "./scripts/intelligence-patch-response-schema.mjs";
 import { generateGithubNativePatchProposal } from "./scripts/intelligence-github-native-patch-generation.mjs";
 import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";
 import { selectDeterministicRepairRuleForObjective } from "./scripts/intelligence-repair-routing.mjs";
@@ -483,7 +484,9 @@ async function runIntelligenceAI(env, options) {
         try {
           const result = await env.AI.run(model, {
             messages,
-            ...(options.jsonMode ? {response_format:{type:"json_object"}} : {}),
+            ...(options.jsonSchema && typeof options.jsonSchema === "object" && !Array.isArray(options.jsonSchema)
+              ? {response_format:{type:"json_schema",json_schema:options.jsonSchema}}
+              : options.jsonMode ? {response_format:{type:"json_object"}} : {}),
             ...(options.tools ? {tools:options.tools,tool_choice:options.toolChoice || "auto"} : {}),
             temperature: options.temperature ?? 0,
             max_tokens: budgetPolicy.maxTokens
@@ -8415,7 +8418,8 @@ export default {
           const runAI = async ({ messages, maxTokens, temperature }) => {
             try {
               const routed = await runIntelligenceAI(env, {
-                messages, purpose: "patch_generation", jsonMode: true, temperature, maxTokens,
+                messages, purpose: "patch_generation", jsonMode: true,
+                jsonSchema: buildPatchGenerationResponseSchema({ multiFile }), temperature, maxTokens,
                 cloudflareReservation: multiRequest ? 180 : 100,
                 automatic: env?.MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED !== "true", operation: "patch_proposal"
               });
@@ -8614,6 +8618,7 @@ export default {
                   messages,
                   purpose: "patch_generation",
                   jsonMode: true,
+                  jsonSchema: buildPatchGenerationResponseSchema({ multiFile }),
                   temperature,
                   maxTokens,
                   cloudflareReservation: multiRequest ? 180 : 100,
