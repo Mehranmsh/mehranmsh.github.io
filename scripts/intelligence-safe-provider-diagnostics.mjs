@@ -41,6 +41,21 @@ function safeErrorCode(value) {
   return SAFE_ERROR_CODES.has(code) ? code : "";
 }
 
+export function buildIntelligenceProviderFailureAttempt(provider, details = {}, stage = "inference") {
+  const source = details && typeof details === "object" && !Array.isArray(details) ? details : {};
+  return {
+    provider: PROVIDERS.has(provider) ? provider : "unknown",
+    reason: "provider_error",
+    stage: STAGES.has(stage) ? stage : "inference",
+    status: Number.isInteger(source.status) ? source.status : null,
+    errorName: safeErrorName(source.name),
+    errorCode: safeErrorCode(source.code),
+    errorMessage: safeMessage(source.message),
+    causeName: safeErrorName(source.causeName),
+    causeMessage: safeMessage(source.causeMessage)
+  };
+}
+
 export function sanitizeIntelligenceProviderAttempts(value) {
   if (!Array.isArray(value)) return [];
   return value.slice(0, 4).map(item => {
