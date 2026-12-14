@@ -31,7 +31,7 @@ test("preserves bounded failure evidence while redacting credentials", () => {
   });
   assert.equal(evidence.failureClass, "assertion");
   assert.deepEqual(evidence.failedTests, ["public contract rejects invalid input"]);
-  assert.match(evidence.stderrTail, /\\[redacted\\]/);
+  assert.match(evidence.stderrTail, /\[redacted\]/);
   assert.doesNotMatch(evidence.stderrTail, /abcdefghijklmnopqrstuvwxyz1234567890/);
   assert.equal(evidence.exitCode, 1);
   assert.equal(evidence.summary.failed, 1);
