@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "evolution-025db63872392dbc",
+  "backlog_id": "test_coverage_eb90c97e6548",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-14T22:55:07.632Z",
+  "base_sha": "4832e3b69275fd36187d893a1964ec20f2b9f86a",
+  "objective": "Add focused tests for the observed public contracts of scripts/intelligence-inspection-path-resolution.mjs.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_request_attempt": 1,
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/intelligence-inspection-path-resolution.mjs",
+    "test_target_path": "scripts/intelligence-inspection-path-resolution.test.mjs",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-025db63872392dbc",
+    "backlog_id": "test_coverage_eb90c97e6548",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "isolated_new_test_not_verified_pass:{\"exitCode\":1,\"spawnError\":null,\"valid\":true,\"passed\":false,\"summary\":{\"total\":1,\"suites\":0,\"passed\":0,\"failed\":1,\"cancelled\":0,\"skipped\":0,\"todo\":0},\"failureClass\":\"test_failure_unclassified\",\"failedTests\":[\"scripts/intelligence-inspection-path-resolution.test.mjs\"],\"stderrTail\":\"\",\"stdoutTail\":\"m/module_job:343:25)\\n#     at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)\\n#     at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)\\n# Node.js v22.23.5\\n# Subtest: scripts/intelligence-inspection-path-resolution.test.mjs\\nnot ok 1 - scripts/intelligence-inspection-path-resolution.test.mjs\\n  ---\\n  duration_ms: 51.486764\\n  type: 'test'\\n  location: '/workspace/scripts/intelligence-inspection-path-resolution.test.mjs:1:1'\\n  failureType: 'testCodeFailure'\\n  exitCode: 1\\n  signal: ~\\n  error: 't",
+    "started_at": "2026-12-14T23:02:01.420Z",
+    "finished_at": "2026-12-14T23:02:15.845Z"
+  }
+}
