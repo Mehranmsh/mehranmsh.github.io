@@ -9,7 +9,7 @@
   "mode": "bounded_test_authoring",
   "ai_required": true,
   "d1_required": false,
-  "ai_request_attempt": 2,
+  "ai_request_attempt": 3,
   "scope": {
     "lane": "test_authoring",
     "source_target_path": "scripts/intelligence-inspection-excerpts.mjs",

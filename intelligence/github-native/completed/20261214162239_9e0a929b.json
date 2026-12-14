@@ -1,0 +1,215 @@
+{
+  "schema_version": 1,
+  "id": "9e0a929b-fcb7-41c2-8591-d11500e82a43",
+  "source": "github_native_self_repair",
+  "created_at": "2026-12-14T16:22:39.970Z",
+  "base_sha": "d79c619cb1f921a3e174ac58203a397820a971a3",
+  "run_id": "49333122475",
+  "objective": "GitHub-native diagnostic review (no D1). Unsupported, ambiguous, or excessive findings require manual review. 1. [medium] recent_github_native_mission_failure: evolutio: ai_model_output_invalid 2. [medium] recent_github_native_mission_failure: evolutio: test_authoring_stale_base_sha 3. [medium] recent_github_native_mission_failure: evolutio: ai_model_request_failed 4. [medium] recent_github_native_mission_failure: evolutio: ai_model_request_failed 5. [medium] recent_github_native_mission_failure: evolutio: ai_model_request_failed",
+  "mode": "read_only_diagnostic",
+  "scope": {
+    "allowed_actions": [
+      "inspect_repository",
+      "repository_quality_check",
+      "source_security_audit"
+    ],
+    "forbidden": [
+      "source_changes",
+      "patch_application",
+      "branch_creation",
+      "pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "changes_to_production_state",
+      "wallet_operations",
+      "ai_inference"
+    ],
+    "inspect_paths": [
+      "@app-inventory"
+    ]
+  },
+  "repairability": {
+    "total": 9,
+    "deterministic": 0,
+    "ai_assisted": 0,
+    "manual_review": 9,
+    "blocked": 0,
+    "findings": [
+      {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "repairability": {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      "severity": "medium",
+      "code": "recent_github_native_mission_failure",
+      "detail": "evolutio: ai_model_output_invalid"
+    },
+    {
+      "repairability": {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      "severity": "medium",
+      "code": "recent_github_native_mission_failure",
+      "detail": "evolutio: test_authoring_stale_base_sha"
+    },
+    {
+      "repairability": {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      "severity": "medium",
+      "code": "recent_github_native_mission_failure",
+      "detail": "evolutio: ai_model_request_failed"
+    },
+    {
+      "repairability": {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      "severity": "medium",
+      "code": "recent_github_native_mission_failure",
+      "detail": "evolutio: ai_model_request_failed"
+    },
+    {
+      "repairability": {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      "severity": "medium",
+      "code": "recent_github_native_mission_failure",
+      "detail": "evolutio: ai_model_request_failed"
+    }
+  ],
+  "status": "completed",
+  "d1_required": false,
+  "ai_required": false,
+  "outcome": {
+    "mission_id": "9e0a929b-fcb7-41c2-8591-d11500e82a43",
+    "mode": "github_native",
+    "d1_required": false,
+    "ai_required": false,
+    "base_sha": "d79c619cb1f921a3e174ac58203a397820a971a3",
+    "started_at": "2026-12-14T16:22:39.971Z",
+    "finished_at": "2026-12-14T16:22:39.971Z",
+    "success": true,
+    "checks": [
+      {
+        "name": "action_dispatch:inspect_repository",
+        "passed": true,
+        "detail": "complete_source_inventory_syntax_and_import_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:repository_quality_check",
+        "passed": true,
+        "detail": "deterministic_repository_quality_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:source_security_audit",
+        "passed": true,
+        "detail": "six_bounded_static_security_checks_passed"
+      },
+      {
+        "name": "path_exists:worker.js",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:wrangler.jsonc",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-tick.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-queue.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:.github/workflows/intelligence-github-native.yml",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "no_minute_level_cron",
+        "passed": true,
+        "detail": "ok"
+      }
+    ],
+    "failed_checks": [],
+    "objective": "GitHub-native diagnostic review (no D1). Unsupported, ambiguous, or excessive findings require manual review. 1. [medium] recent_github_native_mission_failure: evolutio: ai_model_output_invalid 2. [medium] recent_github_native_mission_failure: evolutio: test_authoring_stale_base_sha 3. [medium] recent_github_native_mission_failure: evolutio: ai_model_request_failed 4. [medium] recent_github_native_mission_failure: evolutio: ai_model_request_failed 5. [medium] recent_github_native_mission_failure: evolutio: ai_model_request_failed"
+  }
+}

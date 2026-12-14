@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "evolution-d0dad5c4c85f60e6",
+  "backlog_id": "test_coverage_87a459db183c",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-14T16:19:16.421Z",
+  "base_sha": "d79c619cb1f921a3e174ac58203a397820a971a3",
+  "objective": "Add focused tests for the observed public contracts of scripts/intelligence-ai-quota.mjs.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_request_attempt": 1,
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/intelligence-ai-quota.mjs",
+    "test_target_path": "scripts/intelligence-ai-quota.test.mjs",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "queued"
+}
