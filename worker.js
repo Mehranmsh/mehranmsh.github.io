@@ -8649,15 +8649,21 @@ export default {
               } catch (error) {
                 const providerAttempts = Array.isArray(error?.providerAttempts) ? error.providerAttempts : [];
                 const safeProviderAttempts = sanitizeIntelligenceProviderAttempts(providerAttempts);
+                const safeName = ["Error", "TypeError", "RangeError", "SyntaxError"].includes(String(error?.name || ""))
+                  ? String(error.name) : "Error";
                 if (safeProviderAttempts.length) {
-                  await recordIntelligenceAIProviderDiagnostics(env, body.requestId, providerAttempts);
+                  try {
+                    await recordIntelligenceAIProviderDiagnostics(env, body.requestId, providerAttempts);
+                  } catch {
+                    console.error("INTELLIGENCE_PATCH_GENERATION_PROVIDER_DIAGNOSTIC_PERSISTENCE_FAILED", JSON.stringify({
+                      requestId: String(body.requestId || "").slice(0, 100)
+                    }));
+                  }
                   console.error("INTELLIGENCE_PATCH_GENERATION_PROVIDER_FAILURE", JSON.stringify({
                     requestId: String(body.requestId || "").slice(0, 100),
                     providerAttempts: safeProviderAttempts
                   }));
                 } else {
-                  const safeName = ["Error", "TypeError", "RangeError", "SyntaxError"].includes(String(error?.name || ""))
-                    ? String(error.name) : "Error";
                   console.error("INTELLIGENCE_PATCH_GENERATION_PROVIDER_DIAGNOSTICS_MISSING", JSON.stringify({
                     requestId: String(body.requestId || "").slice(0, 100),
                     errorName: safeName
@@ -8666,12 +8672,11 @@ export default {
                 return {
                   ok: false,
                   code: "model_request_failed",
-                  ...(safeProviderAttempts.length ? {
-                    diagnostic: {
-                      stage: "patch_generation_provider",
-                      providerAttempts: safeProviderAttempts
-                    }
-                  } : {})
+                  diagnostic: {
+                    stage: "patch_generation_provider",
+                    errorName: safeName,
+                    ...(safeProviderAttempts.length ? { providerAttempts: safeProviderAttempts } : {})
+                  }
                 };
               }
             }
