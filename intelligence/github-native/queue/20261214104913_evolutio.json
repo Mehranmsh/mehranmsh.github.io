@@ -4,7 +4,7 @@
   "backlog_id": "test_coverage_78065b8a3337",
   "source": "github_native_self_evolution_test_authoring",
   "created_at": "2026-12-14T10:49:13.923Z",
-  "base_sha": "84a87d911e929c1e2c88c33c35dd6f2adae026d3",
+  "base_sha": "4832e3b69275fd36187d893a1964ec20f2b9f86a",
   "objective": "Add focused tests for the observed public contracts of scripts/intelligence-inspection-excerpts.mjs.",
   "mode": "bounded_test_authoring",
   "ai_required": true,
