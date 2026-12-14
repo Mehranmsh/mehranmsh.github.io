@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "id": "evolution-c1c865d81457a3a3",
+  "backlog_id": "test_coverage_5f4a03947e2a",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-14T23:46:32.952Z",
+  "base_sha": "83dea5c539880d389a6e8f714d52a99675a3d05f",
+  "objective": "Add focused tests for the observed public contracts of scripts/intelligence-deterministic-repair-batch.mjs.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_request_attempt": 1,
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/intelligence-deterministic-repair-batch.mjs",
+    "test_target_path": "scripts/intelligence-deterministic-repair-batch.test.mjs",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-c1c865d81457a3a3",
+    "backlog_id": "test_coverage_5f4a03947e2a",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "isolated_new_test_not_verified_pass:test_failure_unclassified",
+    "failure_evidence": {
+      "exitCode": 1,
+      "spawnError": null,
+      "valid": true,
+      "passed": false,
+      "summary": {
+        "total": 1,
+        "passed": 0,
+        "failed": 1
+      },
+      "failureClass": "test_failure_unclassified",
+      "failedTests": [
+        "scripts/intelligence-deterministic-repair-batch.test.mjs"
+      ],
+      "stderrTail": "",
+      "stdoutTail": "TAP version 13\n# file:///workspace/scripts/intelligence-deterministic-repair-batch.test.mjs:4\n# describe('buildDeterministicRepairBatch', () => {\n# ^\n# ReferenceError: describe is not defined\n#     at file:///workspace/scripts/intelligence-deterministic-repair-batch.test.mjs:4:1\n#     at ModuleJob.run (node:internal/modules/esm/module_job:343:25)\n#     at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)\n#     at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)\n# Node.js v22.23.5\n# Subtest: scripts/intelligence-deterministic-repair-batch.test.mjs\nnot ok 1 - scripts/intelligence-deterministic-repair-batch.test.mjs\n  ---\n  duration_ms: 39.478499\n  type: 'test'\n  location: '/workspace/scripts/intelligence-deterministic-repair-batch.test.mjs:1:1'\n  failureType: 'testCodeFailure'\n  exitCode: 1\n  signal: ~\n  error: 'test failed'\n  code: 'ERR_TEST_FAILURE'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 50.119316\n"
+    },
+    "started_at": "2026-12-14T23:52:21.822Z",
+    "finished_at": "2026-12-14T23:52:32.765Z"
+  }
+}
