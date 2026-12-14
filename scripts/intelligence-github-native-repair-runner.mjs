@@ -402,6 +402,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         const previousAttempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
         mission.ai_request_attempt = Math.min(10000, previousAttempt + 1);
         mission.ai_last_retry_reason = String(error?.code || "worker_request_failed").slice(0, 80);
+        if (providerDiagnostic) mission.ai_last_provider_diagnostic = providerDiagnostic;
         writeFileSync(entry.path, JSON.stringify({ ...mission, status: "queued" }, null, 2) + "\n");
       }
       return {
@@ -410,7 +411,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         d1_required: false, ai_required: true,
         reason: String(error?.code || error?.message || "ai_repair_temporarily_unavailable").slice(0, 100),
         request_attempt: Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0,
-        retry: "next_bounded_repair_run"
+        retry: "next_bounded_repair_run",
+        ...(providerDiagnostic ? { provider_diagnostic: providerDiagnostic } : {})
       };
     }
     const outcome = {
