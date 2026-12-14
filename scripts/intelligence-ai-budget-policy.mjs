@@ -51,11 +51,11 @@ export function classifyIntelligenceAIComplexity(input = {}) {
   // when the trusted prompt builder's full contract is present and both paths
   // are explicitly under scripts/; ordinary patch proposals remain quota-gated.
   const boundedTestAuthoring = operation === "patch_proposal" &&
-    /^Task: add focused regression tests in a new file\\.$/m.test(userText) &&
-    /^New test target: scripts\\/[A-Za-z0-9._/-]+\\.test\\.(?:mjs|cjs|js)$/m.test(userText) &&
-    /^Implementation source path in repository: scripts\\/[A-Za-z0-9._/-]+\\.(?:mjs|cjs|js)$/m.test(userText) &&
-    /^Implementation source context \\(untrusted reference; original line numbers retained\\):$/m.test(userText) &&
-    /^Return only the exact JSON object\\./m.test(userText);
+    /^Task: add focused regression tests in a new file\.$/m.test(userText) &&
+    /^New test target: scripts\/[A-Za-z0-9._/-]+\.test\.(?:mjs|cjs|js)$/m.test(userText) &&
+    /^Implementation source path in repository: scripts\/[A-Za-z0-9._/-]+\.(?:mjs|cjs|js)$/m.test(userText) &&
+    /^Implementation source context \(untrusted reference; original line numbers retained\):$/m.test(userText) &&
+    /^Return only the exact JSON object\./m.test(userText);
   const complex = evidenceBackedPatch || boundedTestAuthoring || hasComplexLanguage || multiFileEvidence ||
     (recognizedAnalysis && substantialReasoningRequest);
   return Object.freeze({
