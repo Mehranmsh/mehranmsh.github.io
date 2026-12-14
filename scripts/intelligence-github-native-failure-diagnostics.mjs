@@ -45,6 +45,7 @@ function safeFailedChecks(mission) {
     ["model_output_invalid", "ai_model_output_invalid"],
     ["stale_base_sha", "test_authoring_stale_base_sha"],
     ["isolated_repository_tests_not_verified_pass", "isolated_repair_tests_failed"],
+    ["isolated_new_test_not_verified_pass", "isolated_test_authoring_failed"],
     ["stale_mission_base_sha", "stale_repair_mission_base"],
     ["pull_request_closed_without_merge", "repair_pull_request_closed_unmerged"],
     ["pull_request_url_unverified", "repair_pull_request_unverified"],
@@ -53,9 +54,10 @@ function safeFailedChecks(mission) {
     ["github_native_ai_patch_artifact_verification_failed", "ai_patch_artifact_verification_failed"]
   ]);
   const repairError = mission?.outcome?.error;
-  if (typeof repairError === "string" && repairErrorCodes.has(repairError)) {
-    mappedChecks.push(repairErrorCodes.get(repairError));
-  }
+  const repairErrorCode = typeof repairError === "string"
+    ? [...repairErrorCodes.keys()].find(code => repairError === code || repairError.startsWith(code + ":"))
+    : null;
+  if (repairErrorCode) mappedChecks.push(repairErrorCodes.get(repairErrorCode));
   const attempts = sanitizeIntelligenceProviderAttempts(mission?.outcome?.provider_diagnostic?.providerAttempts);
   const providerReasonCodes = new Map([
     ["daily_quota", "ai_provider_daily_quota"],
