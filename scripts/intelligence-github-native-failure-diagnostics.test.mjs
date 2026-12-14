@@ -318,3 +318,32 @@ test("repair target evidence requires patch permission, not inspection permissio
   })), { nowMs: Date.parse("2026-12-10T12:00:00.000Z") });
   assert.deepEqual(result.failures.map(item => item.repairTargetClass), paths.map(([, expected]) => expected));
 });
+
+
+test("AI proposal failures retain only sanitized provider-attempt diagnostics", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "provider1",
+      created_at: "2026-12-14T06:24:08.000Z",
+      outcome: {
+        success: false,
+        error: "model_request_failed",
+        provider_diagnostic: {
+          stage: "provider_request",
+          providerAttempts: [{
+            provider: "cloudflare", reason: "quota_or_rate_limit", stage: "provider_request",
+            status: 429, errorName: "RateLimitError", errorCode: "rate_limit_exceeded",
+            errorMessage: "Bearer secret-token-must-never-appear"
+          }],
+          raw: "private raw payload"
+        }
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-14T06:25:00.000Z") });
+  assert.deepEqual(result.failures[0].failedChecks, ["ai_model_request_failed", "ai_provider_rate_limited"]);
+  assert.equal(result.failures[0].providerAttempts[0].provider, "cloudflare");
+  assert.equal(result.failures[0].providerAttempts[0].status, 429);
+  assert.equal(result.failures[0].providerAttempts[0].errorMessage, "Bearer [redacted]");
+  assert.equal(JSON.stringify(result).includes("secret-token-must-never-appear"), false);
+  assert.equal(JSON.stringify(result).includes("private raw payload"), false);
+});
