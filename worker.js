@@ -25,7 +25,7 @@ import { assessLegacyObjectiveBackfillCandidate, buildIntelligenceAcceptanceCrit
 import { buildIntelligenceFailureFingerprints, buildIntelligenceRemediationPlan } from "./scripts/intelligence-remediation-planner.mjs";
 import { planIntelligenceAIBudget } from "./scripts/intelligence-ai-budget-policy.mjs";
 import { reserveWorkersAIBudget as reserveGitHubWorkersAIBudget, releaseWorkersAIBudget as releaseGitHubWorkersAIBudget, recordWorkersAIProviderDiagnostics as recordGitHubWorkersAIProviderDiagnostics, readWorkersAIProviderDiagnostics, getLatestWorkersAIDailyQuotaAt, archiveLatestWorkersAIProviderDiagnostics as archiveGitHubWorkersAIProviderDiagnostics } from "./scripts/intelligence-ai-budget-github-store.mjs";
-import { sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";
+import { buildIntelligenceProviderFailureAttempt, sanitizeIntelligenceProviderAttempts } from "./scripts/intelligence-safe-provider-diagnostics.mjs";
 import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";
 import { runIntelligenceD1Migration, runIntelligenceD1OperationWithRetry } from "./scripts/intelligence-d1-retry.mjs";
 import { runIntelligenceD1SchemaOnce } from "./scripts/intelligence-d1-schema-cache.mjs";
@@ -494,7 +494,13 @@ async function runIntelligenceAI(env, options) {
           return {result, provider, model, attempts};
         } catch (error) {
           await releaseSocialWorkersAIBudget(env, reservation).catch(() => {});
-          throw error;
+          const details = safeWorkersAIErrorDetails(error);
+          const failure = new Error("Workers AI provider request failed");
+          failure.providerAttempts = [
+            ...attempts,
+            buildIntelligenceProviderFailureAttempt(provider, details, "inference")
+          ].slice(-4);
+          throw failure;
         }
       }
       if (provider === "groq") {
