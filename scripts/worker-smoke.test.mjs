@@ -15,7 +15,10 @@ import { classifyIntelligenceTaskNextError } from "./intelligence-task-next-erro
 import { classifyIntelligenceSchedulerError } from "./intelligence-scheduler-diagnostics.mjs";
 
 const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
-const githubNativeGenerationRoute = workerSource.slice(workerSource.indexOf("if (githubNativePatchGenerationRoute)"), workerSource.indexOf("await runIntelligenceD1OperationWithRetry(() => ensureIntelligenceTaskTable(env))"));
+const githubNativeGenerationRouteStart = workerSource.indexOf("if (githubNativePatchGenerationRoute)");
+const githubNativeGenerationRouteEnd = workerSource.indexOf("await runIntelligenceD1OperationWithRetry(() => ensureIntelligenceTaskTable(env))", githubNativeGenerationRouteStart);
+const githubNativeGenerationRoute = workerSource.slice(githubNativeGenerationRouteStart, githubNativeGenerationRouteEnd);
+assert.ok(githubNativeGenerationRouteStart >= 0 && githubNativeGenerationRouteEnd > githubNativeGenerationRouteStart, "GitHub-native patch generation route must be present");
 assert.match(githubNativeGenerationRoute, /const multiFile = multiRequest;/, "GitHub-native AI patch generation must define the schema mode before building its response schema");
 const indexSource = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const runnerSource = await readFile(new URL("../.github/workflows/mehran-intelligence-runner.yml", import.meta.url), "utf8");
