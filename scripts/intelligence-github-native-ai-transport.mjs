@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { verifyPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import { getPrivatePatchArtifactPath } from "./intelligence-private-patch-store.mjs";
 import { isAllowedAIPatchTarget, isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
+import { sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provider-diagnostics.mjs";
 
 const ENDPOINT = "/agent/v1/github-native/patch-proposals/generate";
 const MAX_RESPONSE_BYTES = 48 * 1024;
@@ -13,6 +14,9 @@ function safeWorkerDiagnostic(value) {
   for (const key of ["stage", "provider", "model", "resultType", "responseType", "outputTextType"]) {
     const item = value[key];
     if (typeof item === "string" && /^[A-Za-z0-9_.-]{1,120}$/.test(item)) output[key] = item;
+  }
+  if (Array.isArray(value.providerAttempts)) {
+    output.providerAttempts = sanitizeIntelligenceProviderAttempts(value.providerAttempts);
   }
   if (Array.isArray(value.resultKeys)) {
     output.resultKeys = value.resultKeys

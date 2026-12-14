@@ -114,6 +114,11 @@ test("preserves bounded Worker response-shape diagnostics without raw model outp
         responseLength: null,
         outputTextType: "undefined",
         outputTextLength: null,
+        providerAttempts: [{
+          provider: "cloudflare", reason: "quota_or_rate_limit", stage: "provider_request",
+          status: 429, errorName: "RateLimitError", errorCode: "rate_limit_exceeded",
+          errorMessage: "Bearer secret-token-must-never-appear"
+        }],
         raw: "must not pass through",
         prompt: "must not pass through"
       }
@@ -128,7 +133,12 @@ test("preserves bounded Worker response-shape diagnostics without raw model outp
     resultType: "object",
     resultKeys: ["response"],
     responseType: "undefined",
-    outputTextType: "undefined"
+    outputTextType: "undefined",
+    providerAttempts: [{
+      provider: "cloudflare", reason: "quota_or_rate_limit", stage: "provider_request",
+      status: 429, errorName: "RateLimitError", errorCode: "rate_limit_exceeded",
+      errorMessage: "Bearer [redacted]", causeName: "", causeMessage: ""
+    }]
   });
   assert.equal(Object.hasOwn(result.diagnostic, "raw"), false);
   assert.equal(Object.hasOwn(result.diagnostic, "prompt"), false);
