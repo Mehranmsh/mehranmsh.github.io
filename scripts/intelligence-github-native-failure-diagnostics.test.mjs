@@ -320,6 +320,33 @@ test("repair target evidence requires patch permission, not inspection permissio
 });
 
 
+test("recognizes prefixed isolated test-authoring failures without exposing raw details", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "testfail1",
+      created_at: "2026-12-14T21:23:44.311Z",
+      outcome: {
+        success: false,
+        error: 'isolated_new_test_not_verified_pass:{"exitCode":1,"failureClass":"test_failure_unclassified","private":"must-not-leak"}'
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-14T21:30:00.000Z") });
+  assert.deepEqual(result.failures[0].failedChecks, ["isolated_test_authoring_failed"]);
+  assert.equal(result.findings[0].detail, "testfail1: isolated_test_authoring_failed");
+  assert.equal(JSON.stringify(result).includes("must-not-leak"), false);
+});
+
+test("recognizes prefixed isolated repository test failures", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "repairfail",
+      created_at: "2026-12-14T21:23:44.311Z",
+      outcome: { success: false, error: 'isolated_repository_tests_not_verified_pass:{"exitCode":1}' }
+    }
+  }], { nowMs: Date.parse("2026-12-14T21:30:00.000Z") });
+  assert.deepEqual(result.failures[0].failedChecks, ["isolated_repair_tests_failed"]);
+});
+
 test("AI proposal failures retain only sanitized provider-attempt diagnostics", () => {
   const result = analyzeRecentGithubNativeFailures([{
     mission: {
