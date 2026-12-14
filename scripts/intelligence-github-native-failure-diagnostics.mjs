@@ -74,6 +74,18 @@ function safeFailedChecks(mission) {
 }
 
 
+function classifyIsolatedTestFailure(evidence, fallbackClass) {
+  const text = [evidence?.stderrTail, evidence?.stdoutTail]
+    .filter(value => typeof value === "string").join("\\n").slice(-4000);
+  if (/does not provide an export named|has no exported member|not exported by/i.test(text)) return "module_export_mismatch";
+  if (/ERR_MODULE_NOT_FOUND|Cannot find module|Cannot resolve package/i.test(text)) return "module_resolution";
+  if (/SyntaxError|ERR_PARSE/i.test(text)) return "syntax";
+  if (/AssertionError|ERR_ASSERTION/i.test(text)) return "assertion";
+  if (/TypeError/i.test(text)) return "type_error";
+  if (/TimeoutError|timed? out/i.test(text)) return "timeout";
+  return fallbackClass;
+}
+
 function safeFailureEvidence(mission) {
   const outcome = mission?.outcome || {};
   const failedCheck = Array.isArray(outcome.checks)
@@ -87,8 +99,10 @@ function safeFailureEvidence(mission) {
   ]);
   const isolated = outcome.failure_evidence && typeof outcome.failure_evidence === "object"
     ? outcome.failure_evidence : null;
-  const isolatedFailureClass = allowedFailureClasses.has(isolated?.failureClass)
+  const fallbackFailureClass = allowedFailureClasses.has(isolated?.failureClass)
     ? isolated.failureClass : null;
+  const isolatedFailureClass = isolated
+    ? classifyIsolatedTestFailure(isolated, fallbackFailureClass) : null;
   const isolatedSummary = isolated?.summary && typeof isolated.summary === "object"
     ? {
         total: Number.isSafeInteger(isolated.summary.total) ? isolated.summary.total : 0,
