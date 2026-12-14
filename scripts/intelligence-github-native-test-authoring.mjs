@@ -49,6 +49,38 @@ function sourcePathForTestTarget(targetPath) {
   return null;
 }
 
+function safeFailureText(value) {
+  return String(value || "").slice(-700)
+    .replace(/(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]")
+    .replace(/(authorization\\s*:\\s*bearer\\s+)[^\\s]+/gi, "$1[redacted]")
+    .replace(/(token|secret|password)(\\s*[:=]\\s*)[^\\s,;]+/gi, "$1$2[redacted]");
+}
+
+export function buildSafeIsolatedTestFailureEvidence(test = {}, evidence = {}) {
+  const allowedFailureClasses = new Set([
+    "module_resolution", "syntax", "assertion", "type_error", "timeout",
+    "test_failure_unclassified", "tap_summary_missing_or_invalid",
+    "test_output_unverified", "runner_exit_nonzero", "none"
+  ]);
+  const failedTests = Array.isArray(evidence.failedTests)
+    ? evidence.failedTests.slice(0, 8).filter(name =>
+        typeof name === "string" && name.length > 0 &&
+        !/(?:secret|token|credential|wallet|authorization|bearer)/i.test(name)
+      ).map(name => name.slice(0, 180))
+    : [];
+  return {
+    exitCode: Number.isInteger(test.status) ? test.status : 1,
+    spawnError: test.error?.code || null,
+    valid: evidence.valid === true,
+    passed: evidence.passed === true,
+    summary: evidence.summary || null,
+    failureClass: allowedFailureClasses.has(evidence.failureClass) ? evidence.failureClass : "test_failure_unclassified",
+    failedTests,
+    stderrTail: safeFailureText(test.stderr || test.error?.message),
+    stdoutTail: safeFailureText(test.stdout)
+  };
+}
+
 export function isBoundedTestAuthoringMission(mission) {
   const targetPath = mission?.scope?.test_target_path;
   const sourcePath = mission?.scope?.source_target_path;
@@ -183,11 +215,9 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
       exitCode: Number.isInteger(test.status) ? test.status : 1
     });
     if (!evidence.valid || !evidence.passed || !evidence.summary?.total) {
-      throw new Error("isolated_new_test_not_verified_pass:" + JSON.stringify({
-        exitCode: Number.isInteger(test.status) ? test.status : 1,
-        valid: evidence.valid, passed: evidence.passed, summary: evidence.summary || null,
-        failureClass: evidence.failureClass || null
-      }));
+      throw new Error("isolated_new_test_not_verified_pass:" + JSON.stringify(
+        buildSafeIsolatedTestFailureEvidence(test, evidence)
+      ));
     }
 
     const safeId = String(mission.id).toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 48);
