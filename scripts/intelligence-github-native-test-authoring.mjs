@@ -242,11 +242,13 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
       if (error?.advanceRequestId === true) {
         mission.ai_request_attempt = Math.min(10000, (Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0) + 1);
         mission.ai_last_retry_reason = String(error?.code || "worker_request_failed").slice(0, 80);
+        if (providerDiagnostic) mission.ai_last_provider_diagnostic = providerDiagnostic;
         writeFileSync(entry.path, JSON.stringify({ ...mission, status: "queued" }, null, 2) + "\n");
       }
       return { success: false, skipped: true, deferred: true, queued: true,
         mission_id: mission.id, ai_required: true, d1_required: false,
-        reason: String(error?.code || error?.message || "ai_test_authoring_deferred").slice(0, 120) };
+        reason: String(error?.code || error?.message || "ai_test_authoring_deferred").slice(0, 120),
+        ...(providerDiagnostic ? { provider_diagnostic: providerDiagnostic } : {}) };
     }
     const outcome = {
       success: false, mission_id: mission.id, backlog_id: mission.backlog_id,
