@@ -10,8 +10,16 @@ import { isAllowedPatchPath, isAllowedTestAuthoringTarget, isTestSourcePath } fr
 
 const STATE_DIRS = [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR];
 
-function persistedBacklogIds() {
-  const ids = new Set();
+const MAX_TRANSIENT_RETRIES = 1;
+const TRANSIENT_RETRY_CODES = new Set([
+  "ai_model_request_failed",
+  "ai_provider_error",
+  "ai_worker_unreachable"
+]);
+
+function persistedBacklogState(currentBaseSha) {
+  const excluded = new Set();
+  const transientFailures = new Map();
   for (const directory of STATE_DIRS) {
     if (!existsSync(directory)) continue;
     for (const name of readdirSync(directory).filter(value => value.endsWith(".json"))) {
@@ -20,15 +28,39 @@ function persistedBacklogIds() {
         const stat = lstatSync(path);
         if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024) continue;
         const mission = JSON.parse(readFileSync(path, "utf8"));
-        if (typeof mission?.backlog_id === "string") {
-          const staleBaseFailure = directory === GITHUB_NATIVE_FAILED_DIR &&
-            ["stale_mission_base_sha", "invalid_checked_out_base_sha"].includes(String(mission?.outcome?.error || ""));
-          if (!staleBaseFailure) ids.add(mission.backlog_id);
+        const backlogId = mission?.backlog_id;
+        if (typeof backlogId !== "string") continue;
+        if (directory !== GITHUB_NATIVE_FAILED_DIR) {
+          excluded.add(backlogId);
+          continue;
         }
+        const error = String(mission?.outcome?.error || "");
+        const staleBaseFailure = ["stale_mission_base_sha", "invalid_checked_out_base_sha"].includes(error);
+        if (staleBaseFailure && mission.base_sha !== currentBaseSha) continue;
+        if (TRANSIENT_RETRY_CODES.has(error)) {
+          const previous = transientFailures.get(backlogId) || [];
+          previous.push({
+            baseSha: String(mission.base_sha || ""),
+            attempt: Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0
+          });
+          transientFailures.set(backlogId, previous);
+          continue;
+        }
+        excluded.add(backlogId);
       } catch {}
     }
   }
-  return ids;
+  const retryAttempts = new Map();
+  for (const [backlogId, failures] of transientFailures) {
+    const attempts = failures.length;
+    const latestBase = failures[failures.length - 1]?.baseSha;
+    if (attempts <= MAX_TRANSIENT_RETRIES && latestBase !== currentBaseSha) {
+      retryAttempts.set(backlogId, attempts);
+    } else {
+      excluded.add(backlogId);
+    }
+  }
+  return { excludedBacklogIds: excluded, retryAttempts };
 }
 
 export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}) {
@@ -40,9 +72,10 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
     /^test_coverage_[a-f0-9]{12}$/.test(String(item?.id || "")) &&
     isAllowedTestAuthoringTarget(item?.targetPath) &&
     isAllowedPatchPath(item?.sourcePath) && !isTestSourcePath(item?.sourcePath));
+  const persisted = persistedBacklogState(baseSha);
   const plan = planNextSelfEvolutionMission(eligible, {
     assessmentDigest: String(assessment.digest || ""), baseSha,
-    excludedBacklogIds: [...persistedBacklogIds()]
+    excludedBacklogIds: [...persisted.excludedBacklogIds]
   });
   const selected = plan.selected;
   if (!selected || selected.lane !== "ai_assisted" || selected.requiresAI !== true ||
@@ -55,6 +88,9 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
     source: "github_native_self_evolution_test_authoring", created_at: new Date().toISOString(),
     base_sha: baseSha, objective: selected.objective, mode: "bounded_test_authoring",
     ai_required: true, d1_required: false,
+    ...(persisted.retryAttempts.has(selected.backlogId)
+      ? { ai_request_attempt: persisted.retryAttempts.get(selected.backlogId) }
+      : {}),
     scope: {
       lane: "test_authoring", source_target_path: selected.sourcePath,
       test_target_path: selected.targetPath,
