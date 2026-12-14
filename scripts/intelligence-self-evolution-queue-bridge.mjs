@@ -52,10 +52,14 @@ function persistedBacklogState(currentBaseSha) {
   }
   const retryAttempts = new Map();
   for (const [backlogId, failures] of transientFailures) {
-    const attempts = failures.length;
-    const latestBase = failures[failures.length - 1]?.baseSha;
-    if (attempts <= MAX_TRANSIENT_RETRIES && latestBase !== currentBaseSha) {
-      retryAttempts.set(backlogId, attempts);
+    const latestAttempt = Math.max(...failures.map(failure => failure.attempt));
+    const latestAttemptBases = failures
+      .filter(failure => failure.attempt === latestAttempt)
+      .map(failure => failure.baseSha);
+    const baseChanged = latestAttemptBases.length > 0 &&
+      latestAttemptBases.every(baseSha => baseSha !== currentBaseSha);
+    if (latestAttempt < MAX_TRANSIENT_RETRIES && baseChanged) {
+      retryAttempts.set(backlogId, latestAttempt + 1);
     } else {
       excluded.add(backlogId);
     }
