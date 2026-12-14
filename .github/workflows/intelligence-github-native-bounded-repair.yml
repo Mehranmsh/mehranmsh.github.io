@@ -21,6 +21,8 @@ on:
       - "scripts/intelligence-github-native-repair-runner.mjs"
       - "worker.js"
       - "scripts/intelligence-github-native-ai-transport.mjs"
+      - "scripts/intelligence-ai-budget-policy.mjs"
+      - "scripts/intelligence-ai-budget-policy.test.mjs"
       - "scripts/intelligence-patch-response-schema.mjs"
       - "scripts/intelligence-patch-apply.mjs"
       - "scripts/intelligence-patch-policy.mjs"
