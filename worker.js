@@ -8472,6 +8472,7 @@ export default {
             const status = generated.code === "ai_budget_exhausted" ? 429 :
               generated.code === "ai_patch_generation_disabled_by_owner_policy" ? 403 :
               ["patch_request_in_progress","stale_base_sha","request_id_conflict"].includes(generated.code) ? 409 :
+              ["model_request_failed"].includes(generated.code) ? 502 :
               ["private_reports_store_unavailable","private_artifact_store_failed","request_ledger_read_failed",
                 "request_ledger_write_failed","request_finalization_failed"].includes(generated.code) ? 503 : 422;
             return json({
