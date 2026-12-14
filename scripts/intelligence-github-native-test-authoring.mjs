@@ -52,8 +52,8 @@ function sourcePathForTestTarget(targetPath) {
 function safeFailureText(value) {
   return String(value || "").slice(-700)
     .replace(/(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]")
-    .replace(/(authorization\\s*:\\s*bearer\\s+)[^\\s]+/gi, "$1[redacted]")
-    .replace(/(token|secret|password)(\\s*[:=]\\s*)[^\\s,;]+/gi, "$1$2[redacted]");
+    .replace(/(authorization\s*:\s*bearer\s+)[^\s]+/gi, "$1[redacted]")
+    .replace(/(token|secret|password)(\s*[:=]\s*)[^\s,;]+/gi, "$1$2[redacted]");
 }
 
 export function buildSafeIsolatedTestFailureEvidence(test = {}, evidence = {}) {
