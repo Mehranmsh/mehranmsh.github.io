@@ -73,3 +73,86 @@ test("replans a failed mission only when its immutable base became stale", () =>
     assert.equal(readdirSync("intelligence/github-native/queue").length, 1);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("retries one transient AI failure only after the base SHA changes", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-transient-retry-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: "test_coverage_abcdef123456", priority: "high",
+        sourcePath: "scripts/sample.mjs", targetPath: "scripts/sample.test.mjs",
+        objective: "Add focused tests for the sample module."
+      }]
+    };
+    const mission = {
+      backlog_id: "test_coverage_abcdef123456",
+      base_sha: "a".repeat(40),
+      ai_request_attempt: 0,
+      outcome: { error: "ai_model_request_failed" }
+    };
+    writeFileSync("intelligence/github-native/failed/transient.json", JSON.stringify(mission));
+    const sameBase = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "a".repeat(40) });
+    assert.equal(sameBase.queued, false);
+    const changedBase = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) });
+    assert.equal(changedBase.queued, true);
+    const savedName = readdirSync("intelligence/github-native/queue")[0];
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", savedName), "utf8"));
+    assert.equal(saved.ai_request_attempt, 1);
+    assert.equal(saved.base_sha, "b".repeat(40));
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("does not retry quota, authentication, or invalid-output failures", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-no-retry-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: "test_coverage_abcdef123456", priority: "high",
+        sourcePath: "scripts/sample.mjs", targetPath: "scripts/sample.test.mjs",
+        objective: "Add focused tests for the sample module."
+      }]
+    };
+    for (const [index, error] of ["ai_provider_daily_quota", "ai_provider_authentication_failed", "ai_model_output_invalid"].entries()) {
+      writeFileSync("intelligence/github-native/failed/" + index + ".json", JSON.stringify({
+        backlog_id: assessment.backlog[0].id, base_sha: "a".repeat(40), outcome: { error }
+      }));
+    }
+    const result = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) });
+    assert.equal(result.queued, false);
+    assert.equal(readdirSync("intelligence/github-native/queue").length, 0);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("does not exceed one transient retry for a backlog candidate", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-retry-cap-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: "test_coverage_abcdef123456", priority: "high",
+        sourcePath: "scripts/sample.mjs", targetPath: "scripts/sample.test.mjs",
+        objective: "Add focused tests for the sample module."
+      }]
+    };
+    for (const [index, base] of ["a", "b"].entries()) {
+      writeFileSync("intelligence/github-native/failed/" + index + ".json", JSON.stringify({
+        backlog_id: assessment.backlog[0].id, base_sha: base.repeat(40),
+        outcome: { error: "ai_model_request_failed" }
+      }));
+    }
+    const result = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "c".repeat(40) });
+    assert.equal(result.queued, false);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
