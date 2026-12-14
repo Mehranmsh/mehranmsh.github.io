@@ -408,3 +408,26 @@ test("consumes structured isolated test failure evidence without exposing raw ou
   assert.equal(JSON.stringify(result).includes("github_pat_secret"), false);
   assert.equal(JSON.stringify(result).includes("private raw stderr"), false);
 });
+
+
+test("classifies common generated-test module export failures from sanitized tails", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "exporterr1",
+      created_at: "2026-12-15T10:00:00.000Z",
+      outcome: {
+        error: "isolated_new_test_not_verified_pass:test_failure_unclassified",
+        failure_evidence: {
+          exitCode: 1, valid: true, passed: false,
+          failureClass: "test_failure_unclassified",
+          summary: { total: 1, passed: 0, failed: 1 },
+          stderrTail: "The requested module './inspection-path-resolution.mjs' does not provide an export named 'resolveTargetPath'. private-detail"
+        }
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-15T11:00:00.000Z") });
+  assert.equal(result.failures[0].failureClass, "module_export_mismatch");
+  assert.equal(result.failures[0].isolatedTestFailure.failureClass, "module_export_mismatch");
+  assert.equal(JSON.stringify(result).includes("resolveTargetPath"), false);
+  assert.equal(JSON.stringify(result).includes("private-detail"), false);
+});
