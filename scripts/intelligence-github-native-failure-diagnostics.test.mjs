@@ -374,3 +374,37 @@ test("AI proposal failures retain only sanitized provider-attempt diagnostics", 
   assert.equal(JSON.stringify(result).includes("secret-token-must-never-appear"), false);
   assert.equal(JSON.stringify(result).includes("private raw payload"), false);
 });
+
+
+test("consumes structured isolated test failure evidence without exposing raw output or test names", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "evidence123",
+      created_at: "2026-12-15T10:00:00.000Z",
+      mode: "github_native_ai_test_authoring",
+      outcome: {
+        error: "isolated_new_test_not_verified_pass:assertion",
+        failure_evidence: {
+          exitCode: 1, valid: true, passed: false,
+          failureClass: "assertion",
+          summary: { total: 3, passed: 2, failed: 1 },
+          failedTests: ["private assertion detail", "credential token"],
+          stderrTail: "private raw stderr github_pat_secret"
+        }
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-15T11:00:00.000Z") });
+  assert.deepEqual(result.failures[0], {
+    missionId: "evidence",
+    failedChecks: ["isolated_test_authoring_failed"],
+    failureClass: "assertion",
+    isolatedTestFailure: {
+      failureClass: "assertion", exitCode: 1, valid: true, passed: false,
+      summary: { total: 3, passed: 2, failed: 1 }, failedTestCount: 2
+    }
+  });
+  assert.match(result.findings[0].detail, /assertion; 1 failed\/3 total/);
+  assert.equal(JSON.stringify(result).includes("private assertion detail"), false);
+  assert.equal(JSON.stringify(result).includes("github_pat_secret"), false);
+  assert.equal(JSON.stringify(result).includes("private raw stderr"), false);
+});
