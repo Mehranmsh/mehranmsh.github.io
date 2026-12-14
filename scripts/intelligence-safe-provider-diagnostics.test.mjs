@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provider-diagnostics.mjs";
+import { buildIntelligenceProviderFailureAttempt, sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provider-diagnostics.mjs";
 
 test("keeps only bounded allowlisted provider diagnostics", () => {
   const result = sanitizeIntelligenceProviderAttempts([
@@ -21,6 +21,28 @@ test("keeps only bounded allowlisted provider diagnostics", () => {
     provider: "unknown", reason: "unknown", stage: "unknown", status: null,
     errorName: "", errorCode: "", errorMessage: "", causeName: "", causeMessage: ""
   });
+});
+
+test("builds a sanitized Cloudflare provider failure attempt from an inference error", () => {
+  const attempt = buildIntelligenceProviderFailureAttempt("cloudflare", {
+    name: "TypeError",
+    code: "ETIMEDOUT",
+    status: 503,
+    message: "Bearer " + "secret-token" + " request timed out",
+    causeName: "AbortError",
+    causeMessage: "upstream timeout"
+  });
+  assert.deepEqual(sanitizeIntelligenceProviderAttempts([attempt]), [{
+    provider: "cloudflare",
+    reason: "provider_error",
+    stage: "inference",
+    status: 503,
+    errorName: "TypeError",
+    errorCode: "ETIMEDOUT",
+    errorMessage: "Bearer [redacted] request timed out",
+    causeName: "AbortError",
+    causeMessage: "upstream timeout"
+  }]);
 });
 
 test("redacts credentials and bounds diagnostic messages", () => {
