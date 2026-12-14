@@ -38,7 +38,7 @@ test("preserves bounded failure evidence while redacting credentials", () => {
 });
 
 test("preserves useful failure tails beyond the former 700-character limit", () => {
-  const longOutput = "x".repeat(900) + "ROOT_CAUSE_ASSERTION_DETAILS";
+  const longOutput = "x".repeat(2200) + "ROOT_CAUSE_ASSERTION_DETAILS";
   const evidence = buildSafeIsolatedTestFailureEvidence({ status: 1, stderr: longOutput }, {
     valid: false, passed: false, failureClass: "assertion"
   });
