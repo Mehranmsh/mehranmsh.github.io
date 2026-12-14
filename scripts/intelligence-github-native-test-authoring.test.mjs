@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission,
-  buildSafeIsolatedTestFailureEvidence
+  buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence
 } from "./intelligence-github-native-test-authoring.mjs";
 
 const sha = "a".repeat(40);
@@ -35,6 +35,36 @@ test("preserves bounded failure evidence while redacting credentials", () => {
   assert.doesNotMatch(evidence.stderrTail, /abcdefghijklmnopqrstuvwxyz1234567890/);
   assert.equal(evidence.exitCode, 1);
   assert.equal(evidence.summary.failed, 1);
+});
+
+test("preserves useful failure tails beyond the former 700-character limit", () => {
+  const longOutput = "x".repeat(2200) + "ROOT_CAUSE_ASSERTION_DETAILS";
+  const evidence = buildSafeIsolatedTestFailureEvidence({ status: 1, stderr: longOutput }, {
+    valid: false, passed: false, failureClass: "assertion"
+  });
+  assert.equal(evidence.stderrTail.length, 2000);
+  assert.match(evidence.stderrTail, /ROOT_CAUSE_ASSERTION_DETAILS$/);
+});
+
+test("redacts credentials before applying the bounded tail", () => {
+  const credential = "github_pat_" + "a".repeat(40);
+  const evidence = buildSafeIsolatedTestFailureEvidence({ status: 1, stderr: "x".repeat(2100) + credential }, {});
+  assert.doesNotMatch(evidence.stderrTail, /github_pat_/);
+  assert.match(evidence.stderrTail, /\[redacted\]/);
+  assert.ok(evidence.stderrTail.length <= 2000);
+});
+
+test("keeps structured isolated failure evidence out of the truncated error string", () => {
+  const evidence = buildSafeIsolatedTestFailureEvidence({ status: 1, stderr: "x".repeat(1200) + "actual-root-cause" }, {
+    valid: false, passed: false, failureClass: "assertion",
+    summary: { total: 1, passed: 0, failed: 1 }
+  });
+  const recovered = extractSafeIsolatedTestFailureEvidence({
+    message: "isolated_new_test_not_verified_pass:" + JSON.stringify(evidence)
+  });
+  assert.equal(recovered.failureClass, "assertion");
+  assert.match(recovered.stderrTail, /actual-root-cause$/);
+  assert.equal(extractSafeIsolatedTestFailureEvidence(new Error("unrelated_failure")), null);
 });
 
 test("accepts only a pure new-file addition bound to the exact base SHA", () => {
