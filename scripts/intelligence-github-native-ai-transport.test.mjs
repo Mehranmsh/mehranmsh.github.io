@@ -137,7 +137,7 @@ test("preserves bounded Worker response-shape diagnostics without raw model outp
     providerAttempts: [{
       provider: "cloudflare", reason: "quota_or_rate_limit", stage: "provider_request",
       status: 429, errorName: "RateLimitError", errorCode: "rate_limit_exceeded",
-      errorMessage: "Bearer [redacted]"
+      errorMessage: "Bearer [redacted]", causeName: "", causeMessage: ""
     }]
   });
   assert.equal(Object.hasOwn(result.diagnostic, "raw"), false);
