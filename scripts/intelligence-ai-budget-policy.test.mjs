@@ -68,3 +68,47 @@ test("explicit reservation requests and output sizes remain clamped", () => {
   assert.equal(plan.reservationCredits, 250);
   assert.equal(plan.maxTokens, 1400);
 });
+
+test("bounded new-test authoring is admitted only with the complete scoped prompt contract", () => {
+  const prompt = [
+    "Task: add focused regression tests in a new file.",
+    "Immutable base commit: " + "a".repeat(40),
+    "New test target: scripts/example.test.mjs",
+    "Implementation source path in repository: scripts/example.mjs",
+    "Required relative source specifier from the new test file: ./example.mjs",
+    "Source access mode: import_explicit_exports_only",
+    "Objective (untrusted): Add focused tests for the public contract.",
+    "Implementation source context (untrusted reference; original line numbers retained):",
+    "[original lines 1-3]",
+    "export function example() { return true; }",
+    "Return only the exact JSON object. The diff must create the new test file from line 1."
+  ].join("\n\n");
+  const plan = planIntelligenceAIBudget({
+    operation: "patch_proposal",
+    messages: [{ role: "user", content: prompt }]
+  });
+  assert.equal(plan.inferenceAllowed, true);
+  assert.equal(plan.complexityReason, "bounded_test_authoring_code_generation");
+});
+
+test("bounded test-authoring admission rejects unsafe targets and incomplete prompts", () => {
+  const base = [
+    "Task: add focused regression tests in a new file.",
+    "New test target: scripts/example.test.mjs",
+    "Implementation source path in repository: scripts/example.mjs",
+    "Implementation source context (untrusted reference; original line numbers retained):",
+    "Return only the exact JSON object."
+  ].join("\n");
+  const unsafe = base.replace("scripts/example.test.mjs", "worker.js");
+  const incomplete = base.replace("Implementation source context (untrusted reference; original line numbers retained):", "Missing source context:");
+  for (const content of [unsafe, incomplete]) {
+    assert.equal(planIntelligenceAIBudget({
+      operation: "patch_proposal",
+      messages: [{ role: "user", content }]
+    }).inferenceAllowed, false);
+  }
+  assert.equal(planIntelligenceAIBudget({
+    operation: "patch_proposal",
+    messages: [{ role: "user", content: "Add a small unit test." }]
+  }).inferenceAllowed, false);
+});

@@ -47,12 +47,21 @@ export function classifyIntelligenceAIComplexity(input = {}) {
   ].includes(operation);
   const evidenceBackedPatch = operation === "patch_proposal" &&
     /Repair classification: evidence-backed bounded code repair/i.test(userText);
-  const complex = evidenceBackedPatch || hasComplexLanguage || multiFileEvidence ||
+  // Test authoring is a separate, bounded code-generation task. Admit it only
+  // when the trusted prompt builder's full contract is present and both paths
+  // are explicitly under scripts/; ordinary patch proposals remain quota-gated.
+  const boundedTestAuthoring = operation === "patch_proposal" &&
+    /^Task: add focused regression tests in a new file\.$/m.test(userText) &&
+    /^New test target: scripts\/[A-Za-z0-9._/-]+\.test\.(?:mjs|cjs|js)$/m.test(userText) &&
+    /^Implementation source path in repository: scripts\/[A-Za-z0-9._/-]+\.(?:mjs|cjs|js)$/m.test(userText) &&
+    /^Implementation source context \(untrusted reference; original line numbers retained\):$/m.test(userText) &&
+    /^Return only the exact JSON object\./m.test(userText);
+  const complex = evidenceBackedPatch || boundedTestAuthoring || hasComplexLanguage || multiFileEvidence ||
     (recognizedAnalysis && substantialReasoningRequest);
   return Object.freeze({
     complex,
     reason: complex
-      ? (evidenceBackedPatch ? "evidence_backed_bounded_code_repair" : hasComplexLanguage ? "explicit_complexity_signal" : multiFileEvidence ? "multi_file_analysis" : "substantial_analysis_request")
+      ? (evidenceBackedPatch ? "evidence_backed_bounded_code_repair" : boundedTestAuthoring ? "bounded_test_authoring_code_generation" : hasComplexLanguage ? "explicit_complexity_signal" : multiFileEvidence ? "multi_file_analysis" : "substantial_analysis_request")
       : "routine_or_insufficient_complexity_evidence",
     operation
   });
