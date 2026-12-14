@@ -465,18 +465,26 @@ test("same-code deterministic findings in two to four distinct files become one 
   assert.equal(result.mission.ai_required, false);
   assert.equal(result.mission.d1_required, false);
 });
-test("mixed deterministic findings and duplicate targets never become batch repair", () => {
+test("mixed deterministic findings and duplicate targets select one bounded target, never a batch", () => {
   const baseSha = "f".repeat(40);
   const mixed = buildGithubNativeSelfRepairMission({ baseSha, findings: [
     { severity: "high", code: "standalone_debugger_statement", targetPath: "scripts/one.mjs" },
     { severity: "high", code: "single_trailing_whitespace_line", targetPath: "scripts/two.mjs" }
   ] });
-  assert.equal(mixed.mission.mode, "read_only_diagnostic");
+  assert.equal(mixed.mission.mode, "bounded_app_repair");
+  assert.equal(mixed.mission.scope.patch_target_path, "scripts/one.mjs");
+  assert.equal(mixed.mission.scope.patch_target_paths, undefined);
+  assert.equal(mixed.mission.ai_required, false);
+  assert.equal(mixed.mission.d1_required, false);
   const duplicate = buildGithubNativeSelfRepairMission({ baseSha, findings: [
     { severity: "high", code: "standalone_debugger_statement", targetPath: "scripts/one.mjs" },
     { severity: "high", code: "standalone_debugger_statement", targetPath: "scripts/one.mjs" }
   ] });
-  assert.equal(duplicate.mission.mode, "read_only_diagnostic");
+  assert.equal(duplicate.mission.mode, "bounded_app_repair");
+  assert.equal(duplicate.mission.scope.patch_target_path, "scripts/one.mjs");
+  assert.equal(duplicate.mission.scope.patch_target_paths, undefined);
+  assert.equal(duplicate.mission.ai_required, false);
+  assert.equal(duplicate.mission.d1_required, false);
 });
 
 
