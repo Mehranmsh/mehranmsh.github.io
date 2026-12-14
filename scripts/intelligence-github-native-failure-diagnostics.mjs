@@ -6,6 +6,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isAllowedInspectionPath, isAllowedPatchPath, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provider-diagnostics.mjs";
 
 const MAX_RECORDS = 50;
 const WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -39,6 +40,10 @@ function safeFailedChecks(mission) {
   // Repair-runner outcomes use a bounded error code instead of failed_checks.
   // Map only exact known codes; never surface raw error text or provider payloads.
   const repairErrorCodes = new Map([
+    ["model_request_failed", "ai_model_request_failed"],
+    ["model_output_not_json", "ai_model_output_invalid"],
+    ["model_output_invalid", "ai_model_output_invalid"],
+    ["stale_base_sha", "test_authoring_stale_base_sha"],
     ["isolated_repository_tests_not_verified_pass", "isolated_repair_tests_failed"],
     ["stale_mission_base_sha", "stale_repair_mission_base"],
     ["pull_request_closed_without_merge", "repair_pull_request_closed_unmerged"],
@@ -50,6 +55,18 @@ function safeFailedChecks(mission) {
   const repairError = mission?.outcome?.error;
   if (typeof repairError === "string" && repairErrorCodes.has(repairError)) {
     mappedChecks.push(repairErrorCodes.get(repairError));
+  }
+  const attempts = sanitizeIntelligenceProviderAttempts(mission?.outcome?.provider_diagnostic?.providerAttempts);
+  const providerReasonCodes = new Map([
+    ["daily_quota", "ai_provider_daily_quota"],
+    ["quota_or_rate_limit", "ai_provider_rate_limited"],
+    ["authentication_failed", "ai_provider_authentication_failed"],
+    ["provider_error", "ai_provider_error"],
+    ["not_configured", "ai_provider_not_configured"],
+    ["budget_reservation_error", "ai_budget_reservation_failed"]
+  ]);
+  for (const attempt of attempts) {
+    if (providerReasonCodes.has(attempt.reason)) mappedChecks.push(providerReasonCodes.get(attempt.reason));
   }
   return [...new Set(mappedChecks)].sort();
 }
@@ -71,9 +88,11 @@ function safeFailureEvidence(mission) {
       ? "invalid_or_unknown"
       : isTestSourcePath(targetPath) ? "test_source" : "valid_non_test_source";
   // Test names are arbitrary strings and may contain private data. Never emit them.
+  const providerAttempts = sanitizeIntelligenceProviderAttempts(outcome.provider_diagnostic?.providerAttempts);
   return {
     ...(failureClass ? { failureClass } : {}),
-    ...(repairTargetClass ? { repairTargetClass } : {})
+    ...(repairTargetClass ? { repairTargetClass } : {}),
+    ...(providerAttempts.length ? { providerAttempts } : {})
   };
 }
 

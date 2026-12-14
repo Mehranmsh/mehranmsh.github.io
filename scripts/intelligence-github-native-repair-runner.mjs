@@ -15,7 +15,7 @@ import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repa
 import { buildDeterministicRepairBatch } from "./intelligence-deterministic-repair-batch.mjs";
 import { applyValidatedPatchInMemory, applyValidatedPatchesInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedPatchPath, isTestSourcePath } from "./intelligence-patch-policy.mjs";
-import { generateGithubNativeAIProposal } from "./intelligence-github-native-ai-transport.mjs";
+import { generateGithubNativeAIProposal, safeWorkerDiagnostic } from "./intelligence-github-native-ai-transport.mjs";
 import {
   GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR,
   listGithubNativeMissions
@@ -179,6 +179,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
   const startedAt = new Date().toISOString();
   let workspace = "";
   let tempRoot = "";
+  let providerDiagnostic = null;
   try {
     if (!/^[a-f0-9]{40}$/.test(String(baseSha || ""))) throw new Error("invalid_checked_out_base_sha");
     if (mission.base_sha !== baseSha) throw new Error("stale_mission_base_sha");
@@ -221,10 +222,12 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         attempt: Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0
       });
       if (!generated.ok) {
+        providerDiagnostic = safeWorkerDiagnostic(generated.diagnostic);
         const error = new Error(generated.code);
         error.code = generated.code;
         error.deferred = generated.deferred === true;
         error.advanceRequestId = generated.advanceRequestId === true;
+        error.diagnostic = providerDiagnostic;
         throw error;
       }
       proposal = {
@@ -399,6 +402,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         const previousAttempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
         mission.ai_request_attempt = Math.min(10000, previousAttempt + 1);
         mission.ai_last_retry_reason = String(error?.code || "worker_request_failed").slice(0, 80);
+        if (providerDiagnostic) mission.ai_last_provider_diagnostic = providerDiagnostic;
         writeFileSync(entry.path, JSON.stringify({ ...mission, status: "queued" }, null, 2) + "\n");
       }
       return {
@@ -407,13 +411,15 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         d1_required: false, ai_required: true,
         reason: String(error?.code || error?.message || "ai_repair_temporarily_unavailable").slice(0, 100),
         request_attempt: Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0,
-        retry: "next_bounded_repair_run"
+        retry: "next_bounded_repair_run",
+        ...(providerDiagnostic ? { provider_diagnostic: providerDiagnostic } : {})
       };
     }
     const outcome = {
       success: false, mission_id: mission.id, mode: mission.ai_required === true ? "github_native_ai_repair" : "github_native_deterministic_repair",
       d1_required: false, ai_required: mission.ai_required === true,
       error: String(error?.message || error).slice(0, 1000),
+      ...(providerDiagnostic ? { provider_diagnostic: providerDiagnostic } : {}),
       started_at: startedAt, finished_at: new Date().toISOString()
     };
     finishMission(entry, outcome);

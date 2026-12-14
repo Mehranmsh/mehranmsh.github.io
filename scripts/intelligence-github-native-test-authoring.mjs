@@ -7,7 +7,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { validatePatchProposal, isAllowedPatchPath, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
-import { generateGithubNativeAIProposal } from "./intelligence-github-native-ai-transport.mjs";
+import { generateGithubNativeAIProposal, safeWorkerDiagnostic } from "./intelligence-github-native-ai-transport.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 
 const ROOT = "intelligence/github-native";
@@ -118,6 +118,7 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
   const startedAt = new Date().toISOString();
   let workspace = "";
   let tempRoot = "";
+  let providerDiagnostic = null;
   try {
     if (!/^[a-f0-9]{40}$/.test(String(baseSha || ""))) throw new Error("invalid_checked_out_base_sha");
     if (mission.base_sha !== baseSha) throw new Error("stale_mission_base_sha");
@@ -139,10 +140,12 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
       lane: "test_authoring"
     });
     if (!generated.ok) {
+      providerDiagnostic = safeWorkerDiagnostic(generated.diagnostic);
       const error = new Error(generated.code);
       error.code = generated.code;
       error.deferred = generated.deferred === true;
       error.advanceRequestId = generated.advanceRequestId === true;
+      error.diagnostic = providerDiagnostic;
       throw error;
     }
     const applied = applyValidatedNewTestFilePatch({
@@ -239,16 +242,19 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
       if (error?.advanceRequestId === true) {
         mission.ai_request_attempt = Math.min(10000, (Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0) + 1);
         mission.ai_last_retry_reason = String(error?.code || "worker_request_failed").slice(0, 80);
+        if (providerDiagnostic) mission.ai_last_provider_diagnostic = providerDiagnostic;
         writeFileSync(entry.path, JSON.stringify({ ...mission, status: "queued" }, null, 2) + "\n");
       }
       return { success: false, skipped: true, deferred: true, queued: true,
         mission_id: mission.id, ai_required: true, d1_required: false,
-        reason: String(error?.code || error?.message || "ai_test_authoring_deferred").slice(0, 120) };
+        reason: String(error?.code || error?.message || "ai_test_authoring_deferred").slice(0, 120),
+        ...(providerDiagnostic ? { provider_diagnostic: providerDiagnostic } : {}) };
     }
     const outcome = {
       success: false, mission_id: mission.id, backlog_id: mission.backlog_id,
       mode: "github_native_ai_test_authoring", ai_required: true, d1_required: false,
       error: String(error?.message || error).slice(0, 900),
+      ...(providerDiagnostic ? { provider_diagnostic: providerDiagnostic } : {}),
       started_at: startedAt, finished_at: new Date().toISOString()
     };
     moveMission(entry, "failed", outcome);
