@@ -15,6 +15,7 @@ import { classifyIntelligenceTaskNextError } from "./intelligence-task-next-erro
 import { classifyIntelligenceSchedulerError } from "./intelligence-scheduler-diagnostics.mjs";
 
 const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
+assert.match(workerSource, /const multiFile = multiRequest;/, "GitHub-native AI patch generation must define the schema mode before building its response schema");
 const indexSource = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const runnerSource = await readFile(new URL("../.github/workflows/mehran-intelligence-runner.yml", import.meta.url), "utf8");
 const nativeRunnerWorkflowSource = await readFile(new URL("../.github/workflows/intelligence-github-native.yml", import.meta.url), "utf8");
