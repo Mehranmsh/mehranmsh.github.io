@@ -8,7 +8,7 @@ const ENDPOINT = "/agent/v1/github-native/patch-proposals/generate";
 const MAX_RESPONSE_BYTES = 48 * 1024;
 const DEFERRED_HTTP = new Set([401, 403, 408, 425, 429, 500, 502, 503, 504]);
 
-function safeWorkerDiagnostic(value) {
+export function safeWorkerDiagnostic(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const output = {};
   for (const key of ["stage", "provider", "model", "resultType", "responseType", "outputTextType"]) {
