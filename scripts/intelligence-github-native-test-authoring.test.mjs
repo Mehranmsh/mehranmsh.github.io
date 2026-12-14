@@ -4,7 +4,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission
+  applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission,
+  buildSafeIsolatedTestFailureEvidence
 } from "./intelligence-github-native-test-authoring.mjs";
 
 const sha = "a".repeat(40);
@@ -15,6 +16,26 @@ const diff = [
   "+import test from \"node:test\";", "+import assert from \"node:assert/strict\";",
   "+test(\"example contract\", () => assert.equal(1, 1));", ""
 ].join("\n");
+
+
+test("preserves bounded failure evidence while redacting credentials", () => {
+  const evidence = buildSafeIsolatedTestFailureEvidence({
+    status: 1,
+    stderr: "Authorization: Bearer abcdefghijklmnopqrstuvwxyz1234567890"
+  }, {
+    valid: true,
+    passed: false,
+    summary: { total: 1, passed: 0, failed: 1 },
+    failureClass: "assertion",
+    failedTests: ["public contract rejects invalid input", "token=do-not-show"]
+  });
+  assert.equal(evidence.failureClass, "assertion");
+  assert.deepEqual(evidence.failedTests, ["public contract rejects invalid input"]);
+  assert.match(evidence.stderrTail, /\[redacted\]/);
+  assert.doesNotMatch(evidence.stderrTail, /abcdefghijklmnopqrstuvwxyz1234567890/);
+  assert.equal(evidence.exitCode, 1);
+  assert.equal(evidence.summary.failed, 1);
+});
 
 test("accepts only a pure new-file addition bound to the exact base SHA", () => {
   const result = applyValidatedNewTestFilePatch({ baseSha: sha, expectedBaseSha: sha, targetPath: target, summary, diff });
