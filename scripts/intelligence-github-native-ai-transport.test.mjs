@@ -144,6 +144,25 @@ test("preserves bounded Worker response-shape diagnostics without raw model outp
   assert.equal(Object.hasOwn(result.diagnostic, "prompt"), false);
 });
 
+test("preserves safe provider failure class when Worker has no provider-attempt details", async () => {
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [TARGET],
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async () => new Response(JSON.stringify({
+      success: false,
+      error: "GitHub-native patch generation rejected: model_request_failed",
+      diagnostic: { stage: "patch_generation_provider", errorName: "TypeError" }
+    }), { status: 502, headers: { "content-type": "application/json" } })
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "model_request_failed");
+  assert.deepEqual(result.diagnostic, {
+    stage: "patch_generation_provider",
+    errorName: "TypeError"
+  });
+  assert.equal(JSON.stringify(result.diagnostic).includes(TOKEN), false);
+});
+
 test("quota exhaustion is deferred and the caller can retain the mission", async () => {
   const result = await generateGithubNativeAIProposal({
     baseSha: BASE, objective: OBJECTIVE, targetPaths: [TARGET],
