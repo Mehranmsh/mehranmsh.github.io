@@ -86,7 +86,6 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
 
   const repairability = summarizeGithubNativeRepairability(actionable);
   const single = actionable.length === 1 ? actionable[0] : null;
-  const classification = single ? classifyGithubNativeFinding(single) : null;
   const ruleByCode = {
     standalone_debugger_statement: "remove-standalone-debugger-v1",
     single_trailing_whitespace_line: "trim-single-line-trailing-whitespace-v1",
@@ -102,11 +101,19 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     actionable.every(item => classifyGithubNativeFinding(item).lane === "deterministic" &&
       typeof item.targetPath === "string") ? actionable[0].code : null;
   const batchRuleId = batchCode ? ruleByCode[batchCode] : null;
-  const deterministicTarget = classification?.lane === "deterministic" ? single.targetPath : null;
-  const aiTarget = classification?.lane === "ai_assisted" && isAllowedAIPatchTarget(single?.targetPath)
-    ? single.targetPath : null;
-  const repairTargetPaths = deterministicTarget ? [deterministicTarget] :
-    (aiTarget ? [aiTarget] : (batchRuleId ? actionable.map(item => item.targetPath) : []));
+  // One tick must still make progress when the diagnostic scan finds many
+  // unrelated issues. Prefer deterministic work (zero AI quota), then select
+  // exactly one allowlisted AI-assisted finding. Homogeneous deterministic
+  // batches retain their existing all-or-nothing path.
+  const selected = batchRuleId ? null : (single ||
+    actionable.find(item => classifyGithubNativeFinding(item).lane === "deterministic") ||
+    actionable.find(item => classifyGithubNativeFinding(item).lane === "ai_assisted") || null);
+  const classification = selected ? classifyGithubNativeFinding(selected) : null;
+  const deterministicTarget = classification?.lane === "deterministic" ? selected.targetPath : null;
+  const aiTarget = classification?.lane === "ai_assisted" && isAllowedAIPatchTarget(selected?.targetPath)
+    ? selected.targetPath : null;
+  const repairTargetPaths = batchRuleId ? actionable.map(item => item.targetPath) :
+    (deterministicTarget ? [deterministicTarget] : (aiTarget ? [aiTarget] : []));
   const repairTarget = repairTargetPaths[0] || null;
   const repairable = repairTargetPaths.length > 0 &&
     /^[a-f0-9]{40}$/.test(String(baseSha || ""));
@@ -115,17 +122,17 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
 
   let repairObjective = "";
   if (aiTarget) {
-    const specifier = String(single.missingSpecifier || "").replace(/[^a-zA-Z0-9._/@+-]/g, "").slice(0, 120);
-    repairObjective = ("Repair the confirmed " + single.code + " finding in " + aiTarget +
+    const specifier = String(selected.missingSpecifier || "").replace(/[^a-zA-Z0-9._/@+-]/g, "").slice(0, 120);
+    repairObjective = ("Repair the confirmed " + selected.code + " finding in " + aiTarget +
       (specifier ? ". Missing import: " + specifier : "")).slice(0, 780);
-  } else if (deterministicTarget && single.code === "standalone_debugger_statement") {
+  } else if (deterministicTarget && selected.code === "standalone_debugger_statement") {
     repairObjective = "Remove the single confirmed standalone debugger statement.";
-  } else if (deterministicTarget && single.code === "single_trailing_whitespace_line") {
+  } else if (deterministicTarget && selected.code === "single_trailing_whitespace_line") {
     repairObjective = "Remove trailing whitespace from the single confirmed source line.";
   } else if (batchRuleId) {
     repairObjective = "Apply the same confirmed deterministic cleanup to " + repairTargetPaths.length + " source files.";
-  } else if (deterministicTarget && /^single_standalone_console_(?:debug|log|info|warn|error)$/.test(single.code)) {
-    const method = single.code.slice("single_standalone_console_".length);
+  } else if (deterministicTarget && /^single_standalone_console_(?:debug|log|info|warn|error)$/.test(selected.code)) {
+    const method = selected.code.slice("single_standalone_console_".length);
     repairObjective = "Remove the single confirmed standalone console." + method + " statement.";
   }
 
