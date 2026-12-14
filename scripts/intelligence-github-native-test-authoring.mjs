@@ -50,10 +50,12 @@ function sourcePathForTestTarget(targetPath) {
 }
 
 function safeFailureText(value) {
-  return String(value || "").slice(-700)
+  return String(value || "")
     .replace(/(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]")
     .replace(/(authorization\s*:\s*bearer\s+)[^\s]+/gi, "$1[redacted]")
-    .replace(/(token|secret|password)(\s*[:=]\s*)[^\s,;]+/gi, "$1$2[redacted]");
+    .replace(/(token|secret|password)(\s*[:=]\s*)[^\s,;]+/gi, "$1$2[redacted]")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
+    .slice(-2000);
 }
 
 export function buildSafeIsolatedTestFailureEvidence(test = {}, evidence = {}) {
@@ -79,6 +81,39 @@ export function buildSafeIsolatedTestFailureEvidence(test = {}, evidence = {}) {
     stderrTail: safeFailureText(test.stderr || test.error?.message),
     stdoutTail: safeFailureText(test.stdout)
   };
+}
+
+/** Recover only the structured, already-redacted isolated-test evidence from a known failure prefix. */
+export function extractSafeIsolatedTestFailureEvidence(error) {
+  const message = String(error?.message || error || "");
+  const prefix = "isolated_new_test_not_verified_pass:";
+  if (!message.startsWith(prefix)) return null;
+  try {
+    const value = JSON.parse(message.slice(prefix.length));
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const allowed = new Set([
+      "module_resolution", "syntax", "assertion", "type_error", "timeout",
+      "test_failure_unclassified", "tap_summary_missing_or_invalid",
+      "test_output_unverified", "runner_exit_nonzero", "none"
+    ]);
+    return {
+      exitCode: Number.isInteger(value.exitCode) ? value.exitCode : 1,
+      spawnError: typeof value.spawnError === "string" ? safeFailureText(value.spawnError).slice(0, 120) : null,
+      valid: value.valid === true,
+      passed: value.passed === true,
+      summary: value.summary && typeof value.summary === "object" ? {
+        total: Number.isSafeInteger(value.summary.total) ? value.summary.total : 0,
+        passed: Number.isSafeInteger(value.summary.passed) ? value.summary.passed : 0,
+        failed: Number.isSafeInteger(value.summary.failed) ? value.summary.failed : 0
+      } : null,
+      failureClass: allowed.has(value.failureClass) ? value.failureClass : "test_failure_unclassified",
+      failedTests: Array.isArray(value.failedTests) ? value.failedTests.slice(0, 8)
+        .filter(name => typeof name === "string" && !/(?:secret|token|credential|wallet|authorization|bearer)/i.test(name))
+        .map(name => safeFailureText(name).slice(0, 180)) : [],
+      stderrTail: safeFailureText(value.stderrTail),
+      stdoutTail: safeFailureText(value.stdoutTail)
+    };
+  } catch { return null; }
 }
 
 export function isBoundedTestAuthoringMission(mission) {
@@ -280,10 +315,14 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
         reason: String(error?.code || error?.message || "ai_test_authoring_deferred").slice(0, 120),
         ...(providerDiagnostic ? { provider_diagnostic: providerDiagnostic } : {}) };
     }
+    const failureEvidence = extractSafeIsolatedTestFailureEvidence(error);
     const outcome = {
       success: false, mission_id: mission.id, backlog_id: mission.backlog_id,
       mode: "github_native_ai_test_authoring", ai_required: true, d1_required: false,
-      error: String(error?.message || error).slice(0, 900),
+      error: failureEvidence
+        ? "isolated_new_test_not_verified_pass:" + failureEvidence.failureClass
+        : String(error?.message || error).slice(0, 900),
+      ...(failureEvidence ? { failure_evidence: failureEvidence } : {}),
       ...(providerDiagnostic ? { provider_diagnostic: providerDiagnostic } : {}),
       started_at: startedAt, finished_at: new Date().toISOString()
     };
