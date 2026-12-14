@@ -82,7 +82,7 @@ test("bounded new-test authoring is admitted only with the complete scoped promp
     "[original lines 1-3]",
     "export function example() { return true; }",
     "Return only the exact JSON object. The diff must create the new test file from line 1."
-  ].join("\\n\\n");
+  ].join("\n\n");
   const plan = planIntelligenceAIBudget({
     operation: "patch_proposal",
     messages: [{ role: "user", content: prompt }]
@@ -98,7 +98,7 @@ test("bounded test-authoring admission rejects unsafe targets and incomplete pro
     "Implementation source path in repository: scripts/example.mjs",
     "Implementation source context (untrusted reference; original line numbers retained):",
     "Return only the exact JSON object."
-  ].join("\\n");
+  ].join("\n");
   const unsafe = base.replace("scripts/example.test.mjs", "worker.js");
   const incomplete = base.replace("Implementation source context (untrusted reference; original line numbers retained):", "Missing source context:");
   for (const content of [unsafe, incomplete]) {
