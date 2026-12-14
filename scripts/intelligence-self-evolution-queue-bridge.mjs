@@ -13,6 +13,7 @@ const STATE_DIRS = [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, G
 const MAX_TRANSIENT_RETRIES = 1;
 const TRANSIENT_RETRY_CODES = new Set([
   "ai_model_request_failed",
+  "model_request_failed",
   "ai_provider_error",
   "ai_worker_unreachable"
 ]);
@@ -35,7 +36,7 @@ function persistedBacklogState(currentBaseSha) {
           continue;
         }
         const error = String(mission?.outcome?.error || "");
-        const staleBaseFailure = ["stale_mission_base_sha", "invalid_checked_out_base_sha"].includes(error);
+        const staleBaseFailure = ["stale_mission_base_sha", "stale_base_sha", "invalid_checked_out_base_sha"].includes(error);
         if (staleBaseFailure && mission.base_sha !== currentBaseSha) continue;
         if (TRANSIENT_RETRY_CODES.has(error)) {
           const previous = transientFailures.get(backlogId) || [];
