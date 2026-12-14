@@ -332,7 +332,7 @@ test("recognizes prefixed isolated test-authoring failures without exposing raw 
     }
   }], { nowMs: Date.parse("2026-12-14T21:30:00.000Z") });
   assert.deepEqual(result.failures[0].failedChecks, ["isolated_test_authoring_failed"]);
-  assert.equal(result.findings[0].detail, "testfail1: isolated_test_authoring_failed");
+  assert.equal(result.findings[0].detail, "testfail: isolated_test_authoring_failed");
   assert.equal(JSON.stringify(result).includes("must-not-leak"), false);
 });
 
