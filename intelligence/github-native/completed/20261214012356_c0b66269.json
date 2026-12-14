@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "id": "c0b66269-5bf9-4238-8d14-c434a7490104",
+  "source": "github_native_self_repair",
+  "created_at": "2026-12-14T01:23:56.060Z",
+  "base_sha": "71be63d30095061aeb00e26c4c408dd6e466d4a0",
+  "run_id": "49190771653",
+  "objective": "GitHub-native diagnostic review (no D1). Unsupported, ambiguous, or excessive findings require manual review. 1. [medium] failed_mission_outcome_unrecognized: 4 recent failed mission record(s) contain no recognized failure code; their cause could not be classified.",
+  "mode": "read_only_diagnostic",
+  "scope": {
+    "allowed_actions": [
+      "inspect_repository",
+      "repository_quality_check",
+      "source_security_audit"
+    ],
+    "forbidden": [
+      "source_changes",
+      "patch_application",
+      "branch_creation",
+      "pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "changes_to_production_state",
+      "wallet_operations",
+      "ai_inference"
+    ],
+    "inspect_paths": [
+      "@app-inventory"
+    ]
+  },
+  "repairability": {
+    "total": 1,
+    "deterministic": 0,
+    "ai_assisted": 0,
+    "manual_review": 1,
+    "blocked": 0,
+    "findings": [
+      {
+        "code": "failed_mission_outcome_unrecognized",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "repairability": {
+        "code": "failed_mission_outcome_unrecognized",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      "severity": "medium",
+      "code": "failed_mission_outcome_unrecognized",
+      "detail": "4 recent failed mission record(s) contain no recognized failure code; their cause could not be classified."
+    }
+  ],
+  "status": "completed",
+  "d1_required": false,
+  "ai_required": false,
+  "outcome": {
+    "mission_id": "c0b66269-5bf9-4238-8d14-c434a7490104",
+    "mode": "github_native",
+    "d1_required": false,
+    "ai_required": false,
+    "base_sha": "71be63d30095061aeb00e26c4c408dd6e466d4a0",
+    "started_at": "2026-12-14T01:23:56.061Z",
+    "finished_at": "2026-12-14T01:23:56.061Z",
+    "success": true,
+    "checks": [
+      {
+        "name": "action_dispatch:inspect_repository",
+        "passed": true,
+        "detail": "complete_source_inventory_syntax_and_import_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:repository_quality_check",
+        "passed": true,
+        "detail": "deterministic_repository_quality_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:source_security_audit",
+        "passed": true,
+        "detail": "six_bounded_static_security_checks_passed"
+      },
+      {
+        "name": "path_exists:worker.js",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:wrangler.jsonc",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-tick.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-queue.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:.github/workflows/intelligence-github-native.yml",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "no_minute_level_cron",
+        "passed": true,
+        "detail": "ok"
+      }
+    ],
+    "failed_checks": [],
+    "objective": "GitHub-native diagnostic review (no D1). Unsupported, ambiguous, or excessive findings require manual review. 1. [medium] failed_mission_outcome_unrecognized: 4 recent failed mission record(s) contain no recognized failure code; their cause could not be classified."
+  }
+}
