@@ -15,7 +15,10 @@ const TRANSIENT_RETRY_CODES = new Set([
   "ai_model_request_failed",
   "model_request_failed",
   "ai_provider_error",
-  "ai_worker_unreachable"
+  "ai_worker_unreachable",
+  // A generated test can fail because the implementation or test contract
+  // changed. Retry once after the repository base advances; never loop on one SHA.
+  "isolated_new_test_not_verified_pass"
 ]);
 
 function persistedBacklogState(currentBaseSha) {
@@ -36,9 +39,10 @@ function persistedBacklogState(currentBaseSha) {
           continue;
         }
         const error = String(mission?.outcome?.error || "");
-        const staleBaseFailure = ["stale_mission_base_sha", "stale_base_sha", "invalid_checked_out_base_sha"].includes(error);
+        const errorCode = error.split(":", 1)[0];
+        const staleBaseFailure = ["stale_mission_base_sha", "stale_base_sha", "invalid_checked_out_base_sha"].includes(errorCode);
         if (staleBaseFailure && mission.base_sha !== currentBaseSha) continue;
-        if (TRANSIENT_RETRY_CODES.has(error)) {
+        if (TRANSIENT_RETRY_CODES.has(errorCode)) {
           const previous = transientFailures.get(backlogId) || [];
           previous.push({
             baseSha: String(mission.base_sha || ""),
