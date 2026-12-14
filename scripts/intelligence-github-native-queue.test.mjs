@@ -58,7 +58,7 @@ test("diagnostic finding becomes a single-target deterministic repair mission", 
   assert.equal(result.mission.ai_required, false);
 });
 
-test("unknown or multiple findings remain read-only and never infer a patch path", async () => {
+test("mixed diagnostics select one explicitly repairable finding without widening the patch scope", async () => {
   const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
   const result = buildGithubNativeSelfRepairMission({
     baseSha: "a".repeat(40),
@@ -67,9 +67,13 @@ test("unknown or multiple findings remain read-only and never infer a patch path
       { severity: "medium", code: "standalone_debugger_statement", targetPath: "scripts/example.js", detail: "multiple findings" }
     ]
   });
-  assert.equal(result.mission.mode, "read_only_diagnostic");
-  assert.equal(result.mission.scope.patch_target_path, undefined);
-  assert.equal(result.mission.scope.allowed_actions.includes("propose_code_patch"), false);
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(result.mission.scope.patch_target_path, "scripts/example.js");
+  assert.deepEqual(result.mission.scope.patch_target_paths, undefined);
+  assert.equal(result.mission.scope.allowed_actions.includes("propose_code_patch"), true);
+  assert.equal(result.mission.ai_required, false);
+  assert.equal(result.mission.d1_required, false);
+  assert.match(result.mission.objective, /debugger/);
 });
 
 
@@ -332,7 +336,7 @@ test("missing asset references and embedded HTML syntax findings remain manual r
 });
 
 
-test("two to four complex findings remain diagnostic-only without a GitHub-only AI provider", async () => {
+test("multiple complex findings select one allowlisted AI target per repair run", async () => {
   const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
   const result = buildGithubNativeSelfRepairMission({
     baseSha: "a".repeat(40),
@@ -343,30 +347,34 @@ test("two to four complex findings remain diagnostic-only without a GitHub-only 
     ]
   });
   assert.equal(result.skipped, false);
-  assert.equal(result.mission.mode, "read_only_diagnostic");
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(result.mission.scope.patch_target_path, "scripts/first.mjs");
   assert.equal(result.mission.scope.patch_target_paths, undefined);
-  assert.equal(result.mission.scope.patch_target_path, undefined);
-  assert.equal(result.mission.ai_required, false);
+  assert.equal(result.mission.ai_required, true);
+  assert.equal(result.mission.scope.ai_patch_allowed, true);
   assert.equal(result.mission.d1_required, false);
-  assert.ok(result.mission.scope.forbidden.includes("ai_inference"));
+  assert.equal(result.mission.scope.forbidden.includes("ai_inference"), false);
   assert.match(result.mission.objective, /first\.mjs/);
-  assert.match(result.mission.objective, /second\.mjs/);
+  assert.doesNotMatch(result.mission.objective, /second\.mjs/);
 });
 
-test("multi-file complex findings remain diagnostic-only without an AI provider", async () => {
+test("multi-finding repair selects one bounded target and prefers deterministic work over AI", async () => {
   const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
   const baseSha = "b".repeat(40);
   const issue = targetPath => ({ severity: "high", code: "critical_source_syntax_invalid", targetPath, detail: "syntax issue" });
-  for (const findings of [
-    [issue("scripts/one.mjs"), issue("scripts/one.mjs")],
-    [issue("scripts/one.mjs"), issue("scripts/intelligence-agent.mjs")],
-    [issue("scripts/one.mjs"), { severity: "medium", code: "standalone_debugger_statement", targetPath: "scripts/two.mjs" }],
-    [issue("scripts/one.mjs"), issue("scripts/two.mjs"), issue("scripts/three.mjs"), issue("scripts/four.mjs"), issue("scripts/five.mjs")]
-  ]) {
-    const result = buildGithubNativeSelfRepairMission({ baseSha, findings });
-    assert.equal(result.mission.mode, "read_only_diagnostic");
-    assert.equal(result.mission.ai_required, false);
+  const cases = [
+    { findings: [issue("scripts/one.mjs"), issue("scripts/one.mjs")], target: "scripts/one.mjs", ai: true },
+    { findings: [issue("scripts/one.mjs"), issue("scripts/intelligence-agent.mjs")], target: "scripts/one.mjs", ai: true },
+    { findings: [issue("scripts/one.mjs"), { severity: "medium", code: "standalone_debugger_statement", targetPath: "scripts/two.mjs" }], target: "scripts/two.mjs", ai: false },
+    { findings: [issue("scripts/one.mjs"), issue("scripts/two.mjs"), issue("scripts/three.mjs"), issue("scripts/four.mjs"), issue("scripts/five.mjs")], target: "scripts/one.mjs", ai: true }
+  ];
+  for (const item of cases) {
+    const result = buildGithubNativeSelfRepairMission({ baseSha, findings: item.findings });
+    assert.equal(result.mission.mode, "bounded_app_repair");
+    assert.equal(result.mission.scope.patch_target_path, item.target);
     assert.equal(result.mission.scope.patch_target_paths, undefined);
+    assert.equal(result.mission.ai_required, item.ai);
+    assert.equal(result.mission.d1_required, false);
   }
 });
 
