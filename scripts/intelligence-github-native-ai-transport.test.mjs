@@ -156,6 +156,8 @@ test("preserves safe provider failure class when Worker has no provider-attempt 
   });
   assert.equal(result.ok, false);
   assert.equal(result.code, "model_request_failed");
+  assert.equal(result.deferred, true);
+  assert.equal(result.advanceRequestId, true);
   assert.deepEqual(result.diagnostic, {
     stage: "patch_generation_provider",
     errorName: "TypeError"
