@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "evolution-db3ac79db4ef0783",
+  "backlog_id": "test_coverage_e5bae784f0e7",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-14T06:43:42.323Z",
+  "base_sha": "9f55fc85c0a645d2a3a0f6dcdec5184cee3de2a1",
+  "objective": "Add focused tests for the observed public contracts of scripts/intelligence-continuation-candidate.mjs.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/intelligence-continuation-candidate.mjs",
+    "test_target_path": "scripts/intelligence-continuation-candidate.test.mjs",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-db3ac79db4ef0783",
+    "backlog_id": "test_coverage_e5bae784f0e7",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "model_request_failed",
+    "started_at": "2026-12-14T06:50:32.631Z",
+    "finished_at": "2026-12-14T06:50:36.282Z"
+  }
+}
