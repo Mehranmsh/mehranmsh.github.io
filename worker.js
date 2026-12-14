@@ -8409,6 +8409,7 @@ export default {
           const testAuthoringRequest = requestKeys === "baseSha,lane,objective,requestId,targetPath" && body?.lane === "test_authoring";
           const multiRequest = requestKeys === "baseSha,objective,requestId,targetPaths";
           const targetPaths = Array.isArray(body?.targetPaths) ? body.targetPaths : [body?.targetPath];
+          const multiFile = multiRequest;
           const targetPolicyValid = testAuthoringRequest
             ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
             : targetPaths.every(isAllowedPatchPath);
