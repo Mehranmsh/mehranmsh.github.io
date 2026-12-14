@@ -149,6 +149,7 @@ test("does not exceed one transient retry for a backlog candidate", () => {
     for (const [index, base] of ["a", "b"].entries()) {
       writeFileSync("intelligence/github-native/failed/" + index + ".json", JSON.stringify({
         backlog_id: assessment.backlog[0].id, base_sha: base.repeat(40),
+        ai_request_attempt: index,
         outcome: { error: "ai_model_request_failed" }
       }));
     }
