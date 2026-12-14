@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-14T16:24:40.089Z",
+  "updatedAt": "2026-12-14T16:25:20.194Z",
   "missions": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -378,8 +378,10 @@
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
       "status": "queued",
-      "attempts": 0,
-      "queuedAt": "2026-12-14T16:24:40.089Z"
+      "attempts": 1,
+      "queuedAt": "2026-12-14T16:24:40.089Z",
+      "updatedAt": "2026-12-14T16:25:20.194Z",
+      "lastError": "model_request_failed"
     }
   ]
 }
