@@ -80,19 +80,42 @@ function safeFailureEvidence(mission) {
     ? outcome.checks.find(item => item?.passed === false)
     : null;
   // Failure class is untrusted mission data: expose only a known taxonomy value.
+  const allowedFailureClasses = new Set([
+    "module_resolution", "syntax", "assertion", "type_error", "timeout",
+    "test_failure_unclassified", "tap_summary_missing_or_invalid",
+    "test_output_unverified", "runner_exit_nonzero", "none"
+  ]);
+  const isolated = outcome.failure_evidence && typeof outcome.failure_evidence === "object"
+    ? outcome.failure_evidence : null;
+  const isolatedFailureClass = allowedFailureClasses.has(isolated?.failureClass)
+    ? isolated.failureClass : null;
+  const isolatedSummary = isolated?.summary && typeof isolated.summary === "object"
+    ? {
+        total: Number.isSafeInteger(isolated.summary.total) ? isolated.summary.total : 0,
+        passed: Number.isSafeInteger(isolated.summary.passed) ? isolated.summary.passed : 0,
+        failed: Number.isSafeInteger(isolated.summary.failed) ? isolated.summary.failed : 0
+      } : null;
   const failureClass = failedCheck?.failure_class === "test_failure_unclassified"
-    ? "test_failure_unclassified"
-    : null;
+    ? "test_failure_unclassified" : isolatedFailureClass;
   const targetPath = mission?.scope?.patch_target_path;
   const repairTargetClass = typeof targetPath !== "string"
     ? null
     : (!isAllowedInspectionPath(targetPath) || !isAllowedPatchPath(targetPath))
       ? "invalid_or_unknown"
       : isTestSourcePath(targetPath) ? "test_source" : "valid_non_test_source";
-  // Test names are arbitrary strings and may contain private data. Never emit them.
+  // Test names and raw output may contain private data. Expose only bounded taxonomy and counts.
+  const isolatedTestFailure = isolatedFailureClass ? {
+    failureClass: isolatedFailureClass,
+    exitCode: Number.isInteger(isolated.exitCode) ? isolated.exitCode : 1,
+    valid: isolated.valid === true,
+    passed: isolated.passed === true,
+    ...(isolatedSummary ? { summary: isolatedSummary } : {}),
+    failedTestCount: Array.isArray(isolated.failedTests) ? Math.min(isolated.failedTests.length, 8) : 0
+  } : null;
   const providerAttempts = sanitizeIntelligenceProviderAttempts(outcome.provider_diagnostic?.providerAttempts);
   return {
     ...(failureClass ? { failureClass } : {}),
+    ...(isolatedTestFailure ? { isolatedTestFailure } : {}),
     ...(repairTargetClass ? { repairTargetClass } : {}),
     ...(providerAttempts.length ? { providerAttempts } : {})
   };
@@ -143,11 +166,16 @@ export function analyzeRecentGithubNativeFailures(records, {
       continue;
     }
     const id = typeof mission?.id === "string" ? mission.id.slice(0, 8) : "unknown";
-    summaries.push({ missionId: id, failedChecks: codes, ...safeFailureEvidence(mission) });
+    const evidence = safeFailureEvidence(mission);
+    summaries.push({ missionId: id, failedChecks: codes, ...evidence });
+    const isolated = evidence.isolatedTestFailure;
+    const evidenceHint = isolated
+      ? " (" + isolated.failureClass + (isolated.summary ? "; " + isolated.summary.failed + " failed/" + isolated.summary.total + " total" : "") + ")"
+      : "";
     findings.push({
       severity: codes.some(code => code === "critical_path_missing" || code === "wrangler_config_parse_failed") ? "high" : "medium",
       code: "recent_github_native_mission_failure",
-      detail: id + ": " + codes.join(",").slice(0, 180)
+      detail: id + ": " + codes.join(",").slice(0, 180) + evidenceHint
     });
   }
   if (recordsInvalidTimestamp > 0) {
