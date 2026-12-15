@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createGithubNativeTask, enqueueGithubNativeTask, githubNativeTaskQueueSummary } from "./intelligence-github-native-task-queue.mjs";
@@ -63,4 +63,31 @@ test("empty queue exits without attempting execution", () => isolated(() => {
   const result = runOneGithubNativeTask();
   assert.equal(result.executed, false);
   assert.equal(result.reason, "queue_empty");
+}));
+
+test("diagnostic inspection hashes source and verifies a reported JavaScript syntax error", () => isolated(() => {
+  writeFileSync("scripts/broken.mjs", "export const = ;\\n");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/broken.mjs"], diagnostic: {
+      rootCauseKey: "source_syntax", findingCodes: ["source_syntax_invalid"],
+      severity: "high", digest: "d".repeat(64)
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.match(result.evidence.files[0].sha256, /^[a-f0-9]{64}$/);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(result.evidence.verification.checks[0].passed, false);
+}));
+
+test("diagnostic inspection rejects symlinked files even when their target is readable", () => isolated(() => {
+  writeFileSync("outside.mjs", "export const secret = true;\\n");
+  symlinkSync("../outside.mjs", "scripts/escape.mjs");
+  assert.throws(() => executeGithubNativeTask(makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/escape.mjs"], diagnostic: {
+      rootCauseKey: "source_syntax", findingCodes: ["source_syntax_invalid"],
+      severity: "high", digest: "e".repeat(64)
+    }}
+  })), /file_not_regular_or_too_large/);
 }));
