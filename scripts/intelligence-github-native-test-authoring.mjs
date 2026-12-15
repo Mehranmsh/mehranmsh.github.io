@@ -243,7 +243,13 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
   const candidates = readQueuedTestMissions();
   if (!candidates.length) return { success: true, skipped: true, reason: "no_test_authoring_mission" };
   const matching = candidates.filter(entry => entry.mission.base_sha === baseSha);
-  const entry = matching[0] || candidates[0];
+  // Never claim or fail an immutable mission from a different checkout.
+  // Stale records remain durable history; only an exact-base mission executes.
+  if (!matching.length) {
+    return { success: true, skipped: true, reason: "no_current_base_test_authoring_mission",
+      stale_queued_missions: candidates.length };
+  }
+  const entry = matching[0];
   const mission = entry.mission;
   const startedAt = new Date().toISOString();
   let workspace = "";
