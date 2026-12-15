@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "id": "evolution-4d35759d5d6b7c8d",
+  "backlog_id": "test_coverage_78065b8a3337",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-15T10:21:11.031Z",
+  "base_sha": "2d4b553639461ddbd5d925f3f1bd96f5d1553034",
+  "objective": "Add focused tests for the observed public contracts of scripts/intelligence-inspection-excerpts.mjs.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_request_attempt": 1,
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/intelligence-inspection-excerpts.mjs",
+    "test_target_path": "scripts/intelligence-inspection-excerpts.test.mjs",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-4d35759d5d6b7c8d",
+    "backlog_id": "test_coverage_78065b8a3337",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "new_test_file_must_be_additive_from_line_one",
+    "provider_diagnostic": {
+      "stage": "generated_diff_validation",
+      "shape": {
+        "reason": "contains_non_addition",
+        "lineCount": 49,
+        "additions": 45,
+        "deletions": 0,
+        "contexts": 0,
+        "blankPayloadLines": 0,
+        "metadataLines": 0,
+        "exactPath": true,
+        "thirdLineLooksLikeHunk": true
+      },
+      "canonicalizerApplied": false
+    },
+    "started_at": "2026-12-15T10:25:18.202Z",
+    "finished_at": "2026-12-15T10:25:33.539Z"
+  }
+}
