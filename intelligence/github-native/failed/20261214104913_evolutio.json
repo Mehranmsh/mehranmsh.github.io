@@ -29,6 +29,17 @@
       "d1_access"
     ]
   },
-  "status": "queued",
-  "ai_last_retry_reason": "model_request_failed"
+  "status": "failed",
+  "ai_last_retry_reason": "model_request_failed",
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-846d298a3fd5a340",
+    "backlog_id": "test_coverage_78065b8a3337",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "stale_mission_base_sha",
+    "started_at": "2026-12-15T09:34:58.109Z",
+    "finished_at": "2026-12-15T09:34:58.110Z"
+  }
 }
