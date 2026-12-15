@@ -45,7 +45,18 @@ function persistedBacklogState(currentBaseSha) {
           const staleQueuedTestMission = directory === GITHUB_NATIVE_QUEUE_DIR &&
             mission?.mode === "bounded_test_authoring" && mission?.status === "queued" &&
             typeof mission.base_sha === "string" && mission.base_sha !== currentBaseSha;
-          if (staleQueuedTestMission) continue;
+          if (staleQueuedTestMission) {
+            // Preserve a previously consumed retry when a queued mission becomes
+            // stale before the next tick. Otherwise every base advance could
+            // silently reset the retry counter and create an unbounded AI loop.
+            const attempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
+            if (attempt > 0) {
+              const previous = transientFailures.get(backlogId) || [];
+              previous.push({ baseSha: String(mission.base_sha || ""), attempt });
+              transientFailures.set(backlogId, previous);
+            }
+            continue;
+          }
           excluded.add(backlogId);
           continue;
         }
