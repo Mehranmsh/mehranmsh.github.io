@@ -24,7 +24,7 @@ test("bounded repair Worker transport is recognized only behind the explicit quo
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runGithubNativeIntelligenceTick, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage } from "./intelligence-github-native-tick.mjs";
+import { runGithubNativeIntelligenceTick, resolveConfirmedGithubNativeDiagnostic, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage } from "./intelligence-github-native-tick.mjs";
 
 test("queued test-authoring missions do not block bounded repair intake", () => {
   const testMission = {
@@ -73,6 +73,35 @@ test("GitHub-native next-action contract preserves finding and risk actions toge
     ["review_legacy_worker_scheduler_paths"]
   );
   assert.deepEqual(buildGithubNativeNextActions([], []), ["continue_github_native_schedule"]);
+});
+
+test("repair verification requires a confirmed exact-path finding at the same SHA", () => {
+  const baseSha = "a".repeat(40);
+  const targetPath = "scripts/broken.mjs";
+  const findings = [{ severity: "high", code: "critical_source_syntax_invalid", targetPath }];
+  const taskResult = {
+    executed: true, status: "completed",
+    result: { success: true, evidence: {
+      baseSha,
+      diagnostic: { targetPath, findingCodes: ["critical_source_syntax_invalid"], digest: "d".repeat(64) },
+      verification: { status: "confirmed", checks: [{
+        path: targetPath, passed: false, error_code: null, exit_code: 1,
+        stderr: "SyntaxError: Unexpected token"
+      }] }
+    } }
+  };
+  const accepted = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+  assert.deepEqual(accepted, {
+    status: "confirmed", base_sha: baseSha, target_path: targetPath,
+    finding_code: "critical_source_syntax_invalid", digest: "d".repeat(64)
+  });
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha: "b".repeat(40), findings }), null);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, {
+    baseSha, findings: [{ severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/other.mjs" }]
+  }), null);
+  const inconclusive = structuredClone(taskResult);
+  inconclusive.result.evidence.verification.status = "inconclusive";
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(inconclusive, { baseSha, findings }), null);
 });
 
 test("diagnostics-only tick observes findings but never creates, claims, or executes missions", () => {
