@@ -13,6 +13,9 @@ on:
       - "wrangler.jsonc"
       - "scripts/intelligence-github-native-tick.mjs"
       - "scripts/intelligence-github-native-queue.mjs"
+      - "scripts/intelligence-github-native-task-queue.mjs"
+      - "scripts/intelligence-github-native-task-executor.mjs"
+      - "scripts/intelligence-github-native-task-executor.test.mjs"
       - "scripts/intelligence-github-native-queue.test.mjs"
       - "scripts/intelligence-github-native-failure-diagnostics.mjs"
       - "scripts/intelligence-github-native-failure-diagnostics.test.mjs"
@@ -43,7 +46,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_bounded_repair:
-        description: "Authorize one deterministic, allowlisted repair PR; auto-merge is queued only after independent exact-SHA verification and all required checks pass"
+        description: "Authorize one deterministic, allowlisted repair PR; merging remains manual"
         required: true
         type: boolean
         default: false
@@ -122,6 +125,14 @@ jobs:
           node scripts/intelligence-self-evolution-queue-bridge.mjs "$RUNNER_TEMP/self-evolution-assessment.json" | tee "$RUNNER_TEMP/self-evolution-queue-bridge.json"
           echo "## Self-evolution queue bridge" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/self-evolution-queue-bridge.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Execute at most one queued GitHub-native task
+        if: steps.restore_queue_state.outcome == 'success' && steps.enqueue_self_evolution.outcome == 'success'
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-github-native-task-executor.mjs | tee "$RUNNER_TEMP/github-native-task-executor.json"
+          echo "## GitHub-native task execution" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/github-native-task-executor.json" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Diagnose current main and enqueue one eligible repair mission
         env:
@@ -304,6 +315,7 @@ jobs:
         with:
           name: github-native-bounded-repair
           path: |
+            ${{ runner.temp }}/github-native-task-executor.json
             ${{ runner.temp }}/github-native-tick.json
             ${{ runner.temp }}/github-native-repair.json
             ${{ runner.temp }}/github-native-test-authoring.json
