@@ -483,3 +483,38 @@ test("retains an allowlisted failed test target and non-generic mission id", () 
   assert.match(result.findings[0].detail, /scripts\/example\.test\.mjs/);
   assert.equal(JSON.stringify(result).includes("private test name"), false);
 });
+
+
+test("recent failure findings preserve only allowlisted non-test repair targets", () => {
+  const result = analyzeRecentGithubNativeFailures([
+    { mission: {
+      id: "repairtarget1",
+      created_at: "2026-12-15T12:00:00.000Z",
+      scope: { patch_target_path: "scripts/application.mjs" },
+      outcome: {
+        error: "isolated_repository_tests_not_verified_pass",
+        failure_evidence: {
+          failureClass: "assertion", exitCode: 1, valid: true, passed: false,
+          summary: { total: 2, passed: 1, failed: 1 }
+        }
+      }
+    } },
+    { mission: {
+      id: "testtarget01",
+      created_at: "2026-12-15T12:01:00.000Z",
+      scope: { test_target_path: "scripts/example.test.mjs" },
+      outcome: {
+        error: "isolated_new_test_not_verified_pass",
+        failure_evidence: {
+          failureClass: "assertion", exitCode: 1, valid: true, passed: false,
+          summary: { total: 1, passed: 0, failed: 1 }
+        }
+      }
+    } }
+  ], { nowMs: Date.parse("2026-12-15T13:00:00.000Z") });
+
+  assert.equal(result.findings[0].targetPath, "scripts/application.mjs");
+  assert.match(result.findings[0].detail, /@ scripts\\/application\\.mjs/);
+  assert.equal(Object.hasOwn(result.findings[1], "targetPath"), false);
+  assert.equal(JSON.stringify(result).includes("scripts/private-key.js"), false);
+});
