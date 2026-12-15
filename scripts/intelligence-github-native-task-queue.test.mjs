@@ -68,3 +68,13 @@ test("expired leases are retried then terminally failed at the attempt limit", (
   assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 0, completed: 0, failed: 1 });
   assert.equal(failGithubNativeTask("task-001", claim.lease_token, "late_failure").reason, "lease_not_found");
 }));
+
+test("queue refuses oversized results and malformed task identity", () => isolated(() => {
+  const valid = task();
+  assert.equal(validateGithubNativeTask({ ...valid, id: "../escape" }).reason, "invalid_task_identity");
+  enqueueGithubNativeTask(valid);
+  const claim = claimNextGithubNativeTask();
+  assert.throws(() => completeGithubNativeTask(valid.id, claim.lease_token, {
+    success: true, evidence: { verified: true }, payload: "x".repeat(21_000)
+  }), /task_result_too_large/);
+}));
