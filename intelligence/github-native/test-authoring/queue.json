@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15T11:03:10.531Z",
+  "updatedAt": "2026-12-15T11:04:01.859Z",
   "missions": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -444,9 +444,46 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "queued",
+      "status": "failed",
       "attempts": 0,
-      "queuedAt": "2026-12-15T11:03:10.531Z"
+      "queuedAt": "2026-12-15T11:03:10.531Z",
+      "updatedAt": "2026-12-15T11:04:01.859Z",
+      "lastError": "isolated_test_suite_not_verified_pass",
+      "lastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "evidence": {
+          "valid": true,
+          "passed": false,
+          "summary": {
+            "total": 11,
+            "suites": 0,
+            "passed": 0,
+            "failed": 11,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "failureClass": "test_failure_unclassified",
+          "failedTests": [
+            "mode is preflight-0001",
+            "mode is preflight-0002",
+            "mode is verify-0001",
+            "mode is verify-0002",
+            "accountId is set",
+            "databaseId is set",
+            "objects returns an array"
+          ]
+        },
+        "stdoutHead": "TAP version 13 # Subtest: mode is preflight-0001 not ok 1 - mode is preflight-0001 --- duration_ms: 3.255468 type: 'test' location: '/workspace/scripts/intelligence-production-d1-check.test.mjs:4:1' failureType: 'testCodeFailure' error: 'Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN GitHub Actions secret.' code: 'ERR_TEST_FAILURE' stack: |- file:///workspace/scripts/intelligence-production-d1-check.mjs:8:9 ModuleJob.run (node:internal/modules/esm/module_job:343:25) async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) async TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:5:18) async Test.run (node:internal/test_ru",
+        "stdoutTail": "lureType: 'testCodeFailure' error: 'Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN GitHub Actions secret.' code: 'ERR_TEST_FAILURE' stack: |- file:///workspace/scripts/intelligence-production-d1-check.mjs:8:9 ModuleJob.run (node:internal/modules/esm/module_job:343:25) async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) async TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:5:18) async Test.run (node:internal/test_runner/test:1054:7) async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3) ... 1..11 # tests 11 # suites 0 # pass 0 # fail 11 # cancelled 0 # skipped 0 # todo 0 # duration_ms 66.742295",
+        "stderrHead": "",
+        "stderrTail": "",
+        "stdoutExcerpt": "TAP version 13 # Subtest: mode is preflight-0001 not ok 1 - mode is preflight-0001 --- duration_ms: 3.255468 type: 'test' location: '/workspace/scripts/intelligence-production-d1-check.test.mjs:4:1' failureType: 'testCodeFailure' error: 'Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN GitHub Actions secret.' code: 'ERR_TEST_FAILURE' stack: |- file:///workspace/scripts/intelligence-production-d1-check.mjs:8:9 ModuleJob.run (node:internal/modules/esm/module_job:343:25) async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) async TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:5:18) async Test.run (node:internal/test_ru …[middle omitted]… lureType: 'testCodeFailure' error: 'Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN GitHub Actions secret.' code: 'ERR_TEST_FAILURE' stack: |- file:///workspace/scripts/intelligence-production-d1-check.mjs:8:9 ModuleJob.run (node:internal/modules/esm/module_job:343:25) async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) async TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:5:18) async Test.run (node:internal/test_runner/test:1054:7) async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3) ... 1..11 # tests 11 # suites 0 # pass 0 # fail 11 # cancelled 0 # skipped 0 # todo 0 # duration_ms 66.742295",
+        "stderrExcerpt": ""
+      },
+      "finishedAt": "2026-12-15T11:04:01.859Z"
     }
   ]
 }
