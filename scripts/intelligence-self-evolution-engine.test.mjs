@@ -16,7 +16,6 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
       "scripts/intelligence-github-native-repair-runner.mjs",
       "scripts/intelligence-new-capability.mjs",
       "scripts/intelligence-agent.mjs",
-      "scripts/intelligence-agent.mjs",
       "scripts/test-intelligence-helper.mjs",
       "scripts/test-staging-ui.py",
       "scripts/intelligence-covered.mjs",
