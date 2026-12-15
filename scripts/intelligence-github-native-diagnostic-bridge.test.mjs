@@ -1,0 +1,37 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildDiagnosticInspectionTask } from "./intelligence-github-native-diagnostic-bridge.mjs";
+
+test("turns one high severity path-scoped diagnostic into a provenance-bound D1-free task", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-diagnostic-bridge-"));
+  try {
+    process.chdir(root);
+    const baseSha = "a".repeat(40);
+    const result = buildDiagnosticInspectionTask({ runId: "12345", diagnostics: {
+      baseSha, findingGroups: [{ rootCauseKey: "source_syntax", maxSeverity: "high",
+        findingCodes: ["source_syntax_invalid"], affectedTargets: ["scripts/example.mjs", "../../secrets.txt"] }]
+    }});
+    assert.equal(result.queued, true);
+    const files = readdirSync("intelligence/github-native/tasks/queued");
+    assert.equal(files.length, 1);
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", files[0]), "utf8"));
+    assert.equal(task.action_type, "diagnostic_finding_inspection");
+    assert.equal(task.base_sha, baseSha);
+    assert.equal(task.requires_ai, false);
+    assert.equal(task.requires_d1, false);
+    assert.deepEqual(task.payload.paths, ["scripts/example.mjs"]);
+    assert.equal(task.payload.diagnostic.rootCauseKey, "source_syntax");
+    assert.match(task.payload.diagnostic.digest, /^[a-f0-9]{64}$/);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("does not enqueue low severity or unscoped findings", () => {
+  assert.equal(buildDiagnosticInspectionTask({ runId: "1", diagnostics: {
+    baseSha: "a".repeat(40), findingGroups: [{ rootCauseKey: "x", maxSeverity: "low",
+      findingCodes: ["minor"], affectedTargets: ["scripts/a.mjs"] }]
+  }}).reason, "no_actionable_path_scoped_finding");
+});
