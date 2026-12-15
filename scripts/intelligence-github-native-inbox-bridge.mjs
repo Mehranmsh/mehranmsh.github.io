@@ -57,11 +57,10 @@ function decodeGithubFileContent(payload) {
   return JSON.parse(binary.toString("utf8"));
 }
 
-function alreadyQueued(missionId) {
-  const queued = listGithubNativeMissions("queued");
-  const completed = listGithubNativeMissions("completed");
-  const failed = listGithubNativeMissions("failed");
-  return [...queued, ...completed, ...failed].some(entry => entry.mission?.id === missionId || entry.mission?.inbox_name === missionId);
+export function isPrivateInboxMissionPersisted(missionId, inboxName = missionId) {
+  const states = ["queued", "awaiting_merge", "completed", "failed"];
+  return states.flatMap(status => listGithubNativeMissions(status))
+    .some(entry => entry.mission?.id === missionId || entry.mission?.inbox_name === inboxName);
 }
 
 export function resolvePrivateInboxMissionId(mission, entryName) {
@@ -178,7 +177,7 @@ export async function bridgePrivateInboxToGithubNativeQueue({
 
     const missionId = resolvePrivateInboxMissionId(mission, entry.name);
 
-    if (alreadyQueued(missionId) || alreadyQueued(entry.name)) {
+    if (isPrivateInboxMissionPersisted(missionId, entry.name)) {
       skipped++;
       continue;
     }
@@ -252,6 +251,7 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
   const result = await bridgePrivateInboxToGithubNativeQueue({
     token,
     maxItems: Number(process.env.INBOX_BRIDGE_MAX_ITEMS || 5),
+    maxScanItems: Number(process.env.INBOX_BRIDGE_MAX_SCAN_ITEMS || 100),
     markIngested: process.env.INBOX_BRIDGE_MARK_INGESTED !== "false",
     baseSha: process.env.GITHUB_SHA || null,
     diagnosticsOnly: process.env.GITHUB_NATIVE_DIAGNOSTICS_ONLY === "true"
