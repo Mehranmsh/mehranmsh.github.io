@@ -27,6 +27,21 @@ export function safeWorkerDiagnostic(value) {
     const item = value[key];
     if (Number.isSafeInteger(item) && item >= 0 && item <= 10000000) output[key] = item;
   }
+  if (value.shape && typeof value.shape === "object" && !Array.isArray(value.shape)) {
+    const shape = {};
+    if (typeof value.shape.reason === "string" && /^[a-z0-9_]{1,64}$/.test(value.shape.reason)) {
+      shape.reason = value.shape.reason;
+    }
+    for (const key of ["lineCount", "additions", "deletions", "contexts", "blankPayloadLines", "metadataLines"]) {
+      const item = value.shape[key];
+      if (Number.isSafeInteger(item) && item >= 0 && item <= 10000) shape[key] = item;
+    }
+    for (const key of ["exactPath", "thirdLineLooksLikeHunk"]) {
+      if (typeof value.shape[key] === "boolean") shape[key] = value.shape[key];
+    }
+    if (Object.keys(shape).length) output.shape = shape;
+  }
+  if (typeof value.canonicalizerApplied === "boolean") output.canonicalizerApplied = value.canonicalizerApplied;
   return Object.keys(output).length ? output : null;
 }
 

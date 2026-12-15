@@ -1068,3 +1068,46 @@ if (!accountId) throw new Error("missing account");
   assert.match(systemPrompt, /D1/);
   assert.doesNotMatch(systemPrompt, /Import only the implementation module/);
 });
+
+
+test("test-authoring canonicalizes standard /dev/null headers and unprefixed blank additions", async () => {
+  const targetPath = "scripts/example.test.mjs";
+  const sourcePath = "scripts/example.mjs";
+  const source = "export function add(left, right) { return left + right; }\n";
+  const diff = [
+    "--- /dev/null",
+    "+++ b/scripts/example.test.mjs",
+    "@@ -0,0 +1,4 @@",
+    "+import test from \"node:test\";",
+    "",
+    "+import assert from \"node:assert/strict\";",
+    "+import { add } from \"./example.mjs\";",
+    "+test(\"add sums two values\", () => assert.equal(add(2, 3), 5));",
+    ""
+  ].join("\n");
+  const result = await generatePatchArtifact({
+    env: null, baseSha, targetPath,
+    objective: "Add focused regression tests for the exported add function.",
+    allowTestAuthoring: true, allowAiFallback: true,
+    runAI: async () => ({
+      ok: true,
+      text: JSON.stringify({ summary: "Add deterministic tests for add", diff }),
+      model: "test-model", provider: "test"
+    }),
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>", { status: 200 }
+      );
+      if (value.endsWith("/" + sourcePath)) return new Response(source, { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true, result.code);
+  assert.equal(result.validation.mode, "new_test_file_validate_only");
+  assert.match(result.artifact.diff, /^--- a\/scripts\/example\.test\.mjs\n\+\+\+ b\/scripts\/example\.test\.mjs\n@@ -0,0 \+1,5 @@/);
+  assert.match(result.artifact.diff, /\n\+\n\+import assert/);
+  assert.equal(result.validation.additions, 5);
+});

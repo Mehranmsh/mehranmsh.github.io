@@ -35,12 +35,19 @@ function persistedBacklogState(currentBaseSha) {
         const backlogId = mission?.backlog_id;
         if (typeof backlogId !== "string") continue;
         if (directory !== GITHUB_NATIVE_FAILED_DIR) {
+          // A queued test-authoring mission is immutable to its base SHA.
+          // Once main advances, let the planner enqueue a fresh mission for
+          // the new SHA instead of allowing stale queue state to block it.
+          const staleQueuedTestMission = directory === GITHUB_NATIVE_QUEUE_DIR &&
+            mission?.mode === "bounded_test_authoring" && mission?.status === "queued" &&
+            typeof mission.base_sha === "string" && mission.base_sha !== currentBaseSha;
+          if (staleQueuedTestMission) continue;
           excluded.add(backlogId);
           continue;
         }
         const error = String(mission?.outcome?.error || "");
         const errorCode = error.split(":", 1)[0];
-        const staleBaseFailure = ["stale_mission_base_sha", "stale_base_sha", "invalid_checked_out_base_sha"].includes(errorCode);
+        const staleBaseFailure = ["stale_mission_base_sha", "stale_base_sha", "invalid_checked_out_base_sha", "new_test_file_must_be_additive_from_line_one"].includes(errorCode);
         if (staleBaseFailure && mission.base_sha !== currentBaseSha) continue;
         if (TRANSIENT_RETRY_CODES.has(errorCode)) {
           const previous = transientFailures.get(backlogId) || [];

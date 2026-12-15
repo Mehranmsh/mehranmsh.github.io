@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
-import { buildGithubNativeAIRequestId, generateGithubNativeAIProposal } from "./intelligence-github-native-ai-transport.mjs";
+import { buildGithubNativeAIRequestId, generateGithubNativeAIProposal, safeWorkerDiagnostic } from "./intelligence-github-native-ai-transport.mjs";
 
 const TOKEN = "t".repeat(48);
 const BASE = "a".repeat(40);
@@ -249,4 +249,26 @@ test("test-authoring lane rejects production targets and ordinary repair rejects
     assert.equal(result.code, "ai_patch_request_out_of_scope");
     assert.equal(calls, 0);
   }
+});
+
+
+test("safe Worker diagnostics retain diff structure without leaking generated content", () => {
+  const diagnostic = safeWorkerDiagnostic({
+    stage: "generated_diff_validation",
+    canonicalizerApplied: false,
+    shape: {
+      reason: "path_mismatch", lineCount: 9, exactPath: false,
+      thirdLineLooksLikeHunk: true, additions: 5, deletions: 0,
+      contexts: 0, blankPayloadLines: 1, metadataLines: 0,
+      rawDiff: "PRIVATE_CONTENT_MUST_NOT_ESCAPE"
+    },
+    rawResponse: "SECRET_RESPONSE_MUST_NOT_ESCAPE"
+  });
+  assert.deepEqual(diagnostic.shape, {
+    reason: "path_mismatch", lineCount: 9, exactPath: false,
+    thirdLineLooksLikeHunk: true, additions: 5, deletions: 0,
+    contexts: 0, blankPayloadLines: 1, metadataLines: 0
+  });
+  assert.equal(diagnostic.canonicalizerApplied, false);
+  assert.doesNotMatch(JSON.stringify(diagnostic), /PRIVATE_CONTENT_MUST_NOT_ESCAPE|SECRET_RESPONSE_MUST_NOT_ESCAPE|rawDiff/);
 });

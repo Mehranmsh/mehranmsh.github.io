@@ -297,21 +297,30 @@ function validateNewTestFileDiff({ baseSha, targetPath, summary, diff }) {
     return fail("patch_encoding_invalid");
   }
   const lines = diff.slice(0, -1).split("\n");
-  if (lines.length < 4 || lines[0] !== "--- a/" + targetPath ||
-      lines[1] !== "+++ b/" + targetPath || !lines[2].startsWith("@@")) {
+  const expectedOldHeader = "--- a/" + targetPath;
+  const standardNewFileHeader = "--- /dev/null";
+  if ((lines[0] !== expectedOldHeader && lines[0] !== standardNewFileHeader) ||
+      lines[1] !== "+++ b/" + targetPath) {
     return fail("new_test_file_must_be_additive_from_line_one");
   }
-  const payload = lines.slice(3);
+
+  // Models commonly emit the standard Git new-file header (/dev/null). Since
+  // the target is independently proven absent and allowlisted, normalize only
+  // that exact header to the repository's strict single-file patch format.
+  // Some providers also omit the hunk header or the '+' marker on blank lines;
+  // reconstructing those structural details is safe only when every nonblank
+  // payload line is already an addition and no context/deletion/metadata exists.
+  const hasHunkHeader = typeof lines[2] === "string" && lines[2].startsWith("@@");
+  const rawPayload = lines.slice(hasHunkHeader ? 3 : 2);
+  const payload = rawPayload.map(line => line === "" ? "+" : line);
   if (payload.length > 100 || payload.length === 0 ||
-      payload.some(line => !line.startsWith("+"))) {
+      payload.some(line => !line.startsWith("+") || line.startsWith("+++"))) {
     return fail("new_test_file_must_be_additive_from_line_one");
   }
-  // The target is proven to be a new, exact allowlisted test path. Rebuild only
-  // its hunk header from the actual additive payload; all content remains intact
-  // and is still passed through the shared immutable patch policy below.
+
   const canonicalDiff = [
-    lines[0],
-    lines[1],
+    expectedOldHeader,
+    "+++ b/" + targetPath,
     "@@ -0,0 +1," + payload.length + " @@",
     ...payload,
     ""

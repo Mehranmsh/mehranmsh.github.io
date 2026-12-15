@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission,
-  buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence, normalizeNodeTestImports
+  buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence, normalizeNodeTestImports,
+  executeNextGithubNativeTestAuthoring
 } from "./intelligence-github-native-test-authoring.mjs";
 
 const sha = "a".repeat(40);
@@ -143,4 +144,30 @@ test("does not duplicate already imported Node test APIs and is idempotent", () 
   assert.equal(first.changed, false);
   assert.equal(second.changed, false);
   assert.deepEqual(second.addedImports, []);
+});
+
+
+test("does not claim or fail stale queued test-authoring missions", async () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-stale-test-authoring-"));
+  try {
+    process.chdir(root);
+    mkdirSync("intelligence/github-native/queue", { recursive: true });
+    const staleMission = {
+      id: "evolution-stale", mode: "bounded_test_authoring", status: "queued",
+      ai_required: true, base_sha: "a".repeat(40),
+      scope: {
+        lane: "test_authoring", test_target_path: "scripts/example.test.mjs",
+        source_target_path: "scripts/example.mjs", allowed_actions: ["propose_code_patch"]
+      }
+    };
+    writeFileSync("intelligence/github-native/queue/stale.json", JSON.stringify(staleMission));
+    const result = await executeNextGithubNativeTestAuthoring({ baseSha: "b".repeat(40) });
+    assert.equal(result.success, true);
+    assert.equal(result.skipped, true);
+    assert.equal(result.reason, "no_current_base_test_authoring_mission");
+    assert.equal(result.stale_queued_missions, 1);
+    const stillQueued = JSON.parse((await import("node:fs")).readFileSync("intelligence/github-native/queue/stale.json", "utf8"));
+    assert.equal(stillQueued.status, "queued", "stale mission history is preserved");
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
