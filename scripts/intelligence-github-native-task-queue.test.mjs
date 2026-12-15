@@ -54,10 +54,10 @@ test("syntax diagnostics require one exact allowlisted JavaScript target", () =>
   assert.equal(validateGithubNativeTask(valid).valid, true);
   assert.throws(() => createGithubNativeTask({ ...valid, id: "bad-syntax", idempotency_key: "bad-syntax-idem",
     payload: { ...valid.payload, diagnostic: { ...valid.payload.diagnostic, targetPath: "scripts/other.mjs" } }
-  }), /invalid_syntax_target_path/);
+  }), /invalid_exact_diagnostic_target_path/);
   assert.throws(() => createGithubNativeTask({ ...valid, id: "missing-syntax", idempotency_key: "missing-syntax-idem",
     payload: { ...valid.payload, diagnostic: { ...valid.payload.diagnostic, targetPath: undefined } }
-  }), /invalid_syntax_target_path/);
+  }), /invalid_exact_diagnostic_target_path/);
 });
 
 test("enqueue is idempotent across queue states", () => isolated(() => {
