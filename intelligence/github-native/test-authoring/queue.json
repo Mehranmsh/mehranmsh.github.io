@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15T17:29:16.628Z",
+  "updatedAt": "2026-12-15T17:30:09.007Z",
   "missions": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -628,11 +628,12 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-agent.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-agent.mjs",
       "priority": "medium",
-      "status": "queued",
+      "status": "failed",
       "attempts": 1,
       "queuedAt": "2026-12-15T16:40:56.340Z",
-      "updatedAt": "2026-12-15T16:41:30.052Z",
-      "lastError": "patch_request_in_progress"
+      "updatedAt": "2026-12-15T17:29:51.878Z",
+      "lastError": "stale_mission_base_sha",
+      "finishedAt": "2026-12-15T17:29:51.878Z"
     },
     {
       "missionId": "evolution-67c414253ef834a3",
@@ -642,9 +643,46 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-agent.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-agent.mjs",
       "priority": "medium",
-      "status": "queued",
+      "status": "failed",
       "attempts": 0,
-      "queuedAt": "2026-12-15T17:29:16.628Z"
+      "queuedAt": "2026-12-15T17:29:16.628Z",
+      "updatedAt": "2026-12-15T17:30:09.007Z",
+      "lastError": "isolated_test_suite_not_verified_pass",
+      "lastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "evidence": {
+          "valid": true,
+          "passed": false,
+          "summary": {
+            "total": 8,
+            "suites": 0,
+            "passed": 0,
+            "failed": 8,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "failureClass": "test_failure_unclassified",
+          "failedTests": [
+            "requestFailureStage returns correct stage for /agent/v1/tasks/next",
+            "requestFailureStage returns correct stage for /agent/v1/patch-proposals/generate",
+            "requestFailureStage returns correct stage for /agent/v1/tasks/<id>/result",
+            "requestFailureStage returns default stage for unknown path",
+            "runQualityChecks runs all quality checks",
+            "runRepositoryTests returns blocked status for invalid baseSha",
+            "generatePatchProposal returns blocked status for invalid repair route"
+          ]
+        },
+        "stdoutHead": "TAP version 13 # Subtest: requestFailureStage returns correct stage for /agent/v1/tasks/next not ok 1 - requestFailureStage returns correct stage for /agent/v1/tasks/next --- duration_ms: 1.201204 type: 'test' location: '/workspace/scripts/intelligence-agent.test.mjs:4:1' failureType: 'testCodeFailure' error: 'requestFailureStage is not defined' code: 'ERR_TEST_FAILURE' name: 'ReferenceError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-agent.test.mjs:5:10) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.start (node:internal/test_runner/test:944:17) startSubtestAfterBootstrap (node:internal/test_runner/harness",
+        "stdoutTail": "kspace/scripts/intelligence-agent.test.mjs:38:1' failureType: 'testCodeFailure' error: 'main is not defined' code: 'ERR_TEST_FAILURE' name: 'ReferenceError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-agent.test.mjs:40:3) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.processPendingSubtests (node:internal/test_runner/test:744:18) Test.postRun (node:internal/test_runner/test:1173:19) Test.run (node:internal/test_runner/test:1101:12) async Test.processPendingSubtests (node:internal/test_runner/test:744:7) ... 1..8 # tests 8 # suites 0 # pass 0 # fail 8 # cancelled 0 # skipped 0 # todo 0 # duration_ms 86.136278",
+        "stderrHead": "",
+        "stderrTail": "",
+        "stdoutExcerpt": "TAP version 13 # Subtest: requestFailureStage returns correct stage for /agent/v1/tasks/next not ok 1 - requestFailureStage returns correct stage for /agent/v1/tasks/next --- duration_ms: 1.201204 type: 'test' location: '/workspace/scripts/intelligence-agent.test.mjs:4:1' failureType: 'testCodeFailure' error: 'requestFailureStage is not defined' code: 'ERR_TEST_FAILURE' name: 'ReferenceError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-agent.test.mjs:5:10) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.start (node:internal/test_runner/test:944:17) startSubtestAfterBootstrap (node:internal/test_runner/harness …[middle omitted]… kspace/scripts/intelligence-agent.test.mjs:38:1' failureType: 'testCodeFailure' error: 'main is not defined' code: 'ERR_TEST_FAILURE' name: 'ReferenceError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-agent.test.mjs:40:3) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.processPendingSubtests (node:internal/test_runner/test:744:18) Test.postRun (node:internal/test_runner/test:1173:19) Test.run (node:internal/test_runner/test:1101:12) async Test.processPendingSubtests (node:internal/test_runner/test:744:7) ... 1..8 # tests 8 # suites 0 # pass 0 # fail 8 # cancelled 0 # skipped 0 # todo 0 # duration_ms 86.136278",
+        "stderrExcerpt": ""
+      },
+      "finishedAt": "2026-12-15T17:30:09.007Z"
     }
   ]
 }
