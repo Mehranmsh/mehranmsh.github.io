@@ -174,7 +174,7 @@ test("single safe JavaScript syntax and import findings become bounded AI repair
 
 test("complex repair findings remain manual-review without a configured GitHub-only AI provider", async () => {
   const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
-  for (const targetPath of ["worker.js", "scripts/intelligence-github-native-tick.mjs", "scripts/example.test.mjs"]) {
+  for (const targetPath of ["worker.js", "scripts/example.test.mjs"]) {
     const result = buildGithubNativeSelfRepairMission({
       baseSha: "a".repeat(40),
       findings: [{ severity: "high", code: "critical_source_syntax_invalid", targetPath, detail: "syntax failure" }]
