@@ -349,7 +349,7 @@ export function validateNewTestFileDiff({ baseSha, targetPath, summary, diff }) 
   }
   const content = payload.map(line => line.slice(1)).join("\n");
   if (!content.trim()) return fail("new_test_file_empty");
-  return { ...checked, diff: canonicalDiff, mode: "new_test_file_validate_only" };
+  return { ...checked, diff: canonicalDiff, content, mode: "new_test_file_validate_only" };
 }
 
 async function generateMultiFilePatchArtifact({
