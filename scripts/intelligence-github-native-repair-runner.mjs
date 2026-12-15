@@ -66,9 +66,23 @@ export function buildRepairTargetValidationCommand(targetPath) {
 }
 
 export function isBoundedGithubNativeRepairMission(mission) {
+  const verification = mission?.diagnostic_verification;
+  const targetPath = mission?.scope?.patch_target_path;
+  const targetPaths = Array.isArray(mission?.scope?.patch_target_paths)
+    ? mission.scope.patch_target_paths : (typeof targetPath === "string" ? [targetPath] : []);
+  const findingMatched = Array.isArray(mission?.findings) && mission.findings.some(finding =>
+    finding?.code === verification?.finding_code && finding?.targetPath === verification?.target_path
+  );
   return Boolean(mission && ["bounded_app_repair", "auto_classify"].includes(mission.mode) &&
     Array.isArray(mission.scope?.allowed_actions) &&
-    mission.scope.allowed_actions.includes("propose_code_patch"));
+    mission.scope.allowed_actions.includes("propose_code_patch") &&
+    verification?.status === "confirmed" &&
+    /^[a-f0-9]{40}$/.test(String(mission.base_sha || "")) &&
+    verification.base_sha === mission.base_sha &&
+    /^[a-f0-9]{64}$/.test(String(verification.digest || "")) &&
+    typeof verification.target_path === "string" &&
+    targetPaths.length === 1 && targetPaths[0] === verification.target_path &&
+    typeof verification.finding_code === "string" && findingMatched);
 }
 
 function safeTargetSource(workspace, targetPath) {
