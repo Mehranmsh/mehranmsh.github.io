@@ -197,6 +197,20 @@ test("patch prompt binds a selected app source path to one bounded unified diff 
   assert.match(prompt.system, /160 changed lines/);
 });
 
+test("test-authoring prompt requires explicit node:test imports and forbids implicit test globals", () => {
+  const prompt = buildPatchGenerationPrompt({
+    baseSha,
+    objective: "Add a focused regression test for a verified edge case",
+    source: "export function example(value) { return value; }\\n",
+    targetPath: "scripts/example.test.mjs",
+    testAuthoring: true
+  });
+  assert.equal(prompt.ok, true);
+  assert.match(prompt.system, /import test from \\"node:test\\"/);
+  assert.match(prompt.system, /import assert from \\"node:assert\\/strict\\"/);
+  assert.match(prompt.system, /Never call global/);
+});
+
 test("patch prompt rejects oversized single-line source when no safe bounded excerpt can be built", () => {
   const prompt = buildPatchGenerationPrompt({
     baseSha,
