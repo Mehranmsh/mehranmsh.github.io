@@ -14,6 +14,10 @@ const MAX_TRANSIENT_RETRIES = 1;
 const TRANSIENT_RETRY_CODES = new Set([
   "ai_model_request_failed",
   "model_request_failed",
+  // The generator already performs one in-request format correction. A malformed
+  // final serialization may be retried once on a newer immutable base, without
+  // reopening quota/authentication failures or retrying the same SHA.
+  "model_output_not_json",
   "ai_provider_error",
   "ai_worker_unreachable",
   // A generated test can fail because the implementation or test contract
