@@ -10,7 +10,7 @@ import { readFileSync, existsSync, writeFileSync, readdirSync, mkdtempSync, rmSy
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedInspectionPath, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { buildIntelligenceStaticSecurityAudit } from "./intelligence-static-security-audit.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
@@ -81,7 +81,8 @@ export function isBlockingGithubNativeRepairWorkPackage(entry = {}) {
     actions.includes("propose_code_patch") &&
     isAllowedTestAuthoringTarget(targetPath) &&
     sourcePath === expectedSourcePath &&
-    isAllowedPatchPath(sourcePath) && !isTestSourcePath(sourcePath);
+    sourcePath.startsWith("scripts/") &&
+    isAllowedInspectionPath(sourcePath) && !isTestSourcePath(sourcePath);
   return !validTestAuthoringMission;
 }
 
