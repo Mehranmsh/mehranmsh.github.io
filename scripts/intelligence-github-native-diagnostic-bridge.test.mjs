@@ -39,13 +39,14 @@ test("binds syntax diagnosis to one exact JavaScript target and hashes that targ
     const result = buildDiagnosticInspectionTask({ runId: "98765", diagnostics: {
       baseSha, findingGroups: [{ rootCauseKey: "source_syntax", maxSeverity: "high",
         findingCodes: ["critical_source_syntax_invalid"],
-        affectedTargets: ["scripts/broken.mjs", "scripts/other.mjs", "pages/index.html"] }]
+        affectedTargets: ["scripts/a-other.mjs", "scripts/z-broken.mjs", "pages/index.html"],
+        findingTargets: [{ code: "critical_source_syntax_invalid", targetPath: "scripts/z-broken.mjs", severity: "high" }] }]
     }});
     assert.equal(result.queued, true);
     const file = readdirSync("intelligence/github-native/tasks/queued")[0];
     const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
-    assert.deepEqual(task.payload.paths, ["scripts/broken.mjs"]);
-    assert.equal(task.payload.diagnostic.targetPath, "scripts/broken.mjs");
+    assert.deepEqual(task.payload.paths, ["scripts/z-broken.mjs"]);
+    assert.equal(task.payload.diagnostic.targetPath, "scripts/z-broken.mjs");
     assert.match(task.payload.diagnostic.digest, /^[a-f0-9]{64}$/);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
