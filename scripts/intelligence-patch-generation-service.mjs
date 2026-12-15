@@ -347,7 +347,7 @@ export function validateNewTestFileDiff({ baseSha, targetPath, summary, diff }) 
   if (checked.additions !== payload.length || checked.deletions !== 0) {
     return fail("new_test_file_must_be_additive_from_line_one");
   }
-  const content = payload.map(line => line.slice(1)).join("\n");
+  const content = payload.map(line => line.slice(1)).join("\n") + "\n";
   if (!content.trim()) return fail("new_test_file_empty");
   return { ...checked, diff: canonicalDiff, content, mode: "new_test_file_validate_only" };
 }
