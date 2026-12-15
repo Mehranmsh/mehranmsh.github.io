@@ -1,0 +1,226 @@
+{
+  "schema_version": 1,
+  "id": "e22e7a79-62ea-4063-ab24-e434024febd1",
+  "source": "github_native_self_repair",
+  "created_at": "2026-12-15T16:08:10.277Z",
+  "base_sha": "c5e46b17fac06eec8b372e58223720e0de28baeb",
+  "run_id": "49583236248",
+  "objective": "GitHub-native diagnostic review (no D1). Unsupported, ambiguous, or excessive findings require manual review. 1. [medium] recent_github_native_mission_failure: 10284d26 @ scripts/intelligence-bounded-response.test.mjs: isolated_test_authoring_failed (test_failure_unclassified; 1 failed/1 total) 2. [medium] recent_github_native_mission_failure: 9ea62f21 @ scripts/intelligence-analysis-validation.test.mjs: isolated_test_authoring_failed (test_failure_unclassified; 1 failed/1 total) 3. [medium] recent_github_native_mission_failure: a8d56068: ai_complexity_policy_blocked 4. [medium] recent_github_native_mission_failure: 025db638: isolated_test_authoring_failed 5. [medium] recent_github_native_mi",
+  "mode": "read_only_diagnostic",
+  "scope": {
+    "allowed_actions": [
+      "inspect_repository",
+      "repository_quality_check",
+      "source_security_audit"
+    ],
+    "forbidden": [
+      "source_changes",
+      "patch_application",
+      "branch_creation",
+      "pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "changes_to_production_state",
+      "wallet_operations",
+      "ai_inference"
+    ],
+    "inspect_paths": [
+      "@app-inventory"
+    ]
+  },
+  "repairability": {
+    "total": 10,
+    "deterministic": 0,
+    "ai_assisted": 0,
+    "manual_review": 10,
+    "blocked": 0,
+    "findings": [
+      {
+        "code": "isolated_test_authoring_failed",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "isolated_test_authoring_failed",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "ai_complexity_policy_blocked",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "isolated_test_authoring_failed",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "isolated_test_authoring_failed",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "isolated_test_authoring_failed",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "isolated_test_authoring_failed",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "isolated_test_authoring_failed",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "isolated_test_authoring_failed",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "isolated_test_authoring_failed",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "repairability": {
+        "code": "isolated_test_authoring_failed",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      "severity": "medium",
+      "code": "recent_github_native_mission_failure",
+      "failureCode": "isolated_test_authoring_failed",
+      "detail": "10284d26 @ scripts/intelligence-bounded-response.test.mjs: isolated_test_authoring_failed (test_failure_unclassified; 1 failed/1 total)"
+    },
+    {
+      "repairability": {
+        "code": "isolated_test_authoring_failed",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      "severity": "medium",
+      "code": "recent_github_native_mission_failure",
+      "failureCode": "isolated_test_authoring_failed",
+      "detail": "9ea62f21 @ scripts/intelligence-analysis-validation.test.mjs: isolated_test_authoring_failed (test_failure_unclassified; 1 failed/1 total)"
+    },
+    {
+      "repairability": {
+        "code": "ai_complexity_policy_blocked",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      "severity": "medium",
+      "code": "recent_github_native_mission_failure",
+      "failureCode": "ai_complexity_policy_blocked",
+      "detail": "a8d56068: ai_complexity_policy_blocked"
+    },
+    {
+      "repairability": {
+        "code": "isolated_test_authoring_failed",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      "severity": "medium",
+      "code": "recent_github_native_mission_failure",
+      "failureCode": "isolated_test_authoring_failed",
+      "detail": "025db638: isolated_test_authoring_failed"
+    },
+    {
+      "repairability": {
+        "code": "isolated_test_authoring_failed",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      "severity": "medium",
+      "code": "recent_github_native_mission_failure",
+      "failureCode": "isolated_test_authoring_failed",
+      "detail": "c1c865d8 @ scripts/intelligence-deterministic-repair-batch.test.mjs: isolated_test_authoring_failed (test_framework_import_missing; 1 failed/1 total)"
+    }
+  ],
+  "status": "completed",
+  "d1_required": false,
+  "ai_required": false,
+  "outcome": {
+    "mission_id": "e22e7a79-62ea-4063-ab24-e434024febd1",
+    "mode": "github_native",
+    "d1_required": false,
+    "ai_required": false,
+    "base_sha": "c5e46b17fac06eec8b372e58223720e0de28baeb",
+    "started_at": "2026-12-15T16:08:10.278Z",
+    "finished_at": "2026-12-15T16:08:10.278Z",
+    "success": true,
+    "checks": [
+      {
+        "name": "action_dispatch:inspect_repository",
+        "passed": true,
+        "detail": "complete_source_inventory_syntax_and_import_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:repository_quality_check",
+        "passed": true,
+        "detail": "deterministic_repository_quality_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:source_security_audit",
+        "passed": true,
+        "detail": "six_bounded_static_security_checks_passed"
+      },
+      {
+        "name": "path_exists:worker.js",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:wrangler.jsonc",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-tick.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-queue.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:.github/workflows/intelligence-github-native.yml",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "no_minute_level_cron",
+        "passed": true,
+        "detail": "ok"
+      }
+    ],
+    "failed_checks": [],
+    "objective": "GitHub-native diagnostic review (no D1). Unsupported, ambiguous, or excessive findings require manual review. 1. [medium] recent_github_native_mission_failure: 10284d26 @ scripts/intelligence-bounded-response.test.mjs: isolated_test_authoring_failed (test_failure_unclassified; 1 failed/1 total) 2. [medium] recent_github_native_mission_failure: 9ea62f21 @ scripts/intelligence-analysis-validation.test.mjs: isolated_test_authoring_failed (test_failure_unclassified; 1 failed/1 total) 3. [medium] recent_github_native_mission_failure: a8d56068: ai_complexity_policy_blocked 4. [medium] recent_github_native_mission_failure: 025db638: isolated_test_authoring_failed 5. [medium] recent_github_native_mi"
+  }
+}
