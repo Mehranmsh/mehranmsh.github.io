@@ -155,7 +155,7 @@ test("keeps AI-dependent missions queued when Worker credentials are not configu
   }
 });
 
-test("executes a deterministic repair through isolated tests, PR creation, and gated auto-merge", async t => {
+test("executes a deterministic repair through isolated tests and manual-review PR creation", async t => {
   try { execFileSync("git", ["--version"], { stdio: "ignore" }); }
   catch { t.skip("Git CLI is unavailable in this minimal isolated test container"); return; }
   const previous = process.cwd();
@@ -260,8 +260,8 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     assert.match(prArgs, /scripts\/second\.js/);
     assert.equal(result.isolated_tests.passed, 1);
     assert.equal(result.isolated_tests.failed, 0);
-    assert.equal(result.auto_merge_queued, true);
-    assert.equal(result.repair_status, "auto_merge_queued");
+    assert.equal(result.auto_merge_queued, false);
+    assert.equal(result.repair_status, "pr_created_pending_merge");
     assert.equal(result.repair_merged, false);
     assert.match(result.pr_url, /pull\/99999$/);
     assert.deepEqual(readdirSync("intelligence/github-native/queue"), []);
@@ -269,7 +269,7 @@ test("executes a deterministic repair through isolated tests, PR creation, and g
     assert.deepEqual(readdirSync("intelligence/github-native/awaiting_merge"), ["mission.json"]);
     const awaiting = JSON.parse(await import("node:fs").then(fs => fs.readFileSync("intelligence/github-native/awaiting_merge/mission.json", "utf8")));
     assert.equal(awaiting.status, "awaiting_merge");
-    assert.equal(awaiting.outcome.repair_status, "awaiting_merge");
+    assert.equal(awaiting.outcome.repair_status, "pr_created_pending_merge");
     assert.equal(awaiting.outcome.pr_number, 99999);
     const pushed = execFileSync("git", ["--git-dir", remote, "show-ref", "--verify",
       "refs/heads/intelligence/github-native-native-e2e-repair-test"], { encoding: "utf8" });
