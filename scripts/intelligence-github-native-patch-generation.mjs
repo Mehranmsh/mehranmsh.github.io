@@ -58,6 +58,11 @@ export async function generateGithubNativePatchProposal({
 
   const targetPaths = Array.isArray(body.targetPaths) ? [...body.targetPaths] : [body.targetPath];
   const objective = body.objective.trim();
+  const testAuthoring = body.lane === "test_authoring";
+  const targetAllowed = testAuthoring
+    ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
+    : targetPaths.every(isAllowedAIPatchTarget);
+  if (!targetAllowed) return fail(testAuthoring ? "test_authoring_target_not_allowed" : "ai_patch_target_not_allowed");
   const objectiveSha256 = await digestText(`${body.lane || "repair"}\n${objective}`);
   const reservation = await reserveGithubNativePatchRequest({
     token, requestId: body.requestId, baseSha: body.baseSha,
@@ -81,11 +86,6 @@ export async function generateGithubNativePatchProposal({
 
   const allowAiFallback = env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true" ||
     env?.MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED === "true";
-  const testAuthoring = body.lane === "test_authoring";
-  const targetAllowed = testAuthoring
-    ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
-    : targetPaths.every(isAllowedAIPatchTarget);
-  if (!targetAllowed) return fail(testAuthoring ? "test_authoring_target_not_allowed" : "ai_patch_target_not_allowed");
   const guardedRunAI = async input => {
     const stillAllowed = testAuthoring
       ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
