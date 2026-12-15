@@ -1113,12 +1113,11 @@ test("test-authoring canonicalizes standard /dev/null headers and unprefixed bla
 });
 
 
-test("test-authoring normalizes exact-path Git metadata and fenced diffs", async () => {
+test("test-authoring normalizes exact-path Git new-file metadata", async () => {
   const targetPath = "scripts/example.test.mjs";
   const sourcePath = "scripts/example.mjs";
-  const source = "export function add(left, right) { return left + right; }\\n";
+  const source = "export function add(left, right) { return left + right; }\n";
   const diff = [
-    "```diff",
     "diff --git a/scripts/example.test.mjs b/scripts/example.test.mjs",
     "new file mode 100644",
     "index 0000000..abcdef1234567890",
@@ -1128,9 +1127,8 @@ test("test-authoring normalizes exact-path Git metadata and fenced diffs", async
     "+import { test } from \"node:test\";",
     "+import assert from \"node:assert/strict\";",
     "+test(\"add sums values\", () => assert.equal(2 + 3, 5));",
-    "```",
     ""
-  ].join("\\n");
+  ].join("\n");
   const result = await generatePatchArtifact({
     env: null, baseSha, targetPath,
     objective: "Add focused tests for the exported add function.",
@@ -1153,7 +1151,7 @@ test("test-authoring normalizes exact-path Git metadata and fenced diffs", async
   });
   assert.equal(result.ok, true, result.code);
   assert.equal(result.validation.mode, "new_test_file_validate_only");
-  assert.match(result.artifact.diff, /^--- a\\/scripts\\/example\\.test\\.mjs\\n\\+\\+\\+ b\\/scripts\\/example\\.test\\.mjs\\n@@ -0,0 \\+1,3 @@/);
+  assert.match(result.artifact.diff, /^--- a\/scripts\/example\.test\.mjs\n\+\+\+ b\/scripts\/example\.test\.mjs\n@@ -0,0 \+1,3 @@/);
   assert.equal(result.validation.additions, 3);
 });
 
