@@ -379,7 +379,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       pr_number: Number(prUrl.match(/\/pull\/(\d+)/)?.[1] || 0),
       isolated_tests: { passed: testEvidence.summary.passed, failed: testEvidence.summary.failed },
       auto_merge_queued: autoMergeQueued,
-      repair_status: autoMergeQueued ? "auto_merge_queued" : "pr_created_auto_merge_not_queued",
+      repair_status: "pr_created_pending_merge",
       repair_merged: false,
       auto_merge_detail: String(autoMerge.stdout || autoMerge.stderr || "").slice(0, 400),
       run_id: String(runId).slice(0, 40), started_at: startedAt, finished_at: new Date().toISOString()
