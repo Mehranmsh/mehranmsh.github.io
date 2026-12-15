@@ -25,6 +25,27 @@ test("turns one high severity path-scoped diagnostic into a provenance-bound D1-
     assert.equal(task.requires_d1, false);
     assert.deepEqual(task.payload.paths, ["scripts/example.mjs"]);
     assert.equal(task.payload.diagnostic.rootCauseKey, "source_syntax");
+    assert.equal(task.payload.diagnostic.targetPath, undefined);
+    assert.match(task.payload.diagnostic.digest, /^[a-f0-9]{64}$/);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("binds syntax diagnosis to one exact JavaScript target and hashes that target", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-syntax-bridge-"));
+  try {
+    process.chdir(root);
+    const baseSha = "c".repeat(40);
+    const result = buildDiagnosticInspectionTask({ runId: "98765", diagnostics: {
+      baseSha, findingGroups: [{ rootCauseKey: "source_syntax", maxSeverity: "high",
+        findingCodes: ["critical_source_syntax_invalid"],
+        affectedTargets: ["scripts/broken.mjs", "scripts/other.mjs", "pages/index.html"] }]
+    }});
+    assert.equal(result.queued, true);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.deepEqual(task.payload.paths, ["scripts/broken.mjs"]);
+    assert.equal(task.payload.diagnostic.targetPath, "scripts/broken.mjs");
     assert.match(task.payload.diagnostic.digest, /^[a-f0-9]{64}$/);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
