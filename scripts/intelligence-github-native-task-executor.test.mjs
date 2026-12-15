@@ -80,6 +80,28 @@ test("diagnostic inspection hashes source and verifies a reported JavaScript syn
   assert.equal(result.evidence.verification.checks[0].passed, false);
 }));
 
+test("deterministic diagnostic inspection confirms one exact debugger repair without applying it", () => isolated(() => {
+  const source = "export function example() {\\n  debugger;\\n  return true;\\n}\\n";
+  writeFileSync("scripts/sample.mjs", source);
+  const task = makeTask({ action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/sample.mjs"], diagnostic: {
+      rootCauseKey: "standalone_debugger_statement",
+      findingCodes: ["standalone_debugger_statement"],
+      severity: "medium", targetPath: "scripts/sample.mjs", digest: "b".repeat(64)
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.deepEqual(result.evidence.verification.checks, [{
+    path: "scripts/sample.mjs", ruleId: "remove-standalone-debugger-v1",
+    matchedCount: 1, sourceSha256: result.evidence.files[0].sha256, passed: true
+  }]);
+  assert.equal(result.evidence.diagnostic.targetPath, "scripts/sample.mjs");
+  assert.equal(result.evidence.files[0].sha256.length, 64);
+  assert.equal((await import("node:fs")).readFileSync("scripts/sample.mjs", "utf8"), source);
+}));
+
 test("syntax verifier refuses a missing exact target instead of scanning other JavaScript files", () => isolated(() => {
   const base = makeTask();
   const forged = { ...base, action_type: "diagnostic_finding_inspection",
