@@ -14,6 +14,10 @@ on:
       - "scripts/intelligence-github-native-tick.mjs"
       - "scripts/intelligence-github-native-queue.mjs"
       - "scripts/intelligence-github-native-queue.test.mjs"
+      - "scripts/intelligence-github-native-inbox-bridge.mjs"
+      - "scripts/intelligence-github-native-inbox-bridge.test.mjs"
+      - "scripts/intelligence-inbox-schema.mjs"
+      - "scripts/intelligence-inbox-schema.test.mjs"
       - "scripts/intelligence-github-native-failure-diagnostics.mjs"
       - "scripts/intelligence-github-native-failure-diagnostics.test.mjs"
       - "scripts/intelligence-github-native-queue.test.mjs"
@@ -115,6 +119,24 @@ jobs:
             echo "No durable state branch yet; starting with an empty queue."
           fi
 
+      - name: Import one validated private inbox mission into GitHub-native queue (no D1)
+        id: inbox_bridge
+        continue-on-error: true
+        env:
+          MEHRAN_REPORTS_GITHUB_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
+          INBOX_BRIDGE_MAX_ITEMS: "1"
+          INBOX_BRIDGE_MAX_SCAN_ITEMS: "500"
+          # The GitHub state branch is authoritative; never mark the private
+          # inbox ingested before the queue state has been durably persisted.
+          INBOX_BRIDGE_MARK_INGESTED: "false"
+          GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"
+        run: |
+          set -euo pipefail
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          node scripts/intelligence-github-native-inbox-bridge.mjs | tee "$RUNNER_TEMP/github-native-inbox-bridge.json"
+          echo "## Private inbox → GitHub-native queue (no D1)" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/github-native-inbox-bridge.json" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Enqueue one eligible self-evolution test mission
         id: enqueue_self_evolution
         run: |
@@ -142,7 +164,7 @@ jobs:
 
       - name: Certify isolated repair and test-authoring lanes
         id: certify_lanes
-        run: node --test scripts/intelligence-github-native-repair-runner.test.mjs scripts/intelligence-github-native-ai-transport.test.mjs scripts/intelligence-github-native-test-authoring.test.mjs scripts/intelligence-self-evolution-queue-bridge.test.mjs scripts/intelligence-self-evolution-mission-planner.test.mjs scripts/intelligence-self-evolution-engine.test.mjs
+        run: node --test scripts/intelligence-github-native-repair-runner.test.mjs scripts/intelligence-github-native-ai-transport.test.mjs scripts/intelligence-github-native-test-authoring.test.mjs scripts/intelligence-github-native-inbox-bridge.test.mjs scripts/intelligence-inbox-schema.test.mjs scripts/intelligence-self-evolution-queue-bridge.test.mjs scripts/intelligence-self-evolution-mission-planner.test.mjs scripts/intelligence-self-evolution-engine.test.mjs
 
       - name: Execute at most one bounded repair and open PR
         env:
@@ -307,6 +329,7 @@ jobs:
             ${{ runner.temp }}/github-native-tick.json
             ${{ runner.temp }}/github-native-repair.json
             ${{ runner.temp }}/github-native-test-authoring.json
+            ${{ runner.temp }}/github-native-inbox-bridge.json
             ${{ runner.temp }}/self-evolution-queue-bridge.json
             ${{ runner.temp }}/self-evolution-assessment.json
           if-no-files-found: warn

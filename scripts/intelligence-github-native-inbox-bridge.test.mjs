@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { selectPrivateInboxCandidates, normalizePrivateInboxMissionScope, resolvePrivateInboxMissionId } from "./intelligence-github-native-inbox-bridge.mjs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  selectPrivateInboxCandidates, normalizePrivateInboxMissionScope,
+  resolvePrivateInboxMissionId, isPrivateInboxMissionPersisted
+} from "./intelligence-github-native-inbox-bridge.mjs";
 
 const repairForbidden = ["direct_source_writes","production_patch_application","unisolated_branch_creation","unverified_pull_request_creation","merge","deployment","secret_access","credential_or_token_output","wallet_data_access","wallet_operations","financial_operations","arbitrary_shell","changes_to_production_state"];
 
@@ -100,4 +106,42 @@ test("diagnostics-only inbox bridge exits before network access or queue intake"
   assert.equal(result.executionDisabled, true);
   assert.equal(result.reason, "diagnostics_only_execution_disabled");
   assert.equal(result.imported, 0);
+});
+
+
+test("inbox deduplication recognizes missions already awaiting merge", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-inbox-awaiting-merge-"));
+  try {
+    process.chdir(root);
+    const directory = join("intelligence", "github-native", "awaiting_merge");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "pending-repair.json"), JSON.stringify({
+      id: "mission-already-proposed",
+      inbox_name: "pending-repair.json",
+      status: "awaiting_merge"
+    }));
+    assert.equal(isPrivateInboxMissionPersisted("mission-already-proposed", "pending-repair.json"), true);
+    assert.equal(isPrivateInboxMissionPersisted("different-mission", "different-file.json"), false);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("auto-classified repair rejects test-file targets unsupported by the repair runner", () => {
+  const mission = {
+    objective: "Add a focused regression test to scripts/example.test.mjs for the observed contract.",
+    scope: {
+      mode: "auto_classify",
+      patch_target_path: "scripts/example.test.mjs",
+      allowed_actions: ["inspect_repository", "source_security_audit", "repository_quality_check", "run_repository_tests", "propose_code_patch"],
+      forbidden: repairForbidden
+    }
+  };
+  assert.deepEqual(normalizePrivateInboxMissionScope(mission), {
+    ok: false,
+    reason: "repair_target_not_supported_by_github_native_executor"
+  });
 });

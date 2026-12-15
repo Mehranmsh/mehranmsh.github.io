@@ -11,6 +11,7 @@
 import { createHash } from "node:crypto";
 import { validatePrivateIntelligenceMission, classifyPrivateIntelligenceMission } from "./intelligence-inbox-schema.mjs";
 import { enqueueGithubNativeMission, listGithubNativeMissions } from "./intelligence-github-native-queue.mjs";
+import { isAllowedAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 
 const REPORTS_REPO = "Mehranmsh/mehran-intelligence-reports";
 const PENDING_PATH = "inbox/pending";
@@ -57,11 +58,10 @@ function decodeGithubFileContent(payload) {
   return JSON.parse(binary.toString("utf8"));
 }
 
-function alreadyQueued(missionId) {
-  const queued = listGithubNativeMissions("queued");
-  const completed = listGithubNativeMissions("completed");
-  const failed = listGithubNativeMissions("failed");
-  return [...queued, ...completed, ...failed].some(entry => entry.mission?.id === missionId || entry.mission?.inbox_name === missionId);
+export function isPrivateInboxMissionPersisted(missionId, inboxName = missionId) {
+  const states = ["queued", "awaiting_merge", "completed", "failed"];
+  return states.flatMap(status => listGithubNativeMissions(status))
+    .some(entry => entry.mission?.id === missionId || entry.mission?.inbox_name === inboxName);
 }
 
 export function resolvePrivateInboxMissionId(mission, entryName) {
@@ -90,6 +90,15 @@ export function normalizePrivateInboxMissionScope(mission) {
         "pull_request_creation", "merge", "deployment", "secret_access",
         "arbitrary_shell", "changes_to_production_state"
       ];
+    }
+  }
+  // The repair runner accepts production source targets only. Reject test-file
+  // targets here so an inbox mission cannot sit in the queue forever and block
+  // later bounded repairs; tests belong to the separate test-authoring lane.
+  if (normalizedMode === "bounded_app_repair") {
+    const targetPath = normalizedScope.patch_target_path;
+    if (!isAllowedAIPatchTarget(targetPath) || isTestSourcePath(targetPath)) {
+      return { ok: false, reason: "repair_target_not_supported_by_github_native_executor" };
     }
   }
   return { ok: true, mode: normalizedMode, scope: normalizedScope };
@@ -178,7 +187,7 @@ export async function bridgePrivateInboxToGithubNativeQueue({
 
     const missionId = resolvePrivateInboxMissionId(mission, entry.name);
 
-    if (alreadyQueued(missionId) || alreadyQueued(entry.name)) {
+    if (isPrivateInboxMissionPersisted(missionId, entry.name)) {
       skipped++;
       continue;
     }
@@ -252,6 +261,7 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
   const result = await bridgePrivateInboxToGithubNativeQueue({
     token,
     maxItems: Number(process.env.INBOX_BRIDGE_MAX_ITEMS || 5),
+    maxScanItems: Number(process.env.INBOX_BRIDGE_MAX_SCAN_ITEMS || 100),
     markIngested: process.env.INBOX_BRIDGE_MARK_INGESTED !== "false",
     baseSha: process.env.GITHUB_SHA || null,
     diagnosticsOnly: process.env.GITHUB_NATIVE_DIAGNOSTICS_ONLY === "true"
