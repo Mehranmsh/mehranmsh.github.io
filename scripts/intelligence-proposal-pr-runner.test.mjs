@@ -72,9 +72,9 @@ test("proposal runner is review-only and contains no automatic merge capability"
   assert.match(source, /never merges pull requests/);
   assert.match(source, /remains open for manual review/);
   assert.doesNotMatch(source, /isEligibleForAutomaticProposalMerge/);
-  assert.doesNotMatch(source, /pulls\\/[^"]+\\/merge/);
-  assert.doesNotMatch(source, /merge_method:\\s*["']squash["']/);
-  assert.doesNotMatch(source, /check-runs\\?filter=latest/);
+  assert.equal(source.includes("/merge"), false);
+  assert.equal(source.includes("merge_method:"), false);
+  assert.equal(source.includes("check-runs?filter=latest"), false);
 });
 
 test("proposal runner retries transient GET queue reads but never replays claim or completion writes", () => {
