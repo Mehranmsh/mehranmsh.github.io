@@ -89,6 +89,25 @@ test("classifies request timeout separately and preserves idempotent request ide
   }
 });
 
+test("classifies a timeout while reading the Worker response body as a timeout", async () => {
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [TARGET],
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async () => new Response(new ReadableStream({
+      pull() {
+        const error = new Error("response body timed out");
+        error.name = "AbortError";
+        throw error;
+      }
+    }), { status: 200, headers: { "content-type": "application/json" } })
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "ai_worker_timeout");
+  assert.equal(result.deferred, true);
+  assert.equal(result.advanceRequestId, false);
+  assert.deepEqual(result.diagnostic, { errorName: "AbortError" });
+});
+
 test("classifies a network failure separately from request timeout", async () => {
   const result = await generateGithubNativeAIProposal({
     baseSha: BASE, objective: OBJECTIVE, targetPaths: [TARGET],
