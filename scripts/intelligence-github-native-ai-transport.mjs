@@ -121,7 +121,10 @@ export async function generateGithubNativeAIProposal({
   lane = "repair",
   env = process.env,
   fetchImpl = fetch,
-  timeoutMs = 25000
+  // Workers AI inference has no caller-controlled timeout in the Worker.
+  // Give the Worker enough time to finish and persist its idempotent request
+  // before the GitHub runner abandons the HTTP response.
+  timeoutMs = 120000
 } = {}) {
   if (!/^[a-f0-9]{40}$/.test(String(baseSha || "")) ||
       typeof objective !== "string" || objective.trim().length < 12 || objective.length > 800 ||
