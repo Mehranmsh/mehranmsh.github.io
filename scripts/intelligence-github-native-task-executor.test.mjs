@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createGithubNativeTask, enqueueGithubNativeTask, githubNativeTaskQueueSummary } from "./intelligence-github-native-task-queue.mjs";
@@ -99,7 +99,7 @@ test("deterministic diagnostic inspection confirms one exact debugger repair wit
   }]);
   assert.equal(result.evidence.diagnostic.targetPath, "scripts/sample.mjs");
   assert.equal(result.evidence.files[0].sha256.length, 64);
-  assert.equal((await import("node:fs")).readFileSync("scripts/sample.mjs", "utf8"), source);
+  assert.equal(readFileSync("scripts/sample.mjs", "utf8"), source);
 }));
 
 test("syntax verifier refuses a missing exact target instead of scanning other JavaScript files", () => isolated(() => {
