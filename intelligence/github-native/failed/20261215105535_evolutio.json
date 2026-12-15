@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "id": "evolution-d0e97110ed83134c",
+  "backlog_id": "test_coverage_87a459db183c",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-15T10:55:35.353Z",
+  "base_sha": "442ce44794ed1c9bc79cc7f99d163b39a39ea0ac",
+  "objective": "Add focused tests for the observed public contracts of scripts/intelligence-ai-quota.mjs.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_request_attempt": 1,
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/intelligence-ai-quota.mjs",
+    "test_target_path": "scripts/intelligence-ai-quota.test.mjs",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-d0e97110ed83134c",
+    "backlog_id": "test_coverage_87a459db183c",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "isolated_new_test_not_verified_pass:assertion",
+    "failure_evidence": {
+      "exitCode": 1,
+      "spawnError": null,
+      "valid": true,
+      "passed": false,
+      "summary": {
+        "total": 4,
+        "passed": 3,
+        "failed": 1
+      },
+      "failureClass": "assertion",
+      "failedTests": [
+        "isWorkersAIDailyQuotaCircuitOpen returns false for closed circuit"
+      ],
+      "stderrTail": "",
+      "stdoutTail": "TAP version 13\n# Subtest: nextWorkersAIDailyResetAt returns null for invalid input\nok 1 - nextWorkersAIDailyResetAt returns null for invalid input\n  ---\n  duration_ms: 1.510143\n  type: 'test'\n  ...\n# Subtest: nextWorkersAIDailyResetAt returns correct date\nok 2 - nextWorkersAIDailyResetAt returns correct date\n  ---\n  duration_ms: 0.201115\n  type: 'test'\n  ...\n# Subtest: isWorkersAIDailyQuotaCircuitOpen returns false for closed circuit\nnot ok 3 - isWorkersAIDailyQuotaCircuitOpen returns false for closed circuit\n  ---\n  duration_ms: 1.426487\n  type: 'test'\n  location: '/workspace/scripts/intelligence-ai-quota.test.mjs:16:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    Expected values to be strictly equal:\n    \n    true !== false\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: false\n  actual: true\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (file:///workspace/scripts/intelligence-ai-quota.test.mjs:19:10)\n    Test.runInAsyncScope (node:async_hooks:214:14)\n    Test.run (node:internal/test_runner/test:1047:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:744:18)\n    Test.postRun (node:internal/test_runner/test:1173:19)\n    Test.run (node:internal/test_runner/test:1101:12)\n    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)\n  ...\n# Subtest: isWorkersAIDailyQuotaCircuitOpen returns true for open circuit\nok 4 - isWorkersAIDailyQuotaCircuitOpen returns true for open circuit\n  ---\n  duration_ms: 0.195765\n  type: 'test'\n  ...\n1..4\n# tests 4\n# suites 0\n# pass 3\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 106.171651\n"
+    },
+    "started_at": "2026-12-15T11:02:32.462Z",
+    "finished_at": "2026-12-15T11:02:49.379Z"
+  }
+}
