@@ -27,7 +27,9 @@ const BLOCKED_REPAIR_CODES = new Set(["queue_directory_unreadable", "queue_read_
 
 /** Explicit repairability gate: unsupported findings never enter an automatic patch lane. */
 export function classifyGithubNativeFinding(finding = {}) {
-  const code = String(finding?.code || "unknown");
+  // Preserve the concrete cause carried by recent-mission findings. The outer
+  // diagnostic code remains a grouping label, not the underlying failure type.
+  const code = String(finding?.failureCode || finding?.code || "unknown");
   const targetPath = typeof finding?.targetPath === "string" ? finding.targetPath : "";
   const allowed = isAllowedPatchPath(targetPath) && !isTestSourcePath(targetPath);
   if (BLOCKED_REPAIR_CODES.has(code)) return { code, lane: "blocked", automated: false, reason: "integrity_or_infrastructure_recovery_required" };
@@ -182,6 +184,8 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
       repairability: classifyGithubNativeFinding(item),
       severity: item.severity === "high" ? "high" : "medium",
       code: String(item.code || "unknown").slice(0, 64),
+      ...(typeof item.failureCode === "string" && /^[a-z0-9_]{1,80}$/.test(item.failureCode)
+        ? { failureCode: item.failureCode } : {}),
       detail: String(item.detail || "").slice(0, 240),
       ...(typeof item.targetPath === "string" ? { targetPath: item.targetPath } : {}),
       ...(typeof item.missingSpecifier === "string" ? { missingSpecifier: item.missingSpecifier.slice(0, 180) } : {})
