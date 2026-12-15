@@ -144,7 +144,7 @@ export function executeGithubNativeTask(task) {
           });
           const syntaxErrors = checks.filter(check =>
             check.error_code === null && check.exit_code === 1 &&
-            /(?:SyntaxError:|Unexpected token|Invalid or unexpected token|Unexpected end of input|missing \\)|missing \\]|unterminated (?:string|template)|Invalid regular expression)/i.test(check.stderr)
+            /(?:SyntaxError:|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(check.stderr)
           );
           verification = { status: checks.every(check => check.passed) ? "not_reproduced" :
             syntaxErrors.length === checks.length ? "confirmed" :
