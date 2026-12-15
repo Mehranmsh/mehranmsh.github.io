@@ -35,6 +35,13 @@ function persistedBacklogState(currentBaseSha) {
         const backlogId = mission?.backlog_id;
         if (typeof backlogId !== "string") continue;
         if (directory !== GITHUB_NATIVE_FAILED_DIR) {
+          // A queued test-authoring mission is immutable to its base SHA.
+          // Once main advances, let the planner enqueue a fresh mission for
+          // the new SHA instead of allowing stale queue state to block it.
+          const staleQueuedTestMission = directory === GITHUB_NATIVE_QUEUE_DIR &&
+            mission?.mode === "bounded_test_authoring" && mission?.status === "queued" &&
+            typeof mission.base_sha === "string" && mission.base_sha !== currentBaseSha;
+          if (staleQueuedTestMission) continue;
           excluded.add(backlogId);
           continue;
         }
