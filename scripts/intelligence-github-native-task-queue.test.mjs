@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -77,4 +77,31 @@ test("queue refuses oversized results and malformed task identity", () => isolat
   assert.throws(() => completeGithubNativeTask(valid.id, claim.lease_token, {
     success: true, evidence: { verified: true }, payload: "x".repeat(21_000)
   }), /task_result_too_large/);
+}));
+
+test("an interrupted atomic claim is recovered instead of stranded in leased state", () => isolated(() => {
+  const valid = task();
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  writeFileSync("intelligence/github-native/tasks/leased/task-001.json", JSON.stringify({
+    ...valid, status: "queued", attempts: 1
+  }));
+  assert.deepEqual(recoverExpiredGithubNativeTaskLeases({ now: 1_800_000_000_000 }), [
+    { taskId: "task-001", status: "queued" }
+  ]);
+  assert.equal(claimNextGithubNativeTask({ now: 1_800_000_000_000 }).task.status, "leased");
+}));
+
+test("a terminal record wins over a stale duplicate lease", () => isolated(() => {
+  const valid = task();
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  mkdirSync("intelligence/github-native/tasks/completed", { recursive: true });
+  writeFileSync("intelligence/github-native/tasks/leased/task-001.json", JSON.stringify({
+    ...valid, status: "leased", lease_token: "stale", lease_expires_at: "2020-01-01T00:00:00.000Z"
+  }));
+  writeFileSync("intelligence/github-native/tasks/completed/task-001.json", JSON.stringify({
+    ...valid, status: "completed", result: { success: true }
+  }));
+  assert.deepEqual(recoverExpiredGithubNativeTaskLeases({ now: 1_800_000_000_000 }), []);
+  assert.equal(githubNativeTaskQueueSummary().completed, 1);
+  assert.equal(githubNativeTaskQueueSummary().queued, 0);
 }));
