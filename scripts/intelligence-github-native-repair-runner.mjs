@@ -432,13 +432,20 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
   }
 }
 
+export function buildGithubNativeRepairRunnerResult(reconciliation = {}, outcome = {}) {
+  const safeReconciliation = reconciliation && typeof reconciliation === "object" && !Array.isArray(reconciliation)
+    ? reconciliation : {};
+  const safeOutcome = outcome && typeof outcome === "object" && !Array.isArray(outcome)
+    ? outcome : {};
+  return { ...safeOutcome, reconciliation: safeReconciliation };
+}
+
 if (process.argv[1]?.endsWith("intelligence-github-native-repair-runner.mjs")) {
   const baseSha = run("git", ["rev-parse", "HEAD"]).stdout.trim().toLowerCase();
   const reconciliation = reconcileAwaitingMergeMissions();
-  console.log(JSON.stringify({ reconciliation }, null, 2));
   const outcome = await executeNextGithubNativeRepair({
     baseSha, runId: process.env.GITHUB_RUN_ID || "",
   });
-  // Persist failed mission outcomes in the later queue-state step; do not abort the workflow here.
-  console.log(JSON.stringify(outcome, null, 2));
+  // Emit one parseable JSON document for the workflow gate; preserve reconciliation alongside the mission result.
+  console.log(JSON.stringify(buildGithubNativeRepairRunnerResult(reconciliation, outcome), null, 2));
 }
