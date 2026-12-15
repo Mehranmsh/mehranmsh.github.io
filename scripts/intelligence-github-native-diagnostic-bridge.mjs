@@ -6,6 +6,13 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { runGithubNativeIntelligenceTick } from "./intelligence-github-native-tick.mjs";
 import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
+
+// Keep producer paths identical to the queue envelope allowlist.
+function isQueueInspectionPath(path) {
+  return isAllowedInspectionPath(path) &&
+    /^(?:scripts|src|tests)\/[A-Za-z0-9._/-]{1,180}$/.test(path) &&
+    !path.split("/").some(part => !part || part === "." || part === "..");
+}
 import { createGithubNativeTask, enqueueGithubNativeTask } from "./intelligence-github-native-task-queue.mjs";
 
 export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
@@ -16,10 +23,10 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const candidate = groups.find(group =>
     ["critical", "high"].includes(group.maxSeverity) &&
     Array.isArray(group.affectedTargets) &&
-    group.affectedTargets.some(path => isAllowedInspectionPath(path))
+    group.affectedTargets.some(path => isQueueInspectionPath(path))
   );
   if (!candidate) return { queued: false, reason: "no_actionable_path_scoped_finding" };
-  const paths = [...new Set(candidate.affectedTargets.filter(path => isAllowedInspectionPath(path)))].slice(0, 6);
+  const paths = [...new Set(candidate.affectedTargets.filter(path => isQueueInspectionPath(path)))].slice(0, 6);
   const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
   if (!paths.length || !findingCodes.length || !/^[a-z0-9_:-]{1,100}$/.test(candidate.rootCauseKey || "")) {
     return { queued: false, reason: "diagnostic_provenance_incomplete" };
