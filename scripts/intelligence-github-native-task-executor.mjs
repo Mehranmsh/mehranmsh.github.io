@@ -36,7 +36,8 @@ function safeFile(path) {
     .find(candidate => full.startsWith(candidate + "/"));
   if (!root) throw new Error("path_outside_allowlist");
   const linkInfo = lstatSync(full);
-  if (linkInfo.isSymbolicLink() || !linkInfo.isFile() || linkInfo.size > MAX_FILE_BYTES) {
+  if (linkInfo.isSymbolicLink() || (!linkInfo.isFile() && !linkInfo.isDirectory()) ||
+      (linkInfo.isFile() && linkInfo.size > MAX_FILE_BYTES)) {
     throw new Error("file_not_regular_or_too_large");
   }
   const real = realpathSync(full);
@@ -141,8 +142,9 @@ export function executeGithubNativeTask(task) {
               error_code: result.error?.code || null, exit_code: result.status,
               stderr: String(result.stderr || "").slice(-1200) };
           });
-          verification = { status: checks.some(check => check.passed) ? "partially_verified" :
-            checks.every(check => check.error_code === null) ? "confirmed" : "inconclusive", checks };
+          verification = { status: checks.every(check => check.passed) ? "not_reproduced" :
+            checks.some(check => check.passed) ? "partially_verified" :
+            checks.every(check => check.error_code === null && check.exit_code === 1) ? "confirmed" : "inconclusive", checks };
         }
       }
       return { success: true, evidence: { verified: true, baseSha: task.base_sha,
