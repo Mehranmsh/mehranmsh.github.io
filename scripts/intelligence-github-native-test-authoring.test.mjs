@@ -6,7 +6,7 @@ import { join } from "node:path";
 import {
   applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission,
   buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence, normalizeNodeTestImports,
-  executeNextGithubNativeTestAuthoring
+  executeNextGithubNativeTestAuthoring, buildSyntaxCorrectionObjective
 } from "./intelligence-github-native-test-authoring.mjs";
 
 const sha = "a".repeat(40);
@@ -170,4 +170,18 @@ test("does not claim or fail stale queued test-authoring missions", async () => 
     const stillQueued = JSON.parse((await import("node:fs")).readFileSync("intelligence/github-native/queue/stale.json", "utf8"));
     assert.equal(stillQueued.status, "queued", "stale mission history is preserved");
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+test("builds a bounded syntax-only correction objective without exposing arbitrary output", () => {
+  const objective = buildSyntaxCorrectionObjective("Add focused regression tests.", {
+    stderrTail: [
+      "/workspace/scripts/example.test.mjs:6",
+      "  const bad = /unterminated;",
+      "SyntaxError: Invalid regular expression: missing /"
+    ].join("\\n")
+  });
+  assert.match(objective, /one bounded syntax-correction attempt/i);
+  assert.match(objective, /generated test line 6/);
+  assert.ok(objective.includes("Invalid regular expression: missing /"));
+  assert.match(objective, /Do not copy source statements into regular-expression literals/);
+  assert.ok(objective.length <= 780);
 });

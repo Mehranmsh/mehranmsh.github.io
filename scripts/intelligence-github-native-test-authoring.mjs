@@ -116,6 +116,21 @@ export function extractSafeIsolatedTestFailureEvidence(error) {
   } catch { return null; }
 }
 
+export function buildSyntaxCorrectionObjective(objective, evidence = {}) {
+  const stderr = safeFailureText(evidence.stderrTail || "");
+  const syntaxMessage = stderr.match(/SyntaxError:\s*([^\r\n]+)/i)?.[1] ||
+    "Node.js rejected the generated test syntax";
+  const lineNumber = stderr.match(/\.mjs:(\d+)\b/)?.[1];
+  return [
+    String(objective || "").trim(),
+    "One bounded syntax-correction attempt only.",
+    "The previous generated test failed Node.js syntax validation" +
+      (lineNumber ? " near generated test line " + lineNumber : "") + ": " + syntaxMessage.slice(0, 140) + ".",
+    "Return a complete syntactically valid Node.js test file. Do not copy source statements into regular-expression literals; represent source snippets as escaped strings and use RegExp only when correctly delimited.",
+    "Preserve the original test objective and all test-authoring restrictions."
+  ].join(" ").slice(0, 780);
+}
+
 export function isBoundedTestAuthoringMission(mission) {
   const targetPath = mission?.scope?.test_target_path;
   const sourcePath = mission?.scope?.source_target_path;
@@ -270,26 +285,30 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     const targetCheck = validateNewTestTarget(process.cwd(), targetPath);
     if (!targetCheck.ok) throw new Error(targetCheck.code);
 
-    const generated = await generateGithubNativeAIProposal({
-      baseSha, objective: mission.objective, targetPaths: [targetPath],
-      attempt: Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0,
-      lane: "test_authoring"
-    });
-    if (!generated.ok) {
-      providerDiagnostic = safeWorkerDiagnostic(generated.diagnostic);
-      const error = new Error(generated.code);
-      error.code = generated.code;
-      error.deferred = generated.deferred === true;
-      error.advanceRequestId = generated.advanceRequestId === true;
-      error.diagnostic = providerDiagnostic;
-      throw error;
-    }
-    const applied = applyValidatedNewTestFilePatch({
-      baseSha, expectedBaseSha: baseSha, targetPath,
-      summary: generated.artifact.summary, diff: generated.artifact.diff
-    });
-    if (!applied.ok) throw new Error("new_test_patch_rejected:" + applied.code);
+    let generationAttempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
+    let syntaxCorrectionUsed = false;
+    const generateTest = async (objective, attempt) => {
+      const result = await generateGithubNativeAIProposal({
+        baseSha, objective, targetPaths: [targetPath], attempt, lane: "test_authoring"
+      });
+      if (!result.ok) {
+        providerDiagnostic = safeWorkerDiagnostic(result.diagnostic);
+        const error = new Error(result.code);
+        error.code = result.code;
+        error.deferred = result.deferred === true;
+        error.advanceRequestId = result.advanceRequestId === true;
+        error.diagnostic = providerDiagnostic;
+        throw error;
+      }
+      const patch = applyValidatedNewTestFilePatch({
+        baseSha, expectedBaseSha: baseSha, targetPath,
+        summary: result.artifact.summary, diff: result.artifact.diff
+      });
+      if (!patch.ok) throw new Error("new_test_patch_rejected:" + patch.code);
+      return { generated: result, applied: patch };
+    };
 
+    let { generated, applied } = await generateTest(mission.objective, generationAttempt);
     tempRoot = mkdtempSync(join(tmpdir(), "mehran-test-authoring-"));
     workspace = join(tempRoot, "repo");
     run("git", ["worktree", "add", "--detach", workspace, baseSha]);
@@ -302,12 +321,6 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     const workTarget = validateNewTestTarget(workspace, targetPath);
     if (!workTarget.ok) throw new Error("worktree_" + workTarget.code);
     mkdirSync(dirname(workTarget.absolute), { recursive: true });
-    const normalizedTest = normalizeNodeTestImports(applied.content);
-    const normalizedLineCount = normalizedTest.content.endsWith("\n")
-      ? normalizedTest.content.split("\n").length - 1
-      : normalizedTest.content.split("\n").length;
-    if (normalizedLineCount > 102) throw new Error("normalized_test_file_exceeds_line_limit");
-    writeFileSync(workTarget.absolute, normalizedTest.content, { encoding: "utf8", flag: "wx" });
 
     const dockerArgs = [
       "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
@@ -318,11 +331,43 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
       "--workdir", "/workspace", IMAGE, "sh", "-c",
       "node --check worker.js && node --check " + targetPath + " && node --test --test-reporter=tap " + targetPath
     ];
-    const test = run(DOCKER, dockerArgs, { timeout: 240000, allowFailure: true });
-    const evidence = summarizeIntelligenceTestOutput({
-      stdout: String(test.stdout || ""), stderr: String(test.stderr || test.error?.message || ""),
-      exitCode: Number.isInteger(test.status) ? test.status : 1
-    });
+    const writeAndVerify = (patch, writeFlag) => {
+      const normalized = normalizeNodeTestImports(patch.content);
+      const lineCount = normalized.content.endsWith("\n")
+        ? normalized.content.split("\n").length - 1
+        : normalized.content.split("\n").length;
+      if (lineCount > 102) throw new Error("normalized_test_file_exceeds_line_limit");
+      writeFileSync(workTarget.absolute, normalized.content, { encoding: "utf8", flag: writeFlag });
+      const test = run(DOCKER, dockerArgs, { timeout: 240000, allowFailure: true });
+      const evidence = summarizeIntelligenceTestOutput({
+        stdout: String(test.stdout || ""), stderr: String(test.stderr || test.error?.message || ""),
+        exitCode: Number.isInteger(test.status) ? test.status : 1
+      });
+      return { normalized, test, evidence };
+    };
+
+    let verified = writeAndVerify(applied, "wx");
+    let normalizedTest = verified.normalized;
+    let test = verified.test;
+    let evidence = verified.evidence;
+
+    // Syntax errors are defects in the model-authored file, not repository failures.
+    // Permit exactly one quota-gated correction on the same immutable base, then re-run
+    // the same network-isolated verifier. Assertions/runtime failures are never retried.
+    if ((!evidence.valid || !evidence.passed || !evidence.summary?.total) &&
+        evidence.failureClass === "syntax" && !syntaxCorrectionUsed) {
+      syntaxCorrectionUsed = true;
+      const correctionObjective = buildSyntaxCorrectionObjective(mission.objective, evidence);
+      generationAttempt += 1;
+      const corrected = await generateTest(correctionObjective, generationAttempt);
+      generated = corrected.generated;
+      applied = corrected.applied;
+      verified = writeAndVerify(applied, "w");
+      normalizedTest = verified.normalized;
+      test = verified.test;
+      evidence = verified.evidence;
+    }
+
     if (!evidence.valid || !evidence.passed || !evidence.summary?.total) {
       throw new Error("isolated_new_test_not_verified_pass:" + JSON.stringify(
         buildSafeIsolatedTestFailureEvidence(test, evidence)
