@@ -142,9 +142,14 @@ export function executeGithubNativeTask(task) {
               error_code: result.error?.code || null, exit_code: result.status,
               stderr: String(result.stderr || "").slice(-1200) };
           });
+          const syntaxErrors = checks.filter(check =>
+            check.error_code === null && check.exit_code === 1 &&
+            /(?:SyntaxError:|Unexpected token|Invalid or unexpected token|Unexpected end of input|missing \\)|missing \\]|unterminated (?:string|template)|Invalid regular expression)/i.test(check.stderr)
+          );
           verification = { status: checks.every(check => check.passed) ? "not_reproduced" :
-            checks.some(check => check.passed) ? "partially_verified" :
-            checks.every(check => check.error_code === null && check.exit_code === 1) ? "confirmed" : "inconclusive", checks };
+            syntaxErrors.length === checks.length ? "confirmed" :
+            syntaxErrors.length > 0 && checks.some(check => check.passed) ? "partially_verified" :
+            "inconclusive", checks };
         }
       }
       return { success: true, evidence: { verified: true, baseSha: task.base_sha,
