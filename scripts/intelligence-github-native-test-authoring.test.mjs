@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission,
-  buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence
+  buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence, normalizeNodeTestImports
 } from "./intelligence-github-native-test-authoring.mjs";
 
 const sha = "a".repeat(40);
@@ -109,4 +109,38 @@ test("accepts only explicitly scoped test-authoring missions", () => {
   assert.equal(isBoundedTestAuthoringMission({ ...mission, ai_required: false }), false);
   assert.equal(isBoundedTestAuthoringMission({ ...mission, status: "awaiting_merge" }), false);
   assert.equal(isBoundedTestAuthoringMission({ ...mission, scope: { ...mission.scope, source_target_path: "scripts/other.mjs" } }), false);
+});
+
+
+test("normalizes missing node:test imports for generated describe and it suites", () => {
+  const result = normalizeNodeTestImports(
+    'import assert from "node:assert/strict";\n' +
+    'describe("contract", () => { it("works", () => assert.equal(1, 1)); });\n'
+  );
+  assert.equal(result.changed, true);
+  assert.deepEqual(result.addedImports, ['import { describe, it } from "node:test";']);
+  assert.match(result.content, /import \{ describe, it \} from "node:test";/);
+  assert.match(result.content, /describe\("contract"/);
+});
+
+test("normalizes test() imports and repairs a non-callable named assert import", () => {
+  const result = normalizeNodeTestImports(
+    'import { assert } from "node:assert/strict";\n' +
+    'test("contract", () => assert(true));\n'
+  );
+  assert.equal(result.correctedAssertImport, true);
+  assert.deepEqual(result.addedImports, ['import { test } from "node:test";']);
+  assert.match(result.content, /import assert from "node:assert\/strict";/);
+  assert.match(result.content, /import \{ test \} from "node:test";/);
+});
+
+test("does not duplicate already imported Node test APIs and is idempotent", () => {
+  const source = 'import { test } from "node:test";\n' +
+    'import assert from "node:assert/strict";\n' +
+    'test("contract", () => assert.equal(1, 1));\n';
+  const first = normalizeNodeTestImports(source);
+  const second = normalizeNodeTestImports(first.content);
+  assert.equal(first.changed, false);
+  assert.equal(second.changed, false);
+  assert.deepEqual(second.addedImports, []);
 });
