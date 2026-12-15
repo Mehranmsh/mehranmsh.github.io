@@ -50,12 +50,18 @@ function validatePayload(actionType, payload) {
         new Set(payload.paths).size !== payload.paths.length ||
         !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes("..")) ||
         !payload.diagnostic || typeof payload.diagnostic !== "object" || Array.isArray(payload.diagnostic) ||
-        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "severity", "digest"].includes(key)) ||
+        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "severity", "digest", "targetPath"].includes(key)) ||
         !/^[a-z0-9_:-]{1,100}$/.test(payload.diagnostic.rootCauseKey || "") ||
         !Array.isArray(payload.diagnostic.findingCodes) || payload.diagnostic.findingCodes.length < 1 || payload.diagnostic.findingCodes.length > 5 ||
         !payload.diagnostic.findingCodes.every(code => /^[a-z0-9_:-]{1,100}$/.test(code)) ||
         !["critical", "high", "medium", "low", "info"].includes(payload.diagnostic.severity) ||
         !/^[a-f0-9]{64}$/.test(payload.diagnostic.digest || "")) return "invalid_diagnostic_finding_payload";
+    const syntaxFinding = payload.diagnostic.findingCodes.includes("critical_source_syntax_invalid");
+    if (syntaxFinding && (typeof payload.diagnostic.targetPath !== "string" ||
+        !PATH.test(payload.diagnostic.targetPath) ||
+        !/\\.(?:mjs|js|cjs)$/.test(payload.diagnostic.targetPath) ||
+        !payload.paths.includes(payload.diagnostic.targetPath) || payload.paths.length !== 1)) return "invalid_syntax_target_path";
+    if (!syntaxFinding && payload.diagnostic.targetPath !== undefined) return "unexpected_syntax_target_path";
     return null;
   }
   if (actionType === "run_repository_tests") {
