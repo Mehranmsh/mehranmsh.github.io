@@ -259,7 +259,7 @@ test("safe Worker diagnostics retain diff structure without leaking generated co
     shape: {
       reason: "path_mismatch", lineCount: 9, exactPath: false,
       thirdLineLooksLikeHunk: true, additions: 5, deletions: 0,
-      contexts: 0, blankPayloadLines: 1, metadataLines: 0,
+      contexts: 0, blankPayloadLines: 1, metadataLines: 0, unprefixedPayloadLines: 1,
       rawDiff: "PRIVATE_CONTENT_MUST_NOT_ESCAPE"
     },
     rawResponse: "SECRET_RESPONSE_MUST_NOT_ESCAPE"
@@ -267,7 +267,7 @@ test("safe Worker diagnostics retain diff structure without leaking generated co
   assert.deepEqual(diagnostic.shape, {
     reason: "path_mismatch", lineCount: 9, exactPath: false,
     thirdLineLooksLikeHunk: true, additions: 5, deletions: 0,
-    contexts: 0, blankPayloadLines: 1, metadataLines: 0
+    contexts: 0, blankPayloadLines: 1, metadataLines: 0, unprefixedPayloadLines: 1
   });
   assert.equal(diagnostic.canonicalizerApplied, false);
   assert.doesNotMatch(JSON.stringify(diagnostic), /PRIVATE_CONTENT_MUST_NOT_ESCAPE|SECRET_RESPONSE_MUST_NOT_ESCAPE|rawDiff/);
