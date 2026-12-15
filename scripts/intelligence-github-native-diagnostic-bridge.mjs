@@ -20,11 +20,16 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const baseSha = diagnostics?.baseSha || "";
   if (!/^[a-f0-9]{40}$/.test(baseSha)) return { queued: false, reason: "invalid_base_sha" };
   const groups = Array.isArray(diagnostics?.findingGroups) ? diagnostics.findingGroups : [];
-  const candidate = groups.find(group =>
+  const eligibleGroups = groups.filter(group =>
     ["critical", "high"].includes(group.maxSeverity) &&
     Array.isArray(group.affectedTargets) &&
     group.affectedTargets.some(path => isQueueInspectionPath(path))
   );
+  // Prefer a syntax group because the current offline verifier can confirm
+  // only an exact JavaScript syntax target. Other groups remain inspect-only.
+  const candidate = eligibleGroups.find(group =>
+    Array.isArray(group.findingCodes) && group.findingCodes.includes("critical_source_syntax_invalid")
+  ) || eligibleGroups[0];
   if (!candidate) return { queued: false, reason: "no_actionable_path_scoped_finding" };
   const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
   const syntaxFinding = findingCodes.includes("critical_source_syntax_invalid");
