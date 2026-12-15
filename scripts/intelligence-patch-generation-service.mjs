@@ -301,9 +301,22 @@ export function validateNewTestFileDiff({ baseSha, targetPath, summary, diff }) 
   if (typeof diff !== "string" || !diff.endsWith("\n") || diff.includes("\r")) {
     return fail("patch_encoding_invalid");
   }
-  const lines = diff.slice(0, -1).split("\n");
+  let lines = diff.slice(0, -1).split("\n");
   const expectedOldHeader = "--- a/" + targetPath;
   const standardNewFileHeader = "--- /dev/null";
+
+  // Accept only Git's exact, conventional new-file envelope for this target.
+  // Some providers include diff --git/new-file-mode/index metadata; these
+  // headers carry no source edits and can be removed before strict validation.
+  if (lines[0] === "```diff" || lines[0] === "```") {
+    if (lines[lines.length - 1] !== "```") return fail("patch_encoding_invalid");
+    lines = lines.slice(1, -1);
+  }
+  if (lines[0] === "diff --git a/" + targetPath + " b/" + targetPath) {
+    lines = lines.slice(1);
+    if (lines[0] === "new file mode 100644") lines = lines.slice(1);
+    if (/^index 0{6,40}\.\.[0-9a-f]{7,40}$/.test(lines[0] || "")) lines = lines.slice(1);
+  }
   if ((lines[0] !== expectedOldHeader && lines[0] !== standardNewFileHeader) ||
       lines[1] !== "+++ b/" + targetPath) {
     return fail("new_test_file_must_be_additive_from_line_one");
