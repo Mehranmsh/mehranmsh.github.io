@@ -26,8 +26,14 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     group.affectedTargets.some(path => isQueueInspectionPath(path))
   );
   if (!candidate) return { queued: false, reason: "no_actionable_path_scoped_finding" };
-  const paths = [...new Set(candidate.affectedTargets.filter(path => isQueueInspectionPath(path)))].slice(0, 6);
   const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
+  const syntaxFinding = findingCodes.includes("critical_source_syntax_invalid");
+  const eligibleTargets = [...new Set(candidate.affectedTargets.filter(path =>
+    isQueueInspectionPath(path) && (!syntaxFinding || /\\.(?:mjs|js|cjs)$/.test(path))
+  ))].sort();
+  // Syntax evidence is bound to one exact finding target, never a directory-wide guess.
+  const targetPath = syntaxFinding ? eligibleTargets[0] : undefined;
+  const paths = syntaxFinding ? (targetPath ? [targetPath] : []) : eligibleTargets.slice(0, 6);
   if (!paths.length || !findingCodes.length || !/^[a-z0-9_:-]{1,100}$/.test(candidate.rootCauseKey || "")) {
     return { queued: false, reason: "diagnostic_provenance_incomplete" };
   }
@@ -35,7 +41,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     rootCauseKey: candidate.rootCauseKey,
     findingCodes,
     severity: candidate.maxSeverity,
-    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes, paths })).digest("hex")
+    ...(targetPath ? { targetPath } : {}),
+    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes, paths, targetPath: targetPath || null })).digest("hex")
   };
   const task = createGithubNativeTask({
     id: "diag-" + runId,
