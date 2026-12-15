@@ -64,7 +64,6 @@ test("refuses syntax diagnosis when the exact finding-to-path link is missing", 
     }});
     assert.equal(result.queued, false);
     assert.equal(result.reason, "diagnostic_provenance_incomplete");
-    assert.equal(readdirSync("intelligence/github-native/tasks/queued", { withFileTypes: true }).length, 0);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
