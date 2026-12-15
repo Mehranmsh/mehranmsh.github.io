@@ -173,11 +173,15 @@ test("does not claim or fail stale queued test-authoring missions", async () => 
 });
 test("builds a bounded syntax-only correction objective without exposing arbitrary output", () => {
   const objective = buildSyntaxCorrectionObjective("Add focused regression tests.", {
-    stderrTail: "/workspace/scripts/example.test.mjs:6\\n  const bad = /unterminated;\\nSyntaxError: Invalid regular expression: missing /\\n"
+    stderrTail: [
+      "/workspace/scripts/example.test.mjs:6",
+      "  const bad = /unterminated;",
+      "SyntaxError: Invalid regular expression: missing /"
+    ].join("\\n")
   });
   assert.match(objective, /one bounded syntax-correction attempt/i);
   assert.match(objective, /generated test line 6/);
-  assert.match(objective, /Invalid regular expression: missing \\//);
+  assert.ok(objective.includes("Invalid regular expression: missing /"));
   assert.match(objective, /Do not copy source statements into regular-expression literals/);
   assert.ok(objective.length <= 780);
 });
