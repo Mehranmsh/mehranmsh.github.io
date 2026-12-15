@@ -153,7 +153,7 @@ jobs:
 
       - name: Certify isolated repair and test-authoring lanes
         id: certify_lanes
-        run: node --test scripts/intelligence-github-native-task-queue.test.mjs scripts/intelligence-github-native-repair-runner.test.mjs scripts/intelligence-github-native-ai-transport.test.mjs scripts/intelligence-github-native-test-authoring.test.mjs scripts/intelligence-self-evolution-queue-bridge.test.mjs scripts/intelligence-self-evolution-mission-planner.test.mjs scripts/intelligence-self-evolution-engine.test.mjs
+        run: node --check scripts/intelligence-github-native-task-executor.mjs && node --test scripts/intelligence-github-native-task-queue.test.mjs scripts/intelligence-github-native-task-executor.test.mjs scripts/intelligence-github-native-repair-runner.test.mjs scripts/intelligence-github-native-ai-transport.test.mjs scripts/intelligence-github-native-test-authoring.test.mjs scripts/intelligence-self-evolution-queue-bridge.test.mjs scripts/intelligence-self-evolution-mission-planner.test.mjs scripts/intelligence-self-evolution-engine.test.mjs
 
       - name: Execute at most one bounded repair and open PR
         env:
