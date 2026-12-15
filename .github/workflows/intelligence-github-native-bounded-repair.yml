@@ -37,6 +37,8 @@ on:
       - "scripts/intelligence-self-evolution-mission-planner.test.mjs"
       - "scripts/intelligence-self-evolution-engine.test.mjs"
       - "scripts/intelligence-github-native-test-authoring.test.mjs"
+      - "scripts/intelligence-patch-generation-service.mjs"
+      - "scripts/intelligence-patch-generation-service.test.mjs"
       - "scripts/intelligence-self-evolution-queue-bridge.test.mjs"
   workflow_dispatch:
     inputs:
@@ -178,7 +180,7 @@ jobs:
           NODE
 
       - name: Dispatch independent verifier for the exact repair PR SHA
-        if: success()
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           REPAIR_RESULT_PATH: ${{ runner.temp }}/github-native-repair.json
@@ -216,7 +218,7 @@ jobs:
           echo "Dispatched exact-SHA verifier for PR #$PR_NUMBER ($EXPECTED_HEAD_SHA)."
 
       - name: Dispatch independent verifier for the exact test-authoring PR SHA
-        if: success()
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           TEST_RESULT_PATH: ${{ runner.temp }}/github-native-test-authoring.json
