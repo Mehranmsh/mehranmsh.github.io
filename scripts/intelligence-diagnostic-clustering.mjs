@@ -8,7 +8,12 @@ const RULES = [
   { key: "module_resolution", label: "Module or import resolution", match: code => /(?:import|module_resolution)/i.test(code) },
   { key: "workflow_configuration", label: "GitHub Actions workflow configuration", match: code => /(?:workflow_yaml|github_native_workflow_invalid)/i.test(code) },
   { key: "asset_references", label: "Missing local assets or references", match: code => /(?:html_media|css_asset|external_html_script|missing_asset)/i.test(code) },
-  { key: "queue_integrity", label: "GitHub-native repair queue integrity", match: code => /^(?:queue_|failed_mission_|recent_github_native_mission_failure)/i.test(code) },
+  { key: "ai_transport", label: "AI provider transport, quota, or response failures", match: code => /^(?:ai_model_|ai_provider_|ai_patch_|ai_budget_)/i.test(code) },
+  { key: "test_authoring", label: "Generated test authoring and isolated validation", match: code => /^(?:isolated_test_authoring_failed|test_authoring_)/i.test(code) },
+  { key: "repair_test_verification", label: "Product repair test verification", match: code => /^(?:isolated_repair_tests_failed|repository_tests_failed)$/i.test(code) },
+  { key: "stale_mission", label: "Stale mission base SHA and retry lifecycle", match: code => /(?:stale_.*base|base_sha_stale)/i.test(code) },
+  { key: "repair_pull_request", label: "Repair pull request lifecycle", match: code => /^repair_pull_request_/i.test(code) },
+  { key: "queue_integrity", label: "GitHub-native repair queue integrity", match: code => /^(?:queue_|failed_mission_)/i.test(code) },
   { key: "repair_execution", label: "Repair execution or test verification", match: code => /(?:mission_execution|repair_isolation|repository_tests|isolated_repair)/i.test(code) },
   { key: "security_policy", label: "Security or patch-policy constraints", match: code => /(?:security|policy|protected_source)/i.test(code) }
 ];
@@ -18,13 +23,18 @@ export function groupDiagnosticFindings(findings = []) {
   for (const finding of Array.isArray(findings) ? findings : []) {
     if (!finding || typeof finding.code !== "string" || !finding.code.trim()) continue;
     const code = finding.code.trim().slice(0, 100);
-    const rule = RULES.find(item => item.match(code));
-    const key = rule?.key || "finding:" + code;
-    const label = rule?.label || "Unclassified diagnostic: " + code;
-    if (!groups.has(key)) groups.set(key, { rootCauseKey: key, label, count: 0, maxSeverity: "info", findingCodes: new Set(), affectedTargets: new Set() });
+    const failureCode = code === "recent_github_native_mission_failure" &&
+      typeof finding.failureCode === "string" && /^[a-z0-9_]{1,80}$/.test(finding.failureCode)
+      ? finding.failureCode : "";
+    const classificationCode = failureCode || code;
+    const rule = RULES.find(item => item.match(classificationCode));
+    const key = rule?.key || "finding:" + classificationCode;
+    const label = rule?.label || "Unclassified diagnostic: " + classificationCode;
+    if (!groups.has(key)) groups.set(key, { rootCauseKey: key, label, count: 0, maxSeverity: "info", findingCodes: new Set(), failureCodes: new Set(), affectedTargets: new Set() });
     const group = groups.get(key);
     group.count += 1;
     group.findingCodes.add(code);
+    if (failureCode) group.failureCodes.add(failureCode);
     const severity = typeof finding.severity === "string" ? finding.severity.toLowerCase() : "info";
     if ((severityRank[severity] ?? 0) > (severityRank[group.maxSeverity] ?? 0)) group.maxSeverity = severityRank[severity] === undefined ? "info" : severity;
     if (typeof finding.targetPath === "string" && finding.targetPath.length <= 240) group.affectedTargets.add(finding.targetPath);
@@ -34,6 +44,7 @@ export function groupDiagnosticFindings(findings = []) {
     maxSeverity: group.maxSeverity,
     recurrence: group.count >= 3 ? "frequent" : group.count === 2 ? "repeated" : "single",
     findingCodes: [...group.findingCodes].sort().slice(0, 20),
+    ...(group.failureCodes.size ? { failureCodes: [...group.failureCodes].sort().slice(0, 20) } : {}),
     affectedTargets: [...group.affectedTargets].sort().slice(0, 20)
   })).sort((a, b) =>
     (severityRank[b.maxSeverity] ?? 0) - (severityRank[a.maxSeverity] ?? 0) ||
