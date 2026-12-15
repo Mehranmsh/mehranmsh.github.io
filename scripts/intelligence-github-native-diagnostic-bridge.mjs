@@ -20,30 +20,45 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const baseSha = diagnostics?.baseSha || "";
   if (!/^[a-f0-9]{40}$/.test(baseSha)) return { queued: false, reason: "invalid_base_sha" };
   const groups = Array.isArray(diagnostics?.findingGroups) ? diagnostics.findingGroups : [];
+  const deterministicCodes = new Set([
+    "standalone_debugger_statement", "single_trailing_whitespace_line",
+    "single_standalone_console_debug", "single_standalone_console_log",
+    "single_standalone_console_info", "single_standalone_console_warn",
+    "single_standalone_console_error"
+  ]);
   const eligibleGroups = groups.filter(group =>
-    ["critical", "high"].includes(group.maxSeverity) &&
+    (["critical", "high"].includes(group.maxSeverity) ||
+      (group.maxSeverity === "medium" && Array.isArray(group.findingCodes) &&
+       group.findingCodes.some(code => deterministicCodes.has(code)))) &&
     Array.isArray(group.affectedTargets) &&
     group.affectedTargets.some(path => isQueueInspectionPath(path))
   );
-  // Prefer a syntax group because the current offline verifier can confirm
-  // only an exact JavaScript syntax target. Other groups remain inspect-only.
+  // Syntax is verified first. Otherwise permit only exact-path findings for
+  // deterministic cleanup rules; unsupported medium findings remain inspect-only.
   const candidate = eligibleGroups.find(group =>
     Array.isArray(group.findingCodes) && group.findingCodes.includes("critical_source_syntax_invalid")
-  ) || eligibleGroups[0];
+  ) || eligibleGroups.find(group =>
+    Array.isArray(group.findingCodes) && group.findingCodes.some(code => deterministicCodes.has(code))
+  ) || eligibleGroups.find(group => ["critical", "high"].includes(group.maxSeverity));
   if (!candidate) return { queued: false, reason: "no_actionable_path_scoped_finding" };
   const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
   const syntaxFinding = findingCodes.includes("critical_source_syntax_invalid");
-  const eligibleTargets = [...new Set(candidate.affectedTargets.filter(path =>
-    isQueueInspectionPath(path) && (!syntaxFinding || /\.(?:mjs|js|cjs)$/.test(path))
-  ))].sort();
-  // Preserve the association between a syntax finding code and its exact source path.
-  const syntaxTargets = [...new Set((candidate.findingTargets || [])
-    .filter(finding => finding?.code === "critical_source_syntax_invalid" &&
+  const deterministicCode = findingCodes.find(code => [
+    "standalone_debugger_statement", "single_trailing_whitespace_line",
+    "single_standalone_console_debug", "single_standalone_console_log",
+    "single_standalone_console_info", "single_standalone_console_warn",
+    "single_standalone_console_error"
+  ].includes(code));
+  const exactCode = syntaxFinding ? "critical_source_syntax_invalid" : deterministicCode;
+  const exactTargets = [...new Set((candidate.findingTargets || [])
+    .filter(finding => finding?.code === exactCode &&
       typeof finding.targetPath === "string" && isQueueInspectionPath(finding.targetPath) &&
-      /\.(?:mjs|js|cjs)$/.test(finding.targetPath))
+      (!syntaxFinding || /\.(?:mjs|js|cjs)$/.test(finding.targetPath)))
     .map(finding => finding.targetPath))].sort();
-  const targetPath = syntaxFinding ? syntaxTargets[0] : undefined;
-  const paths = syntaxFinding ? (targetPath ? [targetPath] : []) : eligibleTargets.slice(0, 6);
+  const targetPath = exactCode ? exactTargets[0] : undefined;
+  const eligibleTargets = [...new Set(candidate.affectedTargets.filter(path => isQueueInspectionPath(path)))].sort();
+  const paths = exactCode ? (targetPath ? [targetPath] : []) : eligibleTargets.slice(0, 6);
+  if (exactCode && findingCodes.length !== 1) return { queued: false, reason: "diagnostic_code_not_isolated" };
   if (!paths.length || !findingCodes.length || !/^[a-z0-9_:-]{1,100}$/.test(candidate.rootCauseKey || "")) {
     return { queued: false, reason: "diagnostic_provenance_incomplete" };
   }
