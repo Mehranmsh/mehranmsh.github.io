@@ -60,7 +60,7 @@ function safeFailureText(value) {
 
 export function buildSafeIsolatedTestFailureEvidence(test = {}, evidence = {}) {
   const allowedFailureClasses = new Set([
-    "module_resolution", "syntax", "assertion", "type_error", "timeout",
+    "module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "timeout",
     "test_failure_unclassified", "tap_summary_missing_or_invalid",
     "test_output_unverified", "runner_exit_nonzero", "none"
   ]);
@@ -92,7 +92,7 @@ export function extractSafeIsolatedTestFailureEvidence(error) {
     const value = JSON.parse(message.slice(prefix.length));
     if (!value || typeof value !== "object" || Array.isArray(value)) return null;
     const allowed = new Set([
-      "module_resolution", "syntax", "assertion", "type_error", "timeout",
+      "module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "timeout",
       "test_failure_unclassified", "tap_summary_missing_or_invalid",
       "test_output_unverified", "runner_exit_nonzero", "none"
     ]);
@@ -168,6 +168,74 @@ export function validateNewTestTarget(root, targetPath) {
   return { ok: true, absolute };
 }
 
+export function normalizeNodeTestImports(source) {
+  let content = String(source ?? "");
+  const original = content;
+  const addedImports = [];
+  let correctedAssertImport = false;
+
+  content = content.replace(
+    /import\s*\{\s*assert\s*\}\s*from\s*(["'])node:assert\/strict\1\s*;?/g,
+    () => {
+      correctedAssertImport = true;
+      return 'import assert from "node:assert/strict";';
+    }
+  );
+
+  const nodeTestApis = ["test", "describe", "it", "before", "after", "beforeEach", "afterEach"];
+  const importedNodeTestNames = new Set();
+  for (const match of content.matchAll(/import\s*\{([^}]+)\}\s*from\s*["']node:test["']\s*;?/g)) {
+    for (const item of match[1].split(",")) {
+      const parts = item.trim().split(/\s+as\s+/);
+      if (parts[0]) importedNodeTestNames.add((parts[1] || parts[0]).trim());
+    }
+  }
+  for (const match of content.matchAll(/import\s+([A-Za-z_$][\w$]*)\s+from\s*["']node:test["']\s*;?/g)) {
+    importedNodeTestNames.add(match[1]);
+  }
+
+  const usedNodeTestApis = nodeTestApis.filter(name =>
+    new RegExp("\\b" + name + "(?:\\.(?:only|skip|todo|each))?\\s*\\(").test(content)
+  );
+  const missingNodeTestApis = usedNodeTestApis.filter(name => {
+    if (importedNodeTestNames.has(name)) return false;
+    const localBinding = new RegExp(
+      "(?:\\bfunction\\s+|\\bclass\\s+|\\b(?:const|let|var)\\s+|\\bimport\\s+)" + name + "\\b"
+    );
+    return !localBinding.test(content);
+  });
+  if (missingNodeTestApis.length) {
+    addedImports.push('import { ' + [...new Set(missingNodeTestApis)].join(", ") + ' } from "node:test";');
+  }
+
+  const usesAssert = /\bassert\s*(?:\(|\.)/.test(content);
+  const namespaceAssert = /import\s+\*\s+as\s+assert\s+from\s*["']node:assert(?:\/strict)?["']/.test(content);
+  if (usesAssert && namespaceAssert && /\bassert\s*\(/.test(content)) {
+    content = content.replace(
+      /import\s+\*\s+as\s+assert\s+from\s*(["'])node:assert(?:\/strict)?\1\s*;?/,
+      'import assert from "node:assert/strict";'
+    );
+    correctedAssertImport = true;
+  }
+  const hasCallableAssertImport =
+    /import\s+assert\s+from\s*["']node:assert(?:\/strict)?["']/.test(content) ||
+    /import\s*\{\s*strict\s+as\s+assert\s*\}\s*from\s*["']node:assert["']/.test(content);
+  if (usesAssert && !hasCallableAssertImport && !namespaceAssert) {
+    addedImports.push('import assert from "node:assert/strict";');
+  }
+
+  if (addedImports.length) {
+    const insertion = content.startsWith("#!") ? Math.max(0, content.indexOf("\n") + 1) : 0;
+    content = content.slice(0, insertion) + addedImports.join("\n") + "\n" + content.slice(insertion);
+  }
+  return {
+    content,
+    changed: content !== original,
+    addedImports,
+    correctedAssertImport
+  };
+}
+
 function moveMission(entry, status, outcome) {
   const directory = status === "awaiting_merge" ? AWAITING : FAILED;
   mkdirSync(directory, { recursive: true });
@@ -233,7 +301,12 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     const workTarget = validateNewTestTarget(workspace, targetPath);
     if (!workTarget.ok) throw new Error("worktree_" + workTarget.code);
     mkdirSync(dirname(workTarget.absolute), { recursive: true });
-    writeFileSync(workTarget.absolute, applied.content, { encoding: "utf8", flag: "wx" });
+    const normalizedTest = normalizeNodeTestImports(applied.content);
+    const normalizedLineCount = normalizedTest.content.endsWith("\n")
+      ? normalizedTest.content.split("\n").length - 1
+      : normalizedTest.content.split("\n").length;
+    if (normalizedLineCount > 102) throw new Error("normalized_test_file_exceeds_line_limit");
+    writeFileSync(workTarget.absolute, normalizedTest.content, { encoding: "utf8", flag: "wx" });
 
     const dockerArgs = [
       "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
@@ -288,6 +361,8 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
       success: true, proposal_created: true, mission_id: mission.id, backlog_id: mission.backlog_id,
       mode: "github_native_ai_test_authoring", d1_required: false, ai_required: true, lane: "test_authoring",
       source_path: sourcePath, target_path: targetPath, base_sha: baseSha, pr_url: prUrl,
+      test_file_imports_added: normalizedTest.addedImports,
+      test_file_assert_import_corrected: normalizedTest.correctedAssertImport,
       pr_number: Number(prUrl.match(/\/pull\/(\d+)/)?.[1] || 0),
       isolated_tests: { passed: evidence.summary.passed, failed: evidence.summary.failed },
       auto_merge_queued: false, repair_merged: false,
@@ -340,4 +415,5 @@ if (process.argv[1]?.endsWith("intelligence-github-native-test-authoring.mjs")) 
   const baseSha = run("git", ["rev-parse", "HEAD"]).stdout.trim().toLowerCase();
   const outcome = await executeNextGithubNativeTestAuthoring({ baseSha, runId: process.env.GITHUB_RUN_ID || "" });
   process.stdout.write(JSON.stringify(outcome, null, 2) + "\n");
+  if (outcome?.success === false && outcome?.deferred !== true && outcome?.skipped !== true) process.exitCode = 1;
 }
