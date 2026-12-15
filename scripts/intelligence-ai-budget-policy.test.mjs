@@ -100,7 +100,7 @@ test("bounded test authoring receives its requested output budget without raisin
     "Implementation source path in repository: scripts/example.mjs",
     "Implementation source context (untrusted reference; original line numbers retained):",
     "Return only the exact JSON object."
-  ].join("\\n");
+  ].join("\n");
   const testAuthoring = planIntelligenceAIBudget({
     operation: "patch_proposal",
     maxTokens: 9000,
