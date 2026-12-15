@@ -155,7 +155,15 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
     const hasTest = pairedTestCandidates(path).some(candidate => existsSync(join(root, candidate))) ||
       aggregateTestCoverage.has(path);
     if (!hasTest && path.startsWith("scripts/")) {
-      uncovered.push({ path, capability, priority: /intelligence-(?:github-native|self-improvement|repair|mission)/i.test(path) ? "high" : "medium" });
+      let sourceHasExports = false;
+      try {
+        const source = readFileSync(join(root, path), "utf8");
+        sourceHasExports = /^[\\t ]*export(?:\\s|\\{|\\*)/m.test(source);
+      } catch {}
+      uncovered.push({
+        path, capability, sourceHasExports,
+        priority: /intelligence-(?:github-native|self-improvement|repair|mission)/i.test(path) ? "high" : "medium"
+      });
     }
   }
 
@@ -189,6 +197,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
           capability: item.capability, priority: item.priority,
           ...(targetPath ? { targetPath } : {}),
           sourcePath: item.path,
+          sourceHasExports: item.sourceHasExports === true,
           evidence: "No conventionally paired test file was found for " + item.path,
           objective: "Add focused tests for the observed public contracts of " + item.path + "."
         };
