@@ -1,0 +1,134 @@
+/**
+ * Executes one allowlisted GitHub-native task from the checked-out repository.
+ * No D1, AI, network access, deployment, merge, or user-provided shell commands.
+ */
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import {
+  claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
+  recoverExpiredGithubNativeTaskLeases, githubNativeTaskQueueSummary
+} from "./intelligence-github-native-task-queue.mjs";
+
+const ROOT = process.cwd();
+const SAFE_ROOTS = ["scripts", "src", "tests"];
+const MAX_FILE_BYTES = 256 * 1024;
+const MAX_FILES = 80;
+const SECRET_PATTERNS = [
+  /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
+  /\bgh[pousr]_[A-Za-z0-9]{30,}\b/,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /(?:api[_-]?key|client[_-]?secret|access[_-]?token)\s*[:=]\s*["'][^"'\s]{12,}["']/i
+];
+
+function safeFile(path) {
+  const full = resolve(ROOT, path);
+  if (!SAFE_ROOTS.some(root => full.startsWith(resolve(ROOT, root) + "/"))) throw new Error("path_outside_allowlist");
+  const st = statSync(full);
+  if (!st.isFile() || st.size > MAX_FILE_BYTES) throw new Error("file_not_regular_or_too_large");
+  return full;
+}
+function walk(dir, out = []) {
+  if (out.length >= MAX_FILES) return out;
+  let entries;
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return out; }
+  for (const entry of entries.sort((a,b) => a.name.localeCompare(b.name))) {
+    if (out.length >= MAX_FILES) break;
+    if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
+    const full = join(dir, entry.name);
+    if (entry.isSymbolicLink()) continue;
+    if (entry.isDirectory()) walk(full, out);
+    else if (entry.isFile() && /\.(?:mjs|js|cjs|json|ts)$/.test(entry.name)) out.push(full);
+  }
+  return out;
+}
+function inspect(paths) {
+  const files = paths.flatMap(path => {
+    const full = safeFile(path);
+    return statSync(full).isDirectory() ? walk(full) : [full];
+  }).slice(0, MAX_FILES);
+  const records = files.map(full => {
+    const content = readFileSync(full, "utf8");
+    return { path: relative(ROOT, full).replaceAll("\\", "/"), bytes: Buffer.byteLength(content), lines: content.split("\n").length };
+  });
+  return { files: records, total_files: records.length, total_bytes: records.reduce((n,x)=>n+x.bytes,0) };
+}
+function securityAudit(paths = SAFE_ROOTS) {
+  const inventory = inspect(paths);
+  const findings = [];
+  for (const file of inventory.files) {
+    const content = readFileSync(resolve(ROOT, file.path), "utf8");
+    for (const pattern of SECRET_PATTERNS) {
+      if (pattern.test(content)) findings.push({ path: file.path, rule: "possible_hardcoded_secret" });
+    }
+  }
+  return { files_scanned: inventory.total_files, findings };
+}
+function qualityCheck() {
+  const packagePath = resolve(ROOT, "package.json");
+  let packageJson = null;
+  try { packageJson = JSON.parse(readFileSync(packagePath, "utf8")); } catch {}
+  const findings = [];
+  if (!packageJson || typeof packageJson !== "object") findings.push("package_json_missing_or_invalid");
+  if (packageJson && (!packageJson.scripts || typeof packageJson.scripts !== "object")) findings.push("package_scripts_missing");
+  return { package_json_valid: Boolean(packageJson), findings };
+}
+function runTests(baseSha) {
+  if (process.env.GITHUB_SHA && process.env.GITHUB_SHA !== baseSha) throw new Error("checked_out_sha_mismatch");
+  const testFiles = SAFE_ROOTS.flatMap(root => walk(resolve(ROOT, root)))
+    .filter(path => /(?:^|\/)[^/]+\.test\.(?:mjs|js|cjs)$/.test(path))
+    .sort().slice(0, 40);
+  if (!testFiles.length) return { passed: false, error_code: "no_allowlisted_tests_found" };
+  const relativeFiles = testFiles.map(path => relative(ROOT, path));
+  const result = spawnSync(process.execPath, ["--test", ...relativeFiles], {
+    cwd: ROOT, encoding: "utf8", timeout: 8 * 60 * 1000,
+    maxBuffer: 2 * 1024 * 1024, env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
+  });
+  return {
+    passed: result.status === 0,
+    exit_code: result.status,
+    timed_out: result.error?.code === "ETIMEDOUT",
+    test_files: relativeFiles,
+    stdout_tail: String(result.stdout || "").slice(-6000),
+    stderr_tail: String(result.stderr || "").slice(-3000)
+  };
+}
+export function executeGithubNativeTask(task) {
+  if (!task || task.requires_ai !== false || task.requires_d1 !== false) throw new Error("task_quota_policy_violation");
+  if (task.base_sha !== (process.env.GITHUB_SHA || task.base_sha)) throw new Error("task_base_sha_mismatch");
+  switch (task.action_type) {
+    case "inspect_repository":
+      return { success: true, evidence: { verified: true, baseSha: task.base_sha, ...inspect(task.payload.paths) } };
+    case "source_security_audit": {
+      const audit = securityAudit();
+      return { success: audit.findings.length === 0, evidence: { verified: true, baseSha: task.base_sha, ...audit } };
+    }
+    case "repository_quality_check": {
+      const quality = qualityCheck();
+      return { success: quality.findings.length === 0, evidence: { verified: true, baseSha: task.base_sha, ...quality } };
+    }
+    case "run_repository_tests": {
+      if (task.payload.baseSha !== task.base_sha) throw new Error("test_base_sha_mismatch");
+      const tests = runTests(task.base_sha);
+      return { success: tests.passed, evidence: { verified: true, baseSha: task.base_sha, ...tests } };
+    }
+    default: throw new Error("action_not_allowlisted");
+  }
+}
+export function runOneGithubNativeTask() {
+  recoverExpiredGithubNativeTaskLeases();
+  const claim = claimNextGithubNativeTask();
+  if (!claim) return { executed: false, reason: "queue_empty", summary: githubNativeTaskQueueSummary() };
+  try {
+    const result = executeGithubNativeTask(claim.task);
+    if (result.success) completeGithubNativeTask(claim.task.id, claim.lease_token, result);
+    else failGithubNativeTask(claim.task.id, claim.lease_token, "task_checks_failed", JSON.stringify(result.evidence).slice(0, 500));
+    return { executed: true, taskId: claim.task.id, status: result.success ? "completed" : "failed", result };
+  } catch (error) {
+    failGithubNativeTask(claim.task.id, claim.lease_token, "executor_error", String(error?.message || error));
+    return { executed: true, taskId: claim.task.id, status: "failed", error_code: "executor_error" };
+  }
+}
+if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {
+  console.log(JSON.stringify(runOneGithubNativeTask()));
+}
