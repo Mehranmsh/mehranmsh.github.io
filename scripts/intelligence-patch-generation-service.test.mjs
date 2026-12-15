@@ -1006,7 +1006,7 @@ test("test-authoring creates a new test file using its implementation source wit
   assert.ok(promptText.includes("Source access mode: import_explicit_exports_only"));
   assert.ok(initialSystemPrompt.includes("import { test } from 'node:test';"));
   assert.ok(initialSystemPrompt.includes("import assert from 'node:assert/strict';"));
-  assert.match(initialSystemPrompt, /Never call describe\\(\\), it\\(\\).*as globals/);
+  assert.ok(initialSystemPrompt.includes("Never call describe(), it(), test()"));
   assert.match(initialSystemPrompt, /Never use a named import such as \{ assert \}/);
   assert.match(promptText, /new test file from line 1/);
 });
