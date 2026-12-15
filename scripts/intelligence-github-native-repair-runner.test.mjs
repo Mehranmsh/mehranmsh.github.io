@@ -49,6 +49,27 @@ test("repair runner refuses test fixtures and test directories as autonomous tar
   assert.equal(isAllowedGithubNativeRepairTarget("scripts/application.py"), true);
 });
 
+test("repair runner accepts only the selected diagnostic core targets", () => {
+  for (const path of [
+    "scripts/intelligence-diagnostic-clustering.mjs",
+    "scripts/intelligence-executor-diagnostics.mjs",
+    "scripts/intelligence-failure-stage.mjs",
+    "scripts/intelligence-github-native-failure-diagnostics.mjs",
+    "scripts/intelligence-github-native-tick.mjs",
+    "scripts/intelligence-repair-routing.mjs",
+    "scripts/intelligence-scheduler-diagnostics.mjs"
+  ]) {
+    assert.equal(isAllowedGithubNativeRepairTarget(path), true, path);
+    assert.equal(buildRepairTargetValidationCommand(path), "node --check " + path);
+  }
+  for (const path of [
+    "scripts/intelligence-github-native-queue.mjs",
+    "scripts/intelligence-github-native-repair-runner.mjs",
+    "scripts/intelligence-github-native-ai-transport.mjs",
+    "scripts/intelligence-patch-policy.mjs"
+  ]) assert.equal(isAllowedGithubNativeRepairTarget(path), false, path);
+});
+
 test("selects offline syntax validators for each enabled target language", () => {
   assert.equal(buildRepairTargetValidationCommand("scripts/app.mjs"), "node --check scripts/app.mjs");
   assert.match(buildRepairTargetValidationCommand("scripts/app.py"), /^python3 -c /);
