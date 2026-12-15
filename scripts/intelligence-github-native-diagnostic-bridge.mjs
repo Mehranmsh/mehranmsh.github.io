@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { runGithubNativeIntelligenceTick } from "./intelligence-github-native-tick.mjs";
 import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
+import { createGithubNativeTask, enqueueGithubNativeTask } from "./intelligence-github-native-task-queue.mjs";
 
 // Keep producer paths identical to the queue envelope allowlist.
 function isQueueInspectionPath(path) {
@@ -13,7 +14,6 @@ function isQueueInspectionPath(path) {
     /^(?:scripts|src|tests)\/[A-Za-z0-9._/-]{1,180}$/.test(path) &&
     !path.split("/").some(part => !part || part === "." || part === "..");
 }
-import { createGithubNativeTask, enqueueGithubNativeTask } from "./intelligence-github-native-task-queue.mjs";
 
 export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   if (!/^[0-9]{1,24}$/.test(String(runId || ""))) return { queued: false, reason: "invalid_run_id" };
