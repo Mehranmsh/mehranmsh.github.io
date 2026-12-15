@@ -1113,7 +1113,92 @@ test("test-authoring canonicalizes standard /dev/null headers and unprefixed bla
 });
 
 
+test("test-authoring normalizes exact-path Git metadata and fenced diffs", async () => {
+  const targetPath = "scripts/example.test.mjs";
+  const sourcePath = "scripts/example.mjs";
+  const source = "export function add(left, right) { return left + right; }\\n";
+  const diff = [
+    "```diff",
+    "diff --git a/scripts/example.test.mjs b/scripts/example.test.mjs",
+    "new file mode 100644",
+    "index 0000000..abcdef1234567890",
+    "--- /dev/null",
+    "+++ b/scripts/example.test.mjs",
+    "@@ -0,0 +1,3 @@",
+    "+import { test } from \"node:test\";",
+    "+import assert from \"node:assert/strict\";",
+    "+test(\"add sums values\", () => assert.equal(2 + 3, 5));",
+    "```",
+    ""
+  ].join("\\n");
+  const result = await generatePatchArtifact({
+    env: null, baseSha, targetPath,
+    objective: "Add focused tests for the exported add function.",
+    allowTestAuthoring: true, allowAiFallback: true,
+    runAI: async () => ({
+      ok: true,
+      text: JSON.stringify({ summary: "Add deterministic tests for add", diff }),
+      model: "test-model", provider: "test"
+    }),
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>", { status: 200 }
+      );
+      if (value.endsWith("/" + sourcePath)) return new Response(source, { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true, result.code);
+  assert.equal(result.validation.mode, "new_test_file_validate_only");
+  assert.match(result.artifact.diff, /^--- a\\/scripts\\/example\\.test\\.mjs\\n\\+\\+\\+ b\\/scripts\\/example\\.test\\.mjs\\n@@ -0,0 \\+1,3 @@/);
+  assert.equal(result.validation.additions, 3);
+});
+
+
 test("test-authoring still rejects unified-diff context and deletion lines", async () => {
+  const targetPath = "scripts/example.test.mjs";
+  const sourcePath = "scripts/example.mjs";
+  const source = "export function add(left, right) { return left + right; }\n";
+  const diff = [
+    "--- a/scripts/example.test.mjs",
+    "+++ b/scripts/example.test.mjs",
+    "@@ -0,0 +1,4 @@",
+    "+import test from \"node:test\";",
+    " const unchanged = true;",
+    "-const removed = true;",
+    "+test(\"add sums values\", () => {});",
+    ""
+  ].join("\n");
+  let calls = 0;
+  const result = await generatePatchArtifact({
+    env: null, baseSha, targetPath,
+    objective: "Add focused tests for the exported add function.",
+    allowTestAuthoring: true, allowAiFallback: true,
+    runAI: async () => {
+      calls++;
+      return { ok: true, text: JSON.stringify({ summary: "Add deterministic tests for add", diff }), model: "test-model", provider: "test" };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>", { status: 200 }
+      );
+      if (value.endsWith("/" + sourcePath)) return new Response(source, { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "new_test_file_must_be_additive_from_line_one");
+  assert.equal(result.diagnostic.shape.deletions, 1);
+  assert.equal(result.diagnostic.shape.contexts, 1);
+  assert.equal(calls, 2, "one bounded corrective attempt is allowed");
+});
+
   const targetPath = "scripts/example.test.mjs";
   const sourcePath = "scripts/example.mjs";
   const source = "export function add(left, right) { return left + right; }\n";
