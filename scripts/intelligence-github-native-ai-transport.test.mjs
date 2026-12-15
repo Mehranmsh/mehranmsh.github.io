@@ -74,6 +74,34 @@ test("rejects non-HTTPS Worker endpoints before sending credentials", async () =
   assert.equal(calls, 0);
 });
 
+test("classifies request timeout separately and preserves idempotent request identity", async () => {
+  for (const name of ["TimeoutError", "AbortError"]) {
+    const result = await generateGithubNativeAIProposal({
+      baseSha: BASE, objective: OBJECTIVE, targetPaths: [TARGET],
+      env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+      fetchImpl: async () => { const error = new Error("request timed out"); error.name = name; throw error; }
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "ai_worker_timeout");
+    assert.equal(result.deferred, true);
+    assert.equal(result.advanceRequestId, false);
+    assert.deepEqual(result.diagnostic, { errorName: name });
+  }
+});
+
+test("classifies a network failure separately from request timeout", async () => {
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [TARGET],
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async () => { const error = new TypeError("fetch failed"); throw error; }
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "ai_worker_unreachable");
+  assert.equal(result.deferred, true);
+  assert.equal(result.advanceRequestId, false);
+  assert.deepEqual(result.diagnostic, { errorName: "TypeError" });
+});
+
 test("posts only the bounded request and verifies the returned immutable artifact", async () => {
   const payload = await validPayload();
   let request;
