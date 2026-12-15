@@ -347,6 +347,45 @@ test("recognizes prefixed isolated repository test failures", () => {
   assert.deepEqual(result.failures[0].failedChecks, ["isolated_repair_tests_failed"]);
 });
 
+test("classifies bounded test-authoring validation and AI policy failures", () => {
+  const result = analyzeRecentGithubNativeFailures([
+    { mission: {
+      id: "additive01",
+      created_at: "2026-12-15T10:00:00.000Z",
+      outcome: { success: false, error: "new_test_file_must_be_additive_from_line_one" }
+    } },
+    { mission: {
+      id: "policy0001",
+      created_at: "2026-12-15T10:01:00.000Z",
+      outcome: { success: false, error: "intelligence_ai_operation_not_complex" }
+    } }
+  ], { nowMs: Date.parse("2026-12-15T11:00:00.000Z") });
+  assert.deepEqual(result.failures.map(item => item.failedChecks), [
+    ["isolated_test_authoring_failed"],
+    ["ai_complexity_policy_blocked"]
+  ]);
+  assert.equal(result.recordsWithoutRecognizedFailure, 0);
+});
+
+test("extracts safe failure classification from embedded isolated-test JSON errors", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "embedded01",
+      created_at: "2026-12-15T10:00:00.000Z",
+      scope: { test_target_path: "scripts/example.test.mjs" },
+      outcome: {
+        error: 'isolated_new_test_not_verified_pass:{"exitCode":1,"valid":true,"passed":false,"failureClass":"test_failure_unclassified","summary":{"total":1,"passed":0,"failed":1},"stderrTail":"AssertionError: expected true to equal false","stdoutTail":"private output","private":"must-not-leak"}'
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-15T11:00:00.000Z") });
+  assert.equal(result.recordsWithoutRecognizedFailure, 0);
+  assert.equal(result.failures[0].failureClass, "assertion");
+  assert.deepEqual(result.failures[0].isolatedTestFailure.summary, { total: 1, passed: 0, failed: 1 });
+  assert.equal(result.failures[0].isolatedTestFailure.targetPath, "scripts/example.test.mjs");
+  assert.equal(JSON.stringify(result).includes("private output"), false);
+  assert.equal(JSON.stringify(result).includes("must-not-leak"), false);
+});
+
 test("AI proposal failures retain only sanitized provider-attempt diagnostics", () => {
   const result = analyzeRecentGithubNativeFailures([{
     mission: {

@@ -51,6 +51,9 @@ function safeFailedChecks(mission) {
     ["stale_base_sha", "test_authoring_stale_base_sha"],
     ["isolated_repository_tests_not_verified_pass", "isolated_repair_tests_failed"],
     ["isolated_new_test_not_verified_pass", "isolated_test_authoring_failed"],
+    ["new_test_file_must_be_additive_from_line_one", "isolated_test_authoring_failed"],
+    ["new_test_patch_rejected", "isolated_test_authoring_failed"],
+    ["intelligence_ai_operation_not_complex", "ai_complexity_policy_blocked"],
     ["stale_mission_base_sha", "stale_repair_mission_base"],
     ["pull_request_closed_without_merge", "repair_pull_request_closed_unmerged"],
     ["pull_request_url_unverified", "repair_pull_request_unverified"],
@@ -104,8 +107,27 @@ function safeFailureEvidence(mission) {
     "test_failure_unclassified", "tap_summary_missing_or_invalid",
     "test_output_unverified", "runner_exit_nonzero", "none"
   ]);
+  const embeddedFailurePrefix = "isolated_new_test_not_verified_pass:";
+  let embeddedFailure = null;
+  if (typeof outcome.error === "string" && outcome.error.startsWith(embeddedFailurePrefix)) {
+    try {
+      const parsed = JSON.parse(outcome.error.slice(embeddedFailurePrefix.length));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        embeddedFailure = {
+          exitCode: Number.isInteger(parsed.exitCode) ? parsed.exitCode : 1,
+          valid: parsed.valid === true,
+          passed: parsed.passed === true,
+          failureClass: typeof parsed.failureClass === "string" ? parsed.failureClass : null,
+          summary: parsed.summary && typeof parsed.summary === "object" ? parsed.summary : null,
+          failedTests: Array.isArray(parsed.failedTests) ? parsed.failedTests.slice(0, 8) : [],
+          stderrTail: typeof parsed.stderrTail === "string" ? parsed.stderrTail : "",
+          stdoutTail: typeof parsed.stdoutTail === "string" ? parsed.stdoutTail : ""
+        };
+      }
+    } catch {}
+  }
   const isolated = outcome.failure_evidence && typeof outcome.failure_evidence === "object"
-    ? outcome.failure_evidence : null;
+    ? outcome.failure_evidence : embeddedFailure;
   const fallbackFailureClass = allowedFailureClasses.has(isolated?.failureClass)
     ? isolated.failureClass : null;
   const isolatedFailureClass = isolated
