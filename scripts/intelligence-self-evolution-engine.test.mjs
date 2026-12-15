@@ -16,6 +16,7 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
       "scripts/intelligence-github-native-repair-runner.mjs",
       "scripts/intelligence-new-capability.mjs",
       "scripts/intelligence-agent.mjs",
+      "scripts/intelligence-agent.mjs",
       "scripts/test-intelligence-helper.mjs",
       "scripts/test-staging-ui.py",
       "scripts/intelligence-covered.mjs",
@@ -30,7 +31,9 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
         ? 'on:\n  schedule:\n    - cron: "' + (path.endsWith("bounded-repair.yml") ? "40 * * * *" : "20 * * * *") + '"\n'
         : path.endsWith("aggregate-contract.test.mjs")
           ? 'import { covered } from "./intelligence-covered.mjs";\n'
-          : "export const ready = true;\n");
+          : path.endsWith("intelligence-agent.mjs")
+            ? "async function main() {}\nmain();\n"
+            : "export const ready = true;\n");
     }
     const report = buildIntelligenceSelfEvolutionAssessment({ root });
     assert.equal(report.mode, "read_only_self_evolution_assessment");
