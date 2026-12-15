@@ -40,6 +40,26 @@ test("task payloads are action-specific, path-bounded, and SHA-pinned", () => {
   assert.throws(() => task({ action_type: "source_security_audit", payload: { command: "rm -rf" } }), /unexpected_action_payload_fields/);
 });
 
+test("syntax diagnostics require one exact allowlisted JavaScript target", () => {
+  const valid = createGithubNativeTask({
+    id: "syntax-task", idempotency_key: "syntax-idem", title: "Verify syntax target",
+    objective: "Verify the exact source file reported by diagnosis.",
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/example.mjs"], diagnostic: {
+      rootCauseKey: "source_syntax", findingCodes: ["critical_source_syntax_invalid"],
+      severity: "high", targetPath: "scripts/example.mjs", digest: "f".repeat(64)
+    }},
+    base_sha: sha
+  });
+  assert.equal(validateGithubNativeTask(valid).valid, true);
+  assert.throws(() => createGithubNativeTask({ ...valid, id: "bad-syntax", idempotency_key: "bad-syntax-idem",
+    payload: { ...valid.payload, diagnostic: { ...valid.payload.diagnostic, targetPath: "scripts/other.mjs" } }
+  }), /invalid_syntax_target_path/);
+  assert.throws(() => createGithubNativeTask({ ...valid, id: "missing-syntax", idempotency_key: "missing-syntax-idem",
+    payload: { ...valid.payload, diagnostic: { ...valid.payload.diagnostic, targetPath: undefined } }
+  }), /invalid_syntax_target_path/);
+});
+
 test("enqueue is idempotent across queue states", () => isolated(() => {
   const first = enqueueGithubNativeTask(task());
   const second = enqueueGithubNativeTask(task({ id: "task-002" }));
