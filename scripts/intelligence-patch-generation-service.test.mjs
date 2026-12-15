@@ -1128,7 +1128,7 @@ test("test-authoring accepts exact Git new-file metadata without relaxing additi
     "+import assert from \"node:assert/strict\";",
     "+test(\"new file is additive\", () => assert.equal(2 + 2, 4));",
     ""
-  ].join("\\n");
+  ].join("\n");
   const result = await generatePatchArtifact({
     env: null, baseSha, targetPath,
     objective: "Add focused regression tests for the exported add function.",
