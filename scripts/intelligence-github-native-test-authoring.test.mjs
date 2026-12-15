@@ -110,6 +110,7 @@ test("accepts only explicitly scoped test-authoring missions", () => {
   assert.equal(isBoundedTestAuthoringMission({ ...mission, ai_required: false }), false);
   assert.equal(isBoundedTestAuthoringMission({ ...mission, status: "awaiting_merge" }), false);
   assert.equal(isBoundedTestAuthoringMission({ ...mission, scope: { ...mission.scope, source_target_path: "scripts/other.mjs" } }), false);
+  assert.equal(isBoundedTestAuthoringMission({ ...mission, scope: { ...mission.scope, source_target_path: "scripts/intelligence-agent.mjs", test_target_path: "scripts/intelligence-agent.test.mjs" } }), true);
 });
 
 
