@@ -286,6 +286,7 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     if (!targetCheck.ok) throw new Error(targetCheck.code);
 
     let generationAttempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
+    let syntaxCorrectionUsed = false;
     const generateTest = async (objective, attempt) => {
       const result = await generateGithubNativeAIProposal({
         baseSha, objective, targetPaths: [targetPath], attempt, lane: "test_authoring"
@@ -354,18 +355,9 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     // Permit exactly one quota-gated correction on the same immutable base, then re-run
     // the same network-isolated verifier. Assertions/runtime failures are never retried.
     if ((!evidence.valid || !evidence.passed || !evidence.summary?.total) &&
-        evidence.failureClass === "syntax" && generationAttempt === 0) {
-      const syntaxMessage = String(evidence.stderrTail || "")
-        .match(/SyntaxError:\s*([^\r\n]+)/i)?.[1] || "Node.js rejected the generated test syntax";
-      const lineNumber = String(evidence.stderrTail || "").match(/\.mjs:(\d+)\s*\n/)?.[1];
-      const correctionObjective = [
-        mission.objective.trim(),
-        "One bounded syntax-correction attempt only.",
-        "The previous generated test failed Node.js syntax validation" +
-          (lineNumber ? " near generated test line " + lineNumber : "") + ": " + syntaxMessage.slice(0, 140) + ".",
-        "Return a complete syntactically valid Node.js test file. Do not copy source statements into regular-expression literals; represent source snippets as escaped strings and use RegExp only when correctly delimited.",
-        "Preserve the original test objective and all test-authoring restrictions."
-      ].join(" ").slice(0, 780);
+        evidence.failureClass === "syntax" && !syntaxCorrectionUsed) {
+      syntaxCorrectionUsed = true;
+      const correctionObjective = buildSyntaxCorrectionObjective(mission.objective, evidence);
       generationAttempt += 1;
       const corrected = await generateTest(correctionObjective, generationAttempt);
       generated = corrected.generated;
