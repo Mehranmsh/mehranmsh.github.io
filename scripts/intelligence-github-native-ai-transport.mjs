@@ -158,8 +158,16 @@ export async function generateGithubNativeAIProposal({
       body: JSON.stringify({ baseSha, ...(lane === "test_authoring" ? { lane } : {}), requestId, objective: objective.trim(), targetPath: targetPaths[0] }),
       signal: AbortSignal.timeout(timeoutMs)
     });
-  } catch {
-    return fail("ai_worker_unreachable", true);
+  } catch (error) {
+    const errorName = typeof error?.name === "string" && /^[A-Za-z0-9_.-]{1,80}$/.test(error.name)
+      ? error.name
+      : "UnknownError";
+    // A timeout does not prove the Worker stopped processing. Keep the same
+    // immutable request identity so a retry cannot launch duplicate inference.
+    if (errorName === "TimeoutError" || errorName === "AbortError") {
+      return fail("ai_worker_timeout", true, false, { errorName });
+    }
+    return fail("ai_worker_unreachable", true, false, { errorName });
   }
 
   const payload = await readBoundedJson(response);
