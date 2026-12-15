@@ -11,6 +11,10 @@ import {
 } from "./intelligence-github-native-task-queue.mjs";
 
 const ROOT = process.cwd();
+function checkedOutSha() {
+  const result = spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8", timeout: 5000 });
+  return result.status === 0 ? result.stdout.trim() : (process.env.GITHUB_SHA || "");
+}
 const SAFE_ROOTS = ["scripts", "src", "tests"];
 const MAX_FILE_BYTES = 256 * 1024;
 const MAX_FILES = 80;
@@ -74,7 +78,8 @@ function qualityCheck() {
   return { package_json_valid: Boolean(packageJson), findings };
 }
 function runTests(baseSha) {
-  if (process.env.GITHUB_SHA && process.env.GITHUB_SHA !== baseSha) throw new Error("checked_out_sha_mismatch");
+  const actualSha = checkedOutSha();
+  if (actualSha && actualSha !== baseSha) throw new Error("checked_out_sha_mismatch");
   const testFiles = SAFE_ROOTS.flatMap(root => walk(resolve(ROOT, root)))
     .filter(path => /(?:^|\/)[^/]+\.test\.(?:mjs|js|cjs)$/.test(path))
     .sort().slice(0, 40);
@@ -95,7 +100,8 @@ function runTests(baseSha) {
 }
 export function executeGithubNativeTask(task) {
   if (!task || task.requires_ai !== false || task.requires_d1 !== false) throw new Error("task_quota_policy_violation");
-  if (task.base_sha !== (process.env.GITHUB_SHA || task.base_sha)) throw new Error("task_base_sha_mismatch");
+  const actualSha = checkedOutSha();
+  if (actualSha && task.base_sha !== actualSha) throw new Error("task_base_sha_mismatch");
   switch (task.action_type) {
     case "inspect_repository":
       return { success: true, evidence: { verified: true, baseSha: task.base_sha, ...inspect(task.payload.paths) } };
