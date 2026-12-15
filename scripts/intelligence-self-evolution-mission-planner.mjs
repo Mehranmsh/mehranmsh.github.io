@@ -3,7 +3,7 @@
  * Planning is read-only: it never queues, patches, or executes repository changes.
  */
 import { createHash } from "node:crypto";
-import { isAllowedPatchPath, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 
 const PRIORITY = Object.freeze({ critical: 0, high: 1, medium: 2, low: 3 });
 
@@ -17,7 +17,8 @@ function expectedTestTarget(sourcePath) {
 
 function classifyCandidate(item) {
   if (/^test_coverage_[a-f0-9]{12}$/.test(String(item?.id || ""))) {
-    const sourceAllowed = isAllowedPatchPath(item?.sourcePath) && !isTestSourcePath(item?.sourcePath);
+    const sourceAllowed = typeof item?.sourcePath === "string" && item.sourcePath.startsWith("scripts/") &&
+      isAllowedInspectionPath(item.sourcePath) && !isTestSourcePath(item.sourcePath);
     if (!isAllowedTestAuthoringTarget(item?.targetPath) || !sourceAllowed ||
         expectedTestTarget(item?.sourcePath) !== item?.targetPath) {
       return {
@@ -82,7 +83,8 @@ export function planNextSelfEvolutionMission(backlog = [], { assessmentDigest = 
       objective: String(item.objective || "Review the evidence-backed improvement candidate.").slice(0, 300),
       evidence: String(item.evidence || "").slice(0, 300),
       ...(isAllowedTestAuthoringTarget(item.targetPath) ? { targetPath: item.targetPath } : {}),
-      ...(isAllowedPatchPath(item.sourcePath) && !isTestSourcePath(item.sourcePath) ? { sourcePath: item.sourcePath } : {}),
+      ...(typeof item.sourcePath === "string" && item.sourcePath.startsWith("scripts/") &&
+        isAllowedInspectionPath(item.sourcePath) && !isTestSourcePath(item.sourcePath) ? { sourcePath: item.sourcePath } : {}),
       lane: routing.lane,
       requiresAI: routing.requiresAI,
       executable: routing.executable,

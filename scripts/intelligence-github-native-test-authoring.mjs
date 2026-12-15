@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
-import { validatePatchProposal, isAllowedPatchPath, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { validatePatchProposal, isAllowedInspectionPath, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { generateGithubNativeAIProposal, safeWorkerDiagnostic } from "./intelligence-github-native-ai-transport.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 
@@ -138,7 +138,7 @@ export function isBoundedTestAuthoringMission(mission) {
     mission.scope?.lane === "test_authoring" &&
     Array.isArray(mission.scope?.allowed_actions) && mission.scope.allowed_actions.includes("propose_code_patch") &&
     isAllowedTestAuthoringTarget(targetPath) && sourcePath === sourcePathForTestTarget(targetPath) &&
-    isAllowedPatchPath(sourcePath) && !isTestSourcePath(sourcePath));
+    sourcePath.startsWith("scripts/") && isAllowedInspectionPath(sourcePath) && !isTestSourcePath(sourcePath));
 }
 
 /** Accept only a pure add-file unified diff with no context or deletion lines. */

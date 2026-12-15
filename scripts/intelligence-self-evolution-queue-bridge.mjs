@@ -6,7 +6,7 @@ import { readFileSync, existsSync, lstatSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { planNextSelfEvolutionMission } from "./intelligence-self-evolution-mission-planner.mjs";
 import { enqueueGithubNativeMission, GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR } from "./intelligence-github-native-queue.mjs";
-import { isAllowedPatchPath, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 
 const STATE_DIRS = [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR];
 
@@ -102,7 +102,8 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
   const eligible = assessment.backlog.filter(item =>
     /^test_coverage_[a-f0-9]{12}$/.test(String(item?.id || "")) &&
     isAllowedTestAuthoringTarget(item?.targetPath) &&
-    isAllowedPatchPath(item?.sourcePath) && !isTestSourcePath(item?.sourcePath));
+    typeof item?.sourcePath === "string" && item.sourcePath.startsWith("scripts/") &&
+    isAllowedInspectionPath(item.sourcePath) && !isTestSourcePath(item.sourcePath));
   const persisted = persistedBacklogState(baseSha);
   const plan = planNextSelfEvolutionMission(eligible, {
     assessmentDigest: String(assessment.digest || ""), baseSha,
@@ -111,7 +112,7 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
   const selected = plan.selected;
   if (!selected || selected.lane !== "ai_assisted" || selected.requiresAI !== true ||
       !isAllowedTestAuthoringTarget(selected.targetPath) ||
-      !isAllowedPatchPath(selected.sourcePath) || isTestSourcePath(selected.sourcePath)) {
+      !isAllowedInspectionPath(selected.sourcePath) || !selected.sourcePath.startsWith("scripts/") || isTestSourcePath(selected.sourcePath)) {
     return { queued: false, reason: selected?.reason || "no_eligible_test_authoring_candidate", plan_status: plan.status };
   }
   const mission = {
