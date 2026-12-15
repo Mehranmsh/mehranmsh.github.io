@@ -95,3 +95,28 @@ test("test-authoring missions without an allowlisted test target stay manual", (
   assert.equal(plan.selected.targetPath, undefined);
   assert.match(plan.selected.reason, /target_missing_or_disallowed/);
 });
+
+
+test("planner prefers a fully eligible test-authoring mission over a protected source with an allowed test filename", () => {
+  const plan = planNextSelfEvolutionMission([
+    {
+      id: "test_coverage_aaaaaaaaaaaa",
+      priority: "medium",
+      evidence: "protected agent source has no paired test",
+      objective: "Review agent tests.",
+      sourcePath: "scripts/intelligence-agent.mjs",
+      targetPath: "scripts/intelligence-agent.test.mjs"
+    },
+    {
+      id: "test_coverage_bbbbbbbbbbbb",
+      priority: "medium",
+      evidence: "bounded response source has no paired test",
+      objective: "Add bounded response tests.",
+      sourcePath: "scripts/intelligence-bounded-response.mjs",
+      targetPath: "scripts/intelligence-bounded-response.test.mjs"
+    }
+  ]);
+  assert.equal(plan.selected.backlogId, "test_coverage_bbbbbbbbbbbb");
+  assert.equal(plan.selected.lane, "ai_assisted");
+  assert.equal(plan.selected.executable, false);
+});
