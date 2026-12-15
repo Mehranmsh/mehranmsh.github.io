@@ -80,6 +80,20 @@ test("diagnostic inspection hashes source and verifies a reported JavaScript syn
   assert.equal(result.evidence.verification.checks[0].passed, false);
 }));
 
+test("syntax verifier refuses a missing exact target instead of scanning other JavaScript files", () => isolated(() => {
+  const base = makeTask();
+  const forged = { ...base, action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/sample.mjs"], diagnostic: {
+      rootCauseKey: "source_syntax", findingCodes: ["critical_source_syntax_invalid"],
+      severity: "high", digest: "a".repeat(64)
+    }}
+  };
+  const result = executeGithubNativeTask(forged);
+  assert.equal(result.evidence.verification.status, "inconclusive");
+  assert.equal(result.evidence.verification.reason, "exact_syntax_target_missing_or_uninspected");
+  assert.deepEqual(result.evidence.verification.checks, []);
+}));
+
 test("diagnostic inspection rejects symlinked files even when their target is readable", () => isolated(() => {
   writeFileSync("outside.mjs", "export const secret = true;\\n");
   symlinkSync("../outside.mjs", "scripts/escape.mjs");
