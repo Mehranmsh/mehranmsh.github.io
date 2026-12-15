@@ -1,0 +1,55 @@
+/**
+ * Convert one high-confidence, path-scoped diagnostic group into a bounded
+ * D1-free inspection task. This records provenance; it does not patch code.
+ */
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { runGithubNativeIntelligenceTick } from "./intelligence-github-native-tick.mjs";
+import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
+import { createGithubNativeTask, enqueueGithubNativeTask } from "./intelligence-github-native-task-queue.mjs";
+
+export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
+  if (!/^[0-9]{1,24}$/.test(String(runId || ""))) return { queued: false, reason: "invalid_run_id" };
+  const baseSha = diagnostics?.baseSha || "";
+  if (!/^[a-f0-9]{40}$/.test(baseSha)) return { queued: false, reason: "invalid_base_sha" };
+  const groups = Array.isArray(diagnostics?.findingGroups) ? diagnostics.findingGroups : [];
+  const candidate = groups.find(group =>
+    ["critical", "high"].includes(group.maxSeverity) &&
+    Array.isArray(group.affectedTargets) &&
+    group.affectedTargets.some(path => isAllowedInspectionPath(path))
+  );
+  if (!candidate) return { queued: false, reason: "no_actionable_path_scoped_finding" };
+  const paths = [...new Set(candidate.affectedTargets.filter(path => isAllowedInspectionPath(path)))].slice(0, 6);
+  const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
+  if (!paths.length || !findingCodes.length || !/^[a-z0-9_:-]{1,100}$/.test(candidate.rootCauseKey || "")) {
+    return { queued: false, reason: "diagnostic_provenance_incomplete" };
+  }
+  const provenance = {
+    rootCauseKey: candidate.rootCauseKey,
+    findingCodes,
+    severity: candidate.maxSeverity,
+    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes, paths })).digest("hex")
+  };
+  const task = createGithubNativeTask({
+    id: "diag-" + runId,
+    idempotency_key: "diagnostic-inspection:" + runId,
+    title: "Inspect one diagnosed repository finding",
+    objective: "Inspect allowlisted source paths and preserve diagnostic provenance at the exact base SHA.",
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths, diagnostic: provenance },
+    base_sha: baseSha,
+    max_attempts: 2
+  });
+  const result = enqueueGithubNativeTask(task);
+  return { queued: result.created, duplicate: result.duplicate, task_id: result.taskId, status: result.status,
+    base_sha: baseSha, root_cause: provenance.rootCauseKey, inspected_paths: paths.length };
+}
+
+if (process.argv[1]?.endsWith("intelligence-github-native-diagnostic-bridge.mjs")) {
+  const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
+  const runId = process.env.GITHUB_RUN_ID;
+  if (!runId) throw new Error("github_run_id_required");
+  const diagnostics = runGithubNativeIntelligenceTick({ baseSha, runId, diagnosticsOnly: true });
+  const result = buildDiagnosticInspectionTask({ diagnostics, runId });
+  process.stdout.write(JSON.stringify(result, null, 2) + "\n");
+}
