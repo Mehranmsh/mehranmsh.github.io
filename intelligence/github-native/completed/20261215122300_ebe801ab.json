@@ -1,0 +1,203 @@
+{
+  "schema_version": 1,
+  "id": "ebe801ab-83dc-4b09-a467-7d3ca68f8d51",
+  "source": "github_native_self_repair",
+  "created_at": "2026-12-15T12:23:00.637Z",
+  "base_sha": "529cf59bcabc0bfabc632ab41c4d9559fd15bf0b",
+  "run_id": "49537707533",
+  "objective": "GitHub-native diagnostic review (no D1). Unsupported, ambiguous, or excessive findings require manual review. 1. [medium] recent_github_native_mission_failure: 10284d26: isolated_test_authoring_failed 2. [medium] recent_github_native_mission_failure: 9ea62f21: isolated_test_authoring_failed 3. [medium] recent_github_native_mission_failure: 025db638: isolated_test_authoring_failed 4. [medium] recent_github_native_mission_failure: c1c865d8 @ scripts/intelligence-deterministic-repair-batch.test.mjs: isolated_test_authoring_failed (test_framework_import_missing; 1 failed/1 total) 5. [medium] recent_github_native_mission_failure: 9ba8756f @ scripts/intelligence-inspection-excerpts.test.mjs: isola",
+  "mode": "read_only_diagnostic",
+  "scope": {
+    "allowed_actions": [
+      "inspect_repository",
+      "repository_quality_check",
+      "source_security_audit"
+    ],
+    "forbidden": [
+      "source_changes",
+      "patch_application",
+      "branch_creation",
+      "pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "changes_to_production_state",
+      "wallet_operations",
+      "ai_inference"
+    ],
+    "inspect_paths": [
+      "@app-inventory"
+    ]
+  },
+  "repairability": {
+    "total": 7,
+    "deterministic": 0,
+    "ai_assisted": 0,
+    "manual_review": 7,
+    "blocked": 0,
+    "findings": [
+      {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      {
+        "code": "failed_mission_outcome_unrecognized",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "repairability": {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      "severity": "medium",
+      "code": "recent_github_native_mission_failure",
+      "detail": "10284d26: isolated_test_authoring_failed"
+    },
+    {
+      "repairability": {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      "severity": "medium",
+      "code": "recent_github_native_mission_failure",
+      "detail": "9ea62f21: isolated_test_authoring_failed"
+    },
+    {
+      "repairability": {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      "severity": "medium",
+      "code": "recent_github_native_mission_failure",
+      "detail": "025db638: isolated_test_authoring_failed"
+    },
+    {
+      "repairability": {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      "severity": "medium",
+      "code": "recent_github_native_mission_failure",
+      "detail": "c1c865d8 @ scripts/intelligence-deterministic-repair-batch.test.mjs: isolated_test_authoring_failed (test_framework_import_missing; 1 failed/1 total)"
+    },
+    {
+      "repairability": {
+        "code": "recent_github_native_mission_failure",
+        "lane": "manual_review",
+        "automated": false,
+        "reason": "no_approved_repair_rule"
+      },
+      "severity": "medium",
+      "code": "recent_github_native_mission_failure",
+      "detail": "9ba8756f @ scripts/intelligence-inspection-excerpts.test.mjs: isolated_test_authoring_failed (assertion; 1 failed/6 total)"
+    }
+  ],
+  "status": "completed",
+  "d1_required": false,
+  "ai_required": false,
+  "outcome": {
+    "mission_id": "ebe801ab-83dc-4b09-a467-7d3ca68f8d51",
+    "mode": "github_native",
+    "d1_required": false,
+    "ai_required": false,
+    "base_sha": "529cf59bcabc0bfabc632ab41c4d9559fd15bf0b",
+    "started_at": "2026-12-15T12:23:00.638Z",
+    "finished_at": "2026-12-15T12:23:00.639Z",
+    "success": true,
+    "checks": [
+      {
+        "name": "action_dispatch:inspect_repository",
+        "passed": true,
+        "detail": "complete_source_inventory_syntax_and_import_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:repository_quality_check",
+        "passed": true,
+        "detail": "deterministic_repository_quality_evidence_verified"
+      },
+      {
+        "name": "action_dispatch:source_security_audit",
+        "passed": true,
+        "detail": "six_bounded_static_security_checks_passed"
+      },
+      {
+        "name": "path_exists:worker.js",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:wrangler.jsonc",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-tick.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-queue.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:.github/workflows/intelligence-github-native.yml",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "no_minute_level_cron",
+        "passed": true,
+        "detail": "ok"
+      }
+    ],
+    "failed_checks": [],
+    "objective": "GitHub-native diagnostic review (no D1). Unsupported, ambiguous, or excessive findings require manual review. 1. [medium] recent_github_native_mission_failure: 10284d26: isolated_test_authoring_failed 2. [medium] recent_github_native_mission_failure: 9ea62f21: isolated_test_authoring_failed 3. [medium] recent_github_native_mission_failure: 025db638: isolated_test_authoring_failed 4. [medium] recent_github_native_mission_failure: c1c865d8 @ scripts/intelligence-deterministic-repair-batch.test.mjs: isolated_test_authoring_failed (test_framework_import_missing; 1 failed/1 total) 5. [medium] recent_github_native_mission_failure: 9ba8756f @ scripts/intelligence-inspection-excerpts.test.mjs: isola"
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "id": "evolution-db4d33f4e757ae31",
+  "backlog_id": "test_coverage_525988ab02e6",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-15T12:15:46.349Z",
+  "base_sha": "529cf59bcabc0bfabc632ab41c4d9559fd15bf0b",
+  "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_request_attempt": 1,
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/intelligence-production-d1-check.mjs",
+    "test_target_path": "scripts/intelligence-production-d1-check.test.mjs",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-db4d33f4e757ae31",
+    "backlog_id": "test_coverage_525988ab02e6",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "isolated_new_test_not_verified_pass:syntax",
+    "failure_evidence": {
+      "exitCode": 1,
+      "spawnError": null,
+      "valid": false,
+      "passed": false,
+      "summary": null,
+      "failureClass": "syntax",
+      "failedTests": [],
+      "stderrTail": "/workspace/scripts/intelligence-production-d1-check.test.mjs:6\n  const modeRegex = /const mode = process.argv[2];\n                    ^\n\nSyntaxError: Invalid regular expression: missing /\n    at checkSyntax (node:internal/main/check_syntax:74:5)\n\nNode.js v22.23.5\n",
+      "stdoutTail": ""
+    },
+    "started_at": "2026-12-15T12:23:11.281Z",
+    "finished_at": "2026-12-15T12:23:27.934Z"
+  }
+}
