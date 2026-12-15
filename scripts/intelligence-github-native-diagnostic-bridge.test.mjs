@@ -51,6 +51,29 @@ test("binds syntax diagnosis to one exact JavaScript target and hashes that targ
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
+test("prefers an exactly target-linked syntax group over an earlier unsupported group", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-syntax-priority-"));
+  try {
+    process.chdir(root);
+    const result = buildDiagnosticInspectionTask({ runId: "13579", diagnostics: {
+      baseSha: "e".repeat(40),
+      findingGroups: [
+        { rootCauseKey: "module_resolution", maxSeverity: "high",
+          findingCodes: ["relative_import_target_missing"], affectedTargets: ["scripts/a.mjs"] },
+        { rootCauseKey: "source_syntax", maxSeverity: "high",
+          findingCodes: ["critical_source_syntax_invalid"], affectedTargets: ["scripts/b.mjs"],
+          findingTargets: [{ code: "critical_source_syntax_invalid", targetPath: "scripts/b.mjs", severity: "high" }] }
+      ]
+    }});
+    assert.equal(result.queued, true);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.deepEqual(task.payload.paths, ["scripts/b.mjs"]);
+    assert.equal(task.payload.diagnostic.targetPath, "scripts/b.mjs");
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
 test("refuses syntax diagnosis when the exact finding-to-path link is missing", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-unlinked-syntax-"));
