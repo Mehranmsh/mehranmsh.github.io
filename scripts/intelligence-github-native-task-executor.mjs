@@ -135,7 +135,7 @@ export function executeGithubNativeTask(task) {
         const candidate = typeof targetPath === "string" &&
           task.payload.paths.length === 1 && task.payload.paths[0] === targetPath
           ? inspected.files.find(file => file.path === targetPath) : null;
-        const candidates = candidate && /\\.(?:mjs|js|cjs)$/.test(candidate.path) ? [candidate] : [];
+        const candidates = candidate && /\.(?:mjs|js|cjs)$/.test(candidate.path) ? [candidate] : [];
         if (candidates.length) {
           const checks = candidates.map(file => {
             const result = spawnSync(process.execPath, ["--check", resolve(ROOT(), file.path)], {
