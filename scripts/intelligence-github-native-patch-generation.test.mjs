@@ -313,4 +313,5 @@ test("test-authoring lane rejects production files and ordinary lane rejects tes
   assert.equal(rejectedOrdinaryLane.ok, false);
   assert.equal(rejectedOrdinaryLane.code, "ai_patch_target_not_allowed");
   assert.equal(aiCalls, 0);
+  assert.equal(memory.files.size, 0, "rejected lanes must not leave orphaned processing records");
 });
