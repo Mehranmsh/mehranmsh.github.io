@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync, lstatSync, realpathSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
 import {
   claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
   recoverExpiredGithubNativeTaskLeases, githubNativeTaskQueueSummary
@@ -130,7 +131,35 @@ export function executeGithubNativeTask(task) {
       const inspected = inspect(task.payload.paths);
       const codes = task.payload.diagnostic?.findingCodes || [];
       let verification = { status: "inconclusive", checks: [], reason: "no_supported_verifier_for_finding_code" };
-      if (codes.includes("critical_source_syntax_invalid")) {
+      const deterministicRuleByCode = {
+        standalone_debugger_statement: "remove-standalone-debugger-v1",
+        single_trailing_whitespace_line: "trim-single-line-trailing-whitespace-v1",
+        single_standalone_console_debug: "remove-standalone-console-debug-v1",
+        single_standalone_console_log: "remove-standalone-console-log-v1",
+        single_standalone_console_info: "remove-standalone-console-info-v1",
+        single_standalone_console_warn: "remove-standalone-console-warn-v1",
+        single_standalone_console_error: "remove-standalone-console-error-v1"
+      };
+      const deterministicCode = codes.length === 1 ? codes[0] : null;
+      const deterministicRuleId = deterministicRuleByCode[deterministicCode];
+      if (deterministicRuleId) {
+        const targetPath = task.payload.diagnostic?.targetPath;
+        const candidate = typeof targetPath === "string" && task.payload.paths.length === 1 &&
+          task.payload.paths[0] === targetPath
+          ? inspected.files.find(file => file.path === targetPath) : null;
+        if (candidate) {
+          const proposal = buildDeterministicRepairPatch({
+            ruleId: deterministicRuleId, baseSha: task.base_sha,
+            targetPath, source: candidate.content
+          });
+          verification = proposal.ok
+            ? { status: "confirmed", checks: [{ path: targetPath, ruleId: deterministicRuleId,
+                matchedCount: 1, sourceSha256: candidate.sha256, passed: true }] }
+            : { status: "inconclusive", checks: [], reason: proposal.code };
+        } else {
+          verification = { status: "inconclusive", checks: [], reason: "exact_deterministic_target_missing_or_uninspected" };
+        }
+      } else if (codes.includes("critical_source_syntax_invalid")) {
         const targetPath = task.payload.diagnostic?.targetPath;
         const candidate = typeof targetPath === "string" &&
           task.payload.paths.length === 1 && task.payload.paths[0] === targetPath
