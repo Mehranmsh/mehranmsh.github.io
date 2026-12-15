@@ -11,6 +11,8 @@ on:
     paths:
       - ".github/workflows/intelligence-github-native-bounded-repair.yml"
       - "wrangler.jsonc"
+      - "scripts/intelligence-diagnostic-clustering.mjs"
+      - "scripts/intelligence-diagnostic-clustering.test.mjs"
       - "scripts/intelligence-github-native-tick.mjs"
       - "scripts/intelligence-github-native-queue.mjs"
       - "scripts/intelligence-github-native-task-queue.mjs"
