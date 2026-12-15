@@ -315,7 +315,7 @@ export function validateNewTestFileDiff({ baseSha, targetPath, summary, diff }) 
   if (lines[0] === expectedGitHeader) {
     lines.shift();
     if (lines[0] === "new file mode 100644") lines.shift();
-    if (/^index 0{7,40}\\.[0-9a-f]{7,40}(?: 100644)?$/.test(lines[0] || "")) lines.shift();
+    if (/^index 0{7,40}\.\.[0-9a-f]{7,40}(?: 100644)?$/.test(lines[0] || "")) lines.shift();
   }
   if ((lines[0] !== expectedOldHeader && lines[0] !== standardNewFileHeader) ||
       lines[1] !== "+++ b/" + targetPath) {
