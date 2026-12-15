@@ -91,6 +91,34 @@ test("bounded new-test authoring is admitted only with the complete scoped promp
   assert.equal(plan.complexityReason, "bounded_test_authoring_code_generation");
 });
 
+
+test("bounded test authoring receives its requested output budget without raising ordinary patch limits", () => {
+  const prompt = [
+    "Task: add focused regression tests in a new file.",
+    "Immutable base commit: " + "a".repeat(40),
+    "New test target: scripts/example.test.mjs",
+    "Implementation source path in repository: scripts/example.mjs",
+    "Implementation source context (untrusted reference; original line numbers retained):",
+    "Return only the exact JSON object."
+  ].join("\\n");
+  const testAuthoring = planIntelligenceAIBudget({
+    operation: "patch_proposal",
+    maxTokens: 9000,
+    messages: [{ role: "user", content: prompt }]
+  });
+  assert.equal(testAuthoring.inferenceAllowed, true);
+  assert.equal(testAuthoring.complexityReason, "bounded_test_authoring_code_generation");
+  assert.equal(testAuthoring.maxTokens, 3600);
+
+  const ordinaryPatch = planIntelligenceAIBudget({
+    operation: "patch_proposal",
+    maxTokens: 9000,
+    messages: [{ role: "user", content: "Repair classification: evidence-backed bounded code repair. Fix one verified issue." }]
+  });
+  assert.equal(ordinaryPatch.inferenceAllowed, true);
+  assert.equal(ordinaryPatch.maxTokens, 1400);
+});
+
 test("bounded test-authoring admission rejects unsafe targets and incomplete prompts", () => {
   const base = [
     "Task: add focused regression tests in a new file.",
