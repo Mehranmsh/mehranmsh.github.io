@@ -113,6 +113,11 @@ export function executeGithubNativeTask(task) {
       const quality = qualityCheck();
       return { success: quality.findings.length === 0, evidence: { verified: true, baseSha: task.base_sha, ...quality } };
     }
+    case "diagnostic_finding_inspection": {
+      const inspected = inspect(task.payload.paths);
+      return { success: true, evidence: { verified: true, baseSha: task.base_sha,
+        diagnostic: task.payload.diagnostic, ...inspected } };
+    }
     case "run_repository_tests": {
       if (task.payload.baseSha !== task.base_sha) throw new Error("test_base_sha_mismatch");
       const tests = runTests(task.base_sha);
