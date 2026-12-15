@@ -128,3 +128,20 @@ test("inbox deduplication recognizes missions already awaiting merge", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("auto-classified repair rejects test-file targets unsupported by the repair runner", () => {
+  const mission = {
+    objective: "Add a focused regression test to scripts/example.test.mjs for the observed contract.",
+    scope: {
+      mode: "auto_classify",
+      patch_target_path: "scripts/example.test.mjs",
+      allowed_actions: ["inspect_repository", "source_security_audit", "repository_quality_check", "run_repository_tests", "propose_code_patch"],
+      forbidden: repairForbidden
+    }
+  };
+  assert.deepEqual(normalizePrivateInboxMissionScope(mission), {
+    ok: false,
+    reason: "repair_target_not_supported_by_github_native_executor"
+  });
+});
