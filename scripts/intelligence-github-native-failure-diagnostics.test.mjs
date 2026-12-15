@@ -451,7 +451,7 @@ test("classifies ReferenceError from isolated generated-test evidence without ex
       }
     }
   }], { nowMs: Date.parse("2026-12-15T00:20:00.000Z") });
-  assert.equal(result.failures[0].isolatedTestFailure.failureClass, "reference_error");
+  assert.equal(result.failures[0].isolatedTestFailure.failureClass, "test_framework_import_missing");
   assert.equal(JSON.stringify(result).includes("describe is not defined"), false);
 });
 

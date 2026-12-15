@@ -86,6 +86,7 @@ function classifyIsolatedTestFailure(evidence, fallbackClass) {
   if (/ERR_MODULE_NOT_FOUND|Cannot find module|Cannot resolve package/i.test(text)) return "module_resolution";
   if (/SyntaxError|ERR_PARSE/i.test(text)) return "syntax";
   if (/AssertionError|ERR_ASSERTION/i.test(text)) return "assertion";
+  if (/ReferenceError:\s*(?:describe|it|test|expect)\s+is not defined/i.test(text)) return "test_framework_import_missing";
   if (/TypeError/i.test(text)) return "type_error";
   if (/ReferenceError/i.test(text)) return "reference_error";
   if (/TimeoutError|timed? out/i.test(text)) return "timeout";
@@ -99,7 +100,7 @@ function safeFailureEvidence(mission) {
     : null;
   // Failure class is untrusted mission data: expose only a known taxonomy value.
   const allowedFailureClasses = new Set([
-    "module_resolution", "syntax", "assertion", "type_error", "reference_error", "timeout",
+    "module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "timeout",
     "test_failure_unclassified", "tap_summary_missing_or_invalid",
     "test_output_unverified", "runner_exit_nonzero", "none"
   ]);
