@@ -1751,6 +1751,39 @@ export function observeGithubNativeFindings() {
     externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
 }
 
+export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings = [] } = {}) {
+  const evidence = taskResult?.result?.evidence;
+  const diagnostic = evidence?.diagnostic;
+  const verification = evidence?.verification;
+  if (taskResult?.executed !== true || taskResult?.status !== "completed" ||
+      taskResult?.result?.success !== true || evidence?.baseSha !== baseSha ||
+      verification?.status !== "confirmed") return null;
+  const targetPath = diagnostic?.targetPath;
+  const findingCode = "critical_source_syntax_invalid";
+  if (typeof targetPath !== "string" ||
+      !Array.isArray(diagnostic?.findingCodes) ||
+      !diagnostic.findingCodes.includes(findingCode) ||
+      !/^[a-f0-9]{64}$/.test(String(diagnostic?.digest || "")) ||
+      !Array.isArray(verification.checks)) return null;
+  const check = verification.checks.find(item =>
+    item?.path === targetPath && item.passed === false &&
+    item.error_code === null && item.exit_code === 1 &&
+    /(?:SyntaxError:|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(String(item.stderr || ""))
+  );
+  const finding = findings.find(item =>
+    item?.code === findingCode && item?.targetPath === targetPath &&
+    ["high", "critical"].includes(item?.severity)
+  );
+  if (!check || !finding) return null;
+  return {
+    status: "confirmed",
+    base_sha: baseSha,
+    target_path: targetPath,
+    finding_code: findingCode,
+    digest: diagnostic.digest
+  };
+}
+
 export function runGithubNativeIntelligenceTick(options = {}) {
   const startedAt = new Date().toISOString();
   const baseSha = (options.baseSha || runGit(["rev-parse", "HEAD"])).toLowerCase();
@@ -1803,14 +1836,28 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       awaitingMerge: awaitingMerge.length
     };
   } else {
-    const planned = buildGithubNativeSelfRepairMission({ baseSha, findings: observed.findings, runId: options.runId || "" });
-    if (planned.skipped) enqueueResult = planned;
-    else {
-      try { enqueueResult = { skipped: false, ...enqueueGithubNativeMission(planned.mission) }; }
-      catch (error) {
-        const detail = String(error?.message || error).slice(0, 240);
-        observed.findings.push({ severity: "high", code: "queue_enqueue_failed", detail });
-        enqueueResult = { skipped: true, reason: "queue_write_failed", detail };
+    const diagnosticVerification = resolveConfirmedGithubNativeDiagnostic(
+      options.diagnosticTaskResult, { baseSha, findings: observed.findings }
+    );
+    if (!diagnosticVerification) {
+      enqueueResult = { skipped: true, reason: "confirmed_same_sha_diagnostic_required" };
+    } else {
+      const verifiedFindings = observed.findings.filter(item =>
+        item?.code === diagnosticVerification.finding_code &&
+        item?.targetPath === diagnosticVerification.target_path
+      );
+      const planned = buildGithubNativeSelfRepairMission({
+        baseSha, findings: verifiedFindings, runId: options.runId || "",
+        diagnosticVerification
+      });
+      if (planned.skipped) enqueueResult = planned;
+      else {
+        try { enqueueResult = { skipped: false, ...enqueueGithubNativeMission(planned.mission) }; }
+        catch (error) {
+          const detail = String(error?.message || error).slice(0, 240);
+          observed.findings.push({ severity: "high", code: "queue_enqueue_failed", detail });
+          enqueueResult = { skipped: true, reason: "queue_write_failed", detail };
+        }
       }
     }
   }
@@ -1898,10 +1945,16 @@ export function runGithubNativeIntelligenceTick(options = {}) {
   return result;
 }
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("intelligence-github-native-tick.mjs")) {
+  let diagnosticTaskResult = null;
+  const taskResultPath = process.env.GITHUB_NATIVE_TASK_RESULT_PATH;
+  if (taskResultPath && existsSync(taskResultPath)) {
+    try { diagnosticTaskResult = JSON.parse(readFileSync(taskResultPath, "utf8")); } catch {}
+  }
   const result = runGithubNativeIntelligenceTick({
     outputPath: process.env.GITHUB_NATIVE_TICK_OUT || undefined,
     runId: process.env.GITHUB_RUN_ID || "",
-    diagnosticsOnly: process.env.GITHUB_NATIVE_DIAGNOSTICS_ONLY === "true"
+    diagnosticsOnly: process.env.GITHUB_NATIVE_DIAGNOSTICS_ONLY === "true",
+    diagnosticTaskResult
   });
   console.log(JSON.stringify(result, null, 2));
   if (result.success !== true) process.exitCode = 1;
