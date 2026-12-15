@@ -75,15 +75,21 @@ test("GitHub-native next-action contract preserves finding and risk actions toge
   assert.deepEqual(buildGithubNativeNextActions([], []), ["continue_github_native_schedule"]);
 });
 
-test("repair verification requires a confirmed exact-path finding at the same SHA", () => {
+test("repair verification requires a confirmed exact-path finding at the same SHA", async () => {
+  const { createHash } = await import("node:crypto");
   const baseSha = "a".repeat(40);
   const targetPath = "scripts/broken.mjs";
+  const rootCauseKey = "source_syntax";
+  const findingCodes = ["critical_source_syntax_invalid"];
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+  })).digest("hex");
   const findings = [{ severity: "high", code: "critical_source_syntax_invalid", targetPath }];
   const taskResult = {
     executed: true, status: "completed",
     result: { success: true, evidence: {
       baseSha,
-      diagnostic: { targetPath, findingCodes: ["critical_source_syntax_invalid"], digest: "d".repeat(64) },
+      diagnostic: { rootCauseKey, targetPath, findingCodes, digest },
       verification: { status: "confirmed", checks: [{
         path: targetPath, passed: false, error_code: null, exit_code: 1,
         stderr: "SyntaxError: Unexpected token"
@@ -93,7 +99,7 @@ test("repair verification requires a confirmed exact-path finding at the same SH
   const accepted = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
   assert.deepEqual(accepted, {
     status: "confirmed", base_sha: baseSha, target_path: targetPath,
-    finding_code: "critical_source_syntax_invalid", digest: "d".repeat(64)
+    finding_code: "critical_source_syntax_invalid", digest
   });
   assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha: "b".repeat(40), findings }), null);
   assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, {
