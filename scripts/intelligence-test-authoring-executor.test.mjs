@@ -86,3 +86,18 @@ test("skips stale queued missions and selects the next mission bound to current 
   assert.equal(stale.lastError,"stale_mission_base_sha");
   assert.equal(fresh.status,"queued");
 });
+
+
+test("normalizes standard /dev/null headers and unprefixed additions for a new test file",()=>{
+  const diff=[
+    "--- /dev/null",
+    "+++ b/"+PATH,
+    "@@ -0,0 +1,3 @@",
+    "+import test from \"node:test\";",
+    "import assert from \"node:assert/strict\";",
+    "+test(\"regression\",()=>assert.ok(true));",
+    ""
+  ].join("\n");
+  const content=buildTestContent({baseSha:SHA,targetPath:PATH,summary:SUMMARY,diff,source:null});
+  assert.equal(content,'import test from "node:test";\nimport assert from "node:assert/strict";\ntest("regression",()=>assert.ok(true));\n');
+});

@@ -9,8 +9,8 @@ import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { generateGithubNativeAIProposal } from "./intelligence-github-native-ai-transport.mjs";
 import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
-import { validatePatchProposal } from "./intelligence-patch-policy.mjs";
 import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
+import { validateNewTestFileDiff } from "./intelligence-patch-generation-service.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 
 const REPO = "Mehranmsh/mehranmsh.github.io";
@@ -96,16 +96,9 @@ export function buildTestContent({baseSha,targetPath,summary,diff,source}) {
     if(!result.ok||typeof result.content!=="string") throw new Error("validated_test_patch_rejected:"+String(result.code||"unknown"));
     return result.content;
   }
-  const checked=validatePatchProposal({baseSha,targetPaths:[targetPath],summary,diff});
+  const checked=validateNewTestFileDiff({baseSha,targetPath,summary,diff});
   if(!checked.ok) throw new Error("new_test_patch_invalid:"+checked.code);
-  const lines=diff.split("\n");
-  const header=new RegExp("^@@ -0,0 \\+1,(\\d+) @@$").exec(lines[2]||"");
-  if(!header||!additiveOnly(diff)||lines.at(-1)!==""||
-      lines.slice(3,-1).some(line=>!line.startsWith("+"))||
-      Number(header[1])!==lines.length-4) throw new Error("new_test_file_must_be_additive_from_line_one");
-  const content=lines.slice(3,-1).map(line=>line.slice(1)).join("\n")+"\n";
-  if(!content.trim()) throw new Error("new_test_file_empty");
-  return content;
+  return checked.content;
 }
 function updateItem(queue,item,status,extra={}) {
   item.status=status; item.updatedAt=new Date().toISOString(); Object.assign(item,extra);
