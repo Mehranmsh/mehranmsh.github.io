@@ -1783,10 +1783,13 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     findingCodes: diagnostic.findingCodes, paths: [targetPath], targetPath
   })).digest("hex");
   if (diagnostic.digest !== expectedDigest) return null;
+  const inspectedFile = Array.isArray(evidence.files)
+    ? evidence.files.find(file => file?.path === targetPath) : null;
   const check = verification.checks.find(item => deterministicRuleId
     ? item?.path === targetPath && item.passed === true &&
       item.ruleId === deterministicRuleId && item.matchedCount === 1 &&
-      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || ""))
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspectedFile?.sha256 === item.sourceSha256
     : item?.path === targetPath && item.passed === false &&
       item.error_code === null && item.exit_code === 1 &&
       /(?:SyntaxError:|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(String(item.stderr || ""))
