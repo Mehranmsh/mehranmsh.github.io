@@ -28,5 +28,5 @@ if (process.argv[1]?.endsWith("intelligence-github-native-task-producer.mjs")) {
   const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
   const runId = process.env.GITHUB_RUN_ID;
   if (!runId) throw new Error("github_run_id_required");
-  process.stdout.write(JSON.stringify(enqueueScheduledGithubNativeTask({ baseSha, runId }), null, 2) + "\\n");
+  process.stdout.write(JSON.stringify(enqueueScheduledGithubNativeTask({ baseSha, runId }), null, 2) + "\n");
 }
