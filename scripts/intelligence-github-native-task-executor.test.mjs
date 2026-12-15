@@ -66,7 +66,7 @@ test("empty queue exits without attempting execution", () => isolated(() => {
 }));
 
 test("diagnostic inspection hashes source and verifies a reported JavaScript syntax error", () => isolated(() => {
-  writeFileSync("scripts/broken.mjs", "export const = ;\\n");
+  writeFileSync("scripts/broken.mjs", "export const = ;\n");
   const task = makeTask({ action_type: "diagnostic_finding_inspection",
     payload: { paths: ["scripts/broken.mjs"], diagnostic: {
       rootCauseKey: "source_syntax", findingCodes: ["critical_source_syntax_invalid"],
@@ -81,7 +81,7 @@ test("diagnostic inspection hashes source and verifies a reported JavaScript syn
 }));
 
 test("deterministic diagnostic inspection confirms one exact debugger repair without applying it", () => isolated(() => {
-  const source = "export function example() {\\n  debugger;\\n  return true;\\n}\\n";
+  const source = "export function example() {\n  debugger;\n  return true;\n}\n";
   writeFileSync("scripts/sample.mjs", source);
   const task = makeTask({ action_type: "diagnostic_finding_inspection",
     payload: { paths: ["scripts/sample.mjs"], diagnostic: {
@@ -117,7 +117,7 @@ test("syntax verifier refuses a missing exact target instead of scanning other J
 }));
 
 test("diagnostic inspection rejects symlinked files even when their target is readable", () => isolated(() => {
-  writeFileSync("outside.mjs", "export const secret = true;\\n");
+  writeFileSync("outside.mjs", "export const secret = true;\n");
   symlinkSync("../outside.mjs", "scripts/escape.mjs");
   assert.throws(() => executeGithubNativeTask(makeTask({
     action_type: "diagnostic_finding_inspection",
