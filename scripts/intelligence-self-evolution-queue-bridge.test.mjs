@@ -15,7 +15,7 @@ test("queues one allowlisted AI test-authoring mission and deduplicates by backl
       mode: "read_only_self_evolution_assessment", digest: "assessment-digest",
       backlog: [{
         id: "test_coverage_0123456789ab", priority: "high", capability: "repair",
-        sourcePath: "scripts/example.mjs", targetPath: "scripts/example.test.mjs",
+        sourcePath: "scripts/example.mjs", sourceHasExports: true, targetPath: "scripts/example.test.mjs",
         evidence: "missing paired test", objective: "Add focused tests for scripts/example.mjs."
       }]
     };
@@ -60,7 +60,7 @@ test("replans a failed mission only when its immutable base became stale", () =>
       mode: "read_only_self_evolution_assessment",
       backlog: [{
         id: "test_coverage_abcdef123456", priority: "high",
-        sourcePath: "scripts/sample.mjs", targetPath: "scripts/sample.test.mjs",
+        sourcePath: "scripts/sample.mjs", sourceHasExports: true, targetPath: "scripts/sample.test.mjs",
         objective: "Add focused tests for the sample module."
       }]
     };
@@ -85,7 +85,7 @@ test("retries one transient AI failure only after the base SHA changes", () => {
       mode: "read_only_self_evolution_assessment",
       backlog: [{
         id: "test_coverage_abcdef123456", priority: "high",
-        sourcePath: "scripts/sample.mjs", targetPath: "scripts/sample.test.mjs",
+        sourcePath: "scripts/sample.mjs", sourceHasExports: true, targetPath: "scripts/sample.test.mjs",
         objective: "Add focused tests for the sample module."
       }]
     };
@@ -117,7 +117,7 @@ test("does not retry quota, authentication, or invalid-output failures", () => {
       mode: "read_only_self_evolution_assessment",
       backlog: [{
         id: "test_coverage_abcdef123456", priority: "high",
-        sourcePath: "scripts/sample.mjs", targetPath: "scripts/sample.test.mjs",
+        sourcePath: "scripts/sample.mjs", sourceHasExports: true, targetPath: "scripts/sample.test.mjs",
         objective: "Add focused tests for the sample module."
       }]
     };
@@ -142,7 +142,7 @@ test("does not exceed one transient retry for a backlog candidate", () => {
       mode: "read_only_self_evolution_assessment",
       backlog: [{
         id: "test_coverage_abcdef123456", priority: "high",
-        sourcePath: "scripts/sample.mjs", targetPath: "scripts/sample.test.mjs",
+        sourcePath: "scripts/sample.mjs", sourceHasExports: true, targetPath: "scripts/sample.test.mjs",
         objective: "Add focused tests for the sample module."
       }]
     };
@@ -169,7 +169,7 @@ test("retries legacy model_request_failed records only after the base SHA change
       mode: "read_only_self_evolution_assessment",
       backlog: [{
         id: "test_coverage_abcdef123456", priority: "high",
-        sourcePath: "scripts/sample.mjs", targetPath: "scripts/sample.test.mjs",
+        sourcePath: "scripts/sample.mjs", sourceHasExports: true, targetPath: "scripts/sample.test.mjs",
         objective: "Add focused tests for the sample module."
       }]
     };
@@ -196,7 +196,7 @@ test("replans legacy stale_base_sha records only when their base SHA changed", (
       mode: "read_only_self_evolution_assessment",
       backlog: [{
         id: "test_coverage_abcdef123456", priority: "high",
-        sourcePath: "scripts/sample.mjs", targetPath: "scripts/sample.test.mjs",
+        sourcePath: "scripts/sample.mjs", sourceHasExports: true, targetPath: "scripts/sample.test.mjs",
         objective: "Add focused tests for the sample module."
       }]
     };
@@ -221,7 +221,7 @@ test("retries an isolated generated-test failure once after the base SHA advance
       mode: "read_only_self_evolution_assessment",
       backlog: [{
         id: "test_coverage_abcdef123456", priority: "high",
-        sourcePath: "scripts/sample.mjs", targetPath: "scripts/sample.test.mjs",
+        sourcePath: "scripts/sample.mjs", sourceHasExports: true, targetPath: "scripts/sample.test.mjs",
         objective: "Add focused tests for the sample module."
       }]
     };
@@ -254,7 +254,7 @@ test("a stale queued test-authoring mission does not block a fresh mission for t
       mode: "read_only_self_evolution_assessment", digest: "fresh-assessment",
       backlog: [{
         id: "test_coverage_abcdef123456", priority: "high",
-        sourcePath: "scripts/sample.mjs", targetPath: "scripts/sample.test.mjs",
+        sourcePath: "scripts/sample.mjs", sourceHasExports: true, targetPath: "scripts/sample.test.mjs",
         objective: "Add focused tests for the sample module."
       }]
     };
@@ -283,7 +283,7 @@ test("retries a rejected new-test diff only after the generator base advances", 
       mode: "read_only_self_evolution_assessment",
       backlog: [{
         id: "test_coverage_abcdef123456", priority: "high",
-        sourcePath: "scripts/sample.mjs", targetPath: "scripts/sample.test.mjs",
+        sourcePath: "scripts/sample.mjs", sourceHasExports: true, targetPath: "scripts/sample.test.mjs",
         objective: "Add focused tests for the sample module."
       }]
     };
@@ -310,7 +310,7 @@ test("retries a malformed model JSON response once only after the base SHA advan
       mode: "read_only_self_evolution_assessment",
       backlog: [{
         id: "test_coverage_abcdef123456", priority: "high",
-        sourcePath: "scripts/sample.mjs", targetPath: "scripts/sample.test.mjs",
+        sourcePath: "scripts/sample.mjs", sourceHasExports: true, targetPath: "scripts/sample.test.mjs",
         objective: "Add focused tests for the sample module."
       }]
     };
@@ -332,7 +332,7 @@ test("retries a malformed model JSON response once only after the base SHA advan
 });
 
 
-test("queues test-only coverage for protected source modules without granting source-write permission", () => {
+test("does not queue test authoring for protected sources without verified exports", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-readonly-source-"));
   try {
@@ -341,17 +341,14 @@ test("queues test-only coverage for protected source modules without granting so
     const result = enqueueNextSelfEvolutionTestMission({
       assessment: { mode: "read_only_self_evolution_assessment", backlog: [{
         id: "test_coverage_abcdef123456", priority: "high",
-        sourcePath: "scripts/intelligence-agent.mjs",
+        sourcePath: "scripts/intelligence-agent.mjs", sourceHasExports: false,
         targetPath: "scripts/intelligence-agent.test.mjs",
         objective: "Add tests without changing the protected source module."
       }] },
       baseSha: "d".repeat(40)
     });
-    assert.equal(result.queued, true);
-    const name = readdirSync("intelligence/github-native/queue")[0];
-    const mission = JSON.parse(readFileSync(join("intelligence/github-native/queue", name), "utf8"));
-    assert.equal(mission.scope.source_target_path, "scripts/intelligence-agent.mjs");
-    assert.deepEqual(mission.scope.allowed_actions, ["inspect_repository", "propose_code_patch", "run_repository_tests"]);
-    assert.ok(mission.scope.forbidden.includes("existing_source_file_changes"));
+    assert.equal(result.queued, false);
+    assert.equal(result.reason, "no_eligible_test_authoring_candidate");
+    assert.equal(readdirSync("intelligence/github-native/queue").length, 0);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
