@@ -21,7 +21,7 @@ test("mission planner selects one highest-priority evidence-backed candidate", (
 
 test("focused test-authoring candidates use the bounded Worker AI lane", () => {
   const plan = planNextSelfEvolutionMission([
-    { id: "test_coverage_0123456789ab", priority: "high", evidence: "test gap", objective: "Add tests.", sourcePath: "scripts/example.mjs", targetPath: "scripts/example.test.mjs" }
+    { id: "test_coverage_0123456789ab", priority: "high", evidence: "test gap", objective: "Add tests.", sourcePath: "scripts/example.mjs", targetPath: "scripts/example.test.mjs", sourceHasExports: true }
   ]);
   assert.equal(plan.selected.lane, "ai_assisted");
   assert.equal(plan.selected.requiresAI, true);
@@ -34,7 +34,7 @@ test("focused test-authoring candidates use the bounded Worker AI lane", () => {
 test("planner prioritizes allowlisted executable test targets over manual-review test gaps at equal priority", () => {
   const plan = planNextSelfEvolutionMission([
     { id: "test_coverage_000000000001", priority: "medium", evidence: "Python gap", objective: "Review Python tests." },
-    { id: "test_coverage_ffffffffffff", priority: "medium", evidence: "Node gap", objective: "Add Node tests.", sourcePath: "scripts/example.mjs", targetPath: "scripts/example.test.mjs" }
+    { id: "test_coverage_ffffffffffff", priority: "medium", evidence: "Node gap", objective: "Add Node tests.", sourcePath: "scripts/example.mjs", targetPath: "scripts/example.test.mjs", sourceHasExports: true }
   ]);
   assert.equal(plan.selected.backlogId, "test_coverage_ffffffffffff");
   assert.equal(plan.selected.targetPath, "scripts/example.test.mjs");
@@ -105,7 +105,8 @@ test("planner permits test-only authoring for protected sources that are safe to
       evidence: "protected agent source has no paired test",
       objective: "Review agent tests.",
       sourcePath: "scripts/intelligence-agent.mjs",
-      targetPath: "scripts/intelligence-agent.test.mjs"
+      targetPath: "scripts/intelligence-agent.test.mjs",
+      sourceHasExports: false
     },
     {
       id: "test_coverage_bbbbbbbbbbbb",
@@ -113,12 +114,23 @@ test("planner permits test-only authoring for protected sources that are safe to
       evidence: "bounded response source has no paired test",
       objective: "Add bounded response tests.",
       sourcePath: "scripts/intelligence-bounded-response.mjs",
-      targetPath: "scripts/intelligence-bounded-response.test.mjs"
+      targetPath: "scripts/intelligence-bounded-response.test.mjs",
+      sourceHasExports: true
     }
   ]);
-  assert.equal(plan.selected.backlogId, "test_coverage_aaaaaaaaaaaa");
+  assert.equal(plan.selected.backlogId, "test_coverage_bbbbbbbbbbbb");
   assert.equal(plan.selected.lane, "ai_assisted");
-  assert.equal(plan.selected.sourcePath, "scripts/intelligence-agent.mjs");
-  assert.equal(plan.selected.targetPath, "scripts/intelligence-agent.test.mjs");
+  assert.equal(plan.selected.sourcePath, "scripts/intelligence-bounded-response.mjs");
+  assert.equal(plan.selected.targetPath, "scripts/intelligence-bounded-response.test.mjs");
   assert.equal(plan.selected.executable, false);
+});
+
+
+test("test-authoring candidates without verified source exports remain manual review", () => {
+  const plan = planNextSelfEvolutionMission([
+    { id: "test_coverage_aaaaaaaaaaaa", priority: "high", evidence: "CLI entrypoint has no exports", objective: "Review CLI tests.", sourcePath: "scripts/intelligence-agent.mjs", targetPath: "scripts/intelligence-agent.test.mjs", sourceHasExports: false }
+  ]);
+  assert.equal(plan.selected.lane, "manual_review");
+  assert.equal(plan.selected.requiresAI, false);
+  assert.match(plan.selected.reason, /no_verified_exports/);
 });
