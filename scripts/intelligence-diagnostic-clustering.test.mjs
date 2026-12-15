@@ -30,3 +30,32 @@ test("ignores malformed findings and caps exposed group inventories", () => {
   const groups = groupDiagnosticFindings([null, {}, { code: "" }, ...Array.from({ length: 25 }, (_, index) => ({ code: "queue_json_corrupt", severity: "medium", targetPath: "queue/" + index + ".json" }))]);
   assert.equal(groups.length, 1); assert.equal(groups[0].count, 25); assert.equal(groups[0].affectedTargets.length, 20);
 });
+
+test("separates recent mission failures by their allowlisted underlying failure code", () => {
+  const groups = groupDiagnosticFindings([
+    { code: "recent_github_native_mission_failure", failureCode: "ai_model_request_failed", severity: "medium" },
+    { code: "recent_github_native_mission_failure", failureCode: "ai_model_request_failed", severity: "medium" },
+    { code: "recent_github_native_mission_failure", failureCode: "stale_repair_mission_base", severity: "medium" },
+    { code: "recent_github_native_mission_failure", failureCode: "isolated_test_authoring_failed", severity: "medium" },
+    { code: "failed_mission_outcome_unrecognized", severity: "medium" }
+  ]);
+  assert.deepEqual(groups.map(group => group.rootCauseKey).sort(), [
+    "ai_transport", "queue_integrity", "stale_mission", "test_authoring"
+  ]);
+  const ai = groups.find(group => group.rootCauseKey === "ai_transport");
+  assert.equal(ai.count, 2);
+  assert.deepEqual(ai.failureCodes, ["ai_model_request_failed"]);
+  assert.equal(groups.find(group => group.rootCauseKey === "stale_mission").count, 1);
+  assert.equal(groups.find(group => group.rootCauseKey === "test_authoring").count, 1);
+});
+
+test("untrusted failure-code values cannot override the generic finding classification", () => {
+  const groups = groupDiagnosticFindings([{
+    code: "recent_github_native_mission_failure",
+    failureCode: "private-token-or/arbitrary/path",
+    severity: "medium"
+  }]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].rootCauseKey, "finding:recent_github_native_mission_failure");
+  assert.equal(JSON.stringify(groups).includes("private-token"), false);
+});
