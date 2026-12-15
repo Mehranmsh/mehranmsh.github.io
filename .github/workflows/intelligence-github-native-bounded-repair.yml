@@ -68,7 +68,7 @@ jobs:
       contents: write
       pull-requests: write
       actions: write
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || inputs.confirm_bounded_repair == true)
+    if: (github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_bounded_repair == true)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -81,11 +81,11 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
       GITHUB_RUN_ID: ${{ github.run_id }}
     steps:
-      - name: Check out immutable main commit
+      - name: Check out immutable triggering commit
         id: checkout_main
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
           persist-credentials: true
 
       - name: Assess capabilities and generate the self-evolution backlog
