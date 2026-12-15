@@ -1759,10 +1759,22 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       taskResult?.result?.success !== true || evidence?.baseSha !== baseSha ||
       verification?.status !== "confirmed") return null;
   const targetPath = diagnostic?.targetPath;
-  const findingCode = "critical_source_syntax_invalid";
+  const syntaxCode = "critical_source_syntax_invalid";
+  const deterministicRuleByCode = {
+    standalone_debugger_statement: "remove-standalone-debugger-v1",
+    single_trailing_whitespace_line: "trim-single-line-trailing-whitespace-v1",
+    single_standalone_console_debug: "remove-standalone-console-debug-v1",
+    single_standalone_console_log: "remove-standalone-console-log-v1",
+    single_standalone_console_info: "remove-standalone-console-info-v1",
+    single_standalone_console_warn: "remove-standalone-console-warn-v1",
+    single_standalone_console_error: "remove-standalone-console-error-v1"
+  };
+  const findingCode = Array.isArray(diagnostic?.findingCodes) && diagnostic.findingCodes.length === 1
+    ? diagnostic.findingCodes[0] : null;
+  const deterministicRuleId = deterministicRuleByCode[findingCode];
   if (typeof targetPath !== "string" ||
       !Array.isArray(diagnostic?.findingCodes) ||
-      !diagnostic.findingCodes.includes(findingCode) ||
+      ![syntaxCode, ...Object.keys(deterministicRuleByCode)].includes(findingCode) ||
       !/^[a-z0-9_:-]{1,100}$/.test(String(diagnostic?.rootCauseKey || "")) ||
       !/^[a-f0-9]{64}$/.test(String(diagnostic?.digest || "")) ||
       !Array.isArray(verification.checks)) return null;
@@ -1771,14 +1783,17 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     findingCodes: diagnostic.findingCodes, paths: [targetPath], targetPath
   })).digest("hex");
   if (diagnostic.digest !== expectedDigest) return null;
-  const check = verification.checks.find(item =>
-    item?.path === targetPath && item.passed === false &&
-    item.error_code === null && item.exit_code === 1 &&
-    /(?:SyntaxError:|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(String(item.stderr || ""))
+  const check = verification.checks.find(item => deterministicRuleId
+    ? item?.path === targetPath && item.passed === true &&
+      item.ruleId === deterministicRuleId && item.matchedCount === 1 &&
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || ""))
+    : item?.path === targetPath && item.passed === false &&
+      item.error_code === null && item.exit_code === 1 &&
+      /(?:SyntaxError:|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(String(item.stderr || ""))
   );
   const finding = findings.find(item =>
     item?.code === findingCode && item?.targetPath === targetPath &&
-    ["high", "critical"].includes(item?.severity)
+    (deterministicRuleId ? item?.severity === "medium" : ["high", "critical"].includes(item?.severity))
   );
   if (!check || !finding) return null;
   return {
