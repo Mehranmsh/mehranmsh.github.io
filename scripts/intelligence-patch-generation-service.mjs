@@ -211,7 +211,11 @@ export function inspectGeneratedDiffShape(diff, targetPath = "scripts/intelligen
   const deletions = payload.filter(line => line.startsWith("-") && !line.startsWith("---")).length;
   const contexts = payload.filter(line => line.startsWith(" ")).length;
   const blank = payload.filter(line => line.length === 0).length;
-  const metadata = payload.filter(line => /^(?:diff --git |index |\\\\ No newline)/.test(line)).length;
+  const metadata = payload.filter(line => /^(?:diff --git |index |\\\\ No newline|new file mode |old mode |new mode |deleted file mode |rename from |rename to |copy from |copy to |Binary files )/.test(line)).length;
+  const unprefixedPayloadLines = payload.filter(line =>
+    line.length > 0 && !line.startsWith("+") && !line.startsWith("-") && !line.startsWith(" ") &&
+    !/^(?:diff --git |index |\\\\ No newline|new file mode |old mode |new mode |deleted file mode |rename from |rename to |copy from |copy to |Binary files )/.test(line)
+  ).length;
   let reason = "eligible_for_header_repair";
   if (!exactPath) reason = "path_mismatch";
   else if (lines.length < 4) reason = "missing_hunk_or_payload";
@@ -228,7 +232,8 @@ export function inspectGeneratedDiffShape(diff, targetPath = "scripts/intelligen
     deletions,
     contexts,
     blankPayloadLines: blank,
-    metadataLines: metadata
+    metadataLines: metadata,
+    unprefixedPayloadLines
   };
 }
 
@@ -312,9 +317,19 @@ function validateNewTestFileDiff({ baseSha, targetPath, summary, diff }) {
   // payload line is already an addition and no context/deletion/metadata exists.
   const hasHunkHeader = typeof lines[2] === "string" && lines[2].startsWith("@@");
   const rawPayload = lines.slice(hasHunkHeader ? 3 : 2);
-  const payload = rawPayload.map(line => line === "" ? "+" : line);
-  if (payload.length > 100 || payload.length === 0 ||
-      payload.some(line => !line.startsWith("+") || line.startsWith("+++"))) {
+  const forbiddenDiffMetadata = /^(?:diff --git |index |\\\\ No newline|new file mode |old mode |new mode |deleted file mode |rename from |rename to |copy from |copy to |Binary files |@@|\x60\x60\x60)/;
+  const payload = rawPayload.map(line => {
+    if (line === "") return "+";
+    if (line.startsWith("+") && !line.startsWith("+++")) return line;
+    // A leading space or '-' is a real unified-diff context/deletion marker,
+    // never reinterpret it as source text in a new-file patch.
+    if (line.startsWith(" ") || line.startsWith("-") || line.startsWith("+++") ||
+        forbiddenDiffMetadata.test(line)) return null;
+    // The target is verified absent. A plain source line without a diff marker
+    // can only be an omitted '+' prefix, so add that marker deterministically.
+    return "+" + line;
+  });
+  if (payload.length > 100 || payload.length === 0 || payload.some(line => line === null)) {
     return fail("new_test_file_must_be_additive_from_line_one");
   }
 
@@ -726,7 +741,8 @@ export async function generatePatchArtifact({
       deletions: Number(retryShape.deletions) || 0,
       contexts: Number(retryShape.contexts) || 0,
       blankPayloadLines: Number(retryShape.blankPayloadLines) || 0,
-      metadataLines: Number(retryShape.metadataLines) || 0
+      metadataLines: Number(retryShape.metadataLines) || 0,
+      unprefixedPayloadLines: Number(retryShape.unprefixedPayloadLines) || 0
     };
     const retryReason = "the previous unified diff failed exact immutable-source validation (" +
       validated.code + "); safe structural diagnosis: " + JSON.stringify(retryShapeSummary);
