@@ -5,7 +5,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { isAllowedInspectionPath, isAllowedPatchPath, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedInspectionPath, isAllowedPatchPath, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provider-diagnostics.mjs";
 
 const MAX_RECORDS = 50;
@@ -17,6 +17,11 @@ const ALLOWED_PATHS = new Set([
   "scripts/intelligence-github-native-queue.mjs",
   ".github/workflows/intelligence-github-native.yml"
 ]);
+
+function safeMissionShortId(value) {
+  const id = typeof value === "string" ? value : "unknown";
+  return id.startsWith("evolution-") ? id.slice("evolution-".length, "evolution-".length + 8) : id.slice(0, 8);
+}
 
 function safeFailedChecks(mission) {
   const values = Array.isArray(mission?.outcome?.failed_checks)
@@ -110,14 +115,15 @@ function safeFailureEvidence(mission) {
         passed: Number.isSafeInteger(isolated.summary.passed) ? isolated.summary.passed : 0,
         failed: Number.isSafeInteger(isolated.summary.failed) ? isolated.summary.failed : 0
       } : null;
-  const failureClass = failedCheck?.failure_class === "test_failure_unclassified"
-    ? "test_failure_unclassified" : isolatedFailureClass;
-  const targetPath = mission?.scope?.patch_target_path;
+  const failureClass = isolatedFailureClass || (failedCheck?.failure_class === "test_failure_unclassified"
+    ? "test_failure_unclassified" : null);
+  const targetPath = mission?.scope?.patch_target_path || mission?.scope?.test_target_path;
   const repairTargetClass = typeof targetPath !== "string"
     ? null
-    : (!isAllowedInspectionPath(targetPath) || !isAllowedPatchPath(targetPath))
-      ? "invalid_or_unknown"
-      : isTestSourcePath(targetPath) ? "test_source" : "valid_non_test_source";
+    : isTestSourcePath(targetPath)
+      ? (isAllowedTestAuthoringTarget(targetPath) ? "test_source" : "invalid_or_unknown")
+      : (!isAllowedInspectionPath(targetPath) || !isAllowedPatchPath(targetPath))
+        ? "invalid_or_unknown" : "valid_non_test_source";
   // Test names and raw output may contain private data. Expose only bounded taxonomy and counts.
   const isolatedTestFailure = isolatedFailureClass ? {
     failureClass: isolatedFailureClass,
@@ -125,7 +131,9 @@ function safeFailureEvidence(mission) {
     valid: isolated.valid === true,
     passed: isolated.passed === true,
     ...(isolatedSummary ? { summary: isolatedSummary } : {}),
-    failedTestCount: Array.isArray(isolated.failedTests) ? Math.min(isolated.failedTests.length, 8) : 0
+    failedTestCount: Array.isArray(isolated.failedTests) ? Math.min(isolated.failedTests.length, 8) : 0,
+    ...(typeof mission?.scope?.test_target_path === "string" && isAllowedTestAuthoringTarget(mission.scope.test_target_path)
+      ? { targetPath: mission.scope.test_target_path } : {})
   } : null;
   const providerAttempts = sanitizeIntelligenceProviderAttempts(outcome.provider_diagnostic?.providerAttempts);
   return {
@@ -168,7 +176,7 @@ export function analyzeRecentGithubNativeFailures(records, {
         historicalRecordsWithoutRecognizedFailure += 1;
         continue;
       }
-      const historicalId = typeof mission?.id === "string" ? mission.id.slice(0, 8) : "unknown";
+      const historicalId = safeMissionShortId(mission?.id);
       historicalSummaries.push({ missionId: historicalId, failedChecks: historicalCodes });
       for (const code of historicalCodes) {
         historicalFailureCountsByCode[code] = (historicalFailureCountsByCode[code] || 0) + 1;
@@ -180,17 +188,18 @@ export function analyzeRecentGithubNativeFailures(records, {
       recordsWithoutRecognizedFailure += 1;
       continue;
     }
-    const id = typeof mission?.id === "string" ? mission.id.slice(0, 8) : "unknown";
+    const id = safeMissionShortId(mission?.id);
     const evidence = safeFailureEvidence(mission);
     summaries.push({ missionId: id, failedChecks: codes, ...evidence });
     const isolated = evidence.isolatedTestFailure;
     const evidenceHint = isolated
       ? " (" + isolated.failureClass + (isolated.summary ? "; " + isolated.summary.failed + " failed/" + isolated.summary.total + " total" : "") + ")"
       : "";
+    const targetHint = isolated?.targetPath ? " @ " + isolated.targetPath : "";
     findings.push({
       severity: codes.some(code => code === "critical_path_missing" || code === "wrangler_config_parse_failed") ? "high" : "medium",
       code: "recent_github_native_mission_failure",
-      detail: id + ": " + codes.join(",").slice(0, 180) + evidenceHint
+      detail: id + targetHint + ": " + codes.join(",").slice(0, 180) + evidenceHint
     });
   }
   if (recordsInvalidTimestamp > 0) {
