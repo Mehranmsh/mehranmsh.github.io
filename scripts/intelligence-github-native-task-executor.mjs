@@ -10,9 +10,9 @@ import {
   recoverExpiredGithubNativeTaskLeases, githubNativeTaskQueueSummary
 } from "./intelligence-github-native-task-queue.mjs";
 
-const ROOT = process.cwd();
+const ROOT = () => process.cwd();
 function checkedOutSha() {
-  const result = spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8", timeout: 5000 });
+  const result = spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT(), encoding: "utf8", timeout: 5000 });
   return result.status === 0 ? result.stdout.trim() : (process.env.GITHUB_SHA || "");
 }
 const SAFE_ROOTS = ["scripts", "src", "tests"];
@@ -26,8 +26,8 @@ const SECRET_PATTERNS = [
 ];
 
 function safeFile(path) {
-  const full = resolve(ROOT, path);
-  if (!SAFE_ROOTS.some(root => full === resolve(ROOT, root) || full.startsWith(resolve(ROOT, root) + "/"))) throw new Error("path_outside_allowlist");
+  const full = resolve(ROOT(), path);
+  if (!SAFE_ROOTS.some(root => full === resolve(ROOT(), root) || full.startsWith(resolve(ROOT(), root) + "/"))) throw new Error("path_outside_allowlist");
   const st = statSync(full);
   if (!st.isFile() || st.size > MAX_FILE_BYTES) throw new Error("file_not_regular_or_too_large");
   return full;
@@ -53,7 +53,7 @@ function inspect(paths) {
   }).slice(0, MAX_FILES);
   const records = files.map(full => {
     const content = readFileSync(full, "utf8");
-    return { path: relative(ROOT, full).replaceAll("\\", "/"), bytes: Buffer.byteLength(content), lines: content.split("\n").length };
+    return { path: relative(ROOT(), full).replaceAll("\\", "/"), bytes: Buffer.byteLength(content), lines: content.split("\n").length };
   });
   return { files: records, total_files: records.length, total_bytes: records.reduce((n,x)=>n+x.bytes,0) };
 }
@@ -61,7 +61,7 @@ function securityAudit(paths = SAFE_ROOTS) {
   const inventory = inspect(paths);
   const findings = [];
   for (const file of inventory.files) {
-    const content = readFileSync(resolve(ROOT, file.path), "utf8");
+    const content = readFileSync(resolve(ROOT(), file.path), "utf8");
     for (const pattern of SECRET_PATTERNS) {
       if (pattern.test(content)) findings.push({ path: file.path, rule: "possible_hardcoded_secret" });
     }
@@ -69,7 +69,7 @@ function securityAudit(paths = SAFE_ROOTS) {
   return { files_scanned: inventory.total_files, findings };
 }
 function qualityCheck() {
-  const packagePath = resolve(ROOT, "package.json");
+  const packagePath = resolve(ROOT(), "package.json");
   let packageJson = null;
   try { packageJson = JSON.parse(readFileSync(packagePath, "utf8")); } catch {}
   const findings = [];
@@ -80,13 +80,13 @@ function qualityCheck() {
 function runTests(baseSha) {
   const actualSha = checkedOutSha();
   if (actualSha && actualSha !== baseSha) throw new Error("checked_out_sha_mismatch");
-  const testFiles = SAFE_ROOTS.flatMap(root => walk(resolve(ROOT, root)))
+  const testFiles = SAFE_ROOTS.flatMap(root => walk(resolve(ROOT(), root)))
     .filter(path => /(?:^|\/)[^/]+\.test\.(?:mjs|js|cjs)$/.test(path))
     .sort().slice(0, 40);
   if (!testFiles.length) return { passed: false, error_code: "no_allowlisted_tests_found" };
-  const relativeFiles = testFiles.map(path => relative(ROOT, path));
+  const relativeFiles = testFiles.map(path => relative(ROOT(), path));
   const result = spawnSync(process.execPath, ["--test", ...relativeFiles], {
-    cwd: ROOT, encoding: "utf8", timeout: 8 * 60 * 1000,
+    cwd: ROOT(), encoding: "utf8", timeout: 8 * 60 * 1000,
     maxBuffer: 2 * 1024 * 1024, env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
   });
   return {
