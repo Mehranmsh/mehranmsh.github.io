@@ -97,7 +97,7 @@ test("test-authoring missions without an allowlisted test target stay manual", (
 });
 
 
-test("planner prefers a fully eligible test-authoring mission over a protected source with an allowed test filename", () => {
+test("planner permits test-only authoring for protected sources that are safe to inspect read-only", () => {
   const plan = planNextSelfEvolutionMission([
     {
       id: "test_coverage_aaaaaaaaaaaa",
@@ -116,7 +116,9 @@ test("planner prefers a fully eligible test-authoring mission over a protected s
       targetPath: "scripts/intelligence-bounded-response.test.mjs"
     }
   ]);
-  assert.equal(plan.selected.backlogId, "test_coverage_bbbbbbbbbbbb");
+  assert.equal(plan.selected.backlogId, "test_coverage_aaaaaaaaaaaa");
   assert.equal(plan.selected.lane, "ai_assisted");
+  assert.equal(plan.selected.sourcePath, "scripts/intelligence-agent.mjs");
+  assert.equal(plan.selected.targetPath, "scripts/intelligence-agent.test.mjs");
   assert.equal(plan.selected.executable, false);
 });
