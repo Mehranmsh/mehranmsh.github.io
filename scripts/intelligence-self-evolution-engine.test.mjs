@@ -17,6 +17,8 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
       "scripts/intelligence-new-capability.mjs",
       "scripts/test-intelligence-helper.mjs",
       "scripts/test-staging-ui.py",
+      "scripts/intelligence-covered.mjs",
+      "scripts/aggregate-contract.test.mjs",
       ".github/workflows/intelligence-github-native-pr-verifier.yml",
       ".github/workflows/intelligence-github-native-bounded-repair.yml",
       ".github/workflows/intelligence-github-native.yml"
@@ -25,15 +27,18 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
       mkdirSync(join(absolute, ".."), { recursive: true });
       writeFileSync(absolute, path.endsWith(".yml")
         ? 'on:\n  schedule:\n    - cron: "' + (path.endsWith("bounded-repair.yml") ? "40 * * * *" : "20 * * * *") + '"\n'
-        : "export const ready = true;\n");
+        : path.endsWith("aggregate-contract.test.mjs")
+          ? 'import { covered } from "./intelligence-covered.mjs";\n'
+          : "export const ready = true;\n");
     }
     const report = buildIntelligenceSelfEvolutionAssessment({ root });
     assert.equal(report.mode, "read_only_self_evolution_assessment");
     assert.equal(report.summary.missingCoreComponents, 0);
-    assert.equal(report.summary.sourceFiles, 4);
+    assert.equal(report.summary.sourceFiles, 5);
     assert.ok(report.capabilities.orchestration >= 1);
     assert.ok(report.backlog.some(item => item.evidence.includes("scripts/intelligence-new-capability.mjs")));
     assert.ok(report.backlog.some(item => item.targetPath === "scripts/intelligence-new-capability.test.mjs"));
+    assert.equal(report.backlog.some(item => item.sourcePath === "scripts/intelligence-covered.mjs"), false);
     assert.equal(report.backlog.some(item => item.sourcePath.startsWith("scripts/test-")), false);
     assert.equal(report.guardrails.sourceMutation, false);
     assert.equal(report.guardrails.secretAccess, false);
