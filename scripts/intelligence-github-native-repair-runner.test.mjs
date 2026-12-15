@@ -205,7 +205,7 @@ test("executes a deterministic repair through isolated tests and manual-review P
     writeFileSync(join(repo, "scripts/example.js"), "debugger;\nexport const value = 42;\n");
     writeFileSync(join(repo, "scripts/second.js"), "debugger;\nexport const secondValue = 7;\n");
     writeFileSync(join(repo, "scripts/example.test.mjs"),
-      'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { readFileSync } from "node:fs";\ntest("both repaired sources no longer contain standalone debugger", () => { for (const path of ["scripts/example.js", "scripts/second.js"]) assert.doesNotMatch(readFileSync(path, "utf8"), /^debugger;?$/m); });\n');
+      'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { readFileSync } from "node:fs";\ntest("verified repair target no longer contains standalone debugger", () => { assert.doesNotMatch(readFileSync("scripts/example.js", "utf8"), /^debugger;?$/m); });\n');
     execFileSync("git", ["add", "."], { cwd: repo, stdio: "ignore" });
     execFileSync("git", ["commit", "-m", "fixture base"], { cwd: repo, stdio: "ignore" });
     execFileSync("git", ["init", "--bare", remote], { stdio: "ignore" });
@@ -234,7 +234,7 @@ test("executes a deterministic repair through isolated tests and manual-review P
         "cd \"$mount\"",
         "node --check worker.js",
         "if grep -q 'debugger;' scripts/example.js; then exit 93; fi",
-        "if grep -q 'debugger;' scripts/second.js; then exit 94; fi",
+        "test -f scripts/second.js",
         "printf '%s\n' 'TAP version 13' '1..1' 'ok 1 - deterministic patch applied' '# tests 1' '# suites 0' '# pass 1' '# fail 0' '# cancelled 0' '# skipped 0' '# todo 0' '# duration_ms 1'"
       ].join("\n") + "\n");
       chmodSync(dockerPath, 0o755);
@@ -256,10 +256,14 @@ test("executes a deterministic repair through isolated tests and manual-review P
       mode: "bounded_app_repair",
       base_sha: baseSha,
       objective: "Remove the single confirmed standalone debugger statement.",
+      diagnostic_verification: {
+        status: "confirmed", base_sha: baseSha, target_path: "scripts/example.js",
+        finding_code: "standalone_debugger_statement", digest: "d".repeat(64)
+      },
+      findings: [{ code: "standalone_debugger_statement", targetPath: "scripts/example.js" }],
       scope: {
         mode: "bounded_app_repair",
-        patch_target_paths: ["scripts/example.js", "scripts/second.js"],
-        deterministic_rule_id: "remove-standalone-debugger-v1",
+        patch_target_path: "scripts/example.js",
         allowed_actions: ["propose_code_patch"]
       }
     }));
@@ -276,10 +280,9 @@ test("executes a deterministic repair through isolated tests and manual-review P
     assert.equal(result.success, true, result.error);
     assert.equal(result.proposal_created, true);
     assert.equal(result.repair_rule, "remove-standalone-debugger-v1");
-    assert.deepEqual(result.target_paths, ["scripts/example.js", "scripts/second.js"]);
+    assert.deepEqual(result.target_paths, ["scripts/example.js"]);
     const prArgs = readFileSync(process.env.GH_CAPTURE, "utf8");
     assert.match(prArgs, /scripts\/example\.js/);
-    assert.match(prArgs, /scripts\/second\.js/);
     assert.equal(result.isolated_tests.passed, 1);
     assert.equal(result.isolated_tests.failed, 0);
     assert.equal(result.auto_merge_queued, false);
@@ -296,7 +299,7 @@ test("executes a deterministic repair through isolated tests and manual-review P
     const pushed = execFileSync("git", ["--git-dir", remote, "show-ref", "--verify",
       "refs/heads/intelligence/github-native-native-e2e-repair-test"], { encoding: "utf8" });
     assert.match(pushed, /refs\/heads\/intelligence\/github-native-native-e2e-repair-test/);
-    for (const path of ["scripts/example.js", "scripts/second.js"]) {
+    for (const path of ["scripts/example.js"]) {
       const committed = execFileSync("git", ["--git-dir", remote, "show", "refs/heads/intelligence/github-native-native-e2e-repair-test:" + path], { encoding: "utf8" });
       assert.doesNotMatch(committed, /^debugger;?$/m, path);
     }
@@ -410,9 +413,17 @@ test("GitHub-native AI repair uses the authenticated Worker transport and keeps 
   assert.doesNotMatch(source, /ai_patch_provider_not_configured_github_only/);
 });
 
-test("multi-file deterministic missions are eligible only with explicit batch rule", () => {
+test("multi-file repair missions are blocked until every target has independent verification", () => {
   assert.equal(isBoundedGithubNativeRepairMission({
-    mode: "bounded_app_repair",
+    mode: "bounded_app_repair", base_sha: "a".repeat(40),
+    diagnostic_verification: {
+      status: "confirmed", base_sha: "a".repeat(40), target_path: "scripts/a.mjs",
+      finding_code: "standalone_debugger_statement", digest: "d".repeat(64)
+    },
+    findings: [
+      { code: "standalone_debugger_statement", targetPath: "scripts/a.mjs" },
+      { code: "standalone_debugger_statement", targetPath: "scripts/b.mjs" }
+    ],
     scope: { allowed_actions: ["propose_code_patch"], patch_target_paths: ["scripts/a.mjs", "scripts/b.mjs"], deterministic_rule_id: "remove-standalone-debugger-v1" }
-  }), true);
+  }), false);
 });
