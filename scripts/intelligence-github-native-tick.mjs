@@ -1763,8 +1763,14 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
   if (typeof targetPath !== "string" ||
       !Array.isArray(diagnostic?.findingCodes) ||
       !diagnostic.findingCodes.includes(findingCode) ||
+      !/^[a-z0-9_:-]{1,100}$/.test(String(diagnostic?.rootCauseKey || "")) ||
       !/^[a-f0-9]{64}$/.test(String(diagnostic?.digest || "")) ||
       !Array.isArray(verification.checks)) return null;
+  const expectedDigest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey: diagnostic.rootCauseKey,
+    findingCodes: diagnostic.findingCodes, paths: [targetPath], targetPath
+  })).digest("hex");
+  if (diagnostic.digest !== expectedDigest) return null;
   const check = verification.checks.find(item =>
     item?.path === targetPath && item.passed === false &&
     item.error_code === null && item.exit_code === 1 &&
