@@ -22,6 +22,8 @@ on:
       - "scripts/intelligence-github-native-ai-transport.test.mjs"
       - "scripts/intelligence-github-native-test-authoring.mjs"
       - "scripts/intelligence-github-native-test-authoring.test.mjs"
+      - "scripts/intelligence-test-authoring-executor.mjs"
+      - "scripts/intelligence-test-authoring-executor.test.mjs"
       - "scripts/intelligence-self-evolution-queue-bridge.mjs"
       - "scripts/intelligence-self-evolution-queue-bridge.test.mjs"
       - ".github/workflows/intelligence-patch-tests.yml"
@@ -55,6 +57,7 @@ jobs:
           scripts/intelligence-patch-generation-retry-policy.test.mjs
           scripts/intelligence-github-native-ai-transport.test.mjs
           scripts/intelligence-github-native-test-authoring.test.mjs
+          scripts/intelligence-test-authoring-executor.test.mjs
           scripts/intelligence-self-evolution-queue-bridge.test.mjs
           scripts/intelligence-patch-policy.test.mjs
           scripts/intelligence-private-patch-store.test.mjs
