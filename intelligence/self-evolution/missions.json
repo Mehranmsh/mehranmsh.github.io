@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15T13:05:20.501Z",
+  "updatedAt": "2026-12-15T14:55:04.262Z",
   "missions": [
     {
       "id": "evolution-5f3046c55d1ecb4c",
@@ -549,6 +549,23 @@
       "baseSha": "529cf59bcabc0bfabc632ab41c4d9559fd15bf0b",
       "assessmentDigest": "d2dc9da5b1c7602e0386731f0883cb2157b228edbedc5e620619c25dabc967b1",
       "recordedAt": "2026-12-15T13:05:20.501Z"
+    },
+    {
+      "id": "evolution-2630527b821cca2b",
+      "backlogId": "test_coverage_5f4a03947e2a",
+      "priority": "medium",
+      "capability": "repair",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-deterministic-repair-batch.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-deterministic-repair-batch.mjs",
+      "targetPath": "scripts/intelligence-deterministic-repair-batch.test.mjs",
+      "lane": "ai_assisted",
+      "requiresAI": true,
+      "executable": false,
+      "status": "awaiting_ai_quota",
+      "reason": "bounded_worker_ai_test_authoring_lane_available_plan_remains_non_executable",
+      "baseSha": "2a6f2d774eea8b06ba28745b4bd972882600fccb",
+      "assessmentDigest": "0884f931eeac541032248321df1565eab35b8f0bb2d82bc0b5158fba09798f52",
+      "recordedAt": "2026-12-15T14:55:04.262Z"
     }
   ]
 }
