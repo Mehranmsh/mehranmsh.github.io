@@ -11,6 +11,7 @@
 import { createHash } from "node:crypto";
 import { validatePrivateIntelligenceMission, classifyPrivateIntelligenceMission } from "./intelligence-inbox-schema.mjs";
 import { enqueueGithubNativeMission, listGithubNativeMissions } from "./intelligence-github-native-queue.mjs";
+import { isAllowedAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 
 const REPORTS_REPO = "Mehranmsh/mehran-intelligence-reports";
 const PENDING_PATH = "inbox/pending";
@@ -89,6 +90,15 @@ export function normalizePrivateInboxMissionScope(mission) {
         "pull_request_creation", "merge", "deployment", "secret_access",
         "arbitrary_shell", "changes_to_production_state"
       ];
+    }
+  }
+  // The repair runner accepts production source targets only. Reject test-file
+  // targets here so an inbox mission cannot sit in the queue forever and block
+  // later bounded repairs; tests belong to the separate test-authoring lane.
+  if (normalizedMode === "bounded_app_repair") {
+    const targetPath = normalizedScope.patch_target_path;
+    if (!isAllowedAIPatchTarget(targetPath) || isTestSourcePath(targetPath)) {
+      return { ok: false, reason: "repair_target_not_supported_by_github_native_executor" };
     }
   }
   return { ok: true, mode: normalizedMode, scope: normalizedScope };
