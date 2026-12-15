@@ -131,7 +131,11 @@ export function executeGithubNativeTask(task) {
       const codes = task.payload.diagnostic?.findingCodes || [];
       let verification = { status: "inconclusive", checks: [], reason: "no_supported_verifier_for_finding_code" };
       if (codes.includes("critical_source_syntax_invalid")) {
-        const candidates = inspected.files.filter(file => /\.(?:mjs|js|cjs)$/.test(file.path)).slice(0, 6);
+        const targetPath = task.payload.diagnostic?.targetPath;
+        const candidate = typeof targetPath === "string" &&
+          task.payload.paths.length === 1 && task.payload.paths[0] === targetPath
+          ? inspected.files.find(file => file.path === targetPath) : null;
+        const candidates = candidate && /\\.(?:mjs|js|cjs)$/.test(candidate.path) ? [candidate] : [];
         if (candidates.length) {
           const checks = candidates.map(file => {
             const result = spawnSync(process.execPath, ["--check", resolve(ROOT(), file.path)], {
@@ -150,6 +154,8 @@ export function executeGithubNativeTask(task) {
             syntaxErrors.length === checks.length ? "confirmed" :
             syntaxErrors.length > 0 && checks.some(check => check.passed) ? "partially_verified" :
             "inconclusive", checks };
+        } else {
+          verification = { status: "inconclusive", checks: [], reason: "exact_syntax_target_missing_or_uninspected" };
         }
       }
       return { success: true, evidence: { verified: true, baseSha: task.base_sha,
