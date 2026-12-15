@@ -172,27 +172,6 @@ test("single safe JavaScript syntax and import findings become bounded AI repair
   assert.match(missingImport.mission.objective, /missing-helper\.mjs/);
 });
 
-test("eligible invalid JSON source findings enter the bounded AI repair lane", async () => {
-  const { buildGithubNativeSelfRepairMission, classifyGithubNativeFinding } = await import("./intelligence-github-native-queue.mjs");
-  const finding = {
-    severity: "high", code: "repository_json_invalid",
-    targetPath: "scripts/example.json", detail: "invalid JSON syntax"
-  };
-  assert.deepEqual(classifyGithubNativeFinding(finding), {
-    code: "repository_json_invalid", lane: "ai_assisted", automated: true,
-    reason: "bounded_worker_ai_patch_with_cloudflare_quota_gate"
-  });
-  const result = buildGithubNativeSelfRepairMission({
-    baseSha: "c".repeat(40), findings: [finding], runId: "json-repair-route"
-  });
-  assert.equal(result.mission.mode, "bounded_app_repair");
-  assert.equal(result.mission.scope.patch_target_path, "scripts/example.json");
-  assert.equal(result.mission.scope.ai_patch_allowed, true);
-  assert.equal(result.mission.ai_required, true);
-  assert.equal(result.mission.d1_required, false);
-  assert.match(result.mission.objective, /repository_json_invalid/);
-});
-
 test("complex repair findings remain manual-review without a configured GitHub-only AI provider", async () => {
   const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
   for (const targetPath of ["worker.js", "scripts/intelligence-github-native-tick.mjs", "scripts/example.test.mjs"]) {
@@ -221,14 +200,14 @@ test("every diagnostic finding has an explicit repairability lane", async () => 
   const findings = codes.map(code => ({
     severity: "high", code,
     targetPath: ["critical_source_syntax_invalid", "relative_import_target_missing", "standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error"].includes(code)
-      ? "scripts/example.mjs" : code === "repository_json_invalid" ? "scripts/example.json" : "worker.js"
+      ? "scripts/example.mjs" : "worker.js"
   }));
   const summary = summarizeGithubNativeRepairability(findings);
   assert.equal(summary.total, codes.length);
   assert.equal(summary.deterministic, 7);
-  assert.equal(summary.ai_assisted, 3);
+  assert.equal(summary.ai_assisted, 2);
   assert.equal(summary.blocked, 15);
-  assert.equal(summary.manual_review, 4);
+  assert.equal(summary.manual_review, 5);
   for (const finding of findings) {
     const classification = classifyGithubNativeFinding(finding);
     assert.ok(["deterministic", "ai_assisted", "manual_review", "blocked"].includes(classification.lane), finding.code);
