@@ -886,8 +886,8 @@ export function isAllowedDiagnosticSourcePath(path) {
   return typeof path === "string" &&
     /\.(?:mjs|js|cjs|py)$/i.test(path) &&
     path !== "worker.js" &&
-    !/^scripts\/intelligence-/i.test(path) &&
     !isTestSourcePath(path) &&
+    isAllowedAIPatchTarget(path) &&
     isAllowedPatchPath(path);
 }
 
