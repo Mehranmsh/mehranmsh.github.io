@@ -137,10 +137,13 @@ function safeFailureEvidence(mission) {
       ? { targetPath: mission.scope.test_target_path } : {})
   } : null;
   const providerAttempts = sanitizeIntelligenceProviderAttempts(outcome.provider_diagnostic?.providerAttempts);
+  const repairTargetPath = repairTargetClass === "valid_non_test_source" &&
+    typeof targetPath === "string" ? targetPath : null;
   return {
     ...(failureClass ? { failureClass } : {}),
     ...(isolatedTestFailure ? { isolatedTestFailure } : {}),
     ...(repairTargetClass ? { repairTargetClass } : {}),
+    ...(repairTargetPath ? { repairTargetPath } : {}),
     ...(providerAttempts.length ? { providerAttempts } : {})
   };
 }
@@ -196,12 +199,14 @@ export function analyzeRecentGithubNativeFailures(records, {
     const evidenceHint = isolated
       ? " (" + isolated.failureClass + (isolated.summary ? "; " + isolated.summary.failed + " failed/" + isolated.summary.total + " total" : "") + ")"
       : "";
-    const targetHint = isolated?.targetPath ? " @ " + isolated.targetPath : "";
+    const safeTargetPath = evidence.repairTargetPath || isolated?.targetPath || "";
+    const targetHint = safeTargetPath ? " @ " + safeTargetPath : "";
     for (const failureCode of codes) {
       findings.push({
         severity: failureCode === "critical_path_missing" || failureCode === "wrangler_config_parse_failed" ? "high" : "medium",
         code: "recent_github_native_mission_failure",
         failureCode,
+        ...(evidence.repairTargetPath ? { targetPath: evidence.repairTargetPath } : {}),
         detail: id + targetHint + ": " + failureCode + evidenceHint
       });
     }
