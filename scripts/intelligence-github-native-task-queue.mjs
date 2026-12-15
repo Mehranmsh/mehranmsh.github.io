@@ -59,7 +59,7 @@ function validatePayload(actionType, payload) {
     const syntaxFinding = payload.diagnostic.findingCodes.includes("critical_source_syntax_invalid");
     if (syntaxFinding && (typeof payload.diagnostic.targetPath !== "string" ||
         !PATH.test(payload.diagnostic.targetPath) ||
-        !/\\.(?:mjs|js|cjs)$/.test(payload.diagnostic.targetPath) ||
+        !/\.(?:mjs|js|cjs)$/.test(payload.diagnostic.targetPath) ||
         !payload.paths.includes(payload.diagnostic.targetPath) || payload.paths.length !== 1)) return "invalid_syntax_target_path";
     if (!syntaxFinding && payload.diagnostic.targetPath !== undefined) return "unexpected_syntax_target_path";
     return null;
