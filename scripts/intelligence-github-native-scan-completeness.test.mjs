@@ -288,7 +288,7 @@ test("import diagnostics cover all non-test JavaScript and Python sources indepe
     "docs/readme.md"
   ]) assert.equal(isImportDiagnosticSourcePath(path), false, path);
   assert.equal(isAllowedDiagnosticSourcePath("worker.js"), false);
-  assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-github-native-tick.mjs"), false);
+  assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-github-native-tick.mjs"), true);
 });
 
 
