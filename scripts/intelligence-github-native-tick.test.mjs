@@ -1,3 +1,28 @@
+test("confirms exact-path deterministic findings only with same-SHA rule evidence", async () => {
+  const { createHash } = await import("node:crypto");
+  const baseSha = "b".repeat(40);
+  const targetPath = "scripts/example.js";
+  const rootCauseKey = "finding:standalone_debugger_statement";
+  const findingCodes = ["standalone_debugger_statement"];
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+  })).digest("hex");
+  const taskResult = { executed: true, status: "completed", result: { success: true, evidence: {
+    baseSha, diagnostic: { rootCauseKey, targetPath, findingCodes, digest },
+    verification: { status: "confirmed", checks: [{
+      path: targetPath, ruleId: "remove-standalone-debugger-v1", matchedCount: 1,
+      sourceSha256: "c".repeat(64), passed: true
+    }] }
+  } } };
+  const findings = [{ severity: "medium", code: findingCodes[0], targetPath }];
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings })?.finding_code, findingCodes[0]);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha: "d".repeat(40), findings }), null);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings: [] }), null);
+  const bad = structuredClone(taskResult);
+  bad.result.evidence.verification.checks[0].matchedCount = 2;
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(bad, { baseSha, findings }), null);
+});
+
 test("bounded repair Worker transport is recognized only behind the explicit quota-gated AI mission guard", () => {
   const workflow = [
     "MEHRAN_WORKER_BASE_URL: https://example.workers.dev",
