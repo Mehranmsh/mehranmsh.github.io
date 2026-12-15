@@ -548,3 +548,28 @@ test("tick does not enqueue a duplicate repair while a previous repair PR awaits
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("recent mission findings preserve and classify their concrete failure code without enabling automatic repair", () => {
+  const finding = {
+    severity: "medium",
+    code: "recent_github_native_mission_failure",
+    failureCode: "isolated_test_authoring_failed",
+    detail: "bounded test-authoring failure"
+  };
+  const classification = classifyGithubNativeFinding(finding);
+  assert.equal(classification.code, "isolated_test_authoring_failed");
+  assert.equal(classification.lane, "manual_review");
+  assert.equal(classification.automated, false);
+
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha: "a".repeat(40),
+    findings: [finding]
+  });
+  assert.equal(result.mission.mode, "read_only_diagnostic");
+  assert.equal(result.mission.ai_required, false);
+  assert.equal(result.mission.d1_required, false);
+  assert.equal(result.mission.findings[0].code, "recent_github_native_mission_failure");
+  assert.equal(result.mission.findings[0].failureCode, "isolated_test_authoring_failed");
+  assert.equal(result.mission.findings[0].repairability.code, "isolated_test_authoring_failed");
+});
