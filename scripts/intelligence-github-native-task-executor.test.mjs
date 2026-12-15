@@ -70,7 +70,7 @@ test("diagnostic inspection hashes source and verifies a reported JavaScript syn
   const task = makeTask({ action_type: "diagnostic_finding_inspection",
     payload: { paths: ["scripts/broken.mjs"], diagnostic: {
       rootCauseKey: "source_syntax", findingCodes: ["critical_source_syntax_invalid"],
-      severity: "high", digest: "d".repeat(64)
+      severity: "high", targetPath: "scripts/broken.mjs", digest: "d".repeat(64)
     }}
   });
   const result = executeGithubNativeTask(task);
@@ -87,7 +87,7 @@ test("diagnostic inspection rejects symlinked files even when their target is re
     action_type: "diagnostic_finding_inspection",
     payload: { paths: ["scripts/escape.mjs"], diagnostic: {
       rootCauseKey: "source_syntax", findingCodes: ["critical_source_syntax_invalid"],
-      severity: "high", digest: "e".repeat(64)
+      severity: "high", targetPath: "scripts/escape.mjs", digest: "e".repeat(64)
     }}
   })), /file_not_regular_or_too_large/);
 }));
