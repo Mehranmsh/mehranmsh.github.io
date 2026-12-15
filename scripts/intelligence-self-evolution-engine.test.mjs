@@ -15,6 +15,7 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
       "scripts/intelligence-github-native-queue.mjs",
       "scripts/intelligence-github-native-repair-runner.mjs",
       "scripts/intelligence-new-capability.mjs",
+      "scripts/intelligence-agent.mjs",
       "scripts/test-intelligence-helper.mjs",
       "scripts/test-staging-ui.py",
       "scripts/intelligence-covered.mjs",
@@ -29,15 +30,18 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
         ? 'on:\n  schedule:\n    - cron: "' + (path.endsWith("bounded-repair.yml") ? "40 * * * *" : "20 * * * *") + '"\n'
         : path.endsWith("aggregate-contract.test.mjs")
           ? 'import { covered } from "./intelligence-covered.mjs";\n'
-          : "export const ready = true;\n");
+          : path.endsWith("intelligence-agent.mjs")
+            ? "async function main() {}\nmain();\n"
+            : "export const ready = true;\n");
     }
     const report = buildIntelligenceSelfEvolutionAssessment({ root });
     assert.equal(report.mode, "read_only_self_evolution_assessment");
     assert.equal(report.summary.missingCoreComponents, 0);
-    assert.equal(report.summary.sourceFiles, 5);
+    assert.equal(report.summary.sourceFiles, 6);
     assert.ok(report.capabilities.orchestration >= 1);
     assert.ok(report.backlog.some(item => item.evidence.includes("scripts/intelligence-new-capability.mjs")));
-    assert.ok(report.backlog.some(item => item.targetPath === "scripts/intelligence-new-capability.test.mjs"));
+    assert.ok(report.backlog.some(item => item.targetPath === "scripts/intelligence-new-capability.test.mjs" && item.sourceHasExports === true));
+    assert.ok(report.backlog.some(item => item.sourcePath === "scripts/intelligence-agent.mjs" && item.sourceHasExports === false));
     assert.equal(report.backlog.some(item => item.sourcePath === "scripts/intelligence-covered.mjs"), false);
     assert.equal(report.backlog.some(item => item.sourcePath.startsWith("scripts/test-")), false);
     assert.equal(report.guardrails.sourceMutation, false);
