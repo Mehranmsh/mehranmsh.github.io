@@ -82,7 +82,7 @@ export function listGithubNativeMissions(status = "queued") {
     });
 }
 
-export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], runId = "" } = {}) {
+export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], runId = "", diagnosticVerification = null } = {}) {
   const actionable = findings.filter(item => item?.severity === "high" || item?.severity === "medium");
   if (!actionable.length) return { skipped: true, reason: "no_actionable_findings" };
 
@@ -180,6 +180,15 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
       inspect_paths: repairable ? repairTargetPaths : ["@app-inventory"]
     },
     repairability,
+    ...(diagnosticVerification && typeof diagnosticVerification === "object" ? {
+      diagnostic_verification: {
+        status: diagnosticVerification.status,
+        base_sha: diagnosticVerification.base_sha,
+        target_path: diagnosticVerification.target_path,
+        finding_code: diagnosticVerification.finding_code,
+        digest: diagnosticVerification.digest
+      }
+    } : {}),
     findings: actionable.slice(0, 5).map(item => ({
       repairability: classifyGithubNativeFinding(item),
       severity: item.severity === "high" ? "high" : "medium",
