@@ -301,9 +301,22 @@ export function validateNewTestFileDiff({ baseSha, targetPath, summary, diff }) 
   if (typeof diff !== "string" || !diff.endsWith("\n") || diff.includes("\r")) {
     return fail("patch_encoding_invalid");
   }
-  const lines = diff.slice(0, -1).split("\n");
+  let lines = diff.slice(0, -1).split("\n");
+  // Providers sometimes wrap a valid unified diff in a Markdown fence or emit
+  // Git's standard new-file metadata. Strip only exact wrappers/metadata for
+  // this one expected path; never accept a different file or extra file block.
+  if (lines[0] === "```diff" && lines[lines.length - 1] === "```") {
+    lines = lines.slice(1, -1);
+  }
+  while (lines[0] === "") lines.shift();
   const expectedOldHeader = "--- a/" + targetPath;
   const standardNewFileHeader = "--- /dev/null";
+  const expectedGitHeader = "diff --git a/" + targetPath + " b/" + targetPath;
+  if (lines[0] === expectedGitHeader) {
+    lines.shift();
+    if (lines[0] === "new file mode 100644") lines.shift();
+    if (/^index 0{7,40}\.\.[0-9a-f]{7,40}(?: 100644)?$/.test(lines[0] || "")) lines.shift();
+  }
   if ((lines[0] !== expectedOldHeader && lines[0] !== standardNewFileHeader) ||
       lines[1] !== "+++ b/" + targetPath) {
     return fail("new_test_file_must_be_additive_from_line_one");
