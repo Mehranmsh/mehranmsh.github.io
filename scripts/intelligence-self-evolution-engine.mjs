@@ -144,12 +144,16 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
   files.sort();
 
   const sourceSet = new Set(files);
+  const testFiles = [];
+  for (const directory of SOURCE_ROOTS) walkTestFiles(join(root, directory), root, testFiles);
+  const aggregateTestCoverage = collectAggregateTestCoverage(root, testFiles, sourceSet);
   const capabilities = new Map();
   const uncovered = [];
   for (const path of files) {
     const capability = classifyCapability(path);
     capabilities.set(capability, (capabilities.get(capability) || 0) + 1);
-    const hasTest = pairedTestCandidates(path).some(candidate => existsSync(join(root, candidate))) ||\n      aggregateTestCoverage.has(path);
+    const hasTest = pairedTestCandidates(path).some(candidate => existsSync(join(root, candidate))) ||
+      aggregateTestCoverage.has(path);
     if (!hasTest && path.startsWith("scripts/")) {
       uncovered.push({ path, capability, priority: /intelligence-(?:github-native|self-improvement|repair|mission)/i.test(path) ? "high" : "medium" });
     }
