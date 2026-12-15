@@ -514,7 +514,7 @@ test("recent failure findings preserve only allowlisted non-test repair targets"
   ], { nowMs: Date.parse("2026-12-15T13:00:00.000Z") });
 
   assert.equal(result.findings[0].targetPath, "scripts/application.mjs");
-  assert.match(result.findings[0].detail, /@ scripts\\/application\\.mjs/);
+  assert.match(result.findings[0].detail, /@ scripts\/application\.mjs/);
   assert.equal(Object.hasOwn(result.findings[1], "targetPath"), false);
   assert.equal(JSON.stringify(result).includes("scripts/private-key.js"), false);
 });
