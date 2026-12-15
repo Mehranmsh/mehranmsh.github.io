@@ -5,7 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative, extname, basename } from "node:path";
+import { join, relative, extname, basename, dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { planNextSelfEvolutionMission } from "./intelligence-self-evolution-mission-planner.mjs";
 
@@ -20,6 +20,7 @@ const SOURCE_EXTENSIONS = new Set([".mjs", ".js", ".cjs", ".py"]);
 const TEST_SUFFIX = /(?:\.test|\.spec|[-_]test)$/i;
 const EXCLUDED_DIRS = new Set(["node_modules", "vendor", "dist", "build", "coverage", ".git", ".next", ".cache"]);
 const MAX_SOURCE_FILES = 3000;
+const MAX_TEST_FILES = 5000;
 const MAX_DEPTH = 8;
 
 const CORE_REQUIREMENTS = Object.freeze([
@@ -86,6 +87,47 @@ function walkSources(root, rootPath, files, depth = 0) {
   }
 }
 
+function walkTestFiles(root, rootPath, files, depth = 0) {
+  if (depth > MAX_DEPTH || files.length >= MAX_TEST_FILES || !existsSync(root)) return;
+  let entries;
+  try { entries = readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)); }
+  catch { return; }
+  for (const entry of entries) {
+    if (files.length >= MAX_TEST_FILES) return;
+    if (entry.name.startsWith(".") || EXCLUDED_DIRS.has(entry.name)) continue;
+    const absolute = join(root, entry.name);
+    if (entry.isDirectory()) walkTestFiles(absolute, rootPath, files, depth + 1);
+    else if (entry.isFile()) {
+      const path = relative(rootPath, absolute).split("\\\\").join("/");
+      if (SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && isTestFile(path)) files.push(path);
+    }
+  }
+}
+
+function collectAggregateTestCoverage(root, testFiles, sourceSet) {
+  const covered = new Set();
+  const importPattern = /(?:\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\brequire\\s*\\(\\s*)["']([^"']+)["']/g;
+  const extensions = [".mjs", ".js", ".cjs", ".py"];
+  for (const testPath of testFiles) {
+    let source;
+    try { source = readFileSync(join(root, testPath), "utf8"); }
+    catch { continue; }
+    importPattern.lastIndex = 0;
+    for (const match of source.matchAll(importPattern)) {
+      const specifier = match[1];
+      if (!specifier.startsWith(".")) continue;
+      const absolute = resolve(root, dirname(testPath), specifier);
+      const candidates = [absolute, ...extensions.map(extension => absolute + extension),
+        ...extensions.map(extension => join(absolute, "index" + extension))];
+      for (const candidate of candidates) {
+        const relativePath = relative(root, candidate).split("\\\\").join("/");
+        if (sourceSet.has(relativePath)) covered.add(relativePath);
+      }
+    }
+  }
+  return covered;
+}
+
 function workflowSignals(path) {
   if (!existsSync(path)) return { exists: false, scheduled: false, cron: [] };
   const source = readFileSync(path, "utf8");
@@ -107,7 +149,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
   for (const path of files) {
     const capability = classifyCapability(path);
     capabilities.set(capability, (capabilities.get(capability) || 0) + 1);
-    const hasTest = pairedTestCandidates(path).some(candidate => existsSync(join(root, candidate)));
+    const hasTest = pairedTestCandidates(path).some(candidate => existsSync(join(root, candidate))) ||\n      aggregateTestCoverage.has(path);
     if (!hasTest && path.startsWith("scripts/")) {
       uncovered.push({ path, capability, priority: /intelligence-(?:github-native|self-improvement|repair|mission)/i.test(path) ? "high" : "medium" });
     }
