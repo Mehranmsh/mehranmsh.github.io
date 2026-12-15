@@ -242,3 +242,33 @@ test("retries an isolated generated-test failure once after the base SHA advance
     assert.equal(saved.base_sha, "b".repeat(40));
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("a stale queued test-authoring mission does not block a fresh mission for the current base", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-stale-queued-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const assessment = {
+      mode: "read_only_self_evolution_assessment", digest: "fresh-assessment",
+      backlog: [{
+        id: "test_coverage_abcdef123456", priority: "high",
+        sourcePath: "scripts/sample.mjs", targetPath: "scripts/sample.test.mjs",
+        objective: "Add focused tests for the sample module."
+      }]
+    };
+    writeFileSync("intelligence/github-native/queue/stale.json", JSON.stringify({
+      id: "evolution-stale", backlog_id: "test_coverage_abcdef123456",
+      mode: "bounded_test_authoring", status: "queued", base_sha: "a".repeat(40),
+      scope: { lane: "test_authoring" }
+    }));
+    const currentBase = "b".repeat(40);
+    const result = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: currentBase });
+    assert.equal(result.queued, true);
+    const missions = readdirSync("intelligence/github-native/queue").map(name =>
+      JSON.parse(readFileSync(join("intelligence/github-native/queue", name), "utf8")));
+    assert.equal(missions.length, 2, "stale history is preserved beside the fresh mission");
+    assert.equal(missions.filter(mission => mission.base_sha === currentBase).length, 1);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
