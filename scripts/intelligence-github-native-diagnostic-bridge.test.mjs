@@ -51,6 +51,23 @@ test("binds syntax diagnosis to one exact JavaScript target and hashes that targ
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
+test("refuses syntax diagnosis when the exact finding-to-path link is missing", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-unlinked-syntax-"));
+  try {
+    process.chdir(root);
+    const result = buildDiagnosticInspectionTask({ runId: "24680", diagnostics: {
+      baseSha: "d".repeat(40),
+      findingGroups: [{ rootCauseKey: "source_syntax", maxSeverity: "high",
+        findingCodes: ["critical_source_syntax_invalid"],
+        affectedTargets: ["scripts/a.mjs", "scripts/z.mjs"] }]
+    }});
+    assert.equal(result.queued, false);
+    assert.equal(result.reason, "diagnostic_provenance_incomplete");
+    assert.equal(readdirSync("intelligence/github-native/tasks/queued", { withFileTypes: true }).length, 0);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
 test("does not enqueue low severity or unscoped findings", () => {
   assert.equal(buildDiagnosticInspectionTask({ runId: "1", diagnostics: {
     baseSha: "a".repeat(40), findingGroups: [{ rootCauseKey: "x", maxSeverity: "low",
