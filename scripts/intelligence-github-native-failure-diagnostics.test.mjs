@@ -431,3 +431,26 @@ test("classifies common generated-test module export failures from sanitized tai
   assert.equal(JSON.stringify(result).includes("resolveTargetPath"), false);
   assert.equal(JSON.stringify(result).includes("private-detail"), false);
 });
+
+
+test("classifies ReferenceError from isolated generated-test evidence without exposing raw output", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "reference1",
+      created_at: "2026-12-15T00:10:00.000Z",
+      outcome: {
+        error: "isolated_new_test_not_verified_pass:test_failure_unclassified",
+        failure_evidence: {
+          failureClass: "test_failure_unclassified",
+          exitCode: 1,
+          valid: true,
+          passed: false,
+          summary: { total: 1, passed: 0, failed: 1 },
+          stdoutTail: "ReferenceError: describe is not defined"
+        }
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-15T00:20:00.000Z") });
+  assert.equal(result.failures[0].isolatedTestFailure.failureClass, "reference_error");
+  assert.equal(JSON.stringify(result).includes("describe is not defined"), false);
+});
