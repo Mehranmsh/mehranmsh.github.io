@@ -10,8 +10,25 @@ import {
   isAllowedGithubNativeRepairTarget,
   executeNextGithubNativeRepair,
   buildRepairTargetValidationCommand,
-  reconcileAwaitingMergeMissions
+  reconcileAwaitingMergeMissions,
+  buildGithubNativeRepairRunnerResult
 } from "./intelligence-github-native-repair-runner.mjs";
+
+
+test("repair runner combines reconciliation and mission outcome into one parseable JSON document", () => {
+  const result = buildGithubNativeRepairRunnerResult(
+    { checked: 2, completed: 1, failed: 0, still_open: 1, unavailable: 0 },
+    { success: true, skipped: true, reason: "no_bounded_repair_mission" }
+  );
+  const serialized = JSON.stringify(result);
+  const parsed = JSON.parse(serialized);
+  assert.equal(parsed.success, true);
+  assert.equal(parsed.skipped, true);
+  assert.equal(parsed.reason, "no_bounded_repair_mission");
+  assert.deepEqual(parsed.reconciliation, {
+    checked: 2, completed: 1, failed: 0, still_open: 1, unavailable: 0
+  });
+});
 
 test("repair runner refuses test fixtures and test directories as autonomous targets", () => {
   for (const path of [
