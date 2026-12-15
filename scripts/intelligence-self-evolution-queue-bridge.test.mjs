@@ -272,3 +272,29 @@ test("a stale queued test-authoring mission does not block a fresh mission for t
     assert.equal(missions.filter(mission => mission.base_sha === currentBase).length, 1);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+test("retries a rejected new-test diff only after the generator base advances", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-diff-retry-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: "test_coverage_abcdef123456", priority: "high",
+        sourcePath: "scripts/sample.mjs", targetPath: "scripts/sample.test.mjs",
+        objective: "Add focused tests for the sample module."
+      }]
+    };
+    writeFileSync("intelligence/github-native/failed/rejected-diff.json", JSON.stringify({
+      backlog_id: "test_coverage_abcdef123456", base_sha: "a".repeat(40),
+      outcome: { error: "new_test_file_must_be_additive_from_line_one" }
+    }));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "a".repeat(40) }).queued, false);
+    const changed = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) });
+    assert.equal(changed.queued, true);
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
+    assert.equal(saved.base_sha, "b".repeat(40));
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
