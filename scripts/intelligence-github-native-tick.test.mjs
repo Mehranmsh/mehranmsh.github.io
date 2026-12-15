@@ -8,7 +8,8 @@ test("confirms exact-path deterministic findings only with same-SHA rule evidenc
     baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
   })).digest("hex");
   const taskResult = { executed: true, status: "completed", result: { success: true, evidence: {
-    baseSha, diagnostic: { rootCauseKey, targetPath, findingCodes, digest },
+    baseSha, files: [{ path: targetPath, sha256: "c".repeat(64) }],
+    diagnostic: { rootCauseKey, targetPath, findingCodes, digest },
     verification: { status: "confirmed", checks: [{
       path: targetPath, ruleId: "remove-standalone-debugger-v1", matchedCount: 1,
       sourceSha256: "c".repeat(64), passed: true
