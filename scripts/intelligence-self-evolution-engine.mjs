@@ -47,7 +47,8 @@ function classifyCapability(path) {
 
 function isTestFile(path) {
   const name = basename(path);
-  return TEST_SUFFIX.test(name.replace(/\.[^.]+$/, ""));
+  const stem = name.replace(/\.[^.]+$/, "");
+  return /^test[-_]/i.test(stem) || TEST_SUFFIX.test(stem);
 }
 
 export function testTargetPathForSource(path) {
