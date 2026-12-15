@@ -158,7 +158,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
       let sourceHasExports = false;
       try {
         const source = readFileSync(join(root, path), "utf8");
-        sourceHasExports = /^[\\t ]*export(?:\\s|\\{|\\*)/m.test(source);
+        sourceHasExports = /^[\t ]*export(?:\s|\{|\*)/m.test(source);
       } catch {}
       uncovered.push({
         path, capability, sourceHasExports,
