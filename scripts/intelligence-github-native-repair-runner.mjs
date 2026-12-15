@@ -363,16 +363,11 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       throw new Error("pull_request_url_unverified");
     }
 
-    const autoMergeEnabled = process.env.MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED === "true";
-    const autoMerge = autoMergeEnabled
-      ? run("gh", ["pr", "merge", prUrl, "--auto", "--squash", "--delete-branch"], {
-          timeout: 60000, allowFailure: true
-        })
-      : { status: 1, stdout: "", stderr: "auto_merge_disabled_by_policy" };
-    const autoMergeQueued = autoMerge.status === 0;
+    // Automatic merge is prohibited; every repair PR requires human review.
+    const autoMergeQueued = false;
     const outcome = {
       success: true, proposal_created: true,
-      ...(!autoMergeQueued ? { error: autoMergeEnabled ? "pull_request_created_but_auto_merge_not_queued" : "auto_merge_disabled_by_policy" } : {}),
+      ...(!autoMergeQueued ? { error: "auto_merge_disabled_by_policy" } : {}),
       mission_id: mission.id, mode: aiRequired ? "github_native_ai_repair" : "github_native_deterministic_repair",
       d1_required: false, ai_required: aiRequired, repair_rule: route.repairRuleId || null,
       ...(aiRequired ? {
