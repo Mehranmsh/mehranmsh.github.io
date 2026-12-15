@@ -883,12 +883,11 @@ export function findSingleTrailingWhitespaceLines(sourceFiles, readSource = path
 /** Resolve explicit Python relative imports without importing or executing modules. */
 /** True only for application source files eligible for diagnostic repair routing. */
 export function isAllowedDiagnosticSourcePath(path) {
-  return typeof path === "string" &&
-    /\.(?:mjs|js|cjs|py)$/i.test(path) &&
-    path !== "worker.js" &&
-    !isTestSourcePath(path) &&
-    isAllowedAIPatchTarget(path) &&
-    isAllowedPatchPath(path);
+  if (typeof path !== "string" || !/\.(?:mjs|js|cjs|py)$/i.test(path) ||
+      path === "worker.js" || isTestSourcePath(path) || !isAllowedPatchPath(path)) return false;
+  // Preserve the established repair scope for ordinary application files.
+  // Intelligence modules require the narrower exact diagnostic-core allowlist.
+  return !/^scripts\/intelligence-/i.test(path) || isAllowedAIPatchTarget(path);
 }
 
 /** Import diagnostics cover every scanned application source; repair eligibility stays separate. */
