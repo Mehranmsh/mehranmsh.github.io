@@ -2,7 +2,8 @@
  * Executes one allowlisted GitHub-native task from the checked-out repository.
  * No D1, AI, network access, deployment, merge, or user-provided shell commands.
  */
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync, statSync, lstatSync, realpathSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import {
@@ -26,11 +27,22 @@ const SECRET_PATTERNS = [
 ];
 
 function safeFile(path) {
+  if (typeof path !== "string" || !path || path.startsWith("/") || path.includes("\\") ||
+      path.split("/").some(part => !part || part === "." || part === "..")) {
+    throw new Error("invalid_inspection_path");
+  }
   const full = resolve(ROOT(), path);
-  if (!SAFE_ROOTS.some(root => full === resolve(ROOT(), root) || full.startsWith(resolve(ROOT(), root) + "/"))) throw new Error("path_outside_allowlist");
-  const st = statSync(full);
-  if (!st.isFile() || st.size > MAX_FILE_BYTES) throw new Error("file_not_regular_or_too_large");
-  return full;
+  const root = SAFE_ROOTS.map(name => resolve(ROOT(), name))
+    .find(candidate => full.startsWith(candidate + "/"));
+  if (!root) throw new Error("path_outside_allowlist");
+  const linkInfo = lstatSync(full);
+  if (linkInfo.isSymbolicLink() || !linkInfo.isFile() || linkInfo.size > MAX_FILE_BYTES) {
+    throw new Error("file_not_regular_or_too_large");
+  }
+  const real = realpathSync(full);
+  const realRoot = realpathSync(root);
+  if (!real.startsWith(realRoot + "/")) throw new Error("resolved_path_outside_allowlist");
+  return real;
 }
 function walk(dir, out = []) {
   if (out.length >= MAX_FILES) return out;
@@ -53,7 +65,7 @@ function inspect(paths) {
   }).slice(0, MAX_FILES);
   const records = files.map(full => {
     const content = readFileSync(full, "utf8");
-    return { path: relative(ROOT(), full).replaceAll("\\", "/"), bytes: Buffer.byteLength(content), lines: content.split("\n").length };
+    return { path: relative(ROOT(), full).replaceAll("\\", "/"), bytes: Buffer.byteLength(content), lines: content.split("\n").length, sha256: createHash("sha256").update(content).digest("hex") };
   });
   return { files: records, total_files: records.length, total_bytes: records.reduce((n,x)=>n+x.bytes,0) };
 }
@@ -115,8 +127,26 @@ export function executeGithubNativeTask(task) {
     }
     case "diagnostic_finding_inspection": {
       const inspected = inspect(task.payload.paths);
+      const codes = task.payload.diagnostic?.findingCodes || [];
+      let verification = { status: "inconclusive", checks: [], reason: "no_supported_verifier_for_finding_code" };
+      if (codes.includes("source_syntax_invalid")) {
+        const candidates = inspected.files.filter(file => /\.(?:mjs|js|cjs)$/.test(file.path)).slice(0, 6);
+        if (candidates.length) {
+          const checks = candidates.map(file => {
+            const result = spawnSync(process.execPath, ["--check", resolve(ROOT(), file.path)], {
+              cwd: ROOT(), encoding: "utf8", timeout: 15000,
+              maxBuffer: 128 * 1024, env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
+            });
+            return { path: file.path, passed: result.status === 0,
+              error_code: result.error?.code || null, exit_code: result.status,
+              stderr: String(result.stderr || "").slice(-1200) };
+          });
+          verification = { status: checks.some(check => check.passed) ? "partially_verified" :
+            checks.every(check => check.error_code === null) ? "confirmed" : "inconclusive", checks };
+        }
+      }
       return { success: true, evidence: { verified: true, baseSha: task.base_sha,
-        diagnostic: task.payload.diagnostic, ...inspected } };
+        diagnostic: task.payload.diagnostic, verification, ...inspected } };
     }
     case "run_repository_tests": {
       if (task.payload.baseSha !== task.base_sha) throw new Error("test_base_sha_mismatch");
