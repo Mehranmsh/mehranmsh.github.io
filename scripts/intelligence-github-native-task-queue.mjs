@@ -112,16 +112,26 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
   const recovered = [];
   for (const path of taskFiles("leased")) {
     const task = readJson(path);
-    if (!Number.isFinite(Date.parse(task.lease_expires_at || "")) || Date.parse(task.lease_expires_at) > now) continue;
+    const terminalPath = join(dir(task.status === "completed" ? "completed" : "failed"), task.id + ".json");
+    // A previous process may have written the terminal record and stopped
+    // before retiring its lease file. Never resurrect terminal work.
+    if (["completed", "failed"].includes(task.status) || existsSync(terminalPath)) {
+      renameSync(path, path + ".terminal-reconciled");
+      continue;
+    }
+    const expiry = Date.parse(task.lease_expires_at || "");
+    const leaseIsValid = typeof task.lease_token === "string" && task.lease_token.length > 0 &&
+      Number.isFinite(expiry) && expiry > now;
+    if (leaseIsValid) continue;
     const nextStatus = task.attempts >= task.max_attempts ? "failed" : "queued";
-    const next = { ...task, status: nextStatus, last_error_code: "lease_expired", lease_token: null, lease_expires_at: null };
+    const next = {
+      ...task, status: nextStatus,
+      last_error_code: task.lease_token ? "lease_expired" : "incomplete_claim_recovered",
+      lease_token: null, lease_expires_at: null
+    };
     const destination = join(dir(nextStatus), task.id + ".json");
     writeAtomic(destination, next);
-    const current = join(dir("leased"), task.id + ".json");
-    if (existsSync(current)) {
-      const latest = readJson(current);
-      if (latest.lease_token === task.lease_token) renameSync(current, current + ".expired");
-    }
+    renameSync(path, path + ".recovered");
     recovered.push({ taskId: task.id, status: nextStatus });
   }
   return recovered;
