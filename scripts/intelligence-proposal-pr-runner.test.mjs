@@ -36,7 +36,7 @@ test("a failed isolated run can request one evidence-based retry and successful 
   assert.match(source, /item\?\.state === "open" &&/);
   assert.doesNotMatch(source, /item\?\.state === "open" && item\?\.draft === true/);
   assert.match(source, /remains open for manual review and must never be merged automatically/);
-  assert.doesNotMatch(source, /wrangler\\s+deploy|cloudflare.{0,40}deploy/i);
+  assert.doesNotMatch(source, /wrangler\s+deploy|cloudflare.{0,40}deploy/i);
   assert.doesNotMatch(source, /pulls\/[^"]+\/merge/);
 });
 
