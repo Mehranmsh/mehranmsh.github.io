@@ -1146,7 +1146,7 @@ test("test-authoring accepts exact Git new-file metadata without relaxing additi
   assert.equal(result.ok, true, result.code);
   assert.equal(result.validation.additions, 3);
   assert.equal(result.validation.deletions, 0);
-  assert.match(result.artifact.diff, /^--- a\\/scripts\\/example\\.test\\.mjs\\n\\+\\+\\+ b\\/scripts\\/example\\.test\\.mjs/);
+  assert.match(result.artifact.diff, /^--- a\/scripts\/example\.test\.mjs\n\+\+\+ b\/scripts\/example\.test\.mjs/);
 });
 
 test("test-authoring still rejects unified-diff context and deletion lines", async () => {
