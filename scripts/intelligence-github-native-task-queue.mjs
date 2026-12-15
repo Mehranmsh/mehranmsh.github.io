@@ -112,10 +112,10 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
   const recovered = [];
   for (const path of taskFiles("leased")) {
     const task = readJson(path);
-    const terminalPath = join(dir(task.status === "completed" ? "completed" : "failed"), task.id + ".json");
+    const terminalPaths = ["completed", "failed"].map(status => join(dir(status), task.id + ".json"));
     // A previous process may have written the terminal record and stopped
     // before retiring its lease file. Never resurrect terminal work.
-    if (["completed", "failed"].includes(task.status) || existsSync(terminalPath)) {
+    if (["completed", "failed"].includes(task.status) || terminalPaths.some(existsSync)) {
       renameSync(path, path + ".terminal-reconciled");
       continue;
     }
