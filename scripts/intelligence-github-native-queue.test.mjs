@@ -174,7 +174,7 @@ test("single safe JavaScript syntax and import findings become bounded AI repair
 
 test("complex repair findings remain manual-review without a configured GitHub-only AI provider", async () => {
   const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
-  for (const targetPath of ["worker.js", "scripts/intelligence-github-native-tick.mjs", "scripts/example.test.mjs"]) {
+  for (const targetPath of ["worker.js", "scripts/example.test.mjs"]) {
     const result = buildGithubNativeSelfRepairMission({
       baseSha: "a".repeat(40),
       findings: [{ severity: "high", code: "critical_source_syntax_invalid", targetPath, detail: "syntax failure" }]
@@ -185,6 +185,26 @@ test("complex repair findings remain manual-review without a configured GitHub-o
   }
 });
 
+
+test("selected diagnostic core findings create a bounded quota-gated repair mission", () => {
+  const targetPath = "scripts/intelligence-github-native-tick.mjs";
+  const finding = {
+    severity: "high", code: "critical_source_syntax_invalid",
+    targetPath, detail: targetPath + ": invalid syntax"
+  };
+  const classification = classifyGithubNativeFinding(finding);
+  assert.equal(classification.lane, "ai_assisted");
+  assert.equal(classification.automated, true);
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha: "d".repeat(40), findings: [finding], runId: "diagnostic-core-repair"
+  });
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(result.mission.scope.patch_target_path, targetPath);
+  assert.equal(result.mission.scope.ai_patch_allowed, true);
+  assert.equal(result.mission.ai_required, true);
+  assert.equal(result.mission.d1_required, false);
+  assert.equal(result.mission.scope.allowed_actions.includes("propose_code_patch"), true);
+});
 
 test("every diagnostic finding has an explicit repairability lane", async () => {
   const { classifyGithubNativeFinding, summarizeGithubNativeRepairability } = await import("./intelligence-github-native-queue.mjs");

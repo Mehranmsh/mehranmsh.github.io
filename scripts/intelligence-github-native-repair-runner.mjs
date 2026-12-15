@@ -14,7 +14,7 @@ import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
 import { buildDeterministicRepairBatch } from "./intelligence-deterministic-repair-batch.mjs";
 import { applyValidatedPatchInMemory, applyValidatedPatchesInMemory } from "./intelligence-patch-apply.mjs";
-import { isAllowedPatchPath, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { generateGithubNativeAIProposal, safeWorkerDiagnostic } from "./intelligence-github-native-ai-transport.mjs";
 import {
   GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR,
@@ -42,10 +42,12 @@ function run(command, args, { cwd, timeout = 120000, allowFailure = false } = {}
 }
 
 export function isAllowedGithubNativeRepairTarget(path) {
+  // Repair execution must honor the same exact AI/control-plane allowlist used
+  // during mission admission; a broad scripts/ prefix is not sufficient.
   // Python and JSON have dedicated offline validators in the isolated image.
-  // Other formats remain blocked until an appropriate parser is installed.
   return typeof path === "string" &&
     /\.(?:mjs|js|cjs|py|json)$/i.test(path) &&
+    isAllowedAIPatchTarget(path) &&
     isAllowedPatchPath(path) &&
     !isTestSourcePath(path);
 }

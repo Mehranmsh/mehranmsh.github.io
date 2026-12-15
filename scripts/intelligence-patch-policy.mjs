@@ -9,6 +9,15 @@ const FORBIDDEN_PATCH_PATH = /(?:^|\/)(?:wrangler[^/]*|(?:auth|security|identity
 const PROTECTED_CONTROL_PLANE = /^scripts\/intelligence-(?:agent|capabilities|patch-policy|patch-apply|patch-artifact|patch-generation(?:-service)?|private-patch-store|proposal-pr-runner|proposal-pr-integrity|ai-policy|ai-budget-policy|checkpoint|mission-generator-policy|self-improvement)\.mjs$/i;
 const PROTECTED_RECOVERY_SUPERVISOR = /^scripts\/intelligence-recovery-supervisor(?:\.test)?\.cjs$/i;
 const PROTECTED_QUALITY_GATE = /^scripts\/quality-check\.py$/i;
+const AUTONOMY_DIAGNOSTIC_REPAIR_TARGETS = new Set([
+  "scripts/intelligence-diagnostic-clustering.mjs",
+  "scripts/intelligence-executor-diagnostics.mjs",
+  "scripts/intelligence-failure-stage.mjs",
+  "scripts/intelligence-github-native-failure-diagnostics.mjs",
+  "scripts/intelligence-github-native-tick.mjs",
+  "scripts/intelligence-repair-routing.mjs",
+  "scripts/intelligence-scheduler-diagnostics.mjs"
+]);
 export function isTestSourcePath(path) {
   if (typeof path !== "string") return false;
   const segments = path.split("/");
@@ -74,10 +83,14 @@ export function isAllowedAIPatchTarget(path) {
     /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path) &&
     !path.split("/").includes("..") &&
     !isTestSourcePath(path) &&
-    !/^scripts\/intelligence-/i.test(path) &&
+    (AUTONOMY_DIAGNOSTIC_REPAIR_TARGETS.has(path) || !/^scripts\/intelligence-/i.test(path)) &&
     isAllowedPatchPath(path);
 }
 
+export function isAllowedAutonomyDiagnosticRepairTarget(path) {
+  return typeof path === "string" && AUTONOMY_DIAGNOSTIC_REPAIR_TARGETS.has(path) &&
+    isAllowedAIPatchTarget(path);
+}
 // A separate, narrowly scoped lane for authoring regression tests.
 // This does not widen the ordinary AI repair target policy.
 export function isAllowedTestAuthoringTarget(path) {

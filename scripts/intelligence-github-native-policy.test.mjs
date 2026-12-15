@@ -275,8 +275,9 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
       item.code === "embedded_html_script_syntax_invalid" && item.detail.startsWith("index.html#inline-script-1:")
     ));
     assert.equal(observed.findings.some(item =>
-      item.code === "relative_import_target_missing" && item.detail.includes("missing-module.mjs")
-    ), false);
+      item.code === "relative_import_target_missing" && item.detail.includes("missing-module.mjs") &&
+      item.targetPath === "scripts/intelligence-github-native-tick.mjs"
+    ), true);
     const inlineImportFinding = observed.findings.find(item =>
       item.code === "protected_relative_import_target_missing" &&
       item.detail.startsWith("index.html#inline-script-2 ->") &&

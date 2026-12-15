@@ -265,7 +265,7 @@ test("diagnostic source scope excludes protected, test, Python, and non-allowlis
   assert.equal(isAllowedDiagnosticSourcePath("scripts/app.mjs"), true);
   assert.equal(isAllowedDiagnosticSourcePath("src/app.js"), true);
   assert.equal(isAllowedDiagnosticSourcePath("worker.js"), false);
-  assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-github-native-tick.mjs"), false);
+  assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-github-native-tick.mjs"), true);
   assert.equal(isAllowedDiagnosticSourcePath("scripts/app.test.mjs"), false);
   assert.equal(isAllowedDiagnosticSourcePath("scripts/test-fixture.js"), false);
   assert.equal(isAllowedDiagnosticSourcePath("ai-singer/pkg/worker.py"), false);
@@ -288,7 +288,7 @@ test("import diagnostics cover all non-test JavaScript and Python sources indepe
     "docs/readme.md"
   ]) assert.equal(isImportDiagnosticSourcePath(path), false, path);
   assert.equal(isAllowedDiagnosticSourcePath("worker.js"), false);
-  assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-github-native-tick.mjs"), false);
+  assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-github-native-tick.mjs"), true);
 });
 
 

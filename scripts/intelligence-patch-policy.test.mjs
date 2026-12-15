@@ -107,6 +107,33 @@ test("AI patch target policy supports isolated Python and JSON source files with
   }
 });
 
+test("only explicitly selected diagnostic core modules enter the bounded AI repair allowlist", () => {
+  const allowed = [
+    "scripts/intelligence-diagnostic-clustering.mjs",
+    "scripts/intelligence-executor-diagnostics.mjs",
+    "scripts/intelligence-failure-stage.mjs",
+    "scripts/intelligence-github-native-failure-diagnostics.mjs",
+    "scripts/intelligence-github-native-tick.mjs",
+    "scripts/intelligence-repair-routing.mjs",
+    "scripts/intelligence-scheduler-diagnostics.mjs"
+  ];
+  for (const path of allowed) {
+    assert.equal(isAllowedAIPatchTarget(path), true, path);
+    assert.equal(isAllowedPatchPath(path), true, path);
+  }
+  for (const path of [
+    "scripts/intelligence-github-native-queue.mjs",
+    "scripts/intelligence-github-native-repair-runner.mjs",
+    "scripts/intelligence-github-native-ai-transport.mjs",
+    "scripts/intelligence-patch-policy.mjs",
+    "scripts/intelligence-patch-apply.mjs",
+    "scripts/intelligence-ai-budget-policy.mjs",
+    "scripts/intelligence-recovery-supervisor.cjs"
+  ]) {
+    assert.equal(isAllowedAIPatchTarget(path), false, path);
+  }
+});
+
 test("test-authoring lane permits only test files under scripts without widening ordinary AI repair", () => {
   for (const path of [
     "scripts/intelligence-github-native-tick.test.mjs",
