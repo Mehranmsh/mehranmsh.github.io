@@ -29,7 +29,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
   const syntaxFinding = findingCodes.includes("critical_source_syntax_invalid");
   const eligibleTargets = [...new Set(candidate.affectedTargets.filter(path =>
-    isQueueInspectionPath(path) && (!syntaxFinding || /\\.(?:mjs|js|cjs)$/.test(path))
+    isQueueInspectionPath(path) && (!syntaxFinding || /\.(?:mjs|js|cjs)$/.test(path))
   ))].sort();
   // Syntax evidence is bound to one exact finding target, never a directory-wide guess.
   const targetPath = syntaxFinding ? eligibleTargets[0] : undefined;
