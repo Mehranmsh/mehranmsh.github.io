@@ -32,7 +32,7 @@ export function safeWorkerDiagnostic(value) {
     if (typeof value.shape.reason === "string" && /^[a-z0-9_]{1,64}$/.test(value.shape.reason)) {
       shape.reason = value.shape.reason;
     }
-    for (const key of ["lineCount", "additions", "deletions", "contexts", "blankPayloadLines", "metadataLines"]) {
+    for (const key of ["lineCount", "additions", "deletions", "contexts", "blankPayloadLines", "metadataLines", "unprefixedPayloadLines"]) {
       const item = value.shape[key];
       if (Number.isSafeInteger(item) && item >= 0 && item <= 10000) shape[key] = item;
     }
