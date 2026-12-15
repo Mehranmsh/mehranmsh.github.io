@@ -98,7 +98,7 @@ function walkTestFiles(root, rootPath, files, depth = 0) {
     const absolute = join(root, entry.name);
     if (entry.isDirectory()) walkTestFiles(absolute, rootPath, files, depth + 1);
     else if (entry.isFile()) {
-      const path = relative(rootPath, absolute).split("\\\\").join("/");
+      const path = relative(rootPath, absolute).split("\\").join("/");
       if (SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && isTestFile(path)) files.push(path);
     }
   }
@@ -106,7 +106,7 @@ function walkTestFiles(root, rootPath, files, depth = 0) {
 
 function collectAggregateTestCoverage(root, testFiles, sourceSet) {
   const covered = new Set();
-  const importPattern = /(?:\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\brequire\\s*\\(\\s*)["']([^"']+)["']/g;
+  const importPattern = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*)["']([^"']+)["']/g;
   const extensions = [".mjs", ".js", ".cjs", ".py"];
   for (const testPath of testFiles) {
     let source;
@@ -120,7 +120,7 @@ function collectAggregateTestCoverage(root, testFiles, sourceSet) {
       const candidates = [absolute, ...extensions.map(extension => absolute + extension),
         ...extensions.map(extension => join(absolute, "index" + extension))];
       for (const candidate of candidates) {
-        const relativePath = relative(root, candidate).split("\\\\").join("/");
+        const relativePath = relative(root, candidate).split("\\").join("/");
         if (sourceSet.has(relativePath)) covered.add(relativePath);
       }
     }
