@@ -118,9 +118,9 @@ export function extractSafeIsolatedTestFailureEvidence(error) {
 
 export function buildSyntaxCorrectionObjective(objective, evidence = {}) {
   const stderr = safeFailureText(evidence.stderrTail || "");
-  const syntaxMessage = stderr.match(/SyntaxError:\\s*([^\\r\\n]+)/i)?.[1] ||
+  const syntaxMessage = stderr.match(/SyntaxError:\s*([^\r\n]+)/i)?.[1] ||
     "Node.js rejected the generated test syntax";
-  const lineNumber = stderr.match(/\\.mjs:(\\d+)\\s*\\n/)?.[1];
+  const lineNumber = stderr.match(/\.mjs:(\d+)\s*\n/)?.[1];
   return [
     String(objective || "").trim(),
     "One bounded syntax-correction attempt only.",
