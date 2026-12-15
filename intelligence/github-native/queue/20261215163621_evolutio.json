@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "evolution-9881afcf6a402391",
+  "backlog_id": "test_coverage_aa8994d41d0c",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-15T16:36:21.105Z",
+  "base_sha": "d0fd87e45739cbb65b88ce686ace67a823ff4c99",
+  "objective": "Add focused tests for the observed public contracts of scripts/intelligence-agent.mjs.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/intelligence-agent.mjs",
+    "test_target_path": "scripts/intelligence-agent.test.mjs",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "queued"
+}
