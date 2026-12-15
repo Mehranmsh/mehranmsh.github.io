@@ -23,7 +23,7 @@ const SECRET_PATTERNS = [
 
 function safeFile(path) {
   const full = resolve(ROOT, path);
-  if (!SAFE_ROOTS.some(root => full.startsWith(resolve(ROOT, root) + "/"))) throw new Error("path_outside_allowlist");
+  if (!SAFE_ROOTS.some(root => full === resolve(ROOT, root) || full.startsWith(resolve(ROOT, root) + "/"))) throw new Error("path_outside_allowlist");
   const st = statSync(full);
   if (!st.isFile() || st.size > MAX_FILE_BYTES) throw new Error("file_not_regular_or_too_large");
   return full;
