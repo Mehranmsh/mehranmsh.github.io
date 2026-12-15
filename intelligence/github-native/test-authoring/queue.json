@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15T16:40:56.340Z",
+  "updatedAt": "2026-12-15T16:41:30.052Z",
   "missions": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -629,8 +629,10 @@
       "evidence": "No conventionally paired test file was found for scripts/intelligence-agent.mjs",
       "priority": "medium",
       "status": "queued",
-      "attempts": 0,
-      "queuedAt": "2026-12-15T16:40:56.340Z"
+      "attempts": 1,
+      "queuedAt": "2026-12-15T16:40:56.340Z",
+      "updatedAt": "2026-12-15T16:41:30.052Z",
+      "lastError": "patch_request_in_progress"
     }
   ]
 }
