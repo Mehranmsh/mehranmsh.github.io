@@ -13,7 +13,7 @@ test("turns one high severity path-scoped diagnostic into a provenance-bound D1-
     const baseSha = "a".repeat(40);
     const result = buildDiagnosticInspectionTask({ runId: "12345", diagnostics: {
       baseSha, findingGroups: [{ rootCauseKey: "source_syntax", maxSeverity: "high",
-        findingCodes: ["source_syntax_invalid"], affectedTargets: ["scripts/example.mjs", "../../secrets.txt"] }]
+        findingCodes: ["source_syntax_invalid"], affectedTargets: ["scripts/example.mjs", "pages/index.html", "../../secrets.txt"] }]
     }});
     assert.equal(result.queued, true);
     const files = readdirSync("intelligence/github-native/tasks/queued");
