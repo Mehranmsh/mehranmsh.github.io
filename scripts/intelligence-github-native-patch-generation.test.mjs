@@ -204,6 +204,7 @@ test("AI patch generation rejects test and Intelligence control-plane targets be
     assert.equal(result.ok, false, targetPath);
     assert.equal(result.code, "ai_patch_target_not_allowed", targetPath);
     assert.equal(aiCalls, 0, targetPath);
+    assert.equal(memory.files.size, 0, "rejected target must not create a processing ledger record");
   }
 });
 
