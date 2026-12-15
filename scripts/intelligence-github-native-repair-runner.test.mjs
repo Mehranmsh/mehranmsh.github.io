@@ -78,11 +78,23 @@ test("selects offline syntax validators for each enabled target language", () =>
   assert.equal(buildRepairTargetValidationCommand("scripts/app.ts"), null);
 });
 
-test("recognizes only bounded repair missions explicitly permitting patch proposals", () => {
-  assert.equal(isBoundedGithubNativeRepairMission({ mode: "bounded_app_repair", scope: { allowed_actions: ["inspect_repository", "propose_code_patch"] } }), true);
-  assert.equal(isBoundedGithubNativeRepairMission({ mode: "auto_classify", scope: { allowed_actions: ["propose_code_patch"] } }), true);
-  assert.equal(isBoundedGithubNativeRepairMission({ mode: "read_only_diagnostic", scope: { allowed_actions: ["propose_code_patch"] } }), false);
-  assert.equal(isBoundedGithubNativeRepairMission({ mode: "bounded_app_repair", scope: { allowed_actions: ["inspect_repository"] } }), false);
+test("repair missions require exact confirmed diagnostic provenance", () => {
+  const baseSha = "a".repeat(40);
+  const evidence = {
+    status: "confirmed", base_sha: baseSha, target_path: "scripts/example.js",
+    finding_code: "standalone_debugger_statement", digest: "d".repeat(64)
+  };
+  const mission = {
+    mode: "bounded_app_repair", base_sha: baseSha,
+    diagnostic_verification: evidence,
+    findings: [{ code: evidence.finding_code, targetPath: evidence.target_path }],
+    scope: { patch_target_path: evidence.target_path, allowed_actions: ["inspect_repository", "propose_code_patch"] }
+  };
+  assert.equal(isBoundedGithubNativeRepairMission(mission), true);
+  assert.equal(isBoundedGithubNativeRepairMission({ ...mission, diagnostic_verification: undefined }), false);
+  assert.equal(isBoundedGithubNativeRepairMission({ ...mission, diagnostic_verification: { ...evidence, base_sha: "b".repeat(40) } }), false);
+  assert.equal(isBoundedGithubNativeRepairMission({ ...mission, scope: { ...mission.scope, patch_target_path: "scripts/other.js" } }), false);
+  assert.equal(isBoundedGithubNativeRepairMission({ ...mission, mode: "read_only_diagnostic" }), false);
   assert.equal(isBoundedGithubNativeRepairMission(null), false);
 });
 
@@ -100,6 +112,11 @@ test("rejects stale repair bases without invoking AI or creating a proposal", as
       mode: "bounded_app_repair",
       base_sha: "b".repeat(40),
       objective: "Remove the standalone debugger statement",
+      diagnostic_verification: {
+        status: "confirmed", base_sha: "b".repeat(40), target_path: "scripts/example.js",
+        finding_code: "standalone_debugger_statement", digest: "d".repeat(64)
+      },
+      findings: [{ code: "standalone_debugger_statement", targetPath: "scripts/example.js" }],
       scope: { mode: "bounded_app_repair", patch_target_path: "scripts/example.js", allowed_actions: ["propose_code_patch"] }
     };
     writeFileSync("intelligence/github-native/queue/mission.json", JSON.stringify(mission));
@@ -135,6 +152,11 @@ test("keeps AI-dependent missions queued when Worker credentials are not configu
       base_sha: baseSha,
       objective: "Repair a complex source issue",
       ai_required: true,
+      diagnostic_verification: {
+        status: "confirmed", base_sha: baseSha, target_path: "scripts/example.js",
+        finding_code: "critical_source_syntax_invalid", digest: "d".repeat(64)
+      },
+      findings: [{ code: "critical_source_syntax_invalid", targetPath: "scripts/example.js" }],
       scope: { ai_patch_allowed: true, patch_target_path: "scripts/example.js", allowed_actions: ["propose_code_patch"] }
     }));
     const result = await executeNextGithubNativeRepair({ baseSha });
