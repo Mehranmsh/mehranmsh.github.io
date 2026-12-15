@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15T13:06:52.579Z",
+  "updatedAt": "2026-12-15T14:55:28.453Z",
   "missions": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -531,6 +531,18 @@
         "stderrExcerpt": ""
       },
       "finishedAt": "2026-12-15T13:06:52.579Z"
+    },
+    {
+      "missionId": "evolution-2630527b821cca2b",
+      "backlogId": "test_coverage_5f4a03947e2a",
+      "baseSha": "2a6f2d774eea8b06ba28745b4bd972882600fccb",
+      "targetPath": "scripts/intelligence-deterministic-repair-batch.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-deterministic-repair-batch.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-deterministic-repair-batch.mjs",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-15T14:55:28.453Z"
     }
   ]
 }
