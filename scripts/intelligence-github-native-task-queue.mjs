@@ -15,7 +15,8 @@ export const TASK_ACTIONS = Object.freeze([
   "repository_quality_check",
   "source_security_audit",
   "inspect_repository",
-  "run_repository_tests"
+  "run_repository_tests",
+  "diagnostic_finding_inspection"
 ]);
 const SHA = /^[a-f0-9]{40}$/;
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,95}$/;
@@ -41,6 +42,20 @@ function validatePayload(actionType, payload) {
         payload.paths.length < 1 || payload.paths.length > 6 ||
         new Set(payload.paths).size !== payload.paths.length ||
         !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes(".."))) return "invalid_inspection_paths";
+    return null;
+  }
+  if (actionType === "diagnostic_finding_inspection") {
+    if (keys.length !== 2 || keys.some(key => !["paths", "diagnostic"].includes(key)) ||
+        !Array.isArray(payload.paths) || payload.paths.length < 1 || payload.paths.length > 6 ||
+        new Set(payload.paths).size !== payload.paths.length ||
+        !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes("..")) ||
+        !payload.diagnostic || typeof payload.diagnostic !== "object" || Array.isArray(payload.diagnostic) ||
+        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "severity", "digest"].includes(key)) ||
+        !/^[a-z0-9_:-]{1,100}$/.test(payload.diagnostic.rootCauseKey || "") ||
+        !Array.isArray(payload.diagnostic.findingCodes) || payload.diagnostic.findingCodes.length < 1 || payload.diagnostic.findingCodes.length > 5 ||
+        !payload.diagnostic.findingCodes.every(code => /^[a-z0-9_:-]{1,100}$/.test(code)) ||
+        !["critical", "high", "medium", "low", "info"].includes(payload.diagnostic.severity) ||
+        !/^[a-f0-9]{64}$/.test(payload.diagnostic.digest || "")) return "invalid_diagnostic_finding_payload";
     return null;
   }
   if (actionType === "run_repository_tests") {
