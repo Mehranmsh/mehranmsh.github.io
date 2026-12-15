@@ -33,6 +33,7 @@ on:
       - "scripts/intelligence-self-evolution-mission-planner.mjs"
       - "scripts/intelligence-self-evolution-queue-bridge.mjs"
       - "scripts/intelligence-github-native-test-authoring.mjs"
+      - "scripts/intelligence-patch-generation.mjs"
       - "scripts/intelligence-self-evolution-mission-planner.test.mjs"
       - "scripts/intelligence-self-evolution-engine.test.mjs"
       - "scripts/intelligence-github-native-test-authoring.test.mjs"
@@ -149,6 +150,14 @@ jobs:
           echo '```json' >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/github-native-repair.json" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+          node --input-type=module - "$RUNNER_TEMP/github-native-repair.json" <<'NODE'
+          import { readFileSync } from "node:fs";
+          const result = JSON.parse(readFileSync(process.argv[2], "utf8"));
+          if (result.success !== true && result.skipped !== true && result.deferred !== true) {
+            console.error("[bounded-repair] mission failed; see persisted structured outcome.");
+            process.exitCode = 1;
+          }
+          NODE
 
       - name: Execute one bounded test-authoring mission
         env:
@@ -159,6 +168,14 @@ jobs:
           node scripts/intelligence-github-native-test-authoring.mjs | tee "$RUNNER_TEMP/github-native-test-authoring.json"
           echo "## Bounded test authoring" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/github-native-test-authoring.json" >> "$GITHUB_STEP_SUMMARY"
+          node --input-type=module - "$RUNNER_TEMP/github-native-test-authoring.json" <<'NODE'
+          import { readFileSync } from "node:fs";
+          const result = JSON.parse(readFileSync(process.argv[2], "utf8"));
+          if (result.success !== true && result.skipped !== true && result.deferred !== true) {
+            console.error("[test-authoring] mission failed; see persisted structured outcome.");
+            process.exitCode = 1;
+          }
+          NODE
 
       - name: Dispatch independent verifier for the exact repair PR SHA
         if: success()

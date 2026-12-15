@@ -82,6 +82,7 @@ function classifyIsolatedTestFailure(evidence, fallbackClass) {
   if (/SyntaxError|ERR_PARSE/i.test(text)) return "syntax";
   if (/AssertionError|ERR_ASSERTION/i.test(text)) return "assertion";
   if (/TypeError/i.test(text)) return "type_error";
+  if (/ReferenceError/i.test(text)) return "reference_error";
   if (/TimeoutError|timed? out/i.test(text)) return "timeout";
   return fallbackClass;
 }
@@ -93,7 +94,7 @@ function safeFailureEvidence(mission) {
     : null;
   // Failure class is untrusted mission data: expose only a known taxonomy value.
   const allowedFailureClasses = new Set([
-    "module_resolution", "syntax", "assertion", "type_error", "timeout",
+    "module_resolution", "syntax", "assertion", "type_error", "reference_error", "timeout",
     "test_failure_unclassified", "tap_summary_missing_or_invalid",
     "test_output_unverified", "runner_exit_nonzero", "none"
   ]);
