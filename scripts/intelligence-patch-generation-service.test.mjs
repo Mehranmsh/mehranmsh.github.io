@@ -206,8 +206,8 @@ test("test-authoring prompt requires explicit node:test imports and forbids impl
     testAuthoring: true
   });
   assert.equal(prompt.ok, true);
-  assert.match(prompt.system, /import test from \\"node:test\\"/);
-  assert.match(prompt.system, /import assert from \\"node:assert\\/strict\\"/);
+  assert.match(prompt.system, /import test from "node:test"/);
+  assert.match(prompt.system, /import assert from "node:assert\\/strict"/);
   assert.match(prompt.system, /Never call global/);
 });
 
