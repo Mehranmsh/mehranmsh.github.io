@@ -368,6 +368,9 @@ test("AI proposal failures retain only sanitized provider-attempt diagnostics", 
     }
   }], { nowMs: Date.parse("2026-12-14T06:25:00.000Z") });
   assert.deepEqual(result.failures[0].failedChecks, ["ai_model_request_failed", "ai_provider_rate_limited"]);
+  assert.deepEqual(result.findings.map(finding => finding.failureCode).sort(), [
+    "ai_model_request_failed", "ai_provider_rate_limited"
+  ]);
   assert.equal(result.failures[0].providerAttempts[0].provider, "cloudflare");
   assert.equal(result.failures[0].providerAttempts[0].status, 429);
   assert.equal(result.failures[0].providerAttempts[0].errorMessage, "Bearer [redacted]");
