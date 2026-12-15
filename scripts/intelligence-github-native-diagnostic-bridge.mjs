@@ -31,8 +31,13 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const eligibleTargets = [...new Set(candidate.affectedTargets.filter(path =>
     isQueueInspectionPath(path) && (!syntaxFinding || /\.(?:mjs|js|cjs)$/.test(path))
   ))].sort();
-  // Syntax evidence is bound to one exact finding target, never a directory-wide guess.
-  const targetPath = syntaxFinding ? eligibleTargets[0] : undefined;
+  // Preserve the association between a syntax finding code and its exact source path.
+  const syntaxTargets = [...new Set((candidate.findingTargets || [])
+    .filter(finding => finding?.code === "critical_source_syntax_invalid" &&
+      typeof finding.targetPath === "string" && isQueueInspectionPath(finding.targetPath) &&
+      /\.(?:mjs|js|cjs)$/.test(finding.targetPath))
+    .map(finding => finding.targetPath))].sort();
+  const targetPath = syntaxFinding ? syntaxTargets[0] : undefined;
   const paths = syntaxFinding ? (targetPath ? [targetPath] : []) : eligibleTargets.slice(0, 6);
   if (!paths.length || !findingCodes.length || !/^[a-z0-9_:-]{1,100}$/.test(candidate.rootCauseKey || "")) {
     return { queued: false, reason: "diagnostic_provenance_incomplete" };
