@@ -197,11 +197,14 @@ export function analyzeRecentGithubNativeFailures(records, {
       ? " (" + isolated.failureClass + (isolated.summary ? "; " + isolated.summary.failed + " failed/" + isolated.summary.total + " total" : "") + ")"
       : "";
     const targetHint = isolated?.targetPath ? " @ " + isolated.targetPath : "";
-    findings.push({
-      severity: codes.some(code => code === "critical_path_missing" || code === "wrangler_config_parse_failed") ? "high" : "medium",
-      code: "recent_github_native_mission_failure",
-      detail: id + targetHint + ": " + codes.join(",").slice(0, 180) + evidenceHint
-    });
+    for (const failureCode of codes) {
+      findings.push({
+        severity: failureCode === "critical_path_missing" || failureCode === "wrangler_config_parse_failed" ? "high" : "medium",
+        code: "recent_github_native_mission_failure",
+        failureCode,
+        detail: id + targetHint + ": " + failureCode + evidenceHint
+      });
+    }
   }
   if (recordsInvalidTimestamp > 0) {
     findings.push({
