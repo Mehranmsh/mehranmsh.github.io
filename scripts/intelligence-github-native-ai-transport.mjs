@@ -76,7 +76,8 @@ async function readBoundedJson(response) {
     try {
       const text = await response.text();
       return Buffer.byteLength(text, "utf8") <= MAX_RESPONSE_BYTES ? JSON.parse(text) : null;
-    } catch {
+    } catch (error) {
+      if (error?.name === "TimeoutError" || error?.name === "AbortError") throw error;
       return null;
     }
   }
@@ -101,8 +102,9 @@ async function readBoundedJson(response) {
       offset += chunk.byteLength;
     }
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-  } catch {
+  } catch (error) {
     try { await reader.cancel(); } catch {}
+    if (error?.name === "TimeoutError" || error?.name === "AbortError") throw error;
     return null;
   }
 }
@@ -146,6 +148,7 @@ export async function generateGithubNativeAIProposal({
   }
 
   const requestId = buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, attempt, lane });
+  const signal = AbortSignal.timeout(timeoutMs);
   let response;
   try {
     response = await fetchImpl(new URL(ENDPOINT, base).toString(), {
@@ -156,7 +159,7 @@ export async function generateGithubNativeAIProposal({
         Authorization: "Bearer " + token
       },
       body: JSON.stringify({ baseSha, ...(lane === "test_authoring" ? { lane } : {}), requestId, objective: objective.trim(), targetPath: targetPaths[0] }),
-      signal: AbortSignal.timeout(timeoutMs)
+      signal
     });
   } catch (error) {
     const errorName = typeof error?.name === "string" && /^[A-Za-z0-9_.-]{1,80}$/.test(error.name)
@@ -170,7 +173,18 @@ export async function generateGithubNativeAIProposal({
     return fail("ai_worker_unreachable", true, false, { errorName });
   }
 
-  const payload = await readBoundedJson(response);
+  let payload;
+  try {
+    payload = await readBoundedJson(response);
+  } catch (error) {
+    const errorName = typeof error?.name === "string" && /^[A-Za-z0-9_.-]{1,80}$/.test(error.name)
+      ? error.name
+      : "UnknownError";
+    if (errorName === "TimeoutError" || errorName === "AbortError") {
+      return fail("ai_worker_timeout", true, false, { errorName });
+    }
+    return fail("ai_worker_response_invalid");
+  }
   if (!response.ok) {
     const providerCode = typeof payload?.error === "string"
       ? payload.error.match(/([a-z0-9_]{3,64})$/i)?.[1]?.toLowerCase()
