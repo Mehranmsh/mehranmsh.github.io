@@ -330,3 +330,28 @@ test("retries a malformed model JSON response once only after the base SHA advan
       "the single transient retry must not be exceeded");
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("queues test-only coverage for protected source modules without granting source-write permission", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-readonly-source-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const result = enqueueNextSelfEvolutionTestMission({
+      assessment: { mode: "read_only_self_evolution_assessment", backlog: [{
+        id: "test_coverage_abcdef123456", priority: "high",
+        sourcePath: "scripts/intelligence-agent.mjs",
+        targetPath: "scripts/intelligence-agent.test.mjs",
+        objective: "Add tests without changing the protected source module."
+      }] },
+      baseSha: "d".repeat(40)
+    });
+    assert.equal(result.queued, true);
+    const name = readdirSync("intelligence/github-native/queue")[0];
+    const mission = JSON.parse(readFileSync(join("intelligence/github-native/queue", name), "utf8"));
+    assert.equal(mission.scope.source_target_path, "scripts/intelligence-agent.mjs");
+    assert.deepEqual(mission.scope.allowed_actions, ["inspect_repository", "propose_code_patch", "run_repository_tests"]);
+    assert.ok(mission.scope.forbidden.includes("existing_source_file_changes"));
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
