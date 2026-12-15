@@ -512,13 +512,13 @@ test("bounded repair and test-authoring lanes do not block each other after a re
   assert.match(workflow, /id: enqueue_self_evolution/);
   assert.match(workflow, /id: build_repair_image/);
   assert.match(workflow, /id: certify_lanes/);
-  const testAuthoringStep = workflow.match(/- name: Execute one bounded test-authoring mission([\\s\\S]*?)(?=\\n      - name:|$)/);
+  const testAuthoringStep = workflow.match(/- name: Execute one bounded test-authoring mission([\s\S]*?)(?=\n      - name:|$)/);
   assert.ok(testAuthoringStep, "test-authoring executor must remain a separate workflow step");
-  assert.match(testAuthoringStep[1], /if: always\\(\\)/,
+  assert.match(testAuthoringStep[1], /if: always\(\)/,
     "test-authoring must still run when the independent repair step fails");
-  assert.match(testAuthoringStep[1], /steps\\.checkout_main\\.outcome == 'success'/);
-  assert.match(testAuthoringStep[1], /steps\\.restore_queue_state\\.outcome == 'success'/);
-  assert.match(testAuthoringStep[1], /steps\\.enqueue_self_evolution\\.outcome == 'success'/);
-  assert.match(testAuthoringStep[1], /steps\\.build_repair_image\\.outcome == 'success'/);
-  assert.match(testAuthoringStep[1], /steps\\.certify_lanes\\.outcome == 'success'/);
+  assert.match(testAuthoringStep[1], /steps\.checkout_main\.outcome == 'success'/);
+  assert.match(testAuthoringStep[1], /steps\.restore_queue_state\.outcome == 'success'/);
+  assert.match(testAuthoringStep[1], /steps\.enqueue_self_evolution\.outcome == 'success'/);
+  assert.match(testAuthoringStep[1], /steps\.build_repair_image\.outcome == 'success'/);
+  assert.match(testAuthoringStep[1], /steps\.certify_lanes\.outcome == 'success'/);
 });
