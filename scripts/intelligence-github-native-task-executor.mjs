@@ -150,7 +150,7 @@ export function executeGithubNativeTask(task) {
         if (candidate) {
           const proposal = buildDeterministicRepairPatch({
             ruleId: deterministicRuleId, baseSha: task.base_sha,
-            targetPath, source: candidate.content
+            targetPath, source: readFileSync(safeFile(candidate.path), "utf8")
           });
           verification = proposal.ok
             ? { status: "confirmed", checks: [{ path: targetPath, ruleId: deterministicRuleId,
