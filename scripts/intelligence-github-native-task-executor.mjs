@@ -130,7 +130,7 @@ export function executeGithubNativeTask(task) {
       const inspected = inspect(task.payload.paths);
       const codes = task.payload.diagnostic?.findingCodes || [];
       let verification = { status: "inconclusive", checks: [], reason: "no_supported_verifier_for_finding_code" };
-      if (codes.includes("source_syntax_invalid")) {
+      if (codes.includes("critical_source_syntax_invalid")) {
         const candidates = inspected.files.filter(file => /\.(?:mjs|js|cjs)$/.test(file.path)).slice(0, 6);
         if (candidates.length) {
           const checks = candidates.map(file => {
