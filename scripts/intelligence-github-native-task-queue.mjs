@@ -56,12 +56,21 @@ function validatePayload(actionType, payload) {
         !payload.diagnostic.findingCodes.every(code => /^[a-z0-9_:-]{1,100}$/.test(code)) ||
         !["critical", "high", "medium", "low", "info"].includes(payload.diagnostic.severity) ||
         !/^[a-f0-9]{64}$/.test(payload.diagnostic.digest || "")) return "invalid_diagnostic_finding_payload";
+    const deterministicRuleCodes = new Set([
+      "standalone_debugger_statement", "single_trailing_whitespace_line",
+      "single_standalone_console_debug", "single_standalone_console_log",
+      "single_standalone_console_info", "single_standalone_console_warn",
+      "single_standalone_console_error"
+    ]);
     const syntaxFinding = payload.diagnostic.findingCodes.includes("critical_source_syntax_invalid");
-    if (syntaxFinding && (typeof payload.diagnostic.targetPath !== "string" ||
+    const deterministicFinding = payload.diagnostic.findingCodes.some(code => deterministicRuleCodes.has(code));
+    if ((syntaxFinding || deterministicFinding) && (typeof payload.diagnostic.targetPath !== "string" ||
         !PATH.test(payload.diagnostic.targetPath) ||
-        !/\.(?:mjs|js|cjs)$/.test(payload.diagnostic.targetPath) ||
-        !payload.paths.includes(payload.diagnostic.targetPath) || payload.paths.length !== 1)) return "invalid_syntax_target_path";
-    if (!syntaxFinding && payload.diagnostic.targetPath !== undefined) return "unexpected_syntax_target_path";
+        !payload.paths.includes(payload.diagnostic.targetPath) || payload.paths.length !== 1 ||
+        payload.diagnostic.findingCodes.length !== 1)) return "invalid_exact_diagnostic_target_path";
+    if (syntaxFinding && !/\.(?:mjs|js|cjs)$/.test(payload.diagnostic.targetPath)) return "invalid_syntax_target_path";
+    if (deterministicFinding && payload.diagnostic.severity !== "medium") return "invalid_deterministic_finding_severity";
+    if (!syntaxFinding && !deterministicFinding && payload.diagnostic.targetPath !== undefined) return "unexpected_exact_target_path";
     return null;
   }
   if (actionType === "run_repository_tests") {
