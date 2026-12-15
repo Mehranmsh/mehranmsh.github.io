@@ -431,3 +431,29 @@ test("classifies common generated-test module export failures from sanitized tai
   assert.equal(JSON.stringify(result).includes("resolveTargetPath"), false);
   assert.equal(JSON.stringify(result).includes("private-detail"), false);
 });
+
+
+test("classifies missing node:test globals and preserves only the allowlisted test target", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "evolution-c1c865d81457a3a3",
+      created_at: "2026-12-15T00:00:00.000Z",
+      scope: { test_target_path: "scripts/example.test.mjs" },
+      outcome: {
+        error: "isolated_new_test_not_verified_pass:test_failure_unclassified",
+        failure_evidence: {
+          failureClass: "test_failure_unclassified",
+          stderrTail: "ReferenceError: describe is not defined",
+          stdoutTail: "",
+          summary: { total: 1, passed: 0, failed: 1 },
+          failedTests: ["private test name"]
+        }
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-15T01:00:00.000Z") });
+  assert.equal(result.failures[0].missionId, "c1c865d8");
+  assert.equal(result.failures[0].isolatedTestFailure.failureClass, "test_framework_import_missing");
+  assert.equal(result.failures[0].isolatedTestFailure.targetPath, "scripts/example.test.mjs");
+  assert.match(result.findings[0].detail, /scripts\/example\.test\.mjs/);
+  assert.equal(JSON.stringify(result).includes("private test name"), false);
+});
