@@ -197,6 +197,30 @@ test("patch prompt binds a selected app source path to one bounded unified diff 
   assert.match(prompt.system, /160 changed lines/);
 });
 
+test("test-authoring prompt requires source-proven assertions and deterministic time-dependent fixtures", () => {
+  const prompt = buildPatchGenerationPrompt({
+    baseSha,
+    objective: "Add focused regression tests for the exported functions.",
+    source: [
+      "export function isOpen(attemptedAt, now = Date.now()) {",
+      "  const retryAt = attemptedAt + 900000;",
+      "  return now < retryAt;",
+      "}",
+      "export function normalize(value) { return value ?? 'fallback'; }"
+    ].join("\n"),
+    targetPath: "scripts/example.test.mjs",
+    testAuthoring: true
+  });
+  assert.equal(prompt.ok, true);
+  assert.match(prompt.system, /SOURCE-GROUNDED ASSERTION POLICY/);
+  assert.match(prompt.system, /complete relevant function body and every helper\/constant/);
+  assert.match(prompt.system, /never infer behavior from a function name/);
+  assert.match(prompt.system, /Do not invent invalid-input behavior/);
+  assert.match(prompt.system, /explicit deterministic inputs and injected clock\/now parameters/);
+  assert.match(prompt.system, /cooldowns, reset windows, and state transitions/);
+  assert.match(prompt.system, /line-by-line from supplied implementation evidence/);
+});
+
 test("test-authoring prompt requires explicit node:test imports and forbids implicit test globals", () => {
   const prompt = buildPatchGenerationPrompt({
     baseSha,
