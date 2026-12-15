@@ -45,7 +45,7 @@ test("queued test-authoring missions do not block bounded repair intake", () => 
       scope: {
         ...testMission.scope,
         source_target_path: sourcePath,
-        test_target_path: sourcePath.replace(/\\.mjs$/, ".test.mjs")
+        test_target_path: sourcePath.replace(/\.mjs$/, ".test.mjs")
       }
     };
     assert.equal(isBlockingGithubNativeRepairWorkPackage({ mission: protectedSourceMission }), false);
