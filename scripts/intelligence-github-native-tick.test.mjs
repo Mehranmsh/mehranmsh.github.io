@@ -102,6 +102,9 @@ test("repair verification requires a confirmed exact-path finding at the same SH
     finding_code: "critical_source_syntax_invalid", digest
   });
   assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha: "b".repeat(40), findings }), null);
+  const tampered = structuredClone(taskResult);
+  tampered.result.evidence.diagnostic.digest = "d".repeat(64);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(tampered, { baseSha, findings }), null);
   assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, {
     baseSha, findings: [{ severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/other.mjs" }]
   }), null);
