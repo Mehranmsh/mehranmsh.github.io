@@ -83,7 +83,8 @@ export function planNextSelfEvolutionMission(backlog = [], { assessmentDigest = 
       objective: String(item.objective || "Review the evidence-backed improvement candidate.").slice(0, 300),
       evidence: String(item.evidence || "").slice(0, 300),
       ...(isAllowedTestAuthoringTarget(item.targetPath) ? { targetPath: item.targetPath } : {}),
-      ...(isAllowedPatchPath(item.sourcePath) && !isTestSourcePath(item.sourcePath) ? { sourcePath: item.sourcePath } : {}),
+      ...(typeof item.sourcePath === "string" && item.sourcePath.startsWith("scripts/") &&
+        isAllowedInspectionPath(item.sourcePath) && !isTestSourcePath(item.sourcePath) ? { sourcePath: item.sourcePath } : {}),
       lane: routing.lane,
       requiresAI: routing.requiresAI,
       executable: routing.executable,
