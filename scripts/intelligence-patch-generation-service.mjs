@@ -297,7 +297,7 @@ function buildNewTestFilePrompt({ baseSha, objective, source, sourcePath, target
   return { ok: true, system, user, sourceContextTruncated: context.truncated === true };
 }
 
-function validateNewTestFileDiff({ baseSha, targetPath, summary, diff }) {
+export function validateNewTestFileDiff({ baseSha, targetPath, summary, diff }) {
   if (typeof diff !== "string" || !diff.endsWith("\n") || diff.includes("\r")) {
     return fail("patch_encoding_invalid");
   }
