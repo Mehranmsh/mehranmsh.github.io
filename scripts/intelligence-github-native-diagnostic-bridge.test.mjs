@@ -34,4 +34,8 @@ test("does not enqueue low severity or unscoped findings", () => {
     baseSha: "a".repeat(40), findingGroups: [{ rootCauseKey: "x", maxSeverity: "low",
       findingCodes: ["minor"], affectedTargets: ["scripts/a.mjs"] }]
   }}).reason, "no_actionable_path_scoped_finding");
+  assert.equal(buildDiagnosticInspectionTask({ runId: "2", diagnostics: {
+    baseSha: "b".repeat(40), findingGroups: [{ rootCauseKey: "html_asset", maxSeverity: "high",
+      findingCodes: ["missing_asset"], affectedTargets: ["pages/index.html"] }]
+  }}).reason, "no_actionable_path_scoped_finding");
 });
