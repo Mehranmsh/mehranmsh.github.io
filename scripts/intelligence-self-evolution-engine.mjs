@@ -106,7 +106,7 @@ function walkTestFiles(root, rootPath, files, depth = 0) {
 
 function collectAggregateTestCoverage(root, testFiles, sourceSet) {
   const covered = new Set();
-  const importPattern = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*)["']([^"']+)["']/g;
+  const importPattern = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s*)["']([^"']+)["']/g;
   const extensions = [".mjs", ".js", ".cjs", ".py"];
   for (const testPath of testFiles) {
     let source;
