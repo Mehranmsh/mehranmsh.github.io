@@ -150,13 +150,13 @@ export function buildSyntaxCorrectionObjective(objective, evidence = {}) {
 }
 
 function extractAssertionFailureDetails(value) {
-  const output = safeFailureText(value).replace(/\\r\\n/g, "\\n");
-  const blocks = [...output.matchAll(/(?:^|\\n)(not ok \\d+ - [^\\n]+)([\\s\\S]*?)(?=\\n(?:# Subtest:|not ok \\d+ -|1\\.\\.\\d+|# tests \\d+)|$)/g)]
+  const output = safeFailureText(value).replace(/\r\n/g, "\n");
+  const blocks = [...output.matchAll(/(?:^|\n)(not ok \d+ - [^\n]+)([\s\S]*?)(?=\n(?:# Subtest:|not ok \d+ -|1\.\.\d+|# tests \d+)|$)/g)]
     .slice(0, 2);
   const details = blocks.map(([, heading, body]) => {
-    const failureType = body.match(/^\\s*failureType:\\s*['"]?([^'"\\n]+)['"]?/m)?.[1];
-    const error = body.match(/^\\s*error:\\s*(['"])(.*?)\\1\\s*$/m)?.[2] ||
-      body.match(/^\\s*error:\\s*(.+)$/m)?.[1];
+    const failureType = body.match(/^\s*failureType:\s*['"]?([^'"\n]+)['"]?/m)?.[1];
+    const error = body.match(/^\s*error:\s*(['"])(.*?)\1\s*$/m)?.[2] ||
+      body.match(/^\s*error:\s*(.+)$/m)?.[1];
     return [heading, failureType, error].filter(Boolean).join(" — ").slice(0, 150);
   });
   return details.join(" | ").slice(0, 260);
@@ -164,7 +164,7 @@ function extractAssertionFailureDetails(value) {
 
 export function buildAssertionCorrectionObjective(objective, evidence = {}) {
   // Preserve the actual failing assertions; a tail-only summary hides the root cause.
-  const safeObjective = safeFailureText(objective).trim().slice(0, 55);
+  const safeObjective = safeFailureText(objective).trim().slice(0, 45);
   const failureDetails = extractAssertionFailureDetails(evidence.stderrTail || evidence.stdoutTail || "");
   const instructions = [
     "One correction only. Inspect source and failures; edit only the new test file, never source.",
