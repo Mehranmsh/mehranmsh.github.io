@@ -309,7 +309,7 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
       const task = readJson(path);
       if (!task) continue;
       const validation = validateGithubNativeTask(task);
-      const filenameId = path.slice(path.lastIndexOf("/") + 1).replace(/\\.json$/, "");
+      const filenameId = path.slice(path.lastIndexOf("/") + 1).replace(/\.json$/, "");
       if (!validation.valid || task.id !== filenameId) {
         rejectInvalidTaskRecord(path, task,
           validation.valid ? "task_filename_identity_mismatch" : validation.reason, now);
