@@ -24,7 +24,40 @@ const PATH = /^[A-Za-z0-9_][A-Za-z0-9_./-]{0,4095}$/;
 
 function dir(status) { return join(TASK_ROOT, status); }
 function ensureDirs() { for (const status of TASK_STATUSES) mkdirSync(dir(status), { recursive: true }); }
-function readJson(path) { return JSON.parse(readFileSync(path, "utf8")); }
+function quarantineCorruptJson(path, raw, reason) {
+  const marker = path + ".corrupt";
+  const evidence = {
+    schema_version: 1, kind: "corrupt_queue_json", original_path: path,
+    quarantined_at: new Date().toISOString(),
+    parse_error: String(reason || "invalid_json").slice(0, 240),
+    original_bytes: Buffer.byteLength(raw),
+    original_content_truncated: Buffer.byteLength(raw) > 500_000,
+    original_content_base64: Buffer.from(raw).subarray(0, 500_000).toString("base64")
+  };
+  const destination = existsSync(marker) ? marker + "." + randomUUID() : marker;
+  writeAtomic(destination, evidence);
+  try { unlinkSync(path); } catch (error) { if (error?.code !== "ENOENT") throw error; }
+  return destination;
+}
+function readJson(path) {
+  let raw;
+  try { raw = readFileSync(path, "utf8"); }
+  catch (error) { if (error?.code === "ENOENT") return null; throw error; }
+  try {
+    const value = JSON.parse(raw);
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      quarantineCorruptJson(path, raw, "queue_json_must_be_object");
+      return null;
+    }
+    return value;
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      quarantineCorruptJson(path, raw, error.message);
+      return null;
+    }
+    throw error;
+  }
+}
 function writeAtomic(path, value) {
   const temp = path + "." + randomUUID() + ".tmp";
   writeFileSync(temp, JSON.stringify(value, null, 2) + "\n", { flag: "wx" });
@@ -32,21 +65,22 @@ function writeAtomic(path, value) {
 }
 function taskFiles(status) {
   if (!existsSync(dir(status))) return [];
-  return readdirSync(dir(status))
+  const entries = readdirSync(dir(status))
     .filter(name => name.endsWith(".json"))
-    .map(name => join(dir(status), name))
-    // Task IDs are random UUIDs; ordering filenames is not FIFO.
-    .sort((a, b) => {
-      const aTask = readJson(a);
-      const bTask = readJson(b);
-      const aTime = Date.parse(aTask.created_at || "");
-      const bTime = Date.parse(bTask.created_at || "");
-      const aOrder = Number.isFinite(aTime) ? aTime : Number.MAX_SAFE_INTEGER;
-      const bOrder = Number.isFinite(bTime) ? bTime : Number.MAX_SAFE_INTEGER;
-      const aName = a.slice(a.lastIndexOf("/") + 1);
-      const bName = b.slice(b.lastIndexOf("/") + 1);
-      return aOrder - bOrder || aName.localeCompare(bName);
-    });
+    .map(name => {
+      const path = join(dir(status), name);
+      const task = readJson(path);
+      return task ? { path, name, task } : null;
+    })
+    .filter(Boolean);
+  // Parse/quarantine before sorting: one damaged file must not abort the queue.
+  return entries.sort((a, b) => {
+    const aTime = Date.parse(a.task.created_at || "");
+    const bTime = Date.parse(b.task.created_at || "");
+    const aOrder = Number.isFinite(aTime) ? aTime : Number.MAX_SAFE_INTEGER;
+    const bOrder = Number.isFinite(bTime) ? bTime : Number.MAX_SAFE_INTEGER;
+    return aOrder - bOrder || a.name.localeCompare(b.name);
+  }).map(entry => entry.path);
 }
 function validatePayload(actionType, payload) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return "payload_must_be_object";
@@ -274,6 +308,7 @@ function finishGithubNativeTask(taskId, leaseToken, status, result = {}) {
   const path = join(dir("leased"), taskId + ".json");
   if (!existsSync(path)) return { updated: false, reason: "lease_not_found" };
   const task = readJson(path);
+  if (!task) return { updated: false, reason: "lease_corrupt_quarantined" };
   if (task.lease_token !== leaseToken) return { updated: false, reason: "lease_token_mismatch" };
   const safeResult = JSON.parse(JSON.stringify(result));
   if (JSON.stringify(safeResult).length > 20_000) throw new TypeError("task_result_too_large");
