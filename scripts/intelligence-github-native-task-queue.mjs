@@ -50,7 +50,7 @@ function validatePayload(actionType, payload) {
         new Set(payload.paths).size !== payload.paths.length ||
         !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes("..")) ||
         !payload.diagnostic || typeof payload.diagnostic !== "object" || Array.isArray(payload.diagnostic) ||
-        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "severity", "digest", "targetPath"].includes(key)) ||
+        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "severity", "digest", "targetPath", "targetPaths"].includes(key)) ||
         !/^[a-z0-9_:-]{1,100}$/.test(payload.diagnostic.rootCauseKey || "") ||
         !Array.isArray(payload.diagnostic.findingCodes) || payload.diagnostic.findingCodes.length < 1 || payload.diagnostic.findingCodes.length > 5 ||
         !payload.diagnostic.findingCodes.every(code => /^[a-z0-9_:-]{1,100}$/.test(code)) ||
@@ -64,13 +64,20 @@ function validatePayload(actionType, payload) {
     ]);
     const syntaxFinding = payload.diagnostic.findingCodes.includes("critical_source_syntax_invalid");
     const deterministicFinding = payload.diagnostic.findingCodes.some(code => deterministicRuleCodes.has(code));
-    if ((syntaxFinding || deterministicFinding) && (typeof payload.diagnostic.targetPath !== "string" ||
-        !PATH.test(payload.diagnostic.targetPath) ||
-        !payload.paths.includes(payload.diagnostic.targetPath) || payload.paths.length !== 1 ||
+    const batchTargets = Array.isArray(payload.diagnostic.targetPaths)
+      ? payload.diagnostic.targetPaths
+      : (typeof payload.diagnostic.targetPath === "string" ? [payload.diagnostic.targetPath] : []);
+    if ((syntaxFinding || deterministicFinding) && (
+        batchTargets.length < 1 || batchTargets.length > (deterministicFinding ? 4 : 1) ||
+        new Set(batchTargets).size !== batchTargets.length ||
+        !batchTargets.every(path => typeof path === "string" && PATH.test(path) && payload.paths.includes(path)) ||
+        payload.paths.length !== batchTargets.length ||
+        [...payload.paths].sort().join("\\n") !== [...batchTargets].sort().join("\\n") ||
         payload.diagnostic.findingCodes.length !== 1)) return "invalid_exact_diagnostic_target_path";
-    if (syntaxFinding && !/\.(?:mjs|js|cjs)$/.test(payload.diagnostic.targetPath)) return "invalid_syntax_target_path";
+    if (syntaxFinding && (batchTargets.length !== 1 || !/\\.(?:mjs|js|cjs)$/.test(batchTargets[0]))) return "invalid_syntax_target_path";
     if (deterministicFinding && payload.diagnostic.severity !== "medium") return "invalid_deterministic_finding_severity";
-    if (!syntaxFinding && !deterministicFinding && payload.diagnostic.targetPath !== undefined) return "unexpected_exact_target_path";
+    if (!syntaxFinding && !deterministicFinding &&
+        (payload.diagnostic.targetPath !== undefined || payload.diagnostic.targetPaths !== undefined)) return "unexpected_exact_target_path";
     return null;
   }
   if (actionType === "run_repository_tests") {
