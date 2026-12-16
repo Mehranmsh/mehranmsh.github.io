@@ -1900,7 +1900,9 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     queueReadError = String(error?.message || error).slice(0, 240);
     observed.findings.push({ severity: "high", code: "queue_read_failed", detail: queueReadError });
   }
-  const blockingQueued = queued.filter(isBlockingGithubNativeRepairWorkPackage);
+  const blockingQueued = queued.filter(entry =>
+    isBlockingGithubNativeRepairWorkPackage(entry) && entry?.mission?.base_sha === baseSha
+  );
   let enqueueResult = { skipped: true, reason: "not_attempted" };
   if (queueReadError) {
     enqueueResult = { skipped: true, reason: "queue_unreadable" };
