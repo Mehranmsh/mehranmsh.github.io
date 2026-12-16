@@ -123,7 +123,7 @@ export function listGithubNativeMissions(status = "queued") {
     const path = join(dir, name);
     const mission = readJson(path);
     if (!mission) continue;
-    const filenamePrefix = name.match(/^\\d{14}_([A-Za-z0-9][A-Za-z0-9._:-]{0,7})\\.json$/)?.[1];
+    const filenamePrefix = name.match(/^\d{14}_([A-Za-z0-9][A-Za-z0-9._:-]{0,7})\.json$/)?.[1];
     const validIdentity = typeof mission.id === "string" && MISSION_ID.test(mission.id) &&
       filenamePrefix === mission.id.slice(0, 8);
     const validCreatedAt = mission.created_at === undefined ||
