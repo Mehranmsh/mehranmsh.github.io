@@ -290,7 +290,7 @@ jobs:
           echo "Dispatched exact-SHA verifier for test-authoring PR #$PR_NUMBER ($EXPECTED_HEAD_SHA)."
 
       - name: Persist durable queue and repair outcomes
-        if: always() && steps.checkout_main.outcome == 'success'
+        if: always() && steps.checkout_main.outcome == 'success' && steps.restore_queue_state.outcome == 'success'
         env:
           STATE_BRANCH: intelligence-state
         run: |
