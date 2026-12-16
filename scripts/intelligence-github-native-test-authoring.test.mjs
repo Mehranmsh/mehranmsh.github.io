@@ -205,3 +205,15 @@ test("builds a bounded syntax-only correction objective without exposing arbitra
   assert.match(objective, /Do not copy source statements into regular-expression literals/);
   assert.ok(objective.length <= 780);
 });
+ 
+test("keeps mandatory syntax-correction safety rules with an oversized mission objective", () => {
+  const objective = buildSyntaxCorrectionObjective("MISSION_CONTEXT ".repeat(200), {
+    stderrTail: "x".repeat(500) + "SyntaxError: Invalid regular expression: missing /"
+  });
+  assert.ok(objective.length <= 780);
+  assert.match(objective, /One bounded syntax-correction attempt only/);
+  assert.match(objective, /Do not copy source statements into regular-expression literals/);
+  assert.match(objective, /Preserve the original test objective and all test-authoring restrictions/);
+  assert.match(objective, /never modify source files/);
+  assert.match(objective, /weaken, remove, or skip meaningful assertions/);
+});
