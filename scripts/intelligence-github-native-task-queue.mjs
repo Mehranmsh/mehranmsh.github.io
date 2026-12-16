@@ -200,7 +200,7 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
   return recovered;
 }
 
-export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 * 1000, baseSha = "" } = {}) {
+export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 * 1000, baseSha = "", preferredTaskId = "" } = {}) {
   ensureDirs();
   recoverExpiredGithubNativeTaskLeases({ now });
   if (baseSha && !SHA.test(baseSha)) throw new TypeError("invalid_checked_out_base_sha");
@@ -218,7 +218,13 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
       renameSync(path, path + ".stale");
     }
   }
-  for (const path of taskFiles("queued")) {
+  const queuedPaths = taskFiles("queued");
+  const preferredPath = typeof preferredTaskId === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/.test(preferredTaskId)
+    ? queuedPaths.find(path => path.slice(path.lastIndexOf("/") + 1) === preferredTaskId + ".json") : null;
+  const orderedPaths = preferredPath
+    ? [preferredPath, ...queuedPaths.filter(path => path !== preferredPath)]
+    : queuedPaths;
+  for (const path of orderedPaths) {
     const task = readJson(path);
     const validation = validateGithubNativeTask(task);
     if (!validation.valid) {
