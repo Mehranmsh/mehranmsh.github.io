@@ -25,7 +25,7 @@ export function isTestSourcePath(path) {
 
 function fail(code) { return { ok: false, code }; }
 export function isAllowedPatchPath(path) {
-  if (typeof path !== "string" || !path || path.length > 240 || path.startsWith("/") || !/^[A-Za-z0-9_./-]+$/.test(path) ||
+  if (typeof path !== "string" || !path || path.length > 4096 || path.startsWith("/") || !/^[A-Za-z0-9_./-]+$/.test(path) ||
       path.includes("\\") || path.split("/").some(part => !part || part === "." || part === "..") ||
       FORBIDDEN_PATH.test(path) || FORBIDDEN_PATCH_PATH.test(path) || PROTECTED_CONTROL_PLANE.test(path) || PROTECTED_RECOVERY_SUPERVISOR.test(path) || PROTECTED_QUALITY_GATE.test(path) ||
       !/\.(?:mjs|js|cjs|json|py|html|css)$/i.test(path)) return false;
@@ -90,7 +90,7 @@ export function isAllowedTestAuthoringTarget(path) {
 
 export function isAllowedInspectionPath(path) {
   if (path === "@app-inventory") return true;
-  if (typeof path !== "string" || !path || path.length > 240 || path.startsWith("/") ||
+  if (typeof path !== "string" || !path || path.length > 4096 || path.startsWith("/") ||
       !/^[A-Za-z0-9_./-]+$/.test(path) || path.includes("\\") ||
       path.split("/").some(part => !part || part === "." || part === "..") ||
       FORBIDDEN_PATH.test(path) ||
