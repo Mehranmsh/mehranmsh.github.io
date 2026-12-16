@@ -238,7 +238,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
   // bounded mission so it is explicitly rejected and recorded as failed.
   const currentBaseCandidates = boundedCandidates.filter(entry => entry.mission.base_sha === baseSha);
   const candidates = currentBaseCandidates.length ? currentBaseCandidates : boundedCandidates;
-  if (!candidates.length) return { success: true, skipped: true, reason: "no_bounded_repair_mission" };
+  if (!candidates.length) return { success: true, skipped: true, reason: "no_bounded_repair_mission", quarantinedInvalidRepairMissions: invalidRepairMissions.length };
 
   const entry = candidates[0];
   const mission = entry.mission;
