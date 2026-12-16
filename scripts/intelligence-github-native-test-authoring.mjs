@@ -200,7 +200,7 @@ export function isBoundedTestAuthoringMission(mission) {
     mission.scope?.lane === "test_authoring" &&
     Array.isArray(mission.scope?.allowed_actions) && mission.scope.allowed_actions.includes("propose_code_patch") &&
     isAllowedTestAuthoringTarget(targetPath) && sourcePath === sourcePathForTestTarget(targetPath) &&
-    sourcePath.startsWith("scripts/") && isAllowedInspectionPath(sourcePath) && !isTestSourcePath(sourcePath));
+    isAllowedInspectionPath(sourcePath) && !isTestSourcePath(sourcePath));
 }
 
 /** Accept only a pure add-file unified diff with no context or deletion lines. */
