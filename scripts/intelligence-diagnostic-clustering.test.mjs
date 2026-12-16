@@ -11,9 +11,9 @@ test("groups repeated syntax findings as one likely shared root cause", () => {
   assert.equal(groups[0].count, 3); assert.equal(groups[0].recurrence, "frequent");
   assert.deepEqual(groups[0].affectedTargets, ["scripts/a.mjs", "scripts/b.mjs", "scripts/c.mjs"]);
   assert.deepEqual(groups[0].findingTargets, [
-    { code: "critical_source_syntax_invalid", targetPath: "scripts/a.mjs", severity: "high" },
-    { code: "critical_source_syntax_invalid", targetPath: "scripts/b.mjs", severity: "high" },
-    { code: "protected_source_syntax_invalid", targetPath: "scripts/c.mjs", severity: "medium" }
+    { code: "critical_source_syntax_invalid", targetPath: "scripts/a.mjs", targetKind: "source", severity: "high" },
+    { code: "critical_source_syntax_invalid", targetPath: "scripts/b.mjs", targetKind: "source", severity: "high" },
+    { code: "protected_source_syntax_invalid", targetPath: "scripts/c.mjs", targetKind: "source", severity: "medium" }
   ]);
   assert.equal(groups[0].maxSeverity, "high");
 });
@@ -54,6 +54,18 @@ test("separates recent mission failures by their allowlisted underlying failure 
   assert.equal(groups.find(group => group.rootCauseKey === "test_authoring").count, 1);
 });
 
+test("keeps test targets distinct from source targets in grouped findings", () => {
+  const groups = groupDiagnosticFindings([{
+    code: "recent_github_native_mission_failure", failureCode: "isolated_test_authoring_failed",
+    severity: "medium", targetPath: "src/application.js", targetKind: "source",
+    testTargetPath: "scripts/application.test.mjs", testTargetKind: "test"
+  }]);
+  assert.equal(groups[0].rootCauseKey, "test_authoring");
+  assert.deepEqual(groups[0].findingTargets, [
+    { code: "recent_github_native_mission_failure", targetPath: "scripts/application.test.mjs", targetKind: "test", severity: "medium" },
+    { code: "recent_github_native_mission_failure", targetPath: "src/application.js", targetKind: "source", severity: "medium" }
+  ]);
+});
 test("untrusted failure-code values cannot override the generic finding classification", () => {
   const groups = groupDiagnosticFindings([{
     code: "recent_github_native_mission_failure",
