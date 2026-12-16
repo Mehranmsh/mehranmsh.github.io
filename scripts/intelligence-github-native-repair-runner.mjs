@@ -66,9 +66,43 @@ export function buildRepairTargetValidationCommand(targetPath) {
 }
 
 export function isBoundedGithubNativeRepairMission(mission) {
+  const verification = mission?.diagnostic_verification;
+  const targetPath = mission?.scope?.patch_target_path;
+  const targetPaths = Array.isArray(mission?.scope?.patch_target_paths)
+    ? mission.scope.patch_target_paths : (typeof targetPath === "string" ? [targetPath] : []);
+  const verifiedTargets = Array.isArray(verification?.targets) ? verification.targets : [{
+    target_path: verification?.target_path, finding_code: verification?.finding_code
+  }];
+  const legacySingleEvidence = !Array.isArray(verification?.targets) && targetPaths.length === 1 &&
+    verification?.target_path === targetPaths[0] &&
+    mission?.findings?.some(finding =>
+      finding?.code === verification?.finding_code && finding?.targetPath === verification?.target_path
+    );
+  const batchEvidenceValid = legacySingleEvidence || (
+    verifiedTargets.length === targetPaths.length &&
+    verifiedTargets.length >= 1 && verifiedTargets.length <= 4 &&
+    verifiedTargets.every((target, index) =>
+      target?.target_path === targetPaths[index] &&
+      typeof target?.finding_code === "string" &&
+      typeof target?.rule_id === "string" &&
+      /^[a-f0-9]{64}$/.test(String(target?.source_sha256 || "")) &&
+      mission?.findings?.some(finding =>
+        finding?.code === target.finding_code && finding?.targetPath === target.target_path
+      )
+    )
+  );
   return Boolean(mission && ["bounded_app_repair", "auto_classify"].includes(mission.mode) &&
     Array.isArray(mission.scope?.allowed_actions) &&
-    mission.scope.allowed_actions.includes("propose_code_patch"));
+    mission.scope.allowed_actions.includes("propose_code_patch") &&
+    verification?.status === "confirmed" &&
+    /^[a-f0-9]{40}$/.test(String(mission.base_sha || "")) &&
+    verification.base_sha === mission.base_sha &&
+    /^[a-f0-9]{64}$/.test(String(verification.digest || "")) &&
+    Array.isArray(targetPaths) && targetPaths.length >= 1 && targetPaths.length <= 4 &&
+    new Set(targetPaths).size === targetPaths.length &&
+    targetPaths.every(isAllowedGithubNativeRepairTarget) &&
+    batchEvidenceValid &&
+    (targetPaths.length === 1 || typeof mission.scope?.deterministic_rule_id === "string"));
 }
 
 function safeTargetSource(workspace, targetPath) {
@@ -363,16 +397,11 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       throw new Error("pull_request_url_unverified");
     }
 
-    const autoMergeEnabled = process.env.MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED === "true";
-    const autoMerge = autoMergeEnabled
-      ? run("gh", ["pr", "merge", prUrl, "--auto", "--squash", "--delete-branch"], {
-          timeout: 60000, allowFailure: true
-        })
-      : { status: 1, stdout: "", stderr: "auto_merge_disabled_by_policy" };
-    const autoMergeQueued = autoMerge.status === 0;
+    // Automatic merge is prohibited; every repair PR requires human review.
+    const autoMergeQueued = false;
     const outcome = {
       success: true, proposal_created: true,
-      ...(!autoMergeQueued ? { error: autoMergeEnabled ? "pull_request_created_but_auto_merge_not_queued" : "auto_merge_disabled_by_policy" } : {}),
+      ...(!autoMergeQueued ? { error: "auto_merge_disabled_by_policy" } : {}),
       mission_id: mission.id, mode: aiRequired ? "github_native_ai_repair" : "github_native_deterministic_repair",
       d1_required: false, ai_required: aiRequired, repair_rule: route.repairRuleId || null,
       ...(aiRequired ? {
@@ -384,9 +413,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       pr_number: Number(prUrl.match(/\/pull\/(\d+)/)?.[1] || 0),
       isolated_tests: { passed: testEvidence.summary.passed, failed: testEvidence.summary.failed },
       auto_merge_queued: autoMergeQueued,
-      repair_status: autoMergeQueued ? "auto_merge_queued" : "pr_created_auto_merge_not_queued",
+      repair_status: "pr_created_pending_merge",
       repair_merged: false,
-      auto_merge_detail: String(autoMerge.stdout || autoMerge.stderr || "").slice(0, 400),
       run_id: String(runId).slice(0, 40), started_at: startedAt, finished_at: new Date().toISOString()
     };
     finishMission(entry, outcome);

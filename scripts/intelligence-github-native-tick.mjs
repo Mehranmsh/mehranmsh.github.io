@@ -1681,7 +1681,7 @@ export function observeGithubNativeFindings() {
     { name: "path_and_symlink_escape_guard", passed: runner.includes("startsWith(root + sep)") && runner.includes("lstatSync") },
     { name: "immutable_base_sha_guard", passed: runner.includes("mission.base_sha !== baseSha") },
     { name: "tests_gate_pull_request", passed: testCommandIndex >= 0 && pullRequestCommandIndex > testCommandIndex },
-    { name: "auto_merge_uses_github_gate", passed: runner.includes("--auto") },
+    { name: "auto_merge_disabled", passed: !runner.includes("--auto") },
     { name: "bounded_timeout", passed: /timeout:\s*240000/.test(runner) || runner.includes("timeout: 240000") },
     { name: "worker_ai_transport_is_quota_gated_and_d1_free", passed: /d1_required:\s*false/.test(runner) && /mission\.ai_required === true \|\| mission\.scope\?\.ai_patch_allowed === true/.test(runner) && runner.includes("generateGithubNativeAIProposal") && runner.includes("delete childEnv.MEHRAN_ORCHESTRATOR_TOKEN") && !/CLOUDFLARE_API_TOKEN|OPENAI_API_KEY/.test(runner) }
   ];
@@ -1751,6 +1751,87 @@ export function observeGithubNativeFindings() {
     externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
 }
 
+export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings = [] } = {}) {
+  const evidence = taskResult?.result?.evidence;
+  const diagnostic = evidence?.diagnostic;
+  const verification = evidence?.verification;
+  if (taskResult?.executed !== true || taskResult?.status !== "completed" ||
+      taskResult?.result?.success !== true || evidence?.baseSha !== baseSha ||
+      verification?.status !== "confirmed" || !Array.isArray(verification.checks)) return null;
+  const ruleByCode = {
+    standalone_debugger_statement: "remove-standalone-debugger-v1",
+    single_trailing_whitespace_line: "trim-single-line-trailing-whitespace-v1",
+    single_standalone_console_debug: "remove-standalone-console-debug-v1",
+    single_standalone_console_log: "remove-standalone-console-log-v1",
+    single_standalone_console_info: "remove-standalone-console-info-v1",
+    single_standalone_console_warn: "remove-standalone-console-warn-v1",
+    single_standalone_console_error: "remove-standalone-console-error-v1"
+  };
+  const findingCodes = diagnostic?.findingCodes;
+  const rootCauseKey = String(diagnostic?.rootCauseKey || "");
+  if (!Array.isArray(findingCodes) || findingCodes.length !== 1 ||
+      !/^[a-z0-9_:-]{1,100}$/.test(rootCauseKey) ||
+      !/^[a-f0-9]{64}$/.test(String(diagnostic?.digest || ""))) return null;
+  const code = findingCodes[0];
+  const targetPaths = Array.isArray(diagnostic.targetPaths)
+    ? diagnostic.targetPaths : [diagnostic.targetPath];
+  if (code === "critical_source_syntax_invalid") {
+    if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
+        !/^(?:scripts|src|tests)\/[A-Za-z0-9._/-]{1,180}\.(?:mjs|js|cjs)$/.test(targetPaths[0]) ||
+        targetPaths[0].split("/").some(part => !part || part === "." || part === "..")) return null;
+    const targetPath = targetPaths[0];
+    const finding = findings.find(item => item?.code === code &&
+      item?.targetPath === targetPath && item?.severity === "high");
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    const check = verification.checks.find(item =>
+      item?.path === targetPath && item.passed === false &&
+      item.error_code === null && item.exit_code === 1 &&
+      /(?:SyntaxError:|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(String(item.stderr || "")));
+    if (!finding || !inspected || !check) return null;
+    const expectedDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+    })).digest("hex");
+    if (diagnostic.digest !== expectedDigest) return null;
+    return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
+      finding_code: code, digest: diagnostic.digest };
+  }
+  const ruleId = ruleByCode[code];
+  if (!ruleId) return null;
+  if (targetPaths.length < 1 || targetPaths.length > 4 ||
+      new Set(targetPaths).size !== targetPaths.length ||
+      targetPaths.some(path => typeof path !== "string" ||
+        !/^(?:scripts|src|tests)\/[A-Za-z0-9._/-]{1,180}$/.test(path) ||
+        path.split("/").some(part => !part || part === "." || part === ".."))) return null;
+  const expectedDigest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: targetPaths,
+    targetPath: targetPaths[0], ...(targetPaths.length > 1 ? { targetPaths } : {})
+  })).digest("hex");
+  if (diagnostic.digest !== expectedDigest) return null;
+  const targets = [];
+  for (const targetPath of targetPaths) {
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    const check = verification.checks.find(item =>
+      item?.path === targetPath && item.passed === true &&
+      item.ruleId === ruleId && item.matchedCount === 1 &&
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspected?.sha256 === item.sourceSha256
+    );
+    const finding = findings.find(item =>
+      item?.code === code && item?.targetPath === targetPath && item?.severity === "medium"
+    );
+    if (!check || !finding) return null;
+    targets.push({ target_path: targetPath, finding_code: code,
+      rule_id: ruleId, source_sha256: check.sourceSha256 });
+  }
+  return {
+    status: "confirmed", base_sha: baseSha,
+    target_path: targets[0].target_path, finding_code: code,
+    digest: diagnostic.digest, targets
+  };
+}
+
 export function runGithubNativeIntelligenceTick(options = {}) {
   const startedAt = new Date().toISOString();
   const baseSha = (options.baseSha || runGit(["rev-parse", "HEAD"])).toLowerCase();
@@ -1803,14 +1884,31 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       awaitingMerge: awaitingMerge.length
     };
   } else {
-    const planned = buildGithubNativeSelfRepairMission({ baseSha, findings: observed.findings, runId: options.runId || "" });
-    if (planned.skipped) enqueueResult = planned;
-    else {
-      try { enqueueResult = { skipped: false, ...enqueueGithubNativeMission(planned.mission) }; }
-      catch (error) {
-        const detail = String(error?.message || error).slice(0, 240);
-        observed.findings.push({ severity: "high", code: "queue_enqueue_failed", detail });
-        enqueueResult = { skipped: true, reason: "queue_write_failed", detail };
+    const diagnosticVerification = resolveConfirmedGithubNativeDiagnostic(
+      options.diagnosticTaskResult, { baseSha, findings: observed.findings }
+    );
+    if (!diagnosticVerification) {
+      enqueueResult = { skipped: true, reason: "confirmed_same_sha_diagnostic_required" };
+    } else {
+      const verifiedTargets = Array.isArray(diagnosticVerification.targets)
+        ? diagnosticVerification.targets : [{ target_path: diagnosticVerification.target_path,
+            finding_code: diagnosticVerification.finding_code }];
+      const verifiedFindings = observed.findings.filter(item =>
+        verifiedTargets.some(target => item?.code === target.finding_code &&
+          item?.targetPath === target.target_path)
+      );
+      const planned = buildGithubNativeSelfRepairMission({
+        baseSha, findings: verifiedFindings, runId: options.runId || "",
+        diagnosticVerification
+      });
+      if (planned.skipped) enqueueResult = planned;
+      else {
+        try { enqueueResult = { skipped: false, ...enqueueGithubNativeMission(planned.mission) }; }
+        catch (error) {
+          const detail = String(error?.message || error).slice(0, 240);
+          observed.findings.push({ severity: "high", code: "queue_enqueue_failed", detail });
+          enqueueResult = { skipped: true, reason: "queue_write_failed", detail };
+        }
       }
     }
   }
@@ -1898,10 +1996,16 @@ export function runGithubNativeIntelligenceTick(options = {}) {
   return result;
 }
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("intelligence-github-native-tick.mjs")) {
+  let diagnosticTaskResult = null;
+  const taskResultPath = process.env.GITHUB_NATIVE_TASK_RESULT_PATH;
+  if (taskResultPath && existsSync(taskResultPath)) {
+    try { diagnosticTaskResult = JSON.parse(readFileSync(taskResultPath, "utf8")); } catch {}
+  }
   const result = runGithubNativeIntelligenceTick({
     outputPath: process.env.GITHUB_NATIVE_TICK_OUT || undefined,
     runId: process.env.GITHUB_RUN_ID || "",
-    diagnosticsOnly: process.env.GITHUB_NATIVE_DIAGNOSTICS_ONLY === "true"
+    diagnosticsOnly: process.env.GITHUB_NATIVE_DIAGNOSTICS_ONLY === "true",
+    diagnosticTaskResult
   });
   console.log(JSON.stringify(result, null, 2));
   if (result.success !== true) process.exitCode = 1;

@@ -11,8 +11,15 @@ on:
     paths:
       - ".github/workflows/intelligence-github-native-bounded-repair.yml"
       - "wrangler.jsonc"
+      - "scripts/intelligence-diagnostic-clustering.mjs"
+      - "scripts/intelligence-diagnostic-clustering.test.mjs"
       - "scripts/intelligence-github-native-tick.mjs"
       - "scripts/intelligence-github-native-queue.mjs"
+      - "scripts/intelligence-github-native-task-queue.mjs"
+      - "scripts/intelligence-github-native-task-executor.mjs"
+      - "scripts/intelligence-github-native-task-executor.test.mjs"
+      - "scripts/intelligence-github-native-diagnostic-bridge.mjs"
+      - "scripts/intelligence-github-native-diagnostic-bridge.test.mjs"
       - "scripts/intelligence-github-native-queue.test.mjs"
       - "scripts/intelligence-github-native-failure-diagnostics.mjs"
       - "scripts/intelligence-github-native-failure-diagnostics.test.mjs"
@@ -43,7 +50,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_bounded_repair:
-        description: "Authorize one deterministic, allowlisted repair PR; auto-merge is queued only after independent exact-SHA verification and all required checks pass"
+        description: "Authorize one deterministic, allowlisted repair PR; merging remains manual"
         required: true
         type: boolean
         default: false
@@ -61,7 +68,7 @@ jobs:
       contents: write
       pull-requests: write
       actions: write
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || inputs.confirm_bounded_repair == true)
+    if: (github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_bounded_repair == true)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -74,11 +81,11 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
       GITHUB_RUN_ID: ${{ github.run_id }}
     steps:
-      - name: Check out immutable main commit
+      - name: Check out immutable triggering commit
         id: checkout_main
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
           persist-credentials: true
 
       - name: Assess capabilities and generate the self-evolution backlog
@@ -123,9 +130,29 @@ jobs:
           echo "## Self-evolution queue bridge" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/self-evolution-queue-bridge.json" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Convert one diagnosis into a provenance-bound GitHub task
+        id: enqueue_diagnostic_task
+        if: steps.restore_queue_state.outcome == 'success'
+        env:
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-github-native-diagnostic-bridge.mjs | tee "$RUNNER_TEMP/github-native-diagnostic-bridge.json"
+          echo "## Diagnostic-to-task bridge" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/github-native-diagnostic-bridge.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Execute at most one queued GitHub-native task
+        if: steps.restore_queue_state.outcome == 'success' && steps.enqueue_diagnostic_task.outcome == 'success'
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-github-native-task-executor.mjs | tee "$RUNNER_TEMP/github-native-task-executor.json"
+          echo "## GitHub-native task execution" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/github-native-task-executor.json" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Diagnose current main and enqueue one eligible repair mission
         env:
           GITHUB_NATIVE_TICK_OUT: ${{ runner.temp }}/github-native-tick.json
+          GITHUB_NATIVE_TASK_RESULT_PATH: ${{ runner.temp }}/github-native-task-executor.json
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"
         run: |
@@ -142,7 +169,7 @@ jobs:
 
       - name: Certify isolated repair and test-authoring lanes
         id: certify_lanes
-        run: node --test scripts/intelligence-github-native-repair-runner.test.mjs scripts/intelligence-github-native-ai-transport.test.mjs scripts/intelligence-github-native-test-authoring.test.mjs scripts/intelligence-self-evolution-queue-bridge.test.mjs scripts/intelligence-self-evolution-mission-planner.test.mjs scripts/intelligence-self-evolution-engine.test.mjs
+        run: node --check scripts/intelligence-github-native-task-executor.mjs && node --check scripts/intelligence-github-native-diagnostic-bridge.mjs && node --test scripts/intelligence-github-native-task-queue.test.mjs scripts/intelligence-github-native-task-executor.test.mjs scripts/intelligence-github-native-diagnostic-bridge.test.mjs scripts/intelligence-github-native-repair-runner.test.mjs scripts/intelligence-github-native-ai-transport.test.mjs scripts/intelligence-github-native-test-authoring.test.mjs scripts/intelligence-self-evolution-queue-bridge.test.mjs scripts/intelligence-self-evolution-mission-planner.test.mjs scripts/intelligence-self-evolution-engine.test.mjs
 
       - name: Execute at most one bounded repair and open PR
         env:
@@ -283,7 +310,7 @@ jobs:
           if ! git -C "$STATE_WORKTREE" diff --cached --quiet; then
             while IFS= read -r -d '' state_path; do
               case "$state_path" in
-                intelligence/github-native/queue/*.json|intelligence/github-native/awaiting_merge/*.json|intelligence/github-native/completed/*.json|intelligence/github-native/failed/*.json) ;;
+                intelligence/github-native/queue/*.json|intelligence/github-native/awaiting_merge/*.json|intelligence/github-native/completed/*.json|intelligence/github-native/failed/*.json|intelligence/github-native/tasks/queued/*.json|intelligence/github-native/tasks/leased/*.json|intelligence/github-native/tasks/completed/*.json|intelligence/github-native/tasks/failed/*.json) ;;
                 *) echo "Refusing unexpected state path: $state_path" >&2; exit 1 ;;
               esac
               if [ -L "$STATE_WORKTREE/$state_path" ] || [ ! -f "$STATE_WORKTREE/$state_path" ]; then
@@ -304,6 +331,8 @@ jobs:
         with:
           name: github-native-bounded-repair
           path: |
+            ${{ runner.temp }}/github-native-task-executor.json
+            ${{ runner.temp }}/github-native-task-producer.json
             ${{ runner.temp }}/github-native-tick.json
             ${{ runner.temp }}/github-native-repair.json
             ${{ runner.temp }}/github-native-test-authoring.json

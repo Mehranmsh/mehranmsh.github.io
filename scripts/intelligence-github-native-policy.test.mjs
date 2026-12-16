@@ -90,7 +90,7 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
         : path === "wrangler.jsonc"
         ? JSON.stringify({ d1_databases: [{ binding: "DB" }], vars: { MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }, triggers: { crons: [] } })
         : path === "scripts/intelligence-github-native-repair-runner.mjs"
-          ? 'const dockerArgs = ["--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m", "--cpus", "1", "--mount", "dst=/workspace,readonly"]; const pathGuard = "isAllowedPatchPath startsWith(root + sep) lstatSync mission.base_sha !== baseSha"; const tests = "node --check worker.js && node --check scripts/example.mjs && node --test --test-reporter=tap"; const ai = "mission.ai_required === true || mission.scope?.ai_patch_allowed === true"; const transport = "generateGithubNativeAIProposal delete childEnv.MEHRAN_ORCHESTRATOR_TOKEN"; // "pr", "create" --auto timeout: 240000 d1_required: false ai_required: true\n'
+          ? 'const dockerArgs = ["--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m", "--cpus", "1", "--mount", "dst=/workspace,readonly"]; const pathGuard = "isAllowedPatchPath startsWith(root + sep) lstatSync mission.base_sha !== baseSha"; const tests = "node --check worker.js && node --check scripts/example.mjs && node --test --test-reporter=tap"; const ai = "mission.ai_required === true || mission.scope?.ai_patch_allowed === true"; const transport = "generateGithubNativeAIProposal delete childEnv.MEHRAN_ORCHESTRATOR_TOKEN"; // "pr", "create" timeout: 240000 d1_required: false ai_required: true\n'
         : path === ".github/workflows/mehran-intelligence-runner.yml"
           ? 'name: legacy runner\non:\n  workflow_dispatch:\nenv:\n  MEHRAN_AGENT_URL: https://example.workers.dev\n'
         : path === ".github/workflows/intelligence-error-watchdog.yml"
@@ -503,7 +503,7 @@ test("GitHub-native workflow keeps diagnosis read-only and gates repair until ce
     "scheduled diagnostics workflow must not create or immediately merge queue-state PRs");
   assert.match(workflow, /Durable queue state is persisted by the separately gated bounded-repair workflow/);
   assert.match(workflow, /dedicated intelligence-state branch/);
-  assert.match(runnerStep[1], /MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED:\s*"true"/);
+  assert.doesNotMatch(runnerStep[1], /MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED:\s*"true"|--auto/);
   assert.doesNotMatch(runnerStep[1], /MEHRAN_AGENT_URL|MEHRAN_ORCHESTRATOR_TOKEN/);
 });
 

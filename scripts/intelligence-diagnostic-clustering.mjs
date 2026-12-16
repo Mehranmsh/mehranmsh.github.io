@@ -30,14 +30,22 @@ export function groupDiagnosticFindings(findings = []) {
     const rule = RULES.find(item => item.match(classificationCode));
     const key = rule?.key || "finding:" + classificationCode;
     const label = rule?.label || "Unclassified diagnostic: " + classificationCode;
-    if (!groups.has(key)) groups.set(key, { rootCauseKey: key, label, count: 0, maxSeverity: "info", findingCodes: new Set(), failureCodes: new Set(), affectedTargets: new Set() });
+    if (!groups.has(key)) groups.set(key, { rootCauseKey: key, label, count: 0, maxSeverity: "info", findingCodes: new Set(), failureCodes: new Set(), affectedTargets: new Set(), findingTargets: [] });
     const group = groups.get(key);
     group.count += 1;
     group.findingCodes.add(code);
     if (failureCode) group.failureCodes.add(failureCode);
     const severity = typeof finding.severity === "string" ? finding.severity.toLowerCase() : "info";
     if ((severityRank[severity] ?? 0) > (severityRank[group.maxSeverity] ?? 0)) group.maxSeverity = severityRank[severity] === undefined ? "info" : severity;
-    if (typeof finding.targetPath === "string" && finding.targetPath.length <= 240) group.affectedTargets.add(finding.targetPath);
+    if (typeof finding.targetPath === "string" && finding.targetPath.length <= 240) {
+      group.affectedTargets.add(finding.targetPath);
+      group.findingTargets.push({ code, targetPath: finding.targetPath,
+        targetKind: finding.targetKind === "test" ? "test" : "source", severity });
+    }
+    if (typeof finding.testTargetPath === "string" && finding.testTargetPath.length <= 240) {
+      group.affectedTargets.add(finding.testTargetPath);
+      group.findingTargets.push({ code, targetPath: finding.testTargetPath, targetKind: "test", severity });
+    }
   }
   return [...groups.values()].map(group => ({
     rootCauseKey: group.rootCauseKey, label: group.label, count: group.count,
@@ -45,7 +53,11 @@ export function groupDiagnosticFindings(findings = []) {
     recurrence: group.count >= 3 ? "frequent" : group.count === 2 ? "repeated" : "single",
     findingCodes: [...group.findingCodes].sort().slice(0, 20),
     ...(group.failureCodes.size ? { failureCodes: [...group.failureCodes].sort().slice(0, 20) } : {}),
-    affectedTargets: [...group.affectedTargets].sort().slice(0, 20)
+    affectedTargets: [...group.affectedTargets].sort().slice(0, 20),
+    ...(group.findingTargets.length ? { findingTargets: group.findingTargets
+      .sort((a, b) => a.code.localeCompare(b.code) ||
+        (a.targetKind || "").localeCompare(b.targetKind || "") || a.targetPath.localeCompare(b.targetPath))
+      .slice(0, 40) } : {})
   })).sort((a, b) =>
     (severityRank[b.maxSeverity] ?? 0) - (severityRank[a.maxSeverity] ?? 0) ||
     b.count - a.count || a.rootCauseKey.localeCompare(b.rootCauseKey)

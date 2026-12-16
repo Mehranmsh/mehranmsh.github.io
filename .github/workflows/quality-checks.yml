@@ -100,6 +100,10 @@ jobs:
           MEHRAN_REPAIR_DOCKER_IMAGE: mehran-repair-runner:${{ github.sha }}
         run: node --check worker.js && node --check scripts/intelligence-ai-budget-github-store.mjs && node --check scripts/intelligence-github-native-tick.mjs && node --check scripts/intelligence-self-evolution-lifecycle.mjs && node --test scripts/intelligence-self-evolution-lifecycle.test.mjs && node --test scripts/intelligence-github-native-tick.test.mjs scripts/intelligence-github-native-policy.test.mjs scripts/intelligence-ai-budget-github-store.test.mjs scripts/intelligence-github-native-html-script-assets.test.mjs scripts/intelligence-github-native-css-assets.test.mjs scripts/intelligence-github-native-html-media-assets.test.mjs scripts/intelligence-github-native-scan-completeness.test.mjs scripts/intelligence-github-native-patch-request-store.test.mjs scripts/intelligence-github-native-patch-generation.test.mjs scripts/intelligence-github-native-queue.test.mjs scripts/intelligence-github-native-repair-runner.test.mjs scripts/intelligence-github-native-ai-transport.test.mjs scripts/intelligence-github-native-pr-verifier.test.mjs scripts/intelligence-self-evolution-engine.test.mjs scripts/intelligence-self-evolution-mission-planner.test.mjs scripts/intelligence-self-evolution-mission-store.test.mjs scripts/intelligence-self-evolution-ai-quota-router.test.mjs
 
+      - name: Verify GitHub-native diagnostic queue and exact test execution
+        timeout-minutes: 5
+        run: node --test scripts/intelligence-github-native-failure-diagnostics.test.mjs scripts/intelligence-diagnostic-clustering.test.mjs scripts/intelligence-github-native-diagnostic-bridge.test.mjs scripts/intelligence-github-native-task-queue.test.mjs scripts/intelligence-github-native-task-executor.test.mjs
+
       # Keep PR feedback fast: the explicit focused test steps below still run on PRs.
       # Run the exhaustive discovery suite on main pushes and manual dispatches.
       - name: Verify full repository test suite in the repair runner Docker image
@@ -206,6 +210,9 @@ jobs:
       - name: Run Intelligence patch generation service retry tests
         run: node --test scripts/intelligence-patch-generation-service.test.mjs scripts/intelligence-patch-response-schema.test.mjs
 
+      - name: Run GitHub-native test-authoring executor tests
+        run: node --check scripts/intelligence-github-native-test-authoring.mjs && node --test scripts/intelligence-github-native-test-authoring.test.mjs
+
       - name: Run Intelligence capability policy tests
         run: node --check scripts/intelligence-capabilities.mjs && node --test scripts/intelligence-capabilities.test.mjs
       - name: Run private Intelligence inbox contract tests
@@ -289,6 +296,9 @@ jobs:
 
       - name: Run test-authoring executor mission selection and bounded GitHub-native authoring tests
         run: node --check scripts/intelligence-test-authoring-executor.mjs && node --test scripts/intelligence-test-authoring-executor.test.mjs scripts/intelligence-github-native-test-authoring.test.mjs scripts/intelligence-self-evolution-queue-bridge.test.mjs
+
+      - name: Run GitHub-native failure diagnosis and task handoff regression tests
+        run: node --check scripts/intelligence-github-native-failure-diagnostics.mjs && node --check scripts/intelligence-diagnostic-clustering.mjs && node --check scripts/intelligence-github-native-diagnostic-bridge.mjs && node --test scripts/intelligence-github-native-failure-diagnostics.test.mjs scripts/intelligence-diagnostic-clustering.test.mjs scripts/intelligence-github-native-diagnostic-bridge.test.mjs
 
       - name: Run local Music Studio control-plane tests
         run: python -m unittest discover -s engine -p 'test_*.py' -v

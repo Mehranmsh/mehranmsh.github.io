@@ -352,3 +352,116 @@ test("does not queue test authoring for protected sources without verified expor
     assert.equal(readdirSync("intelligence/github-native/queue").length, 0);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("retries an isolated suite-verification failure once after the base SHA advances", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-suite-retry-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: "test_coverage_abcdef123456", priority: "high",
+        sourcePath: "scripts/sample.mjs", sourceHasExports: true, targetPath: "scripts/sample.test.mjs",
+        objective: "Add focused tests for the sample module."
+      }]
+    };
+    writeFileSync("intelligence/github-native/failed/isolated-suite.json", JSON.stringify({
+      backlog_id: "test_coverage_abcdef123456",
+      base_sha: "a".repeat(40),
+      ai_request_attempt: 0,
+      outcome: { error: "isolated_test_suite_not_verified_pass:assertion" }
+    }));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "a".repeat(40) }).queued, false);
+    const changed = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) });
+    assert.equal(changed.queued, true);
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
+    assert.equal(saved.ai_request_attempt, 1);
+    assert.equal(saved.base_sha, "b".repeat(40));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "c".repeat(40) }).queued, false,
+      "the single transient retry must not be exceeded");
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+
+test("requeues the known bounded-response unclassified failure once for the new correction path", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-correction-recovery-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: "test_coverage_b5fda36150df", priority: "medium",
+        sourcePath: "scripts/intelligence-bounded-response.mjs", sourceHasExports: true,
+        targetPath: "scripts/intelligence-bounded-response.test.mjs",
+        objective: "Add focused tests for the bounded response module."
+      }]
+    };
+    writeFileSync("intelligence/github-native/failed/old-unclassified.json", JSON.stringify({
+      backlog_id: "test_coverage_b5fda36150df",
+      base_sha: "a".repeat(40),
+      ai_request_attempt: 1,
+      scope: {
+        source_target_path: "scripts/intelligence-bounded-response.mjs",
+        test_target_path: "scripts/intelligence-bounded-response.test.mjs"
+      },
+      outcome: {
+        error: 'isolated_new_test_not_verified_pass:{"exitCode":1,"valid":true,"passed":false,"summary":{"total":1,"suites":0,"passed":0,"failed":1},"failureClass":"test_failure_unclassified"}'
+      }
+    }));
+    // The real state also contains an older transient provider failure for this
+    // backlog item. Its attempt=0 must not override the independent correction
+    // recovery after the later attempt=1 test failure.
+    writeFileSync("intelligence/github-native/failed/older-provider-failure.json", JSON.stringify({
+      backlog_id: "test_coverage_b5fda36150df",
+      base_sha: "9".repeat(40),
+      ai_request_attempt: 0,
+      scope: {
+        source_target_path: "scripts/intelligence-bounded-response.mjs",
+        test_target_path: "scripts/intelligence-bounded-response.test.mjs"
+      },
+      outcome: { error: "model_request_failed" }
+    }));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "a".repeat(40) }).queued, false);
+    const recovered = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) });
+    assert.equal(recovered.queued, true);
+    assert.equal(recovered.backlog_id, "test_coverage_b5fda36150df");
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
+    assert.equal(saved.ai_request_attempt, 1);
+    assert.equal(saved.base_sha, "b".repeat(40));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) }).queued, false,
+      "the recovered mission must not duplicate on the same base");
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("does not use bounded-response correction recovery for unrelated or already-corrected failures", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-correction-recovery-denied-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: "test_coverage_b5fda36150df", priority: "medium",
+        sourcePath: "scripts/intelligence-bounded-response.mjs", sourceHasExports: true,
+        targetPath: "scripts/intelligence-bounded-response.test.mjs",
+        objective: "Add focused tests for the bounded response module."
+      }]
+    };
+    writeFileSync("intelligence/github-native/failed/already-corrected.json", JSON.stringify({
+      backlog_id: "test_coverage_b5fda36150df", base_sha: "a".repeat(40), ai_request_attempt: 1,
+      ai_correction_used: true,
+      scope: {
+        source_target_path: "scripts/intelligence-bounded-response.mjs",
+        test_target_path: "scripts/intelligence-bounded-response.test.mjs"
+      },
+      outcome: { error: 'isolated_new_test_not_verified_pass:{"failureClass":"test_failure_unclassified"}' }
+    }));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) }).queued, false);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});

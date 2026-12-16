@@ -1,0 +1,240 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createGithubNativeTask, enqueueGithubNativeTask, githubNativeTaskQueueSummary } from "./intelligence-github-native-task-queue.mjs";
+import { executeGithubNativeTask, runOneGithubNativeTask } from "./intelligence-github-native-task-executor.mjs";
+
+const sha = "a".repeat(40);
+function isolated(run) {
+  const cwd = process.cwd();
+  const oldSha = process.env.GITHUB_SHA;
+  const root = mkdtempSync(join(tmpdir(), "mehran-task-executor-"));
+  try {
+    process.chdir(root);
+    process.env.GITHUB_SHA = sha;
+    mkdirSync("scripts", { recursive: true });
+    writeFileSync("scripts/sample.mjs", "export const ok = true;\n");
+    return run();
+  } finally {
+    process.chdir(cwd);
+    if (oldSha === undefined) delete process.env.GITHUB_SHA;
+    else process.env.GITHUB_SHA = oldSha;
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+function makeTask(overrides = {}) {
+  return createGithubNativeTask({
+    id: "exec-task-1", idempotency_key: "exec-idem-1", title: "Inspect safe source",
+    objective: "Inspect allowlisted source and save verified evidence.",
+    action_type: "inspect_repository", payload: { paths: ["scripts/sample.mjs"] },
+    base_sha: sha, ...overrides
+  });
+}
+
+test("executor inspects only allowlisted source and returns SHA-bound evidence", () => isolated(() => {
+  const result = executeGithubNativeTask(makeTask());
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verified, true);
+  assert.equal(result.evidence.baseSha, sha);
+  assert.equal(result.evidence.total_files, 1);
+  assert.equal(result.evidence.files[0].path, "scripts/sample.mjs");
+}));
+
+test("executor rejects a task pinned to a different checked-out SHA", () => isolated(() => {
+  assert.throws(() => executeGithubNativeTask(makeTask({ base_sha: "b".repeat(40), payload: { paths: ["scripts/sample.mjs"] } })), /task_base_sha_mismatch/);
+}));
+
+test("executor rejects arbitrary actions and quota-enabled tasks", () => isolated(() => {
+  assert.throws(() => executeGithubNativeTask({ ...makeTask(), action_type: "arbitrary_shell" }), /task_quota_policy_violation|action_not_allowlisted/);
+  assert.throws(() => executeGithubNativeTask({ ...makeTask(), requires_ai: true }), /task_quota_policy_violation/);
+}));
+
+test("one queued task is claimed, executed, and persisted as completed", () => isolated(() => {
+  enqueueGithubNativeTask(makeTask());
+  const result = runOneGithubNativeTask();
+  assert.equal(result.executed, true);
+  assert.equal(result.status, "completed");
+  assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 0, completed: 1, failed: 0 });
+}));
+
+test("empty queue exits without attempting execution", () => isolated(() => {
+  const result = runOneGithubNativeTask();
+  assert.equal(result.executed, false);
+  assert.equal(result.reason, "queue_empty");
+}));
+
+test("diagnostic inspection hashes source and verifies a reported JavaScript syntax error", () => isolated(() => {
+  writeFileSync("scripts/broken.mjs", "export const = ;\n");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/broken.mjs"], diagnostic: {
+      rootCauseKey: "source_syntax", findingCodes: ["critical_source_syntax_invalid"],
+      severity: "high", targetPath: "scripts/broken.mjs", digest: "d".repeat(64)
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.match(result.evidence.files[0].sha256, /^[a-f0-9]{64}$/);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(result.evidence.verification.checks[0].passed, false);
+}));
+
+test("deterministic diagnostic inspection confirms one exact debugger repair without applying it", () => isolated(() => {
+  const source = "export function example() {\n  debugger;\n  return true;\n}\n";
+  writeFileSync("scripts/sample.mjs", source);
+  const task = makeTask({ action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/sample.mjs"], diagnostic: {
+      rootCauseKey: "standalone_debugger_statement",
+      findingCodes: ["standalone_debugger_statement"],
+      severity: "medium", targetPath: "scripts/sample.mjs", digest: "b".repeat(64)
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.deepEqual(result.evidence.verification.checks, [{
+    path: "scripts/sample.mjs", ruleId: "remove-standalone-debugger-v1",
+    matchedCount: 1, sourceSha256: result.evidence.files[0].sha256, passed: true
+  }]);
+  assert.equal(result.evidence.diagnostic.targetPath, "scripts/sample.mjs");
+  assert.equal(result.evidence.files[0].sha256.length, 64);
+  assert.equal(readFileSync("scripts/sample.mjs", "utf8"), source);
+}));
+
+test("syntax verifier refuses a missing exact target instead of scanning other JavaScript files", () => isolated(() => {
+  const base = makeTask();
+  const forged = { ...base, action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/sample.mjs"], diagnostic: {
+      rootCauseKey: "source_syntax", findingCodes: ["critical_source_syntax_invalid"],
+      severity: "high", digest: "a".repeat(64)
+    }}
+  };
+  const result = executeGithubNativeTask(forged);
+  assert.equal(result.evidence.verification.status, "inconclusive");
+  assert.equal(result.evidence.verification.reason, "exact_syntax_target_missing_or_uninspected");
+  assert.equal(result.success, false);
+  assert.deepEqual(result.evidence.verification.checks, []);
+}));
+
+test("inconclusive diagnostic tasks are failed rather than completed in the durable queue", () => isolated(() => {
+  enqueueGithubNativeTask(makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/sample.mjs"], diagnostic: {
+      rootCauseKey: "unsupported_finding", findingCodes: ["unsupported_finding_code"],
+      severity: "high", digest: "f".repeat(64)
+    }}
+  }));
+  const result = runOneGithubNativeTask();
+  assert.equal(result.executed, true);
+  assert.equal(result.status, "failed");
+  assert.equal(result.result.evidence.verification.status, "inconclusive");
+  assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 0, completed: 0, failed: 1 });
+}));
+
+test("diagnostic inspection rejects symlinked files even when their target is readable", () => isolated(() => {
+  writeFileSync("outside.mjs", "export const secret = true;\n");
+  symlinkSync("../outside.mjs", "scripts/escape.mjs");
+  assert.throws(() => executeGithubNativeTask(makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/escape.mjs"], diagnostic: {
+      rootCauseKey: "source_syntax", findingCodes: ["critical_source_syntax_invalid"],
+      severity: "high", targetPath: "scripts/escape.mjs", digest: "e".repeat(64)
+    }}
+  })), /file_not_regular_or_too_large/);
+}));
+
+test("deterministic diagnostic inspection verifies every file in an exact bounded batch", () => isolated(() => {
+  const sourceA = "export function a() {\n  debugger;\n  return true;\n}\n";
+  const sourceB = "export function b() {\n  debugger;\n  return false;\n}\n";
+  writeFileSync("scripts/a.mjs", sourceA);
+  writeFileSync("scripts/b.mjs", sourceB);
+  const task = makeTask({ action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/a.mjs", "scripts/b.mjs"], diagnostic: {
+      rootCauseKey: "standalone_debugger_statement",
+      findingCodes: ["standalone_debugger_statement"], severity: "medium",
+      targetPaths: ["scripts/a.mjs", "scripts/b.mjs"], digest: "c".repeat(64)
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.deepEqual(result.evidence.verification.checks.map(check => check.path),
+    ["scripts/a.mjs", "scripts/b.mjs"]);
+  assert.ok(result.evidence.verification.checks.every(check => check.passed && check.matchedCount === 1));
+  assert.equal(readFileSync("scripts/a.mjs", "utf8"), sourceA);
+  assert.equal(readFileSync("scripts/b.mjs", "utf8"), sourceB);
+}));
+
+test("deterministic batch preflight fails closed when any target is missing", () => isolated(() => {
+  writeFileSync("scripts/a.mjs", "export function a() { debugger; }\n");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/a.mjs", "scripts/missing.mjs"], diagnostic: {
+      rootCauseKey: "standalone_debugger_statement",
+      findingCodes: ["standalone_debugger_statement"], severity: "medium",
+      targetPaths: ["scripts/a.mjs", "scripts/missing.mjs"], digest: "d".repeat(64)
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, false);
+  assert.equal(result.evidence.verification.status, "inconclusive");
+  assert.equal(result.evidence.verification.reason, "batch_targets_missing_unsafe_or_uninspected");
+}));
+
+test("isolated test-authoring diagnostic executes the exact failing test and confirms reproduction", () => isolated(() => {
+  writeFileSync("scripts/sample.test.js", "import test from 'node:test'; import assert from 'node:assert/strict'; test('fails', () => assert.equal(1, 2));\n");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: { paths: ["scripts/sample.test.js"], diagnostic: {
+    rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
+    failureCodes: ["isolated_test_authoring_failed"], severity: "medium", testTargetPath: "scripts/sample.test.js", digest: "c".repeat(64)
+  }}});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verified, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(result.evidence.verification.checks[0].path, "scripts/sample.test.js");
+  assert.equal(result.evidence.verification.checks[0].failureClass, "assertion");
+  assert.equal(Object.hasOwn(result.evidence.verification.checks[0], "stdout"), false);
+}));
+
+test("isolated test-authoring diagnostic reports passing test as not reproduced", () => isolated(() => {
+  writeFileSync("scripts/sample.test.mjs", "import test from 'node:test'; import assert from 'node:assert/strict'; test('passes', () => assert.equal(1, 1));\n");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: { paths: ["scripts/sample.test.mjs"], diagnostic: {
+    rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
+    failureCodes: ["isolated_test_authoring_failed"], severity: "medium", testTargetPath: "scripts/sample.test.mjs", digest: "d".repeat(64)
+  }}});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "not_reproduced");
+}));
+
+test("inconclusive isolated-test verification fails rather than completing", () => isolated(() => {
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: { paths: ["scripts/missing.test.mjs"], diagnostic: {
+    rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
+    failureCodes: ["isolated_test_authoring_failed"], severity: "medium", testTargetPath: "scripts/missing.test.mjs", digest: "e".repeat(64)
+  }}});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, false);
+  assert.equal(result.evidence.verified, false);
+  assert.equal(result.evidence.verification.status, "inconclusive");
+}));
+
+test("isolated test-authoring verifier rejects symlinked test targets as inconclusive", () => isolated(() => {
+  writeFileSync("scripts/real.test.mjs", "import test from 'node:test'; test('safe', () => {});\n");
+  symlinkSync("real.test.mjs", "scripts/linked.test.mjs");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: { paths: ["scripts/linked.test.mjs"], diagnostic: {
+    rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
+    failureCodes: ["isolated_test_authoring_failed"], severity: "medium",
+    testTargetPath: "scripts/linked.test.mjs", digest: "b".repeat(64)
+  }}});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, false);
+  assert.equal(result.evidence.verified, false);
+  assert.equal(result.evidence.verification.status, "inconclusive");
+}));
+
+test("isolated test-authoring verifier rejects non-test paths", () => isolated(() => {
+  assert.throws(() => executeGithubNativeTask(makeTask({ action_type: "diagnostic_finding_inspection", payload: { paths: ["scripts/sample.mjs"], diagnostic: {
+    rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
+    failureCodes: ["isolated_test_authoring_failed"], severity: "medium", testTargetPath: "scripts/sample.mjs", digest: "f".repeat(64)
+  }}})), /invalid_exact_test_target_path/);
+}));

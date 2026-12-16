@@ -35,8 +35,8 @@ test("a failed isolated run can request one evidence-based retry and successful 
   assert.match(source, /draft: false/);
   assert.match(source, /item\?\.state === "open" &&/);
   assert.doesNotMatch(source, /item\?\.state === "open" && item\?\.draft === true/);
-  assert.match(source, /squash-merged automatically only when the verified bot-origin proposal/);
-  assert.match(source, /Cloudflare Worker deployment is triggered only for configured main-branch runtime paths/);
+  assert.match(source, /remains open for manual review and must never be merged automatically/);
+  assert.doesNotMatch(source, /wrangler\s+deploy|cloudflare.{0,40}deploy/i);
   assert.doesNotMatch(source, /pulls\/[^"]+\/merge/);
 });
 
@@ -68,20 +68,13 @@ test("runner applies verified version-two patch sets and publishes every changed
 });
 
 
-test("verified proposal PRs are auto-merged only after successful checks and immutable-base validation", () => {
-  assert.match(source, /isEligibleForAutomaticProposalMerge/);
-  assert.match(source, /check-runs\?filter=latest/);
-  assert.match(source, /changedFiles\.length > 4/);
-  assert.match(source, /changedFiles\.some\(file => !isAllowedPatchPath/);
-  assert.match(source, /declaredPaths/);
-  assert.match(source, /JSON\.stringify\(declaredPaths\) !== JSON\.stringify\(actualPaths\)/);
-  assert.match(source, /parents\[0\]\?\.sha !== currentMainSha/);
-  assert.match(source, /pulls\/" \+ pullRequest\.number \+ "\/merge/);
-  assert.match(source, /merge_method: "squash"/);
-  assert.match(source, /for \(let page = 1; page <= 67; page \+= 1\)/);
-  assert.match(source, /pulls\?state=open&base=main&per_page=3&page=/);
-  assert.match(source, /if \(pageItems\.length < 3\) break/);
-  assert.doesNotMatch(source, /pulls\?state=open&base=main&per_page=100/);
+test("proposal runner is review-only and contains no automatic merge capability", () => {
+  assert.match(source, /never merges pull requests/);
+  assert.match(source, /remains open for manual review/);
+  assert.doesNotMatch(source, /isEligibleForAutomaticProposalMerge/);
+  assert.equal(source.includes("/merge"), false);
+  assert.equal(source.includes("merge_method:"), false);
+  assert.equal(source.includes("check-runs?filter=latest"), false);
 });
 
 test("proposal runner retries transient GET queue reads but never replays claim or completion writes", () => {
@@ -100,16 +93,7 @@ test("proposal runner surfaces only allowlisted Worker queue failure diagnostics
 });
 
 
-test("auto-merge fetches completed check runs before evaluating eligibility", () => {
-  const autoMergeSection = source.slice(source.indexOf("// A separate scheduled pass merges"));
-  const checksIndex = autoMergeSection.indexOf('const checks = await gh("/repos/" + repository + "/commits/" + pullRequest.head.sha + "/check-runs?filter=latest")');
-  const eligibilityIndex = autoMergeSection.indexOf("if (!isEligibleForAutomaticProposalMerge({");
-  assert.ok(checksIndex >= 0, "check runs must be fetched");
-  assert.ok(eligibilityIndex > checksIndex, "eligibility must be evaluated only after check runs are available");
-  assert.doesNotMatch(autoMergeSection, /const eligible = isEligibleForAutomaticProposalMerge/);
-});
-
-test("proposal runner pins proposal and auto-merge checks to the actual checked-out main commit", () => {
+test("proposal runner pins proposal operations to the actual checked-out main commit", () => {
   assert.match(source, /currentMainSha = run\("git", \["rev-parse", "HEAD"\]\)\.toLowerCase\(\)/);
   assert.doesNotMatch(source, /const currentMainSha = String\(process\.env\.GITHUB_SHA/);
   assert.match(source, /ref: main/);

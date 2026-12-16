@@ -1,3 +1,29 @@
+test("confirms exact-path deterministic findings only with same-SHA rule evidence", async () => {
+  const { createHash } = await import("node:crypto");
+  const baseSha = "b".repeat(40);
+  const targetPath = "scripts/example.js";
+  const rootCauseKey = "finding:standalone_debugger_statement";
+  const findingCodes = ["standalone_debugger_statement"];
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+  })).digest("hex");
+  const taskResult = { executed: true, status: "completed", result: { success: true, evidence: {
+    baseSha, files: [{ path: targetPath, sha256: "c".repeat(64) }],
+    diagnostic: { rootCauseKey, targetPath, findingCodes, digest },
+    verification: { status: "confirmed", checks: [{
+      path: targetPath, ruleId: "remove-standalone-debugger-v1", matchedCount: 1,
+      sourceSha256: "c".repeat(64), passed: true
+    }] }
+  } } };
+  const findings = [{ severity: "medium", code: findingCodes[0], targetPath }];
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings })?.finding_code, findingCodes[0]);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha: "d".repeat(40), findings }), null);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings: [] }), null);
+  const bad = structuredClone(taskResult);
+  bad.result.evidence.verification.checks[0].matchedCount = 2;
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(bad, { baseSha, findings }), null);
+});
+
 test("bounded repair Worker transport is recognized only behind the explicit quota-gated AI mission guard", () => {
   const workflow = [
     "MEHRAN_WORKER_BASE_URL: https://example.workers.dev",
@@ -24,7 +50,7 @@ test("bounded repair Worker transport is recognized only behind the explicit quo
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runGithubNativeIntelligenceTick, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage } from "./intelligence-github-native-tick.mjs";
+import { runGithubNativeIntelligenceTick, resolveConfirmedGithubNativeDiagnostic, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage } from "./intelligence-github-native-tick.mjs";
 
 test("queued test-authoring missions do not block bounded repair intake", () => {
   const testMission = {
@@ -73,6 +99,45 @@ test("GitHub-native next-action contract preserves finding and risk actions toge
     ["review_legacy_worker_scheduler_paths"]
   );
   assert.deepEqual(buildGithubNativeNextActions([], []), ["continue_github_native_schedule"]);
+});
+
+test("repair verification requires a confirmed exact-path finding at the same SHA", async () => {
+  const { createHash } = await import("node:crypto");
+  const baseSha = "a".repeat(40);
+  const targetPath = "scripts/broken.mjs";
+  const rootCauseKey = "source_syntax";
+  const findingCodes = ["critical_source_syntax_invalid"];
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+  })).digest("hex");
+  const findings = [{ severity: "high", code: "critical_source_syntax_invalid", targetPath }];
+  const taskResult = {
+    executed: true, status: "completed",
+    result: { success: true, evidence: {
+      baseSha,
+      files: [{ path: targetPath }],
+      diagnostic: { rootCauseKey, targetPath, findingCodes, digest },
+      verification: { status: "confirmed", checks: [{
+        path: targetPath, passed: false, error_code: null, exit_code: 1,
+        stderr: "SyntaxError: Unexpected token"
+      }] }
+    } }
+  };
+  const accepted = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+  assert.deepEqual(accepted, {
+    status: "confirmed", base_sha: baseSha, target_path: targetPath,
+    finding_code: "critical_source_syntax_invalid", digest
+  });
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha: "b".repeat(40), findings }), null);
+  const tampered = structuredClone(taskResult);
+  tampered.result.evidence.diagnostic.digest = "d".repeat(64);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(tampered, { baseSha, findings }), null);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, {
+    baseSha, findings: [{ severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/other.mjs" }]
+  }), null);
+  const inconclusive = structuredClone(taskResult);
+  inconclusive.result.evidence.verification.status = "inconclusive";
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(inconclusive, { baseSha, findings }), null);
 });
 
 test("diagnostics-only tick observes findings but never creates, claims, or executes missions", () => {
@@ -564,4 +629,35 @@ test("does not cache failed source reads", () => {
 test("rejects invalid diagnostic source cache budgets", () => {
   assert.throws(() => createBoundedDiagnosticSourceReader({ maxBytes: -1 }), /invalid_diagnostic_source_cache_options/);
   assert.throws(() => createBoundedDiagnosticSourceReader({ maxFileBytes: 1.5 }), /invalid_diagnostic_source_cache_options/);
+});
+
+test("accepts a deterministic batch only when every exact target has same-SHA verification", async () => {
+  const { createHash } = await import("node:crypto");
+  const baseSha = "b".repeat(40);
+  const rootCauseKey = "finding:standalone_debugger_statement";
+  const findingCodes = ["standalone_debugger_statement"];
+  const targetPaths = ["scripts/a.js", "scripts/b.js"];
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: targetPaths,
+    targetPath: targetPaths[0], targetPaths
+  })).digest("hex");
+  const files = targetPaths.map((path, i) => ({ path, sha256: String(i + 1).repeat(64) }));
+  const checks = targetPaths.map((path, i) => ({ path,
+    ruleId: "remove-standalone-debugger-v1", matchedCount: 1,
+    sourceSha256: files[i].sha256, passed: true }));
+  const taskResult = { executed: true, status: "completed", result: { success: true, evidence: {
+    baseSha, files, diagnostic: { rootCauseKey, findingCodes, targetPaths, targetPath: targetPaths[0], digest },
+    verification: { status: "confirmed", checks }
+  } } };
+  const findings = targetPaths.map(targetPath => ({ severity: "medium",
+    code: findingCodes[0], targetPath }));
+  const accepted = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+  assert.equal(accepted.targets.length, 2);
+  assert.equal(accepted.targets[1].target_path, targetPaths[1]);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, {
+    baseSha, findings: findings.slice(0, 1)
+  }), null);
+  const failed = structuredClone(taskResult);
+  failed.result.evidence.verification.checks[1].passed = false;
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(failed, { baseSha, findings }), null);
 });

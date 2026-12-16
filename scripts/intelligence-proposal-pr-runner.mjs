@@ -11,7 +11,6 @@ import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summ
 import { isVerifiedExistingProposalReview } from "./intelligence-proposal-pr-integrity.mjs";
 import { parseStoredProposalTimestamp } from "./intelligence-proposal-timestamp.mjs";
 import { classifyProposalRunnerFailure } from "./intelligence-proposal-failure-policy.mjs";
-import { isEligibleForAutomaticProposalMerge } from "./intelligence-proposal-auto-merge.mjs";
 
 const baseUrl = process.env.MEHRAN_AGENT_URL;
 const agentToken = process.env.MEHRAN_AGENT_TOKEN || "";
@@ -342,7 +341,7 @@ for (const proposal of proposals) {
           "- Validation: isolated, network-disabled Node test container",
           "- Test result: " + passedTestCount + " passed, 0 failed",
           "",
-          "This pull request was created automatically after isolated validation. It may be squash-merged automatically only when the verified bot-origin proposal, immutable main base, allowlisted paths, and every reported check are successful. Cloudflare Worker deployment is triggered only for configured main-branch runtime paths and remains subject to the production environment."
+          "This pull request was created automatically after isolated validation. It remains open for manual review and must never be merged automatically. Deployment is a separate, manually controlled operation."
         ].join("\n")
       });
       await workerRequest("/agent/v1/patch-proposals/complete", ownerToken, {
@@ -405,63 +404,5 @@ for (const proposal of proposals) {
 }
 
 
-// A separate scheduled pass merges only PRs created by this verified proposal
-// pipeline. Required checks must have completed successfully; GitHub branch
-// protection and required reviews remain authoritative and are never bypassed.
-// Bound each GitHub response independently and paginate the complete scan.
- // A single 100-PR response can exceed the runner's 256 KiB safety ceiling.
-const openPullRequests = [];
-for (let page = 1; page <= 67; page += 1) {
-  const pageItems = await gh("/repos/" + repository +
-    "/pulls?state=open&base=main&per_page=3&page=" + page);
-  if (!Array.isArray(pageItems)) break;
-  openPullRequests.push(...pageItems);
-  if (pageItems.length < 3) break;
-}
-for (const pullRequest of openPullRequests) {
-  try {
-    const commit = await gh("/repos/" + repository + "/git/commits/" + pullRequest.head.sha);
-    if (!Array.isArray(commit.parents) || commit.parents.length !== 1 ||
-        commit.parents[0]?.sha !== currentMainSha ||
-        !String(commit.message || "").startsWith("INTELLIGENCE:")) {
-      console.log("Auto-merge skipped for PR #" + pullRequest.number + ": proposal commit lineage is not verified.");
-      continue;
-    }
-    const comparison = await gh("/repos/" + repository + "/compare/" + currentMainSha + "..." + pullRequest.head.sha);
-    const changedFiles = Array.isArray(comparison.files) ? comparison.files : [];
-    if (!changedFiles.length || changedFiles.length > 4 ||
-        changedFiles.some(file => !isAllowedPatchPath(String(file.filename || "")))) {
-      console.log("Auto-merge skipped for PR #" + pullRequest.number + ": changed paths exceed the bounded patch policy.");
-      continue;
-    }
-    const declaredPathLine = String(pullRequest.body || "").split(/\\r?\\n/).find(line => line.startsWith("- Changed paths: "));
-    const declaredPaths = declaredPathLine ? [...declaredPathLine.matchAll(/`([^`]+)`/g)].map(match => match[1]).sort() : [];
-    const actualPaths = changedFiles.map(file => String(file.filename || "")).sort();
-    if (!declaredPaths.length || JSON.stringify(declaredPaths) !== JSON.stringify(actualPaths)) {
-      console.log("Auto-merge skipped for PR #" + pullRequest.number + ": declared and actual changed paths differ.");
-      continue;
-    }
-    const checks = await gh("/repos/" + repository + "/commits/" + pullRequest.head.sha + "/check-runs?filter=latest");
-    const checkRuns = Array.isArray(checks.check_runs) ? checks.check_runs : [];
-    if (!isEligibleForAutomaticProposalMerge({
-      pullRequest,
-      expectedBaseSha: currentMainSha,
-      repository,
-      checkRuns
-    })) {
-      console.log("Auto-merge waiting for all required proposal checks on PR #" + pullRequest.number + ".");
-      continue;
-    }
-    const merged = await gh("/repos/" + repository + "/pulls/" + pullRequest.number + "/merge", "PUT", {
-      sha: pullRequest.head.sha,
-      merge_method: "squash"
-    });
-    if (merged.merged === true) {
-      console.log("Automatically merged verified Intelligence proposal PR #" + pullRequest.number + ".");
-    } else {
-      console.log("GitHub did not confirm merge for proposal PR #" + pullRequest.number + ".");
-    }
-  } catch (error) {
-    console.log("Auto-merge safely deferred for PR #" + pullRequest.number + ": " + String(error.message || error).slice(0,240));
-  }
-}
+// Proposal PRs are review-only. This runner never merges pull requests.
+console.log("Automatic merge is disabled; verified proposals remain open for manual review.");
