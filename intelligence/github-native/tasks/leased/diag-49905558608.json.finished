@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "diag-49905558608",
+  "idempotency_key": "diagnostic-inspection:49905558608",
+  "title": "Inspect one diagnosed repository finding",
+  "objective": "Inspect exact allowlisted diagnostic targets and preserve provenance at the exact base SHA.",
+  "action_type": "diagnostic_finding_inspection",
+  "payload": {
+    "paths": [
+      "scripts/intelligence-bounded-response.mjs"
+    ],
+    "diagnostic": {
+      "rootCauseKey": "test_authoring",
+      "findingCodes": [
+        "recent_github_native_mission_failure"
+      ],
+      "failureCodes": [
+        "isolated_test_authoring_failed"
+      ],
+      "severity": "medium",
+      "testTargetPath": "scripts/intelligence-bounded-response.test.mjs",
+      "sourceTargetPath": "scripts/intelligence-bounded-response.mjs",
+      "digest": "7b9767a64470a7fb5ab1d1cac0d1baa6ad6a413559ffd550680ca052a62d00dc"
+    }
+  },
+  "base_sha": "0eb1634f7b2de45b8b6da4c8392acd8b2432db10",
+  "requires_ai": false,
+  "requires_d1": false,
+  "created_at": "2026-12-16T21:15:45.455Z",
+  "status": "leased",
+  "attempts": 1,
+  "max_attempts": 2,
+  "lease_token": "19a160c3-6d4d-4b89-8cc6-b384be21d35f",
+  "lease_started_at": "2026-12-16T21:15:45.531Z",
+  "lease_expires_at": "2026-12-16T21:25:45.531Z"
+}
