@@ -7,6 +7,7 @@ import { readFileSync, readdirSync, statSync, lstatSync, realpathSync } from "no
 import { join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
+import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
 import {
   claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
   recoverExpiredGithubNativeTaskLeases, githubNativeTaskQueueSummary
@@ -90,6 +91,32 @@ function qualityCheck() {
   if (!packageJson || typeof packageJson !== "object") findings.push("package_json_missing_or_invalid");
   if (packageJson && (!packageJson.scripts || typeof packageJson.scripts !== "object")) findings.push("package_scripts_missing");
   return { package_json_valid: Boolean(packageJson), findings };
+}
+function verifyExactTestTarget(testTargetPath, paths, baseSha) {
+  if (checkedOutSha() && checkedOutSha() !== baseSha) return { status: "inconclusive", reason: "checked_out_sha_mismatch", checks: [] };
+  if (typeof testTargetPath !== "string" || !isAllowedTestAuthoringTarget(testTargetPath) ||
+      !/^scripts\/.+\.test\.(?:mjs|js)$/.test(testTargetPath) ||
+      !Array.isArray(paths) || paths.length !== 1 || paths[0] !== testTargetPath) {
+    return { status: "inconclusive", reason: "exact_test_target_missing_or_not_allowlisted", checks: [] };
+  }
+  let fullPath;
+  try { fullPath = safeFile(testTargetPath); }
+  catch (error) { return { status: "inconclusive", reason: error?.message || "unsafe_test_target", checks: [] }; }
+  const result = spawnSync(process.execPath, ["--test", fullPath], {
+    cwd: ROOT(), encoding: "utf8", timeout: 60_000, maxBuffer: 256 * 1024,
+    env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
+  });
+  const output = String(result.stdout || "") + "\n" + String(result.stderr || "");
+  const number = pattern => { const match = output.match(pattern); return match ? Number(match[1]) : null; };
+  const total = number(/^# tests (\d+)$/m), passed = number(/^# pass (\d+)$/m), failed = number(/^# fail (\d+)$/m);
+  const timedOut = result.error?.code === "ETIMEDOUT", spawnFailed = Boolean(result.error && !timedOut);
+  const check = { path: testTargetPath, exitCode: Number.isInteger(result.status) ? result.status : null,
+    timedOut, total, passed, failed, runnerError: timedOut ? "timeout" : spawnFailed ? "runner_error" : null };
+  const status = result.status === 0 && !result.error ? "not_reproduced"
+    : !timedOut && !spawnFailed && result.status === 1 && total > 0 && failed > 0 ? "confirmed" : "inconclusive";
+  return { status, checks: [check], ...(status === "inconclusive" ? {
+    reason: timedOut ? "exact_test_timeout" : spawnFailed ? "exact_test_runner_error" : "test_failure_not_proven_by_tap_summary"
+  } : {}) };
 }
 function runTests(baseSha) {
   const actualSha = checkedOutSha();
@@ -187,7 +214,11 @@ export function executeGithubNativeTask(task) {
           verification = { status: "inconclusive", checks: [], reason: "exact_syntax_target_missing_or_uninspected" };
         }
       }
-      return { success: true, evidence: { verified: true, baseSha: task.base_sha,
+      } else if (task.payload.diagnostic?.failureCodes?.includes("isolated_test_authoring_failed")) {
+        verification = verifyExactTestTarget(task.payload.diagnostic.testTargetPath, task.payload.paths, task.base_sha);
+      }
+      const accepted = ["confirmed", "not_reproduced"].includes(verification.status);
+      return { success: accepted, evidence: { verified: accepted, baseSha: task.base_sha,
         diagnostic: task.payload.diagnostic, verification, ...inspected } };
     }
     case "run_repository_tests": {
