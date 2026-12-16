@@ -143,29 +143,33 @@ export function buildSyntaxCorrectionObjective(objective, evidence = {}) {
     .filter(Boolean).join(" ");
 }
 
+function extractAssertionFailureDetails(value) {
+  const output = safeFailureText(value).replace(/\\r\\n/g, "\\n");
+  const blocks = [...output.matchAll(/(?:^|\\n)(not ok \\d+ - [^\\n]+)([\\s\\S]*?)(?=\\n(?:# Subtest:|not ok \\d+ -|1\\.\\.\\d+|# tests \\d+)|$)/g)]
+    .slice(0, 2);
+  const details = blocks.map(([, heading, body]) => {
+    const failureType = body.match(/^\\s*failureType:\\s*['"]?([^'"\\n]+)['"]?/m)?.[1];
+    const error = body.match(/^\\s*error:\\s*(['"])(.*?)\\1\\s*$/m)?.[2] ||
+      body.match(/^\\s*error:\\s*(.+)$/m)?.[1];
+    return [heading, failureType, error].filter(Boolean).join(" — ").slice(0, 150);
+  });
+  return details.join(" | ").slice(0, 260);
+}
+
 export function buildAssertionCorrectionObjective(objective, evidence = {}) {
-  // Keep the correction rules intact and reserve a bounded context budget.
-  // In particular, distinguish Promise failures from synchronous throws:
-  // generated tests must not use assert.throws for async source functions.
-  const safeObjective = safeFailureText(objective).trim().slice(0, 70);
-  const failedTests = Array.isArray(evidence.failedTests)
-    ? evidence.failedTests.slice(0, 2).map(name => safeFailureText(name).slice(0, 35)).join("; ")
-    : "";
-  const output = safeFailureText(evidence.stderrTail || evidence.stdoutTail || "").slice(-80);
+  // Preserve the actual failing assertions; a tail-only summary hides the root cause.
+  const safeObjective = safeFailureText(objective).trim().slice(0, 55);
+  const failureDetails = extractAssertionFailureDetails(evidence.stderrTail || evidence.stdoutTail || "");
   const instructions = [
-    "One bounded assertion correction only; inspect immutable source and failure evidence.",
-    "Change only the new test file. Never change source.",
-    "For async APIs, use async tests and await calls; assert.rejects checks Promise rejection; assert.doesNotReject checks resolution. assert.throws/assert.doesNotThrow are only for synchronous APIs.",
-    "Never weaken/delete assertions, skip tests, or replace behavior checks with smoke tests.",
-    "readBoundedResponse valid fixture: UTF-8 body byte length and Content-Length agree; ensure both are <= maxBytes; choose maxBytes >= body bytes. Never label oversized response valid.",
-    "If source is defective, keep a meaningful failing assertion. Return complete Node.js tests."
+    "One correction only; inspect immutable source and exact failure evidence.",
+    "Edit only the new test file; never change source.",
+    "Async APIs: use async tests and await calls; assert.rejects checks Promise rejection; assert.doesNotReject checks resolution. Never use assert.throws for async APIs.",
+    "readBoundedResponse valid fixture: UTF-8 body bytes must equal Content-Length and both must be <= maxBytes. Oversized responses must reject.",
+    "Keep meaningful assertions; never weaken, delete, skip, or replace them with smoke tests. If source is defective, retain a failing assertion. Return complete Node.js tests."
   ].join(" ");
-  const context = [
-    safeObjective,
-    failedTests ? "Failed tests: " + failedTests + "." : "",
-    output ? "Redacted verifier output: " + output : ""
-  ].filter(Boolean).join(" ");
-  return instructions + (context ? " " + context.slice(0, Math.max(0, 780 - instructions.length - 1)) : "");
+  const prefix = [safeObjective ? "Objective: " + safeObjective : "",
+    failureDetails ? "Observed failures: " + failureDetails : ""].filter(Boolean).join(" ");
+  return instructions + (prefix ? " " + prefix.slice(0, Math.max(0, 780 - instructions.length - 1)) : "");
 }
 
 export function shouldAttemptTestAuthoringCorrection(evidence = {}) {
