@@ -153,6 +153,9 @@ function safeFailureEvidence(mission) {
       : (!isAllowedInspectionPath(targetPath) || !isAllowedPatchPath(targetPath))
         ? "invalid_or_unknown" : "valid_non_test_source";
   // Test names and raw output may contain private data. Expose only bounded taxonomy and counts.
+  const validatedTestTargetPath = typeof mission?.scope?.test_target_path === "string" &&
+    isAllowedTestAuthoringTarget(mission.scope.test_target_path)
+    ? mission.scope.test_target_path : null;
   const isolatedTestFailure = isolatedFailureClass ? {
     failureClass: isolatedFailureClass,
     exitCode: Number.isInteger(isolated.exitCode) ? isolated.exitCode : 1,
@@ -160,8 +163,7 @@ function safeFailureEvidence(mission) {
     passed: isolated.passed === true,
     ...(isolatedSummary ? { summary: isolatedSummary } : {}),
     failedTestCount: Array.isArray(isolated.failedTests) ? Math.min(isolated.failedTests.length, 8) : 0,
-    ...(typeof mission?.scope?.test_target_path === "string" && isAllowedTestAuthoringTarget(mission.scope.test_target_path)
-      ? { targetPath: mission.scope.test_target_path } : {})
+    ...(validatedTestTargetPath ? { targetPath: validatedTestTargetPath } : {})
   } : null;
   const providerAttempts = sanitizeIntelligenceProviderAttempts(outcome.provider_diagnostic?.providerAttempts);
   const repairTargetPath = repairTargetClass === "valid_non_test_source" &&
@@ -171,7 +173,7 @@ function safeFailureEvidence(mission) {
     ...(isolatedTestFailure ? { isolatedTestFailure } : {}),
     ...(repairTargetClass ? { repairTargetClass } : {}),
     ...(repairTargetPath ? { repairTargetPath } : {}),
-    ...(isolatedTestFailure?.targetPath ? { testTargetPath: isolatedTestFailure.targetPath } : {}),
+    ...(validatedTestTargetPath ? { testTargetPath: validatedTestTargetPath } : {}),
     ...(providerAttempts.length ? { providerAttempts } : {})
   };
 }
