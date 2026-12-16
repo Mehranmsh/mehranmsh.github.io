@@ -1777,7 +1777,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     ? diagnostic.targetPaths : [diagnostic.targetPath];
   if (code === "critical_source_syntax_invalid") {
     if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
-        !/^(?:scripts|src|tests)\\/[A-Za-z0-9._/-]{1,180}\\.(?:mjs|js|cjs)$/.test(targetPaths[0]) ||
+        !/^(?:scripts|src|tests)\/[A-Za-z0-9._/-]{1,180}\.(?:mjs|js|cjs)$/.test(targetPaths[0]) ||
         targetPaths[0].split("/").some(part => !part || part === "." || part === "..")) return null;
     const targetPath = targetPaths[0];
     const finding = findings.find(item => item?.code === code &&
