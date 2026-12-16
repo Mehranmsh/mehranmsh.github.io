@@ -91,6 +91,13 @@ function rejectInvalidTaskRecord(path, task, reason, now = Date.now()) {
   retireWithMarker(path, ".rejected");
   return { taskId: safeId, path: failedPath };
 }
+function taskLifecycleMarkers(status) {
+  if (!existsSync(dir(status))) return [];
+  return readdirSync(dir(status))
+    .filter(name => name.includes(".json.") && !name.endsWith(".json"))
+    .map(name => ({ name, path: join(dir(status), name) }));
+}
+
 function taskFiles(status) {
   if (!existsSync(dir(status))) return [];
   const entries = readdirSync(dir(status))
@@ -277,6 +284,19 @@ export function enqueueGithubNativeTask(input) {
         return { created: false, duplicate: true, taskId: existing.id, status: existing.status, path };
       }
       if (existing.id === task.id) throw new Error("task_id_conflict");
+    }
+    for (const marker of taskLifecycleMarkers(status)) {
+      const markerId = marker.name.slice(0, marker.name.indexOf(".json."));
+      if (markerId === task.id) throw new Error("task_id_conflict");
+      try {
+        const historical = JSON.parse(readFileSync(marker.path, "utf8"));
+        if (historical?.idempotency_key === task.idempotency_key) {
+          throw new Error("task_idempotency_history_conflict");
+        }
+      } catch (error) {
+        if (error?.message === "task_idempotency_history_conflict") throw error;
+        // Corrupt/partial marker evidence still blocks ID reuse by filename.
+      }
     }
   }
   const path = join(dir("queued"), task.id + ".json");
