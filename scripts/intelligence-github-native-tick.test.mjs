@@ -50,7 +50,7 @@ test("bounded repair Worker transport is recognized only behind the explicit quo
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runGithubNativeIntelligenceTick, resolveConfirmedGithubNativeDiagnostic, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage } from "./intelligence-github-native-tick.mjs";
+import { runGithubNativeIntelligenceTick, resolveConfirmedGithubNativeDiagnostic, resolveCachedGithubNativeDiagnostics, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage } from "./intelligence-github-native-tick.mjs";
 
 test("queued test-authoring missions do not block bounded repair intake", () => {
   const testMission = {
@@ -660,4 +660,12 @@ test("accepts a deterministic batch only when every exact target has same-SHA ve
   const failed = structuredClone(taskResult);
   failed.result.evidence.verification.checks[1].passed = false;
   assert.equal(resolveConfirmedGithubNativeDiagnostic(failed, { baseSha, findings }), null);
+});
+
+test("reuses cached diagnostics only for the exact immutable base SHA", () => {
+  const baseSha = "a".repeat(40);
+  const diagnostics = { baseSha, findings: [], operationalRisks: [], independence: { d1Free: true } };
+  assert.deepEqual(resolveCachedGithubNativeDiagnostics({ baseSha, diagnostics }, baseSha), diagnostics);
+  assert.equal(resolveCachedGithubNativeDiagnostics({ baseSha: "b".repeat(40), diagnostics }, baseSha), null);
+  assert.equal(resolveCachedGithubNativeDiagnostics({ baseSha, diagnostics: { findings: [] } }, baseSha), null);
 });
