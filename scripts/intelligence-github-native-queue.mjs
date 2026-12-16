@@ -104,6 +104,12 @@ function writeJson(path, value) {
     throw error;
   }
 }
+function quarantineInvalidMissionRecord(path, reason) {
+  const marker = path + ".rejected";
+  const destination = existsSync(marker) ? marker + "." + randomUUID() : marker;
+  renameSync(path, destination);
+  return { path: destination, reason: String(reason || "invalid_mission_record").slice(0, 120) };
+}
 
 export function listGithubNativeMissions(status = "queued") {
   ensureDirs();
@@ -112,23 +118,32 @@ export function listGithubNativeMissions(status = "queued") {
     status === "awaiting_merge" ? GITHUB_NATIVE_AWAITING_MERGE_DIR :
     status === "failed" ? GITHUB_NATIVE_FAILED_DIR :
     GITHUB_NATIVE_QUEUE_DIR;
-  return readdirSync(dir)
-    .filter(name => name.endsWith(".json"))
-    .map(name => {
-      const path = join(dir, name);
-      const mission = readJson(path);
-      return mission ? { path, name, mission } : null;
-    })
-    .filter(Boolean)
-    // Enforce durable FIFO by mission creation time, not random UUID filename.
-    // Malformed records are quarantined before sorting and cannot block valid work.
-    .sort((a, b) => {
-      const aTime = Date.parse(a.mission?.created_at || "");
-      const bTime = Date.parse(b.mission?.created_at || "");
-      const aOrder = Number.isFinite(aTime) ? aTime : Number.MAX_SAFE_INTEGER;
-      const bOrder = Number.isFinite(bTime) ? bTime : Number.MAX_SAFE_INTEGER;
-      return aOrder - bOrder || a.name.localeCompare(b.name);
-    });
+  const entries = [];
+  for (const name of readdirSync(dir).filter(item => item.endsWith(".json"))) {
+    const path = join(dir, name);
+    const mission = readJson(path);
+    if (!mission) continue;
+    const filenamePrefix = name.match(/^\\d{14}_([A-Za-z0-9][A-Za-z0-9._:-]{0,7})\\.json$/)?.[1];
+    const validIdentity = typeof mission.id === "string" && MISSION_ID.test(mission.id) &&
+      filenamePrefix === mission.id.slice(0, 8);
+    const validCreatedAt = mission.created_at === undefined ||
+      (typeof mission.created_at === "string" && Number.isFinite(Date.parse(mission.created_at)));
+    const validStatus = mission.status === undefined || mission.status === status;
+    if (!validIdentity || !validCreatedAt || !validStatus) {
+      quarantineInvalidMissionRecord(path, !validIdentity ? "mission_identity_filename_mismatch" :
+        !validCreatedAt ? "mission_created_at_invalid" : "mission_status_directory_mismatch");
+      continue;
+    }
+    entries.push({ path, name, mission });
+  }
+  // Validate and quarantine before sorting so malformed records cannot block valid work.
+  return entries.sort((a, b) => {
+    const aTime = Date.parse(a.mission?.created_at || "");
+    const bTime = Date.parse(b.mission?.created_at || "");
+    const aOrder = Number.isFinite(aTime) ? aTime : Number.MAX_SAFE_INTEGER;
+    const bOrder = Number.isFinite(bTime) ? bTime : Number.MAX_SAFE_INTEGER;
+    return aOrder - bOrder || a.name.localeCompare(b.name);
+  });
 }
 
 export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], runId = "", diagnosticVerification = null } = {}) {
