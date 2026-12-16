@@ -179,9 +179,9 @@ test("builds a bounded assertion correction objective that preserves meaningful 
   });
   assert.ok(objective.length <= 780);
   assert.match(objective, /immutable source/);
-  assert.match(objective, /only the newly generated test file/);
-  assert.match(objective, /Never modify source files/);
-  assert.match(objective, /preserve a meaningful failing assertion/);
+  assert.match(objective, /Change only the new test file/);
+  assert.match(objective, /Never change source/);
+  assert.ok(objective.includes("keep a meaningful failing assertion"));
   assert.match(objective, /expected export mismatch/);
   assert.match(objective, /async tests and await calls/);
   assert.ok(objective.includes("assert.rejects checks Promise rejection"));
@@ -195,7 +195,7 @@ test("builds a bounded assertion correction objective that preserves meaningful 
   assert.ok(longObjective.includes("assert.rejects checks Promise rejection"));
   assert.match(longObjective, /Never change source/);
   assert.ok(longObjective.includes("weaken/delete assertions"));
-  assert.match(longObjective, /preserve a meaningful failing assertion/);
+  assert.ok(longObjective.includes("keep a meaningful failing assertion"));
 });
 
 test("allows one correction for the known bounded-response test fixture failure only", () => {
