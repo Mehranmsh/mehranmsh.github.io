@@ -94,6 +94,16 @@ function readJson(path) {
   }
 }
 
+function canonicalMissionIntent(mission) {
+  const normalize = value => {
+    if (Array.isArray(value)) return value.map(normalize);
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, normalize(value[key])]));
+  };
+  const { status, outcome, ...intent } = mission || {};
+  return JSON.stringify(normalize(intent));
+}
+
 function writeJson(path, value) {
   const temporary = path + "." + randomUUID() + ".tmp";
   try {
@@ -128,7 +138,8 @@ export function listGithubNativeMissions(status = "queued") {
         const terminal = readJson(terminalPath);
         const queued = readJson(path);
         if (terminal && queued && terminal.id === queued.id &&
-            ["awaiting_merge", "completed", "failed"].includes(terminal.status)) {
+            ["awaiting_merge", "completed", "failed"].includes(terminal.status) &&
+            canonicalMissionIntent(terminal) === canonicalMissionIntent(queued)) {
           const marker = path + ".terminal-reconciled";
           renameSync(path, existsSync(marker) ? marker + "." + randomUUID() : marker);
         } else {
@@ -517,7 +528,8 @@ export function executeGithubNativeMission(entry, { baseSha, diagnostics = {} } 
   const targetStatus = outcome.success ? "completed" : "failed";
   if (existsSync(targetPath)) {
     const existing = readJson(targetPath);
-    if (existing?.id === mission.id && existing?.status === targetStatus) {
+    if (existing?.id === mission.id && existing?.status === targetStatus &&
+        canonicalMissionIntent(existing) === canonicalMissionIntent(mission)) {
       // The terminal write succeeded in an earlier interrupted attempt.
       if (existsSync(entry.path)) unlinkSync(entry.path);
       return existing.outcome || outcome;
