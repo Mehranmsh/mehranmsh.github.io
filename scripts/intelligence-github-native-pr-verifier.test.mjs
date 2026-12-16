@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const verifier = readFileSync(".github/workflows/intelligence-github-native-pr-verifier.yml", "utf8");
 const dispatcher = readFileSync(".github/workflows/intelligence-github-native-bounded-repair.yml", "utf8");
+const autonomy = readFileSync(".github/workflows/intelligence-github-native.yml", "utf8");
 const rules = readFileSync(".github/workflows/quality-checks.yml", "utf8");
 
 test("verifier is manually dispatched with narrow write permissions", () => {
