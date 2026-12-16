@@ -18,9 +18,9 @@ function checkedOutSha() {
   const result = spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT(), encoding: "utf8", timeout: 5000 });
   return result.status === 0 ? result.stdout.trim() : (process.env.GITHUB_SHA || "");
 }
-const SAFE_ROOTS = ["scripts", "src", "tests"];
+const SAFE_ROOTS = ["."];
 const MAX_FILE_BYTES = 256 * 1024;
-const MAX_FILES = 80;
+const MAX_FILES = 2000;
 const SECRET_PATTERNS = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
   /\bgh[pousr]_[A-Za-z0-9]{30,}\b/,
@@ -30,13 +30,12 @@ const SECRET_PATTERNS = [
 
 function safeFile(path) {
   if (typeof path !== "string" || !path || path.startsWith("/") || path.includes("\\") ||
-      path.split("/").some(part => !part || part === "." || part === "..")) {
+      (path !== "." && path.split("/").some(part => !part || part === "." || part === ".."))) {
     throw new Error("invalid_inspection_path");
   }
   const full = resolve(ROOT(), path);
-  const root = SAFE_ROOTS.map(name => resolve(ROOT(), name))
-    .find(candidate => full.startsWith(candidate + "/"));
-  if (!root) throw new Error("path_outside_allowlist");
+  const root = resolve(ROOT());
+  if (full !== root && !full.startsWith(root + "/")) throw new Error("path_outside_repository");
   const linkInfo = lstatSync(full);
   if (linkInfo.isSymbolicLink() || (!linkInfo.isFile() && !linkInfo.isDirectory()) ||
       (linkInfo.isFile() && linkInfo.size > MAX_FILE_BYTES)) {
@@ -44,7 +43,7 @@ function safeFile(path) {
   }
   const real = realpathSync(full);
   const realRoot = realpathSync(root);
-  if (!real.startsWith(realRoot + "/")) throw new Error("resolved_path_outside_allowlist");
+  if (real !== realRoot && !real.startsWith(realRoot + "/")) throw new Error("resolved_path_outside_repository");
   return real;
 }
 function walk(dir, out = []) {
@@ -53,7 +52,7 @@ function walk(dir, out = []) {
   try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return out; }
   for (const entry of entries.sort((a,b) => a.name.localeCompare(b.name))) {
     if (out.length >= MAX_FILES) break;
-    if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
+    if (entry.name.startsWith(".") || new Set(["node_modules","vendor","dist","build","coverage"]).has(entry.name)) continue;
     const full = join(dir, entry.name);
     if (entry.isSymbolicLink()) continue;
     if (entry.isDirectory()) walk(full, out);
@@ -75,7 +74,7 @@ function inspect(paths, { ignoreMissing = false } = {}) {
     const content = readFileSync(full, "utf8");
     return { path: relative(ROOT(), full).replaceAll("\\", "/"), bytes: Buffer.byteLength(content), lines: content.split("\n").length, sha256: createHash("sha256").update(content).digest("hex") };
   });
-  return { files: records, total_files: records.length, total_bytes: records.reduce((n,x)=>n+x.bytes,0) };
+  return { files: records, total_files: records.length, total_bytes: records.reduce((n,x)=>n+x.bytes,0), truncated: files.length >= MAX_FILES };
 }
 function securityAudit(paths = SAFE_ROOTS) {
   const inventory = inspect(paths);
