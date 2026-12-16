@@ -117,18 +117,24 @@ export function extractSafeIsolatedTestFailureEvidence(error) {
 }
 
 export function buildSyntaxCorrectionObjective(objective, evidence = {}) {
-  const stderr = safeFailureText(evidence.stderrTail || "");
+  // Bound untrusted context first so mandatory syntax and safety instructions
+  // cannot be truncated by a long mission objective or verifier output.
+  const safeObjective = safeFailureText(objective).trim().slice(0, 180);
+  const stderr = safeFailureText(evidence.stderrTail || "").slice(-180);
   const syntaxMessage = stderr.match(/SyntaxError:\s*([^\r\n]+)/i)?.[1] ||
     "Node.js rejected the generated test syntax";
   const lineNumber = stderr.match(/\.mjs:(\d+)\b/)?.[1];
-  return [
-    String(objective || "").trim(),
+  const instructions = [
     "One bounded syntax-correction attempt only.",
     "The previous generated test failed Node.js syntax validation" +
-      (lineNumber ? " near generated test line " + lineNumber : "") + ": " + syntaxMessage.slice(0, 140) + ".",
-    "Return a complete syntactically valid Node.js test file. Do not copy source statements into regular-expression literals; represent source snippets as escaped strings and use RegExp only when correctly delimited.",
-    "Preserve the original test objective and all test-authoring restrictions."
-  ].join(" ").slice(0, 780);
+      (lineNumber ? " near generated test line " + lineNumber : "") + ": " + syntaxMessage.slice(0, 100) + ".",
+    "Return a complete syntactically valid Node.js test file.",
+    "Do not copy source statements into regular-expression literals; represent source snippets as escaped strings and use RegExp only when correctly delimited.",
+    "Preserve the original test objective and all test-authoring restrictions.",
+    "Edit only the newly generated test file; never modify source files or weaken, remove, or skip meaningful assertions."
+  ].join(" ");
+  return [safeObjective, instructions, stderr ? "Redacted verifier tail: " + stderr : ""]
+    .filter(Boolean).join(" ").slice(0, 780);
 }
 
 export function buildAssertionCorrectionObjective(objective, evidence = {}) {
