@@ -95,11 +95,29 @@ jobs:
           echo "## Self-evolution assessment" >> "$GITHUB_STEP_SUMMARY"
           node -e 'const r=require(process.env.RUNNER_TEMP+"/self-evolution-assessment.json"); console.log(JSON.stringify({summary:r.summary,capabilities:r.capabilities,backlog:r.backlog.slice(0,12)},null,2))' >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Build exact-SHA diagnostic inspection task
+        env:
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_NATIVE_DIAGNOSTICS_OUT: ${{ runner.temp }}/github-native-diagnostics.json
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-github-native-diagnostic-bridge.mjs | tee "$RUNNER_TEMP/diagnostic-bridge.json"
+
+      - name: Execute exact-SHA diagnostic inspection task
+        env:
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_NATIVE_TASK_RESULT_PATH: ${{ runner.temp }}/github-native-task-result.json
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-github-native-task-executor.mjs | tee "$GITHUB_NATIVE_TASK_RESULT_PATH"
+
       - name: Run GitHub-native tick (diagnostics and self-repair orchestration)
         id: tick
         env:
           GITHUB_NATIVE_TICK_OUT: ${{ runner.temp }}/github-native-tick.json
           GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_NATIVE_DIAGNOSTICS_INPUT: ${{ runner.temp }}/github-native-diagnostics.json
+          GITHUB_NATIVE_TASK_RESULT_PATH: ${{ runner.temp }}/github-native-task-result.json
           GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"
         run: |
           set -euo pipefail
