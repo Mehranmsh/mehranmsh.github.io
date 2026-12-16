@@ -110,8 +110,17 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
   const number = pattern => { const match = output.match(pattern); return match ? Number(match[1]) : null; };
   const total = number(/^# tests (\d+)$/m), passed = number(/^# pass (\d+)$/m), failed = number(/^# fail (\d+)$/m);
   const timedOut = result.error?.code === "ETIMEDOUT", spawnFailed = Boolean(result.error && !timedOut);
+  const failureClass = /does not provide an export named|has no exported member|not exported by/i.test(output) ? "module_export_mismatch"
+    : /ERR_MODULE_NOT_FOUND|Cannot find module|Cannot resolve package/i.test(output) ? "module_resolution"
+    : /SyntaxError|ERR_PARSE/i.test(output) ? "syntax"
+    : /ReferenceError:\\s*(?:describe|it|test|expect)\\s+is not defined/i.test(output) ? "test_framework_import_missing"
+    : /AssertionError|ERR_ASSERTION/i.test(output) ? "assertion"
+    : /TypeError/i.test(output) ? "type_error"
+    : /ReferenceError/i.test(output) ? "reference_error"
+    : timedOut ? "timeout" : failed > 0 ? "test_failure_unclassified" : "none";
   const check = { path: testTargetPath, exitCode: Number.isInteger(result.status) ? result.status : null,
-    timedOut, total, passed, failed, runnerError: timedOut ? "timeout" : spawnFailed ? "runner_error" : null };
+    timedOut, total, passed, failed, failureClass,
+    runnerError: timedOut ? "timeout" : spawnFailed ? "runner_error" : null };
   const status = result.status === 0 && !result.error ? "not_reproduced"
     : !timedOut && !spawnFailed && result.status === 1 && total > 0 && failed > 0 ? "confirmed" : "inconclusive";
   return { status, checks: [check], ...(status === "inconclusive" ? {
