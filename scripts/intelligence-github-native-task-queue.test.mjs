@@ -60,6 +60,24 @@ test("syntax diagnostics require one exact allowlisted JavaScript target", () =>
   }), /invalid_exact_diagnostic_target_path/);
 });
 
+test("diagnostic queue preserves only the explicit isolated test-authoring failure code", () => {
+  const valid = createGithubNativeTask({
+    id: "test-authoring-diagnostic", idempotency_key: "test-authoring-diagnostic-idem",
+    title: "Inspect failed test authoring", objective: "Inspect the source target of a failed isolated test-authoring mission.",
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["src/application.js"], diagnostic: {
+      rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
+      failureCodes: ["isolated_test_authoring_failed"], severity: "medium", digest: "a".repeat(64)
+    }},
+    base_sha: sha
+  });
+  assert.equal(validateGithubNativeTask(valid).valid, true);
+  assert.throws(() => createGithubNativeTask({
+    ...valid, id: "bad-test-authoring", idempotency_key: "bad-test-authoring-idem",
+    payload: { ...valid.payload, diagnostic: { ...valid.payload.diagnostic, failureCodes: ["arbitrary_failure"] } }
+  }), /invalid_diagnostic_finding_payload/);
+});
+
 test("enqueue is idempotent across queue states", () => isolated(() => {
   const first = enqueueGithubNativeTask(task());
   const second = enqueueGithubNativeTask(task({ id: "task-002" }));
