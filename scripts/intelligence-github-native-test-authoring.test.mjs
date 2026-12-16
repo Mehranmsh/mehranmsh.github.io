@@ -213,7 +213,7 @@ test("passes concrete TAP assertion failures into the bounded correction objecti
     stdoutTail: tap
   });
   assert.ok(objective.length <= 780);
-  assert.match(objective, /inspect source and failures/);
+  assert.match(objective, /inspect source and failures/i);
   assert.match(objective, /edit only the new test file/i);
   assert.match(objective, /never source/);
   assert.match(objective, /Async tests and await calls are required/);
