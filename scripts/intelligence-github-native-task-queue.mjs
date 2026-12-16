@@ -32,7 +32,21 @@ function writeAtomic(path, value) {
 }
 function taskFiles(status) {
   if (!existsSync(dir(status))) return [];
-  return readdirSync(dir(status)).filter(name => name.endsWith(".json")).sort().map(name => join(dir(status), name));
+  return readdirSync(dir(status))
+    .filter(name => name.endsWith(".json"))
+    .map(name => join(dir(status), name))
+    // Task IDs are random UUIDs; ordering filenames is not FIFO.
+    .sort((a, b) => {
+      const aTask = readJson(a);
+      const bTask = readJson(b);
+      const aTime = Date.parse(aTask.created_at || "");
+      const bTime = Date.parse(bTask.created_at || "");
+      const aOrder = Number.isFinite(aTime) ? aTime : Number.MAX_SAFE_INTEGER;
+      const bOrder = Number.isFinite(bTime) ? bTime : Number.MAX_SAFE_INTEGER;
+      const aName = a.slice(a.lastIndexOf("/") + 1);
+      const bName = b.slice(b.lastIndexOf("/") + 1);
+      return aOrder - bOrder || aName.localeCompare(bName);
+    });
 }
 function validatePayload(actionType, payload) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return "payload_must_be_object";
@@ -226,6 +240,9 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
     : queuedPaths;
   for (const path of orderedPaths) {
     const task = readJson(path);
+    // Recovery may have persisted the queued copy immediately before a runner
+    // stopped. Never issue a second lease while the original lease file exists.
+    if (existsSync(join(dir("leased"), task.id + ".json"))) continue;
     const validation = validateGithubNativeTask(task);
     if (!validation.valid) {
       const failed = { ...task, status: "failed", last_error_code: validation.reason };
