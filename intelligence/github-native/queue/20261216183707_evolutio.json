@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "evolution-7a740f9093380388",
+  "backlog_id": "test_coverage_b5fda36150df",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-16T18:37:07.302Z",
+  "base_sha": "16ba83f489e20ecd9f918739c9dc5fe6386c1f6a",
+  "objective": "Add focused tests for the observed public contracts of scripts/intelligence-bounded-response.mjs.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_request_attempt": 1,
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/intelligence-bounded-response.mjs",
+    "test_target_path": "scripts/intelligence-bounded-response.test.mjs",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "queued"
+}
