@@ -413,6 +413,19 @@ test("requeues the known bounded-response unclassified failure once for the new 
         error: 'isolated_new_test_not_verified_pass:{"exitCode":1,"valid":true,"passed":false,"summary":{"total":1,"suites":0,"passed":0,"failed":1},"failureClass":"test_failure_unclassified"}'
       }
     }));
+    // The real state also contains an older transient provider failure for this
+    // backlog item. Its attempt=0 must not override the independent correction
+    // recovery after the later attempt=1 test failure.
+    writeFileSync("intelligence/github-native/failed/older-provider-failure.json", JSON.stringify({
+      backlog_id: "test_coverage_b5fda36150df",
+      base_sha: "9".repeat(40),
+      ai_request_attempt: 0,
+      scope: {
+        source_target_path: "scripts/intelligence-bounded-response.mjs",
+        test_target_path: "scripts/intelligence-bounded-response.test.mjs"
+      },
+      outcome: { error: "model_request_failed" }
+    }));
     assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "a".repeat(40) }).queued, false);
     const recovered = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) });
     assert.equal(recovered.queued, true);
