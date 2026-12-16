@@ -59,6 +59,7 @@ jobs:
       GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"
     steps:
       - name: Check out main
+        id: checkout_main
         uses: actions/checkout@v4
         with:
           ref: main
@@ -176,7 +177,7 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Persist durable queue and repair outcomes
-        if: always()
+        if: always() && steps.checkout_main.outcome == 'success'
         env:
           STATE_BRANCH: intelligence-state
         run: |
