@@ -154,15 +154,16 @@ function moveMissionState(entry, status, outcome) {
     return;
   }
 
-  // Move out of the queued directory first so a crash can never re-run a
-  // mission whose transition has started. Then atomically replace its JSON.
-  renameSync(entry.path, destination);
+  // Commit the complete destination record first. If interrupted before
+  // retiring the queued copy, the queue reader reconciles it against this
+  // authoritative state and will not execute the mission twice.
   const temporary = join(targetDir, "." + entry.name + "." + process.pid + "." + Date.now() + ".tmp");
   try {
     writeFileSync(temporary, JSON.stringify({
       ...entry.mission, status, outcome
     }, null, 2) + "\n", { flag: "wx" });
     renameSync(temporary, destination);
+    unlinkSync(entry.path);
   } catch (error) {
     rmSync(temporary, { force: true });
     throw error;
