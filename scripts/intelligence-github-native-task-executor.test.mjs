@@ -169,7 +169,7 @@ test("deterministic diagnostic inspection verifies every file in an exact bounde
 test("deterministic batch preflight fails closed when any target is missing", () => isolated(() => {
   writeFileSync("scripts/a.mjs", "export function a() { debugger; }\n");
   const task = makeTask({ action_type: "diagnostic_finding_inspection",
-    payload: { paths: ["scripts/a.mjs"], diagnostic: {
+    payload: { paths: ["scripts/a.mjs", "scripts/missing.mjs"], diagnostic: {
       rootCauseKey: "standalone_debugger_statement",
       findingCodes: ["standalone_debugger_statement"], severity: "medium",
       targetPaths: ["scripts/a.mjs", "scripts/missing.mjs"], digest: "d".repeat(64)
