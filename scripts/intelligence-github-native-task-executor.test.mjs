@@ -143,3 +143,40 @@ test("diagnostic inspection rejects symlinked files even when their target is re
     }}
   })), /file_not_regular_or_too_large/);
 }));
+
+test("deterministic diagnostic inspection verifies every file in an exact bounded batch", () => isolated(() => {
+  const sourceA = "export function a() { debugger; return true; }\n";
+  const sourceB = "export function b() { debugger; return false; }\n";
+  writeFileSync("scripts/a.mjs", sourceA);
+  writeFileSync("scripts/b.mjs", sourceB);
+  const task = makeTask({ action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/a.mjs", "scripts/b.mjs"], diagnostic: {
+      rootCauseKey: "standalone_debugger_statement",
+      findingCodes: ["standalone_debugger_statement"], severity: "medium",
+      targetPaths: ["scripts/a.mjs", "scripts/b.mjs"], digest: "c".repeat(64)
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.deepEqual(result.evidence.verification.checks.map(check => check.path),
+    ["scripts/a.mjs", "scripts/b.mjs"]);
+  assert.ok(result.evidence.verification.checks.every(check => check.passed && check.matchedCount === 1));
+  assert.equal(readFileSync("scripts/a.mjs", "utf8"), sourceA);
+  assert.equal(readFileSync("scripts/b.mjs", "utf8"), sourceB);
+}));
+
+test("deterministic batch preflight fails closed when any target is missing", () => isolated(() => {
+  writeFileSync("scripts/a.mjs", "export function a() { debugger; }\n");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/a.mjs"], diagnostic: {
+      rootCauseKey: "standalone_debugger_statement",
+      findingCodes: ["standalone_debugger_statement"], severity: "medium",
+      targetPaths: ["scripts/a.mjs", "scripts/missing.mjs"], digest: "d".repeat(64)
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, false);
+  assert.equal(result.evidence.verification.status, "inconclusive");
+  assert.equal(result.evidence.verification.reason, "batch_targets_missing_unsafe_or_uninspected");
+}));
