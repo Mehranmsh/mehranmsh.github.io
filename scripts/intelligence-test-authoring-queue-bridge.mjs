@@ -38,6 +38,13 @@ function persistQueue(queue, queuePath, queuedAt, result) {
   return result;
 }
 
+function isRecoverableIsolatedTestFailure(existing) {
+  return Boolean(existing && existing.status === "failed" &&
+    existing.lastError === "isolated_test_suite_not_verified_pass" &&
+    (!Number.isSafeInteger(existing.testFailureRetries) || existing.testFailureRetries < 1) &&
+    existing.lastDiagnostics && typeof existing.lastDiagnostics === "object");
+}
+
 export function enqueueNextTestAuthoringMission({ missionState, queuePath, currentBaseSha, queuedAt = new Date().toISOString(), sourceExists = existsSync } = {}) {
   if (!missionState || missionState.schemaVersion !== 1 || !Array.isArray(missionState.missions)) {
     throw new Error("self_evolution_mission_state_invalid");
@@ -54,9 +61,11 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
         !/^[a-f0-9]{40}$/.test(String(mission.baseSha || ""))) return false;
     const sourcePath = resolveMissionSourcePath(mission);
     const targetPath = String(mission.targetPath || (sourcePath ? sourcePath.replace(/\.(mjs|js)$/, (_, ext) => ext === "py" ? ".test.py" : ".test.mjs") : ""));
+    const existing = queue.missions.find(item => (item?.missionId || item?.id) === mission.id);
     return Boolean(sourcePath && sourceExists(sourcePath) &&
-      targetPath === sourcePath.replace(/\.(mjs|js)$/, (_, ext) => ext === "py" ? ".test.py" : ".test.mjs") &&
-      isAllowedTestAuthoringTarget(targetPath));
+      targetPath === sourcePath.replace(/\.(mjs|js)$/, ".test.mjs") &&
+      isAllowedTestAuthoringTarget(targetPath) &&
+      (!existing || isRecoverableIsolatedTestFailure(existing)));
   });
 
   if (!candidate) return { enqueued: false, reason: "no_revalidated_test_authoring_mission", queued: queue.missions.length };
@@ -65,10 +74,7 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
   const refreshedFromBaseSha = candidate.baseSha === currentBaseSha ? "" : candidate.baseSha;
   const existing = queue.missions.find(item => (item?.missionId || item?.id) === candidate.id);
   if (existing) {
-    const recoverableFailure = existing.status === "failed" &&
-      existing.lastError === "isolated_test_suite_not_verified_pass" &&
-      (!Number.isSafeInteger(existing.testFailureRetries) || existing.testFailureRetries < 1) &&
-      existing.lastDiagnostics && typeof existing.lastDiagnostics === "object";
+    const recoverableFailure = isRecoverableIsolatedTestFailure(existing);
     if (!recoverableFailure) {
       return { enqueued: false, reason: "mission_already_recorded", queued: queue.missions.length };
     }
