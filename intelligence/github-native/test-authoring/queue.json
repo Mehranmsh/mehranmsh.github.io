@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15T18:47:11.823Z",
+  "updatedAt": "2026-12-16T23:36:24.477Z",
   "missions": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -726,6 +726,18 @@
         "stderrExcerpt": ""
       },
       "finishedAt": "2026-12-15T18:47:11.823Z"
+    },
+    {
+      "missionId": "evolution-0c25b350754515c5",
+      "backlogId": "test_coverage_b5fda36150df",
+      "baseSha": "541236d3cd41447bc62be60e20d45b79f9940b09",
+      "targetPath": "scripts/intelligence-bounded-response.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-bounded-response.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-bounded-response.mjs",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-16T23:36:24.477Z"
     }
   ]
 }
