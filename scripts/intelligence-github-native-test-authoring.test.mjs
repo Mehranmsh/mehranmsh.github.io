@@ -193,18 +193,18 @@ test("passes concrete TAP assertion failures into the bounded correction objecti
   assert.match(objective, /immutable source/);
   assert.match(objective, /Edit only the new test file/);
   assert.match(objective, /never change source/);
-  assert.match(objective, /async tests and await calls/);
+  assert.match(objective, /Async tests and await calls are required/);
   assert.ok(objective.includes("assert.rejects checks Promise rejection"));
   assert.match(objective, /never use assert\\.throws for async APIs/);
   assert.match(objective, /Response exceeded the configured byte limit/);
   assert.match(objective, /Missing expected exception \\(RangeError\\)/);
-  assert.match(objective, /UTF-8 body bytes must equal Content-Length/);
-  assert.match(objective, /both must be <= maxBytes/);
+  assert.match(objective, /UTF-8 body bytes = Content-Length <= maxBytes/);
+  
   assert.match(objective, /never weaken, delete, skip/);
 
   const longObjective = buildAssertionCorrectionObjective("x".repeat(800), {});
   assert.ok(longObjective.length <= 780);
-  assert.match(longObjective, /async tests and await calls/);
+  assert.match(longObjective, /Async tests and await calls are required/);
   assert.ok(longObjective.includes("assert.rejects checks Promise rejection"));
   assert.match(longObjective, /never change source/);
   assert.match(longObjective, /never weaken, delete, skip/);
