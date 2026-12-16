@@ -180,7 +180,7 @@ test("reattaches redacted Docker output after the metadata-only test summary", (
     "  error: 'Response exceeded the configured byte limit.'",
     "1..1", "# tests 1", "# pass 0", "# fail 1", "# cancelled 0", "# skipped 0",
     "# todo 0", "# duration_ms 8"
-  ].join("\\n");
+  ].join("\n");
   const evidence = attachSafeIsolatedTestOutput({
     valid: true, passed: false, failureClass: "assertion",
     failedTests: ["response rejects oversized body"],
@@ -213,7 +213,7 @@ test("passes concrete TAP assertion failures into the bounded correction objecti
     stdoutTail: tap
   });
   assert.ok(objective.length <= 780);
-  assert.match(objective, /immutable source/);
+  assert.match(objective, /inspect source and failures/);
   assert.match(objective, /Edit only the new test file/);
   assert.match(objective, /never change source/);
   assert.match(objective, /Async tests and await calls are required/);
