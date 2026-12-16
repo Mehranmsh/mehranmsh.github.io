@@ -47,7 +47,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       (!extensionPattern || extensionPattern.test(item.targetPath)));
   const candidate = eligibleGroups.find(group =>
     Array.isArray(group.findingCodes) && group.findingCodes.includes("critical_source_syntax_invalid") &&
-    hasExactTarget(group, "critical_source_syntax_invalid", /\\.(?:mjs|js|cjs)$/)
+    hasExactTarget(group, "critical_source_syntax_invalid", /\.(?:mjs|js|cjs)$/)
   ) || eligibleGroups.find(group =>
     Array.isArray(group.findingCodes) &&
     group.findingCodes.some(code => deterministicCodes.has(code) && hasExactTarget(group, code))
