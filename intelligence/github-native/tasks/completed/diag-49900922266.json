@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "id": "diag-49900922266",
+  "idempotency_key": "diagnostic-inspection:49900922266",
+  "title": "Inspect one diagnosed repository finding",
+  "objective": "Inspect exact allowlisted diagnostic targets and preserve provenance at the exact base SHA.",
+  "action_type": "diagnostic_finding_inspection",
+  "payload": {
+    "paths": [
+      "scripts/intelligence-bounded-response.mjs"
+    ],
+    "diagnostic": {
+      "rootCauseKey": "test_authoring",
+      "findingCodes": [
+        "recent_github_native_mission_failure"
+      ],
+      "failureCodes": [
+        "isolated_test_authoring_failed"
+      ],
+      "severity": "medium",
+      "testTargetPath": "scripts/intelligence-bounded-response.test.mjs",
+      "sourceTargetPath": "scripts/intelligence-bounded-response.mjs",
+      "digest": "94b1251234a66b7531df9b082079219482be2a43cb7c452a168a5fab5871cd94"
+    }
+  },
+  "base_sha": "9b6511332113c47368de8295d7c7fd2f941aa067",
+  "requires_ai": false,
+  "requires_d1": false,
+  "created_at": "2026-12-16T20:50:40.516Z",
+  "status": "completed",
+  "attempts": 1,
+  "max_attempts": 2,
+  "lease_token": null,
+  "lease_started_at": "2026-12-16T20:50:40.569Z",
+  "lease_expires_at": null,
+  "result": {
+    "success": true,
+    "evidence": {
+      "verified": true,
+      "baseSha": "9b6511332113c47368de8295d7c7fd2f941aa067",
+      "diagnostic": {
+        "rootCauseKey": "test_authoring",
+        "findingCodes": [
+          "recent_github_native_mission_failure"
+        ],
+        "failureCodes": [
+          "isolated_test_authoring_failed"
+        ],
+        "severity": "medium",
+        "testTargetPath": "scripts/intelligence-bounded-response.test.mjs",
+        "sourceTargetPath": "scripts/intelligence-bounded-response.mjs",
+        "digest": "94b1251234a66b7531df9b082079219482be2a43cb7c452a168a5fab5871cd94"
+      },
+      "verification": {
+        "status": "confirmed",
+        "checks": [
+          {
+            "path": "scripts/intelligence-bounded-response.mjs",
+            "exists": true,
+            "bytes": 1244,
+            "sha256": "9aff21ba7779b4d8b7ea3f3dc938cab2e79893e085407fc5046843ec68233b96",
+            "generatedTestArtifactExpectedToBeEphemeral": true
+          }
+        ]
+      },
+      "files": [
+        {
+          "path": "scripts/intelligence-bounded-response.mjs",
+          "bytes": 1244,
+          "lines": 39,
+          "sha256": "9aff21ba7779b4d8b7ea3f3dc938cab2e79893e085407fc5046843ec68233b96"
+        }
+      ],
+      "total_files": 1,
+      "total_bytes": 1244
+    }
+  },
+  "finished_at": "2026-12-16T20:50:40.577Z"
+}

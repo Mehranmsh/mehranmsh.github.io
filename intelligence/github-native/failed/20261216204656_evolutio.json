@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "id": "evolution-9c5f3fb681ec3d09",
+  "backlog_id": "test_coverage_b5fda36150df",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-16T20:46:56.616Z",
+  "base_sha": "9b6511332113c47368de8295d7c7fd2f941aa067",
+  "objective": "Add focused tests for the observed public contracts of scripts/intelligence-bounded-response.mjs.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_request_attempt": 2,
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/intelligence-bounded-response.mjs",
+    "test_target_path": "scripts/intelligence-bounded-response.test.mjs",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "ai_correction_used": true,
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-9c5f3fb681ec3d09",
+    "backlog_id": "test_coverage_b5fda36150df",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "isolated_new_test_not_verified_pass:assertion",
+    "failure_evidence": {
+      "exitCode": 1,
+      "spawnError": null,
+      "valid": true,
+      "passed": false,
+      "summary": {
+        "total": 3,
+        "passed": 1,
+        "failed": 2
+      },
+      "failureClass": "assertion",
+      "failedTests": [
+        "readBoundedResponse: valid response",
+        "readBoundedResponse: invalid maxBytes"
+      ],
+      "stderrTail": "",
+      "stdoutTail": ": 'test'\n  location: '/workspace/scripts/intelligence-bounded-response.test.mjs:5:1'\n  failureType: 'testCodeFailure'\n  error: 'Response exceeded the configured byte limit.'\n  code: 'ERR_TEST_FAILURE'\n  stack: |-\n    readBoundedResponse (file:///workspace/scripts/intelligence-bounded-response.mjs:23:15)\n    async TestContext.<anonymous> (file:///workspace/scripts/intelligence-bounded-response.test.mjs:15:18)\n    async Test.run (node:internal/test_runner/test:1054:7)\n    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)\n  ...\n# Subtest: readBoundedResponse: oversized response\nok 2 - readBoundedResponse: oversized response\n  ---\n  duration_ms: 0.568295\n  type: 'test'\n  ...\n# Subtest: readBoundedResponse: invalid maxBytes\nnot ok 3 - readBoundedResponse: invalid maxBytes\n  ---\n  duration_ms: 0.552884\n  type: 'test'\n  location: '/workspace/scripts/intelligence-bounded-response.test.mjs:32:1'\n  failureType: 'testCodeFailure'\n  error: 'Missing expected exception (RangeError).'\n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  stack: |-\n    TestContext.<anonymous> (file:///workspace/scripts/intelligence-bounded-response.test.mjs:42:10)\n    Test.runInAsyncScope (node:async_hooks:214:14)\n    Test.run (node:internal/test_runner/test:1047:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:744:18)\n    Test.postRun (node:internal/test_runner/test:1173:19)\n    Test.run (node:internal/test_runner/test:1101:12)\n    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)\n  ...\n# Error: Test \"readBoundedResponse: invalid maxBytes\" at scripts/intelligence-bounded-response.test.mjs:32:1 generated asynchronous activity after the test ended. This activity created the error \"RangeError: Response byte limit must be a positive safe integer.\" and would have caused the test to fail, but instead triggered an unhandledRejection event.\n1..3\n# tests 3\n# suites 0\n# pass 1\n# fail 2\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 52.844588\n"
+    },
+    "started_at": "2026-12-16T20:50:47.745Z",
+    "finished_at": "2026-12-16T20:51:07.221Z"
+  }
+}
