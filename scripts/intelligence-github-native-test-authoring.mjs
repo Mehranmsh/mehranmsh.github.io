@@ -163,6 +163,16 @@ export function buildAssertionCorrectionObjective(objective, evidence = {}) {
   return [safeObjective, instructions].filter(Boolean).join(" ").slice(0, 780);
 }
 
+export function shouldAttemptTestAuthoringCorrection(evidence = {}) {
+  if (evidence.failureClass === "assertion") return true;
+  // This known runtime error came from the generated "valid response" fixture
+  // declaring a body length above the helper's configured bound. Permit one
+  // test-only correction; all other unclassified runtime failures stay manual.
+  const output = String(evidence.stderrTail || "") + "\n" + String(evidence.stdoutTail || "");
+  return evidence.failureClass === "test_failure_unclassified" &&
+    /Response exceeded the configured byte limit\./.test(output);
+}
+
 export function isBoundedTestAuthoringMission(mission) {
   const targetPath = mission?.scope?.test_target_path;
   const sourcePath = mission?.scope?.source_target_path;
@@ -407,7 +417,7 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     // on the same immutable SHA; the model must preserve meaningful assertions
     // and may edit only the newly generated test file. Never loop or patch source.
     if ((!evidence.valid || !evidence.passed || !evidence.summary?.total) &&
-        evidence.failureClass === "assertion" && !correctionUsed && generationAttempt === 0) {
+        shouldAttemptTestAuthoringCorrection(evidence) && !correctionUsed && generationAttempt === 0) {
       correctionUsed = true;
       const correctionObjective = buildAssertionCorrectionObjective(mission.objective, evidence);
       generationAttempt += 1;
