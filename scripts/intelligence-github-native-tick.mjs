@@ -1757,10 +1757,8 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
   const verification = evidence?.verification;
   if (taskResult?.executed !== true || taskResult?.status !== "completed" ||
       taskResult?.result?.success !== true || evidence?.baseSha !== baseSha ||
-      verification?.status !== "confirmed") return null;
-  const targetPath = diagnostic?.targetPath;
-  const syntaxCode = "critical_source_syntax_invalid";
-  const deterministicRuleByCode = {
+      verification?.status !== "confirmed" || !Array.isArray(verification.checks)) return null;
+  const ruleByCode = {
     standalone_debugger_statement: "remove-standalone-debugger-v1",
     single_trailing_whitespace_line: "trim-single-line-trailing-whitespace-v1",
     single_standalone_console_debug: "remove-standalone-console-debug-v1",
@@ -1769,42 +1767,47 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     single_standalone_console_warn: "remove-standalone-console-warn-v1",
     single_standalone_console_error: "remove-standalone-console-error-v1"
   };
-  const findingCode = Array.isArray(diagnostic?.findingCodes) && diagnostic.findingCodes.length === 1
-    ? diagnostic.findingCodes[0] : null;
-  const deterministicRuleId = deterministicRuleByCode[findingCode];
-  if (typeof targetPath !== "string" ||
-      !Array.isArray(diagnostic?.findingCodes) ||
-      ![syntaxCode, ...Object.keys(deterministicRuleByCode)].includes(findingCode) ||
-      !/^[a-z0-9_:-]{1,100}$/.test(String(diagnostic?.rootCauseKey || "")) ||
-      !/^[a-f0-9]{64}$/.test(String(diagnostic?.digest || "")) ||
-      !Array.isArray(verification.checks)) return null;
+  const findingCodes = diagnostic?.findingCodes;
+  const rootCauseKey = String(diagnostic?.rootCauseKey || "");
+  if (!Array.isArray(findingCodes) || findingCodes.length !== 1 ||
+      !/^[a-z0-9_:-]{1,100}$/.test(rootCauseKey) ||
+      !/^[a-f0-9]{64}$/.test(String(diagnostic?.digest || ""))) return null;
+  const code = findingCodes[0];
+  const ruleId = ruleByCode[code];
+  if (!ruleId) return null;
+  const targetPaths = Array.isArray(diagnostic.targetPaths)
+    ? diagnostic.targetPaths : [diagnostic.targetPath];
+  if (targetPaths.length < 1 || targetPaths.length > 4 ||
+      new Set(targetPaths).size !== targetPaths.length ||
+      targetPaths.some(path => typeof path !== "string" ||
+        !/^(?:scripts|src|tests)\/[A-Za-z0-9._/-]{1,180}$/.test(path) ||
+        path.split("/").some(part => !part || part === "." || part === ".."))) return null;
   const expectedDigest = createHash("sha256").update(JSON.stringify({
-    baseSha, rootCauseKey: diagnostic.rootCauseKey,
-    findingCodes: diagnostic.findingCodes, paths: [targetPath], targetPath
+    baseSha, rootCauseKey, findingCodes, paths: targetPaths,
+    targetPath: targetPaths[0], ...(targetPaths.length > 1 ? { targetPaths } : {})
   })).digest("hex");
   if (diagnostic.digest !== expectedDigest) return null;
-  const inspectedFile = Array.isArray(evidence.files)
-    ? evidence.files.find(file => file?.path === targetPath) : null;
-  const check = verification.checks.find(item => deterministicRuleId
-    ? item?.path === targetPath && item.passed === true &&
-      item.ruleId === deterministicRuleId && item.matchedCount === 1 &&
+  const targets = [];
+  for (const targetPath of targetPaths) {
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    const check = verification.checks.find(item =>
+      item?.path === targetPath && item.passed === true &&
+      item.ruleId === ruleId && item.matchedCount === 1 &&
       /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
-      inspectedFile?.sha256 === item.sourceSha256
-    : item?.path === targetPath && item.passed === false &&
-      item.error_code === null && item.exit_code === 1 &&
-      /(?:SyntaxError:|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(String(item.stderr || ""))
-  );
-  const finding = findings.find(item =>
-    item?.code === findingCode && item?.targetPath === targetPath &&
-    (deterministicRuleId ? item?.severity === "medium" : ["high", "critical"].includes(item?.severity))
-  );
-  if (!check || !finding) return null;
+      inspected?.sha256 === item.sourceSha256
+    );
+    const finding = findings.find(item =>
+      item?.code === code && item?.targetPath === targetPath && item?.severity === "medium"
+    );
+    if (!check || !finding) return null;
+    targets.push({ target_path: targetPath, finding_code: code,
+      rule_id: ruleId, source_sha256: check.sourceSha256 });
+  }
   return {
-    status: "confirmed",
-    base_sha: baseSha,
-    target_path: targetPath,
-    finding_code: findingCode,
-    digest: diagnostic.digest
+    status: "confirmed", base_sha: baseSha,
+    target_path: targets[0].target_path, finding_code: code,
+    digest: diagnostic.digest, targets
   };
 }
 
@@ -1866,9 +1869,12 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     if (!diagnosticVerification) {
       enqueueResult = { skipped: true, reason: "confirmed_same_sha_diagnostic_required" };
     } else {
+      const verifiedTargets = Array.isArray(diagnosticVerification.targets)
+        ? diagnosticVerification.targets : [{ target_path: diagnosticVerification.target_path,
+            finding_code: diagnosticVerification.finding_code }];
       const verifiedFindings = observed.findings.filter(item =>
-        item?.code === diagnosticVerification.finding_code &&
-        item?.targetPath === diagnosticVerification.target_path
+        verifiedTargets.some(target => item?.code === target.finding_code &&
+          item?.targetPath === target.target_path)
       );
       const planned = buildGithubNativeSelfRepairMission({
         baseSha, findings: verifiedFindings, runId: options.runId || "",
