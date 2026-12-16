@@ -53,7 +53,7 @@ function walk(dir, out = [], diagnostics = null) {
     if (diagnostics) diagnostics.readErrors.push({ path: relative(ROOT(), dir).replaceAll("\\", "/"), code: String(error?.code || "READ_FAILED") });
     return out;
   }
-  const skipped = new Set([".git",".github",".next",".cache","node_modules","vendor","dist","build","coverage"]);
+  const skipped = new Set([".git",".next",".cache","node_modules","vendor","dist","build","coverage"]);
   for (const entry of entries.sort((a,b) => a.name.localeCompare(b.name))) {
     if (skipped.has(entry.name)) continue;
     const full = join(dir, entry.name);
@@ -341,8 +341,11 @@ export function executeGithubNativeTask(task) {
         verification.status === "not_reproduced") &&
         (isTestAuthoringFailure || inspected.scan_complete === true);
       if (isTestAuthoringFailure && verificationAccepted) inspected = inspect(task.payload.paths);
-      return { success: verificationAccepted, evidence: { verified: verificationAccepted, baseSha: task.base_sha,
-        diagnostic: task.payload.diagnostic, verification, ...inspected } };
+      const finalAccepted = verificationAccepted &&
+        (!isTestAuthoringFailure || inspected.scan_complete === true);
+      return { success: finalAccepted, evidence: { verified: finalAccepted, baseSha: task.base_sha,
+        diagnostic: task.payload.diagnostic, verification,
+        ...(!finalAccepted && verificationAccepted ? { inventoryIncomplete: true } : {}), ...inspected } };
     }
     case "run_repository_tests": {
       if (task.payload.baseSha !== task.base_sha) throw new Error("test_base_sha_mismatch");
