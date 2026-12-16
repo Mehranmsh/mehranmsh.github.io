@@ -9,10 +9,9 @@ import { join, relative, extname, basename, dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { planNextSelfEvolutionMission } from "./intelligence-self-evolution-mission-planner.mjs";
 
-const SOURCE_ROOTS = Object.freeze([
-  "scripts", "src", "components", "modules", "pages", "social",
-  "nexus", "ai", "music-studio", "studio", "assets/js", "public/js"
-]);
+// Inventory the repository rather than a hand-maintained directory shortlist.
+// Hidden/control-plane and generated directories remain excluded by the walker.
+const SOURCE_ROOTS = Object.freeze(["."]);
 const ENTRY_FILES = Object.freeze([
   "index.html", "music-studio.html", "worker.js", "instrument-sampler.js"
 ]);
@@ -53,7 +52,8 @@ function isTestFile(path) {
 }
 
 export function testTargetPathForSource(path) {
-  if (typeof path !== "string" || !path.startsWith("scripts/")) return null;
+  if (typeof path !== "string" || !path || path.startsWith("/") ||
+      path.split("/").some(part => !part || part === "." || part === "..")) return null;
   const extension = extname(path).toLowerCase();
   // The current isolated executor runs Node's test runner. Python targets remain
   // manual-review until a Python-specific isolated test lane exists.
@@ -154,7 +154,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
     capabilities.set(capability, (capabilities.get(capability) || 0) + 1);
     const hasTest = pairedTestCandidates(path).some(candidate => existsSync(join(root, candidate))) ||
       aggregateTestCoverage.has(path);
-    if (!hasTest && path.startsWith("scripts/")) {
+    if (!hasTest) {
       let sourceHasExports = false;
       try {
         const source = readFileSync(join(root, path), "utf8");
