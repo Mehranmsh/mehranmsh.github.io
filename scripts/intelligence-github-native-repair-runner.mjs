@@ -128,6 +128,16 @@ function safeTargetSource(workspace, targetPath) {
   return readFileSync(real, "utf8");
 }
 
+function canonicalMissionIntent(mission) {
+  const normalize = value => {
+    if (Array.isArray(value)) return value.map(normalize);
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, normalize(value[key])]));
+  };
+  const { status, outcome, ...intent } = mission || {};
+  return JSON.stringify(normalize(intent));
+}
+
 function moveMissionState(entry, status, outcome) {
   const directories = {
     awaiting_merge: GITHUB_NATIVE_AWAITING_MERGE_DIR,
@@ -142,7 +152,8 @@ function moveMissionState(entry, status, outcome) {
   if (existsSync(destination)) {
     let existing = null;
     try { existing = JSON.parse(readFileSync(destination, "utf8")); } catch {}
-    if (existing?.id === entry.mission?.id && existing?.status === status) {
+    if (existing?.id === entry.mission?.id && existing?.status === status &&
+        canonicalMissionIntent(existing) === canonicalMissionIntent(entry.mission)) {
       // A prior attempt already committed this exact transition. Retire only
       // the duplicate source record; never overwrite the authoritative state.
       unlinkSync(entry.path);
