@@ -187,7 +187,9 @@ export function executeGithubNativeTask(task) {
           verification = { status: "inconclusive", checks: [], reason: "exact_syntax_target_missing_or_uninspected" };
         }
       }
-      return { success: true, evidence: { verified: true, baseSha: task.base_sha,
+      const verificationAccepted = verification.status === "confirmed" ||
+        verification.status === "not_reproduced";
+      return { success: verificationAccepted, evidence: { verified: true, baseSha: task.base_sha,
         diagnostic: task.payload.diagnostic, verification, ...inspected } };
     }
     case "run_repository_tests": {
