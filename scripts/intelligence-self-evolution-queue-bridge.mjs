@@ -30,6 +30,9 @@ const TRANSIENT_RETRY_CODES = new Set([
 function persistedBacklogState(currentBaseSha) {
   const excluded = new Set();
   const transientFailures = new Map();
+  const correctionRecoveryBacklogs = new Set();
+  const correctionAlreadyUsedBacklogs = new Set();
+  const nonFailedBacklogs = new Set();
   for (const directory of STATE_DIRS) {
     if (!existsSync(directory)) continue;
     for (const name of readdirSync(directory).filter(value => value.endsWith(".json"))) {
@@ -60,8 +63,10 @@ function persistedBacklogState(currentBaseSha) {
             continue;
           }
           excluded.add(backlogId);
+          nonFailedBacklogs.add(backlogId);
           continue;
         }
+        if (mission?.ai_correction_used === true) correctionAlreadyUsedBacklogs.add(backlogId);
         const error = String(mission?.outcome?.error || "");
         const errorCode = error.split(":", 1)[0];
         // One narrowly scoped recovery is allowed for the known bounded-response
@@ -74,9 +79,10 @@ function persistedBacklogState(currentBaseSha) {
           /"failureClass":"test_failure_unclassified"/.test(error) &&
           mission?.ai_correction_used !== true && mission.base_sha !== currentBaseSha;
         if (boundedResponseCorrectionRecovery) {
-          const previous = transientFailures.get(backlogId) || [];
-          previous.push({ baseSha: String(mission.base_sha || ""), attempt: 0 });
-          transientFailures.set(backlogId, previous);
+          // This is a separate one-shot correction budget, not another ordinary
+          // generation retry. Record it independently so an older attempt=1
+          // failure for the same backlog cannot suppress the correction recovery.
+          correctionRecoveryBacklogs.add(backlogId);
           continue;
         }
         const staleBaseFailure = ["stale_mission_base_sha", "stale_base_sha", "invalid_checked_out_base_sha", "new_test_file_must_be_additive_from_line_one"].includes(errorCode);
@@ -107,6 +113,12 @@ function persistedBacklogState(currentBaseSha) {
     } else {
       excluded.add(backlogId);
     }
+  }
+  for (const backlogId of correctionRecoveryBacklogs) {
+    // Never resurrect completed/active work or a correction that was already used.
+    if (nonFailedBacklogs.has(backlogId) || correctionAlreadyUsedBacklogs.has(backlogId)) continue;
+    excluded.delete(backlogId);
+    retryAttempts.set(backlogId, 1);
   }
   return { excludedBacklogIds: excluded, retryAttempts };
 }
