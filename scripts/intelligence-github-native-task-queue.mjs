@@ -289,8 +289,15 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
     }).filter(Boolean);
     // Retire a lease only when a valid terminal record for this exact task
     // exists. A corrupt or mismatched file must not erase recoverable work.
-    if (terminalRecords.length > 0) {
+    if (terminalRecords.length === 1) {
       retireWithMarker(path, ".terminal-reconciled");
+      continue;
+    }
+    if (terminalRecords.length > 1) {
+      // Conflicting completed/failed records are ambiguous; preserve the lease
+      // for manual reconciliation rather than silently choosing a winner.
+      retireWithMarker(path, ".recovery-conflict");
+      recovered.push({ taskId: task.id, status: "conflicting_terminal_records_preserved" });
       continue;
     }
     const expiry = Date.parse(task.lease_expires_at || "");
