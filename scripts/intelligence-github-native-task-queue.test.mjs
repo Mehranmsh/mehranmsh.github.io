@@ -65,9 +65,10 @@ test("diagnostic queue preserves only the explicit isolated test-authoring failu
     id: "test-authoring-diagnostic", idempotency_key: "test-authoring-diagnostic-idem",
     title: "Inspect failed test authoring", objective: "Inspect the source target of a failed isolated test-authoring mission.",
     action_type: "diagnostic_finding_inspection",
-    payload: { paths: ["src/application.js"], diagnostic: {
+    payload: { paths: ["scripts/application.test.mjs"], diagnostic: {
       rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
-      failureCodes: ["isolated_test_authoring_failed"], severity: "medium", digest: "a".repeat(64)
+      failureCodes: ["isolated_test_authoring_failed"], severity: "medium",
+      testTargetPath: "scripts/application.test.mjs", digest: "a".repeat(64)
     }},
     base_sha: sha
   });
