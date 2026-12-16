@@ -42,9 +42,9 @@ function run(command, args, { cwd, timeout = 120000, allowFailure = false } = {}
 }
 
 export function isAllowedGithubNativeRepairTarget(path) {
-  // Repair execution must honor the same exact AI/control-plane allowlist used
-  // during mission admission; a broad scripts/ prefix is not sufficient.
-  // Python and JSON have dedicated offline validators in the isolated image.
+  // Repair execution accepts supported source/configuration files anywhere in
+  // the repository, using the same path policy as mission admission. Directory
+  // prefixes are not used as an artificial restriction.
   return typeof path === "string" &&
     /\.(?:mjs|js|cjs|py|json)$/i.test(path) &&
     isAllowedAIPatchTarget(path) &&
