@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "id": "evolution-64f4622475cc25fa",
+  "backlog_id": "test_coverage_b5fda36150df",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-16T19:00:42.299Z",
+  "base_sha": "994f3568d779358b07a3e3c650c86879e5df836f",
+  "objective": "Add focused tests for the observed public contracts of scripts/intelligence-bounded-response.mjs.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_request_attempt": 1,
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/intelligence-bounded-response.mjs",
+    "test_target_path": "scripts/intelligence-bounded-response.test.mjs",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-64f4622475cc25fa",
+    "backlog_id": "test_coverage_b5fda36150df",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "isolated_new_test_not_verified_pass:test_failure_unclassified",
+    "failure_evidence": {
+      "exitCode": 1,
+      "spawnError": null,
+      "valid": true,
+      "passed": false,
+      "summary": {
+        "total": 4,
+        "passed": 3,
+        "failed": 1
+      },
+      "failureClass": "test_failure_unclassified",
+      "failedTests": [
+        "readBoundedResponse: positive safe integer"
+      ],
+      "stderrTail": "",
+      "stdoutTail": "TAP version 13\n# Subtest: readBoundedResponse: positive safe integer\nnot ok 1 - readBoundedResponse: positive safe integer\n  ---\n  duration_ms: 1.790391\n  type: 'test'\n  location: '/workspace/scripts/intelligence-bounded-response.test.mjs:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    Expected values to be strictly equal:\n    + actual - expected\n    \n    + Promise {\n    +   <pending>,\n    +   [Symbol(async_id_symbol)]: 46,\n    +   [Symbol(trigger_async_id_symbol)]: 12\n    + }\n    - 'Hello, World!'\n    \n  code: 'ERR_TEST_FAILURE'\n  ...\n# Subtest: readBoundedResponse: invalid maxBytes\nok 2 - readBoundedResponse: invalid maxBytes\n  ---\n  duration_ms: 0.197158\n  type: 'test'\n  ...\n# Subtest: readBoundedResponse: response exceeded byte limit\nok 3 - readBoundedResponse: response exceeded byte limit\n  ---\n  duration_ms: 0.471771\n  type: 'test'\n  ...\n# Subtest: readBoundedResponse: response body stream unavailable\nok 4 - readBoundedResponse: response body stream unavailable\n  ---\n  duration_ms: 0.211899\n  type: 'test'\n  ...\n# Error: Test \"readBoundedResponse: positive safe integer\" at scripts/intelligence-bounded-response.test.mjs:5:1 generated asynchronous activity after the test ended. This activity created the error \"Error: Response exceeded the configured byte limit.\" and would have caused the test to fail, but instead triggered an unhandledRejection event.\n1..4\n# tests 4\n# suites 0\n# pass 3\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 53.630445\n"
+    },
+    "started_at": "2026-12-16T19:07:30.444Z",
+    "finished_at": "2026-12-16T19:07:42.127Z"
+  }
+}
