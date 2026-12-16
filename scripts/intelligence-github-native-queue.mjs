@@ -131,8 +131,12 @@ export function listGithubNativeMissions(status = "queued") {
             ["awaiting_merge", "completed", "failed"].includes(terminal.status)) {
           const marker = path + ".terminal-reconciled";
           renameSync(path, existsSync(marker) ? marker + "." + randomUUID() : marker);
-          continue;
+        } else {
+          // A same-name terminal record that cannot be trusted is a hard
+          // ambiguity. Quarantine the queued copy instead of risking replay.
+          renameSync(path, path + ".collision." + randomUUID());
         }
+        continue;
       }
     }
     const mission = readJson(path);
