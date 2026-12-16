@@ -132,7 +132,7 @@ test("test-authoring candidates without verified source exports remain manual re
   ]);
   assert.equal(plan.selected.lane, "manual_review");
   assert.equal(plan.selected.requiresAI, false);
-  assert.match(plan.selected.reason, /no_verified_exports/);
+  assert.match(plan.selected.reason, /no_verified_public_or_observable_cli_contract/);
 });
 
  
