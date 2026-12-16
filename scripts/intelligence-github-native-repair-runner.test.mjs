@@ -236,7 +236,7 @@ test("executes a deterministic two-file repair through isolated tests and manual
         "node --check worker.js",
         "if grep -q 'debugger;' scripts/example.js scripts/second.js; then exit 93; fi",
         "test -f scripts/second.js",
-        "printf '%s\n' 'TAP version 13' '1..1' 'ok 1 - deterministic patch applied' '# tests 1' '# suites 0' '# pass 1' '# fail 0' '# cancelled 0' '# skipped 0' '# todo 0' '# duration_ms 1'"
+        "printf '%s\\n' 'TAP version 13' '1..2' 'ok 1 - example.js repaired' 'ok 2 - second.js repaired' '# tests 2' '# suites 0' '# pass 2' '# fail 0' '# cancelled 0' '# skipped 0' '# todo 0' '# duration_ms 1'"
       ].join("\n") + "\n");
       chmodSync(dockerPath, 0o755);
     }
@@ -294,7 +294,7 @@ test("executes a deterministic two-file repair through isolated tests and manual
     const prArgs = readFileSync(process.env.GH_CAPTURE, "utf8");
     assert.match(prArgs, /scripts\/example\.js/);
     assert.match(prArgs, /scripts\/second\.js/);
-    assert.equal(result.isolated_tests.passed, 1);
+    assert.equal(result.isolated_tests.passed, 2);
     assert.equal(result.isolated_tests.failed, 0);
     assert.equal(result.auto_merge_queued, false);
     assert.equal(result.repair_status, "pr_created_pending_merge");
