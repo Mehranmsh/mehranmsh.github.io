@@ -6,7 +6,7 @@ import { join } from "node:path";
 import {
   applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission,
   buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence, normalizeNodeTestImports,
-  executeNextGithubNativeTestAuthoring, buildSyntaxCorrectionObjective
+  executeNextGithubNativeTestAuthoring, buildSyntaxCorrectionObjective, buildAssertionCorrectionObjective
 } from "./intelligence-github-native-test-authoring.mjs";
 
 const sha = "a".repeat(40);
@@ -172,6 +172,19 @@ test("does not claim or fail stale queued test-authoring missions", async () => 
     assert.equal(stillQueued.status, "queued", "stale mission history is preserved");
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+test("builds a bounded assertion correction objective that preserves meaningful coverage", () => {
+  const objective = buildAssertionCorrectionObjective("Add focused regression tests.", {
+    failedTests: ["returns empty string for invalid maxChars"],
+    stderrTail: "Expected '' but received 'source'."
+  });
+  assert.match(objective, /one bounded assertion-failure correction attempt/i);
+  assert.match(objective, /immutable source file/i);
+  assert.match(objective, /Do not modify source files/i);
+  assert.match(objective, /weaken or delete assertions/i);
+  assert.match(objective, /returns empty string for invalid maxChars/);
+  assert.ok(objective.length <= 780);
+});
+
 test("builds a bounded syntax-only correction objective without exposing arbitrary output", () => {
   const objective = buildSyntaxCorrectionObjective("Add focused regression tests.", {
     stderrTail: [
