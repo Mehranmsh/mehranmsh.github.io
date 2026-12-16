@@ -214,8 +214,8 @@ test("passes concrete TAP assertion failures into the bounded correction objecti
   });
   assert.ok(objective.length <= 780);
   assert.match(objective, /inspect source and failures/);
-  assert.match(objective, /Edit only the new test file/);
-  assert.match(objective, /never change source/);
+  assert.match(objective, /edit only the new test file/i);
+  assert.match(objective, /never source/);
   assert.match(objective, /Async tests and await calls are required/);
   assert.ok(objective.includes("assert.rejects checks Promise rejection"));
   assert.ok(objective.includes("not assert.throws."));
@@ -229,7 +229,7 @@ test("passes concrete TAP assertion failures into the bounded correction objecti
   assert.ok(longObjective.length <= 780);
   assert.match(longObjective, /Async tests and await calls are required/);
   assert.ok(longObjective.includes("assert.rejects checks Promise rejection"));
-  assert.match(longObjective, /never change source/);
+  assert.match(longObjective, /never source/);
   assert.match(longObjective, /never weaken, delete, skip/);
 });
 
