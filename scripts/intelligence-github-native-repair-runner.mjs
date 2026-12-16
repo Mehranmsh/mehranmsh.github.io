@@ -4,6 +4,7 @@
  * quota-guarded Worker proposal. Every accepted patch is tested offline before PR creation.
  */
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
   renameSync, rmSync, writeFileSync
@@ -78,14 +79,18 @@ export function isBoundedGithubNativeRepairMission(mission) {
   const verifiedTargets = Array.isArray(verification?.targets) ? verification.targets : [{
     target_path: verification?.target_path, finding_code: verification?.finding_code
   }];
-  const legacySingleEvidence = !Array.isArray(verification?.targets) && targetPaths.length === 1 &&
-    verification?.target_path === targetPaths[0] &&
+  const singleEvidenceValid = targetPaths.length === 1 &&
+    verifiedTargets.length === 1 &&
+    verifiedTargets[0]?.target_path === targetPaths[0] &&
+    typeof verifiedTargets[0]?.finding_code === "string" &&
+    /^[a-f0-9]{64}$/.test(String(verifiedTargets[0]?.source_sha256 || "")) &&
     mission?.findings?.some(finding =>
-      finding?.code === verification?.finding_code && finding?.targetPath === verification?.target_path
+      finding?.code === verifiedTargets[0].finding_code &&
+      finding?.targetPath === verifiedTargets[0].target_path
     );
-  const batchEvidenceValid = legacySingleEvidence || (
-    verifiedTargets.length === targetPaths.length &&
-    verifiedTargets.length >= 1 && verifiedTargets.length <= 4 &&
+  const batchEvidenceValid = singleEvidenceValid || (
+    targetPaths.length >= 2 && verifiedTargets.length === targetPaths.length &&
+    targetPaths.length <= 4 &&
     verifiedTargets.every((target, index) =>
       target?.target_path === targetPaths[index] &&
       typeof target?.finding_code === "string" &&
@@ -244,6 +249,16 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       currentSources.set(path, readFileSync(checkoutRealPath, "utf8"));
     }
     const currentSource = currentSources.get(targetPath);
+    const verifiedTargets = mission.diagnostic_verification?.targets;
+    if (!Array.isArray(verifiedTargets) || verifiedTargets.length !== targetPaths.length ||
+        verifiedTargets.some(target => {
+          const source = currentSources.get(target?.target_path);
+          const digest = source === undefined ? "" : createHash("sha256").update(source).digest("hex");
+          return target?.target_path === undefined ||
+            target.source_sha256 !== digest;
+        })) {
+      throw new Error("repair_source_provenance_sha256_mismatch");
+    }
     const batchRuleId = mission.scope?.deterministic_rule_id;
     const aiRequired = mission.ai_required === true || mission.scope?.ai_patch_allowed === true;
     if (aiRequired && !targetPaths.every(isAllowedAIPatchTarget)) {
