@@ -115,6 +115,7 @@ test("repair verification requires a confirmed exact-path finding at the same SH
     executed: true, status: "completed",
     result: { success: true, evidence: {
       baseSha,
+      files: [{ path: targetPath }],
       diagnostic: { rootCauseKey, targetPath, findingCodes, digest },
       verification: { status: "confirmed", checks: [{
         path: targetPath, passed: false, error_code: null, exit_code: 1,
