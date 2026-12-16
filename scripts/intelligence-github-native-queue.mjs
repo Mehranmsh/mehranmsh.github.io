@@ -509,14 +509,27 @@ export function executeGithubNativeMission(entry, { baseSha, diagnostics = {} } 
   ensureDirs();
   const targetDir = outcome.success ? GITHUB_NATIVE_COMPLETED_DIR : GITHUB_NATIVE_FAILED_DIR;
   const targetPath = join(targetDir, entry.name);
+  const targetStatus = outcome.success ? "completed" : "failed";
+  if (existsSync(targetPath)) {
+    const existing = readJson(targetPath);
+    if (existing?.id === mission.id && existing?.status === targetStatus) {
+      // The terminal write succeeded in an earlier interrupted attempt.
+      if (existsSync(entry.path)) unlinkSync(entry.path);
+      return existing.outcome || outcome;
+    }
+    const marker = entry.path + ".collision";
+    renameSync(entry.path, existsSync(marker) ? marker + "." + randomUUID() : marker);
+    return {
+      ...outcome, success: false, error_code: "terminal_mission_record_conflict",
+      terminal_path: targetPath
+    };
+  }
   writeJson(targetPath, {
     ...mission,
-    status: outcome.success ? "completed" : "failed",
+    status: targetStatus,
     outcome
   });
-  if (existsSync(entry.path)) {
-    unlinkSync(entry.path);
-  }
+  if (existsSync(entry.path)) unlinkSync(entry.path);
 
   return outcome;
 }
