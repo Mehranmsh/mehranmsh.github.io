@@ -438,6 +438,44 @@ test("requeues the known bounded-response unclassified failure once for the new 
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
+test("recovers a stale queued bounded-response mission through its separate correction budget", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-stale-correction-recovery-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: "test_coverage_b5fda36150df", priority: "medium",
+        sourcePath: "scripts/intelligence-bounded-response.mjs", sourceHasExports: true,
+        targetPath: "scripts/intelligence-bounded-response.test.mjs",
+        objective: "Add focused tests for the bounded response module."
+      }]
+    };
+    writeFileSync("intelligence/github-native/queue/stale-bounded-response.json", JSON.stringify({
+      id: "evolution-stale-bounded-response", backlog_id: "test_coverage_b5fda36150df",
+      mode: "bounded_test_authoring", status: "queued", base_sha: "a".repeat(40),
+      ai_request_attempt: 2,
+      scope: {
+        source_target_path: "scripts/intelligence-bounded-response.mjs",
+        test_target_path: "scripts/intelligence-bounded-response.test.mjs"
+      }
+    }));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "a".repeat(40) }).queued, false);
+    const recovered = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) });
+    assert.equal(recovered.queued, true);
+    assert.equal(recovered.backlog_id, "test_coverage_b5fda36150df");
+    const savedFiles = readdirSync("intelligence/github-native/queue").filter(name => name !== "stale-bounded-response.json");
+    assert.equal(savedFiles.length, 1);
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", savedFiles[0]), "utf8"));
+    assert.equal(saved.ai_request_attempt, 1, "the separate correction budget starts a single new correction request");
+    assert.equal(saved.base_sha, "b".repeat(40));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) }).queued, false,
+      "the recovered correction mission must not duplicate on the same base");
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
 test("does not use bounded-response correction recovery for unrelated or already-corrected failures", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-correction-recovery-denied-"));
