@@ -205,7 +205,9 @@ export function executeGithubNativeTask(task) {
       const isTestAuthoringFailure = task.payload.diagnostic?.failureCodes?.includes("isolated_test_authoring_failed");
       // The exact-test verifier owns missing-file and symlink classification for this lane.
       // Do not let an inventory read throw before it can return a safe inconclusive result.
-      let inspected = inspect(task.payload.paths, { ignoreMissing: true });
+      let inspected = isTestAuthoringFailure
+        ? { files: [], total_files: 0, total_bytes: 0 }
+        : inspect(task.payload.paths, { ignoreMissing: true });
       let verification = { status: "inconclusive", checks: [], reason: "no_supported_verifier_for_finding_code" };
       const deterministicRuleByCode = {
         standalone_debugger_statement: "remove-standalone-debugger-v1",
