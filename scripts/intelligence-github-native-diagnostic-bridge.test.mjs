@@ -143,7 +143,8 @@ test("queues medium test-authoring failures using their exact source target", ()
     assert.equal(result.queued, true);
     const file = readdirSync("intelligence/github-native/tasks/queued")[0];
     const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
-    assert.deepEqual(task.payload.paths, ["src/application.js"]);
+    assert.deepEqual(task.payload.paths, ["scripts/application.test.mjs"]);
+    assert.equal(task.payload.diagnostic.testTargetPath, "scripts/application.test.mjs");
     assert.equal(task.payload.diagnostic.rootCauseKey, "test_authoring");
     assert.deepEqual(task.payload.diagnostic.findingCodes, ["recent_github_native_mission_failure"]);
     assert.deepEqual(task.payload.diagnostic.failureCodes, ["isolated_test_authoring_failed"]);
@@ -180,7 +181,8 @@ test("hands a real isolated test-authoring failure through diagnostics and clust
     assert.equal(result.inspected_paths, 1);
     const file = readdirSync("intelligence/github-native/tasks/queued")[0];
     const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
-    assert.deepEqual(task.payload.paths, ["src/application.js"]);
+    assert.deepEqual(task.payload.paths, ["scripts/application.test.mjs"]);
+    assert.equal(task.payload.diagnostic.testTargetPath, "scripts/application.test.mjs");
     assert.equal(task.payload.diagnostic.rootCauseKey, "test_authoring");
     assert.deepEqual(task.payload.diagnostic.findingCodes, ["recent_github_native_mission_failure"]);
     assert.deepEqual(task.payload.diagnostic.failureCodes, ["isolated_test_authoring_failed"]);
