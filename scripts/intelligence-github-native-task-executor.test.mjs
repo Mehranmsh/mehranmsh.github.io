@@ -149,6 +149,19 @@ test("inconclusive isolated-test verification fails rather than completing", () 
   assert.equal(result.evidence.verified, false);
   assert.equal(result.evidence.verification.status, "inconclusive");
 }));
+test("isolated test-authoring verifier rejects symlinked test targets as inconclusive", () => isolated(() => {
+  writeFileSync("scripts/real.test.mjs", "import test from 'node:test'; test('safe', () => {});\n");
+  symlinkSync("real.test.mjs", "scripts/linked.test.mjs");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: { paths: ["scripts/linked.test.mjs"], diagnostic: {
+    rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
+    failureCodes: ["isolated_test_authoring_failed"], severity: "medium",
+    testTargetPath: "scripts/linked.test.mjs", digest: "b".repeat(64)
+  }}});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, false);
+  assert.equal(result.evidence.verified, false);
+  assert.equal(result.evidence.verification.status, "inconclusive");
+}));
 test("isolated test-authoring verifier rejects non-test paths", () => isolated(() => {
   const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: { paths: ["scripts/sample.mjs"], diagnostic: {
     rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
