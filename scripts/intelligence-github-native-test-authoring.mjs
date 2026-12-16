@@ -144,23 +144,28 @@ export function buildSyntaxCorrectionObjective(objective, evidence = {}) {
 }
 
 export function buildAssertionCorrectionObjective(objective, evidence = {}) {
-  // Reserve space for non-negotiable safety instructions; never let a long
-  // user/model objective truncate the source-immutability and assertion rules.
-  const safeObjective = safeFailureText(objective).trim().slice(0, 180);
+  // Keep the correction rules intact and reserve a bounded context budget.
+  // In particular, distinguish Promise failures from synchronous throws:
+  // generated tests must not use assert.throws for async source functions.
+  const safeObjective = safeFailureText(objective).trim().slice(0, 70);
   const failedTests = Array.isArray(evidence.failedTests)
-    ? evidence.failedTests.slice(0, 2).map(name => safeFailureText(name).slice(0, 70)).join("; ")
+    ? evidence.failedTests.slice(0, 2).map(name => safeFailureText(name).slice(0, 35)).join("; ")
     : "";
-  const output = safeFailureText(evidence.stderrTail || evidence.stdoutTail || "").slice(-180);
+  const output = safeFailureText(evidence.stderrTail || evidence.stdoutTail || "").slice(-80);
   const instructions = [
-    "One bounded assertion-failure correction attempt only; inspect the immutable source and failed-test evidence.",
-    "Decide whether the generated test assumed an incorrect export, API, input, or expected result. Edit only the newly generated test file when its assumption conflicts with the source contract.",
-    "Never modify source files, weaken or delete assertions merely to pass, skip tests, or replace behavioral checks with smoke tests.",
-    "If evidence indicates a source defect rather than a test-authoring defect, preserve a meaningful failing assertion.",
+    "One bounded assertion correction only; inspect immutable source and failure evidence.",
+    "Change only the new test file if its assumption conflicts with source.",
+    "For async APIs, use async tests and await calls; assert.rejects checks Promise rejection, assert.doesNotReject checks resolution.",
+    "assert.throws/assert.doesNotThrow are only for synchronous APIs.",
+    "Never change source, weaken/delete assertions, skip tests, or replace behavior checks with smoke tests.",
+    "If source is defective, keep a meaningful failing assertion. Return complete Node.js tests."
+  ].join(" ");
+  const context = [
+    safeObjective,
     failedTests ? "Failed tests: " + failedTests + "." : "",
-    output ? "Redacted verifier output: " + output : "",
-    "Return a complete Node.js test file preserving meaningful coverage."
+    output ? "Redacted verifier output: " + output : ""
   ].filter(Boolean).join(" ");
-  return [safeObjective, instructions].filter(Boolean).join(" ").slice(0, 780);
+  return instructions + (context ? " " + context.slice(0, Math.max(0, 780 - instructions.length - 1)) : "");
 }
 
 export function shouldAttemptTestAuthoringCorrection(evidence = {}) {
