@@ -70,16 +70,26 @@ function pairedTestCandidates(path) {
   ];
 }
 
-function walkSources(root, rootPath, files, depth = 0) {
-  if (depth > MAX_DEPTH || files.length >= MAX_SOURCE_FILES || !existsSync(root)) return;
+function recordScanError(scan, rootPath, absolute, error) {
+  scan.readErrors.push({
+    path: relative(rootPath, absolute).split("\\").join("/") || ".",
+    operation: "readdir",
+    error: String(error?.code || error?.message || "read_failed").slice(0, 100)
+  });
+}
+
+function walkSources(root, rootPath, files, scan, depth = 0) {
+  if (depth > MAX_DEPTH) { scan.truncated = true; return; }
+  if (files.length >= MAX_SOURCE_FILES) { scan.truncated = true; return; }
+  if (!existsSync(root)) return;
   let entries;
   try { entries = readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)); }
-  catch { return; }
+  catch (error) { recordScanError(scan, rootPath, root, error); return; }
   for (const entry of entries) {
-    if (files.length >= MAX_SOURCE_FILES) return;
+    if (files.length >= MAX_SOURCE_FILES) { scan.truncated = true; return; }
     if (entry.name.startsWith(".") || EXCLUDED_DIRS.has(entry.name)) continue;
     const absolute = join(root, entry.name);
-    if (entry.isDirectory()) walkSources(absolute, rootPath, files, depth + 1);
+    if (entry.isDirectory()) walkSources(absolute, rootPath, files, scan, depth + 1);
     else if (entry.isFile()) {
       const path = relative(rootPath, absolute).split("\\").join("/");
       if (SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && !isTestFile(path)) files.push(path);
@@ -87,16 +97,18 @@ function walkSources(root, rootPath, files, depth = 0) {
   }
 }
 
-function walkTestFiles(root, rootPath, files, depth = 0) {
-  if (depth > MAX_DEPTH || files.length >= MAX_TEST_FILES || !existsSync(root)) return;
+function walkTestFiles(root, rootPath, files, scan, depth = 0) {
+  if (depth > MAX_DEPTH) { scan.truncated = true; return; }
+  if (files.length >= MAX_TEST_FILES) { scan.truncated = true; return; }
+  if (!existsSync(root)) return;
   let entries;
   try { entries = readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)); }
-  catch { return; }
+  catch (error) { recordScanError(scan, rootPath, root, error); return; }
   for (const entry of entries) {
-    if (files.length >= MAX_TEST_FILES) return;
+    if (files.length >= MAX_TEST_FILES) { scan.truncated = true; return; }
     if (entry.name.startsWith(".") || EXCLUDED_DIRS.has(entry.name)) continue;
     const absolute = join(root, entry.name);
-    if (entry.isDirectory()) walkTestFiles(absolute, rootPath, files, depth + 1);
+    if (entry.isDirectory()) walkTestFiles(absolute, rootPath, files, scan, depth + 1);
     else if (entry.isFile()) {
       const path = relative(rootPath, absolute).split("\\").join("/");
       if (SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && isTestFile(path)) files.push(path);
@@ -137,7 +149,8 @@ function workflowSignals(path) {
 
 export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() } = {}) {
   const files = [];
-  for (const directory of SOURCE_ROOTS) walkSources(join(root, directory), root, files);
+  const sourceScan = { readErrors: [], truncated: false };
+  for (const directory of SOURCE_ROOTS) walkSources(join(root, directory), root, files, sourceScan);
   for (const path of ENTRY_FILES) {
     if (existsSync(join(root, path)) && !files.includes(path)) files.push(path);
   }
@@ -145,7 +158,8 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
 
   const sourceSet = new Set(files);
   const testFiles = [];
-  for (const directory of SOURCE_ROOTS) walkTestFiles(join(root, directory), root, testFiles);
+  const testScan = { readErrors: [], truncated: false };
+  for (const directory of SOURCE_ROOTS) walkTestFiles(join(root, directory), root, testFiles, testScan);
   const aggregateTestCoverage = collectAggregateTestCoverage(root, testFiles, sourceSet);
   const capabilities = new Map();
   const uncovered = [];
@@ -206,7 +220,12 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
 
   const summary = {
     sourceFiles: files.length,
-    scanComplete: files.length < MAX_SOURCE_FILES,
+    scanComplete: !sourceScan.truncated && !testScan.truncated &&
+      sourceScan.readErrors.length === 0 && testScan.readErrors.length === 0,
+    sourceScanTruncated: sourceScan.truncated,
+    testScanTruncated: testScan.truncated,
+    sourceScanReadErrors: sourceScan.readErrors.length,
+    testScanReadErrors: testScan.readErrors.length,
     capabilityCount: capabilities.size,
     missingCoreComponents: missingCore.length,
     uncoveredScriptModules: uncovered.length,
