@@ -333,15 +333,15 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
   for (const path of orderedPaths) {
     const task = readJson(path);
     if (!task) continue;
-    // Recovery may have persisted the queued copy immediately before a runner
-    // stopped. Never issue a second lease while the original lease file exists.
-    if (existsSync(join(dir("leased"), task.id + ".json"))) continue;
     const validation = validateGithubNativeTask(task);
     const filenameId = path.slice(path.lastIndexOf("/") + 1).replace(/\.json$/, "");
     if (!validation.valid || task.id !== filenameId) {
       rejectInvalidTaskRecord(path, task, validation.valid ? "task_filename_identity_mismatch" : validation.reason, now);
       continue;
     }
+    // Recovery may have persisted the queued copy immediately before a runner
+    // stopped. Validate the ID before using it to construct a lease path.
+    if (existsSync(join(dir("leased"), task.id + ".json"))) continue;
     const leased = {
       ...task, status: "leased", attempts: task.attempts + 1,
       lease_token: randomUUID(), lease_started_at: new Date(now).toISOString(),
