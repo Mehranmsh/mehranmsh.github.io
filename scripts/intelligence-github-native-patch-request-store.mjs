@@ -158,7 +158,7 @@ export async function finalizeGithubNativePatchRequest(input = {}) {
   if (typeof input.token !== "string" || input.token.trim().length < 40 ||
       typeof input.requestId !== "string" || !REQUEST_ID.test(input.requestId) ||
       typeof input.artifactPath !== "string" ||
-      !/^patch-proposals\\/\\d{4}\\/(?:0[1-9]|1[0-2])\\/[0-9a-f-]{36}\\.json$/.test(input.artifactPath) ||
+      !/^patch-proposals\/\d{4}\/(?:0[1-9]|1[0-2])\/[0-9a-f-]{36}\.json$/.test(input.artifactPath) ||
       typeof input.artifactSha256 !== "string" || !DIGEST.test(input.artifactSha256) ||
       typeof input.proposalId !== "string" || !/^[0-9a-f-]{36}$/.test(input.proposalId) ||
       typeof input.validationMode !== "string" || input.validationMode.length > 64) {
