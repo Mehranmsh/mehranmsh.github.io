@@ -88,6 +88,23 @@ export function buildIsolatedTestDiagnostics({test={},evidence={}}={}) {
     stderrExcerpt:diagnosticExcerpt(test.stderr)
   };
 }
+export function buildTestAuthoringRetryObjective(item) {
+  const objective = String(item?.objective || "").trim();
+  const retries = Number.isSafeInteger(item?.testFailureRetries) ? item.testFailureRetries : 0;
+  if (retries < 1 || !item?.lastDiagnostics || typeof item.lastDiagnostics !== "object") {
+    return objective.slice(0, 780);
+  }
+  const evidence = item.lastDiagnostics.evidence || {};
+  const feedback = [
+    "Previous generated test failed isolated validation; correct this failure rather than repeating it.",
+    "Failure class: " + redactDiagnosticText(evidence.failureClass || "unknown").slice(0, 80),
+    "Failed tests: " + (Array.isArray(evidence.failedTests) ? evidence.failedTests.map(redactDiagnosticText).join("; ").slice(0, 180) : ""),
+    "Diagnostic: " + redactDiagnosticText(item.lastDiagnostics.stdoutExcerpt || item.lastDiagnostics.stderrExcerpt || "").slice(0, 280)
+  ].filter(Boolean).join(" ");
+  const prefix = objective.slice(0, Math.max(0, 780 - feedback.length - 2));
+  return (prefix + "\\n\\n" + feedback).slice(0, 780);
+}
+
 export function buildTestContent({baseSha,targetPath,summary,diff,source}) {
   if(!isAllowedTestAuthoringTarget(targetPath)) throw new Error("test_authoring_target_rejected");
   if(source!==null) {
@@ -141,7 +158,9 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     const root=realpathSync(process.cwd()), source=safeSource(root,item.targetPath);
     const attempt=Number.isSafeInteger(item.attempts)?item.attempts:0;
     const generated=await generateGithubNativeAIProposal({
-      baseSha,objective:item.objective,targetPaths:[item.targetPath],attempt,lane:"test_authoring"
+      baseSha,objective:buildTestAuthoringRetryObjective(item),targetPaths:[item.targetPath],
+      attempt:Math.min(10000,attempt+(Number.isSafeInteger(item.testFailureRetries)?item.testFailureRetries:0)),
+      lane:"test_authoring"
     });
     if(!generated.ok) {
       const error=new Error(generated.code);
@@ -206,11 +225,15 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     return {success:true,missionId:item.missionId,prUrl:url,prNumber:item.prNumber,isolatedTests:item.isolatedTests,runId:String(runId).slice(0,40)};
   } catch(error) {
     const deferred=error?.deferred===true;
-    updateItem(queue,item,deferred?"queued":"failed",{
+    const testFailureRetries=Number.isSafeInteger(item.testFailureRetries)?item.testFailureRetries:0;
+    const retryIsolatedFailure=error?.code==="isolated_test_suite_not_verified_pass" && testFailureRetries<1;
+    const retry=deferred||retryIsolatedFailure;
+    updateItem(queue,item,retry?"queued":"failed",{
       attempts:Math.min(10000,(Number.isSafeInteger(item.attempts)?item.attempts:0)+(deferred?1:0)),
+      ...(retryIsolatedFailure?{testFailureRetries:testFailureRetries+1}:{}),
       lastError:String(error?.code||error?.message||"test_authoring_failed").slice(0,120),
       ...(error?.diagnostics?{lastDiagnostics:error.diagnostics}:{}),
-      ...(deferred?{}:{finishedAt:new Date().toISOString()})
+      ...(retry?{}:{finishedAt:new Date().toISOString()})
     });
     writeFileSync(queuePath,JSON.stringify(queue,null,2)+"\n");
     return {success:false,deferred,missionId:item.missionId,error:item.lastError,...(item.lastDiagnostics?{diagnostics:item.lastDiagnostics}:{})};
