@@ -206,6 +206,9 @@ jobs:
       - name: Run Intelligence patch generation service retry tests
         run: node --test scripts/intelligence-patch-generation-service.test.mjs scripts/intelligence-patch-response-schema.test.mjs
 
+      - name: Run GitHub-native test-authoring executor tests
+        run: node --check scripts/intelligence-github-native-test-authoring.mjs && node --test scripts/intelligence-github-native-test-authoring.test.mjs
+
       - name: Run Intelligence capability policy tests
         run: node --check scripts/intelligence-capabilities.mjs && node --test scripts/intelligence-capabilities.test.mjs
       - name: Run private Intelligence inbox contract tests
