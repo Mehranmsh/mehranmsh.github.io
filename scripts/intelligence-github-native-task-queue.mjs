@@ -6,7 +6,7 @@
  * the claim boundary. No network, D1, AI, shell execution, or auto-merge.
  */
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const TASK_ROOT = "intelligence/github-native/tasks";
@@ -207,6 +207,7 @@ export function enqueueGithubNativeTask(input) {
   for (const status of TASK_STATUSES) {
     for (const path of taskFiles(status)) {
       const existing = readJson(path);
+      if (!existing) continue;
       if (existing.idempotency_key === task.idempotency_key) {
         return { created: false, duplicate: true, taskId: existing.id, status: existing.status, path };
       }
@@ -223,6 +224,7 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
   const recovered = [];
   for (const path of taskFiles("leased")) {
     const task = readJson(path);
+    if (!task) continue;
     const terminalPaths = ["completed", "failed"].map(status => join(dir(status), task.id + ".json"));
     // A previous process may have written the terminal record and stopped
     // before retiring its lease file. Never resurrect terminal work.
@@ -257,6 +259,7 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
     // single execution slot. Retire them before claiming current-SHA work.
     for (const path of taskFiles("queued")) {
       const task = readJson(path);
+      if (!task) continue;
       if (task.base_sha === baseSha) continue;
       const failedPath = join(dir("failed"), task.id + ".json");
       if (!existsSync(failedPath)) writeAtomic(failedPath, {
@@ -274,6 +277,7 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
     : queuedPaths;
   for (const path of orderedPaths) {
     const task = readJson(path);
+    if (!task) continue;
     // Recovery may have persisted the queued copy immediately before a runner
     // stopped. Never issue a second lease while the original lease file exists.
     if (existsSync(join(dir("leased"), task.id + ".json"))) continue;
