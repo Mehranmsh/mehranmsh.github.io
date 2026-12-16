@@ -200,9 +200,24 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
   return recovered;
 }
 
-export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 * 1000 } = {}) {
+export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 * 1000, baseSha = "" } = {}) {
   ensureDirs();
   recoverExpiredGithubNativeTaskLeases({ now });
+  if (baseSha && !SHA.test(baseSha)) throw new TypeError("invalid_checked_out_base_sha");
+  if (SHA.test(baseSha)) {
+    // Old-base tasks must never sit ahead of the current run and consume its
+    // single execution slot. Retire them before claiming current-SHA work.
+    for (const path of taskFiles("queued")) {
+      const task = readJson(path);
+      if (task.base_sha === baseSha) continue;
+      const failedPath = join(dir("failed"), task.id + ".json");
+      if (!existsSync(failedPath)) writeAtomic(failedPath, {
+        ...task, status: "failed", last_error_code: "stale_task_base_sha",
+        finished_at: new Date(now).toISOString()
+      });
+      renameSync(path, path + ".stale");
+    }
+  }
   for (const path of taskFiles("queued")) {
     const task = readJson(path);
     const validation = validateGithubNativeTask(task);
