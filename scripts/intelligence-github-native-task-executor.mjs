@@ -252,7 +252,7 @@ export function executeGithubNativeTask(task) {
           ? inspected.files.find(file => file.path === targetPath) : null;
         const safeSpecifier = typeof specifier === "string" &&
           /^(?:\\.{1,2}\\/)[A-Za-z0-9_./-]{1,180}$/.test(specifier) &&
-          !specifier.split("/").some(part => part === "" || part === ".");
+          !specifier.split("/").some((part, index) => part === "" || (part === "." && index !== 0));
         if (candidate && safeSpecifier) {
           const sourcePath = safeFile(candidate.path);
           const source = readFileSync(sourcePath, "utf8");
