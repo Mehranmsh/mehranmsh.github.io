@@ -116,6 +116,25 @@ export function extractSafeIsolatedTestFailureEvidence(error) {
   } catch { return null; }
 }
 
+/** Build a bounded test objective from declarations actually exported by the immutable source. */
+export function buildPublicApiTestObjective(objective, sourceContent) {
+  const declarations = String(sourceContent || "").split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(line => /^(?:export\s+(?:(?:async\s+)?(?:function|class)\s+[A-Za-z_$][\w$]*|(?:const|let|var)\s+[A-Za-z_$][\w$]*|\{[^}]+\}|\*\s+from\s+))/u.test(line))
+    .slice(0, 8)
+    .map(line => line.slice(0, 120));
+  const exportContext = declarations.length
+    ? "Export declarations verified in the immutable source: " + declarations.join(" | ")
+    : "No named export declaration was verified in the immutable source.";
+  return [
+    "Author focused tests against the actual public contract only.",
+    "Never import, call, or assert on private or unexported identifiers. In particular, do not assume a main function is exported unless the declarations below explicitly show it.",
+    "If the module has no named exports, test only a genuinely observable CLI contract when one exists; otherwise do not invent an API.",
+    exportContext,
+    "Mission objective: " + String(objective || "").trim().slice(0, 120)
+  ].join(" ").slice(0, 780);
+}
+
 export function buildSyntaxCorrectionObjective(objective, evidence = {}) {
   const stderr = safeFailureText(evidence.stderrTail || "");
   const syntaxMessage = stderr.match(/SyntaxError:\s*([^\r\n]+)/i)?.[1] ||
@@ -308,7 +327,7 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
       return { generated: result, applied: patch };
     };
 
-    let { generated, applied } = await generateTest(mission.objective, generationAttempt);
+    let { generated, applied } = await generateTest(buildPublicApiTestObjective(mission.objective, sourceContent), generationAttempt);
     tempRoot = mkdtempSync(join(tmpdir(), "mehran-test-authoring-"));
     workspace = join(tempRoot, "repo");
     run("git", ["worktree", "add", "--detach", workspace, baseSha]);
