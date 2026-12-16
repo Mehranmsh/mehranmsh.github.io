@@ -11,6 +11,8 @@ import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isTestSourcePath
 const STATE_DIRS = [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR];
 
 const MAX_TRANSIENT_RETRIES = 1;
+// Bump only when the bounded correction evidence contract materially changes.
+const TEST_AUTHORING_CORRECTION_VERSION = "failure-evidence-v2";
 const TRANSIENT_RETRY_CODES = new Set([
   "ai_model_request_failed",
   "model_request_failed",
@@ -57,7 +59,7 @@ function persistedBacklogState(currentBaseSha) {
             // like its failed-state equivalent without resetting general retries.
             const boundedResponseCorrectionRecovery = mission?.scope?.source_target_path === "scripts/intelligence-bounded-response.mjs" &&
               mission?.scope?.test_target_path === "scripts/intelligence-bounded-response.test.mjs" &&
-              mission?.ai_correction_used !== true;
+              mission?.ai_correction_version !== TEST_AUTHORING_CORRECTION_VERSION;
             if (boundedResponseCorrectionRecovery) {
               correctionRecoveryBacklogs.add(backlogId);
             } else {
@@ -77,7 +79,8 @@ function persistedBacklogState(currentBaseSha) {
           nonFailedBacklogs.add(backlogId);
           continue;
         }
-        if (mission?.ai_correction_used === true) correctionAlreadyUsedBacklogs.add(backlogId);
+        if (mission?.ai_correction_used === true &&
+            mission?.ai_correction_version === TEST_AUTHORING_CORRECTION_VERSION) correctionAlreadyUsedBacklogs.add(backlogId);
         const error = String(mission?.outcome?.error || "");
         const errorCode = error.split(":", 1)[0];
         // One narrowly scoped recovery is allowed for the known bounded-response
@@ -87,8 +90,8 @@ function persistedBacklogState(currentBaseSha) {
         const boundedResponseCorrectionRecovery = errorCode === "isolated_new_test_not_verified_pass" &&
           mission?.scope?.source_target_path === "scripts/intelligence-bounded-response.mjs" &&
           mission?.scope?.test_target_path === "scripts/intelligence-bounded-response.test.mjs" &&
-          /"failureClass":"test_failure_unclassified"/.test(error) &&
-          mission?.ai_correction_used !== true && mission.base_sha !== currentBaseSha;
+          mission?.ai_correction_version !== TEST_AUTHORING_CORRECTION_VERSION &&
+          mission.base_sha !== currentBaseSha;
         if (boundedResponseCorrectionRecovery) {
           // This is a separate one-shot correction budget, not another ordinary
           // generation retry. Record it independently so an older attempt=1
@@ -161,6 +164,7 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
     source: "github_native_self_evolution_test_authoring", created_at: new Date().toISOString(),
     base_sha: baseSha, objective: selected.objective, mode: "bounded_test_authoring",
     ai_required: true, d1_required: false,
+    ai_correction_version: TEST_AUTHORING_CORRECTION_VERSION,
     ...(persisted.retryAttempts.has(selected.backlogId)
       ? { ai_request_attempt: persisted.retryAttempts.get(selected.backlogId) }
       : {}),
