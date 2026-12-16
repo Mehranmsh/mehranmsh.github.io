@@ -209,7 +209,27 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
 }
 
 export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}) {
-  const boundedCandidates = listGithubNativeMissions("queued")
+  const queuedMissions = listGithubNativeMissions("queued");
+  const isRepairIntent = entry => {
+    const mission = entry?.mission || {};
+    const actions = Array.isArray(mission.scope?.allowed_actions) ? mission.scope.allowed_actions : [];
+    return ["bounded_app_repair", "auto_classify"].includes(mission.mode) ||
+      ["bounded_app_repair", "auto_classify"].includes(mission.scope?.mode) ||
+      actions.includes("propose_code_patch");
+  };
+  // Invalid patch-intent records must not remain invisible in the queue forever.
+  // Quarantine them with evidence instead of letting them block all future intake.
+  const invalidRepairMissions = queuedMissions.filter(entry =>
+    isRepairIntent(entry) && !isBoundedGithubNativeRepairMission(entry.mission));
+  for (const entry of invalidRepairMissions) {
+    moveMissionState(entry, "failed", {
+      success: false, error_code: "invalid_bounded_repair_mission",
+      reason: "queued_patch_mission_failed_bounded_policy_validation",
+      mission_id: entry.mission?.id || null, base_sha: entry.mission?.base_sha || null,
+      finished_at: new Date().toISOString()
+    });
+  }
+  const boundedCandidates = queuedMissions
     .filter(entry => isBoundedGithubNativeRepairMission(entry.mission) &&
       (Array.isArray(entry.mission.scope?.patch_target_paths)
         ? entry.mission.scope.patch_target_paths.length >= 2 && entry.mission.scope.patch_target_paths.length <= 4 && entry.mission.scope.patch_target_paths.every(isAllowedGithubNativeRepairTarget)
