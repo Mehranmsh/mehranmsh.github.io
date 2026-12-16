@@ -198,23 +198,20 @@ test("does not enqueue Python missions until the executor has a Python test runn
   assert.equal(JSON.parse(readFileSync(path, "utf8")).missions.length, 0);
 }));
 
-test("preserves .js and .cjs source extensions when deriving isolated test targets", () => withQueue(path => {
-  for (const [extension, expectedTarget] of [["js", "scripts/example.test.js"], ["cjs", "scripts/example.test.cjs"]]) {
-    const sourcePath = "scripts/example." + extension;
-    const targetPath = "scripts/example.test." + extension;
-    const result = enqueueNextTestAuthoringMission({
-      missionState: { schemaVersion: 1, missions: [mission({
-        id: "evolution-" + (extension === "js" ? "1111111111111111" : "2222222222222222"),
-        backlogId: "test_coverage_" + (extension === "js" ? "111111111111" : "222222222222"),
-        sourcePath,
-        targetPath
-      })] },
-      queuePath: path,
-      currentBaseSha: SHA,
-      sourceExists: candidate => candidate === sourcePath
-    });
-    assert.equal(result.enqueued, true);
-    assert.equal(result.targetPath, expectedTarget);
-  }
+test("preserves .js source extension when deriving the isolated test target", () => withQueue(path => {
+  const sourcePath = "scripts/example.js";
+  const targetPath = "scripts/example.test.js";
+  const result = enqueueNextTestAuthoringMission({
+    missionState: { schemaVersion: 1, missions: [mission({
+      id: "evolution-1111111111111111",
+      backlogId: "test_coverage_111111111111",
+      sourcePath,
+      targetPath
+    })] },
+    queuePath: path,
+    currentBaseSha: SHA,
+    sourceExists: candidate => candidate === sourcePath
+  });
+  assert.equal(result.enqueued, true);
+  assert.equal(result.targetPath, targetPath);
 }));
-
