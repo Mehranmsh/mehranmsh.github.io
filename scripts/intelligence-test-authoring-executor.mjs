@@ -102,7 +102,7 @@ export function buildTestAuthoringRetryObjective(item) {
     "Diagnostic: " + redactDiagnosticText(item.lastDiagnostics.stdoutExcerpt || item.lastDiagnostics.stderrExcerpt || "").slice(0, 280)
   ].filter(Boolean).join(" ");
   const prefix = objective.slice(0, Math.max(0, 780 - feedback.length - 2));
-  return (prefix + "\\n\\n" + feedback).slice(0, 780);
+  return (prefix + "\n\n" + feedback).slice(0, 780);
 }
 
 export function buildTestContent({baseSha,targetPath,summary,diff,source}) {
