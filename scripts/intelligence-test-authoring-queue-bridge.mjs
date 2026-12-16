@@ -26,7 +26,7 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
   if (!/^[a-f0-9]{40}$/.test(String(currentBaseSha || ""))) throw new Error("current_base_sha_invalid");
 
   const queue = readTestAuthoringQueue(queuePath);
-  const queuedIds = new Set(queue.missions.map(item => item?.missionId).filter(Boolean));
+  const queuedIds = new Set(queue.missions.map(item => item?.missionId || item?.id).filter(Boolean));
   const candidate = missionState.missions.find(mission =>
     mission && mission.status === "awaiting_ai_quota" &&
     mission.lane === "ai_assisted" && mission.requiresAI === true &&
