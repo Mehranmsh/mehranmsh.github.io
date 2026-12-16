@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-16T17:38:08.546Z",
+  "updatedAt": "2026-12-16T23:36:01.394Z",
   "missions": [
     {
       "id": "evolution-5f3046c55d1ecb4c",
@@ -669,11 +669,12 @@
       "lane": "ai_assisted",
       "requiresAI": true,
       "executable": false,
-      "status": "awaiting_ai_quota",
+      "status": "superseded",
       "reason": "bounded_worker_ai_test_authoring_lane_available_plan_remains_non_executable",
       "baseSha": "89841423a41f2aa08069e8ce8ce302700bf32635",
       "assessmentDigest": "3333e6c6da39ce7adba71f8fba93bb63105f9802bd413c644074d99d5e68aa2f",
-      "recordedAt": "2026-12-15T18:37:26.232Z"
+      "recordedAt": "2026-12-15T18:37:26.232Z",
+      "supersededAt": "2026-12-16T23:36:01.394Z"
     },
     {
       "id": "evolution-da1651e257c0fad1",
@@ -706,6 +707,23 @@
       "baseSha": "89841423a41f2aa08069e8ce8ce302700bf32635",
       "assessmentDigest": "3333e6c6da39ce7adba71f8fba93bb63105f9802bd413c644074d99d5e68aa2f",
       "recordedAt": "2026-12-16T17:38:08.546Z"
+    },
+    {
+      "id": "evolution-0c25b350754515c5",
+      "backlogId": "test_coverage_b5fda36150df",
+      "priority": "medium",
+      "capability": "general",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-bounded-response.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-bounded-response.mjs",
+      "targetPath": "scripts/intelligence-bounded-response.test.mjs",
+      "lane": "ai_assisted",
+      "requiresAI": true,
+      "executable": false,
+      "status": "awaiting_ai_quota",
+      "reason": "bounded_worker_ai_test_authoring_lane_available_plan_remains_non_executable",
+      "baseSha": "541236d3cd41447bc62be60e20d45b79f9940b09",
+      "assessmentDigest": "c29724c1611d92fe36d74514ff7923aef7dce78c60503bbeccb1a032daac3380",
+      "recordedAt": "2026-12-16T23:36:01.394Z"
     }
   ]
 }
