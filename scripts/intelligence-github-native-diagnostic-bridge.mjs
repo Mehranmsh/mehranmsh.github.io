@@ -55,9 +55,10 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       typeof finding.targetPath === "string" && isQueueInspectionPath(finding.targetPath) &&
       (!syntaxFinding || /\.(?:mjs|js|cjs)$/.test(finding.targetPath)))
     .map(finding => finding.targetPath))].sort();
+  const batchTargets = exactCode && deterministicCode ? exactTargets.slice(0, 4) : [];
   const targetPath = exactCode ? exactTargets[0] : undefined;
   const eligibleTargets = [...new Set(candidate.affectedTargets.filter(path => isQueueInspectionPath(path)))].sort();
-  const paths = exactCode ? (targetPath ? [targetPath] : []) : eligibleTargets.slice(0, 6);
+  const paths = exactCode ? (batchTargets.length ? batchTargets : (targetPath ? [targetPath] : [])) : eligibleTargets.slice(0, 6);
   if (exactCode && findingCodes.length !== 1) return { queued: false, reason: "diagnostic_code_not_isolated" };
   if (!paths.length || !findingCodes.length || !/^[a-z0-9_:-]{1,100}$/.test(candidate.rootCauseKey || "")) {
     return { queued: false, reason: "diagnostic_provenance_incomplete" };
@@ -67,12 +68,13 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     findingCodes,
     severity: candidate.maxSeverity,
     ...(targetPath ? { targetPath } : {}),
-    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes, paths, targetPath: targetPath || null })).digest("hex")
+    ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}),
+    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes, paths, targetPath: targetPath || null, ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}) })).digest("hex")
   };
   const task = createGithubNativeTask({
     id: "diag-" + runId,
     idempotency_key: "diagnostic-inspection:" + runId,
-    title: "Inspect one diagnosed repository finding",
+    title: batchTargets.length > 1 ? "Inspect a bounded batch of matching deterministic findings" : "Inspect one diagnosed repository finding",
     objective: "Inspect allowlisted source paths and preserve diagnostic provenance at the exact base SHA.",
     action_type: "diagnostic_finding_inspection",
     payload: { paths, diagnostic: provenance },
