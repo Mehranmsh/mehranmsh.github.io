@@ -83,6 +83,12 @@ export function buildSafeIsolatedTestFailureEvidence(test = {}, evidence = {}) {
   };
 }
 
+/** Carry bounded, redacted Docker output across the test-summary boundary for one correction attempt. */
+export function attachSafeIsolatedTestOutput(evidence = {}, test = {}) {
+  const safe = buildSafeIsolatedTestFailureEvidence(test, evidence);
+  return { ...evidence, stderrTail: safe.stderrTail, stdoutTail: safe.stdoutTail };
+}
+
 /** Recover only the structured, already-redacted isolated-test evidence from a known failure prefix. */
 export function extractSafeIsolatedTestFailureEvidence(error) {
   const message = String(error?.message || error || "");
@@ -399,7 +405,9 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
         stdout: String(test.stdout || ""), stderr: String(test.stderr || test.error?.message || ""),
         exitCode: Number.isInteger(test.status) ? test.status : 1
       });
-      return { normalized, test, evidence };
+      // The summary parser intentionally returns metadata only. Reattach a bounded,
+      // redacted copy of the actual runner output so correction sees the root cause.
+      return { normalized, test, evidence: attachSafeIsolatedTestOutput(evidence, test) };
     };
 
     let verified = writeAndVerify(applied, "wx");
