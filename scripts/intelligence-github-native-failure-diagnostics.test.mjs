@@ -347,6 +347,26 @@ test("recognizes prefixed isolated repository test failures", () => {
   assert.deepEqual(result.failures[0].failedChecks, ["isolated_repair_tests_failed"]);
 });
 
+test("recognizes isolated test suite failures from the bounded test-authoring executor", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "suitefail01",
+      created_at: "2026-12-16T10:00:00.000Z",
+      scope: {
+        source_target_path: "scripts/application.mjs",
+        test_target_path: "scripts/application.test.mjs"
+      },
+      outcome: {
+        success: false,
+        error: "isolated_test_suite_not_verified_pass"
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-16T11:00:00.000Z") });
+  assert.equal(result.recordsWithoutRecognizedFailure, 0);
+  assert.deepEqual(result.failures[0].failedChecks, ["isolated_test_authoring_failed"]);
+  assert.equal(result.findings[0].targetPath, "scripts/application.mjs");
+});
+
 test("classifies bounded test-authoring validation and AI policy failures", () => {
   const result = analyzeRecentGithubNativeFailures([
     { mission: {
