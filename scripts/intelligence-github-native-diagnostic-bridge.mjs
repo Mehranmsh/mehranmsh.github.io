@@ -87,7 +87,11 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     .map(finding => finding.targetPath))].sort();
   const targetPath = exactCode ? exactTargets[0] : undefined;
   const missingSpecifier = importFinding?.missingSpecifier;
-  const provenanceFindingCodes = importCode ? [importCode] : findingCodes;
+  // Exact repair verifiers accept one finding code only. A clustered group may
+  // contain unrelated codes, so preserve only the selected, path-scoped code.
+  // Failure-lane metadata belongs only to test-authoring inspection tasks.
+  const provenanceFindingCodes = exactCode ? [exactCode] : findingCodes;
+  const provenanceFailureCodes = exactCode ? [] : failureCodes;
   const testTargetPath = testAuthoringFailure ? testTargets[0] : undefined;
   const sourceTargetPath = testAuthoringFailure ? sourceTargets[0] : undefined;
   const eligibleTargets = [...new Set(candidate.affectedTargets.filter(path => isQueueInspectionPath(path)))].sort();
@@ -104,14 +108,14 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const provenance = {
     rootCauseKey: candidate.rootCauseKey,
     findingCodes: provenanceFindingCodes,
-    ...(failureCodes.length ? { failureCodes } : {}),
+    ...(provenanceFailureCodes.length ? { failureCodes: provenanceFailureCodes } : {}),
     severity: candidate.maxSeverity,
     ...(targetPath ? { targetPath } : {}),
     ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}),
     ...(testTargetPath ? { testTargetPath } : {}),
     ...(sourceTargetPath ? { sourceTargetPath } : {}),
     ...(missingSpecifier ? { missingSpecifier } : {}),
-    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes: provenanceFindingCodes, ...(failureCodes.length ? { failureCodes } : {}), paths, ...(targetPath ? { targetPath } : {}), ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}), ...(testTargetPath ? { testTargetPath } : {}), ...(sourceTargetPath ? { sourceTargetPath } : {}), ...(missingSpecifier ? { missingSpecifier } : {}) })).digest("hex")
+    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes: provenanceFindingCodes, ...(provenanceFailureCodes.length ? { failureCodes: provenanceFailureCodes } : {}), paths, ...(targetPath ? { targetPath } : {}), ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}), ...(testTargetPath ? { testTargetPath } : {}), ...(sourceTargetPath ? { sourceTargetPath } : {}), ...(missingSpecifier ? { missingSpecifier } : {}) })).digest("hex")
   };
   const task = createGithubNativeTask({
     id: "diag-" + runId,
