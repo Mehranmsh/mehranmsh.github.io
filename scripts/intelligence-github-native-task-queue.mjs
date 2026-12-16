@@ -20,7 +20,7 @@ export const TASK_ACTIONS = Object.freeze([
 ]);
 const SHA = /^[a-f0-9]{40}$/;
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,95}$/;
-const PATH = /^(?:scripts|src|tests)\/[a-zA-Z0-9._/-]{1,180}$/;
+const PATH = /^[A-Za-z0-9_][A-Za-z0-9_./-]{0,239}$/;
 
 function dir(status) { return join(TASK_ROOT, status); }
 function ensureDirs() { for (const status of TASK_STATUSES) mkdirSync(dir(status), { recursive: true }); }
@@ -84,7 +84,7 @@ function validatePayload(actionType, payload) {
     if (importFinding && (payload.diagnostic.severity !== "high" ||
         typeof payload.diagnostic.targetPath !== "string" ||
         payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.targetPath ||
-        !/^scripts\/[A-Za-z0-9_./-]{1,180}\.(?:mjs|js|cjs)$/.test(payload.diagnostic.targetPath) ||
+        !/^[A-Za-z0-9_./-]{1,240}\.(?:mjs|js|cjs)$/.test(payload.diagnostic.targetPath) ||
         typeof payload.diagnostic.missingSpecifier !== "string" ||
         !/^(?:\.{1,2}\/)[A-Za-z0-9_./-]{1,180}$/.test(payload.diagnostic.missingSpecifier) ||
         payload.diagnostic.missingSpecifier.split("/").some((part, index) => part === "" || (part === "." && index !== 0)))) return "invalid_relative_import_target";
