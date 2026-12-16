@@ -188,6 +188,8 @@ test("builds a bounded assertion correction objective that preserves meaningful 
   assert.ok(objective.includes("assert.throws/assert.doesNotThrow are only for synchronous APIs"));
   assert.match(objective, /Never change source/);
   assert.ok(objective.includes("weaken/delete assertions"));
+  assert.match(objective, /UTF-8 body byte length and Content-Length agree/);
+  assert.match(objective, /ensure both are <= maxBytes/);
 
   const longObjective = buildAssertionCorrectionObjective("x".repeat(800), {});
   assert.ok(longObjective.length <= 780);
