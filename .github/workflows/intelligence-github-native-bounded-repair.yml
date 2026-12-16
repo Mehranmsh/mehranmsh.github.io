@@ -59,7 +59,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mehran-intelligence-bounded-repair
+  group: mehran-intelligence-diagnostic-repair
   cancel-in-progress: false
 
 jobs:
