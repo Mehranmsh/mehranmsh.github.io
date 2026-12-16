@@ -22,7 +22,11 @@ const TRANSIENT_RETRY_CODES = new Set([
   "ai_worker_unreachable",
   // A generated test can fail because the implementation or test contract
   // changed. Retry once after the repository base advances; never loop on one SHA.
-  "isolated_new_test_not_verified_pass"
+  "isolated_new_test_not_verified_pass",
+  // The isolated suite runner emits this equivalent code when the generated
+  // test cannot be verified as passing; classify it identically and retry
+  // only once after the immutable repository base advances.
+  "isolated_test_suite_not_verified_pass"
 ]);
 
 function persistedBacklogState(currentBaseSha) {
