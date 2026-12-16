@@ -3,13 +3,13 @@
  * authoring queue. This is a queue bridge only; it never calls AI or applies patches.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-const SOURCE_PATH_PATTERN = /^scripts\/[A-Za-z0-9._/-]+\.(?:mjs|js)$/;
+const SOURCE_PATH_PATTERN = /^scripts\/[A-Za-z0-9._/-]+\.(?:mjs|js|py)$/;
 
 function resolveMissionSourcePath(mission) {
   const explicit = String(mission.sourcePath || "").trim();
   if (SOURCE_PATH_PATTERN.test(explicit) && !explicit.split("/").includes("..")) return explicit;
   const text = `${mission.objective || ""} ${mission.evidence || ""}`;
-  const match = text.match(/scripts\/[A-Za-z0-9._/-]+\.(?:mjs|js)/);
+  const match = text.match(/scripts\/[A-Za-z0-9._/-]+\.(?:mjs|js|py)/);
   const candidate = match?.[0] || "";
   return SOURCE_PATH_PATTERN.test(candidate) && !candidate.split("/").includes("..") ? candidate : "";
 }
