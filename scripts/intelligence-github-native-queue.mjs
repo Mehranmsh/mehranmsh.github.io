@@ -120,6 +120,11 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   const repairable = repairTargetPaths.length > 0 &&
     /^[a-f0-9]{40}$/.test(String(baseSha || ""));
   const aiRequired = Boolean(aiTarget);
+  // Preserve the exact finding(s) selected for repair. A finding beyond the
+  // first five in a large diagnostic report must not produce a mission whose
+  // target has no matching provenance record in mission.findings.
+  const missionFindings = batchRuleId ? actionable :
+    (selected ? [selected] : actionable.slice(0, 5));
   const id = randomUUID();
 
   let repairObjective = "";
@@ -197,7 +202,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         } : {})
       }
     } : {}),
-    findings: actionable.slice(0, 5).map(item => ({
+    findings: missionFindings.slice(0, batchRuleId ? 4 : 5).map(item => ({
       repairability: classifyGithubNativeFinding(item),
       severity: item.severity === "high" ? "high" : "medium",
       code: String(item.code || "unknown").slice(0, 64),
