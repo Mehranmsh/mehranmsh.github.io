@@ -69,6 +69,23 @@ function retireWithMarker(path, suffix) {
   renameSync(path, destination);
   return destination;
 }
+function rejectInvalidTaskRecord(path, task, reason, now = Date.now()) {
+  const filename = path.slice(path.lastIndexOf("/") + 1);
+  const filenameId = filename.endsWith(".json") ? filename.slice(0, -5) : "";
+  const safeId = ID.test(task?.id || "") && task.id === filenameId ? task.id : randomUUID();
+  const rejected = {
+    ...(task && typeof task === "object" && !Array.isArray(task) ? task : {}),
+    ...(task?.id && task.id !== safeId ? { original_task_id: String(task.id).slice(0, 120) } : {}),
+    id: safeId,
+    status: "failed",
+    last_error_code: String(reason || "invalid_task_record").replace(/[^a-z0-9_]/g, "_").slice(0, 80),
+    finished_at: new Date(now).toISOString()
+  };
+  const failedPath = join(dir("failed"), safeId + ".json");
+  if (!existsSync(failedPath)) writeAtomic(failedPath, rejected);
+  retireWithMarker(path, ".rejected");
+  return { taskId: safeId, path: failedPath };
+}
 function taskFiles(status) {
   if (!existsSync(dir(status))) return [];
   const entries = readdirSync(dir(status))
@@ -231,6 +248,12 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
   for (const path of taskFiles("leased")) {
     const task = readJson(path);
     if (!task) continue;
+    const validation = validateGithubNativeTask(task);
+    const filenameId = path.slice(path.lastIndexOf("/") + 1).replace(/\.json$/, "");
+    if (!validation.valid || task.id !== filenameId) {
+      rejectInvalidTaskRecord(path, task, validation.valid ? "task_filename_identity_mismatch" : validation.reason, now);
+      continue;
+    }
     const terminalPaths = ["completed", "failed"].map(status => join(dir(status), task.id + ".json"));
     // A previous process may have written the terminal record and stopped
     // before retiring its lease file. Never resurrect terminal work.
@@ -288,10 +311,9 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
     // stopped. Never issue a second lease while the original lease file exists.
     if (existsSync(join(dir("leased"), task.id + ".json"))) continue;
     const validation = validateGithubNativeTask(task);
-    if (!validation.valid) {
-      const failed = { ...task, status: "failed", last_error_code: validation.reason };
-      writeAtomic(join(dir("failed"), task.id + ".json"), failed);
-      retireWithMarker(path, ".rejected");
+    const filenameId = path.slice(path.lastIndexOf("/") + 1).replace(/\.json$/, "");
+    if (!validation.valid || task.id !== filenameId) {
+      rejectInvalidTaskRecord(path, task, validation.valid ? "task_filename_identity_mismatch" : validation.reason, now);
       continue;
     }
     const leased = {
