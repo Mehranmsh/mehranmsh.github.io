@@ -143,21 +143,28 @@ export function executeGithubNativeTask(task) {
       const deterministicCode = codes.length === 1 ? codes[0] : null;
       const deterministicRuleId = deterministicRuleByCode[deterministicCode];
       if (deterministicRuleId) {
-        const targetPath = task.payload.diagnostic?.targetPath;
-        const candidate = typeof targetPath === "string" && task.payload.paths.length === 1 &&
-          task.payload.paths[0] === targetPath
-          ? inspected.files.find(file => file.path === targetPath) : null;
-        if (candidate) {
-          const proposal = buildDeterministicRepairPatch({
-            ruleId: deterministicRuleId, baseSha: task.base_sha,
-            targetPath, source: readFileSync(safeFile(candidate.path), "utf8")
+        const targetPaths = Array.isArray(task.payload.diagnostic?.targetPaths)
+          ? task.payload.diagnostic.targetPaths : [task.payload.diagnostic?.targetPath];
+        const safeTargets = targetPaths.length >= 1 && targetPaths.length <= 4 &&
+          new Set(targetPaths).size === targetPaths.length &&
+          targetPaths.every(path => typeof path === "string" && task.payload.paths.includes(path) &&
+            inspected.files.some(file => file.path === path));
+        if (safeTargets) {
+          const checks = targetPaths.map(targetPath => {
+            const candidate = inspected.files.find(file => file.path === targetPath);
+            const proposal = buildDeterministicRepairPatch({
+              ruleId: deterministicRuleId, baseSha: task.base_sha,
+              targetPath, source: readFileSync(safeFile(candidate.path), "utf8")
+            });
+            return { path: targetPath, ruleId: deterministicRuleId,
+              matchedCount: proposal.ok ? 1 : 0, sourceSha256: candidate.sha256,
+              passed: proposal.ok, ...(proposal.ok ? {} : { reason: proposal.code }) };
           });
-          verification = proposal.ok
-            ? { status: "confirmed", checks: [{ path: targetPath, ruleId: deterministicRuleId,
-                matchedCount: 1, sourceSha256: candidate.sha256, passed: true }] }
-            : { status: "inconclusive", checks: [], reason: proposal.code };
+          verification = checks.every(check => check.passed)
+            ? { status: "confirmed", checks }
+            : { status: "inconclusive", checks, reason: "batch_preflight_failed" };
         } else {
-          verification = { status: "inconclusive", checks: [], reason: "exact_deterministic_target_missing_or_uninspected" };
+          verification = { status: "inconclusive", checks: [], reason: "batch_targets_missing_unsafe_or_uninspected" };
         }
       } else if (codes.includes("critical_source_syntax_invalid")) {
         const targetPath = task.payload.diagnostic?.targetPath;
