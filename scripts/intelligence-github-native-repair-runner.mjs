@@ -239,6 +239,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     const targetPath = targetPaths[0];
     const checkoutRoot = realpathSync(process.cwd());
     const currentSources = new Map();
+    const currentSourceBytes = new Map();
     for (const path of targetPaths) {
       const checkoutPath = join(checkoutRoot, path);
       const checkoutRealPath = realpathSync(checkoutPath);
@@ -246,13 +247,15 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       if (!checkoutRealPath.startsWith(checkoutRoot + sep) || !checkoutStat.isFile() || checkoutStat.isSymbolicLink()) {
         throw new Error("target_must_be_regular_file_inside_checkout");
       }
-      currentSources.set(path, readFileSync(checkoutRealPath, "utf8"));
+      const raw = readFileSync(checkoutRealPath);
+      currentSourceBytes.set(path, raw);
+      currentSources.set(path, raw.toString("utf8"));
     }
     const currentSource = currentSources.get(targetPath);
     const verifiedTargets = mission.diagnostic_verification?.targets;
     if (!Array.isArray(verifiedTargets) || verifiedTargets.length !== targetPaths.length ||
         verifiedTargets.some(target => {
-          const source = currentSources.get(target?.target_path);
+          const source = currentSourceBytes.get(target?.target_path);
           const digest = source === undefined ? "" : createHash("sha256").update(source).digest("hex");
           return target?.target_path === undefined ||
             target.source_sha256 !== digest;
