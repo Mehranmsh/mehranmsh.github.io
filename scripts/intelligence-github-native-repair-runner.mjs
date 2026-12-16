@@ -47,7 +47,6 @@ export function isAllowedGithubNativeRepairTarget(path) {
   // prefixes are not used as an artificial restriction.
   return typeof path === "string" &&
     /\.(?:mjs|js|cjs|py|json|html|css)$/i.test(path) &&
-    isAllowedAIPatchTarget(path) &&
     isAllowedPatchPath(path) &&
     !isTestSourcePath(path);
 }
