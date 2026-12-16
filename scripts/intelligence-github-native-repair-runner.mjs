@@ -246,6 +246,9 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     const currentSource = currentSources.get(targetPath);
     const batchRuleId = mission.scope?.deterministic_rule_id;
     const aiRequired = mission.ai_required === true || mission.scope?.ai_patch_allowed === true;
+    if (aiRequired && !targetPaths.every(isAllowedAIPatchTarget)) {
+      throw new Error("ai_repair_target_format_not_supported");
+    }
     const route = aiRequired
       ? { mode: "ai_assisted_worker", reason: "complex_finding_requires_quota_guarded_worker_proposal" }
       : (targetPaths.length === 1
