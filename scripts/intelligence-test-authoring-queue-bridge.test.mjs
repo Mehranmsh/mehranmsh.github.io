@@ -149,3 +149,17 @@ test("does not enqueue stale missions when the source no longer exists or target
   });
   assert.equal(mismatched.enqueued, false);
 }));
+
+test("derives a discoverable Python test target for Python source missions", () => withQueue(path => {
+  const result = enqueueNextTestAuthoringMission({
+    missionState: { schemaVersion: 1, missions: [mission({
+      sourcePath: "scripts/test-intelligence-staging-ui.py",
+      targetPath: undefined,
+      objective: "Add focused tests for scripts/test-intelligence-staging-ui.py"
+    })] },
+    queuePath: path, currentBaseSha: SHA,
+    sourceExists: candidate => candidate === "scripts/test-intelligence-staging-ui.py"
+  });
+  assert.equal(result.enqueued, true);
+  assert.equal(result.targetPath, "scripts/test-intelligence-staging-ui.test.py");
+}));
