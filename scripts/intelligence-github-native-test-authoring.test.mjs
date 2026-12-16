@@ -6,7 +6,7 @@ import { join } from "node:path";
 import {
   applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission,
   buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence, normalizeNodeTestImports,
-  executeNextGithubNativeTestAuthoring, buildSyntaxCorrectionObjective
+  executeNextGithubNativeTestAuthoring, buildSyntaxCorrectionObjective, buildAssertionCorrectionObjective, shouldAttemptTestAuthoringCorrection, canAttemptBoundedTestCorrection
 } from "./intelligence-github-native-test-authoring.mjs";
 
 const sha = "a".repeat(40);
@@ -172,6 +172,44 @@ test("does not claim or fail stale queued test-authoring missions", async () => 
     assert.equal(stillQueued.status, "queued", "stale mission history is preserved");
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+test("builds a bounded assertion correction objective that preserves meaningful coverage", () => {
+  const objective = buildAssertionCorrectionObjective("Cover the source contract", {
+    failedTests: ["expected export mismatch"],
+    stderrTail: "AssertionError: expected true but received false"
+  });
+  assert.ok(objective.length <= 780);
+  assert.match(objective, /immutable source/);
+  assert.match(objective, /only the newly generated test file/);
+  assert.match(objective, /Never modify source files/);
+  assert.match(objective, /preserve a meaningful failing assertion/);
+  assert.match(objective, /expected export mismatch/);
+
+  const longObjective = buildAssertionCorrectionObjective("x".repeat(800), {});
+  assert.ok(longObjective.length <= 780);
+  assert.match(longObjective, /Never modify source files/);
+  assert.match(longObjective, /weaken or delete assertions/);
+  assert.match(longObjective, /preserve a meaningful failing assertion/);
+});
+
+test("allows one correction for the known bounded-response test fixture failure only", () => {
+  assert.equal(shouldAttemptTestAuthoringCorrection({
+    failureClass: "assertion",
+    stderrTail: "AssertionError"
+  }), true);
+  assert.equal(shouldAttemptTestAuthoringCorrection({
+    failureClass: "test_failure_unclassified",
+    stdoutTail: "Error: Response exceeded the configured byte limit."
+  }), true);
+  assert.equal(shouldAttemptTestAuthoringCorrection({
+    failureClass: "test_failure_unclassified",
+    stdoutTail: "ReferenceError: unexpected runtime failure"
+  }), false);
+  assert.equal(shouldAttemptTestAuthoringCorrection({
+    failureClass: "syntax",
+    stderrTail: "SyntaxError"
+  }), false);
+});
+
 test("builds a bounded syntax-only correction objective without exposing arbitrary output", () => {
   const objective = buildSyntaxCorrectionObjective("Add focused regression tests.", {
     stderrTail: [
@@ -185,4 +223,34 @@ test("builds a bounded syntax-only correction objective without exposing arbitra
   assert.ok(objective.includes("Invalid regular expression: missing /"));
   assert.match(objective, /Do not copy source statements into regular-expression literals/);
   assert.ok(objective.length <= 780);
+});
+ 
+test("keeps mandatory syntax-correction safety rules with an oversized mission objective", () => {
+  const objective = buildSyntaxCorrectionObjective("MISSION_CONTEXT ".repeat(200), {
+    stderrTail: "x".repeat(500) + "SyntaxError: Invalid regular expression: missing /"
+  });
+  assert.ok(objective.length <= 780);
+  assert.match(objective, /One bounded syntax-correction attempt only/);
+  assert.match(objective, /Do not copy source statements into regular-expression literals/);
+  assert.match(objective, /Preserve the original test objective and all test-authoring restrictions/);
+  assert.match(objective, /never modify source files/);
+  assert.match(objective, /weaken, remove, or skip meaningful assertions/);
+});
+
+
+test("allows one bounded correction after a cross-SHA retry and persists its independent budget", () => {
+  const evidence = {
+    failureClass: "test_failure_unclassified",
+    stderrTail: "Response exceeded the configured byte limit."
+  };
+  assert.equal(shouldAttemptTestAuthoringCorrection(evidence), true);
+  assert.equal(canAttemptBoundedTestCorrection({
+    mission: { ai_request_attempt: 1, ai_correction_used: false }, evidence
+  }), true, "a prior cross-SHA retry must not consume the correction budget");
+  assert.equal(canAttemptBoundedTestCorrection({
+    mission: { ai_request_attempt: 1, ai_correction_used: true }, evidence
+  }), false, "a persisted correction must not replay after interruption");
+  assert.equal(canAttemptBoundedTestCorrection({
+    mission: { ai_request_attempt: 0 }, evidence, correctionUsed: true
+  }), false, "syntax correction and failure correction share one bounded budget");
 });

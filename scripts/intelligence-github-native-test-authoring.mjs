@@ -117,18 +117,66 @@ export function extractSafeIsolatedTestFailureEvidence(error) {
 }
 
 export function buildSyntaxCorrectionObjective(objective, evidence = {}) {
-  const stderr = safeFailureText(evidence.stderrTail || "");
+  // Bound untrusted context first so mandatory syntax and safety instructions
+  // cannot be truncated by a long mission objective or verifier output.
+  const safeObjective = safeFailureText(objective).trim().slice(0, 180);
+  const stderr = safeFailureText(evidence.stderrTail || "").slice(-180);
   const syntaxMessage = stderr.match(/SyntaxError:\s*([^\r\n]+)/i)?.[1] ||
     "Node.js rejected the generated test syntax";
   const lineNumber = stderr.match(/\.mjs:(\d+)\b/)?.[1];
-  return [
-    String(objective || "").trim(),
+  const instructions = [
     "One bounded syntax-correction attempt only.",
     "The previous generated test failed Node.js syntax validation" +
-      (lineNumber ? " near generated test line " + lineNumber : "") + ": " + syntaxMessage.slice(0, 140) + ".",
-    "Return a complete syntactically valid Node.js test file. Do not copy source statements into regular-expression literals; represent source snippets as escaped strings and use RegExp only when correctly delimited.",
-    "Preserve the original test objective and all test-authoring restrictions."
-  ].join(" ").slice(0, 780);
+      (lineNumber ? " near generated test line " + lineNumber : "") + ": " + syntaxMessage.slice(0, 100) + ".",
+    "Return a complete syntactically valid Node.js test file.",
+    "Do not copy source statements into regular-expression literals; represent source snippets as escaped strings and use RegExp only when correctly delimited.",
+    "Preserve the original test objective and all test-authoring restrictions.",
+    "Edit only the newly generated test file; never modify source files or weaken, remove, or skip meaningful assertions."
+  ].join(" ");
+  const objectiveContext = safeObjective.slice(0, 120);
+  const evidencePrefix = stderr ? "Redacted verifier tail: " : "";
+  const fixedContext = [objectiveContext, instructions].filter(Boolean).join(" ");
+  const evidenceBudget = Math.max(0, 780 - fixedContext.length -
+    (evidencePrefix ? 1 + evidencePrefix.length : 0));
+  const evidenceContext = stderr.slice(-evidenceBudget);
+  return [objectiveContext, instructions, evidenceContext ? evidencePrefix + evidenceContext : ""]
+    .filter(Boolean).join(" ");
+}
+
+export function buildAssertionCorrectionObjective(objective, evidence = {}) {
+  // Reserve space for non-negotiable safety instructions; never let a long
+  // user/model objective truncate the source-immutability and assertion rules.
+  const safeObjective = safeFailureText(objective).trim().slice(0, 180);
+  const failedTests = Array.isArray(evidence.failedTests)
+    ? evidence.failedTests.slice(0, 2).map(name => safeFailureText(name).slice(0, 70)).join("; ")
+    : "";
+  const output = safeFailureText(evidence.stderrTail || evidence.stdoutTail || "").slice(-180);
+  const instructions = [
+    "One bounded assertion-failure correction attempt only; inspect the immutable source and failed-test evidence.",
+    "Decide whether the generated test assumed an incorrect export, API, input, or expected result. Edit only the newly generated test file when its assumption conflicts with the source contract.",
+    "Never modify source files, weaken or delete assertions merely to pass, skip tests, or replace behavioral checks with smoke tests.",
+    "If evidence indicates a source defect rather than a test-authoring defect, preserve a meaningful failing assertion.",
+    failedTests ? "Failed tests: " + failedTests + "." : "",
+    output ? "Redacted verifier output: " + output : "",
+    "Return a complete Node.js test file preserving meaningful coverage."
+  ].filter(Boolean).join(" ");
+  return [safeObjective, instructions].filter(Boolean).join(" ").slice(0, 780);
+}
+
+export function shouldAttemptTestAuthoringCorrection(evidence = {}) {
+  if (evidence.failureClass === "assertion") return true;
+  // This known runtime error came from the generated "valid response" fixture
+  // declaring a body length above the helper's configured bound. Permit one
+  // test-only correction; all other unclassified runtime failures stay manual.
+  const output = String(evidence.stderrTail || "") + "\n" + String(evidence.stdoutTail || "");
+  return evidence.failureClass === "test_failure_unclassified" &&
+    /Response exceeded the configured byte limit\./.test(output);
+}
+
+/** A correction is a separate one-shot budget from cross-SHA generation retries. */
+export function canAttemptBoundedTestCorrection({ mission = {}, evidence = {}, correctionUsed = false } = {}) {
+  return correctionUsed !== true && mission.ai_correction_used !== true &&
+    shouldAttemptTestAuthoringCorrection(evidence);
 }
 
 export function isBoundedTestAuthoringMission(mission) {
@@ -286,7 +334,7 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     if (!targetCheck.ok) throw new Error(targetCheck.code);
 
     let generationAttempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
-    let syntaxCorrectionUsed = false;
+    let correctionUsed = mission.ai_correction_used === true;
     const generateTest = async (objective, attempt) => {
       const result = await generateGithubNativeAIProposal({
         baseSha, objective, targetPaths: [targetPath], attempt, lane: "test_authoring"
@@ -355,10 +403,34 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     // Permit exactly one quota-gated correction on the same immutable base, then re-run
     // the same network-isolated verifier. Assertions/runtime failures are never retried.
     if ((!evidence.valid || !evidence.passed || !evidence.summary?.total) &&
-        evidence.failureClass === "syntax" && !syntaxCorrectionUsed) {
-      syntaxCorrectionUsed = true;
+        evidence.failureClass === "syntax" && !correctionUsed && generationAttempt === 0) {
+      correctionUsed = true;
+      mission.ai_correction_used = true;
       const correctionObjective = buildSyntaxCorrectionObjective(mission.objective, evidence);
       generationAttempt += 1;
+      mission.ai_request_attempt = generationAttempt;
+      writeFileSync(entry.path, JSON.stringify({ ...mission, status: "queued" }, null, 2) + "\n");
+      const corrected = await generateTest(correctionObjective, generationAttempt);
+      generated = corrected.generated;
+      applied = corrected.applied;
+      verified = writeAndVerify(applied, "w");
+      normalizedTest = verified.normalized;
+      test = verified.test;
+      evidence = verified.evidence;
+    }
+
+    // Assertion failures can be caused by an invalid model-authored expectation,
+    // but may also expose a real source defect. Allow one quota-gated correction
+    // on the same immutable SHA; the model must preserve meaningful assertions
+    // and may edit only the newly generated test file. Never loop or patch source.
+    if ((!evidence.valid || !evidence.passed || !evidence.summary?.total) &&
+        canAttemptBoundedTestCorrection({ mission, evidence, correctionUsed })) {
+      correctionUsed = true;
+      mission.ai_correction_used = true;
+      const correctionObjective = buildAssertionCorrectionObjective(mission.objective, evidence);
+      generationAttempt += 1;
+      mission.ai_request_attempt = generationAttempt;
+      writeFileSync(entry.path, JSON.stringify({ ...mission, status: "queued" }, null, 2) + "\n");
       const corrected = await generateTest(correctionObjective, generationAttempt);
       generated = corrected.generated;
       applied = corrected.applied;

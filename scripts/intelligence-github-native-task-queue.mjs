@@ -50,10 +50,13 @@ function validatePayload(actionType, payload) {
         new Set(payload.paths).size !== payload.paths.length ||
         !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes("..")) ||
         !payload.diagnostic || typeof payload.diagnostic !== "object" || Array.isArray(payload.diagnostic) ||
-        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "severity", "digest", "targetPath", "targetPaths"].includes(key)) ||
+        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "failureCodes", "severity", "digest", "targetPath", "targetPaths", "testTargetPath"].includes(key)) ||
         !/^[a-z0-9_:-]{1,100}$/.test(payload.diagnostic.rootCauseKey || "") ||
         !Array.isArray(payload.diagnostic.findingCodes) || payload.diagnostic.findingCodes.length < 1 || payload.diagnostic.findingCodes.length > 5 ||
         !payload.diagnostic.findingCodes.every(code => /^[a-z0-9_:-]{1,100}$/.test(code)) ||
+        (payload.diagnostic.failureCodes !== undefined && (!Array.isArray(payload.diagnostic.failureCodes) ||
+          payload.diagnostic.failureCodes.length < 1 || payload.diagnostic.failureCodes.length > 5 ||
+          !payload.diagnostic.failureCodes.every(code => code === "isolated_test_authoring_failed"))) ||
         !["critical", "high", "medium", "low", "info"].includes(payload.diagnostic.severity) ||
         !/^[a-f0-9]{64}$/.test(payload.diagnostic.digest || "")) return "invalid_diagnostic_finding_payload";
     const deterministicRuleCodes = new Set([
@@ -78,6 +81,13 @@ function validatePayload(actionType, payload) {
     if (deterministicFinding && payload.diagnostic.severity !== "medium") return "invalid_deterministic_finding_severity";
     if (!syntaxFinding && !deterministicFinding &&
         (payload.diagnostic.targetPath !== undefined || payload.diagnostic.targetPaths !== undefined)) return "unexpected_exact_target_path";
+    if (payload.diagnostic.testTargetPath !== undefined &&
+        (!payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") ||
+         typeof payload.diagnostic.testTargetPath !== "string" ||
+         !/^scripts\/[A-Za-z0-9_./-]{1,180}\.test\.(?:mjs|js)$/.test(payload.diagnostic.testTargetPath) ||
+         !payload.paths.includes(payload.diagnostic.testTargetPath) || payload.paths.length !== 1)) return "invalid_exact_test_target_path";
+    if (payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") &&
+        payload.diagnostic.testTargetPath === undefined) return "missing_exact_test_target_path";
     return null;
   }
   if (actionType === "run_repository_tests") {

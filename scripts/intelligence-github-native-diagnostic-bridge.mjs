@@ -26,10 +26,13 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     "single_standalone_console_info", "single_standalone_console_warn",
     "single_standalone_console_error"
   ]);
+  const inspectableFailureCodes = new Set(["isolated_test_authoring_failed"]);
   const eligibleGroups = groups.filter(group =>
     (["critical", "high"].includes(group.maxSeverity) ||
-      (group.maxSeverity === "medium" && Array.isArray(group.findingCodes) &&
-       group.findingCodes.some(code => deterministicCodes.has(code)))) &&
+      (group.maxSeverity === "medium" && (
+        (Array.isArray(group.findingCodes) && group.findingCodes.some(code => deterministicCodes.has(code))) ||
+        (Array.isArray(group.failureCodes) && group.failureCodes.some(code => inspectableFailureCodes.has(code)))
+      ))) &&
     Array.isArray(group.affectedTargets) &&
     group.affectedTargets.some(path => isQueueInspectionPath(path))
   );
@@ -39,9 +42,12 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     Array.isArray(group.findingCodes) && group.findingCodes.includes("critical_source_syntax_invalid")
   ) || eligibleGroups.find(group =>
     Array.isArray(group.findingCodes) && group.findingCodes.some(code => deterministicCodes.has(code))
+  ) || eligibleGroups.find(group =>
+    Array.isArray(group.failureCodes) && group.failureCodes.some(code => inspectableFailureCodes.has(code))
   ) || eligibleGroups.find(group => ["critical", "high"].includes(group.maxSeverity));
   if (!candidate) return { queued: false, reason: "no_actionable_path_scoped_finding" };
   const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
+  const failureCodes = [...new Set((candidate.failureCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
   const syntaxFinding = findingCodes.includes("critical_source_syntax_invalid");
   const deterministicCode = findingCodes.find(code => [
     "standalone_debugger_statement", "single_trailing_whitespace_line",
@@ -49,6 +55,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     "single_standalone_console_info", "single_standalone_console_warn",
     "single_standalone_console_error"
   ].includes(code));
+  const testAuthoringFailure = failureCodes.includes("isolated_test_authoring_failed");
   const exactCode = syntaxFinding ? "critical_source_syntax_invalid" : deterministicCode;
   const exactTargets = [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === exactCode &&
@@ -56,26 +63,38 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       (!syntaxFinding || /\.(?:mjs|js|cjs)$/.test(finding.targetPath)))
     .map(finding => finding.targetPath))].sort();
   const batchTargets = exactCode && deterministicCode ? exactTargets.slice(0, 4) : [];
+  const testTargets = [...new Set((candidate.findingTargets || [])
+    .filter(finding => finding?.code === "recent_github_native_mission_failure" &&
+      finding?.targetKind === "test" && typeof finding.targetPath === "string" &&
+      isQueueInspectionPath(finding.targetPath) && /^scripts\/.+\.test\.(?:mjs|js)$/.test(finding.targetPath))
+    .map(finding => finding.targetPath))].sort();
   const targetPath = exactCode ? exactTargets[0] : undefined;
+  const testTargetPath = testAuthoringFailure ? testTargets[0] : undefined;
   const eligibleTargets = [...new Set(candidate.affectedTargets.filter(path => isQueueInspectionPath(path)))].sort();
-  const paths = exactCode ? (batchTargets.length ? batchTargets : (targetPath ? [targetPath] : [])) : eligibleTargets.slice(0, 6);
+  const paths = exactCode ? (batchTargets.length ? batchTargets : (targetPath ? [targetPath] : []))
+    : testAuthoringFailure ? (testTargetPath ? [testTargetPath] : []) : eligibleTargets.slice(0, 6);
   if (exactCode && findingCodes.length !== 1) return { queued: false, reason: "diagnostic_code_not_isolated" };
+  if (testAuthoringFailure && (!testTargetPath || testTargets.length !== 1)) {
+    return { queued: false, reason: "exact_test_target_missing_or_ambiguous" };
+  }
   if (!paths.length || !findingCodes.length || !/^[a-z0-9_:-]{1,100}$/.test(candidate.rootCauseKey || "")) {
     return { queued: false, reason: "diagnostic_provenance_incomplete" };
   }
   const provenance = {
     rootCauseKey: candidate.rootCauseKey,
     findingCodes,
+    ...(failureCodes.length ? { failureCodes } : {}),
     severity: candidate.maxSeverity,
     ...(targetPath ? { targetPath } : {}),
     ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}),
-    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes, paths, targetPath: targetPath || null, ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}) })).digest("hex")
+    ...(testTargetPath ? { testTargetPath } : {}),
+    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes, ...(failureCodes.length ? { failureCodes } : {}), paths, targetPath: targetPath || null, ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}), testTargetPath: testTargetPath || null })).digest("hex")
   };
   const task = createGithubNativeTask({
     id: "diag-" + runId,
     idempotency_key: "diagnostic-inspection:" + runId,
     title: batchTargets.length > 1 ? "Inspect a bounded batch of matching deterministic findings" : "Inspect one diagnosed repository finding",
-    objective: "Inspect allowlisted source paths and preserve diagnostic provenance at the exact base SHA.",
+    objective: "Inspect exact allowlisted diagnostic targets and preserve provenance at the exact base SHA.",
     action_type: "diagnostic_finding_inspection",
     payload: { paths, diagnostic: provenance },
     base_sha: baseSha,

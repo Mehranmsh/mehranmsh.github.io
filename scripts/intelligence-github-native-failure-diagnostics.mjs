@@ -51,6 +51,7 @@ function safeFailedChecks(mission) {
     ["stale_base_sha", "test_authoring_stale_base_sha"],
     ["isolated_repository_tests_not_verified_pass", "isolated_repair_tests_failed"],
     ["isolated_new_test_not_verified_pass", "isolated_test_authoring_failed"],
+    ["isolated_test_suite_not_verified_pass", "isolated_test_authoring_failed"],
     ["new_test_file_must_be_additive_from_line_one", "isolated_test_authoring_failed"],
     ["new_test_patch_rejected", "isolated_test_authoring_failed"],
     ["intelligence_ai_operation_not_complex", "ai_complexity_policy_blocked"],
@@ -107,9 +108,11 @@ function safeFailureEvidence(mission) {
     "test_failure_unclassified", "tap_summary_missing_or_invalid",
     "test_output_unverified", "runner_exit_nonzero", "none"
   ]);
-  const embeddedFailurePrefix = "isolated_new_test_not_verified_pass:";
+  const embeddedFailurePrefixes = ["isolated_new_test_not_verified_pass:", "isolated_test_suite_not_verified_pass:"];
+  const embeddedFailurePrefix = typeof outcome.error === "string"
+    ? embeddedFailurePrefixes.find(prefix => outcome.error.startsWith(prefix)) : null;
   let embeddedFailure = null;
-  if (typeof outcome.error === "string" && outcome.error.startsWith(embeddedFailurePrefix)) {
+  if (embeddedFailurePrefix) {
     try {
       const parsed = JSON.parse(outcome.error.slice(embeddedFailurePrefix.length));
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
@@ -140,7 +143,9 @@ function safeFailureEvidence(mission) {
       } : null;
   const failureClass = isolatedFailureClass || (failedCheck?.failure_class === "test_failure_unclassified"
     ? "test_failure_unclassified" : null);
-  const targetPath = mission?.scope?.patch_target_path || mission?.scope?.test_target_path;
+  // A test-authoring failure is evidence about the source under test, not the generated test file.
+  // Prefer the source target so diagnosis can inspect the code that the failed test was meant to cover.
+  const targetPath = mission?.scope?.patch_target_path || mission?.scope?.source_target_path || mission?.scope?.test_target_path;
   const repairTargetClass = typeof targetPath !== "string"
     ? null
     : isTestSourcePath(targetPath)
@@ -148,6 +153,9 @@ function safeFailureEvidence(mission) {
       : (!isAllowedInspectionPath(targetPath) || !isAllowedPatchPath(targetPath))
         ? "invalid_or_unknown" : "valid_non_test_source";
   // Test names and raw output may contain private data. Expose only bounded taxonomy and counts.
+  const validatedTestTargetPath = typeof mission?.scope?.test_target_path === "string" &&
+    isAllowedTestAuthoringTarget(mission.scope.test_target_path)
+    ? mission.scope.test_target_path : null;
   const isolatedTestFailure = isolatedFailureClass ? {
     failureClass: isolatedFailureClass,
     exitCode: Number.isInteger(isolated.exitCode) ? isolated.exitCode : 1,
@@ -155,8 +163,7 @@ function safeFailureEvidence(mission) {
     passed: isolated.passed === true,
     ...(isolatedSummary ? { summary: isolatedSummary } : {}),
     failedTestCount: Array.isArray(isolated.failedTests) ? Math.min(isolated.failedTests.length, 8) : 0,
-    ...(typeof mission?.scope?.test_target_path === "string" && isAllowedTestAuthoringTarget(mission.scope.test_target_path)
-      ? { targetPath: mission.scope.test_target_path } : {})
+    ...(validatedTestTargetPath ? { targetPath: validatedTestTargetPath } : {})
   } : null;
   const providerAttempts = sanitizeIntelligenceProviderAttempts(outcome.provider_diagnostic?.providerAttempts);
   const repairTargetPath = repairTargetClass === "valid_non_test_source" &&
@@ -166,6 +173,7 @@ function safeFailureEvidence(mission) {
     ...(isolatedTestFailure ? { isolatedTestFailure } : {}),
     ...(repairTargetClass ? { repairTargetClass } : {}),
     ...(repairTargetPath ? { repairTargetPath } : {}),
+    ...(validatedTestTargetPath ? { testTargetPath: validatedTestTargetPath } : {}),
     ...(providerAttempts.length ? { providerAttempts } : {})
   };
 }
@@ -228,7 +236,9 @@ export function analyzeRecentGithubNativeFailures(records, {
         severity: failureCode === "critical_path_missing" || failureCode === "wrangler_config_parse_failed" ? "high" : "medium",
         code: "recent_github_native_mission_failure",
         failureCode,
-        ...(evidence.repairTargetPath ? { targetPath: evidence.repairTargetPath } : {}),
+        ...(evidence.repairTargetPath ? { targetPath: evidence.repairTargetPath, targetKind: "source" } : {}),
+        ...(failureCode === "isolated_test_authoring_failed" && evidence.testTargetPath
+          ? { testTargetPath: evidence.testTargetPath, testTargetKind: "test" } : {}),
         detail: id + targetHint + ": " + failureCode + evidenceHint
       });
     }
