@@ -4,6 +4,8 @@ import { mkdtempSync, rmSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildDiagnosticInspectionTask } from "./intelligence-github-native-diagnostic-bridge.mjs";
+import { analyzeRecentGithubNativeFailures } from "./intelligence-github-native-failure-diagnostics.mjs";
+import { groupDiagnosticFindings } from "./intelligence-diagnostic-clustering.mjs";
 
 test("turns one high severity path-scoped diagnostic into a provenance-bound D1-free task", () => {
   const previous = process.cwd();
@@ -123,3 +125,71 @@ test("queues a medium-severity deterministic finding only with its exact target 
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
+
+
+test("queues medium test-authoring failures using their exact source target", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-test-failure-bridge-"));
+  try {
+    process.chdir(root);
+    const baseSha = "9".repeat(40);
+    const result = buildDiagnosticInspectionTask({ runId: "97531", diagnostics: {
+      baseSha, findingGroups: [{ rootCauseKey: "test_authoring", maxSeverity: "medium",
+        findingCodes: ["recent_github_native_mission_failure"],
+        failureCodes: ["isolated_test_authoring_failed"],
+        affectedTargets: ["src/application.js", "scripts/application.test.mjs"],
+        findingTargets: [
+          { code: "recent_github_native_mission_failure", targetPath: "src/application.js", targetKind: "source", severity: "medium" },
+          { code: "recent_github_native_mission_failure", targetPath: "scripts/application.test.mjs", targetKind: "test", severity: "medium" }
+        ] }]
+    }});
+    assert.equal(result.queued, true);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.deepEqual(task.payload.paths, ["scripts/application.test.mjs"]);
+    assert.equal(task.payload.diagnostic.testTargetPath, "scripts/application.test.mjs");
+    assert.equal(task.payload.diagnostic.rootCauseKey, "test_authoring");
+    assert.deepEqual(task.payload.diagnostic.findingCodes, ["recent_github_native_mission_failure"]);
+    assert.deepEqual(task.payload.diagnostic.failureCodes, ["isolated_test_authoring_failed"]);
+    assert.equal(task.requires_ai, false);
+    assert.equal(task.requires_d1, false);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+
+test("hands a real isolated test-authoring failure through diagnostics and clustering into the queue", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-test-failure-e2e-"));
+  try {
+    process.chdir(root);
+    const baseSha = "8".repeat(40);
+    const diagnostics = analyzeRecentGithubNativeFailures([{
+      mission: {
+        id: "evolution-integration1",
+        created_at: "2026-12-16T00:00:00.000Z",
+        scope: {
+          source_target_path: "src/application.js",
+          test_target_path: "scripts/application.test.mjs"
+        },
+        outcome: { error: "isolated_new_test_not_verified_pass" }
+      }
+    }], { nowMs: Date.parse("2026-12-16T00:30:00.000Z") });
+    const findingGroups = groupDiagnosticFindings(diagnostics.findings);
+    const result = buildDiagnosticInspectionTask({
+      runId: "97532",
+      diagnostics: { baseSha, findingGroups }
+    });
+    assert.equal(result.queued, true);
+    assert.equal(result.root_cause, "test_authoring");
+    assert.equal(result.inspected_paths, 1);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.deepEqual(task.payload.paths, ["scripts/application.test.mjs"]);
+    assert.equal(task.payload.diagnostic.testTargetPath, "scripts/application.test.mjs");
+    assert.equal(task.payload.diagnostic.rootCauseKey, "test_authoring");
+    assert.deepEqual(task.payload.diagnostic.findingCodes, ["recent_github_native_mission_failure"]);
+    assert.deepEqual(task.payload.diagnostic.failureCodes, ["isolated_test_authoring_failed"]);
+    assert.equal(task.requires_ai, false);
+    assert.equal(task.requires_d1, false);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});

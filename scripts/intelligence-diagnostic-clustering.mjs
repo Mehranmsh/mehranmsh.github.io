@@ -39,7 +39,12 @@ export function groupDiagnosticFindings(findings = []) {
     if ((severityRank[severity] ?? 0) > (severityRank[group.maxSeverity] ?? 0)) group.maxSeverity = severityRank[severity] === undefined ? "info" : severity;
     if (typeof finding.targetPath === "string" && finding.targetPath.length <= 240) {
       group.affectedTargets.add(finding.targetPath);
-      group.findingTargets.push({ code, targetPath: finding.targetPath, severity });
+      group.findingTargets.push({ code, targetPath: finding.targetPath,
+        targetKind: finding.targetKind === "test" ? "test" : "source", severity });
+    }
+    if (typeof finding.testTargetPath === "string" && finding.testTargetPath.length <= 240) {
+      group.affectedTargets.add(finding.testTargetPath);
+      group.findingTargets.push({ code, targetPath: finding.testTargetPath, targetKind: "test", severity });
     }
   }
   return [...groups.values()].map(group => ({
@@ -50,7 +55,8 @@ export function groupDiagnosticFindings(findings = []) {
     ...(group.failureCodes.size ? { failureCodes: [...group.failureCodes].sort().slice(0, 20) } : {}),
     affectedTargets: [...group.affectedTargets].sort().slice(0, 20),
     ...(group.findingTargets.length ? { findingTargets: group.findingTargets
-      .sort((a, b) => a.code.localeCompare(b.code) || a.targetPath.localeCompare(b.targetPath))
+      .sort((a, b) => a.code.localeCompare(b.code) ||
+        (a.targetKind || "").localeCompare(b.targetKind || "") || a.targetPath.localeCompare(b.targetPath))
       .slice(0, 40) } : {})
   })).sort((a, b) =>
     (severityRank[b.maxSeverity] ?? 0) - (severityRank[a.maxSeverity] ?? 0) ||

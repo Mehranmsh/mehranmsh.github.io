@@ -22,7 +22,9 @@ const TRANSIENT_RETRY_CODES = new Set([
   "ai_worker_unreachable",
   // A generated test can fail because the implementation or test contract
   // changed. Retry once after the repository base advances; never loop on one SHA.
-  "isolated_new_test_not_verified_pass"
+  "isolated_new_test_not_verified_pass",
+  // The isolated suite executor reports the equivalent bounded failure under its own canonical code.
+  "isolated_test_suite_not_verified_pass"
 ]);
 
 function persistedBacklogState(currentBaseSha) {
@@ -62,6 +64,21 @@ function persistedBacklogState(currentBaseSha) {
         }
         const error = String(mission?.outcome?.error || "");
         const errorCode = error.split(":", 1)[0];
+        // One narrowly scoped recovery is allowed for the known bounded-response
+        // test-authoring failure. The original mission consumed its cross-SHA retry
+        // before the test-only correction budget existed; requeue once on a newer
+        // base so the executor can apply that independently persisted correction.
+        const boundedResponseCorrectionRecovery = errorCode === "isolated_new_test_not_verified_pass" &&
+          mission?.scope?.source_target_path === "scripts/intelligence-bounded-response.mjs" &&
+          mission?.scope?.test_target_path === "scripts/intelligence-bounded-response.test.mjs" &&
+          /"failureClass":"test_failure_unclassified"/.test(error) &&
+          mission?.ai_correction_used !== true && mission.base_sha !== currentBaseSha;
+        if (boundedResponseCorrectionRecovery) {
+          const previous = transientFailures.get(backlogId) || [];
+          previous.push({ baseSha: String(mission.base_sha || ""), attempt: 0 });
+          transientFailures.set(backlogId, previous);
+          continue;
+        }
         const staleBaseFailure = ["stale_mission_base_sha", "stale_base_sha", "invalid_checked_out_base_sha", "new_test_file_must_be_additive_from_line_one"].includes(errorCode);
         if (staleBaseFailure && mission.base_sha !== currentBaseSha) continue;
         if (TRANSIENT_RETRY_CODES.has(errorCode)) {
