@@ -1830,7 +1830,8 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     })).digest("hex");
     if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
     return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
-      finding_code: code, digest: diagnostic.digest };
+      finding_code: code, digest: diagnostic.digest,
+      targets: [{ target_path: targetPath, finding_code: code, source_sha256: check.sourceSha256 }] };
   }
   const ruleId = ruleByCode[code];
   if (!ruleId) return null;
