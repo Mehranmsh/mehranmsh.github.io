@@ -135,9 +135,10 @@ export function buildSyntaxCorrectionObjective(objective, evidence = {}) {
   ].join(" ");
   const objectiveContext = safeObjective.slice(0, 120);
   const evidencePrefix = stderr ? "Redacted verifier tail: " : "";
-  const fixedLength = instructions.length + (objectiveContext ? objectiveContext.length + 1 : 0) +
-    (evidencePrefix ? evidencePrefix.length : 0);
-  const evidenceContext = stderr.slice(-Math.max(0, 780 - fixedLength));
+  const fixedContext = [objectiveContext, instructions].filter(Boolean).join(" ");
+  const evidenceBudget = Math.max(0, 780 - fixedContext.length -
+    (evidencePrefix ? 1 + evidencePrefix.length : 0));
+  const evidenceContext = stderr.slice(-evidenceBudget);
   return [objectiveContext, instructions, evidenceContext ? evidencePrefix + evidenceContext : ""]
     .filter(Boolean).join(" ");
 }
