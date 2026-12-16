@@ -113,7 +113,7 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
   const failureClass = /does not provide an export named|has no exported member|not exported by/i.test(output) ? "module_export_mismatch"
     : /ERR_MODULE_NOT_FOUND|Cannot find module|Cannot resolve package/i.test(output) ? "module_resolution"
     : /SyntaxError|ERR_PARSE/i.test(output) ? "syntax"
-    : /ReferenceError:\\s*(?:describe|it|test|expect)\\s+is not defined/i.test(output) ? "test_framework_import_missing"
+    : /ReferenceError:\s*(?:describe|it|test|expect)\s+is not defined/i.test(output) ? "test_framework_import_missing"
     : /AssertionError|ERR_ASSERTION/i.test(output) ? "assertion"
     : /TypeError/i.test(output) ? "type_error"
     : /ReferenceError/i.test(output) ? "reference_error"
