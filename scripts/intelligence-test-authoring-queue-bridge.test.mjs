@@ -38,10 +38,15 @@ test("promotes exactly one eligible mission without making it executable", () =>
   assert.equal(queue.missions[0].targetPath, "scripts/example.test.mjs");
 }));
 
-test("rejects stale base SHA and production targets", () => withQueue(path => {
-  const stale = enqueueNextTestAuthoringMission({ missionState: { schemaVersion: 1, missions: [mission({ baseSha: "c".repeat(40) })] }, queuePath: path, currentBaseSha: SHA, sourceExists: () => true });
+test("refreshes stale base SHA but rejects production targets", () => withQueue(path => {
+  const staleSha = "c".repeat(40);
+  const stale = enqueueNextTestAuthoringMission({ missionState: { schemaVersion: 1, missions: [mission({ baseSha: staleSha })] }, queuePath: path, currentBaseSha: SHA, sourceExists: () => true });
+  const queued = JSON.parse(readFileSync(path, "utf8")).missions[0];
   const production = enqueueNextTestAuthoringMission({ missionState: { schemaVersion: 1, missions: [mission({ targetPath: "worker.js" })] }, queuePath: path, currentBaseSha: SHA });
-  assert.equal(stale.enqueued, false);
+  assert.equal(stale.enqueued, true);
+  assert.equal(stale.refreshed, true);
+  assert.equal(queued.baseSha, SHA);
+  assert.equal(queued.refreshedFromBaseSha, staleSha);
   assert.equal(production.enqueued, false);
 }));
 
