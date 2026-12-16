@@ -258,6 +258,7 @@ export function enqueueGithubNativeTask(input) {
       if (existing.idempotency_key === task.idempotency_key) {
         return { created: false, duplicate: true, taskId: existing.id, status: existing.status, path };
       }
+      if (existing.id === task.id) throw new Error("task_id_conflict");
     }
   }
   const path = join(dir("queued"), task.id + ".json");
