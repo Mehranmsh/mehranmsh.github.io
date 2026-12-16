@@ -116,6 +116,46 @@ test("syntax verifier refuses a missing exact target instead of scanning other J
   assert.deepEqual(result.evidence.verification.checks, []);
 }));
 
+test("isolated test-authoring diagnostic executes the exact failing test and confirms reproduction", () => isolated(() => {
+  writeFileSync("scripts/sample.test.js", "import test from 'node:test'; import assert from 'node:assert/strict'; test('fails', () => assert.equal(1, 2));\n");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: { paths: ["scripts/sample.test.js"], diagnostic: {
+    rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
+    failureCodes: ["isolated_test_authoring_failed"], severity: "medium", testTargetPath: "scripts/sample.test.js", digest: "c".repeat(64)
+  }}});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verified, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(result.evidence.verification.checks[0].path, "scripts/sample.test.js");
+  assert.equal(Object.hasOwn(result.evidence.verification.checks[0], "stdout"), false);
+}));
+test("isolated test-authoring diagnostic reports passing test as not reproduced", () => isolated(() => {
+  writeFileSync("scripts/sample.test.mjs", "import test from 'node:test'; import assert from 'node:assert/strict'; test('passes', () => assert.equal(1, 1));\n");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: { paths: ["scripts/sample.test.mjs"], diagnostic: {
+    rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
+    failureCodes: ["isolated_test_authoring_failed"], severity: "medium", testTargetPath: "scripts/sample.test.mjs", digest: "d".repeat(64)
+  }}});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "not_reproduced");
+}));
+test("inconclusive isolated-test verification fails rather than completing", () => isolated(() => {
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: { paths: ["scripts/missing.test.mjs"], diagnostic: {
+    rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
+    failureCodes: ["isolated_test_authoring_failed"], severity: "medium", testTargetPath: "scripts/missing.test.mjs", digest: "e".repeat(64)
+  }}});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, false);
+  assert.equal(result.evidence.verified, false);
+  assert.equal(result.evidence.verification.status, "inconclusive");
+}));
+test("isolated test-authoring verifier rejects non-test paths", () => isolated(() => {
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: { paths: ["scripts/sample.mjs"], diagnostic: {
+    rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
+    failureCodes: ["isolated_test_authoring_failed"], severity: "medium", testTargetPath: "scripts/sample.mjs", digest: "f".repeat(64)
+  }}});
+  assert.throws(() => executeGithubNativeTask(task), /invalid_exact_test_target_path/);
+}));
 test("diagnostic inspection rejects symlinked files even when their target is readable", () => isolated(() => {
   writeFileSync("outside.mjs", "export const secret = true;\n");
   symlinkSync("../outside.mjs", "scripts/escape.mjs");
