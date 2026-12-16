@@ -40,13 +40,24 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   );
   // Syntax is verified first. Otherwise permit only exact-path findings for
   // deterministic cleanup rules; unsupported medium findings remain inspect-only.
+  const hasExactTarget = (group, code, extensionPattern = null) =>
+    (group.findingTargets || []).some(item =>
+      item?.code === code && typeof item.targetPath === "string" &&
+      isQueueInspectionPath(item.targetPath) &&
+      (!extensionPattern || extensionPattern.test(item.targetPath)));
   const candidate = eligibleGroups.find(group =>
-    Array.isArray(group.findingCodes) && group.findingCodes.includes("critical_source_syntax_invalid")
+    Array.isArray(group.findingCodes) && group.findingCodes.includes("critical_source_syntax_invalid") &&
+    hasExactTarget(group, "critical_source_syntax_invalid", /\\.(?:mjs|js|cjs)$/)
   ) || eligibleGroups.find(group =>
-    Array.isArray(group.findingCodes) && group.findingCodes.some(code => deterministicCodes.has(code))
+    Array.isArray(group.findingCodes) &&
+    group.findingCodes.some(code => deterministicCodes.has(code) && hasExactTarget(group, code))
   ) || eligibleGroups.find(group =>
-    Array.isArray(group.findingCodes) && group.findingCodes.some(code => importRepairCodes.has(code)) &&
-    (group.findingTargets || []).some(item => importRepairCodes.has(item?.code) && typeof item?.missingSpecifier === "string")
+    Array.isArray(group.findingCodes) &&
+    group.findingCodes.some(code => importRepairCodes.has(code) &&
+      (group.findingTargets || []).some(item => item?.code === code &&
+        typeof item?.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
+        /^[A-Za-z0-9_./-]+\\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
+        typeof item?.missingSpecifier === "string"))
   );
   // Test-authoring failures and unsupported high-severity groups are not
   // application-source repair findings. Their own lanes own those outcomes;
