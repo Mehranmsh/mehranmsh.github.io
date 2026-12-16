@@ -308,6 +308,13 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
     for (const path of taskFiles("queued")) {
       const task = readJson(path);
       if (!task) continue;
+      const validation = validateGithubNativeTask(task);
+      const filenameId = path.slice(path.lastIndexOf("/") + 1).replace(/\\.json$/, "");
+      if (!validation.valid || task.id !== filenameId) {
+        rejectInvalidTaskRecord(path, task,
+          validation.valid ? "task_filename_identity_mismatch" : validation.reason, now);
+        continue;
+      }
       if (task.base_sha === baseSha) continue;
       const failedPath = join(dir("failed"), task.id + ".json");
       if (!existsSync(failedPath)) writeAtomic(failedPath, {
