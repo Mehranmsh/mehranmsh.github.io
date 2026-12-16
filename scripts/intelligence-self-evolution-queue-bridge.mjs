@@ -146,8 +146,7 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
     /^test_coverage_[a-f0-9]{12}$/.test(String(item?.id || "")) &&
     isAllowedTestAuthoringTarget(item?.targetPath) &&
     typeof item?.sourcePath === "string" &&
-    isAllowedInspectionPath(item.sourcePath) && !isTestSourcePath(item.sourcePath) &&
-    item.sourceHasExports === true);
+    isAllowedInspectionPath(item.sourcePath) && !isTestSourcePath(item.sourcePath));
   const persisted = persistedBacklogState(baseSha);
   const plan = planNextSelfEvolutionMission(eligible, {
     assessmentDigest: String(assessment.digest || ""), baseSha,
@@ -162,7 +161,12 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
   const mission = {
     schema_version: 1, id: selected.id, backlog_id: selected.backlogId,
     source: "github_native_self_evolution_test_authoring", created_at: new Date().toISOString(),
-    base_sha: baseSha, objective: selected.objective, mode: "bounded_test_authoring",
+    base_sha: baseSha,
+    objective: (String(selected.objective || "Add focused regression coverage.") +
+      (assessment.backlog.find(item => item.id === selected.backlogId)?.sourceHasExports === true
+        ? " Test exported behavior and edge cases."
+        : " Source has no verified exports: do not invent or add exports. Build meaningful black-box coverage through its documented CLI, process behavior, configuration contract, or static source invariants. Use temporary fixtures and assert observable outcomes; never modify the source file." )).slice(0, 780),
+    mode: "bounded_test_authoring",
     ai_required: true, d1_required: false,
     ai_correction_version: TEST_AUTHORING_CORRECTION_VERSION,
     ...(persisted.retryAttempts.has(selected.backlogId)
