@@ -145,8 +145,8 @@ test("diagnostic inspection rejects symlinked files even when their target is re
 }));
 
 test("deterministic diagnostic inspection verifies every file in an exact bounded batch", () => isolated(() => {
-  const sourceA = "export function a() { debugger; return true; }\n";
-  const sourceB = "export function b() { debugger; return false; }\n";
+  const sourceA = "export function a() {\n  debugger;\n  return true;\n}\n";
+  const sourceB = "export function b() {\n  debugger;\n  return false;\n}\n";
   writeFileSync("scripts/a.mjs", sourceA);
   writeFileSync("scripts/b.mjs", sourceB);
   const task = makeTask({ action_type: "diagnostic_finding_inspection",
