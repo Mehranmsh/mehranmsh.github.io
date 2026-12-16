@@ -39,7 +39,7 @@ function validatePayload(actionType, payload) {
   const keys = Object.keys(payload);
   if (actionType === "inspect_repository") {
     if (keys.some(key => key !== "paths") || !Array.isArray(payload.paths) ||
-        payload.paths.length < 1 || payload.paths.length > 6 ||
+        payload.paths.length < 1 || payload.paths.length > 24 ||
         new Set(payload.paths).size !== payload.paths.length ||
         !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes(".."))) return "invalid_inspection_paths";
     return null;
