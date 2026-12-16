@@ -1,0 +1,96 @@
+/**
+ * Convert one high-confidence, path-scoped diagnostic group into a bounded
+ * D1-free inspection task. This records provenance; it does not patch code.
+ */
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { runGithubNativeIntelligenceTick } from "./intelligence-github-native-tick.mjs";
+import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
+import { createGithubNativeTask, enqueueGithubNativeTask } from "./intelligence-github-native-task-queue.mjs";
+
+// Keep producer paths identical to the queue envelope allowlist.
+function isQueueInspectionPath(path) {
+  return isAllowedInspectionPath(path) &&
+    /^(?:scripts|src|tests)\/[A-Za-z0-9._/-]{1,180}$/.test(path) &&
+    !path.split("/").some(part => !part || part === "." || part === "..");
+}
+
+export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
+  if (!/^[0-9]{1,24}$/.test(String(runId || ""))) return { queued: false, reason: "invalid_run_id" };
+  const baseSha = diagnostics?.baseSha || "";
+  if (!/^[a-f0-9]{40}$/.test(baseSha)) return { queued: false, reason: "invalid_base_sha" };
+  const groups = Array.isArray(diagnostics?.findingGroups) ? diagnostics.findingGroups : [];
+  const deterministicCodes = new Set([
+    "standalone_debugger_statement", "single_trailing_whitespace_line",
+    "single_standalone_console_debug", "single_standalone_console_log",
+    "single_standalone_console_info", "single_standalone_console_warn",
+    "single_standalone_console_error"
+  ]);
+  const eligibleGroups = groups.filter(group =>
+    (["critical", "high"].includes(group.maxSeverity) ||
+      (group.maxSeverity === "medium" && Array.isArray(group.findingCodes) &&
+       group.findingCodes.some(code => deterministicCodes.has(code)))) &&
+    Array.isArray(group.affectedTargets) &&
+    group.affectedTargets.some(path => isQueueInspectionPath(path))
+  );
+  // Syntax is verified first. Otherwise permit only exact-path findings for
+  // deterministic cleanup rules; unsupported medium findings remain inspect-only.
+  const candidate = eligibleGroups.find(group =>
+    Array.isArray(group.findingCodes) && group.findingCodes.includes("critical_source_syntax_invalid")
+  ) || eligibleGroups.find(group =>
+    Array.isArray(group.findingCodes) && group.findingCodes.some(code => deterministicCodes.has(code))
+  ) || eligibleGroups.find(group => ["critical", "high"].includes(group.maxSeverity));
+  if (!candidate) return { queued: false, reason: "no_actionable_path_scoped_finding" };
+  const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
+  const syntaxFinding = findingCodes.includes("critical_source_syntax_invalid");
+  const deterministicCode = findingCodes.find(code => [
+    "standalone_debugger_statement", "single_trailing_whitespace_line",
+    "single_standalone_console_debug", "single_standalone_console_log",
+    "single_standalone_console_info", "single_standalone_console_warn",
+    "single_standalone_console_error"
+  ].includes(code));
+  const exactCode = syntaxFinding ? "critical_source_syntax_invalid" : deterministicCode;
+  const exactTargets = [...new Set((candidate.findingTargets || [])
+    .filter(finding => finding?.code === exactCode &&
+      typeof finding.targetPath === "string" && isQueueInspectionPath(finding.targetPath) &&
+      (!syntaxFinding || /\.(?:mjs|js|cjs)$/.test(finding.targetPath)))
+    .map(finding => finding.targetPath))].sort();
+  const batchTargets = exactCode && deterministicCode ? exactTargets.slice(0, 4) : [];
+  const targetPath = exactCode ? exactTargets[0] : undefined;
+  const eligibleTargets = [...new Set(candidate.affectedTargets.filter(path => isQueueInspectionPath(path)))].sort();
+  const paths = exactCode ? (batchTargets.length ? batchTargets : (targetPath ? [targetPath] : [])) : eligibleTargets.slice(0, 6);
+  if (exactCode && findingCodes.length !== 1) return { queued: false, reason: "diagnostic_code_not_isolated" };
+  if (!paths.length || !findingCodes.length || !/^[a-z0-9_:-]{1,100}$/.test(candidate.rootCauseKey || "")) {
+    return { queued: false, reason: "diagnostic_provenance_incomplete" };
+  }
+  const provenance = {
+    rootCauseKey: candidate.rootCauseKey,
+    findingCodes,
+    severity: candidate.maxSeverity,
+    ...(targetPath ? { targetPath } : {}),
+    ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}),
+    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes, paths, targetPath: targetPath || null, ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}) })).digest("hex")
+  };
+  const task = createGithubNativeTask({
+    id: "diag-" + runId,
+    idempotency_key: "diagnostic-inspection:" + runId,
+    title: batchTargets.length > 1 ? "Inspect a bounded batch of matching deterministic findings" : "Inspect one diagnosed repository finding",
+    objective: "Inspect allowlisted source paths and preserve diagnostic provenance at the exact base SHA.",
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths, diagnostic: provenance },
+    base_sha: baseSha,
+    max_attempts: 2
+  });
+  const result = enqueueGithubNativeTask(task);
+  return { queued: result.created, duplicate: result.duplicate, task_id: result.taskId, status: result.status,
+    base_sha: baseSha, root_cause: provenance.rootCauseKey, inspected_paths: paths.length };
+}
+
+if (process.argv[1]?.endsWith("intelligence-github-native-diagnostic-bridge.mjs")) {
+  const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
+  const runId = process.env.GITHUB_RUN_ID;
+  if (!runId) throw new Error("github_run_id_required");
+  const diagnostics = runGithubNativeIntelligenceTick({ baseSha, runId, diagnosticsOnly: true });
+  const result = buildDiagnosticInspectionTask({ diagnostics, runId });
+  process.stdout.write(JSON.stringify(result, null, 2) + "\n");
+}

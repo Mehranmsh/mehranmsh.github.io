@@ -10,6 +10,11 @@ test("groups repeated syntax findings as one likely shared root cause", () => {
   assert.equal(groups.length, 1); assert.equal(groups[0].rootCauseKey, "source_syntax");
   assert.equal(groups[0].count, 3); assert.equal(groups[0].recurrence, "frequent");
   assert.deepEqual(groups[0].affectedTargets, ["scripts/a.mjs", "scripts/b.mjs", "scripts/c.mjs"]);
+  assert.deepEqual(groups[0].findingTargets, [
+    { code: "critical_source_syntax_invalid", targetPath: "scripts/a.mjs", severity: "high" },
+    { code: "critical_source_syntax_invalid", targetPath: "scripts/b.mjs", severity: "high" },
+    { code: "protected_source_syntax_invalid", targetPath: "scripts/c.mjs", severity: "medium" }
+  ]);
   assert.equal(groups[0].maxSeverity, "high");
 });
 test("keeps unrelated root causes separate and orders higher severity first", () => {

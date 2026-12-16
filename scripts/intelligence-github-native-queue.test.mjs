@@ -480,7 +480,7 @@ test("same-code deterministic findings in two to four distinct files become one 
   }));
   const result = buildGithubNativeSelfRepairMission({ baseSha, findings });
   assert.equal(result.mission.mode, "bounded_app_repair");
-  assert.deepEqual(result.mission.scope.patch_target_paths, findings.map(item => item.targetPath));
+  assert.deepEqual(result.mission.scope.patch_target_paths, findings.map(item => item.targetPath).sort());
   assert.equal(result.mission.scope.deterministic_rule_id, "remove-standalone-debugger-v1");
   assert.equal(result.mission.ai_required, false);
   assert.equal(result.mission.d1_required, false);

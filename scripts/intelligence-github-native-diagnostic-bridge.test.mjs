@@ -1,0 +1,149 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildDiagnosticInspectionTask } from "./intelligence-github-native-diagnostic-bridge.mjs";
+
+test("turns one high severity path-scoped diagnostic into a provenance-bound D1-free task", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-diagnostic-bridge-"));
+  try {
+    process.chdir(root);
+    const baseSha = "a".repeat(40);
+    const result = buildDiagnosticInspectionTask({ runId: "12345", diagnostics: {
+      baseSha, findingGroups: [{ rootCauseKey: "source_syntax", maxSeverity: "high",
+        findingCodes: ["source_syntax_invalid"], affectedTargets: ["scripts/example.mjs", "pages/index.html", "../../secrets.txt"] }]
+    }});
+    assert.equal(result.queued, true);
+    const files = readdirSync("intelligence/github-native/tasks/queued");
+    assert.equal(files.length, 1);
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", files[0]), "utf8"));
+    assert.equal(task.action_type, "diagnostic_finding_inspection");
+    assert.equal(task.base_sha, baseSha);
+    assert.equal(task.requires_ai, false);
+    assert.equal(task.requires_d1, false);
+    assert.deepEqual(task.payload.paths, ["scripts/example.mjs"]);
+    assert.equal(task.payload.diagnostic.rootCauseKey, "source_syntax");
+    assert.equal(task.payload.diagnostic.targetPath, undefined);
+    assert.match(task.payload.diagnostic.digest, /^[a-f0-9]{64}$/);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("binds syntax diagnosis to one exact JavaScript target and hashes that target", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-syntax-bridge-"));
+  try {
+    process.chdir(root);
+    const baseSha = "c".repeat(40);
+    const result = buildDiagnosticInspectionTask({ runId: "98765", diagnostics: {
+      baseSha, findingGroups: [{ rootCauseKey: "source_syntax", maxSeverity: "high",
+        findingCodes: ["critical_source_syntax_invalid"],
+        affectedTargets: ["scripts/a-other.mjs", "scripts/z-broken.mjs", "pages/index.html"],
+        findingTargets: [{ code: "critical_source_syntax_invalid", targetPath: "scripts/z-broken.mjs", severity: "high" }] }]
+    }});
+    assert.equal(result.queued, true);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.deepEqual(task.payload.paths, ["scripts/z-broken.mjs"]);
+    assert.equal(task.payload.diagnostic.targetPath, "scripts/z-broken.mjs");
+    assert.match(task.payload.diagnostic.digest, /^[a-f0-9]{64}$/);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("prefers an exactly target-linked syntax group over an earlier unsupported group", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-syntax-priority-"));
+  try {
+    process.chdir(root);
+    const result = buildDiagnosticInspectionTask({ runId: "13579", diagnostics: {
+      baseSha: "e".repeat(40),
+      findingGroups: [
+        { rootCauseKey: "module_resolution", maxSeverity: "high",
+          findingCodes: ["relative_import_target_missing"], affectedTargets: ["scripts/a.mjs"] },
+        { rootCauseKey: "source_syntax", maxSeverity: "high",
+          findingCodes: ["critical_source_syntax_invalid"], affectedTargets: ["scripts/b.mjs"],
+          findingTargets: [{ code: "critical_source_syntax_invalid", targetPath: "scripts/b.mjs", severity: "high" }] }
+      ]
+    }});
+    assert.equal(result.queued, true);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.deepEqual(task.payload.paths, ["scripts/b.mjs"]);
+    assert.equal(task.payload.diagnostic.targetPath, "scripts/b.mjs");
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("refuses syntax diagnosis when the exact finding-to-path link is missing", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-unlinked-syntax-"));
+  try {
+    process.chdir(root);
+    const result = buildDiagnosticInspectionTask({ runId: "24680", diagnostics: {
+      baseSha: "d".repeat(40),
+      findingGroups: [{ rootCauseKey: "source_syntax", maxSeverity: "high",
+        findingCodes: ["critical_source_syntax_invalid"],
+        affectedTargets: ["scripts/a.mjs", "scripts/z.mjs"] }]
+    }});
+    assert.equal(result.queued, false);
+    assert.equal(result.reason, "diagnostic_provenance_incomplete");
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("does not enqueue low severity or unscoped findings", () => {
+  assert.equal(buildDiagnosticInspectionTask({ runId: "1", diagnostics: {
+    baseSha: "a".repeat(40), findingGroups: [{ rootCauseKey: "x", maxSeverity: "low",
+      findingCodes: ["minor"], affectedTargets: ["scripts/a.mjs"] }]
+  }}).reason, "no_actionable_path_scoped_finding");
+  assert.equal(buildDiagnosticInspectionTask({ runId: "2", diagnostics: {
+    baseSha: "b".repeat(40), findingGroups: [{ rootCauseKey: "html_asset", maxSeverity: "high",
+      findingCodes: ["missing_asset"], affectedTargets: ["pages/index.html"] }]
+  }}).reason, "no_actionable_path_scoped_finding");
+});
+test("queues a medium-severity deterministic finding only with its exact target path", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-deterministic-bridge-"));
+  try {
+    process.chdir(root);
+    const baseSha = "f".repeat(40);
+    const result = buildDiagnosticInspectionTask({ runId: "24680", diagnostics: {
+      baseSha, findingGroups: [{ rootCauseKey: "finding:standalone_debugger_statement",
+        maxSeverity: "medium", findingCodes: ["standalone_debugger_statement"],
+        affectedTargets: ["scripts/example.js", "pages/index.html"],
+        findingTargets: [{ code: "standalone_debugger_statement", targetPath: "scripts/example.js", severity: "medium" }] }]
+    }});
+    assert.equal(result.queued, true);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.deepEqual(task.payload.paths, ["scripts/example.js"]);
+    assert.equal(task.payload.diagnostic.targetPath, "scripts/example.js");
+    assert.deepEqual(task.payload.diagnostic.findingCodes, ["standalone_debugger_statement"]);
+    assert.equal(task.requires_ai, false);
+    assert.equal(task.requires_d1, false);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+
+test("queues up to four exact-path homogeneous deterministic findings as one bounded batch", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-deterministic-batch-"));
+  try {
+    process.chdir(root);
+    const result = buildDiagnosticInspectionTask({ runId: "86420", diagnostics: {
+      baseSha: "a".repeat(40),
+      findingGroups: [{ rootCauseKey: "finding:standalone_debugger_statement",
+        maxSeverity: "medium", findingCodes: ["standalone_debugger_statement"],
+        affectedTargets: ["scripts/a.js", "scripts/b.js"],
+        findingTargets: [
+          { code: "standalone_debugger_statement", targetPath: "scripts/a.js", severity: "medium" },
+          { code: "standalone_debugger_statement", targetPath: "scripts/b.js", severity: "medium" }
+        ] }]
+    }});
+    assert.equal(result.queued, true);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.deepEqual(task.payload.paths, ["scripts/a.js", "scripts/b.js"]);
+    assert.deepEqual(task.payload.diagnostic.targetPaths, ["scripts/a.js", "scripts/b.js"]);
+    assert.match(task.payload.diagnostic.digest, /^[a-f0-9]{64}$/);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});

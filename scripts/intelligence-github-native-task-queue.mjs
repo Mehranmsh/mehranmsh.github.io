@@ -1,0 +1,243 @@
+/**
+ * D1-free GitHub task queue primitives.
+ *
+ * The checked-out intelligence-state worktree is the durable backing store.
+ * A single workflow concurrency group serializes writers; atomic rename is
+ * the claim boundary. No network, D1, AI, shell execution, or auto-merge.
+ */
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+export const TASK_ROOT = "intelligence/github-native/tasks";
+export const TASK_STATUSES = Object.freeze(["queued", "leased", "completed", "failed"]);
+export const TASK_ACTIONS = Object.freeze([
+  "repository_quality_check",
+  "source_security_audit",
+  "inspect_repository",
+  "run_repository_tests",
+  "diagnostic_finding_inspection"
+]);
+const SHA = /^[a-f0-9]{40}$/;
+const ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,95}$/;
+const PATH = /^(?:scripts|src|tests)\/[a-zA-Z0-9._/-]{1,180}$/;
+
+function dir(status) { return join(TASK_ROOT, status); }
+function ensureDirs() { for (const status of TASK_STATUSES) mkdirSync(dir(status), { recursive: true }); }
+function readJson(path) { return JSON.parse(readFileSync(path, "utf8")); }
+function writeAtomic(path, value) {
+  const temp = path + "." + randomUUID() + ".tmp";
+  writeFileSync(temp, JSON.stringify(value, null, 2) + "\n", { flag: "wx" });
+  renameSync(temp, path);
+}
+function taskFiles(status) {
+  if (!existsSync(dir(status))) return [];
+  return readdirSync(dir(status)).filter(name => name.endsWith(".json")).sort().map(name => join(dir(status), name));
+}
+function validatePayload(actionType, payload) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return "payload_must_be_object";
+  const keys = Object.keys(payload);
+  if (actionType === "inspect_repository") {
+    if (keys.some(key => key !== "paths") || !Array.isArray(payload.paths) ||
+        payload.paths.length < 1 || payload.paths.length > 6 ||
+        new Set(payload.paths).size !== payload.paths.length ||
+        !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes(".."))) return "invalid_inspection_paths";
+    return null;
+  }
+  if (actionType === "diagnostic_finding_inspection") {
+    if (keys.length !== 2 || keys.some(key => !["paths", "diagnostic"].includes(key)) ||
+        !Array.isArray(payload.paths) || payload.paths.length < 1 || payload.paths.length > 6 ||
+        new Set(payload.paths).size !== payload.paths.length ||
+        !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes("..")) ||
+        !payload.diagnostic || typeof payload.diagnostic !== "object" || Array.isArray(payload.diagnostic) ||
+        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "severity", "digest", "targetPath", "targetPaths"].includes(key)) ||
+        !/^[a-z0-9_:-]{1,100}$/.test(payload.diagnostic.rootCauseKey || "") ||
+        !Array.isArray(payload.diagnostic.findingCodes) || payload.diagnostic.findingCodes.length < 1 || payload.diagnostic.findingCodes.length > 5 ||
+        !payload.diagnostic.findingCodes.every(code => /^[a-z0-9_:-]{1,100}$/.test(code)) ||
+        !["critical", "high", "medium", "low", "info"].includes(payload.diagnostic.severity) ||
+        !/^[a-f0-9]{64}$/.test(payload.diagnostic.digest || "")) return "invalid_diagnostic_finding_payload";
+    const deterministicRuleCodes = new Set([
+      "standalone_debugger_statement", "single_trailing_whitespace_line",
+      "single_standalone_console_debug", "single_standalone_console_log",
+      "single_standalone_console_info", "single_standalone_console_warn",
+      "single_standalone_console_error"
+    ]);
+    const syntaxFinding = payload.diagnostic.findingCodes.includes("critical_source_syntax_invalid");
+    const deterministicFinding = payload.diagnostic.findingCodes.some(code => deterministicRuleCodes.has(code));
+    const batchTargets = Array.isArray(payload.diagnostic.targetPaths)
+      ? payload.diagnostic.targetPaths
+      : (typeof payload.diagnostic.targetPath === "string" ? [payload.diagnostic.targetPath] : []);
+    if ((syntaxFinding || deterministicFinding) && (
+        batchTargets.length < 1 || batchTargets.length > (deterministicFinding ? 4 : 1) ||
+        new Set(batchTargets).size !== batchTargets.length ||
+        !batchTargets.every(path => typeof path === "string" && PATH.test(path) && payload.paths.includes(path)) ||
+        payload.paths.length !== batchTargets.length ||
+        [...payload.paths].sort().join("\n") !== [...batchTargets].sort().join("\n") ||
+        payload.diagnostic.findingCodes.length !== 1)) return "invalid_exact_diagnostic_target_path";
+    if (syntaxFinding && (batchTargets.length !== 1 || !/\.(?:mjs|js|cjs)$/.test(batchTargets[0]))) return "invalid_syntax_target_path";
+    if (deterministicFinding && payload.diagnostic.severity !== "medium") return "invalid_deterministic_finding_severity";
+    if (!syntaxFinding && !deterministicFinding &&
+        (payload.diagnostic.targetPath !== undefined || payload.diagnostic.targetPaths !== undefined)) return "unexpected_exact_target_path";
+    return null;
+  }
+  if (actionType === "run_repository_tests") {
+    if (keys.some(key => key !== "baseSha") || !SHA.test(payload.baseSha || "")) return "invalid_test_base_sha";
+    return null;
+  }
+  if (keys.length !== 0) return "unexpected_action_payload_fields";
+  return null;
+}
+
+export function validateGithubNativeTask(task) {
+  if (!task || typeof task !== "object" || Array.isArray(task)) return { valid: false, reason: "task_must_be_object" };
+  if (task.schema_version !== 1) return { valid: false, reason: "unsupported_schema_version" };
+  if (!ID.test(task.id || "") || !ID.test(task.idempotency_key || "")) return { valid: false, reason: "invalid_task_identity" };
+  if (typeof task.title !== "string" || task.title.trim().length < 3 || task.title.length > 160) return { valid: false, reason: "invalid_task_title" };
+  if (typeof task.objective !== "string" || task.objective.trim().length < 8 || task.objective.length > 800) return { valid: false, reason: "invalid_task_objective" };
+  if (!SHA.test(task.base_sha || "")) return { valid: false, reason: "invalid_base_sha" };
+  if (!TASK_ACTIONS.includes(task.action_type)) return { valid: false, reason: "action_not_allowlisted" };
+  const payloadError = validatePayload(task.action_type, task.payload || {});
+  if (payloadError) return { valid: false, reason: payloadError };
+  if (task.action_type === "run_repository_tests" && task.payload.baseSha !== task.base_sha) return { valid: false, reason: "test_sha_mismatch" };
+  if (task.requires_ai !== false || task.requires_d1 !== false) return { valid: false, reason: "quota_policy_violation" };
+  return { valid: true };
+}
+
+export function createGithubNativeTask(input = {}) {
+  const task = {
+    schema_version: 1,
+    id: input.id || randomUUID(),
+    idempotency_key: input.idempotency_key,
+    title: input.title,
+    objective: input.objective,
+    action_type: input.action_type,
+    payload: input.payload || {},
+    base_sha: input.base_sha,
+    requires_ai: false,
+    requires_d1: false,
+    created_at: input.created_at || new Date().toISOString(),
+    status: "queued",
+    attempts: 0,
+    max_attempts: Number.isInteger(input.max_attempts) ? Math.min(3, Math.max(1, input.max_attempts)) : 3
+  };
+  const validation = validateGithubNativeTask(task);
+  if (!validation.valid) throw new TypeError(validation.reason);
+  return task;
+}
+
+export function enqueueGithubNativeTask(input) {
+  ensureDirs();
+  const task = input?.schema_version === 1 ? input : createGithubNativeTask(input);
+  const validation = validateGithubNativeTask(task);
+  if (!validation.valid) throw new TypeError(validation.reason);
+  for (const status of TASK_STATUSES) {
+    for (const path of taskFiles(status)) {
+      const existing = readJson(path);
+      if (existing.idempotency_key === task.idempotency_key) {
+        return { created: false, duplicate: true, taskId: existing.id, status: existing.status, path };
+      }
+    }
+  }
+  const path = join(dir("queued"), task.id + ".json");
+  if (existsSync(path)) throw new Error("task_id_conflict");
+  writeAtomic(path, task);
+  return { created: true, duplicate: false, taskId: task.id, status: "queued", path };
+}
+
+export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) {
+  ensureDirs();
+  const recovered = [];
+  for (const path of taskFiles("leased")) {
+    const task = readJson(path);
+    const terminalPaths = ["completed", "failed"].map(status => join(dir(status), task.id + ".json"));
+    // A previous process may have written the terminal record and stopped
+    // before retiring its lease file. Never resurrect terminal work.
+    if (["completed", "failed"].includes(task.status) || terminalPaths.some(existsSync)) {
+      renameSync(path, path + ".terminal-reconciled");
+      continue;
+    }
+    const expiry = Date.parse(task.lease_expires_at || "");
+    const leaseIsValid = typeof task.lease_token === "string" && task.lease_token.length > 0 &&
+      Number.isFinite(expiry) && expiry > now;
+    if (leaseIsValid) continue;
+    const nextStatus = task.attempts >= task.max_attempts ? "failed" : "queued";
+    const next = {
+      ...task, status: nextStatus,
+      last_error_code: task.lease_token ? "lease_expired" : "incomplete_claim_recovered",
+      lease_token: null, lease_expires_at: null
+    };
+    const destination = join(dir(nextStatus), task.id + ".json");
+    writeAtomic(destination, next);
+    renameSync(path, path + ".recovered");
+    recovered.push({ taskId: task.id, status: nextStatus });
+  }
+  return recovered;
+}
+
+export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 * 1000 } = {}) {
+  ensureDirs();
+  recoverExpiredGithubNativeTaskLeases({ now });
+  for (const path of taskFiles("queued")) {
+    const task = readJson(path);
+    const validation = validateGithubNativeTask(task);
+    if (!validation.valid) {
+      const failed = { ...task, status: "failed", last_error_code: validation.reason };
+      writeAtomic(join(dir("failed"), task.id + ".json"), failed);
+      renameSync(path, path + ".rejected");
+      continue;
+    }
+    const leased = {
+      ...task, status: "leased", attempts: task.attempts + 1,
+      lease_token: randomUUID(), lease_started_at: new Date(now).toISOString(),
+      lease_expires_at: new Date(now + Math.max(30_000, Math.min(leaseMs, 30 * 60 * 1000))).toISOString()
+    };
+    const destination = join(dir("leased"), task.id + ".json");
+    try {
+      renameSync(path, destination);
+      writeAtomic(destination, leased);
+      return { task: leased, lease_token: leased.lease_token };
+    } catch (error) {
+      if (error?.code === "ENOENT" || error?.code === "EEXIST") continue;
+      throw error;
+    }
+  }
+  return null;
+}
+
+function finishGithubNativeTask(taskId, leaseToken, status, result = {}) {
+  if (!ID.test(taskId || "") || typeof leaseToken !== "string" || !leaseToken) throw new TypeError("invalid_lease_identity");
+  ensureDirs();
+  const path = join(dir("leased"), taskId + ".json");
+  if (!existsSync(path)) return { updated: false, reason: "lease_not_found" };
+  const task = readJson(path);
+  if (task.lease_token !== leaseToken) return { updated: false, reason: "lease_token_mismatch" };
+  const safeResult = JSON.parse(JSON.stringify(result));
+  if (JSON.stringify(safeResult).length > 20_000) throw new TypeError("task_result_too_large");
+  const completed = {
+    ...task, status, result: safeResult, finished_at: new Date().toISOString(),
+    lease_token: null, lease_expires_at: null
+  };
+  const destination = join(dir(status), taskId + ".json");
+  writeAtomic(destination, completed);
+  renameSync(path, path + ".finished");
+  return { updated: true, taskId, status, path: destination };
+}
+
+export function completeGithubNativeTask(taskId, leaseToken, result) {
+  if (!result || typeof result !== "object" || result.success !== true || result.evidence?.verified !== true) {
+    throw new TypeError("completion_requires_verified_success_evidence");
+  }
+  return finishGithubNativeTask(taskId, leaseToken, "completed", result);
+}
+
+export function failGithubNativeTask(taskId, leaseToken, errorCode, detail = "") {
+  if (!/^[a-z0-9_]{1,80}$/.test(errorCode || "")) throw new TypeError("invalid_error_code");
+  return finishGithubNativeTask(taskId, leaseToken, "failed", {
+    success: false, error_code: errorCode, detail: String(detail).slice(0, 500)
+  });
+}
+
+export function githubNativeTaskQueueSummary() {
+  ensureDirs();
+  return Object.fromEntries(TASK_STATUSES.map(status => [status, taskFiles(status).length]));
+}

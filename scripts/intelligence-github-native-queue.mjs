@@ -82,7 +82,7 @@ export function listGithubNativeMissions(status = "queued") {
     });
 }
 
-export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], runId = "" } = {}) {
+export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], runId = "", diagnosticVerification = null } = {}) {
   const actionable = findings.filter(item => item?.severity === "high" || item?.severity === "medium");
   if (!actionable.length) return { skipped: true, reason: "no_actionable_findings" };
 
@@ -114,7 +114,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   const deterministicTarget = classification?.lane === "deterministic" ? selected.targetPath : null;
   const aiTarget = classification?.lane === "ai_assisted" && isAllowedAIPatchTarget(selected?.targetPath)
     ? selected.targetPath : null;
-  const repairTargetPaths = batchRuleId ? actionable.map(item => item.targetPath) :
+  const repairTargetPaths = batchRuleId ? actionable.map(item => item.targetPath).sort() :
     (deterministicTarget ? [deterministicTarget] : (aiTarget ? [aiTarget] : []));
   const repairTarget = repairTargetPaths[0] || null;
   const repairable = repairTargetPaths.length > 0 &&
@@ -180,6 +180,23 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
       inspect_paths: repairable ? repairTargetPaths : ["@app-inventory"]
     },
     repairability,
+    ...(diagnosticVerification && typeof diagnosticVerification === "object" ? {
+      diagnostic_verification: {
+        status: diagnosticVerification.status,
+        base_sha: diagnosticVerification.base_sha,
+        target_path: diagnosticVerification.target_path,
+        finding_code: diagnosticVerification.finding_code,
+        digest: diagnosticVerification.digest,
+        ...(Array.isArray(diagnosticVerification.targets) ? {
+          targets: diagnosticVerification.targets.map(target => ({
+            target_path: target.target_path,
+            finding_code: target.finding_code,
+            rule_id: target.rule_id,
+            source_sha256: target.source_sha256
+          }))
+        } : {})
+      }
+    } : {}),
     findings: actionable.slice(0, 5).map(item => ({
       repairability: classifyGithubNativeFinding(item),
       severity: item.severity === "high" ? "high" : "medium",

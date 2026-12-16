@@ -1,0 +1,233 @@
+/**
+ * Executes one allowlisted GitHub-native task from the checked-out repository.
+ * No D1, AI, network access, deployment, merge, or user-provided shell commands.
+ */
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync, statSync, lstatSync, realpathSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
+import {
+  claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
+  recoverExpiredGithubNativeTaskLeases, githubNativeTaskQueueSummary
+} from "./intelligence-github-native-task-queue.mjs";
+
+const ROOT = () => process.cwd();
+function checkedOutSha() {
+  const result = spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT(), encoding: "utf8", timeout: 5000 });
+  return result.status === 0 ? result.stdout.trim() : (process.env.GITHUB_SHA || "");
+}
+const SAFE_ROOTS = ["scripts", "src", "tests"];
+const MAX_FILE_BYTES = 256 * 1024;
+const MAX_FILES = 80;
+const SECRET_PATTERNS = [
+  /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
+  /\bgh[pousr]_[A-Za-z0-9]{30,}\b/,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /(?:api[_-]?key|client[_-]?secret|access[_-]?token)\s*[:=]\s*["'][^"'\s]{12,}["']/i
+];
+
+function safeFile(path) {
+  if (typeof path !== "string" || !path || path.startsWith("/") || path.includes("\\") ||
+      path.split("/").some(part => !part || part === "." || part === "..")) {
+    throw new Error("invalid_inspection_path");
+  }
+  const full = resolve(ROOT(), path);
+  const root = SAFE_ROOTS.map(name => resolve(ROOT(), name))
+    .find(candidate => full.startsWith(candidate + "/"));
+  if (!root) throw new Error("path_outside_allowlist");
+  const linkInfo = lstatSync(full);
+  if (linkInfo.isSymbolicLink() || (!linkInfo.isFile() && !linkInfo.isDirectory()) ||
+      (linkInfo.isFile() && linkInfo.size > MAX_FILE_BYTES)) {
+    throw new Error("file_not_regular_or_too_large");
+  }
+  const real = realpathSync(full);
+  const realRoot = realpathSync(root);
+  if (!real.startsWith(realRoot + "/")) throw new Error("resolved_path_outside_allowlist");
+  return real;
+}
+function walk(dir, out = []) {
+  if (out.length >= MAX_FILES) return out;
+  let entries;
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return out; }
+  for (const entry of entries.sort((a,b) => a.name.localeCompare(b.name))) {
+    if (out.length >= MAX_FILES) break;
+    if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
+    const full = join(dir, entry.name);
+    if (entry.isSymbolicLink()) continue;
+    if (entry.isDirectory()) walk(full, out);
+    else if (entry.isFile() && /\.(?:mjs|js|cjs|json|ts)$/.test(entry.name)) out.push(full);
+  }
+  return out;
+}
+function inspect(paths, { ignoreMissing = false } = {}) {
+  const files = paths.flatMap(path => {
+    let full;
+    try { full = safeFile(path); }
+    catch (error) {
+      if (ignoreMissing && error?.code === "ENOENT") return [];
+      throw error;
+    }
+    return statSync(full).isDirectory() ? walk(full) : [full];
+  }).slice(0, MAX_FILES);
+  const records = files.map(full => {
+    const content = readFileSync(full, "utf8");
+    return { path: relative(ROOT(), full).replaceAll("\\", "/"), bytes: Buffer.byteLength(content), lines: content.split("\n").length, sha256: createHash("sha256").update(content).digest("hex") };
+  });
+  return { files: records, total_files: records.length, total_bytes: records.reduce((n,x)=>n+x.bytes,0) };
+}
+function securityAudit(paths = SAFE_ROOTS) {
+  const inventory = inspect(paths);
+  const findings = [];
+  for (const file of inventory.files) {
+    const content = readFileSync(resolve(ROOT(), file.path), "utf8");
+    for (const pattern of SECRET_PATTERNS) {
+      if (pattern.test(content)) findings.push({ path: file.path, rule: "possible_hardcoded_secret" });
+    }
+  }
+  return { files_scanned: inventory.total_files, findings };
+}
+function qualityCheck() {
+  const packagePath = resolve(ROOT(), "package.json");
+  let packageJson = null;
+  try { packageJson = JSON.parse(readFileSync(packagePath, "utf8")); } catch {}
+  const findings = [];
+  if (!packageJson || typeof packageJson !== "object") findings.push("package_json_missing_or_invalid");
+  if (packageJson && (!packageJson.scripts || typeof packageJson.scripts !== "object")) findings.push("package_scripts_missing");
+  return { package_json_valid: Boolean(packageJson), findings };
+}
+function runTests(baseSha) {
+  const actualSha = checkedOutSha();
+  if (actualSha && actualSha !== baseSha) throw new Error("checked_out_sha_mismatch");
+  const testFiles = SAFE_ROOTS.flatMap(root => walk(resolve(ROOT(), root)))
+    .filter(path => /(?:^|\/)[^/]+\.test\.(?:mjs|js|cjs)$/.test(path))
+    .sort().slice(0, 40);
+  if (!testFiles.length) return { passed: false, error_code: "no_allowlisted_tests_found" };
+  const relativeFiles = testFiles.map(path => relative(ROOT(), path));
+  const result = spawnSync(process.execPath, ["--test", ...relativeFiles], {
+    cwd: ROOT(), encoding: "utf8", timeout: 8 * 60 * 1000,
+    maxBuffer: 2 * 1024 * 1024, env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
+  });
+  return {
+    passed: result.status === 0,
+    exit_code: result.status,
+    timed_out: result.error?.code === "ETIMEDOUT",
+    test_files: relativeFiles,
+    stdout_tail: String(result.stdout || "").slice(-6000),
+    stderr_tail: String(result.stderr || "").slice(-3000)
+  };
+}
+export function executeGithubNativeTask(task) {
+  if (!task || task.requires_ai !== false || task.requires_d1 !== false) throw new Error("task_quota_policy_violation");
+  const actualSha = checkedOutSha();
+  if (actualSha && task.base_sha !== actualSha) throw new Error("task_base_sha_mismatch");
+  switch (task.action_type) {
+    case "inspect_repository":
+      return { success: true, evidence: { verified: true, baseSha: task.base_sha, ...inspect(task.payload.paths) } };
+    case "source_security_audit": {
+      const audit = securityAudit();
+      return { success: audit.findings.length === 0, evidence: { verified: true, baseSha: task.base_sha, ...audit } };
+    }
+    case "repository_quality_check": {
+      const quality = qualityCheck();
+      return { success: quality.findings.length === 0, evidence: { verified: true, baseSha: task.base_sha, ...quality } };
+    }
+    case "diagnostic_finding_inspection": {
+      // A missing exact target is evidence for an inconclusive batch, not a
+      // runner crash. Other unsafe-path failures remain fail-closed exceptions.
+      const inspected = inspect(task.payload.paths, { ignoreMissing: true });
+      const codes = task.payload.diagnostic?.findingCodes || [];
+      let verification = { status: "inconclusive", checks: [], reason: "no_supported_verifier_for_finding_code" };
+      const deterministicRuleByCode = {
+        standalone_debugger_statement: "remove-standalone-debugger-v1",
+        single_trailing_whitespace_line: "trim-single-line-trailing-whitespace-v1",
+        single_standalone_console_debug: "remove-standalone-console-debug-v1",
+        single_standalone_console_log: "remove-standalone-console-log-v1",
+        single_standalone_console_info: "remove-standalone-console-info-v1",
+        single_standalone_console_warn: "remove-standalone-console-warn-v1",
+        single_standalone_console_error: "remove-standalone-console-error-v1"
+      };
+      const deterministicCode = codes.length === 1 ? codes[0] : null;
+      const deterministicRuleId = deterministicRuleByCode[deterministicCode];
+      if (deterministicRuleId) {
+        const targetPaths = Array.isArray(task.payload.diagnostic?.targetPaths)
+          ? task.payload.diagnostic.targetPaths : [task.payload.diagnostic?.targetPath];
+        const safeTargets = targetPaths.length >= 1 && targetPaths.length <= 4 &&
+          new Set(targetPaths).size === targetPaths.length &&
+          targetPaths.every(path => typeof path === "string" && task.payload.paths.includes(path) &&
+            inspected.files.some(file => file.path === path));
+        if (safeTargets) {
+          const checks = targetPaths.map(targetPath => {
+            const candidate = inspected.files.find(file => file.path === targetPath);
+            const proposal = buildDeterministicRepairPatch({
+              ruleId: deterministicRuleId, baseSha: task.base_sha,
+              targetPath, source: readFileSync(safeFile(candidate.path), "utf8")
+            });
+            return { path: targetPath, ruleId: deterministicRuleId,
+              matchedCount: proposal.ok ? 1 : 0, sourceSha256: candidate.sha256,
+              passed: proposal.ok, ...(proposal.ok ? {} : { reason: proposal.code }) };
+          });
+          verification = checks.every(check => check.passed)
+            ? { status: "confirmed", checks }
+            : { status: "inconclusive", checks, reason: "batch_preflight_failed" };
+        } else {
+          verification = { status: "inconclusive", checks: [], reason: "batch_targets_missing_unsafe_or_uninspected" };
+        }
+      } else if (codes.includes("critical_source_syntax_invalid")) {
+        const targetPath = task.payload.diagnostic?.targetPath;
+        const candidate = typeof targetPath === "string" &&
+          task.payload.paths.length === 1 && task.payload.paths[0] === targetPath
+          ? inspected.files.find(file => file.path === targetPath) : null;
+        const candidates = candidate && /\.(?:mjs|js|cjs)$/.test(candidate.path) ? [candidate] : [];
+        if (candidates.length) {
+          const checks = candidates.map(file => {
+            const result = spawnSync(process.execPath, ["--check", resolve(ROOT(), file.path)], {
+              cwd: ROOT(), encoding: "utf8", timeout: 15000,
+              maxBuffer: 128 * 1024, env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
+            });
+            return { path: file.path, passed: result.status === 0,
+              error_code: result.error?.code || null, exit_code: result.status,
+              stderr: String(result.stderr || "").slice(-1200) };
+          });
+          const syntaxErrors = checks.filter(check =>
+            check.error_code === null && check.exit_code === 1 &&
+            /(?:SyntaxError:|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(check.stderr)
+          );
+          verification = { status: checks.every(check => check.passed) ? "not_reproduced" :
+            syntaxErrors.length === checks.length ? "confirmed" :
+            syntaxErrors.length > 0 && checks.some(check => check.passed) ? "partially_verified" :
+            "inconclusive", checks };
+        } else {
+          verification = { status: "inconclusive", checks: [], reason: "exact_syntax_target_missing_or_uninspected" };
+        }
+      }
+      const verificationAccepted = verification.status === "confirmed" ||
+        verification.status === "not_reproduced";
+      return { success: verificationAccepted, evidence: { verified: true, baseSha: task.base_sha,
+        diagnostic: task.payload.diagnostic, verification, ...inspected } };
+    }
+    case "run_repository_tests": {
+      if (task.payload.baseSha !== task.base_sha) throw new Error("test_base_sha_mismatch");
+      const tests = runTests(task.base_sha);
+      return { success: tests.passed, evidence: { verified: true, baseSha: task.base_sha, ...tests } };
+    }
+    default: throw new Error("action_not_allowlisted");
+  }
+}
+export function runOneGithubNativeTask() {
+  recoverExpiredGithubNativeTaskLeases();
+  const claim = claimNextGithubNativeTask();
+  if (!claim) return { executed: false, reason: "queue_empty", summary: githubNativeTaskQueueSummary() };
+  try {
+    const result = executeGithubNativeTask(claim.task);
+    if (result.success) completeGithubNativeTask(claim.task.id, claim.lease_token, result);
+    else failGithubNativeTask(claim.task.id, claim.lease_token, "task_checks_failed", JSON.stringify(result.evidence).slice(0, 500));
+    return { executed: true, taskId: claim.task.id, status: result.success ? "completed" : "failed", result };
+  } catch (error) {
+    failGithubNativeTask(claim.task.id, claim.lease_token, "executor_error", String(error?.message || error));
+    return { executed: true, taskId: claim.task.id, status: "failed", error_code: "executor_error" };
+  }
+}
+if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {
+  console.log(JSON.stringify(runOneGithubNativeTask()));
+}

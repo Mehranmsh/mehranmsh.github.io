@@ -1,0 +1,127 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  createGithubNativeTask, enqueueGithubNativeTask, claimNextGithubNativeTask,
+  completeGithubNativeTask, failGithubNativeTask, recoverExpiredGithubNativeTaskLeases,
+  validateGithubNativeTask, githubNativeTaskQueueSummary
+} from "./intelligence-github-native-task-queue.mjs";
+
+const sha = "a".repeat(40);
+function task(overrides = {}) {
+  return createGithubNativeTask({
+    id: "task-001", idempotency_key: "idem-001", title: "Inspect repository",
+    objective: "Inspect selected repository sources and record verified evidence.",
+    action_type: "inspect_repository", payload: { paths: ["scripts/example.mjs"] },
+    base_sha: sha, ...overrides
+  });
+}
+function isolated(run) {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-github-task-queue-"));
+  try { process.chdir(root); return run(); }
+  finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+}
+
+test("task envelope rejects D1, AI, and unallowlisted actions", () => {
+  const valid = task();
+  assert.equal(validateGithubNativeTask(valid).valid, true);
+  assert.equal(validateGithubNativeTask({ ...valid, requires_d1: true }).reason, "quota_policy_violation");
+  assert.equal(validateGithubNativeTask({ ...valid, requires_ai: true }).reason, "quota_policy_violation");
+  assert.equal(validateGithubNativeTask({ ...valid, action_type: "service_health_report" }).reason, "action_not_allowlisted");
+  assert.throws(() => task({ action_type: "arbitrary_shell" }), /action_not_allowlisted/);
+});
+
+test("task payloads are action-specific, path-bounded, and SHA-pinned", () => {
+  assert.throws(() => task({ payload: { paths: ["../../worker.js"] } }), /invalid_inspection_paths/);
+  assert.throws(() => task({ action_type: "run_repository_tests", payload: { baseSha: "b".repeat(40) } }), /test_sha_mismatch/);
+  assert.throws(() => task({ action_type: "source_security_audit", payload: { command: "rm -rf" } }), /unexpected_action_payload_fields/);
+});
+
+test("syntax diagnostics require one exact allowlisted JavaScript target", () => {
+  const valid = createGithubNativeTask({
+    id: "syntax-task", idempotency_key: "syntax-idem", title: "Verify syntax target",
+    objective: "Verify the exact source file reported by diagnosis.",
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/example.mjs"], diagnostic: {
+      rootCauseKey: "source_syntax", findingCodes: ["critical_source_syntax_invalid"],
+      severity: "high", targetPath: "scripts/example.mjs", digest: "f".repeat(64)
+    }},
+    base_sha: sha
+  });
+  assert.equal(validateGithubNativeTask(valid).valid, true);
+  assert.throws(() => createGithubNativeTask({ ...valid, id: "bad-syntax", idempotency_key: "bad-syntax-idem",
+    payload: { ...valid.payload, diagnostic: { ...valid.payload.diagnostic, targetPath: "scripts/other.mjs" } }
+  }), /invalid_exact_diagnostic_target_path/);
+  assert.throws(() => createGithubNativeTask({ ...valid, id: "missing-syntax", idempotency_key: "missing-syntax-idem",
+    payload: { ...valid.payload, diagnostic: { ...valid.payload.diagnostic, targetPath: undefined } }
+  }), /invalid_exact_diagnostic_target_path/);
+});
+
+test("enqueue is idempotent across queue states", () => isolated(() => {
+  const first = enqueueGithubNativeTask(task());
+  const second = enqueueGithubNativeTask(task({ id: "task-002" }));
+  assert.equal(first.created, true);
+  assert.equal(second.duplicate, true);
+  assert.equal(second.taskId, "task-001");
+  assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 1, leased: 0, completed: 0, failed: 0 });
+}));
+
+test("claim issues a bounded lease and only its token can complete", () => isolated(() => {
+  enqueueGithubNativeTask(task());
+  const claim = claimNextGithubNativeTask({ now: 1_800_000_000_000, leaseMs: 60_000 });
+  assert.equal(claim.task.status, "leased");
+  assert.equal(claim.task.attempts, 1);
+  assert.equal(completeGithubNativeTask("task-001", "wrong-token", { success: true, evidence: { verified: true } }).reason, "lease_token_mismatch");
+  assert.throws(() => completeGithubNativeTask("task-001", claim.lease_token, { success: true }), /verified_success_evidence/);
+  assert.equal(completeGithubNativeTask("task-001", claim.lease_token, { success: true, evidence: { verified: true, baseSha: sha } }).updated, true);
+  assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 0, completed: 1, failed: 0 });
+}));
+
+test("expired leases are retried then terminally failed at the attempt limit", () => isolated(() => {
+  enqueueGithubNativeTask(task({ max_attempts: 1 }));
+  const claim = claimNextGithubNativeTask({ now: 1_800_000_000_000, leaseMs: 30_000 });
+  const recovered = recoverExpiredGithubNativeTaskLeases({ now: 1_800_000_100_000 });
+  assert.deepEqual(recovered, [{ taskId: "task-001", status: "failed" }]);
+  assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 0, completed: 0, failed: 1 });
+  assert.equal(failGithubNativeTask("task-001", claim.lease_token, "late_failure").reason, "lease_not_found");
+}));
+
+test("queue refuses oversized results and malformed task identity", () => isolated(() => {
+  const valid = task();
+  assert.equal(validateGithubNativeTask({ ...valid, id: "../escape" }).reason, "invalid_task_identity");
+  enqueueGithubNativeTask(valid);
+  const claim = claimNextGithubNativeTask();
+  assert.throws(() => completeGithubNativeTask(valid.id, claim.lease_token, {
+    success: true, evidence: { verified: true }, payload: "x".repeat(21_000)
+  }), /task_result_too_large/);
+}));
+
+test("an interrupted atomic claim is recovered instead of stranded in leased state", () => isolated(() => {
+  const valid = task();
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  writeFileSync("intelligence/github-native/tasks/leased/task-001.json", JSON.stringify({
+    ...valid, status: "queued", attempts: 1
+  }));
+  assert.deepEqual(recoverExpiredGithubNativeTaskLeases({ now: 1_800_000_000_000 }), [
+    { taskId: "task-001", status: "queued" }
+  ]);
+  assert.equal(claimNextGithubNativeTask({ now: 1_800_000_000_000 }).task.status, "leased");
+}));
+
+test("a terminal record wins over a stale duplicate lease", () => isolated(() => {
+  const valid = task();
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  mkdirSync("intelligence/github-native/tasks/completed", { recursive: true });
+  writeFileSync("intelligence/github-native/tasks/leased/task-001.json", JSON.stringify({
+    ...valid, status: "leased", lease_token: "stale", lease_expires_at: "2020-01-01T00:00:00.000Z"
+  }));
+  writeFileSync("intelligence/github-native/tasks/completed/task-001.json", JSON.stringify({
+    ...valid, status: "completed", result: { success: true }
+  }));
+  assert.deepEqual(recoverExpiredGithubNativeTaskLeases({ now: 1_800_000_000_000 }), []);
+  assert.equal(githubNativeTaskQueueSummary().completed, 1);
+  assert.equal(githubNativeTaskQueueSummary().queued, 0);
+}));
