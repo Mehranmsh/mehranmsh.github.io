@@ -337,8 +337,9 @@ export function executeGithubNativeTask(task) {
               task.payload.diagnostic.sourceTargetPath, task.payload.paths, task.base_sha)
           : verifyExactTestTarget(task.payload.diagnostic.testTargetPath, task.payload.paths, task.base_sha);
       }
-      const verificationAccepted = verification.status === "confirmed" ||
-        verification.status === "not_reproduced";
+      const verificationAccepted = (verification.status === "confirmed" ||
+        verification.status === "not_reproduced") &&
+        (isTestAuthoringFailure || inspected.scan_complete === true);
       if (isTestAuthoringFailure && verificationAccepted) inspected = inspect(task.payload.paths);
       return { success: verificationAccepted, evidence: { verified: verificationAccepted, baseSha: task.base_sha,
         diagnostic: task.payload.diagnostic, verification, ...inspected } };
