@@ -186,7 +186,15 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         base_sha: diagnosticVerification.base_sha,
         target_path: diagnosticVerification.target_path,
         finding_code: diagnosticVerification.finding_code,
-        digest: diagnosticVerification.digest
+        digest: diagnosticVerification.digest,
+        ...(Array.isArray(diagnosticVerification.targets) ? {
+          targets: diagnosticVerification.targets.map(target => ({
+            target_path: target.target_path,
+            finding_code: target.finding_code,
+            rule_id: target.rule_id,
+            source_sha256: target.source_sha256
+          }))
+        } : {})
       }
     } : {}),
     findings: actionable.slice(0, 5).map(item => ({
