@@ -97,6 +97,34 @@ function qualityCheck() {
   if (packageJson && (!packageJson.scripts || typeof packageJson.scripts !== "object")) findings.push("package_scripts_missing");
   return { package_json_valid: Boolean(packageJson), findings };
 }
+function verifyExactTestAuthoringSourceTarget(sourceTargetPath, paths, baseSha) {
+  if (checkedOutSha() && checkedOutSha() !== baseSha) {
+    return { status: "inconclusive", reason: "checked_out_sha_mismatch", checks: [] };
+  }
+  if (typeof sourceTargetPath !== "string" ||
+      !/^scripts\/.+\.(?:mjs|js|cjs)$/.test(sourceTargetPath) ||
+      /\.test\.(?:mjs|js|cjs)$/.test(sourceTargetPath) ||
+      !Array.isArray(paths) || paths.length !== 1 || paths[0] !== sourceTargetPath) {
+    return { status: "inconclusive", reason: "exact_test_authoring_source_missing_or_not_allowlisted", checks: [] };
+  }
+  let fullPath;
+  try { fullPath = safeFile(sourceTargetPath); }
+  catch (error) {
+    return { status: "inconclusive", reason: error?.message || "unsafe_test_authoring_source", checks: [] };
+  }
+  const content = readFileSync(fullPath, "utf8");
+  return {
+    status: "confirmed",
+    checks: [{
+      path: sourceTargetPath,
+      exists: true,
+      bytes: Buffer.byteLength(content, "utf8"),
+      sha256: createHash("sha256").update(content).digest("hex"),
+      generatedTestArtifactExpectedToBeEphemeral: true
+    }]
+  };
+}
+
 function verifyExactTestTarget(testTargetPath, paths, baseSha) {
   if (checkedOutSha() && checkedOutSha() !== baseSha) return { status: "inconclusive", reason: "checked_out_sha_mismatch", checks: [] };
   if (typeof testTargetPath !== "string" || !isAllowedTestAuthoringTarget(testTargetPath) ||
@@ -244,7 +272,10 @@ export function executeGithubNativeTask(task) {
           verification = { status: "inconclusive", checks: [], reason: "exact_syntax_target_missing_or_uninspected" };
         }
       } else if (isTestAuthoringFailure) {
-        verification = verifyExactTestTarget(task.payload.diagnostic.testTargetPath, task.payload.paths, task.base_sha);
+        verification = task.payload.diagnostic?.sourceTargetPath
+          ? verifyExactTestAuthoringSourceTarget(
+              task.payload.diagnostic.sourceTargetPath, task.payload.paths, task.base_sha)
+          : verifyExactTestTarget(task.payload.diagnostic.testTargetPath, task.payload.paths, task.base_sha);
       }
       const verificationAccepted = verification.status === "confirmed" ||
         verification.status === "not_reproduced";

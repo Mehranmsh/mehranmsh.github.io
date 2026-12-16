@@ -69,14 +69,22 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       finding?.targetKind === "test" && typeof finding.targetPath === "string" &&
       isQueueInspectionPath(finding.targetPath) && /^scripts\/.+\.test\.(?:mjs|js)$/.test(finding.targetPath))
     .map(finding => finding.targetPath))].sort();
+  const sourceTargets = [...new Set((candidate.findingTargets || [])
+    .filter(finding => finding?.code === "recent_github_native_mission_failure" &&
+      finding?.targetKind === "source" && typeof finding.targetPath === "string" &&
+      isQueueInspectionPath(finding.targetPath) && /^scripts\/.+\.(?:mjs|js|cjs)$/.test(finding.targetPath) &&
+      !/\.test\.(?:mjs|js|cjs)$/.test(finding.targetPath))
+    .map(finding => finding.targetPath))].sort();
   const targetPath = exactCode ? exactTargets[0] : undefined;
   const testTargetPath = testAuthoringFailure ? testTargets[0] : undefined;
+  const sourceTargetPath = testAuthoringFailure ? sourceTargets[0] : undefined;
   const eligibleTargets = [...new Set(candidate.affectedTargets.filter(path => isQueueInspectionPath(path)))].sort();
   const paths = exactCode ? (batchTargets.length ? batchTargets : (targetPath ? [targetPath] : []))
-    : testAuthoringFailure ? (testTargetPath ? [testTargetPath] : []) : eligibleTargets.slice(0, 6);
+    : testAuthoringFailure ? (sourceTargetPath ? [sourceTargetPath] : []) : eligibleTargets.slice(0, 6);
   if (exactCode && findingCodes.length !== 1) return { queued: false, reason: "diagnostic_code_not_isolated" };
-  if (testAuthoringFailure && (!testTargetPath || testTargets.length !== 1)) {
-    return { queued: false, reason: "exact_test_target_missing_or_ambiguous" };
+  if (testAuthoringFailure && (!testTargetPath || testTargets.length !== 1 ||
+      !sourceTargetPath || sourceTargets.length !== 1)) {
+    return { queued: false, reason: "exact_source_or_test_target_missing_or_ambiguous" };
   }
   if (!paths.length || !findingCodes.length || !/^[a-z0-9_:-]{1,100}$/.test(candidate.rootCauseKey || "")) {
     return { queued: false, reason: "diagnostic_provenance_incomplete" };
@@ -89,7 +97,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     ...(targetPath ? { targetPath } : {}),
     ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}),
     ...(testTargetPath ? { testTargetPath } : {}),
-    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes, ...(failureCodes.length ? { failureCodes } : {}), paths, targetPath: targetPath || null, ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}), testTargetPath: testTargetPath || null })).digest("hex")
+    ...(sourceTargetPath ? { sourceTargetPath } : {}),
+    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes, ...(failureCodes.length ? { failureCodes } : {}), paths, targetPath: targetPath || null, ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}), testTargetPath: testTargetPath || null, sourceTargetPath: sourceTargetPath || null })).digest("hex")
   };
   const task = createGithubNativeTask({
     id: "diag-" + runId,

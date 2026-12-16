@@ -137,16 +137,17 @@ test("queues medium test-authoring failures using their exact source target", ()
       baseSha, findingGroups: [{ rootCauseKey: "test_authoring", maxSeverity: "medium",
         findingCodes: ["recent_github_native_mission_failure"],
         failureCodes: ["isolated_test_authoring_failed"],
-        affectedTargets: ["src/application.js", "scripts/application.test.mjs"],
+        affectedTargets: ["scripts/application.mjs", "scripts/application.test.mjs"],
         findingTargets: [
-          { code: "recent_github_native_mission_failure", targetPath: "src/application.js", targetKind: "source", severity: "medium" },
+          { code: "recent_github_native_mission_failure", targetPath: "scripts/application.mjs", targetKind: "source", severity: "medium" },
           { code: "recent_github_native_mission_failure", targetPath: "scripts/application.test.mjs", targetKind: "test", severity: "medium" }
         ] }]
     }});
     assert.equal(result.queued, true);
     const file = readdirSync("intelligence/github-native/tasks/queued")[0];
     const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
-    assert.deepEqual(task.payload.paths, ["scripts/application.test.mjs"]);
+    assert.deepEqual(task.payload.paths, ["scripts/application.mjs"]);
+    assert.equal(task.payload.diagnostic.sourceTargetPath, "scripts/application.mjs");
     assert.equal(task.payload.diagnostic.testTargetPath, "scripts/application.test.mjs");
     assert.equal(task.payload.diagnostic.rootCauseKey, "test_authoring");
     assert.deepEqual(task.payload.diagnostic.findingCodes, ["recent_github_native_mission_failure"]);
@@ -168,7 +169,7 @@ test("hands a real isolated test-authoring failure through diagnostics and clust
         id: "evolution-integration1",
         created_at: "2026-12-16T00:00:00.000Z",
         scope: {
-          source_target_path: "src/application.js",
+          source_target_path: "scripts/application.mjs",
           test_target_path: "scripts/application.test.mjs"
         },
         outcome: { error: "isolated_new_test_not_verified_pass" }
@@ -184,7 +185,8 @@ test("hands a real isolated test-authoring failure through diagnostics and clust
     assert.equal(result.inspected_paths, 1);
     const file = readdirSync("intelligence/github-native/tasks/queued")[0];
     const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
-    assert.deepEqual(task.payload.paths, ["scripts/application.test.mjs"]);
+    assert.deepEqual(task.payload.paths, ["scripts/application.mjs"]);
+    assert.equal(task.payload.diagnostic.sourceTargetPath, "scripts/application.mjs");
     assert.equal(task.payload.diagnostic.testTargetPath, "scripts/application.test.mjs");
     assert.equal(task.payload.diagnostic.rootCauseKey, "test_authoring");
     assert.deepEqual(task.payload.diagnostic.findingCodes, ["recent_github_native_mission_failure"]);

@@ -50,7 +50,7 @@ function validatePayload(actionType, payload) {
         new Set(payload.paths).size !== payload.paths.length ||
         !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes("..")) ||
         !payload.diagnostic || typeof payload.diagnostic !== "object" || Array.isArray(payload.diagnostic) ||
-        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "failureCodes", "severity", "digest", "targetPath", "targetPaths", "testTargetPath"].includes(key)) ||
+        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "failureCodes", "severity", "digest", "targetPath", "targetPaths", "testTargetPath", "sourceTargetPath"].includes(key)) ||
         !/^[a-z0-9_:-]{1,100}$/.test(payload.diagnostic.rootCauseKey || "") ||
         !Array.isArray(payload.diagnostic.findingCodes) || payload.diagnostic.findingCodes.length < 1 || payload.diagnostic.findingCodes.length > 5 ||
         !payload.diagnostic.findingCodes.every(code => /^[a-z0-9_:-]{1,100}$/.test(code)) ||
@@ -85,7 +85,14 @@ function validatePayload(actionType, payload) {
         (!payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") ||
          typeof payload.diagnostic.testTargetPath !== "string" ||
          !/^scripts\/[A-Za-z0-9_./-]{1,180}\.test\.(?:mjs|js)$/.test(payload.diagnostic.testTargetPath) ||
-         !payload.paths.includes(payload.diagnostic.testTargetPath) || payload.paths.length !== 1)) return "invalid_exact_test_target_path";
+         (payload.diagnostic.sourceTargetPath === undefined &&
+          (payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.testTargetPath)))) return "invalid_exact_test_target_path";
+    if (payload.diagnostic.sourceTargetPath !== undefined &&
+        (!payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") ||
+         typeof payload.diagnostic.sourceTargetPath !== "string" ||
+         !/^scripts\/[A-Za-z0-9_./-]{1,180}\.(?:mjs|js|cjs)$/.test(payload.diagnostic.sourceTargetPath) ||
+         /\.test\.(?:mjs|js|cjs)$/.test(payload.diagnostic.sourceTargetPath) ||
+         payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.sourceTargetPath)) return "invalid_exact_test_source_target_path";
     if (payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") &&
         payload.diagnostic.testTargetPath === undefined) return "missing_exact_test_target_path";
     return null;

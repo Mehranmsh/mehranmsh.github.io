@@ -51,14 +51,25 @@ function persistedBacklogState(currentBaseSha) {
             mission?.mode === "bounded_test_authoring" && mission?.status === "queued" &&
             typeof mission.base_sha === "string" && mission.base_sha !== currentBaseSha;
           if (staleQueuedTestMission) {
-            // Preserve a previously consumed retry when a queued mission becomes
-            // stale before the next tick. Otherwise every base advance could
-            // silently reset the retry counter and create an unbounded AI loop.
-            const attempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
-            if (attempt > 0) {
-              const previous = transientFailures.get(backlogId) || [];
-              previous.push({ baseSha: String(mission.base_sha || ""), attempt });
-              transientFailures.set(backlogId, previous);
+            // The bounded-response fixture failure has an independent one-shot
+            // correction budget. A queued copy can become stale before the
+            // correction executor claims it, so recover that exact mission just
+            // like its failed-state equivalent without resetting general retries.
+            const boundedResponseCorrectionRecovery = mission?.scope?.source_target_path === "scripts/intelligence-bounded-response.mjs" &&
+              mission?.scope?.test_target_path === "scripts/intelligence-bounded-response.test.mjs" &&
+              mission?.ai_correction_used !== true;
+            if (boundedResponseCorrectionRecovery) {
+              correctionRecoveryBacklogs.add(backlogId);
+            } else {
+              // Preserve a previously consumed retry when a queued mission becomes
+              // stale before the next tick. Otherwise every base advance could
+              // silently reset the retry counter and create an unbounded AI loop.
+              const attempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
+              if (attempt > 0) {
+                const previous = transientFailures.get(backlogId) || [];
+                previous.push({ baseSha: String(mission.base_sha || ""), attempt });
+                transientFailures.set(backlogId, previous);
+              }
             }
             continue;
           }
