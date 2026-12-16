@@ -154,11 +154,10 @@ export function buildAssertionCorrectionObjective(objective, evidence = {}) {
   const output = safeFailureText(evidence.stderrTail || evidence.stdoutTail || "").slice(-80);
   const instructions = [
     "One bounded assertion correction only; inspect immutable source and failure evidence.",
-    "Change only the new test file if its assumption conflicts with source.",
-    "For async APIs, use async tests and await calls; assert.rejects checks Promise rejection, assert.doesNotReject checks resolution.",
-    "assert.throws/assert.doesNotThrow are only for synchronous APIs.",
-    "Never change source, weaken/delete assertions, skip tests, or replace behavior checks with smoke tests.",
-    "For readBoundedResponse valid-response fixtures, make UTF-8 body byte length and Content-Length agree, and ensure both are <= maxBytes; choose maxBytes at least as large as the body. Never label an oversized response valid.",
+    "Change only the new test file; never change source.",
+    "For async APIs, use async tests and await calls; assert.rejects checks Promise rejection; assert.doesNotReject checks resolution. assert.throws/assert.doesNotThrow are only for synchronous APIs.",
+    "Never weaken/delete assertions, skip tests, or replace behavior checks with smoke tests.",
+    "readBoundedResponse valid fixture: UTF-8 body byte length and Content-Length must agree and both be <= maxBytes; choose maxBytes >= body bytes. Never label oversized response valid.",
     "If source is defective, keep a meaningful failing assertion. Return complete Node.js tests."
   ].join(" ");
   const context = [
