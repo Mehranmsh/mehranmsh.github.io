@@ -246,6 +246,21 @@ export function createGithubNativeTask(input = {}) {
   return task;
 }
 
+function canonicalTaskIntent(task) {
+  const normalize = value => {
+    if (Array.isArray(value)) return value.map(normalize);
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, normalize(value[key])]));
+  };
+  return JSON.stringify(normalize({
+    title: task.title,
+    objective: task.objective,
+    action_type: task.action_type,
+    payload: task.payload || {},
+    base_sha: task.base_sha
+  }));
+}
+
 export function enqueueGithubNativeTask(input) {
   ensureDirs();
   const task = input?.schema_version === 1 ? input : createGithubNativeTask(input);
@@ -256,6 +271,9 @@ export function enqueueGithubNativeTask(input) {
       const existing = readJson(path);
       if (!existing) continue;
       if (existing.idempotency_key === task.idempotency_key) {
+        if (canonicalTaskIntent(existing) !== canonicalTaskIntent(task)) {
+          throw new Error("task_idempotency_key_conflict");
+        }
         return { created: false, duplicate: true, taskId: existing.id, status: existing.status, path };
       }
       if (existing.id === task.id) throw new Error("task_id_conflict");
