@@ -4,7 +4,7 @@
  */
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync, lstatSync, realpathSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
 import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
@@ -243,6 +243,46 @@ export function executeGithubNativeTask(task) {
             : { status: "inconclusive", checks, reason: "batch_preflight_failed" };
         } else {
           verification = { status: "inconclusive", checks: [], reason: "batch_targets_missing_unsafe_or_uninspected" };
+        }
+      } else if (codes.length === 1 && codes[0] === "relative_import_target_missing") {
+        const targetPath = task.payload.diagnostic?.targetPath;
+        const specifier = task.payload.diagnostic?.missingSpecifier;
+        const candidate = typeof targetPath === "string" && task.payload.paths.length === 1 &&
+          task.payload.paths[0] === targetPath
+          ? inspected.files.find(file => file.path === targetPath) : null;
+        const safeSpecifier = typeof specifier === "string" &&
+          /^(?:\\.{1,2}\\/)[A-Za-z0-9_./-]{1,180}$/.test(specifier) &&
+          !specifier.split("/").some(part => part === "" || part === ".");
+        if (candidate && safeSpecifier) {
+          const sourcePath = safeFile(candidate.path);
+          const source = readFileSync(sourcePath, "utf8");
+          const quotedImportPresent = source.includes("\"" + specifier + "\"") ||
+            source.includes("'" + specifier + "'");
+          const root = resolve(ROOT());
+          const targetBase = resolve(dirname(sourcePath), specifier);
+          const relativeTarget = relative(root, targetBase);
+          const staysInsideRepository = relativeTarget && !relativeTarget.startsWith(".." + "/") &&
+            relativeTarget !== ".." && !relativeTarget.startsWith("/");
+          if (quotedImportPresent && staysInsideRepository) {
+            const candidates = [
+              targetBase, targetBase + ".mjs", targetBase + ".js",
+              targetBase + ".cjs", targetBase + ".json",
+              join(targetBase, "index.mjs"), join(targetBase, "index.js"),
+              join(targetBase, "index.cjs")
+            ];
+            const targetExists = candidates.some(path => existsSync(path));
+            const check = {
+              path: candidate.path, findingCode: codes[0], missingSpecifier: specifier,
+              sourceSha256: candidate.sha256, missing: !targetExists, passed: !targetExists
+            };
+            verification = targetExists
+              ? { status: "not_reproduced", checks: [check] }
+              : { status: "confirmed", checks: [check] };
+          } else {
+            verification = { status: "inconclusive", checks: [], reason: "relative_import_evidence_not_exact_or_outside_repository" };
+          }
+        } else {
+          verification = { status: "inconclusive", checks: [], reason: "relative_import_target_missing_or_unsafe" };
         }
       } else if (codes.includes("critical_source_syntax_invalid")) {
         const targetPath = task.payload.diagnostic?.targetPath;
