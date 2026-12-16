@@ -52,6 +52,14 @@ function isTestFile(path) {
   return /^test[-_]/i.test(stem) || TEST_SUFFIX.test(stem);
 }
 
+/** A no-export module is eligible only when it exposes an explicit, guarded CLI entrypoint. */
+export function hasObservableCliContract(source) {
+  const content = String(source || "");
+  const guardedEntrypoint = /if\s*\(\s*process\.argv\[1\][\s\S]{0,240}?import\.meta\.url/u.test(content);
+  const observableOutput = /\b(?:console\.(?:log|error|warn)|process\.stdout\.write)\s*\(/u.test(content);
+  return guardedEntrypoint && observableOutput;
+}
+
 export function testTargetPathForSource(path) {
   if (typeof path !== "string" || !path.startsWith("scripts/")) return null;
   const extension = extname(path).toLowerCase();
@@ -156,12 +164,14 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
       aggregateTestCoverage.has(path);
     if (!hasTest && path.startsWith("scripts/")) {
       let sourceHasExports = false;
+      let sourceHasObservableCli = false;
       try {
         const source = readFileSync(join(root, path), "utf8");
         sourceHasExports = /^[\t ]*export(?:\s|\{|\*)/m.test(source);
+        sourceHasObservableCli = hasObservableCliContract(source);
       } catch {}
       uncovered.push({
-        path, capability, sourceHasExports,
+        path, capability, sourceHasExports, sourceHasObservableCli,
         priority: /intelligence-(?:github-native|self-improvement|repair|mission)/i.test(path) ? "high" : "medium"
       });
     }
@@ -198,6 +208,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
           ...(targetPath ? { targetPath } : {}),
           sourcePath: item.path,
           sourceHasExports: item.sourceHasExports === true,
+          sourceHasObservableCli: item.sourceHasObservableCli === true,
           evidence: "No conventionally paired test file was found for " + item.path,
           objective: "Add focused tests for the observed public contracts of " + item.path + "."
         };
