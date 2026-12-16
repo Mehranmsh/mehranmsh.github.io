@@ -133,8 +133,13 @@ export function buildSyntaxCorrectionObjective(objective, evidence = {}) {
     "Preserve the original test objective and all test-authoring restrictions.",
     "Edit only the newly generated test file; never modify source files or weaken, remove, or skip meaningful assertions."
   ].join(" ");
-  return [safeObjective, instructions, stderr ? "Redacted verifier tail: " + stderr : ""]
-    .filter(Boolean).join(" ").slice(0, 780);
+  const objectiveContext = safeObjective.slice(0, 120);
+  const evidencePrefix = stderr ? "Redacted verifier tail: " : "";
+  const fixedLength = instructions.length + (objectiveContext ? objectiveContext.length + 1 : 0) +
+    (evidencePrefix ? evidencePrefix.length : 0);
+  const evidenceContext = stderr.slice(-Math.max(0, 780 - fixedLength));
+  return [objectiveContext, instructions, evidenceContext ? evidencePrefix + evidenceContext : ""]
+    .filter(Boolean).join(" ");
 }
 
 export function buildAssertionCorrectionObjective(objective, evidence = {}) {
