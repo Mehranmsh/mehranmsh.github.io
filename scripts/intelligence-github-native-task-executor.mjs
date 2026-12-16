@@ -271,7 +271,7 @@ export function executeGithubNativeTask(task) {
           task.payload.paths[0] === targetPath
           ? inspected.files.find(file => file.path === targetPath) : null;
         const safeSpecifier = typeof specifier === "string" &&
-          /^(?:\\.{1,2}\\/)[A-Za-z0-9_./-]{1,180}$/.test(specifier) &&
+          /^(?:\.{1,2}\/)[A-Za-z0-9_./-]{1,180}$/.test(specifier) &&
           !specifier.split("/").some((part, index) => part === "" || (part === "." && index !== 0));
         if (candidate && safeSpecifier) {
           const sourcePath = safeFile(candidate.path);
