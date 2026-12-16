@@ -291,6 +291,13 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
       lease_token: null, lease_expires_at: null
     };
     const destination = join(dir(nextStatus), task.id + ".json");
+    if (existsSync(destination)) {
+      // Another recovery/runner may already have materialized this task.
+      // Never replace that canonical record with an older leased snapshot.
+      retireWithMarker(path, ".recovery-conflict");
+      recovered.push({ taskId: task.id, status: "conflict_preserved_existing" });
+      continue;
+    }
     writeAtomic(destination, next);
     retireWithMarker(path, ".recovered");
     recovered.push({ taskId: task.id, status: nextStatus });
@@ -375,6 +382,14 @@ function finishGithubNativeTask(taskId, leaseToken, status, result = {}) {
     lease_token: null, lease_expires_at: null
   };
   const destination = join(dir(status), taskId + ".json");
+  if (existsSync(destination)) {
+    const existing = readJson(destination);
+    if (existing?.id === taskId && existing?.status === status) {
+      retireWithMarker(path, ".finished");
+      return { updated: true, already_finished: true, taskId, status, path: destination };
+    }
+    return { updated: false, reason: "terminal_task_record_conflict", taskId, status };
+  }
   writeAtomic(destination, completed);
   retireWithMarker(path, ".finished");
   return { updated: true, taskId, status, path: destination };
