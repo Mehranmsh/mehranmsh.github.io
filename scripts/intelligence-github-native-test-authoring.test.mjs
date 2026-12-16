@@ -173,16 +173,22 @@ test("does not claim or fail stale queued test-authoring missions", async () => 
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 test("builds a bounded assertion correction objective that preserves meaningful coverage", () => {
-  const objective = buildAssertionCorrectionObjective("Add focused regression tests.", {
-    failedTests: ["returns empty string for invalid maxChars"],
-    stderrTail: "Expected '' but received 'source'."
+  const objective = buildAssertionCorrectionObjective("Cover the source contract", {
+    failedTests: ["expected export mismatch"],
+    stderrTail: "AssertionError: expected true but received false"
   });
-  assert.match(objective, /one bounded assertion-failure correction attempt/i);
-  assert.match(objective, /immutable source file/i);
-  assert.match(objective, /Do not modify source files/i);
-  assert.match(objective, /weaken or delete assertions/i);
-  assert.match(objective, /returns empty string for invalid maxChars/);
   assert.ok(objective.length <= 780);
+  assert.match(objective, /immutable source/);
+  assert.match(objective, /only the newly generated test file/);
+  assert.match(objective, /Never modify source files/);
+  assert.match(objective, /preserve a meaningful failing assertion/);
+  assert.match(objective, /expected export mismatch/);
+
+  const longObjective = buildAssertionCorrectionObjective("x".repeat(800), {});
+  assert.ok(longObjective.length <= 780);
+  assert.match(longObjective, /Never modify source files/);
+  assert.match(longObjective, /weaken or delete assertions/);
+  assert.match(longObjective, /preserve a meaningful failing assertion/);
 });
 
 test("builds a bounded syntax-only correction objective without exposing arbitrary output", () => {
