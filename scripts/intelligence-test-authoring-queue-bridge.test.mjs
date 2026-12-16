@@ -71,18 +71,47 @@ test("selects only the first eligible mission per invocation", () => withQueue(p
   assert.equal(JSON.parse(readFileSync(path, "utf8")).missions.length, 1);
 }));
 
-test("does not duplicate a mission whose prior queue entry is already terminal", () => withQueue(path => {
+test("recovers a same-SHA isolated-test failure once with preserved diagnostics", () => withQueue(path => {
   const state = { schemaVersion: 1, missions: [mission()] };
   const existing = {
     schemaVersion: 1,
     missions: [{
       missionId: "evolution-0123456789abcdef",
+      backlogId: "test_coverage_0123456789ab",
+      baseSha: SHA,
+      targetPath: "scripts/example.test.mjs",
       status: "failed",
-      lastError: "isolated_test_suite_not_verified_pass"
+      lastError: "isolated_test_suite_not_verified_pass",
+      lastDiagnostics: { evidence: { failureClass: "assertion", failedTests: ["expected contract"] } },
+      finishedAt: "2026-12-12T00:00:00.000Z"
     }]
   };
   writeFileSync(path, JSON.stringify(existing));
-  const result = enqueueNextTestAuthoringMission({ missionState: state, queuePath: path, currentBaseSha: SHA });
-  assert.equal(result.enqueued, false);
-  assert.equal(JSON.parse(readFileSync(path, "utf8")).missions.length, 1);
+  const result = enqueueNextTestAuthoringMission({ missionState: state, queuePath: path, currentBaseSha: SHA, queuedAt: "2026-12-13T00:00:00.000Z" });
+  const recovered = JSON.parse(readFileSync(path, "utf8")).missions[0];
+  assert.equal(result.enqueued, true);
+  assert.equal(result.recovered, true);
+  assert.equal(recovered.status, "queued");
+  assert.equal(recovered.testFailureRetries, 1);
+  assert.equal(recovered.lastDiagnostics.evidence.failedTests[0], "expected contract");
+  assert.equal("finishedAt" in recovered, false);
+}));
+
+test("does not recover unrelated, stale, or already retried terminal failures", () => withQueue(path => {
+  const state = { schemaVersion: 1, missions: [mission()] };
+  const variants = [
+    { lastError: "model_output_not_json" },
+    { lastError: "isolated_test_suite_not_verified_pass", baseSha: "c".repeat(40) },
+    { lastError: "isolated_test_suite_not_verified_pass", testFailureRetries: 1 }
+  ];
+  for (const variant of variants) {
+    const existing = { schemaVersion: 1, missions: [{
+      missionId: "evolution-0123456789abcdef", baseSha: SHA, status: "failed",
+      lastDiagnostics: { evidence: { failureClass: "assertion" } }, ...variant
+    }] };
+    writeFileSync(path, JSON.stringify(existing));
+    const result = enqueueNextTestAuthoringMission({ missionState: state, queuePath: path, currentBaseSha: SHA });
+    assert.equal(result.enqueued, false);
+    assert.equal(JSON.parse(readFileSync(path, "utf8")).missions[0].status, "failed");
+  }
 }));
