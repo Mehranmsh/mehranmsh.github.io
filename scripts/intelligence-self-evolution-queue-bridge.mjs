@@ -156,7 +156,7 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
   const selected = plan.selected;
   if (!selected || selected.lane !== "ai_assisted" || selected.requiresAI !== true ||
       !isAllowedTestAuthoringTarget(selected.targetPath) ||
-      !isAllowedInspectionPath(selected.sourcePath) || !selected.sourcePath.startsWith("scripts/") || isTestSourcePath(selected.sourcePath)) {
+      !isAllowedInspectionPath(selected.sourcePath) || isTestSourcePath(selected.sourcePath)) {
     return { queued: false, reason: selected?.reason || "no_eligible_test_authoring_candidate", plan_status: plan.status };
   }
   const mission = {
