@@ -329,6 +329,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m",
       "--cpus", "1", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=64m",
       "--mount", "type=bind,src=" + workspace + ",dst=/workspace,readonly",
+      "--env", "MEHRAN_REPAIR_RUNNER_ISOLATED_TEST=true",
       "--workdir", "/workspace", IMAGE, "sh", "-c",
       "node --check worker.js && " + targetPaths.map(buildRepairTargetValidationCommand).join(" && ") + " && node --test --test-reporter=tap"
     ];
