@@ -893,10 +893,10 @@ export function findSingleTrailingWhitespaceLines(sourceFiles, readSource = path
 /** True only for application source files eligible for diagnostic repair routing. */
 export function isAllowedDiagnosticSourcePath(path) {
   if (typeof path !== "string" || !/\.(?:mjs|js|cjs|py)$/i.test(path) ||
-      path === "worker.js" || isTestSourcePath(path) || !isAllowedPatchPath(path)) return false;
-  // Preserve the established repair scope for ordinary application files.
-  // Intelligence modules require the narrower exact diagnostic-core allowlist.
-  return !/^scripts\/intelligence-/i.test(path) || isAllowedAIPatchTarget(path);
+      isTestSourcePath(path) || !isAllowedPatchPath(path)) return false;
+  // All supported application and Intelligence source paths use the same
+  // repository-wide policy; no scripts/src/pages directory prefix is required.
+  return isAllowedAIPatchTarget(path);
 }
 
 /** Import diagnostics cover every scanned application source; repair eligibility stays separate. */
@@ -1785,7 +1785,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     ? diagnostic.targetPaths : [diagnostic.targetPath];
   if (code === "critical_source_syntax_invalid") {
     if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
-        !/^(?:scripts|src|tests)\/[A-Za-z0-9._/-]{1,180}\.(?:mjs|js|cjs)$/.test(targetPaths[0]) ||
+        !isAllowedDiagnosticSourcePath(targetPaths[0]) ||
         targetPaths[0].split("/").some(part => !part || part === "." || part === "..")) return null;
     const targetPath = targetPaths[0];
     const finding = findings.find(item => item?.code === code &&
@@ -1806,7 +1806,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
   }
   if (code === "relative_import_target_missing") {
     if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
-        !/^scripts\\/[A-Za-z0-9_./-]{1,180}\\.(?:mjs|js|cjs)$/.test(targetPaths[0]) ||
+        !isAllowedDiagnosticSourcePath(targetPaths[0]) ||
         targetPaths[0].split("/").some(part => !part || part === "." || part === "..") ||
         typeof diagnostic.missingSpecifier !== "string" ||
         !/^(?:\\.{1,2}\\/)[A-Za-z0-9_./-]{1,180}$/.test(diagnostic.missingSpecifier)) return null;
@@ -1835,7 +1835,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
   if (targetPaths.length < 1 || targetPaths.length > 4 ||
       new Set(targetPaths).size !== targetPaths.length ||
       targetPaths.some(path => typeof path !== "string" ||
-        !/^(?:scripts|src|tests)\/[A-Za-z0-9._/-]{1,180}$/.test(path) ||
+        !isAllowedPatchPath(path) && !isTestSourcePath(path) ||
         path.split("/").some(part => !part || part === "." || part === ".."))) return null;
   const expectedDigest = createHash("sha256").update(JSON.stringify({
     baseSha, rootCauseKey, findingCodes, paths: targetPaths,
