@@ -594,5 +594,8 @@ test("failed test-authoring missions expose the validated source target for diag
   assert.equal(result.failures[0].repairTargetClass, "valid_non_test_source");
   assert.equal(result.failures[0].repairTargetPath, "src/application.js");
   assert.equal(result.findings[0].targetPath, "src/application.js");
+  assert.equal(result.findings[0].targetKind, "source");
+  assert.equal(result.findings[0].testTargetPath, "scripts/application.test.mjs");
+  assert.equal(result.findings[0].testTargetKind, "test");
   assert.equal(result.findings[0].detail.includes("scripts/application.test.mjs"), false);
 });
