@@ -52,11 +52,11 @@ function walk(dir, out = []) {
   try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return out; }
   for (const entry of entries.sort((a,b) => a.name.localeCompare(b.name))) {
     if (out.length >= MAX_FILES) break;
-    if (entry.name.startsWith(".") || new Set(["node_modules","vendor","dist","build","coverage"]).has(entry.name)) continue;
+    if (new Set([".git",".github",".next",".cache","node_modules","vendor","dist","build","coverage"]).has(entry.name)) continue;
     const full = join(dir, entry.name);
     if (entry.isSymbolicLink()) continue;
     if (entry.isDirectory()) walk(full, out);
-    else if (entry.isFile() && /\.(?:mjs|js|cjs|json|ts)$/.test(entry.name)) out.push(full);
+    else if (entry.isFile() && /\.(?:mjs|js|cjs|json|ts|py|html|css)$/.test(entry.name)) out.push(full);
   }
   return out;
 }
