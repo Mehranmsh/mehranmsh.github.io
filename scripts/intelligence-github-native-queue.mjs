@@ -326,7 +326,7 @@ function missionLifecycleIdentityExists(missionId) {
   for (const directory of directories) {
     if (!existsSync(directory)) continue;
     for (const name of readdirSync(directory)) {
-      const match = name.match(/^(\\d{14})_([A-Za-z0-9][A-Za-z0-9._:-]{0,7})\\.json\\./);
+      const match = name.match(/^(\d{14})_([A-Za-z0-9][A-Za-z0-9._:-]{0,7})\.json\./);
       if (!match || match[2] !== prefix) continue;
       const markerPath = join(directory, name);
       try {
