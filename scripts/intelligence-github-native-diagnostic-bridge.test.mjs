@@ -137,8 +137,11 @@ test("queues medium test-authoring failures using their exact source target", ()
       baseSha, findingGroups: [{ rootCauseKey: "test_authoring", maxSeverity: "medium",
         findingCodes: ["recent_github_native_mission_failure"],
         failureCodes: ["isolated_test_authoring_failed"],
-        affectedTargets: ["src/application.js"],
-        findingTargets: [{ code: "recent_github_native_mission_failure", targetPath: "src/application.js", severity: "medium" }] }]
+        affectedTargets: ["src/application.js", "scripts/application.test.mjs"],
+        findingTargets: [
+          { code: "recent_github_native_mission_failure", targetPath: "src/application.js", targetKind: "source", severity: "medium" },
+          { code: "recent_github_native_mission_failure", targetPath: "scripts/application.test.mjs", targetKind: "test", severity: "medium" }
+        ] }]
     }});
     assert.equal(result.queued, true);
     const file = readdirSync("intelligence/github-native/tasks/queued")[0];
