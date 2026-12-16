@@ -50,10 +50,11 @@ function validatePayload(actionType, payload) {
         new Set(payload.paths).size !== payload.paths.length ||
         !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes("..")) ||
         !payload.diagnostic || typeof payload.diagnostic !== "object" || Array.isArray(payload.diagnostic) ||
-        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "severity", "digest", "targetPath"].includes(key)) ||
+        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "failureCodes", "severity", "digest", "targetPath"].includes(key)) ||
         !/^[a-z0-9_:-]{1,100}$/.test(payload.diagnostic.rootCauseKey || "") ||
         !Array.isArray(payload.diagnostic.findingCodes) || payload.diagnostic.findingCodes.length < 1 || payload.diagnostic.findingCodes.length > 5 ||
         !payload.diagnostic.findingCodes.every(code => /^[a-z0-9_:-]{1,100}$/.test(code)) ||
+        (payload.diagnostic.failureCodes !== undefined && (!Array.isArray(payload.diagnostic.failureCodes) || payload.diagnostic.failureCodes.length < 1 || payload.diagnostic.failureCodes.length > 5 || !payload.diagnostic.failureCodes.every(code => code === "isolated_test_authoring_failed"))) ||
         !["critical", "high", "medium", "low", "info"].includes(payload.diagnostic.severity) ||
         !/^[a-f0-9]{64}$/.test(payload.diagnostic.digest || "")) return "invalid_diagnostic_finding_payload";
     const deterministicRuleCodes = new Set([
