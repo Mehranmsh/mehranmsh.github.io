@@ -73,7 +73,13 @@ export function isBoundedGithubNativeRepairMission(mission) {
   const verifiedTargets = Array.isArray(verification?.targets) ? verification.targets : [{
     target_path: verification?.target_path, finding_code: verification?.finding_code
   }];
-  const batchEvidenceValid = verifiedTargets.length === targetPaths.length &&
+  const legacySingleEvidence = !Array.isArray(verification?.targets) && targetPaths.length === 1 &&
+    verification?.target_path === targetPaths[0] &&
+    mission?.findings?.some(finding =>
+      finding?.code === verification?.finding_code && finding?.targetPath === verification?.target_path
+    );
+  const batchEvidenceValid = legacySingleEvidence || (
+    verifiedTargets.length === targetPaths.length &&
     verifiedTargets.length >= 1 && verifiedTargets.length <= 4 &&
     verifiedTargets.every((target, index) =>
       target?.target_path === targetPaths[index] &&
@@ -83,7 +89,8 @@ export function isBoundedGithubNativeRepairMission(mission) {
       mission?.findings?.some(finding =>
         finding?.code === target.finding_code && finding?.targetPath === target.target_path
       )
-    );
+    )
+  );
   return Boolean(mission && ["bounded_app_repair", "auto_classify"].includes(mission.mode) &&
     Array.isArray(mission.scope?.allowed_actions) &&
     mission.scope.allowed_actions.includes("propose_code_patch") &&
