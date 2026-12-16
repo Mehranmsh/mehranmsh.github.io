@@ -10,7 +10,7 @@ import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repa
 import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
 import {
   claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
-  recoverExpiredGithubNativeTaskLeases, githubNativeTaskQueueSummary
+  githubNativeTaskQueueSummary
 } from "./intelligence-github-native-task-queue.mjs";
 
 const ROOT = () => process.cwd();
@@ -333,7 +333,9 @@ export function executeGithubNativeTask(task) {
 }
 export function runOneGithubNativeTask() {
   const baseSha = checkedOutSha();
-  const claim = claimNextGithubNativeTask({ baseSha });
+  const runId = String(process.env.GITHUB_RUN_ID || "");
+  const preferredTaskId = /^[0-9]{1,24}$/.test(runId) ? "diag-" + runId : "";
+  const claim = claimNextGithubNativeTask({ baseSha, preferredTaskId });
   if (!claim) return { executed: false, reason: "queue_empty", summary: githubNativeTaskQueueSummary() };
   try {
     const result = executeGithubNativeTask(claim.task);
