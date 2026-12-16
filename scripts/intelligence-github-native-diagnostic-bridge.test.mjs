@@ -123,3 +123,28 @@ test("queues a medium-severity deterministic finding only with its exact target 
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
+
+
+test("queues medium test-authoring failures using their exact source target", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-test-failure-bridge-"));
+  try {
+    process.chdir(root);
+    const baseSha = "9".repeat(40);
+    const result = buildDiagnosticInspectionTask({ runId: "97531", diagnostics: {
+      baseSha, findingGroups: [{ rootCauseKey: "test_authoring", maxSeverity: "medium",
+        findingCodes: ["recent_github_native_mission_failure"],
+        failureCodes: ["isolated_test_authoring_failed"],
+        affectedTargets: ["src/application.js"],
+        findingTargets: [{ code: "recent_github_native_mission_failure", targetPath: "src/application.js", severity: "medium" }] }]
+    }});
+    assert.equal(result.queued, true);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.deepEqual(task.payload.paths, ["src/application.js"]);
+    assert.equal(task.payload.diagnostic.rootCauseKey, "test_authoring");
+    assert.deepEqual(task.payload.diagnostic.findingCodes, ["recent_github_native_mission_failure"]);
+    assert.equal(task.requires_ai, false);
+    assert.equal(task.requires_d1, false);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
