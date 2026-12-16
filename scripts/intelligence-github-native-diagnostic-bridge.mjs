@@ -4,6 +4,7 @@
  */
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { runGithubNativeIntelligenceTick } from "./intelligence-github-native-tick.mjs";
 import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 import { createGithubNativeTask, enqueueGithubNativeTask } from "./intelligence-github-native-task-queue.mjs";
@@ -109,7 +110,10 @@ if (process.argv[1]?.endsWith("intelligence-github-native-diagnostic-bridge.mjs"
   const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
   const runId = process.env.GITHUB_RUN_ID;
   if (!runId) throw new Error("github_run_id_required");
-  const diagnostics = runGithubNativeIntelligenceTick({ baseSha, runId, diagnosticsOnly: true });
-  const result = buildDiagnosticInspectionTask({ diagnostics, runId });
+  const diagnosticReport = runGithubNativeIntelligenceTick({ baseSha, runId, diagnosticsOnly: true });
+  const diagnostics = diagnosticReport.diagnostics;
+  const diagnosticsOutput = process.env.GITHUB_NATIVE_DIAGNOSTICS_OUT;
+  if (diagnosticsOutput) writeFileSync(diagnosticsOutput, JSON.stringify({ baseSha, diagnostics }, null, 2));
+  const result = buildDiagnosticInspectionTask({ diagnostics: diagnosticReport, runId });
   process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 }
