@@ -155,8 +155,13 @@ export function executeGithubNativeTask(task) {
       return { success: quality.findings.length === 0, evidence: { verified: true, baseSha: task.base_sha, ...quality } };
     }
     case "diagnostic_finding_inspection": {
-      const inspected = inspect(task.payload.paths);
       const codes = task.payload.diagnostic?.findingCodes || [];
+      const isTestAuthoringFailure = task.payload.diagnostic?.failureCodes?.includes("isolated_test_authoring_failed");
+      // The exact-test verifier owns missing-file and symlink classification for this lane.
+      // Do not let an inventory read throw before it can return a safe inconclusive result.
+      let inspected = isTestAuthoringFailure
+        ? { files: [], total_files: 0, total_bytes: 0 }
+        : inspect(task.payload.paths);
       let verification = { status: "inconclusive", checks: [], reason: "no_supported_verifier_for_finding_code" };
       const deterministicRuleByCode = {
         standalone_debugger_statement: "remove-standalone-debugger-v1",
@@ -217,6 +222,7 @@ export function executeGithubNativeTask(task) {
         verification = verifyExactTestTarget(task.payload.diagnostic.testTargetPath, task.payload.paths, task.base_sha);
       }
       const accepted = ["confirmed", "not_reproduced"].includes(verification.status);
+      if (isTestAuthoringFailure && accepted) inspected = inspect(task.payload.paths);
       return { success: accepted, evidence: { verified: accepted, baseSha: task.base_sha,
         diagnostic: task.payload.diagnostic, verification, ...inspected } };
     }
