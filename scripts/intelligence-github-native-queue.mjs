@@ -58,8 +58,39 @@ function ensureDirs() {
   }
 }
 
+function quarantineCorruptMissionJson(path, raw, reason) {
+  const marker = path + ".corrupt";
+  const evidence = {
+    schema_version: 1, kind: "corrupt_mission_json", original_path: path,
+    quarantined_at: new Date().toISOString(),
+    parse_error: String(reason || "invalid_json").slice(0, 240),
+    original_bytes: Buffer.byteLength(raw),
+    original_content_truncated: Buffer.byteLength(raw) > 500_000,
+    original_content_base64: Buffer.from(raw).subarray(0, 500_000).toString("base64")
+  };
+  const destination = existsSync(marker) ? marker + "." + randomUUID() : marker;
+  writeJson(destination, evidence);
+  try { unlinkSync(path); } catch (error) { if (error?.code !== "ENOENT") throw error; }
+  return destination;
+}
 function readJson(path) {
-  return JSON.parse(readFileSync(path, "utf8"));
+  let raw;
+  try { raw = readFileSync(path, "utf8"); }
+  catch (error) { if (error?.code === "ENOENT") return null; throw error; }
+  try {
+    const value = JSON.parse(raw);
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      quarantineCorruptMissionJson(path, raw, "mission_json_must_be_object");
+      return null;
+    }
+    return value;
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      quarantineCorruptMissionJson(path, raw, error.message);
+      return null;
+    }
+    throw error;
+  }
 }
 
 function writeJson(path, value) {
@@ -85,9 +116,11 @@ export function listGithubNativeMissions(status = "queued") {
     .map(name => {
       const path = join(dir, name);
       const mission = readJson(path);
-      return { path, name, mission };
+      return mission ? { path, name, mission } : null;
     })
+    .filter(Boolean)
     // Enforce durable FIFO by mission creation time, not random UUID filename.
+    // Malformed records are quarantined before sorting and cannot block valid work.
     .sort((a, b) => {
       const aTime = Date.parse(a.mission?.created_at || "");
       const bTime = Date.parse(b.mission?.created_at || "");
