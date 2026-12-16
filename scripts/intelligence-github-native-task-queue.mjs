@@ -46,7 +46,7 @@ function validatePayload(actionType, payload) {
   }
   if (actionType === "diagnostic_finding_inspection") {
     if (keys.length !== 2 || keys.some(key => !["paths", "diagnostic"].includes(key)) ||
-        !Array.isArray(payload.paths) || payload.paths.length < 1 || payload.paths.length > 6 ||
+        !Array.isArray(payload.paths) || payload.paths.length < 1 || payload.paths.length > 24 ||
         new Set(payload.paths).size !== payload.paths.length ||
         !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes("..")) ||
         !payload.diagnostic || typeof payload.diagnostic !== "object" || Array.isArray(payload.diagnostic) ||
