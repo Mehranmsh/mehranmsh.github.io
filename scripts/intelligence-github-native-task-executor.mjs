@@ -114,7 +114,7 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
   const output = String(result.stdout || "") + "\n" + String(result.stderr || "");
   const number = pattern => { const match = output.match(pattern); return match ? Number(match[1]) : null; };
   // Node 20 TAP and newer Node spec reporters use different summary prefixes.
-  const summary = label => new RegExp(String.raw\`^(?:#|ℹ) \${label} (\\d+)$\`, "m");
+  const summary = label => new RegExp("^(?:#|ℹ) " + label + " (\\d+)$", "m");
   const total = number(summary("tests")), passed = number(summary("pass")), failed = number(summary("fail"));
   const timedOut = result.error?.code === "ETIMEDOUT", spawnFailed = Boolean(result.error && !timedOut);
   const failureClass = /does not provide an export named|has no exported member|not exported by/i.test(output) ? "module_export_mismatch"
