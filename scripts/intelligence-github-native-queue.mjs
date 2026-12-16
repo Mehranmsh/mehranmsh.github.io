@@ -317,6 +317,35 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   return { skipped: false, mission };
 }
 
+function missionLifecycleIdentityExists(missionId) {
+  const prefix = missionId.slice(0, 8);
+  const directories = [
+    GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR,
+    GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR
+  ];
+  for (const directory of directories) {
+    if (!existsSync(directory)) continue;
+    for (const name of readdirSync(directory)) {
+      const match = name.match(/^(\\d{14})_([A-Za-z0-9][A-Za-z0-9._:-]{0,7})\\.json\\./);
+      if (!match || match[2] !== prefix) continue;
+      const markerPath = join(directory, name);
+      try {
+        const marker = JSON.parse(readFileSync(markerPath, "utf8"));
+        if (marker?.id === missionId) return true;
+        if (typeof marker?.original_content_base64 === "string") {
+          const original = JSON.parse(Buffer.from(marker.original_content_base64, "base64").toString("utf8"));
+          if (original?.id === missionId) return true;
+        }
+      } catch {
+        // An unreadable lifecycle marker is ambiguous for this eight-character
+        // filename prefix. Fail closed rather than reusing a possibly live ID.
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function enqueueGithubNativeMission(mission) {
   ensureDirs();
   if (!mission || typeof mission !== "object" || Array.isArray(mission) ||
@@ -334,7 +363,8 @@ export function enqueueGithubNativeMission(mission) {
   const path = join(GITHUB_NATIVE_QUEUE_DIR, name);
   const lifecycleStates = ["queued", "awaiting_merge", "completed", "failed"];
   if (lifecycleStates.some(state => listGithubNativeMissions(state)
-      .some(entry => entry.mission.id === mission.id))) {
+      .some(entry => entry.mission.id === mission.id)) ||
+      missionLifecycleIdentityExists(mission.id)) {
     throw new Error("mission_id_conflict");
   }
   if (existsSync(path)) throw new Error("mission_id_conflict");
