@@ -132,19 +132,23 @@ export function buildSyntaxCorrectionObjective(objective, evidence = {}) {
 }
 
 export function buildAssertionCorrectionObjective(objective, evidence = {}) {
+  // Reserve space for non-negotiable safety instructions; never let a long
+  // user/model objective truncate the source-immutability and assertion rules.
+  const safeObjective = safeFailureText(objective).trim().slice(0, 180);
   const failedTests = Array.isArray(evidence.failedTests)
-    ? evidence.failedTests.slice(0, 3).map(name => safeFailureText(name).slice(0, 100)).join("; ")
+    ? evidence.failedTests.slice(0, 2).map(name => safeFailureText(name).slice(0, 70)).join("; ")
     : "";
-  const output = safeFailureText(evidence.stderrTail || evidence.stdoutTail || "").slice(-420);
-  return [
-    String(objective || "").trim(),
-    "One bounded assertion-failure correction attempt only; inspect the immutable source file and the failed test evidence.",
-    "Determine whether the generated test used an incorrect export, API, input, or expected result. Correct only the new test file when its assumption is inconsistent with the source's actual contract.",
-    "Do not modify source files, weaken or delete assertions merely to make the test pass, skip tests, or replace behavioral checks with smoke tests. If the evidence indicates a source defect rather than a test-authoring defect, preserve a meaningful failing assertion.",
+  const output = safeFailureText(evidence.stderrTail || evidence.stdoutTail || "").slice(-180);
+  const instructions = [
+    "One bounded assertion-failure correction attempt only; inspect the immutable source and failed-test evidence.",
+    "Decide whether the generated test assumed an incorrect export, API, input, or expected result. Edit only the newly generated test file when its assumption conflicts with the source contract.",
+    "Never modify source files, weaken or delete assertions merely to pass, skip tests, or replace behavioral checks with smoke tests.",
+    "If evidence indicates a source defect rather than a test-authoring defect, preserve a meaningful failing assertion.",
     failedTests ? "Failed tests: " + failedTests + "." : "",
     output ? "Redacted verifier output: " + output : "",
-    "Return a complete Node.js test file that preserves meaningful coverage and the original objective."
-  ].filter(Boolean).join(" ").slice(0, 780);
+    "Return a complete Node.js test file preserving meaningful coverage."
+  ].filter(Boolean).join(" ");
+  return [safeObjective, instructions].filter(Boolean).join(" ").slice(0, 780);
 }
 
 export function isBoundedTestAuthoringMission(mission) {
