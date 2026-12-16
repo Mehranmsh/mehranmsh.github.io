@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission,
-  buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence, normalizeNodeTestImports,
+  buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence, attachSafeIsolatedTestOutput, normalizeNodeTestImports,
   executeNextGithubNativeTestAuthoring, buildSyntaxCorrectionObjective, buildAssertionCorrectionObjective, shouldAttemptTestAuthoringCorrection, canAttemptBoundedTestCorrection
 } from "./intelligence-github-native-test-authoring.mjs";
 
@@ -172,6 +172,29 @@ test("does not claim or fail stale queued test-authoring missions", async () => 
     assert.equal(stillQueued.status, "queued", "stale mission history is preserved");
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+test("reattaches redacted Docker output after the metadata-only test summary", () => {
+  const tap = [
+    "# Subtest: response rejects oversized body",
+    "not ok 1 - response rejects oversized body",
+    "  failureType: 'testCodeFailure'",
+    "  error: 'Response exceeded the configured byte limit.'",
+    "1..1", "# tests 1", "# pass 0", "# fail 1", "# cancelled 0", "# skipped 0",
+    "# todo 0", "# duration_ms 8"
+  ].join("\\n");
+  const evidence = attachSafeIsolatedTestOutput({
+    valid: true, passed: false, failureClass: "assertion",
+    failedTests: ["response rejects oversized body"],
+    summary: { total: 1, passed: 0, failed: 1 }
+  }, {
+    status: 1, stdout: tap,
+    stderr: "Authorization: Bearer github_pat_" + "a".repeat(40)
+  });
+  assert.match(evidence.stdoutTail, /Response exceeded the configured byte limit/);
+  assert.match(evidence.stderrTail, /\\[redacted\\]/);
+  assert.doesNotMatch(evidence.stderrTail, /github_pat_/);
+  assert.equal(evidence.summary.failed, 1);
+});
+
 test("passes concrete TAP assertion failures into the bounded correction objective", () => {
   const tap = [
     "# Subtest: readBoundedResponse: valid response",
