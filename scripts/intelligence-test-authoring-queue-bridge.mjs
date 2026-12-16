@@ -53,15 +53,15 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
         !/^test_coverage_[a-f0-9]{12}$/.test(String(mission.backlogId || "")) ||
         !/^[a-f0-9]{40}$/.test(String(mission.baseSha || ""))) return false;
     const sourcePath = resolveMissionSourcePath(mission);
-    const targetPath = String(mission.targetPath || (sourcePath ? sourcePath.replace(/\.(?:mjs|js)$/, ".test.mjs") : ""));
+    const targetPath = String(mission.targetPath || (sourcePath ? sourcePath.replace(/\.(mjs|js|py)$/, (_, ext) => ext === "py" ? ".test.py" : ".test.mjs") : ""));
     return Boolean(sourcePath && sourceExists(sourcePath) &&
-      targetPath === sourcePath.replace(/\.(?:mjs|js)$/, ".test.mjs") &&
+      targetPath === sourcePath.replace(/\.(mjs|js|py)$/, (_, ext) => ext === "py" ? ".test.py" : ".test.mjs") &&
       isAllowedTestAuthoringTarget(targetPath));
   });
 
   if (!candidate) return { enqueued: false, reason: "no_revalidated_test_authoring_mission", queued: queue.missions.length };
   const sourcePath = resolveMissionSourcePath(candidate);
-  const targetPath = sourcePath.replace(/\.(?:mjs|js)$/, ".test.mjs");
+  const targetPath = sourcePath.replace(/\.(mjs|js|py)$/, (_, ext) => ext === "py" ? ".test.py" : ".test.mjs");
   const refreshedFromBaseSha = candidate.baseSha === currentBaseSha ? "" : candidate.baseSha;
   const existing = queue.missions.find(item => (item?.missionId || item?.id) === candidate.id);
   if (existing) {
