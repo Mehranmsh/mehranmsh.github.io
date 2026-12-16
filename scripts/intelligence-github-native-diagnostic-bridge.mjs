@@ -47,6 +47,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   ) || eligibleGroups.find(group => ["critical", "high"].includes(group.maxSeverity));
   if (!candidate) return { queued: false, reason: "no_actionable_path_scoped_finding" };
   const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
+  const failureCodes = [...new Set((candidate.failureCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
   const syntaxFinding = findingCodes.includes("critical_source_syntax_invalid");
   const deterministicCode = findingCodes.find(code => [
     "standalone_debugger_statement", "single_trailing_whitespace_line",
@@ -70,9 +71,10 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const provenance = {
     rootCauseKey: candidate.rootCauseKey,
     findingCodes,
+    ...(failureCodes.length ? { failureCodes } : {}),
     severity: candidate.maxSeverity,
     ...(targetPath ? { targetPath } : {}),
-    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes, paths, targetPath: targetPath || null })).digest("hex")
+    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes, ...(failureCodes.length ? { failureCodes } : {}), paths, targetPath: targetPath || null })).digest("hex")
   };
   const task = createGithubNativeTask({
     id: "diag-" + runId,
