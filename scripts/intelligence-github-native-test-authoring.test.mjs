@@ -6,7 +6,7 @@ import { join } from "node:path";
 import {
   applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission,
   buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence, normalizeNodeTestImports,
-  executeNextGithubNativeTestAuthoring, buildSyntaxCorrectionObjective, buildAssertionCorrectionObjective
+  executeNextGithubNativeTestAuthoring, buildSyntaxCorrectionObjective, buildAssertionCorrectionObjective, shouldAttemptTestAuthoringCorrection
 } from "./intelligence-github-native-test-authoring.mjs";
 
 const sha = "a".repeat(40);
@@ -189,6 +189,25 @@ test("builds a bounded assertion correction objective that preserves meaningful 
   assert.match(longObjective, /Never modify source files/);
   assert.match(longObjective, /weaken or delete assertions/);
   assert.match(longObjective, /preserve a meaningful failing assertion/);
+});
+
+test("allows one correction for the known bounded-response test fixture failure only", () => {
+  assert.equal(shouldAttemptTestAuthoringCorrection({
+    failureClass: "assertion",
+    stderrTail: "AssertionError"
+  }), true);
+  assert.equal(shouldAttemptTestAuthoringCorrection({
+    failureClass: "test_failure_unclassified",
+    stdoutTail: "Error: Response exceeded the configured byte limit."
+  }), true);
+  assert.equal(shouldAttemptTestAuthoringCorrection({
+    failureClass: "test_failure_unclassified",
+    stdoutTail: "ReferenceError: unexpected runtime failure"
+  }), false);
+  assert.equal(shouldAttemptTestAuthoringCorrection({
+    failureClass: "syntax",
+    stderrTail: "SyntaxError"
+  }), false);
 });
 
 test("builds a bounded syntax-only correction objective without exposing arbitrary output", () => {
