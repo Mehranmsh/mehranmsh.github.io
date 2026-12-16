@@ -127,6 +127,7 @@ test("isolated test-authoring diagnostic executes the exact failing test and con
   assert.equal(result.evidence.verified, true);
   assert.equal(result.evidence.verification.status, "confirmed");
   assert.equal(result.evidence.verification.checks[0].path, "scripts/sample.test.js");
+  assert.equal(result.evidence.verification.checks[0].failureClass, "assertion");
   assert.equal(Object.hasOwn(result.evidence.verification.checks[0], "stdout"), false);
 }));
 test("isolated test-authoring diagnostic reports passing test as not reproduced", () => isolated(() => {
