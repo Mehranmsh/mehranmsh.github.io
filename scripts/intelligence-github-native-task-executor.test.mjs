@@ -113,7 +113,23 @@ test("syntax verifier refuses a missing exact target instead of scanning other J
   const result = executeGithubNativeTask(forged);
   assert.equal(result.evidence.verification.status, "inconclusive");
   assert.equal(result.evidence.verification.reason, "exact_syntax_target_missing_or_uninspected");
+  assert.equal(result.success, false);
   assert.deepEqual(result.evidence.verification.checks, []);
+}));
+
+test("inconclusive diagnostic tasks are failed rather than completed in the durable queue", () => isolated(() => {
+  enqueueGithubNativeTask(makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/sample.mjs"], diagnostic: {
+      rootCauseKey: "unsupported_finding", findingCodes: ["unsupported_finding_code"],
+      severity: "high", digest: "f".repeat(64)
+    }}
+  }));
+  const result = runOneGithubNativeTask();
+  assert.equal(result.executed, true);
+  assert.equal(result.status, "failed");
+  assert.equal(result.result.evidence.verification.status, "inconclusive");
+  assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 0, completed: 0, failed: 1 });
 }));
 
 test("diagnostic inspection rejects symlinked files even when their target is readable", () => isolated(() => {
