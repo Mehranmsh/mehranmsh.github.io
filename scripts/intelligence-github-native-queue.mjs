@@ -74,11 +74,18 @@ export function listGithubNativeMissions(status = "queued") {
     GITHUB_NATIVE_QUEUE_DIR;
   return readdirSync(dir)
     .filter(name => name.endsWith(".json"))
-    .sort()
     .map(name => {
       const path = join(dir, name);
       const mission = readJson(path);
       return { path, name, mission };
+    })
+    // Enforce durable FIFO by mission creation time, not random UUID filename.
+    .sort((a, b) => {
+      const aTime = Date.parse(a.mission?.created_at || "");
+      const bTime = Date.parse(b.mission?.created_at || "");
+      const aOrder = Number.isFinite(aTime) ? aTime : Number.MAX_SAFE_INTEGER;
+      const bOrder = Number.isFinite(bTime) ? bTime : Number.MAX_SAFE_INTEGER;
+      return aOrder - bOrder || a.name.localeCompare(b.name);
     });
 }
 
