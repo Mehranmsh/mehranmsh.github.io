@@ -332,8 +332,8 @@ export function executeGithubNativeTask(task) {
   }
 }
 export function runOneGithubNativeTask() {
-  recoverExpiredGithubNativeTaskLeases();
-  const claim = claimNextGithubNativeTask();
+  const baseSha = checkedOutSha();
+  const claim = claimNextGithubNativeTask({ baseSha });
   if (!claim) return { executed: false, reason: "queue_empty", summary: githubNativeTaskQueueSummary() };
   try {
     const result = executeGithubNativeTask(claim.task);
