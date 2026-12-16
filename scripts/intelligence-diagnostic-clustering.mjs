@@ -40,7 +40,8 @@ export function groupDiagnosticFindings(findings = []) {
     if (typeof finding.targetPath === "string" && finding.targetPath.length <= 240) {
       group.affectedTargets.add(finding.targetPath);
       group.findingTargets.push({ code, targetPath: finding.targetPath,
-        targetKind: finding.targetKind === "test" ? "test" : "source", severity });
+        targetKind: finding.targetKind === "test" ? "test" : "source", severity,
+        ...(typeof finding.missingSpecifier === "string" ? { missingSpecifier: finding.missingSpecifier.slice(0, 180) } : {}) });
     }
     if (typeof finding.testTargetPath === "string" && finding.testTargetPath.length <= 240) {
       group.affectedTargets.add(finding.testTargetPath);
