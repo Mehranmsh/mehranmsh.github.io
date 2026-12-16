@@ -90,7 +90,13 @@ export function isBlockingGithubNativeRepairWorkPackage(entry = {}) {
     isAllowedTestAuthoringTarget(targetPath) &&
     sourcePath === expectedSourcePath &&
     isAllowedInspectionPath(sourcePath) && !isTestSourcePath(sourcePath);
-  return !validTestAuthoringMission;
+  if (validTestAuthoringMission) return false;
+  const requestsPatch = ["bounded_app_repair", "auto_classify"].includes(mission?.mode) ||
+    ["bounded_app_repair", "auto_classify"].includes(scope.mode) ||
+    actions.includes("propose_code_patch");
+  // Read-only/diagnostic missions are not repair blockers. Malformed patch
+  // missions remain blockers until the repair runner quarantines them.
+  return requestsPatch;
 }
 
 export function buildGithubNativeNextActions(findings = [], operationalRisks = []) {
