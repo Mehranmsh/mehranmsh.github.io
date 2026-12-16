@@ -11,6 +11,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   unlinkSync,
   writeFileSync
 } from "node:fs";
@@ -62,7 +63,14 @@ function readJson(path) {
 }
 
 function writeJson(path, value) {
-  writeFileSync(path, JSON.stringify(value, null, 2) + "\n");
+  const temporary = path + "." + randomUUID() + ".tmp";
+  try {
+    writeFileSync(temporary, JSON.stringify(value, null, 2) + "\n", { flag: "wx" });
+    renameSync(temporary, path);
+  } catch (error) {
+    try { unlinkSync(temporary); } catch {}
+    throw error;
+  }
 }
 
 export function listGithubNativeMissions(status = "queued") {
@@ -236,6 +244,7 @@ export function enqueueGithubNativeMission(mission) {
     .replace(/[-:T]/g, "");
   const name = `${stamp}_${mission.id.slice(0, 8)}.json`;
   const path = join(GITHUB_NATIVE_QUEUE_DIR, name);
+  if (existsSync(path)) throw new Error("mission_id_conflict");
   writeJson(path, { ...mission, status: "queued" });
   return { path, name, missionId: mission.id };
 }
