@@ -71,6 +71,7 @@ export function validatePatchProposal(input) {
 
 export function isAllowedAIPatchTarget(path) {
   return typeof path === "string" &&
+    /\.(?:mjs|js|cjs|json|py)$/i.test(path) &&
     isAllowedPatchPath(path) &&
     !isTestSourcePath(path);
 }
