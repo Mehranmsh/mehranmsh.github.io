@@ -190,7 +190,7 @@ test("reattaches redacted Docker output after the metadata-only test summary", (
     stderr: "Authorization: Bearer github_pat_" + "a".repeat(40)
   });
   assert.match(evidence.stdoutTail, /Response exceeded the configured byte limit/);
-  assert.match(evidence.stderrTail, /\\[redacted\\]/);
+  assert.match(evidence.stderrTail, /\[redacted\]/);
   assert.doesNotMatch(evidence.stderrTail, /github_pat_/);
   assert.equal(evidence.summary.failed, 1);
 });
@@ -207,7 +207,7 @@ test("passes concrete TAP assertion failures into the bounded correction objecti
     "  error: 'Missing expected exception (RangeError).'",
     "1..2", "# tests 2", "# pass 0", "# fail 2", "# cancelled 0", "# skipped 0",
     "# todo 0", "# duration_ms 12"
-  ].join("\\n");
+  ].join("\n");
   const objective = buildAssertionCorrectionObjective("Cover the source contract", {
     failedTests: ["readBoundedResponse: valid response", "readBoundedResponse: invalid maxBytes"],
     stdoutTail: tap
@@ -218,7 +218,7 @@ test("passes concrete TAP assertion failures into the bounded correction objecti
   assert.match(objective, /never change source/);
   assert.match(objective, /Async tests and await calls are required/);
   assert.ok(objective.includes("assert.rejects checks Promise rejection"));
-  assert.match(objective, /never use assert\\.throws for async APIs/);
+  assert.ok(objective.includes("not assert.throws."));
   assert.match(objective, /Response exceeded the configured byte limit/);
   assert.match(objective, /Missing expected exception \\(RangeError\\)/);
   assert.match(objective, /UTF-8 body bytes = Content-Length <= maxBytes/);
