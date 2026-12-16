@@ -12,7 +12,7 @@ import { createGithubNativeTask, enqueueGithubNativeTask } from "./intelligence-
 // Keep producer paths identical to the queue envelope allowlist.
 function isQueueInspectionPath(path) {
   return isAllowedInspectionPath(path) &&
-    /^[A-Za-z0-9_][A-Za-z0-9_./-]{0,239}$/.test(path) &&
+    /^[A-Za-z0-9_][A-Za-z0-9_./-]{0,4095}$/.test(path) &&
     !path.split("/").some(part => !part || part === "." || part === "..");
 }
 
