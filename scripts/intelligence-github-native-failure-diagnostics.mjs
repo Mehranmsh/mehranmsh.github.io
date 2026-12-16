@@ -51,6 +51,7 @@ function safeFailedChecks(mission) {
     ["stale_base_sha", "test_authoring_stale_base_sha"],
     ["isolated_repository_tests_not_verified_pass", "isolated_repair_tests_failed"],
     ["isolated_new_test_not_verified_pass", "isolated_test_authoring_failed"],
+    ["isolated_test_suite_not_verified_pass", "isolated_test_authoring_failed"],
     ["new_test_file_must_be_additive_from_line_one", "isolated_test_authoring_failed"],
     ["new_test_patch_rejected", "isolated_test_authoring_failed"],
     ["intelligence_ai_operation_not_complex", "ai_complexity_policy_blocked"],
@@ -107,9 +108,11 @@ function safeFailureEvidence(mission) {
     "test_failure_unclassified", "tap_summary_missing_or_invalid",
     "test_output_unverified", "runner_exit_nonzero", "none"
   ]);
-  const embeddedFailurePrefix = "isolated_new_test_not_verified_pass:";
+  const embeddedFailurePrefixes = ["isolated_new_test_not_verified_pass:", "isolated_test_suite_not_verified_pass:"];
+  const embeddedFailurePrefix = typeof outcome.error === "string"
+    ? embeddedFailurePrefixes.find(prefix => outcome.error.startsWith(prefix)) : null;
   let embeddedFailure = null;
-  if (typeof outcome.error === "string" && outcome.error.startsWith(embeddedFailurePrefix)) {
+  if (embeddedFailurePrefix) {
     try {
       const parsed = JSON.parse(outcome.error.slice(embeddedFailurePrefix.length));
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
