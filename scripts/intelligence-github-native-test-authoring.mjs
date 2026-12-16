@@ -158,6 +158,7 @@ export function buildAssertionCorrectionObjective(objective, evidence = {}) {
     "For async APIs, use async tests and await calls; assert.rejects checks Promise rejection, assert.doesNotReject checks resolution.",
     "assert.throws/assert.doesNotThrow are only for synchronous APIs.",
     "Never change source, weaken/delete assertions, skip tests, or replace behavior checks with smoke tests.",
+    "For readBoundedResponse valid-response fixtures, make UTF-8 body byte length and Content-Length agree, and ensure both are <= maxBytes; choose maxBytes at least as large as the body. Never label an oversized response valid.",
     "If source is defective, keep a meaningful failing assertion. Return complete Node.js tests."
   ].join(" ");
   const context = [
