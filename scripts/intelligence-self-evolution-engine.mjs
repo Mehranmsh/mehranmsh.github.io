@@ -20,7 +20,7 @@ const TEST_SUFFIX = /(?:\.test|\.spec|[-_]test)$/i;
 const EXCLUDED_DIRS = new Set(["node_modules", "vendor", "dist", "build", "coverage", ".git", ".next", ".cache"]);
 const MAX_SOURCE_FILES = 3000;
 const MAX_TEST_FILES = 5000;
-const MAX_DEPTH = 8;
+const MAX_DEPTH = 64;
 
 const CORE_REQUIREMENTS = Object.freeze([
   { id: "diagnosis", path: "scripts/intelligence-github-native-tick.mjs", capability: "diagnostics" },
@@ -87,7 +87,7 @@ function walkSources(root, rootPath, files, scan, depth = 0) {
   catch (error) { recordScanError(scan, rootPath, root, error); return; }
   for (const entry of entries) {
     if (files.length >= MAX_SOURCE_FILES) { scan.truncated = true; return; }
-    if (entry.name.startsWith(".") || EXCLUDED_DIRS.has(entry.name)) continue;
+    if (entry.name === ".git" || EXCLUDED_DIRS.has(entry.name)) continue;
     const absolute = join(root, entry.name);
     if (entry.isDirectory()) walkSources(absolute, rootPath, files, scan, depth + 1);
     else if (entry.isFile()) {
@@ -106,7 +106,7 @@ function walkTestFiles(root, rootPath, files, scan, depth = 0) {
   catch (error) { recordScanError(scan, rootPath, root, error); return; }
   for (const entry of entries) {
     if (files.length >= MAX_TEST_FILES) { scan.truncated = true; return; }
-    if (entry.name.startsWith(".") || EXCLUDED_DIRS.has(entry.name)) continue;
+    if (entry.name === ".git" || EXCLUDED_DIRS.has(entry.name)) continue;
     const absolute = join(root, entry.name);
     if (entry.isDirectory()) walkTestFiles(absolute, rootPath, files, scan, depth + 1);
     else if (entry.isFile()) {
