@@ -26,10 +26,13 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     "single_standalone_console_info", "single_standalone_console_warn",
     "single_standalone_console_error"
   ]);
+  const inspectableFailureCodes = new Set(["isolated_test_authoring_failed"]);
   const eligibleGroups = groups.filter(group =>
     (["critical", "high"].includes(group.maxSeverity) ||
-      (group.maxSeverity === "medium" && Array.isArray(group.findingCodes) &&
-       group.findingCodes.some(code => deterministicCodes.has(code)))) &&
+      (group.maxSeverity === "medium" && (
+        (Array.isArray(group.findingCodes) && group.findingCodes.some(code => deterministicCodes.has(code))) ||
+        (Array.isArray(group.failureCodes) && group.failureCodes.some(code => inspectableFailureCodes.has(code)))
+      ))) &&
     Array.isArray(group.affectedTargets) &&
     group.affectedTargets.some(path => isQueueInspectionPath(path))
   );
@@ -39,6 +42,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     Array.isArray(group.findingCodes) && group.findingCodes.includes("critical_source_syntax_invalid")
   ) || eligibleGroups.find(group =>
     Array.isArray(group.findingCodes) && group.findingCodes.some(code => deterministicCodes.has(code))
+  ) || eligibleGroups.find(group =>
+    Array.isArray(group.failureCodes) && group.failureCodes.some(code => inspectableFailureCodes.has(code))
   ) || eligibleGroups.find(group => ["critical", "high"].includes(group.maxSeverity));
   if (!candidate) return { queued: false, reason: "no_actionable_path_scoped_finding" };
   const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
