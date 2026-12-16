@@ -182,7 +182,7 @@ test("deterministic batch preflight fails closed when any target is missing", ()
 }));
 
 test("test-authoring diagnostic verifies the immutable source when generated test artifact is ephemeral", () => isolated(() => {
-  writeFileSync("scripts/sample.mjs", "export function readBoundedResponse() { return true; }\\n");
+  writeFileSync("scripts/sample.mjs", "export function readBoundedResponse() { return true; }\n");
   const task = makeTask({ action_type: "diagnostic_finding_inspection",
     payload: { paths: ["scripts/sample.mjs"], diagnostic: {
       rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
