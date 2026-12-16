@@ -197,6 +197,25 @@ export function validateGithubNativeTask(task) {
   if (payloadError) return { valid: false, reason: payloadError };
   if (task.action_type === "run_repository_tests" && task.payload.baseSha !== task.base_sha) return { valid: false, reason: "test_sha_mismatch" };
   if (task.requires_ai !== false || task.requires_d1 !== false) return { valid: false, reason: "quota_policy_violation" };
+  if (typeof task.created_at !== "string" || !Number.isFinite(Date.parse(task.created_at))) {
+    return { valid: false, reason: "invalid_task_created_at" };
+  }
+  if (!TASK_STATUSES.includes(task.status)) return { valid: false, reason: "invalid_task_status" };
+  if (!Number.isSafeInteger(task.attempts) || task.attempts < 0 ||
+      !Number.isSafeInteger(task.max_attempts) || task.max_attempts < 1 ||
+      task.max_attempts > 3 || task.attempts > task.max_attempts) {
+    return { valid: false, reason: "invalid_task_attempt_counters" };
+  }
+  if (task.status === "leased" && (
+      task.attempts < 1 || typeof task.lease_token !== "string" || task.lease_token.length < 16 ||
+      typeof task.lease_started_at !== "string" || !Number.isFinite(Date.parse(task.lease_started_at)) ||
+      typeof task.lease_expires_at !== "string" || !Number.isFinite(Date.parse(task.lease_expires_at)))) {
+    return { valid: false, reason: "invalid_task_lease_metadata" };
+  }
+  if (task.status !== "leased" &&
+      (task.lease_token != null || task.lease_expires_at != null)) {
+    return { valid: false, reason: "unexpected_task_lease_metadata" };
+  }
   return { valid: true };
 }
 
