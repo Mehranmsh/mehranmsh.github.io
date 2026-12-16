@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "id": "evolution-0c25b350754515c5",
+  "backlog_id": "test_coverage_b5fda36150df",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-16T21:29:39.924Z",
+  "base_sha": "541236d3cd41447bc62be60e20d45b79f9940b09",
+  "objective": "Add focused tests for the observed public contracts of scripts/intelligence-bounded-response.mjs.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_correction_version": "failure-evidence-v2",
+  "ai_request_attempt": 2,
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/intelligence-bounded-response.mjs",
+    "test_target_path": "scripts/intelligence-bounded-response.test.mjs",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "ai_correction_used": true,
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-0c25b350754515c5",
+    "backlog_id": "test_coverage_b5fda36150df",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "isolated_new_test_not_verified_pass:test_failure_unclassified",
+    "failure_evidence": {
+      "exitCode": 1,
+      "spawnError": null,
+      "valid": true,
+      "passed": false,
+      "summary": {
+        "total": 2,
+        "passed": 1,
+        "failed": 1
+      },
+      "failureClass": "test_failure_unclassified",
+      "failedTests": [
+        "readBoundedResponse: positive safe integer"
+      ],
+      "stderrTail": "",
+      "stdoutTail": "TAP version 13\n# Subtest: readBoundedResponse: positive safe integer\nnot ok 1 - readBoundedResponse: positive safe integer\n  ---\n  duration_ms: 1.291814\n  type: 'test'\n  location: '/workspace/scripts/intelligence-bounded-response.test.mjs:5:1'\n  failureType: 'testCodeFailure'\n  error: 'Response exceeded the configured byte limit.'\n  code: 'ERR_TEST_FAILURE'\n  stack: |-\n    readBoundedResponse (file:///workspace/scripts/intelligence-bounded-response.mjs:23:15)\n    async TestContext.<anonymous> (file:///workspace/scripts/intelligence-bounded-response.test.mjs:20:18)\n    async Test.run (node:internal/test_runner/test:1054:7)\n    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)\n  ...\n# Subtest: readBoundedResponse: oversized response\nok 2 - readBoundedResponse: oversized response\n  ---\n  duration_ms: 0.791376\n  type: 'test'\n  ...\n1..2\n# tests 2\n# suites 0\n# pass 1\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 62.665914\n"
+    },
+    "started_at": "2026-12-16T21:33:17.463Z",
+    "finished_at": "2026-12-16T21:33:36.098Z"
+  }
+}
