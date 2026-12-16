@@ -66,7 +66,7 @@ test("is idempotent and never duplicates an already queued mission", () => withQ
   assert.equal(enqueueNextTestAuthoringMission({ missionState: state, queuePath: path, currentBaseSha: SHA }).enqueued, true);
   const second = enqueueNextTestAuthoringMission({ missionState: state, queuePath: path, currentBaseSha: SHA });
   assert.equal(second.enqueued, false);
-  assert.equal(second.reason, "no_current_eligible_test_authoring_mission");
+  assert.equal(second.reason, "no_revalidated_test_authoring_mission");
   assert.equal(JSON.parse(readFileSync(path, "utf8")).missions.length, 1);
 }));
 
@@ -150,7 +150,7 @@ test("does not enqueue stale missions when the source no longer exists or target
   assert.equal(mismatched.enqueued, false);
 }));
 
-test("derives a discoverable Python test target for Python source missions", () => withQueue(path => {
+test("does not enqueue Python missions until the executor has a Python test runner", () => withQueue(path => {
   const result = enqueueNextTestAuthoringMission({
     missionState: { schemaVersion: 1, missions: [mission({
       sourcePath: "scripts/test-intelligence-staging-ui.py",
@@ -160,6 +160,7 @@ test("derives a discoverable Python test target for Python source missions", () 
     queuePath: path, currentBaseSha: SHA,
     sourceExists: candidate => candidate === "scripts/test-intelligence-staging-ui.py"
   });
-  assert.equal(result.enqueued, true);
-  assert.equal(result.targetPath, "scripts/test-intelligence-staging-ui.test.py");
+  assert.equal(result.enqueued, false);
+  assert.equal(result.reason, "no_revalidated_test_authoring_mission");
+  assert.equal(JSON.parse(readFileSync(path, "utf8")).missions.length, 0);
 }));
