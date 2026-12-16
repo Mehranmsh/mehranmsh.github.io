@@ -63,6 +63,12 @@ function writeAtomic(path, value) {
   writeFileSync(temp, JSON.stringify(value, null, 2) + "\n", { flag: "wx" });
   renameSync(temp, path);
 }
+function retireWithMarker(path, suffix) {
+  const marker = path + suffix;
+  const destination = existsSync(marker) ? marker + "." + randomUUID() : marker;
+  renameSync(path, destination);
+  return destination;
+}
 function taskFiles(status) {
   if (!existsSync(dir(status))) return [];
   const entries = readdirSync(dir(status))
@@ -229,7 +235,7 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
     // A previous process may have written the terminal record and stopped
     // before retiring its lease file. Never resurrect terminal work.
     if (["completed", "failed"].includes(task.status) || terminalPaths.some(existsSync)) {
-      renameSync(path, path + ".terminal-reconciled");
+      retireWithMarker(path, ".terminal-reconciled");
       continue;
     }
     const expiry = Date.parse(task.lease_expires_at || "");
@@ -244,7 +250,7 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
     };
     const destination = join(dir(nextStatus), task.id + ".json");
     writeAtomic(destination, next);
-    renameSync(path, path + ".recovered");
+    retireWithMarker(path, ".recovered");
     recovered.push({ taskId: task.id, status: nextStatus });
   }
   return recovered;
@@ -266,7 +272,7 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
         ...task, status: "failed", last_error_code: "stale_task_base_sha",
         finished_at: new Date(now).toISOString()
       });
-      renameSync(path, path + ".stale");
+      retireWithMarker(path, ".stale");
     }
   }
   const queuedPaths = taskFiles("queued");
@@ -285,7 +291,7 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
     if (!validation.valid) {
       const failed = { ...task, status: "failed", last_error_code: validation.reason };
       writeAtomic(join(dir("failed"), task.id + ".json"), failed);
-      renameSync(path, path + ".rejected");
+      retireWithMarker(path, ".rejected");
       continue;
     }
     const leased = {
@@ -322,7 +328,7 @@ function finishGithubNativeTask(taskId, leaseToken, status, result = {}) {
   };
   const destination = join(dir(status), taskId + ".json");
   writeAtomic(destination, completed);
-  renameSync(path, path + ".finished");
+  retireWithMarker(path, ".finished");
   return { updated: true, taskId, status, path: destination };
 }
 
