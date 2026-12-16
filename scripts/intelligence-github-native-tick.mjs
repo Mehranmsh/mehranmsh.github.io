@@ -1804,6 +1804,32 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
       finding_code: code, digest: diagnostic.digest };
   }
+  if (code === "relative_import_target_missing") {
+    if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
+        !/^scripts\\/[A-Za-z0-9_./-]{1,180}\\.(?:mjs|js|cjs)$/.test(targetPaths[0]) ||
+        targetPaths[0].split("/").some(part => !part || part === "." || part === "..") ||
+        typeof diagnostic.missingSpecifier !== "string" ||
+        !/^(?:\\.{1,2}\\/)[A-Za-z0-9_./-]{1,180}$/.test(diagnostic.missingSpecifier)) return null;
+    const targetPath = targetPaths[0];
+    const finding = findings.find(item => item?.code === code &&
+      item?.targetPath === targetPath && item?.severity === "high" &&
+      item?.missingSpecifier === diagnostic.missingSpecifier);
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    const check = verification.checks.find(item =>
+      item?.path === targetPath && item.findingCode === code &&
+      item.missingSpecifier === diagnostic.missingSpecifier &&
+      item.missing === true && item.passed === true &&
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspected?.sha256 === item.sourceSha256);
+    const expectedDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+      missingSpecifier: diagnostic.missingSpecifier
+    })).digest("hex");
+    if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
+    return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
+      finding_code: code, digest: diagnostic.digest };
+  }
   const ruleId = ruleByCode[code];
   if (!ruleId) return null;
   if (targetPaths.length < 1 || targetPaths.length > 4 ||
