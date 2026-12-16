@@ -102,7 +102,7 @@ function verifyExactTestAuthoringSourceTarget(sourceTargetPath, paths, baseSha) 
     return { status: "inconclusive", reason: "checked_out_sha_mismatch", checks: [] };
   }
   if (typeof sourceTargetPath !== "string" ||
-      !/^scripts\/.+\.(?:mjs|js|cjs)$/.test(sourceTargetPath) ||
+      !/^[A-Za-z0-9_./-]+\.(?:mjs|js|cjs)$/.test(sourceTargetPath) ||
       /\.test\.(?:mjs|js|cjs)$/.test(sourceTargetPath) ||
       !Array.isArray(paths) || paths.length !== 1 || paths[0] !== sourceTargetPath) {
     return { status: "inconclusive", reason: "exact_test_authoring_source_missing_or_not_allowlisted", checks: [] };
@@ -128,7 +128,7 @@ function verifyExactTestAuthoringSourceTarget(sourceTargetPath, paths, baseSha) 
 function verifyExactTestTarget(testTargetPath, paths, baseSha) {
   if (checkedOutSha() && checkedOutSha() !== baseSha) return { status: "inconclusive", reason: "checked_out_sha_mismatch", checks: [] };
   if (typeof testTargetPath !== "string" || !isAllowedTestAuthoringTarget(testTargetPath) ||
-      !/^scripts\/.+\.test\.(?:mjs|js)$/.test(testTargetPath) ||
+      !/^[A-Za-z0-9_./-]+\.test\.(?:mjs|js)$/.test(testTargetPath) ||
       !Array.isArray(paths) || paths.length !== 1 || paths[0] !== testTargetPath) {
     return { status: "inconclusive", reason: "exact_test_target_missing_or_not_allowlisted", checks: [] };
   }
