@@ -6,7 +6,7 @@ import { join } from "node:path";
 import {
   applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission,
   buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence, normalizeNodeTestImports,
-  executeNextGithubNativeTestAuthoring, buildSyntaxCorrectionObjective
+  executeNextGithubNativeTestAuthoring, buildSyntaxCorrectionObjective, buildPublicApiTestObjective
 } from "./intelligence-github-native-test-authoring.mjs";
 
 const sha = "a".repeat(40);
@@ -184,5 +184,25 @@ test("builds a bounded syntax-only correction objective without exposing arbitra
   assert.match(objective, /generated test line 6/);
   assert.ok(objective.includes("Invalid regular expression: missing /"));
   assert.match(objective, /Do not copy source statements into regular-expression literals/);
+  assert.ok(objective.length <= 780);
+});
+
+test("builds test-authoring objectives from verified exports and excludes private entry points", () => {
+  const objective = buildPublicApiTestObjective("Add focused regression tests.", [
+    "function main() { return 1; }",
+    "export function publicOperation() { return 2; }",
+    "export const VERSION = \"1\";"
+  ].join("\\n"));
+  assert.match(objective, /export function publicOperation/);
+  assert.match(objective, /export const VERSION/);
+  assert.match(objective, /Never import, call, or assert on private or unexported identifiers/);
+  assert.match(objective, /do not assume a main function is exported/i);
+  assert.ok(objective.length <= 780);
+});
+
+test("does not invent a public API when source has no exports", () => {
+  const objective = buildPublicApiTestObjective("Add tests.", "function main() { return 1; }");
+  assert.match(objective, /No named export declaration was verified/);
+  assert.match(objective, /test only a genuinely observable CLI contract/i);
   assert.ok(objective.length <= 780);
 });
