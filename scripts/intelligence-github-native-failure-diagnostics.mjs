@@ -237,8 +237,8 @@ export function analyzeRecentGithubNativeFailures(records, {
         code: "recent_github_native_mission_failure",
         failureCode,
         ...(evidence.repairTargetPath ? { targetPath: evidence.repairTargetPath, targetKind: "source" } : {}),
-        ...(failureCode === "isolated_test_authoring_failed" && isolated?.targetPath
-          ? { testTargetPath: isolated.targetPath, testTargetKind: "test" } : {}),
+        ...(failureCode === "isolated_test_authoring_failed" && evidence.testTargetPath
+          ? { testTargetPath: evidence.testTargetPath, testTargetKind: "test" } : {}),
         detail: id + targetHint + ": " + failureCode + evidenceHint
       });
     }
