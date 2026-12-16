@@ -24,6 +24,7 @@ export const GITHUB_NATIVE_COMPLETED_DIR = join(GITHUB_NATIVE_ROOT, "completed")
 export const GITHUB_NATIVE_AWAITING_MERGE_DIR = join(GITHUB_NATIVE_ROOT, "awaiting_merge");
 export const GITHUB_NATIVE_FAILED_DIR = join(GITHUB_NATIVE_ROOT, "failed");
 
+const MISSION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/;
 const BLOCKED_REPAIR_CODES = new Set(["queue_directory_unreadable", "queue_read_failed", "queue_mission_unreadable", "queue_scan_limit_exceeded", "queue_json_corrupt", "queue_status_mismatch", "failed_mission_inventory_truncated", "failed_mission_inventory_unreadable", "source_scan_limit_exceeded", "repository_scan_incomplete", "repair_isolation_contract_broken", "ai_budget_policy_invalid", "github_native_workflow_invalid", "workflow_yaml_invalid", "wrangler_config_invalid", "high_frequency_worker_cron", "critical_path_missing"]);
 
 /** Explicit repairability gate: unsupported findings never enter an automatic patch lane. */
@@ -269,16 +270,21 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
 
 export function enqueueGithubNativeMission(mission) {
   ensureDirs();
-  if (!mission?.id || typeof mission.id !== "string") {
-    throw new TypeError("mission.id is required");
+  if (!mission || typeof mission !== "object" || Array.isArray(mission) ||
+      typeof mission.id !== "string" || !MISSION_ID.test(mission.id)) {
+    throw new TypeError("invalid_mission_identity");
   }
-  const stamp = (mission.created_at || new Date().toISOString())
-    .slice(0, 19)
-    .replace(/[-:T]/g, "");
-  const name = `${stamp}_${mission.id.slice(0, 8)}.json`;
+  const createdAt = mission.created_at === undefined ? new Date().toISOString() : mission.created_at;
+  const parsedCreatedAt = Date.parse(createdAt);
+  if (typeof createdAt !== "string" || !Number.isFinite(parsedCreatedAt)) {
+    throw new TypeError("invalid_mission_created_at");
+  }
+  const normalizedCreatedAt = new Date(parsedCreatedAt).toISOString();
+  const stamp = normalizedCreatedAt.slice(0, 19).replace(/[-:T]/g, "");
+  const name = `${stamp_${mission.id.slice(0, 8)}.json`;
   const path = join(GITHUB_NATIVE_QUEUE_DIR, name);
   if (existsSync(path)) throw new Error("mission_id_conflict");
-  writeJson(path, { ...mission, status: "queued" });
+  writeJson(path, { ...mission, created_at: normalizedCreatedAt, status: "queued" });
   return { path, name, missionId: mission.id };
 }
 
