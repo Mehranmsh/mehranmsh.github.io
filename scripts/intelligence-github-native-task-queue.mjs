@@ -60,8 +60,13 @@ function readJson(path) {
 }
 function writeAtomic(path, value) {
   const temp = path + "." + randomUUID() + ".tmp";
-  writeFileSync(temp, JSON.stringify(value, null, 2) + "\n", { flag: "wx" });
-  renameSync(temp, path);
+  try {
+    writeFileSync(temp, JSON.stringify(value, null, 2) + "\n", { flag: "wx" });
+    renameSync(temp, path);
+  } catch (error) {
+    try { unlinkSync(temp); } catch {}
+    throw error;
+  }
 }
 function retireWithMarker(path, suffix) {
   const marker = path + suffix;
