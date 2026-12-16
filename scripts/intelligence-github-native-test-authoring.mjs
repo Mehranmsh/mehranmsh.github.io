@@ -161,11 +161,10 @@ export function buildAssertionCorrectionObjective(objective, evidence = {}) {
   const safeObjective = safeFailureText(objective).trim().slice(0, 55);
   const failureDetails = extractAssertionFailureDetails(evidence.stderrTail || evidence.stdoutTail || "");
   const instructions = [
-    "One correction only; inspect immutable source and exact failure evidence.",
-    "Edit only the new test file; never change source.",
-    "Async APIs: use async tests and await calls; assert.rejects checks Promise rejection; assert.doesNotReject checks resolution. Never use assert.throws for async APIs.",
-    "readBoundedResponse valid fixture: UTF-8 body bytes must equal Content-Length and both must be <= maxBytes. Oversized responses must reject.",
-    "Keep meaningful assertions; never weaken, delete, skip, or replace them with smoke tests. If source is defective, retain a failing assertion. Return complete Node.js tests."
+    "One correction only. Inspect source and failures; edit only the new test file, never source.",
+    "Async tests and await calls are required; assert.rejects checks Promise rejection, not assert.throws.",
+    "Valid readBoundedResponse fixture: UTF-8 body bytes = Content-Length <= maxBytes. Oversized responses reject.",
+    "Keep meaningful assertions; never weaken, delete, skip, or replace with smoke tests. If source is defective, keep a failing assertion. Return complete Node tests."
   ].join(" ");
   const prefix = [safeObjective ? "Objective: " + safeObjective : "",
     failureDetails ? "Observed failures: " + failureDetails : ""].filter(Boolean).join(" ");
