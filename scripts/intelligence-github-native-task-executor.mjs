@@ -213,7 +213,6 @@ export function executeGithubNativeTask(task) {
         } else {
           verification = { status: "inconclusive", checks: [], reason: "exact_syntax_target_missing_or_uninspected" };
         }
-      }
       } else if (task.payload.diagnostic?.failureCodes?.includes("isolated_test_authoring_failed")) {
         verification = verifyExactTestTarget(task.payload.diagnostic.testTargetPath, task.payload.paths, task.base_sha);
       }
