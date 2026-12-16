@@ -70,9 +70,20 @@ export function isBoundedGithubNativeRepairMission(mission) {
   const targetPath = mission?.scope?.patch_target_path;
   const targetPaths = Array.isArray(mission?.scope?.patch_target_paths)
     ? mission.scope.patch_target_paths : (typeof targetPath === "string" ? [targetPath] : []);
-  const findingMatched = Array.isArray(mission?.findings) && mission.findings.some(finding =>
-    finding?.code === verification?.finding_code && finding?.targetPath === verification?.target_path
-  );
+  const verifiedTargets = Array.isArray(verification?.targets) ? verification.targets : [{
+    target_path: verification?.target_path, finding_code: verification?.finding_code
+  }];
+  const batchEvidenceValid = verifiedTargets.length === targetPaths.length &&
+    verifiedTargets.length >= 1 && verifiedTargets.length <= 4 &&
+    verifiedTargets.every((target, index) =>
+      target?.target_path === targetPaths[index] &&
+      typeof target?.finding_code === "string" &&
+      typeof target?.rule_id === "string" &&
+      /^[a-f0-9]{64}$/.test(String(target?.source_sha256 || "")) &&
+      mission?.findings?.some(finding =>
+        finding?.code === target.finding_code && finding?.targetPath === target.target_path
+      )
+    );
   return Boolean(mission && ["bounded_app_repair", "auto_classify"].includes(mission.mode) &&
     Array.isArray(mission.scope?.allowed_actions) &&
     mission.scope.allowed_actions.includes("propose_code_patch") &&
@@ -80,9 +91,11 @@ export function isBoundedGithubNativeRepairMission(mission) {
     /^[a-f0-9]{40}$/.test(String(mission.base_sha || "")) &&
     verification.base_sha === mission.base_sha &&
     /^[a-f0-9]{64}$/.test(String(verification.digest || "")) &&
-    typeof verification.target_path === "string" &&
-    targetPaths.length === 1 && targetPaths[0] === verification.target_path &&
-    typeof verification.finding_code === "string" && findingMatched);
+    Array.isArray(targetPaths) && targetPaths.length >= 1 && targetPaths.length <= 4 &&
+    new Set(targetPaths).size === targetPaths.length &&
+    targetPaths.every(isAllowedGithubNativeRepairTarget) &&
+    batchEvidenceValid &&
+    (targetPaths.length === 1 || typeof mission.scope?.deterministic_rule_id === "string"));
 }
 
 function safeTargetSource(workspace, targetPath) {
