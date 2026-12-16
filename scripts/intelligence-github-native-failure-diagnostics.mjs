@@ -171,6 +171,7 @@ function safeFailureEvidence(mission) {
     ...(isolatedTestFailure ? { isolatedTestFailure } : {}),
     ...(repairTargetClass ? { repairTargetClass } : {}),
     ...(repairTargetPath ? { repairTargetPath } : {}),
+    ...(isolatedTestFailure?.targetPath ? { testTargetPath: isolatedTestFailure.targetPath } : {}),
     ...(providerAttempts.length ? { providerAttempts } : {})
   };
 }
@@ -233,7 +234,9 @@ export function analyzeRecentGithubNativeFailures(records, {
         severity: failureCode === "critical_path_missing" || failureCode === "wrangler_config_parse_failed" ? "high" : "medium",
         code: "recent_github_native_mission_failure",
         failureCode,
-        ...(evidence.repairTargetPath ? { targetPath: evidence.repairTargetPath } : {}),
+        ...(evidence.repairTargetPath ? { targetPath: evidence.repairTargetPath, targetKind: "source" } : {}),
+        ...(failureCode === "isolated_test_authoring_failed" && isolated?.targetPath
+          ? { testTargetPath: isolated.targetPath, testTargetKind: "test" } : {}),
         detail: id + targetHint + ": " + failureCode + evidenceHint
       });
     }
