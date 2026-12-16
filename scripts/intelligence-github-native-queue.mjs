@@ -121,6 +121,20 @@ export function listGithubNativeMissions(status = "queued") {
   const entries = [];
   for (const name of readdirSync(dir).filter(item => item.endsWith(".json"))) {
     const path = join(dir, name);
+    if (status === "queued") {
+      const terminalDirs = [GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR];
+      const terminalPath = terminalDirs.map(folder => join(folder, name)).find(existsSync);
+      if (terminalPath) {
+        const terminal = readJson(terminalPath);
+        const queued = readJson(path);
+        if (terminal && queued && terminal.id === queued.id &&
+            ["awaiting_merge", "completed", "failed"].includes(terminal.status)) {
+          const marker = path + ".terminal-reconciled";
+          renameSync(path, existsSync(marker) ? marker + "." + randomUUID() : marker);
+          continue;
+        }
+      }
+    }
     const mission = readJson(path);
     if (!mission) continue;
     const filenamePrefix = name.match(/^\d{14}_([A-Za-z0-9][A-Za-z0-9._:-]{0,7})\.json$/)?.[1];
