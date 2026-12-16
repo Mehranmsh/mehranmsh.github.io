@@ -3,7 +3,7 @@
  * No D1, AI, network access, deployment, merge, or user-provided shell commands.
  */
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, statSync, lstatSync, realpathSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, lstatSync, realpathSync, existsSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
@@ -46,35 +46,55 @@ function safeFile(path) {
   if (real !== realRoot && !real.startsWith(realRoot + "/")) throw new Error("resolved_path_outside_repository");
   return real;
 }
-function walk(dir, out = []) {
-  if (out.length >= MAX_FILES) return out;
+function walk(dir, out = [], diagnostics = null) {
   let entries;
-  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return out; }
+  try { entries = readdirSync(dir, { withFileTypes: true }); }
+  catch (error) {
+    if (diagnostics) diagnostics.readErrors.push({ path: relative(ROOT(), dir).replaceAll("\\", "/"), code: String(error?.code || "READ_FAILED") });
+    return out;
+  }
+  const skipped = new Set([".git",".github",".next",".cache","node_modules","vendor","dist","build","coverage"]);
   for (const entry of entries.sort((a,b) => a.name.localeCompare(b.name))) {
-    if (out.length >= MAX_FILES) break;
-    if (new Set([".git",".github",".next",".cache","node_modules","vendor","dist","build","coverage"]).has(entry.name)) continue;
+    if (skipped.has(entry.name)) continue;
     const full = join(dir, entry.name);
     if (entry.isSymbolicLink()) continue;
-    if (entry.isDirectory()) walk(full, out);
-    else if (entry.isFile() && /\.(?:mjs|js|cjs|json|ts|py|html|css)$/.test(entry.name)) out.push(full);
+    if (entry.isDirectory()) walk(full, out, diagnostics);
+    else if (entry.isFile() && /\.(?:mjs|js|cjs|json|ts|py|html|css)$/.test(entry.name)) {
+      if (diagnostics) diagnostics.discovered += 1;
+      if (out.length < MAX_FILES) out.push(full);
+    }
   }
   return out;
 }
 function inspect(paths, { ignoreMissing = false } = {}) {
-  const files = paths.flatMap(path => {
+  const diagnostics = { discovered: 0, readErrors: [] };
+  const files = [];
+  for (const path of paths) {
     let full;
     try { full = safeFile(path); }
     catch (error) {
-      if (ignoreMissing && error?.code === "ENOENT") return [];
+      if (ignoreMissing && error?.code === "ENOENT") continue;
       throw error;
     }
-    return statSync(full).isDirectory() ? walk(full) : [full];
-  }).slice(0, MAX_FILES);
-  const records = files.map(full => {
-    const content = readFileSync(full, "utf8");
-    return { path: relative(ROOT(), full).replaceAll("\\", "/"), bytes: Buffer.byteLength(content), lines: content.split("\n").length, sha256: createHash("sha256").update(content).digest("hex") };
-  });
-  return { files: records, total_files: records.length, total_bytes: records.reduce((n,x)=>n+x.bytes,0), truncated: files.length >= MAX_FILES };
+    if (statSync(full).isDirectory()) walk(full, files, diagnostics);
+    else {
+      diagnostics.discovered += 1;
+      if (files.length < MAX_FILES) files.push(full);
+    }
+  }
+  const records = [];
+  for (const full of files) {
+    try {
+      const content = readFileSync(full, "utf8");
+      records.push({ path: relative(ROOT(), full).replaceAll("\\", "/"), bytes: Buffer.byteLength(content), lines: content.split("\n").length, sha256: createHash("sha256").update(content).digest("hex") });
+    } catch (error) {
+      diagnostics.readErrors.push({ path: relative(ROOT(), full).replaceAll("\\", "/"), code: String(error?.code || "READ_FAILED") });
+    }
+  }
+  const truncated = diagnostics.discovered > MAX_FILES;
+  return { files: records, total_files: diagnostics.discovered, inspected_files: records.length,
+    total_bytes: records.reduce((n,x)=>n+x.bytes,0), truncated, read_errors: diagnostics.readErrors,
+    scan_complete: !truncated && diagnostics.readErrors.length === 0 && records.length === diagnostics.discovered };
 }
 function securityAudit(paths = SAFE_ROOTS) {
   const inventory = inspect(paths);
@@ -85,7 +105,7 @@ function securityAudit(paths = SAFE_ROOTS) {
       if (pattern.test(content)) findings.push({ path: file.path, rule: "possible_hardcoded_secret" });
     }
   }
-  return { files_scanned: inventory.total_files, findings };
+  return { files_scanned: inventory.inspected_files, scan_complete: inventory.scan_complete, truncated: inventory.truncated, read_errors: inventory.read_errors, findings };
 }
 function qualityCheck() {
   const packagePath = resolve(ROOT(), "package.json");
@@ -188,10 +208,11 @@ export function executeGithubNativeTask(task) {
   if (actualSha && task.base_sha !== actualSha) throw new Error("task_base_sha_mismatch");
   switch (task.action_type) {
     case "inspect_repository":
-      return { success: true, evidence: { verified: true, baseSha: task.base_sha, ...inspect(task.payload.paths) } };
+      const inventory = inspect(task.payload.paths);
+      return { success: inventory.scan_complete, evidence: { verified: inventory.scan_complete, baseSha: task.base_sha, ...inventory } };
     case "source_security_audit": {
       const audit = securityAudit();
-      return { success: audit.findings.length === 0, evidence: { verified: true, baseSha: task.base_sha, ...audit } };
+      return { success: audit.scan_complete && audit.findings.length === 0, evidence: { verified: audit.scan_complete, baseSha: task.base_sha, ...audit } };
     }
     case "repository_quality_check": {
       const quality = qualityCheck();
