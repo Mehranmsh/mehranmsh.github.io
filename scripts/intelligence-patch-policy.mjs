@@ -1,11 +1,10 @@
 const MAX_PATCH_BYTES = 16384;
 const MAX_CHANGED_LINES = 160;
-// Patch proposals may update application code and the Worker implementation. Credential,
-// deployment, workflow, security-policy, and protected executor paths remain excluded.
-const ALLOWED_ROOT_FILES = new Set(["index.html","social.html","nexus.html","ai.html","services.html","music-studio.html","instrument-sampler.js","worker.js"]);
-const ALLOWED_PREFIXES = Object.freeze(["scripts/","src/","pages/","components/","modules/","social/","nexus/","ai/","music-studio/","studio/","assets/js/","assets/css/","public/js/","public/css/"]);
+// Repair may cover source and configuration files anywhere in the repository.
+// Generated output, dependencies, secrets, deployment state, and protected control-plane
+// files remain excluded by explicit safety checks below.
 const FORBIDDEN_PATH = /(?:^|\/)(?:\.env[^/]*|[^/]*(?:secret|credential|wallet|private[-_]?key|private[-_]?data|user[-_]?data|account[-_]?data)[^/]*|private(?:\.|\/$|$)|node_modules|\.github(?:\/|$)|vendor|dist|build|coverage|\.git|\.next|\.cache|migrations?|[^/]*(?:deploy|release|publish)[^/]*)\/?/i;
-const FORBIDDEN_PATCH_PATH = /(?:^|\/)(?:wrangler[^/]*|(?:auth|security|identity|wallet|payments?|transactions?|credentials?)(?:[-_.][^/]*)?)\/?/i;
+const FORBIDDEN_PATCH_PATH = /(?:^|\/)(?:wrangler[^/]*|(?:credentials?|private[-_]?keys?|secrets?)(?:[-_.][^/]*)?)\/?/i;
 const PROTECTED_CONTROL_PLANE = /^scripts\/intelligence-(?:agent|capabilities|patch-policy|patch-apply|patch-artifact|patch-generation(?:-service)?|private-patch-store|proposal-pr-runner|proposal-pr-integrity|ai-policy|ai-budget-policy|checkpoint|mission-generator-policy|self-improvement)\.mjs$/i;
 const PROTECTED_RECOVERY_SUPERVISOR = /^scripts\/intelligence-recovery-supervisor(?:\.test)?\.cjs$/i;
 const PROTECTED_QUALITY_GATE = /^scripts\/quality-check\.py$/i;
@@ -38,7 +37,7 @@ export function isAllowedPatchPath(path) {
       path.includes("\\") || path.split("/").some(part => !part || part === "." || part === "..") ||
       FORBIDDEN_PATH.test(path) || FORBIDDEN_PATCH_PATH.test(path) || PROTECTED_CONTROL_PLANE.test(path) || PROTECTED_RECOVERY_SUPERVISOR.test(path) || PROTECTED_QUALITY_GATE.test(path) ||
       !/\.(?:mjs|js|jsx|ts|tsx|html|css|json|py)$/i.test(path)) return false;
-  return ALLOWED_ROOT_FILES.has(path) || ALLOWED_PREFIXES.some(prefix => path.startsWith(prefix));
+  return true;
 }
 function count(value) {
   if (value === undefined) return 1;
@@ -80,11 +79,8 @@ export function validatePatchProposal(input) {
 
 export function isAllowedAIPatchTarget(path) {
   return typeof path === "string" &&
-    /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path) &&
-    !path.split("/").includes("..") &&
-    !isTestSourcePath(path) &&
-    (AUTONOMY_DIAGNOSTIC_REPAIR_TARGETS.has(path) || !/^scripts\/intelligence-/i.test(path)) &&
-    isAllowedPatchPath(path);
+    isAllowedPatchPath(path) &&
+    !isTestSourcePath(path);
 }
 
 export function isAllowedAutonomyDiagnosticRepairTarget(path) {
