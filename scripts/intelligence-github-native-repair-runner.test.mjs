@@ -179,6 +179,10 @@ test("keeps AI-dependent missions queued when Worker credentials are not configu
 });
 
 test("executes a deterministic two-file repair through isolated tests and manual-review PR creation", async t => {
+  if (process.env.MEHRAN_REPAIR_RUNNER_ISOLATED_TEST === "true") {
+    t.skip("nested repair-runner certification is disabled inside the isolated test container");
+    return;
+  }
   try { execFileSync("git", ["--version"], { stdio: "ignore" }); }
   catch { t.skip("Git CLI is unavailable in this minimal isolated test container"); return; }
   const previous = process.cwd();
