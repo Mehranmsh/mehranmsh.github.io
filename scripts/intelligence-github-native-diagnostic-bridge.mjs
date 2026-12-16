@@ -56,7 +56,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     group.findingCodes.some(code => importRepairCodes.has(code) &&
       (group.findingTargets || []).some(item => item?.code === code &&
         typeof item?.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-        /^[A-Za-z0-9_./-]+\\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
+        /^[A-Za-z0-9_./-]+\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
         typeof item?.missingSpecifier === "string"))
   );
   // Test-authoring failures and unsupported high-severity groups are not
