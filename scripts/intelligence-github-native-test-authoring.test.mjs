@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission,
-  buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence, normalizeNodeTestImports,
+  buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence, attachSafeIsolatedTestOutput, normalizeNodeTestImports,
   executeNextGithubNativeTestAuthoring, buildSyntaxCorrectionObjective, buildAssertionCorrectionObjective, shouldAttemptTestAuthoringCorrection, canAttemptBoundedTestCorrection
 } from "./intelligence-github-native-test-authoring.mjs";
 
@@ -172,32 +172,65 @@ test("does not claim or fail stale queued test-authoring missions", async () => 
     assert.equal(stillQueued.status, "queued", "stale mission history is preserved");
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
-test("builds a bounded assertion correction objective that preserves meaningful coverage", () => {
+test("reattaches redacted Docker output after the metadata-only test summary", () => {
+  const tap = [
+    "# Subtest: response rejects oversized body",
+    "not ok 1 - response rejects oversized body",
+    "  failureType: 'testCodeFailure'",
+    "  error: 'Response exceeded the configured byte limit.'",
+    "1..1", "# tests 1", "# pass 0", "# fail 1", "# cancelled 0", "# skipped 0",
+    "# todo 0", "# duration_ms 8"
+  ].join("\n");
+  const evidence = attachSafeIsolatedTestOutput({
+    valid: true, passed: false, failureClass: "assertion",
+    failedTests: ["response rejects oversized body"],
+    summary: { total: 1, passed: 0, failed: 1 }
+  }, {
+    status: 1, stdout: tap,
+    stderr: "Authorization: Bearer github_pat_" + "a".repeat(40)
+  });
+  assert.match(evidence.stdoutTail, /Response exceeded the configured byte limit/);
+  assert.match(evidence.stderrTail, /\[redacted\]/);
+  assert.doesNotMatch(evidence.stderrTail, /github_pat_/);
+  assert.equal(evidence.summary.failed, 1);
+});
+
+test("passes concrete TAP assertion failures into the bounded correction objective", () => {
+  const tap = [
+    "# Subtest: readBoundedResponse: valid response",
+    "not ok 1 - readBoundedResponse: valid response",
+    "  failureType: 'testCodeFailure'",
+    "  error: 'Response exceeded the configured byte limit.'",
+    "# Subtest: readBoundedResponse: invalid maxBytes",
+    "not ok 2 - readBoundedResponse: invalid maxBytes",
+    "  failureType: 'testCodeFailure'",
+    "  error: 'Missing expected exception (RangeError).'",
+    "1..2", "# tests 2", "# pass 0", "# fail 2", "# cancelled 0", "# skipped 0",
+    "# todo 0", "# duration_ms 12"
+  ].join("\n");
   const objective = buildAssertionCorrectionObjective("Cover the source contract", {
-    failedTests: ["expected export mismatch"],
-    stderrTail: "AssertionError: expected true but received false"
+    failedTests: ["readBoundedResponse: valid response", "readBoundedResponse: invalid maxBytes"],
+    stdoutTail: tap
   });
   assert.ok(objective.length <= 780);
-  assert.match(objective, /immutable source/);
-  assert.match(objective, /Change only the new test file/);
-  assert.match(objective, /Never change source/);
-  assert.ok(objective.includes("keep a meaningful failing assertion"));
-  assert.match(objective, /expected export mismatch/);
-  assert.match(objective, /async tests and await calls/);
+  assert.match(objective, /inspect source and failures/i);
+  assert.match(objective, /edit only the new test file/i);
+  assert.match(objective, /never source/);
+  assert.match(objective, /Async tests and await calls are required/);
   assert.ok(objective.includes("assert.rejects checks Promise rejection"));
-  assert.ok(objective.includes("assert.throws/assert.doesNotThrow are only for synchronous APIs"));
-  assert.match(objective, /Never change source/);
-  assert.ok(objective.includes("weaken/delete assertions"));
-  assert.match(objective, /UTF-8 body byte length and Content-Length agree/);
-  assert.match(objective, /ensure both are <= maxBytes/);
+  assert.ok(objective.includes("not assert.throws."));
+  assert.match(objective, /Response exceeded the configured byte limit/);
+  assert.ok(objective.includes("Missing expected exception (RangeError)."));
+  assert.match(objective, /UTF-8 body bytes = Content-Length <= maxBytes/);
+  
+  assert.match(objective, /never weaken, delete, skip/);
 
   const longObjective = buildAssertionCorrectionObjective("x".repeat(800), {});
   assert.ok(longObjective.length <= 780);
-  assert.match(longObjective, /async tests and await calls/);
+  assert.match(longObjective, /Async tests and await calls are required/);
   assert.ok(longObjective.includes("assert.rejects checks Promise rejection"));
-  assert.match(longObjective, /Never change source/);
-  assert.ok(longObjective.includes("weaken/delete assertions"));
-  assert.ok(longObjective.includes("keep a meaningful failing assertion"));
+  assert.match(longObjective, /never source/);
+  assert.match(longObjective, /never weaken, delete, skip/);
 });
 
 test("allows one correction for the known bounded-response test fixture failure only", () => {
