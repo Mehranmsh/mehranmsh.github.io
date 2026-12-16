@@ -104,7 +104,7 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
     isAllowedTestAuthoringTarget(item?.targetPath) &&
     typeof item?.sourcePath === "string" && item.sourcePath.startsWith("scripts/") &&
     isAllowedInspectionPath(item.sourcePath) && !isTestSourcePath(item.sourcePath) &&
-    item.sourceHasExports === true);
+    (item.sourceHasExports === true || item.sourceHasObservableCli === true));
   const persisted = persistedBacklogState(baseSha);
   const plan = planNextSelfEvolutionMission(eligible, {
     assessmentDigest: String(assessment.digest || ""), baseSha,
