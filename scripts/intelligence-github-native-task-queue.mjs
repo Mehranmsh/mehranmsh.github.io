@@ -50,7 +50,7 @@ function validatePayload(actionType, payload) {
         new Set(payload.paths).size !== payload.paths.length ||
         !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes("..")) ||
         !payload.diagnostic || typeof payload.diagnostic !== "object" || Array.isArray(payload.diagnostic) ||
-        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "failureCodes", "severity", "digest", "targetPath"].includes(key)) ||
+        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "failureCodes", "severity", "digest", "targetPath", "testTargetPath"].includes(key)) ||
         !/^[a-z0-9_:-]{1,100}$/.test(payload.diagnostic.rootCauseKey || "") ||
         !Array.isArray(payload.diagnostic.findingCodes) || payload.diagnostic.findingCodes.length < 1 || payload.diagnostic.findingCodes.length > 5 ||
         !payload.diagnostic.findingCodes.every(code => /^[a-z0-9_:-]{1,100}$/.test(code)) ||
@@ -72,6 +72,13 @@ function validatePayload(actionType, payload) {
     if (syntaxFinding && !/\.(?:mjs|js|cjs)$/.test(payload.diagnostic.targetPath)) return "invalid_syntax_target_path";
     if (deterministicFinding && payload.diagnostic.severity !== "medium") return "invalid_deterministic_finding_severity";
     if (!syntaxFinding && !deterministicFinding && payload.diagnostic.targetPath !== undefined) return "unexpected_exact_target_path";
+    if (payload.diagnostic.testTargetPath !== undefined &&
+        (!payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") ||
+         typeof payload.diagnostic.testTargetPath !== "string" ||
+         !/^scripts\/[A-Za-z0-9_./-]{1,180}\.test\.(?:mjs|js)$/.test(payload.diagnostic.testTargetPath) ||
+         !payload.paths.includes(payload.diagnostic.testTargetPath) || payload.paths.length !== 1)) return "invalid_exact_test_target_path";
+    if (payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") &&
+        payload.diagnostic.testTargetPath === undefined) return "missing_exact_test_target_path";
     return null;
   }
   if (actionType === "run_repository_tests") {
