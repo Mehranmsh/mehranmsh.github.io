@@ -173,6 +173,12 @@ export function shouldAttemptTestAuthoringCorrection(evidence = {}) {
     /Response exceeded the configured byte limit\./.test(output);
 }
 
+/** A correction is a separate one-shot budget from cross-SHA generation retries. */
+export function canAttemptBoundedTestCorrection({ mission = {}, evidence = {}, correctionUsed = false } = {}) {
+  return correctionUsed !== true && mission.ai_correction_used !== true &&
+    shouldAttemptTestAuthoringCorrection(evidence);
+}
+
 export function isBoundedTestAuthoringMission(mission) {
   const targetPath = mission?.scope?.test_target_path;
   const sourcePath = mission?.scope?.source_target_path;
@@ -328,7 +334,7 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     if (!targetCheck.ok) throw new Error(targetCheck.code);
 
     let generationAttempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
-    let correctionUsed = false;
+    let correctionUsed = mission.ai_correction_used === true;
     const generateTest = async (objective, attempt) => {
       const result = await generateGithubNativeAIProposal({
         baseSha, objective, targetPaths: [targetPath], attempt, lane: "test_authoring"
@@ -399,6 +405,7 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     if ((!evidence.valid || !evidence.passed || !evidence.summary?.total) &&
         evidence.failureClass === "syntax" && !correctionUsed && generationAttempt === 0) {
       correctionUsed = true;
+      mission.ai_correction_used = true;
       const correctionObjective = buildSyntaxCorrectionObjective(mission.objective, evidence);
       generationAttempt += 1;
       mission.ai_request_attempt = generationAttempt;
@@ -417,8 +424,9 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     // on the same immutable SHA; the model must preserve meaningful assertions
     // and may edit only the newly generated test file. Never loop or patch source.
     if ((!evidence.valid || !evidence.passed || !evidence.summary?.total) &&
-        shouldAttemptTestAuthoringCorrection(evidence) && !correctionUsed && generationAttempt === 0) {
+        canAttemptBoundedTestCorrection({ mission, evidence, correctionUsed })) {
       correctionUsed = true;
+      mission.ai_correction_used = true;
       const correctionObjective = buildAssertionCorrectionObjective(mission.objective, evidence);
       generationAttempt += 1;
       mission.ai_request_attempt = generationAttempt;
