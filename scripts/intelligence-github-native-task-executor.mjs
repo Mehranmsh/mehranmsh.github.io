@@ -113,7 +113,9 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
   });
   const output = String(result.stdout || "") + "\n" + String(result.stderr || "");
   const number = pattern => { const match = output.match(pattern); return match ? Number(match[1]) : null; };
-  const total = number(/^# tests (\d+)$/m), passed = number(/^# pass (\d+)$/m), failed = number(/^# fail (\d+)$/m);
+  // Node 20 TAP and newer Node spec reporters use different summary prefixes.
+  const summary = label => new RegExp(String.raw\`^(?:#|ℹ) \${label} (\\d+)$\`, "m");
+  const total = number(summary("tests")), passed = number(summary("pass")), failed = number(summary("fail"));
   const timedOut = result.error?.code === "ETIMEDOUT", spawnFailed = Boolean(result.error && !timedOut);
   const failureClass = /does not provide an export named|has no exported member|not exported by/i.test(output) ? "module_export_mismatch"
     : /ERR_MODULE_NOT_FOUND|Cannot find module|Cannot resolve package/i.test(output) ? "module_resolution"
