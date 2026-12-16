@@ -172,32 +172,42 @@ test("does not claim or fail stale queued test-authoring missions", async () => 
     assert.equal(stillQueued.status, "queued", "stale mission history is preserved");
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
-test("builds a bounded assertion correction objective that preserves meaningful coverage", () => {
+test("passes concrete TAP assertion failures into the bounded correction objective", () => {
+  const tap = [
+    "# Subtest: readBoundedResponse: valid response",
+    "not ok 1 - readBoundedResponse: valid response",
+    "  failureType: 'testCodeFailure'",
+    "  error: 'Response exceeded the configured byte limit.'",
+    "# Subtest: readBoundedResponse: invalid maxBytes",
+    "not ok 2 - readBoundedResponse: invalid maxBytes",
+    "  failureType: 'testCodeFailure'",
+    "  error: 'Missing expected exception (RangeError).'",
+    "1..2", "# tests 2", "# pass 0", "# fail 2", "# cancelled 0", "# skipped 0",
+    "# todo 0", "# duration_ms 12"
+  ].join("\\n");
   const objective = buildAssertionCorrectionObjective("Cover the source contract", {
-    failedTests: ["expected export mismatch"],
-    stderrTail: "AssertionError: expected true but received false"
+    failedTests: ["readBoundedResponse: valid response", "readBoundedResponse: invalid maxBytes"],
+    stdoutTail: tap
   });
   assert.ok(objective.length <= 780);
   assert.match(objective, /immutable source/);
-  assert.match(objective, /Change only the new test file/);
-  assert.match(objective, /Never change source/);
-  assert.ok(objective.includes("keep a meaningful failing assertion"));
-  assert.match(objective, /expected export mismatch/);
+  assert.match(objective, /Edit only the new test file/);
+  assert.match(objective, /never change source/);
   assert.match(objective, /async tests and await calls/);
   assert.ok(objective.includes("assert.rejects checks Promise rejection"));
-  assert.ok(objective.includes("assert.throws/assert.doesNotThrow are only for synchronous APIs"));
-  assert.match(objective, /Never change source/);
-  assert.ok(objective.includes("weaken/delete assertions"));
-  assert.match(objective, /UTF-8 body byte length and Content-Length agree/);
-  assert.match(objective, /ensure both are <= maxBytes/);
+  assert.match(objective, /never use assert\\.throws for async APIs/);
+  assert.match(objective, /Response exceeded the configured byte limit/);
+  assert.match(objective, /Missing expected exception \\(RangeError\\)/);
+  assert.match(objective, /UTF-8 body bytes must equal Content-Length/);
+  assert.match(objective, /both must be <= maxBytes/);
+  assert.match(objective, /never weaken, delete, skip/);
 
   const longObjective = buildAssertionCorrectionObjective("x".repeat(800), {});
   assert.ok(longObjective.length <= 780);
   assert.match(longObjective, /async tests and await calls/);
   assert.ok(longObjective.includes("assert.rejects checks Promise rejection"));
-  assert.match(longObjective, /Never change source/);
-  assert.ok(longObjective.includes("weaken/delete assertions"));
-  assert.ok(longObjective.includes("keep a meaningful failing assertion"));
+  assert.match(longObjective, /never change source/);
+  assert.match(longObjective, /never weaken, delete, skip/);
 });
 
 test("allows one correction for the known bounded-response test fixture failure only", () => {
