@@ -145,7 +145,7 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
   const eligible = assessment.backlog.filter(item =>
     /^test_coverage_[a-f0-9]{12}$/.test(String(item?.id || "")) &&
     isAllowedTestAuthoringTarget(item?.targetPath) &&
-    typeof item?.sourcePath === "string" && item.sourcePath.startsWith("scripts/") &&
+    typeof item?.sourcePath === "string" &&
     isAllowedInspectionPath(item.sourcePath) && !isTestSourcePath(item.sourcePath) &&
     item.sourceHasExports === true);
   const persisted = persistedBacklogState(baseSha);
