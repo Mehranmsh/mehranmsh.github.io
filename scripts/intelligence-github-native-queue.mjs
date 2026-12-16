@@ -321,6 +321,11 @@ export function enqueueGithubNativeMission(mission) {
   const stamp = normalizedCreatedAt.slice(0, 19).replace(/[-:T]/g, "");
   const name = `${stamp}_${mission.id.slice(0, 8)}.json`;
   const path = join(GITHUB_NATIVE_QUEUE_DIR, name);
+  const lifecycleStates = ["queued", "awaiting_merge", "completed", "failed"];
+  if (lifecycleStates.some(state => listGithubNativeMissions(state)
+      .some(entry => entry.mission.id === mission.id))) {
+    throw new Error("mission_id_conflict");
+  }
   if (existsSync(path)) throw new Error("mission_id_conflict");
   writeJson(path, { ...mission, created_at: normalizedCreatedAt, status: "queued" });
   return { path, name, missionId: mission.id };
