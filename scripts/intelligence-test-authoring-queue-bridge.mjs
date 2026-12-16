@@ -3,13 +3,13 @@
  * authoring queue. This is a queue bridge only; it never calls AI or applies patches.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-const SOURCE_PATH_PATTERN = /^scripts\/[A-Za-z0-9._/-]+\.(?:mjs|js|py)$/;
+const SOURCE_PATH_PATTERN = /^scripts\/[A-Za-z0-9._/-]+\.(?:mjs|js)$/;
 
 function resolveMissionSourcePath(mission) {
   const explicit = String(mission.sourcePath || "").trim();
   if (SOURCE_PATH_PATTERN.test(explicit) && !explicit.split("/").includes("..")) return explicit;
   const text = `${mission.objective || ""} ${mission.evidence || ""}`;
-  const match = text.match(/scripts\/[A-Za-z0-9._/-]+\.(?:mjs|js|py)/);
+  const match = text.match(/scripts\/[A-Za-z0-9._/-]+\.(?:mjs|js)/);
   const candidate = match?.[0] || "";
   return SOURCE_PATH_PATTERN.test(candidate) && !candidate.split("/").includes("..") ? candidate : "";
 }
@@ -53,15 +53,15 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
         !/^test_coverage_[a-f0-9]{12}$/.test(String(mission.backlogId || "")) ||
         !/^[a-f0-9]{40}$/.test(String(mission.baseSha || ""))) return false;
     const sourcePath = resolveMissionSourcePath(mission);
-    const targetPath = String(mission.targetPath || (sourcePath ? sourcePath.replace(/\.(mjs|js|py)$/, (_, ext) => ext === "py" ? ".test.py" : ".test.mjs") : ""));
+    const targetPath = String(mission.targetPath || (sourcePath ? sourcePath.replace(/\.(mjs|js)$/, (_, ext) => ext === "py" ? ".test.py" : ".test.mjs") : ""));
     return Boolean(sourcePath && sourceExists(sourcePath) &&
-      targetPath === sourcePath.replace(/\.(mjs|js|py)$/, (_, ext) => ext === "py" ? ".test.py" : ".test.mjs") &&
+      targetPath === sourcePath.replace(/\.(mjs|js)$/, (_, ext) => ext === "py" ? ".test.py" : ".test.mjs") &&
       isAllowedTestAuthoringTarget(targetPath));
   });
 
   if (!candidate) return { enqueued: false, reason: "no_revalidated_test_authoring_mission", queued: queue.missions.length };
   const sourcePath = resolveMissionSourcePath(candidate);
-  const targetPath = sourcePath.replace(/\.(mjs|js|py)$/, (_, ext) => ext === "py" ? ".test.py" : ".test.mjs");
+  const targetPath = sourcePath.replace(/\.(mjs|js)$/, (_, ext) => ext === "py" ? ".test.py" : ".test.mjs");
   const refreshedFromBaseSha = candidate.baseSha === currentBaseSha ? "" : candidate.baseSha;
   const existing = queue.missions.find(item => (item?.missionId || item?.id) === candidate.id);
   if (existing) {
