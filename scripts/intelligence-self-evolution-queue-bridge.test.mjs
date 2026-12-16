@@ -493,7 +493,7 @@ test("does not use bounded-response correction recovery for unrelated or already
     };
     writeFileSync("intelligence/github-native/failed/already-corrected.json", JSON.stringify({
       backlog_id: "test_coverage_b5fda36150df", base_sha: "a".repeat(40), ai_request_attempt: 1,
-      ai_correction_used: true,
+      ai_correction_used: true, ai_correction_version: "failure-evidence-v2",
       scope: {
         source_target_path: "scripts/intelligence-bounded-response.mjs",
         test_target_path: "scripts/intelligence-bounded-response.test.mjs"
