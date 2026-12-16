@@ -503,3 +503,75 @@ test("does not use bounded-response correction recovery for unrelated or already
     assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) }).queued, false);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("recovers a bounded-response mission once when the correction evidence policy advances", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-correction-version-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const backlogId = "test_coverage_b5fda36150df";
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      digest: "failure-evidence-v2-assessment",
+      backlog: [{
+        id: backlogId, priority: "medium", capability: "general",
+        sourcePath: "scripts/intelligence-bounded-response.mjs",
+        sourceHasExports: true,
+        targetPath: "scripts/intelligence-bounded-response.test.mjs",
+        objective: "Add focused tests for the bounded response helper."
+      }]
+    };
+    writeFileSync("intelligence/github-native/failed/legacy-correction.json", JSON.stringify({
+      backlog_id: backlogId, base_sha: "a".repeat(40), ai_request_attempt: 2,
+      ai_correction_used: true, mode: "bounded_test_authoring",
+      scope: {
+        source_target_path: "scripts/intelligence-bounded-response.mjs",
+        test_target_path: "scripts/intelligence-bounded-response.test.mjs"
+      },
+      outcome: { error: "isolated_new_test_not_verified_pass:assertion" }
+    }));
+    const currentBase = "b".repeat(40);
+    const result = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: currentBase });
+    assert.equal(result.queued, true);
+    assert.equal(result.backlog_id, backlogId);
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
+    assert.equal(saved.base_sha, currentBase);
+    assert.equal(saved.ai_request_attempt, 1);
+    assert.equal(saved.ai_correction_version, "failure-evidence-v2");
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("does not repeat a bounded-response correction already used under the current evidence policy", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-correction-cap-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const backlogId = "test_coverage_b5fda36150df";
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: backlogId, priority: "medium",
+        sourcePath: "scripts/intelligence-bounded-response.mjs",
+        sourceHasExports: true,
+        targetPath: "scripts/intelligence-bounded-response.test.mjs",
+        objective: "Add focused tests for the bounded response helper."
+      }]
+    };
+    writeFileSync("intelligence/github-native/failed/current-correction.json", JSON.stringify({
+      backlog_id: backlogId, base_sha: "a".repeat(40), ai_request_attempt: 2,
+      ai_correction_used: true, ai_correction_version: "failure-evidence-v2",
+      mode: "bounded_test_authoring",
+      scope: {
+        source_target_path: "scripts/intelligence-bounded-response.mjs",
+        test_target_path: "scripts/intelligence-bounded-response.test.mjs"
+      },
+      outcome: { error: "isolated_new_test_not_verified_pass:assertion" }
+    }));
+    const result = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) });
+    assert.equal(result.queued, false);
+    assert.equal(readdirSync("intelligence/github-native/queue").length, 0);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
