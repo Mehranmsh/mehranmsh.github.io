@@ -4,10 +4,10 @@
  * quota-guarded Worker proposal. Every accepted patch is tested offline before PR creation.
  */
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
-  renameSync, rmSync, writeFileSync
+  renameSync, rmSync, unlinkSync, writeFileSync
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
@@ -139,7 +139,20 @@ function moveMissionState(entry, status, outcome) {
   mkdirSync(targetDir, { recursive: true });
   const destination = join(targetDir, entry.name);
   if (entry.path === destination) throw new Error("mission_state_transition_same_directory");
-  if (existsSync(destination)) throw new Error("mission_state_destination_already_exists");
+  if (existsSync(destination)) {
+    let existing = null;
+    try { existing = JSON.parse(readFileSync(destination, "utf8")); } catch {}
+    if (existing?.id === entry.mission?.id && existing?.status === status) {
+      // A prior attempt already committed this exact transition. Retire only
+      // the duplicate source record; never overwrite the authoritative state.
+      unlinkSync(entry.path);
+      return;
+    }
+    // A filename collision must not abort the entire repair pass. Preserve the
+    // source record under a unique marker for later inspection.
+    renameSync(entry.path, entry.path + ".collision." + randomUUID());
+    return;
+  }
 
   // Move out of the queued directory first so a crash can never re-run a
   // mission whose transition has started. Then atomically replace its JSON.
