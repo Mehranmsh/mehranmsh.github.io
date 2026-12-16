@@ -123,3 +123,27 @@ test("queues a medium-severity deterministic finding only with its exact target 
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
+
+test("queues up to four exact-path homogeneous deterministic findings as one bounded batch", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-deterministic-batch-"));
+  try {
+    process.chdir(root);
+    const result = buildDiagnosticInspectionTask({ runId: "86420", diagnostics: {
+      baseSha: "a".repeat(40),
+      findingGroups: [{ rootCauseKey: "finding:standalone_debugger_statement",
+        maxSeverity: "medium", findingCodes: ["standalone_debugger_statement"],
+        affectedTargets: ["scripts/a.js", "scripts/b.js"],
+        findingTargets: [
+          { code: "standalone_debugger_statement", targetPath: "scripts/a.js", severity: "medium" },
+          { code: "standalone_debugger_statement", targetPath: "scripts/b.js", severity: "medium" }
+        ] }]
+    }});
+    assert.equal(result.queued, true);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.deepEqual(task.payload.paths, ["scripts/a.js", "scripts/b.js"]);
+    assert.deepEqual(task.payload.diagnostic.targetPaths, ["scripts/a.js", "scripts/b.js"]);
+    assert.match(task.payload.diagnostic.digest, /^[a-f0-9]{64}$/);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
