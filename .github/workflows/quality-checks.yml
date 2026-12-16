@@ -290,5 +290,8 @@ jobs:
       - name: Run test-authoring executor mission selection and bounded GitHub-native authoring tests
         run: node --check scripts/intelligence-test-authoring-executor.mjs && node --test scripts/intelligence-test-authoring-executor.test.mjs scripts/intelligence-github-native-test-authoring.test.mjs scripts/intelligence-self-evolution-queue-bridge.test.mjs
 
+      - name: Run GitHub-native failure diagnosis and task handoff regression tests
+        run: node --check scripts/intelligence-github-native-failure-diagnostics.mjs && node --check scripts/intelligence-diagnostic-clustering.mjs && node --check scripts/intelligence-github-native-diagnostic-bridge.mjs && node --test scripts/intelligence-github-native-failure-diagnostics.test.mjs scripts/intelligence-diagnostic-clustering.test.mjs scripts/intelligence-github-native-diagnostic-bridge.test.mjs
+
       - name: Run local Music Studio control-plane tests
         run: python -m unittest discover -s engine -p 'test_*.py' -v
