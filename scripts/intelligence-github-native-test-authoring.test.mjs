@@ -183,11 +183,18 @@ test("builds a bounded assertion correction objective that preserves meaningful 
   assert.match(objective, /Never modify source files/);
   assert.match(objective, /preserve a meaningful failing assertion/);
   assert.match(objective, /expected export mismatch/);
+  assert.match(objective, /async tests and await calls/);
+  assert.match(objective, /assert\\.rejects checks Promise rejection/);
+  assert.match(objective, /assert\\.throws\\/assert\\.doesNotThrow are only for synchronous APIs/);
+  assert.match(objective, /Never change source/);
+  assert.match(objective, /weaken\\/delete assertions/);
 
   const longObjective = buildAssertionCorrectionObjective("x".repeat(800), {});
   assert.ok(longObjective.length <= 780);
-  assert.match(longObjective, /Never modify source files/);
-  assert.match(longObjective, /weaken or delete assertions/);
+  assert.match(longObjective, /async tests and await calls/);
+  assert.match(longObjective, /assert\\.rejects checks Promise rejection/);
+  assert.match(longObjective, /Never change source/);
+  assert.match(longObjective, /weaken\\/delete assertions/);
   assert.match(longObjective, /preserve a meaningful failing assertion/);
 });
 
