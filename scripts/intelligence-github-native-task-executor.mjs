@@ -60,9 +60,14 @@ function walk(dir, out = []) {
   }
   return out;
 }
-function inspect(paths) {
+function inspect(paths, { ignoreMissing = false } = {}) {
   const files = paths.flatMap(path => {
-    const full = safeFile(path);
+    let full;
+    try { full = safeFile(path); }
+    catch (error) {
+      if (ignoreMissing && error?.code === "ENOENT") return [];
+      throw error;
+    }
     return statSync(full).isDirectory() ? walk(full) : [full];
   }).slice(0, MAX_FILES);
   const records = files.map(full => {
@@ -128,7 +133,9 @@ export function executeGithubNativeTask(task) {
       return { success: quality.findings.length === 0, evidence: { verified: true, baseSha: task.base_sha, ...quality } };
     }
     case "diagnostic_finding_inspection": {
-      const inspected = inspect(task.payload.paths);
+      // A missing exact target is evidence for an inconclusive batch, not a
+      // runner crash. Other unsafe-path failures remain fail-closed exceptions.
+      const inspected = inspect(task.payload.paths, { ignoreMissing: true });
       const codes = task.payload.diagnostic?.findingCodes || [];
       let verification = { status: "inconclusive", checks: [], reason: "no_supported_verifier_for_finding_code" };
       const deterministicRuleByCode = {
