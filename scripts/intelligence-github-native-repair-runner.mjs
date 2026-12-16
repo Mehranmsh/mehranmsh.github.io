@@ -137,11 +137,23 @@ function moveMissionState(entry, status, outcome) {
   const targetDir = directories[status];
   if (!targetDir) throw new Error("invalid_repair_mission_state");
   mkdirSync(targetDir, { recursive: true });
-  writeFileSync(entry.path, JSON.stringify({
-    ...entry.mission, status, outcome
-  }, null, 2) + "\n");
   const destination = join(targetDir, entry.name);
-  if (entry.path !== destination) renameSync(entry.path, destination);
+  if (entry.path === destination) throw new Error("mission_state_transition_same_directory");
+  if (existsSync(destination)) throw new Error("mission_state_destination_already_exists");
+
+  // Move out of the queued directory first so a crash can never re-run a
+  // mission whose transition has started. Then atomically replace its JSON.
+  renameSync(entry.path, destination);
+  const temporary = join(targetDir, "." + entry.name + "." + process.pid + "." + Date.now() + ".tmp");
+  try {
+    writeFileSync(temporary, JSON.stringify({
+      ...entry.mission, status, outcome
+    }, null, 2) + "\n", { flag: "wx" });
+    renameSync(temporary, destination);
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
 }
 
 function finishMission(entry, outcome) {
@@ -235,11 +247,23 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       (Array.isArray(entry.mission.scope?.patch_target_paths)
         ? entry.mission.scope.patch_target_paths.length >= 2 && entry.mission.scope.patch_target_paths.length <= 4 && entry.mission.scope.patch_target_paths.every(isAllowedGithubNativeRepairTarget)
         : isAllowedGithubNativeRepairTarget(entry.mission.scope?.patch_target_path)));
-  // Prefer a mission bound to this checkout. If none exists, select one stale
-  // bounded mission so it is explicitly rejected and recorded as failed.
-  const currentBaseCandidates = boundedCandidates.filter(entry => entry.mission.base_sha === baseSha);
-  const candidates = currentBaseCandidates.length ? currentBaseCandidates : boundedCandidates;
-  if (!candidates.length) return { success: true, skipped: true, reason: "no_bounded_repair_mission", quarantinedInvalidRepairMissions: invalidRepairMissions.length };
+  // Drain every stale base-SHA mission in this pass. A single stale item must
+  // not occupy one workflow run per tick ahead of current, executable work.
+  const staleCandidates = boundedCandidates.filter(entry => entry.mission.base_sha !== baseSha);
+  for (const entry of staleCandidates) {
+    moveMissionState(entry, "failed", {
+      success: false, error_code: "stale_mission_base_sha",
+      reason: "mission_base_sha_does_not_match_checked_out_commit",
+      mission_id: entry.mission?.id || null, base_sha: entry.mission?.base_sha || null,
+      checked_out_base_sha: baseSha || null, finished_at: new Date().toISOString()
+    });
+  }
+  const candidates = boundedCandidates.filter(entry => entry.mission.base_sha === baseSha);
+  if (!candidates.length) return {
+    success: true, skipped: true, reason: "no_current_bounded_repair_mission",
+    quarantinedInvalidRepairMissions: invalidRepairMissions.length,
+    quarantinedStaleRepairMissions: staleCandidates.length
+  };
 
   const entry = candidates[0];
   const mission = entry.mission;
