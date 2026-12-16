@@ -77,6 +77,39 @@ test("selects only the first eligible mission per invocation", () => withQueue(p
   assert.equal(JSON.parse(readFileSync(path, "utf8")).missions.length, 1);
 }));
 
+test("skips an already recorded mission and advances to the next eligible mission", () => withQueue(path => {
+  const first = mission();
+  const second = mission({
+    id: "evolution-fedcba9876543210",
+    backlogId: "test_coverage_fedcba987654",
+    sourcePath: "scripts/second-example.mjs",
+    targetPath: "scripts/second-example.test.mjs"
+  });
+  writeFileSync(path, JSON.stringify({
+    schemaVersion: 1,
+    missions: [{
+      missionId: first.id,
+      backlogId: first.backlogId,
+      baseSha: SHA,
+      sourcePath: first.sourcePath,
+      targetPath: first.targetPath,
+      status: "awaiting_merge"
+    }]
+  }));
+  const result = enqueueNextTestAuthoringMission({
+    missionState: { schemaVersion: 1, missions: [first, second] },
+    queuePath: path,
+    currentBaseSha: SHA,
+    sourceExists: () => true
+  });
+  const queued = JSON.parse(readFileSync(path, "utf8")).missions;
+  assert.equal(result.enqueued, true);
+  assert.equal(result.missionId, second.id);
+  assert.equal(queued.length, 2);
+  assert.equal(queued[1].missionId, second.id);
+  assert.equal(queued[1].status, "queued");
+}));
+
 test("recovers a same-SHA isolated-test failure once with preserved diagnostics", () => withQueue(path => {
   const state = { schemaVersion: 1, missions: [mission()] };
   const existing = {
