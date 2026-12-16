@@ -140,7 +140,9 @@ function safeFailureEvidence(mission) {
       } : null;
   const failureClass = isolatedFailureClass || (failedCheck?.failure_class === "test_failure_unclassified"
     ? "test_failure_unclassified" : null);
-  const targetPath = mission?.scope?.patch_target_path || mission?.scope?.test_target_path;
+  // A test-authoring failure is evidence about the source under test, not the generated test file.
+  // Prefer the source target so diagnosis can inspect the code that the failed test was meant to cover.
+  const targetPath = mission?.scope?.patch_target_path || mission?.scope?.source_target_path || mission?.scope?.test_target_path;
   const repairTargetClass = typeof targetPath !== "string"
     ? null
     : isTestSourcePath(targetPath)
