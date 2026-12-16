@@ -27,14 +27,6 @@ function classifyCandidate(item) {
         reason: "test_authoring_target_missing_or_disallowed"
       };
     }
-    if (item.sourceHasExports !== true) {
-      return {
-        lane: "manual_review",
-        requiresAI: false,
-        executable: false,
-        reason: "test_authoring_source_has_no_verified_exports_requires_manual_review"
-      };
-    }
     return {
       lane: "ai_assisted",
       requiresAI: true,
