@@ -351,7 +351,8 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
       const terminal = readJson(terminalPath);
       if (!terminal) return null;
       const terminalValidation = validateGithubNativeTask(terminal);
-      return terminalValidation.valid && terminal.id === task.id && terminal.status === status
+      return terminalValidation.valid && terminal.id === task.id && terminal.status === status &&
+        canonicalTaskIntent(terminal) === canonicalTaskIntent(task)
         ? { path: terminalPath, status } : null;
     }).filter(Boolean);
     // Retire a lease only when a valid terminal record for this exact task
