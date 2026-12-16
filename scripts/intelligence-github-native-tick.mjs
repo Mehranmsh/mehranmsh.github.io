@@ -1773,10 +1773,31 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       !/^[a-z0-9_:-]{1,100}$/.test(rootCauseKey) ||
       !/^[a-f0-9]{64}$/.test(String(diagnostic?.digest || ""))) return null;
   const code = findingCodes[0];
-  const ruleId = ruleByCode[code];
-  if (!ruleId) return null;
   const targetPaths = Array.isArray(diagnostic.targetPaths)
     ? diagnostic.targetPaths : [diagnostic.targetPath];
+  if (code === "critical_source_syntax_invalid") {
+    if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
+        !/^(?:scripts|src|tests)\\/[A-Za-z0-9._/-]{1,180}\\.(?:mjs|js|cjs)$/.test(targetPaths[0]) ||
+        targetPaths[0].split("/").some(part => !part || part === "." || part === "..")) return null;
+    const targetPath = targetPaths[0];
+    const finding = findings.find(item => item?.code === code &&
+      item?.targetPath === targetPath && item?.severity === "high");
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    const check = verification.checks.find(item =>
+      item?.path === targetPath && item.passed === false &&
+      item.error_code === null && item.exit_code === 1 &&
+      /(?:SyntaxError:|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(String(item.stderr || "")));
+    if (!finding || !inspected || !check) return null;
+    const expectedDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+    })).digest("hex");
+    if (diagnostic.digest !== expectedDigest) return null;
+    return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
+      finding_code: code, digest: diagnostic.digest };
+  }
+  const ruleId = ruleByCode[code];
+  if (!ruleId) return null;
   if (targetPaths.length < 1 || targetPaths.length > 4 ||
       new Set(targetPaths).size !== targetPaths.length ||
       targetPaths.some(path => typeof path !== "string" ||
