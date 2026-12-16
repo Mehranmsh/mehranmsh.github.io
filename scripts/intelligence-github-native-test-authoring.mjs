@@ -131,6 +131,22 @@ export function buildSyntaxCorrectionObjective(objective, evidence = {}) {
   ].join(" ").slice(0, 780);
 }
 
+export function buildAssertionCorrectionObjective(objective, evidence = {}) {
+  const failedTests = Array.isArray(evidence.failedTests)
+    ? evidence.failedTests.slice(0, 3).map(name => safeFailureText(name).slice(0, 100)).join("; ")
+    : "";
+  const output = safeFailureText(evidence.stderrTail || evidence.stdoutTail || "").slice(-420);
+  return [
+    String(objective || "").trim(),
+    "One bounded assertion-failure correction attempt only; inspect the immutable source file and the failed test evidence.",
+    "Determine whether the generated test used an incorrect export, API, input, or expected result. Correct only the new test file when its assumption is inconsistent with the source's actual contract.",
+    "Do not modify source files, weaken or delete assertions merely to make the test pass, skip tests, or replace behavioral checks with smoke tests. If the evidence indicates a source defect rather than a test-authoring defect, preserve a meaningful failing assertion.",
+    failedTests ? "Failed tests: " + failedTests + "." : "",
+    output ? "Redacted verifier output: " + output : "",
+    "Return a complete Node.js test file that preserves meaningful coverage and the original objective."
+  ].filter(Boolean).join(" ").slice(0, 780);
+}
+
 export function isBoundedTestAuthoringMission(mission) {
   const targetPath = mission?.scope?.test_target_path;
   const sourcePath = mission?.scope?.source_target_path;
@@ -286,7 +302,7 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     if (!targetCheck.ok) throw new Error(targetCheck.code);
 
     let generationAttempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
-    let syntaxCorrectionUsed = false;
+    let correctionUsed = false;
     const generateTest = async (objective, attempt) => {
       const result = await generateGithubNativeAIProposal({
         baseSha, objective, targetPaths: [targetPath], attempt, lane: "test_authoring"
@@ -355,10 +371,32 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     // Permit exactly one quota-gated correction on the same immutable base, then re-run
     // the same network-isolated verifier. Assertions/runtime failures are never retried.
     if ((!evidence.valid || !evidence.passed || !evidence.summary?.total) &&
-        evidence.failureClass === "syntax" && !syntaxCorrectionUsed) {
-      syntaxCorrectionUsed = true;
+        evidence.failureClass === "syntax" && !correctionUsed && generationAttempt === 0) {
+      correctionUsed = true;
       const correctionObjective = buildSyntaxCorrectionObjective(mission.objective, evidence);
       generationAttempt += 1;
+      mission.ai_request_attempt = generationAttempt;
+      writeFileSync(entry.path, JSON.stringify({ ...mission, status: "queued" }, null, 2) + "\n");
+      const corrected = await generateTest(correctionObjective, generationAttempt);
+      generated = corrected.generated;
+      applied = corrected.applied;
+      verified = writeAndVerify(applied, "w");
+      normalizedTest = verified.normalized;
+      test = verified.test;
+      evidence = verified.evidence;
+    }
+
+    // Assertion failures can be caused by an invalid model-authored expectation,
+    // but may also expose a real source defect. Allow one quota-gated correction
+    // on the same immutable SHA; the model must preserve meaningful assertions
+    // and may edit only the newly generated test file. Never loop or patch source.
+    if ((!evidence.valid || !evidence.passed || !evidence.summary?.total) &&
+        evidence.failureClass === "assertion" && !correctionUsed && generationAttempt === 0) {
+      correctionUsed = true;
+      const correctionObjective = buildAssertionCorrectionObjective(mission.objective, evidence);
+      generationAttempt += 1;
+      mission.ai_request_attempt = generationAttempt;
+      writeFileSync(entry.path, JSON.stringify({ ...mission, status: "queued" }, null, 2) + "\n");
       const corrected = await generateTest(correctionObjective, generationAttempt);
       generated = corrected.generated;
       applied = corrected.applied;
