@@ -18,6 +18,15 @@ export function readTestAuthoringQueue(queuePath) {
   return state;
 }
 
+function persistQueue(queue, queuePath, queuedAt, result) {
+  queue.updatedAt = queuedAt;
+  mkdirSync(dirname(queuePath), { recursive: true });
+  const temporaryPath = queuePath + ".tmp";
+  writeFileSync(temporaryPath, JSON.stringify(queue, null, 2) + "\n");
+  renameSync(temporaryPath, queuePath);
+  return result;
+}
+
 export function enqueueNextTestAuthoringMission({ missionState, queuePath, currentBaseSha, queuedAt = new Date().toISOString() } = {}) {
   if (!missionState || missionState.schemaVersion !== 1 || !Array.isArray(missionState.missions)) {
     throw new Error("self_evolution_mission_state_invalid");
@@ -26,7 +35,6 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
   if (!/^[a-f0-9]{40}$/.test(String(currentBaseSha || ""))) throw new Error("current_base_sha_invalid");
 
   const queue = readTestAuthoringQueue(queuePath);
-  const queuedIds = new Set(queue.missions.map(item => item?.missionId || item?.id).filter(Boolean));
   const candidate = missionState.missions.find(mission =>
     mission && mission.status === "awaiting_ai_quota" &&
     mission.lane === "ai_assisted" && mission.requiresAI === true &&
@@ -34,11 +42,32 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
     /^test_coverage_[a-f0-9]{12}$/.test(String(mission.backlogId || "")) &&
     /^[a-f0-9]{40}$/.test(String(mission.baseSha || "")) &&
     mission.baseSha === currentBaseSha &&
-    isAllowedTestAuthoringTarget(mission.targetPath) &&
-    !queuedIds.has(mission.id)
+    isAllowedTestAuthoringTarget(mission.targetPath)
   );
 
   if (!candidate) return { enqueued: false, reason: "no_current_eligible_test_authoring_mission", queued: queue.missions.length };
+  const existing = queue.missions.find(item => (item?.missionId || item?.id) === candidate.id);
+  if (existing) {
+    const recoverableFailure = existing.status === "failed" &&
+      existing.baseSha === currentBaseSha &&
+      existing.lastError === "isolated_test_suite_not_verified_pass" &&
+      (!Number.isSafeInteger(existing.testFailureRetries) || existing.testFailureRetries < 1) &&
+      existing.lastDiagnostics && typeof existing.lastDiagnostics === "object";
+    if (!recoverableFailure) {
+      return { enqueued: false, reason: "mission_already_recorded", queued: queue.missions.length };
+    }
+    // A previous executor version marked this transient isolated-test failure terminal.
+    // Requeue exactly once with its sanitized diagnostics so the next AI proposal fixes it.
+    existing.status = "queued";
+    existing.updatedAt = queuedAt;
+    existing.queuedAt = queuedAt;
+    existing.testFailureRetries = 1;
+    delete existing.finishedAt;
+    return persistQueue(queue, queuePath, queuedAt, {
+      enqueued: true, recovered: true, missionId: existing.missionId,
+      targetPath: existing.targetPath, queued: queue.missions.length
+    });
+  }
   if (queue.missions.length >= MAX_QUEUE_ITEMS) return { enqueued: false, reason: "test_authoring_queue_full", queued: queue.missions.length };
 
   const item = {
@@ -54,11 +83,7 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
     queuedAt
   };
   const next = { schemaVersion: TEST_AUTHORING_QUEUE_SCHEMA, updatedAt: queuedAt, missions: [...queue.missions, item] };
-  mkdirSync(dirname(queuePath), { recursive: true });
-  const temporaryPath = queuePath + ".tmp";
-  writeFileSync(temporaryPath, JSON.stringify(next, null, 2) + "\n");
-  renameSync(temporaryPath, queuePath);
-  return { enqueued: true, missionId: item.missionId, targetPath: item.targetPath, queued: next.missions.length };
+  persistQueue(next, queuePath, queuedAt, { enqueued: true, missionId: item.missionId, targetPath: item.targetPath, queued: next.missions.length });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
