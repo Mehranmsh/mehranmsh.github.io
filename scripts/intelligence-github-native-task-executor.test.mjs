@@ -167,7 +167,7 @@ test("isolated test-authoring verifier rejects non-test paths", () => isolated((
   assert.throws(() => executeGithubNativeTask(makeTask({ action_type: "diagnostic_finding_inspection", payload: { paths: ["scripts/sample.mjs"], diagnostic: {
     rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
     failureCodes: ["isolated_test_authoring_failed"], severity: "medium", testTargetPath: "scripts/sample.mjs", digest: "f".repeat(64)
-  }})), /invalid_exact_test_target_path/);
+  }}})), /invalid_exact_test_target_path/);
 }));
 test("diagnostic inspection rejects symlinked files even when their target is readable", () => isolated(() => {
   writeFileSync("outside.mjs", "export const secret = true;\n");
