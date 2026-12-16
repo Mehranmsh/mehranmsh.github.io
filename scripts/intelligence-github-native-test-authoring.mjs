@@ -17,6 +17,7 @@ const FAILED = join(ROOT, "failed");
 const REPOSITORY = "Mehranmsh/mehranmsh.github.io";
 const IMAGE = process.env.MEHRAN_REPAIR_DOCKER_IMAGE || "node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a";
 const DOCKER = process.env.MEHRAN_REPAIR_DOCKER_BIN || "docker";
+const TEST_AUTHORING_CORRECTION_VERSION = "failure-evidence-v2";
 
 function run(command, args, { cwd, timeout = 120000, allowFailure = false } = {}) {
   const env = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
@@ -188,8 +189,13 @@ export function shouldAttemptTestAuthoringCorrection(evidence = {}) {
 }
 
 /** A correction is a separate one-shot budget from cross-SHA generation retries. */
-export function canAttemptBoundedTestCorrection({ mission = {}, evidence = {}, correctionUsed = false } = {}) {
-  return correctionUsed !== true && mission.ai_correction_used !== true &&
+export function canAttemptBoundedTestCorrection({
+  mission = {}, evidence = {}, correctionUsed = false,
+  correctionVersion = TEST_AUTHORING_CORRECTION_VERSION
+} = {}) {
+  const alreadyUsedForCurrentVersion = mission.ai_correction_used === true &&
+    mission.ai_correction_version === correctionVersion;
+  return correctionUsed !== true && !alreadyUsedForCurrentVersion &&
     shouldAttemptTestAuthoringCorrection(evidence);
 }
 
@@ -348,7 +354,8 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     if (!targetCheck.ok) throw new Error(targetCheck.code);
 
     let generationAttempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
-    let correctionUsed = mission.ai_correction_used === true;
+    let correctionUsed = mission.ai_correction_used === true &&
+      mission.ai_correction_version === TEST_AUTHORING_CORRECTION_VERSION;
     const generateTest = async (objective, attempt) => {
       const result = await generateGithubNativeAIProposal({
         baseSha, objective, targetPaths: [targetPath], attempt, lane: "test_authoring"
@@ -422,6 +429,7 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
         evidence.failureClass === "syntax" && !correctionUsed && generationAttempt === 0) {
       correctionUsed = true;
       mission.ai_correction_used = true;
+      mission.ai_correction_version = TEST_AUTHORING_CORRECTION_VERSION;
       const correctionObjective = buildSyntaxCorrectionObjective(mission.objective, evidence);
       generationAttempt += 1;
       mission.ai_request_attempt = generationAttempt;
@@ -443,6 +451,7 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
         canAttemptBoundedTestCorrection({ mission, evidence, correctionUsed })) {
       correctionUsed = true;
       mission.ai_correction_used = true;
+      mission.ai_correction_version = TEST_AUTHORING_CORRECTION_VERSION;
       const correctionObjective = buildAssertionCorrectionObjective(mission.objective, evidence);
       generationAttempt += 1;
       mission.ai_request_attempt = generationAttempt;
