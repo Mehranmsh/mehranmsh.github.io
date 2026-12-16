@@ -1835,7 +1835,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
   if (targetPaths.length < 1 || targetPaths.length > 4 ||
       new Set(targetPaths).size !== targetPaths.length ||
       targetPaths.some(path => typeof path !== "string" ||
-        !isAllowedPatchPath(path) && !isTestSourcePath(path) ||
+        !isAllowedPatchPath(path) || isTestSourcePath(path) ||
         path.split("/").some(part => !part || part === "." || part === ".."))) return null;
   const expectedDigest = createHash("sha256").update(JSON.stringify({
     baseSha, rootCauseKey, findingCodes, paths: targetPaths,
