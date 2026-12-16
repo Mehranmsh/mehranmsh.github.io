@@ -192,7 +192,7 @@ test("builds test-authoring objectives from verified exports and excludes privat
     "function main() { return 1; }",
     "export function publicOperation() { return 2; }",
     "export const VERSION = \"1\";"
-  ].join("\\n"));
+  ].join(String.fromCharCode(10)));
   assert.match(objective, /export function publicOperation/);
   assert.match(objective, /export const VERSION/);
   assert.match(objective, /Never import, call, or assert on private or unexported identifiers/);
