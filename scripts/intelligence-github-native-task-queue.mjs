@@ -291,8 +291,36 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
   for (const path of taskFiles("leased")) {
     const task = readJson(path);
     if (!task) continue;
-    const validation = validateGithubNativeTask(task);
     const filenameId = path.slice(path.lastIndexOf("/") + 1).replace(/\.json$/, "");
+    // A process can stop after the queued file is renamed into leased/, but
+    // before lease metadata is written. That is unclaimed queued work.
+    if (task.status === "queued") {
+      const queuedPath = join(dir("queued"), filenameId + ".json");
+      const validation = validateGithubNativeTask(task);
+      if (!validation.valid || task.id !== filenameId) {
+        rejectInvalidTaskRecord(path, task,
+          validation.valid ? "task_filename_identity_mismatch" : validation.reason, now);
+        continue;
+      }
+      if (!existsSync(queuedPath)) {
+        writeAtomic(queuedPath, task);
+        retireWithMarker(path, ".recovered");
+        recovered.push({ taskId: task.id, status: "queued_after_interrupted_claim" });
+      } else {
+        const queuedTask = readJson(queuedPath);
+        const queuedValidation = queuedTask && validateGithubNativeTask(queuedTask);
+        if (queuedValidation?.valid && queuedTask.id === task.id &&
+            canonicalTaskIntent(queuedTask) === canonicalTaskIntent(task)) {
+          retireWithMarker(path, ".recovered");
+          recovered.push({ taskId: task.id, status: "duplicate_claim_snapshot_retired" });
+        } else {
+          retireWithMarker(path, ".recovery-conflict");
+          recovered.push({ taskId: task.id, status: "conflicting_queued_snapshot_preserved" });
+        }
+      }
+      continue;
+    }
+    const validation = validateGithubNativeTask(task);
     if (!validation.valid || task.id !== filenameId) {
       rejectInvalidTaskRecord(path, task, validation.valid ? "task_filename_identity_mismatch" : validation.reason, now);
       continue;
