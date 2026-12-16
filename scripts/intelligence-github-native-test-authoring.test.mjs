@@ -220,7 +220,7 @@ test("passes concrete TAP assertion failures into the bounded correction objecti
   assert.ok(objective.includes("assert.rejects checks Promise rejection"));
   assert.ok(objective.includes("not assert.throws."));
   assert.match(objective, /Response exceeded the configured byte limit/);
-  assert.match(objective, /Missing expected exception \\(RangeError\\)/);
+  assert.ok(objective.includes("Missing expected exception (RangeError)."));
   assert.match(objective, /UTF-8 body bytes = Content-Length <= maxBytes/);
   
   assert.match(objective, /never weaken, delete, skip/);
