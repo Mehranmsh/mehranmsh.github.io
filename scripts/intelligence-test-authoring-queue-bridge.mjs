@@ -3,15 +3,15 @@
  * authoring queue. This is a queue bridge only; it never calls AI or applies patches.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-const SOURCE_PATH_PATTERN = /^scripts\/[A-Za-z0-9._/-]+\.(?:mjs|js|cjs)$/;
+const SOURCE_PATH_PATTERN = /^scripts\/[A-Za-z0-9._/-]+\.(?:mjs|js)$/;
 
 function resolveMissionSourcePath(mission) {
   const explicit = String(mission.sourcePath || "").trim();
-  if (SOURCE_PATH_PATTERN.test(explicit) && !explicit.split("/").includes("..")) return explicit;
+const SOURCE_PATH_PATTERN = /^scripts\/[A-Za-z0-9._/-]+\.(?:mjs|js)$/;
   const text = `${mission.objective || ""} ${mission.evidence || ""}`;
-  const match = text.match(/scripts\/[A-Za-z0-9._/-]+\.(?:mjs|js|cjs)/);
+  const match = text.match(/scripts\/[A-Za-z0-9._/-]+\.(?:mjs|js)/);
   const candidate = match?.[0] || "";
-  return SOURCE_PATH_PATTERN.test(candidate) && !candidate.split("/").includes("..") ? candidate : "";
+const SOURCE_PATH_PATTERN = /^scripts\/[A-Za-z0-9._/-]+\.(?:mjs|js)$/;
 }
 
 import { dirname } from "node:path";
@@ -60,17 +60,17 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
         !/^test_coverage_[a-f0-9]{12}$/.test(String(mission.backlogId || "")) ||
         !/^[a-f0-9]{40}$/.test(String(mission.baseSha || ""))) return false;
     const sourcePath = resolveMissionSourcePath(mission);
-    const targetPath = String(mission.targetPath || (sourcePath ? sourcePath.replace(/\.(mjs|js|cjs)$/, ".test.$1") : ""));
+    const targetPath = String(mission.targetPath || (sourcePath ? sourcePath.replace(/\.(mjs|js)$/, ".test.$1") : ""));
     const existing = queue.missions.find(item => (item?.missionId || item?.id) === mission.id);
     return Boolean(sourcePath && sourceExists(sourcePath) &&
-      targetPath === sourcePath.replace(/\.(mjs|js|cjs)$/, ".test.$1") &&
+      targetPath === sourcePath.replace(/\.(mjs|js)$/, ".test.$1") &&
       isAllowedTestAuthoringTarget(targetPath) &&
       (!existing || isRecoverableIsolatedTestFailure(existing)));
   });
 
   if (!candidate) return { enqueued: false, reason: "no_revalidated_test_authoring_mission", queued: queue.missions.length };
   const sourcePath = resolveMissionSourcePath(candidate);
-  const targetPath = sourcePath.replace(/\.(mjs|js|cjs)$/, ".test.$1");
+  const targetPath = sourcePath.replace(/\.(mjs|js)$/, ".test.$1");
   const refreshedFromBaseSha = candidate.baseSha === currentBaseSha ? "" : candidate.baseSha;
   const existing = queue.missions.find(item => (item?.missionId || item?.id) === candidate.id);
   if (existing) {
