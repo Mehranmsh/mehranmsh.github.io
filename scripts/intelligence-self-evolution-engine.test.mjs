@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildIntelligenceSelfEvolutionAssessment, testTargetPathForSource } from "./intelligence-self-evolution-engine.mjs";
+import { buildIntelligenceSelfEvolutionAssessment, hasObservableCliContract, testTargetPathForSource } from "./intelligence-self-evolution-engine.mjs";
 
 test("self-evolution assessment inventories capabilities and detects uncovered modules", () => {
   const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-"));
@@ -76,4 +76,11 @@ test("maps Node source gaps to a separate test-authoring target", () => {
   assert.equal(testTargetPathForSource("scripts/example.cjs"), "scripts/example.test.cjs");
   assert.equal(testTargetPathForSource("scripts/example.py"), null);
   assert.equal(testTargetPathForSource("src/example.mjs"), null);
+});
+
+
+test("recognizes only guarded CLI entrypoints with observable output", () => {
+  assert.equal(hasObservableCliContract('if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) { console.log("ready"); }'), true);
+  assert.equal(hasObservableCliContract('main().catch(console.error);'), false);
+  assert.equal(hasObservableCliContract('if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) { run(); }'), false);
 });
