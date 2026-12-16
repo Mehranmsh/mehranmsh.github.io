@@ -23,6 +23,14 @@ import {
 function runGit(args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
+
+export function resolveCachedGithubNativeDiagnostics(report, baseSha) {
+  if (!report || typeof report !== "object" || report.baseSha !== baseSha) return null;
+  const diagnostics = report.diagnostics;
+  if (!diagnostics || typeof diagnostics !== "object" || !Array.isArray(diagnostics.findings) ||
+      !Array.isArray(diagnostics.operationalRisks) || diagnostics.baseSha && diagnostics.baseSha !== baseSha) return null;
+  return diagnostics;
+}
 export const GITHUB_NATIVE_SOURCE_SCAN_LIMIT = Number.POSITIVE_INFINITY;
 
 export function buildRepositorySourceScanPlan(sourceFiles = [], embeddedScripts = []) {
@@ -1997,6 +2005,16 @@ export function runGithubNativeIntelligenceTick(options = {}) {
 }
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("intelligence-github-native-tick.mjs")) {
   let diagnosticTaskResult = null;
+  let cachedDiagnostics = null;
+  const diagnosticsInputPath = process.env.GITHUB_NATIVE_DIAGNOSTICS_INPUT;
+  if (diagnosticsInputPath && existsSync(diagnosticsInputPath)) {
+    try {
+      const report = JSON.parse(readFileSync(diagnosticsInputPath, "utf8"));
+      const currentSha = runGit(["rev-parse", "HEAD"]).toLowerCase();
+      cachedDiagnostics = resolveCachedGithubNativeDiagnostics(report, currentSha);
+      if (!cachedDiagnostics) console.warn("[github-native-tick] cached diagnostics rejected; base SHA or schema mismatch.");
+    } catch (error) { console.warn("[github-native-tick] cached diagnostics unavailable: " + String(error?.message || error)); }
+  }
   const taskResultPath = process.env.GITHUB_NATIVE_TASK_RESULT_PATH;
   if (taskResultPath && existsSync(taskResultPath)) {
     try { diagnosticTaskResult = JSON.parse(readFileSync(taskResultPath, "utf8")); } catch {}
@@ -2005,6 +2023,7 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
     outputPath: process.env.GITHUB_NATIVE_TICK_OUT || undefined,
     runId: process.env.GITHUB_RUN_ID || "",
     diagnosticsOnly: process.env.GITHUB_NATIVE_DIAGNOSTICS_ONLY === "true",
+    observeFindings: cachedDiagnostics ? () => structuredClone(cachedDiagnostics) : undefined,
     diagnosticTaskResult
   });
   console.log(JSON.stringify(result, null, 2));
