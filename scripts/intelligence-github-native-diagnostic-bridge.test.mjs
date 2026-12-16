@@ -146,6 +146,7 @@ test("queues medium test-authoring failures using their exact source target", ()
     assert.deepEqual(task.payload.paths, ["src/application.js"]);
     assert.equal(task.payload.diagnostic.rootCauseKey, "test_authoring");
     assert.deepEqual(task.payload.diagnostic.findingCodes, ["recent_github_native_mission_failure"]);
+    assert.deepEqual(task.payload.diagnostic.failureCodes, ["isolated_test_authoring_failed"]);
     assert.equal(task.requires_ai, false);
     assert.equal(task.requires_d1, false);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
