@@ -7,11 +7,11 @@ const SOURCE_PATH_PATTERN = /^scripts\/[A-Za-z0-9._/-]+\.(?:mjs|js)$/;
 
 function resolveMissionSourcePath(mission) {
   const explicit = String(mission.sourcePath || "").trim();
-const SOURCE_PATH_PATTERN = /^scripts\/[A-Za-z0-9._/-]+\.(?:mjs|js)$/;
+  if (SOURCE_PATH_PATTERN.test(explicit)) return explicit;
   const text = `${mission.objective || ""} ${mission.evidence || ""}`;
   const match = text.match(/scripts\/[A-Za-z0-9._/-]+\.(?:mjs|js)/);
   const candidate = match?.[0] || "";
-const SOURCE_PATH_PATTERN = /^scripts\/[A-Za-z0-9._/-]+\.(?:mjs|js)$/;
+  return SOURCE_PATH_PATTERN.test(candidate) ? candidate : "";
 }
 
 import { dirname } from "node:path";
