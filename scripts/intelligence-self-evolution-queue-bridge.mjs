@@ -142,6 +142,18 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
       !Array.isArray(assessment.backlog) || !/^[a-f0-9]{40}$/.test(String(baseSha || ""))) {
     return { queued: false, reason: "assessment_or_base_sha_invalid" };
   }
+  // Never create a mission from a partial inventory: the queue must only act
+  // on a complete, error-free repository assessment.
+  if (assessment.summary?.scanComplete !== true) {
+    return {
+      queued: false,
+      reason: "assessment_scan_incomplete",
+      sourceScanTruncated: assessment.summary?.sourceScanTruncated === true,
+      testScanTruncated: assessment.summary?.testScanTruncated === true,
+      sourceScanReadErrors: Number(assessment.summary?.sourceScanReadErrors || 0),
+      testScanReadErrors: Number(assessment.summary?.testScanReadErrors || 0)
+    };
+  }
   const eligible = assessment.backlog.filter(item =>
     /^test_coverage_[a-f0-9]{12}$/.test(String(item?.id || "")) &&
     isAllowedTestAuthoringTarget(item?.targetPath) &&
