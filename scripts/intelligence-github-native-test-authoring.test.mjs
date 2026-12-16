@@ -6,7 +6,7 @@ import { join } from "node:path";
 import {
   applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission,
   buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence, normalizeNodeTestImports,
-  executeNextGithubNativeTestAuthoring, buildSyntaxCorrectionObjective, buildAssertionCorrectionObjective, shouldAttemptTestAuthoringCorrection
+  executeNextGithubNativeTestAuthoring, buildSyntaxCorrectionObjective, buildAssertionCorrectionObjective, shouldAttemptTestAuthoringCorrection, canAttemptBoundedTestCorrection
 } from "./intelligence-github-native-test-authoring.mjs";
 
 const sha = "a".repeat(40);
@@ -235,4 +235,22 @@ test("keeps mandatory syntax-correction safety rules with an oversized mission o
   assert.match(objective, /Preserve the original test objective and all test-authoring restrictions/);
   assert.match(objective, /never modify source files/);
   assert.match(objective, /weaken, remove, or skip meaningful assertions/);
+});
+
+
+test("allows one bounded correction after a cross-SHA retry and persists its independent budget", () => {
+  const evidence = {
+    failureClass: "test_failure_unclassified",
+    stderrTail: "Response exceeded the configured byte limit."
+  };
+  assert.equal(shouldAttemptTestAuthoringCorrection(evidence), true);
+  assert.equal(canAttemptBoundedTestCorrection({
+    mission: { ai_request_attempt: 1, ai_correction_used: false }, evidence
+  }), true, "a prior cross-SHA retry must not consume the correction budget");
+  assert.equal(canAttemptBoundedTestCorrection({
+    mission: { ai_request_attempt: 1, ai_correction_used: true }, evidence
+  }), false, "a persisted correction must not replay after interruption");
+  assert.equal(canAttemptBoundedTestCorrection({
+    mission: { ai_request_attempt: 0 }, evidence, correctionUsed: true
+  }), false, "syntax correction and failure correction share one bounded budget");
 });
