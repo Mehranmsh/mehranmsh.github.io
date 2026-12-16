@@ -278,10 +278,18 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
       rejectInvalidTaskRecord(path, task, validation.valid ? "task_filename_identity_mismatch" : validation.reason, now);
       continue;
     }
-    const terminalPaths = ["completed", "failed"].map(status => join(dir(status), task.id + ".json"));
-    // A previous process may have written the terminal record and stopped
-    // before retiring its lease file. Never resurrect terminal work.
-    if (["completed", "failed"].includes(task.status) || terminalPaths.some(existsSync)) {
+    const terminalRecords = ["completed", "failed"].map(status => {
+      const terminalPath = join(dir(status), task.id + ".json");
+      if (!existsSync(terminalPath)) return null;
+      const terminal = readJson(terminalPath);
+      if (!terminal) return null;
+      const terminalValidation = validateGithubNativeTask(terminal);
+      return terminalValidation.valid && terminal.id === task.id && terminal.status === status
+        ? { path: terminalPath, status } : null;
+    }).filter(Boolean);
+    // Retire a lease only when a valid terminal record for this exact task
+    // exists. A corrupt or mismatched file must not erase recoverable work.
+    if (terminalRecords.length > 0) {
       retireWithMarker(path, ".terminal-reconciled");
       continue;
     }
