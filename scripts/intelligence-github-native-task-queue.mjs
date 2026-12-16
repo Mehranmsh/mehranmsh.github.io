@@ -451,7 +451,9 @@ function finishGithubNativeTask(taskId, leaseToken, status, result = {}) {
   const destination = join(dir(status), taskId + ".json");
   if (existsSync(destination)) {
     const existing = readJson(destination);
-    if (existing?.id === taskId && existing?.status === status) {
+    const existingValidation = existing && validateGithubNativeTask(existing);
+    if (existingValidation?.valid && existing.id === taskId && existing.status === status &&
+        canonicalTaskIntent(existing) === canonicalTaskIntent(task)) {
       retireWithMarker(path, ".finished");
       return { updated: true, already_finished: true, taskId, status, path: destination };
     }
