@@ -629,3 +629,34 @@ test("rejects invalid diagnostic source cache budgets", () => {
   assert.throws(() => createBoundedDiagnosticSourceReader({ maxBytes: -1 }), /invalid_diagnostic_source_cache_options/);
   assert.throws(() => createBoundedDiagnosticSourceReader({ maxFileBytes: 1.5 }), /invalid_diagnostic_source_cache_options/);
 });
+
+test("accepts a deterministic batch only when every exact target has same-SHA verification", async () => {
+  const { createHash } = await import("node:crypto");
+  const baseSha = "b".repeat(40);
+  const rootCauseKey = "finding:standalone_debugger_statement";
+  const findingCodes = ["standalone_debugger_statement"];
+  const targetPaths = ["scripts/a.js", "scripts/b.js"];
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: targetPaths,
+    targetPath: targetPaths[0], targetPaths
+  })).digest("hex");
+  const files = targetPaths.map((path, i) => ({ path, sha256: String(i + 1).repeat(64) }));
+  const checks = targetPaths.map((path, i) => ({ path,
+    ruleId: "remove-standalone-debugger-v1", matchedCount: 1,
+    sourceSha256: files[i].sha256, passed: true }));
+  const taskResult = { executed: true, status: "completed", result: { success: true, evidence: {
+    baseSha, files, diagnostic: { rootCauseKey, findingCodes, targetPaths, targetPath: targetPaths[0], digest },
+    verification: { status: "confirmed", checks }
+  } } };
+  const findings = targetPaths.map(targetPath => ({ severity: "medium",
+    code: findingCodes[0], targetPath }));
+  const accepted = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+  assert.equal(accepted.targets.length, 2);
+  assert.equal(accepted.targets[1].target_path, targetPaths[1]);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, {
+    baseSha, findings: findings.slice(0, 1)
+  }), null);
+  const failed = structuredClone(taskResult);
+  failed.result.evidence.verification.checks[1].passed = false;
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(failed, { baseSha, findings }), null);
+});
