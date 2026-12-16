@@ -101,7 +101,8 @@ export function isBoundedGithubNativeRepairMission(mission) {
       )
     )
   );
-  return Boolean(mission && ["bounded_app_repair", "auto_classify"].includes(mission.mode) &&
+  return Boolean(mission && mission.status === "queued" &&
+    ["bounded_app_repair", "auto_classify"].includes(mission.mode) &&
     Array.isArray(mission.scope?.allowed_actions) &&
     mission.scope.allowed_actions.includes("propose_code_patch") &&
     verification?.status === "confirmed" &&
