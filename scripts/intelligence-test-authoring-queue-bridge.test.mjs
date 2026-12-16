@@ -102,7 +102,7 @@ test("does not recover unrelated, stale, or already retried terminal failures", 
   const state = { schemaVersion: 1, missions: [mission()] };
   const variants = [
     { lastError: "model_output_not_json" },
-    { lastError: "isolated_test_suite_not_verified_pass", baseSha: "c".repeat(40) },
+    { lastError: "isolated_test_suite_not_verified_pass", lastDiagnostics: null },
     { lastError: "isolated_test_suite_not_verified_pass", testFailureRetries: 1 }
   ];
   for (const variant of variants) {
