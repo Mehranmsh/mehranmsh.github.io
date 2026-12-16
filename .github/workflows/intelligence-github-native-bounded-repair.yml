@@ -135,6 +135,7 @@ jobs:
         if: steps.restore_queue_state.outcome == 'success'
         env:
           GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_NATIVE_DIAGNOSTICS_OUT: ${{ runner.temp }}/github-native-diagnostics.json
         run: |
           set -euo pipefail
           node scripts/intelligence-github-native-diagnostic-bridge.mjs | tee "$RUNNER_TEMP/github-native-diagnostic-bridge.json"
@@ -153,6 +154,7 @@ jobs:
         env:
           GITHUB_NATIVE_TICK_OUT: ${{ runner.temp }}/github-native-tick.json
           GITHUB_NATIVE_TASK_RESULT_PATH: ${{ runner.temp }}/github-native-task-executor.json
+          GITHUB_NATIVE_DIAGNOSTICS_INPUT: ${{ runner.temp }}/github-native-diagnostics.json
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"
         run: |
@@ -332,6 +334,7 @@ jobs:
           name: github-native-bounded-repair
           path: |
             ${{ runner.temp }}/github-native-task-executor.json
+            ${{ runner.temp }}/github-native-diagnostics.json
             ${{ runner.temp }}/github-native-task-producer.json
             ${{ runner.temp }}/github-native-tick.json
             ${{ runner.temp }}/github-native-repair.json
