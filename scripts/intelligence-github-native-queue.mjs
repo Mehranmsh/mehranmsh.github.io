@@ -126,12 +126,17 @@ export function listGithubNativeMissions(status = "queued") {
     const filenamePrefix = name.match(/^\d{14}_([A-Za-z0-9][A-Za-z0-9._:-]{0,7})\.json$/)?.[1];
     const validIdentity = typeof mission.id === "string" && MISSION_ID.test(mission.id) &&
       filenamePrefix === mission.id.slice(0, 8);
-    const validCreatedAt = mission.created_at === undefined ||
-      (typeof mission.created_at === "string" && Number.isFinite(Date.parse(mission.created_at)));
-    const validStatus = mission.status === undefined || mission.status === status;
-    if (!validIdentity || !validCreatedAt || !validStatus) {
-      quarantineInvalidMissionRecord(path, !validIdentity ? "mission_identity_filename_mismatch" :
-        !validCreatedAt ? "mission_created_at_invalid" : "mission_status_directory_mismatch");
+    const validSchema = mission.schema_version === 1;
+    const validCreatedAt = typeof mission.created_at === "string" &&
+      Number.isFinite(Date.parse(mission.created_at));
+    const validStatus = mission.status === status;
+    const validObjective = typeof mission.objective === "string" &&
+      mission.objective.trim().length >= 8 && mission.objective.length <= 800;
+    if (!validSchema || !validIdentity || !validCreatedAt || !validStatus || !validObjective) {
+      quarantineInvalidMissionRecord(path, !validSchema ? "mission_schema_version_invalid" :
+        !validIdentity ? "mission_identity_filename_mismatch" :
+        !validCreatedAt ? "mission_created_at_invalid" :
+        !validStatus ? "mission_status_directory_mismatch" : "mission_objective_invalid");
       continue;
     }
     entries.push({ path, name, mission });
@@ -296,7 +301,7 @@ export function enqueueGithubNativeMission(mission) {
   }
   const normalizedCreatedAt = new Date(parsedCreatedAt).toISOString();
   const stamp = normalizedCreatedAt.slice(0, 19).replace(/[-:T]/g, "");
-  const name = `${stamp_${mission.id.slice(0, 8)}.json`;
+  const name = `${stamp}_${mission.id.slice(0, 8)}.json`;
   const path = join(GITHUB_NATIVE_QUEUE_DIR, name);
   if (existsSync(path)) throw new Error("mission_id_conflict");
   writeJson(path, { ...mission, created_at: normalizedCreatedAt, status: "queued" });
