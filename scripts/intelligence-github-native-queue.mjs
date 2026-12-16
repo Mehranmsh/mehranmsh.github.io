@@ -114,7 +114,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   const deterministicTarget = classification?.lane === "deterministic" ? selected.targetPath : null;
   const aiTarget = classification?.lane === "ai_assisted" && isAllowedAIPatchTarget(selected?.targetPath)
     ? selected.targetPath : null;
-  const repairTargetPaths = batchRuleId ? actionable.map(item => item.targetPath) :
+  const repairTargetPaths = batchRuleId ? actionable.map(item => item.targetPath).sort() :
     (deterministicTarget ? [deterministicTarget] : (aiTarget ? [aiTarget] : []));
   const repairTarget = repairTargetPaths[0] || null;
   const repairable = repairTargetPaths.length > 0 &&
