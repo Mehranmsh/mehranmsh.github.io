@@ -89,7 +89,6 @@ export function isBlockingGithubNativeRepairWorkPackage(entry = {}) {
     actions.includes("propose_code_patch") &&
     isAllowedTestAuthoringTarget(targetPath) &&
     sourcePath === expectedSourcePath &&
-    sourcePath.startsWith("scripts/") &&
     isAllowedInspectionPath(sourcePath) && !isTestSourcePath(sourcePath);
   return !validTestAuthoringMission;
 }
