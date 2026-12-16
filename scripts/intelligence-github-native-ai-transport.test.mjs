@@ -319,3 +319,22 @@ test("safe Worker diagnostics retain diff structure without leaking generated co
   assert.equal(diagnostic.canonicalizerApplied, false);
   assert.doesNotMatch(JSON.stringify(diagnostic), /PRIVATE_CONTENT_MUST_NOT_ESCAPE|SECRET_RESPONSE_MUST_NOT_ESCAPE|rawDiff/);
 });
+
+test("preserves safe request-ledger finalization codes without exposing raw diagnostics", () => {
+  const diagnostic = safeWorkerDiagnostic({
+    stage: "patch_request_finalization",
+    code: "request_ledger_conflict",
+    raw: "PRIVATE_CONTENT_MUST_NOT_ESCAPE",
+    detail: "Bearer secret-token-must-not-escape"
+  });
+  assert.deepEqual(diagnostic, {
+    stage: "patch_request_finalization",
+    code: "request_ledger_conflict"
+  });
+  const unsafe = safeWorkerDiagnostic({
+    stage: "patch_request_finalization",
+    code: "request_ledger_conflict\\nBearer secret"
+  });
+  assert.deepEqual(unsafe, { stage: "patch_request_finalization" });
+  assert.doesNotMatch(JSON.stringify(diagnostic), /PRIVATE_CONTENT_MUST_NOT_ESCAPE|secret-token/);
+});

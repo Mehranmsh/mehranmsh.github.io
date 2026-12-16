@@ -19,6 +19,7 @@ const PROPOSAL_ID = "123e4567-e89b-42d3-a456-426614174000";
 function makeMemoryGitHub() {
   const files = new Map();
   let writes = 0;
+  let conflictNextUpdate = false;
   const fetchImpl = async (url, options = {}) => {
     const path = decodeURIComponent(new URL(url).pathname.split("/contents/")[1] || "");
     if (options.method === "GET") {
@@ -32,6 +33,7 @@ function makeMemoryGitHub() {
     if (options.method === "PUT") {
       const body = JSON.parse(options.body);
       const current = files.get(path);
+      if (current && conflictNextUpdate) { conflictNextUpdate = false; return new Response("{}", { status: 409 }); }
       if (current && body.sha !== current.sha) return new Response("{}", { status: 409 });
       if (!current && body.sha) return new Response("{}", { status: 409 });
       const sha = "blob-" + String(++writes);
@@ -40,7 +42,7 @@ function makeMemoryGitHub() {
     }
     return new Response("{}", { status: 405 });
   };
-  return { fetchImpl, files, get writes() { return writes; } };
+  return { fetchImpl, files, conflictNextUpdate() { conflictNextUpdate = true; }, get writes() { return writes; } };
 }
 
 function request(overrides = {}) {
@@ -90,6 +92,26 @@ test("prepared patch requests are replayable without another reservation", async
   assert.equal(repeated.prepared, true);
   assert.equal(loaded.record.artifactSha256, ARTIFACT_SHA);
   assert.equal(repeatedFinalize.alreadyFinalized, true);
+  assert.equal(memory.writes, 2);
+});
+
+test("finalization retries one transient GitHub Contents conflict after re-reading the request ledger", async () => {
+  const memory = makeMemoryGitHub();
+  await reserveGithubNativePatchRequest({ ...request(), fetchImpl: memory.fetchImpl });
+  // Simulate another Contents API commit racing the finalization PUT.
+  memory.conflictNextUpdate();
+  const finalized = await finalizeGithubNativePatchRequest({
+    token: TOKEN, requestId: REQUEST_ID, artifactPath: ARTIFACT_PATH,
+    artifactSha256: ARTIFACT_SHA, proposalId: PROPOSAL_ID,
+    validationMode: "bounded_hunk_validate_only", fetchImpl: memory.fetchImpl
+  });
+  const loaded = await getGithubNativePatchRequest({
+    token: TOKEN, requestId: REQUEST_ID, fetchImpl: memory.fetchImpl
+  });
+  assert.equal(finalized.ok, true);
+  assert.equal(finalized.alreadyFinalized, false);
+  assert.equal(loaded.record.status, "prepared");
+  assert.equal(loaded.record.artifactSha256, ARTIFACT_SHA);
   assert.equal(memory.writes, 2);
 });
 

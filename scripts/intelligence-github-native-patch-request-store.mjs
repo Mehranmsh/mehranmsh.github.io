@@ -165,39 +165,43 @@ export async function finalizeGithubNativePatchRequest(input = {}) {
     return fail("invalid_request_finalization");
   }
   const token = input.token.trim();
-  const current = await readRecord({ token, requestId: input.requestId, fetchImpl });
+  let current = await readRecord({ token, requestId: input.requestId, fetchImpl });
   if (!current.ok || !current.exists) return current.ok ? fail("request_ledger_not_found") : current;
-  if (current.record.status === "prepared") {
-    return current.record.artifactSha256 === input.artifactSha256 &&
-      current.record.artifactPath === input.artifactPath
-      ? { ok: true, alreadyFinalized: true, record: current.record }
-      : fail("request_ledger_conflict");
-  }
-  if (current.record.status !== "processing") return fail("request_not_processing");
   const timestamp = (input.now instanceof Date ? input.now : new Date(input.now || Date.now())).toISOString();
-  const record = {
-    ...current.record,
-    status: "prepared",
-    updatedAt: timestamp,
-    artifactPath: input.artifactPath,
-    artifactSha256: input.artifactSha256,
-    proposalId: input.proposalId,
-    validationMode: input.validationMode,
-    failureCode: null
-  };
-  const written = await writeRecord({
-    token, path: current.path, record, sha: current.sha, fetchImpl,
-    message: "Finalize GitHub-native AI patch request " + input.requestId.slice(0, 12)
-  });
-  if (!written.ok && written.code === "request_ledger_conflict") {
-    const raced = await readRecord({ token, requestId: input.requestId, fetchImpl });
-    if (raced.ok && raced.exists && raced.record.status === "prepared" &&
-        raced.record.artifactSha256 === input.artifactSha256 &&
-        raced.record.artifactPath === input.artifactPath) {
-      return { ok: true, alreadyFinalized: true, record: raced.record };
+
+  // Artifact storage writes another commit to the same reports-repository branch
+  // between reservation and finalization. A concurrent Contents API update can
+  // therefore return 409 even though this request record is still processing.
+  // Re-read and retry a small fixed number of times; never overwrite a changed
+  // request identity or a terminal record.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (current.record.status === "prepared") {
+      return current.record.artifactSha256 === input.artifactSha256 &&
+        current.record.artifactPath === input.artifactPath
+        ? { ok: true, alreadyFinalized: true, record: current.record }
+        : fail("request_ledger_conflict");
     }
+    if (current.record.status !== "processing") return fail("request_not_processing");
+    const record = {
+      ...current.record,
+      status: "prepared",
+      updatedAt: timestamp,
+      artifactPath: input.artifactPath,
+      artifactSha256: input.artifactSha256,
+      proposalId: input.proposalId,
+      validationMode: input.validationMode,
+      failureCode: null
+    };
+    const written = await writeRecord({
+      token, path: current.path, record, sha: current.sha, fetchImpl,
+      message: "Finalize GitHub-native AI patch request " + input.requestId.slice(0, 12)
+    });
+    if (written.ok) return { ok: true, alreadyFinalized: false, record };
+    if (written.code !== "request_ledger_conflict") return written;
+    current = await readRecord({ token, requestId: input.requestId, fetchImpl });
+    if (!current.ok || !current.exists) return current.ok ? fail("request_ledger_not_found") : current;
   }
-  return written.ok ? { ok: true, alreadyFinalized: false, record } : written;
+  return fail("request_ledger_conflict");
 }
 
 export async function failGithubNativePatchRequest(input = {}) {
