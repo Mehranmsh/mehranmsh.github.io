@@ -46,7 +46,7 @@ export function isAllowedGithubNativeRepairTarget(path) {
   // the repository, using the same path policy as mission admission. Directory
   // prefixes are not used as an artificial restriction.
   return typeof path === "string" &&
-    /\.(?:mjs|js|cjs|py|json)$/i.test(path) &&
+    /\.(?:mjs|js|cjs|py|json|html|css)$/i.test(path) &&
     isAllowedAIPatchTarget(path) &&
     isAllowedPatchPath(path) &&
     !isTestSourcePath(path);
@@ -61,6 +61,12 @@ export function buildRepairTargetValidationCommand(targetPath) {
   }
   if (extension === ".json") {
     return "node -e 'JSON.parse(require(\"node:fs\").readFileSync(process.argv[1], \"utf8\"))' " + targetPath;
+  }
+  if (extension === ".html") {
+    return "python3 -c 'import pathlib,sys; from html.parser import HTMLParser; p=HTMLParser(convert_charrefs=True); p.feed(pathlib.Path(sys.argv[1]).read_text(encoding=\"utf-8\")); p.close()' " + targetPath;
+  }
+  if (extension === ".css") {
+    return "node -e 'const s=require(\"node:fs\").readFileSync(process.argv[1],\"utf8\");let n=0;for(const x of s){if(x===\"{\")n++;else if(x===\"}\"&&--n<0)process.exit(1)}if(n!==0)process.exit(1)' " + targetPath;
   }
   return null;
 }
