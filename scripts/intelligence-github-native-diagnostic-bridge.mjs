@@ -47,9 +47,10 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   ) || eligibleGroups.find(group =>
     Array.isArray(group.findingCodes) && group.findingCodes.some(code => importRepairCodes.has(code)) &&
     (group.findingTargets || []).some(item => importRepairCodes.has(item?.code) && typeof item?.missingSpecifier === "string")
-  ) || eligibleGroups.find(group =>
-    Array.isArray(group.failureCodes) && group.failureCodes.some(code => inspectableFailureCodes.has(code))
-  ) || eligibleGroups.find(group => ["critical", "high"].includes(group.maxSeverity));
+  );
+  // Test-authoring failures and unsupported high-severity groups are not
+  // application-source repair findings. Their own lanes own those outcomes;
+  // routing them here creates inspection tasks that can never authorize a patch.
   if (!candidate) return { queued: false, reason: "no_actionable_path_scoped_finding" };
   const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
   const failureCodes = [...new Set((candidate.failureCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
