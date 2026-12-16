@@ -99,7 +99,7 @@ function validatePayload(actionType, payload) {
     if (payload.diagnostic.sourceTargetPath !== undefined &&
         (!payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") ||
          typeof payload.diagnostic.sourceTargetPath !== "string" ||
-         !/^scripts\/[A-Za-z0-9_./-]{1,180}\.(?:mjs|js|cjs)$/.test(payload.diagnostic.sourceTargetPath) ||
+         !/^[A-Za-z0-9_./-]{1,240}\.(?:mjs|js|cjs)$/.test(payload.diagnostic.sourceTargetPath) ||
          /\.test\.(?:mjs|js|cjs)$/.test(payload.diagnostic.sourceTargetPath) ||
          payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.sourceTargetPath)) return "invalid_exact_test_source_target_path";
     if (payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") &&
