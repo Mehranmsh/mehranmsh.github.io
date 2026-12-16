@@ -87,7 +87,7 @@ function validatePayload(actionType, payload) {
         !/^scripts\/[A-Za-z0-9_./-]{1,180}\.(?:mjs|js|cjs)$/.test(payload.diagnostic.targetPath) ||
         typeof payload.diagnostic.missingSpecifier !== "string" ||
         !/^(?:\.{1,2}\/)[A-Za-z0-9_./-]{1,180}$/.test(payload.diagnostic.missingSpecifier) ||
-        payload.diagnostic.missingSpecifier.split("/").some(part => part === "" || part === "."))) return "invalid_relative_import_target";
+        payload.diagnostic.missingSpecifier.split("/").some((part, index) => part === "" || (part === "." && index !== 0)))) return "invalid_relative_import_target";
     if (!syntaxFinding && !deterministicFinding && !importFinding &&
         (payload.diagnostic.targetPath !== undefined || payload.diagnostic.targetPaths !== undefined)) return "unexpected_exact_target_path";
     if (payload.diagnostic.testTargetPath !== undefined &&
