@@ -85,8 +85,9 @@ function inspect(paths, { ignoreMissing = false } = {}) {
   const records = [];
   for (const full of files) {
     try {
-      const content = readFileSync(full, "utf8");
-      records.push({ path: relative(ROOT(), full).replaceAll("\\", "/"), bytes: Buffer.byteLength(content), lines: content.split("\n").length, sha256: createHash("sha256").update(content).digest("hex") });
+      const raw = readFileSync(full);
+      const content = raw.toString("utf8");
+      records.push({ path: relative(ROOT(), full).replaceAll("\\", "/"), bytes: raw.length, lines: content.split("\n").length, sha256: createHash("sha256").update(raw).digest("hex") });
     } catch (error) {
       diagnostics.readErrors.push({ path: relative(ROOT(), full).replaceAll("\\", "/"), code: String(error?.code || "READ_FAILED") });
     }
@@ -131,14 +132,14 @@ function verifyExactTestAuthoringSourceTarget(sourceTargetPath, paths, baseSha) 
   catch (error) {
     return { status: "inconclusive", reason: error?.message || "unsafe_test_authoring_source", checks: [] };
   }
-  const content = readFileSync(fullPath, "utf8");
+  const raw = readFileSync(fullPath);
   return {
     status: "confirmed",
     checks: [{
       path: sourceTargetPath,
       exists: true,
-      bytes: Buffer.byteLength(content, "utf8"),
-      sha256: createHash("sha256").update(content).digest("hex"),
+      bytes: raw.length,
+      sha256: createHash("sha256").update(raw).digest("hex"),
       generatedTestArtifactExpectedToBeEphemeral: true
     }]
   };
