@@ -316,7 +316,10 @@ export function executeGithubNativeTask(task) {
               cwd: ROOT(), encoding: "utf8", timeout: 15000,
               maxBuffer: 128 * 1024, env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
             });
-            return { path: file.path, passed: result.status === 0,
+            const sourceSha256 = createHash("sha256").update(
+              readFileSync(resolve(ROOT(), file.path))
+            ).digest("hex");
+            return { path: file.path, sourceSha256, passed: result.status === 0,
               error_code: result.error?.code || null, exit_code: result.status,
               stderr: String(result.stderr || "").slice(-1200) };
           });
