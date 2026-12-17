@@ -47,35 +47,47 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       item?.code === code && typeof item.targetPath === "string" &&
       isQueueInspectionPath(item.targetPath) &&
       (!extensionPattern || extensionPattern.test(item.targetPath)));
-  const candidate = eligibleGroups.find(group =>
-    Array.isArray(group.findingCodes) && group.findingCodes.includes("critical_source_syntax_invalid") &&
-    hasExactTarget(group, "critical_source_syntax_invalid", /\.(?:mjs|js|cjs|py)$/)
-   ) || eligibleGroups.find(group =>
-     Array.isArray(group.findingCodes) &&
-     group.findingCodes.some(code => jsonRepairCodes.has(code) &&
-       hasExactTarget(group, code, /\.json$/i))
-   ) || eligibleGroups.find(group =>
-     Array.isArray(group.findingCodes) &&
-     group.findingCodes.some(code => importRepairCodes.has(code) &&
-       (group.findingTargets || []).some(item => item?.code === code &&
-         typeof item?.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-         (code.startsWith("python_") ? /\.py$/i.test(item.targetPath) : /\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
-         typeof item?.missingSpecifier === "string"))
-   ) || eligibleGroups.find(group =>
-     Array.isArray(group.findingCodes) && group.findingCodes.includes(htmlControlRepairCode) &&
-     (group.findingTargets || []).some(item => item?.code === htmlControlRepairCode &&
-       typeof item.targetPath === "string" && /\.html$/i.test(item.targetPath) &&
-       Number.isSafeInteger(item.controlIndex) && item.controlIndex > 0 &&
-       typeof item.controlTag === "string" && /^[a-f0-9]{64}$/.test(String(item.controlSourceSha256 || "")))
-   ) || eligibleGroups.find(group =>
-     Array.isArray(group.findingCodes) &&
-     group.findingCodes.some(code => htmlCssRepairCodes.has(code) &&
-       hasExactTarget(group, code, /\.(?:html|css)$/i))
-   ) || eligibleGroups.find(group =>
-     Array.isArray(group.findingCodes) &&
-     group.findingCodes.some(code => deterministicCodes.has(code) &&
-       hasExactTarget(group, code))
-   );
+  const candidateGroups = [
+    eligibleGroups.find(group =>
+      Array.isArray(group.findingCodes) && group.findingCodes.includes("critical_source_syntax_invalid") &&
+      hasExactTarget(group, "critical_source_syntax_invalid", /\\.(?:mjs|js|cjs|py)$/)
+    ),
+    eligibleGroups.find(group =>
+      Array.isArray(group.findingCodes) &&
+      group.findingCodes.some(code => jsonRepairCodes.has(code) &&
+        hasExactTarget(group, code, /\\.json$/i))
+    ),
+    eligibleGroups.find(group =>
+      Array.isArray(group.findingCodes) &&
+      group.findingCodes.some(code => importRepairCodes.has(code) &&
+        (group.findingTargets || []).some(item => item?.code === code &&
+          typeof item?.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
+          (code.startsWith("python_") ? /\\.py$/i.test(item.targetPath) : /\\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
+          typeof item?.missingSpecifier === "string"))
+    ),
+    eligibleGroups.find(group =>
+      Array.isArray(group.findingCodes) && group.findingCodes.includes(htmlControlRepairCode) &&
+      (group.findingTargets || []).some(item => item?.code === htmlControlRepairCode &&
+        typeof item.targetPath === "string" && /\\.html$/i.test(item.targetPath) &&
+        Number.isSafeInteger(item.controlIndex) && item.controlIndex > 0 &&
+        typeof item.controlTag === "string" && /^[a-f0-9]{64}$/.test(String(item.controlSourceSha256 || "")))
+    ),
+    eligibleGroups.find(group =>
+      Array.isArray(group.findingCodes) &&
+      group.findingCodes.some(code => htmlCssRepairCodes.has(code) &&
+        hasExactTarget(group, code, /\\.(?:html|css)$/i))
+    ),
+    eligibleGroups.find(group =>
+      Array.isArray(group.findingCodes) &&
+      group.findingCodes.some(code => deterministicCodes.has(code) &&
+        hasExactTarget(group, code))
+    )
+  ].filter((group, index, all) => group && all.indexOf(group) === index);
+  // Rotate across independent root-cause groups so a persistent first finding
+  // cannot starve other repair routes on every scheduled run.
+  const candidate = candidateGroups.length
+    ? candidateGroups[Number(BigInt(runId) % BigInt(candidateGroups.length))]
+    : null;
   // Test-authoring failures and unsupported high-severity groups are not
   // application-source repair findings. Their own lanes own those outcomes;
   // routing them here creates inspection tasks that can never authorize a patch.
