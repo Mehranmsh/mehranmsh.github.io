@@ -325,7 +325,7 @@ test("test-authoring lane rejects production files and ordinary lane rejects tes
 test("confirmed missing-script create-file proposals use exact owner evidence and replay without duplicate inference", async () => {
   const ownerPath = "index.html";
   const targetPath = "assets/js/missing-entry.js";
-  const ownerSource = '<!doctype html>\\n<script src="./assets/js/missing-entry.js"></script>\\n';
+  const ownerSource = '<!doctype html>\n<script src="./assets/js/missing-entry.js"></script>\n';
   const ownerSha256 = createHash("sha256").update(ownerSource, "utf8").digest("hex");
   const memory = makeGitHub(pathname => {
     if (pathname.endsWith("/" + ownerPath)) return new Response(ownerSource, { status: 200 });
@@ -352,7 +352,7 @@ test("confirmed missing-script create-file proposals use exact owner evidence an
       ok: true, provider: "cloudflare", model: "test-model",
       text: JSON.stringify({
         summary: "Restore the referenced JavaScript entry module",
-        content: "export function initializePage() { return true; }\\n"
+        content: "export function initializePage() { return true; }\n"
       })
     };
   };
@@ -365,7 +365,7 @@ test("confirmed missing-script create-file proposals use exact owner evidence an
   assert.equal(first.ok, true, first.code);
   assert.equal(first.artifact.operation, "create_file");
   assert.equal(first.artifact.createFile.ownerSha256, ownerSha256);
-  assert.equal(first.artifact.createFile.content, "export function initializePage() { return true; }\\n");
+  assert.equal(first.artifact.createFile.content, "export function initializePage() { return true; }\n");
   assert.equal(replay.ok, true);
   assert.equal(replay.replayed, true);
   assert.equal(replay.artifactSha256, first.artifactSha256);
