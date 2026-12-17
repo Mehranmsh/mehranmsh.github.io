@@ -262,3 +262,22 @@ test("HTML control diagnostics require one exact safe control identity and sourc
     payload: { ...valid.payload, diagnostic: { ...valid.payload.diagnostic, controlTag: "script" } }
   }), /incomplete_html_control_evidence/);
 });\n
+
+test("stale-base queued tasks are retired without consuming the fresh task claim", () => isolated(() => {
+  const stale = task({
+    id: "a-stale", idempotency_key: "a-stale",
+    base_sha: "b".repeat(40)
+  });
+  const current = task({
+    id: "z-current", idempotency_key: "z-current"
+  });
+  enqueueGithubNativeTask(stale);
+  enqueueGithubNativeTask(current);
+  const claim = claimNextGithubNativeTask({ baseSha: sha });
+  assert.equal(claim.task.id, "z-current");
+  const failed = JSON.parse(readFileSync("intelligence/github-native/tasks/failed/a-stale.json", "utf8"));
+  assert.equal(failed.last_error_code, "task_base_sha_stale");
+  assert.equal(failed.stale_against_base_sha, sha);
+  assert.equal(githubNativeTaskQueueSummary().queued, 0);
+  assert.equal(githubNativeTaskQueueSummary().leased, 1);
+}));
