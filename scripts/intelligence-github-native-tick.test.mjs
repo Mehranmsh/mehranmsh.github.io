@@ -789,8 +789,9 @@ test("resolver attaches exact same-SHA proof for an invalid embedded HTML script
       inlineScriptSha256, scriptModule, digest
     },
     verification: { status: "confirmed", checks: [{
-      path: targetPath, findingCode, inlineScriptIndex, inlineScriptSha256,
-      scriptModule, syntaxError: true, passed: true, error_code: null,
+      path: targetPath + "#inline-script-" + inlineScriptIndex, findingCode,
+      inlineScriptIndex, inlineScriptSha256, scriptModule,
+      syntaxError: true, passed: true, error_code: null,
       exit_code: 1, sourceSha256
     }] }
   } } };
@@ -804,6 +805,9 @@ test("resolver attaches exact same-SHA proof for an invalid embedded HTML script
   assert.equal(resolved?.inline_script_sha256, inlineScriptSha256);
   assert.equal(resolved?.script_module, true);
   assert.equal(resolved?.targets?.[0]?.source_sha256, sourceSha256);
+  const wrongVirtualPath = structuredClone(taskResult);
+  wrongVirtualPath.result.evidence.verification.checks[0].path = targetPath;
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(wrongVirtualPath, { baseSha, findings }), null);
   const forged = structuredClone(taskResult);
   forged.result.evidence.verification.checks[0].inlineScriptIndex = 3;
   assert.equal(resolveConfirmedGithubNativeDiagnostic(forged, { baseSha, findings }), null);
