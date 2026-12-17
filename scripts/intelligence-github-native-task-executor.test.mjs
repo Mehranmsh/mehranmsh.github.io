@@ -208,7 +208,7 @@ test("isolated test-authoring diagnostic executes the exact failing test and con
   const result = executeGithubNativeTask(task);
   assert.equal(result.success, true);
   assert.equal(result.evidence.verified, true);
-  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(result.evidence.verification.status, "test_failure_reproduced");
   assert.equal(result.evidence.verification.checks[0].path, "scripts/sample.test.mjs");
   assert.equal(result.evidence.verification.checks[0].failureClass, "assertion");
   assert.equal(Object.hasOwn(result.evidence.verification.checks[0], "stdout"), false);
