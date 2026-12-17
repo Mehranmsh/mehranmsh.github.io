@@ -232,8 +232,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       (Array.isArray(entry.mission.scope?.patch_target_paths)
         ? entry.mission.scope.patch_target_paths.length >= 1 && entry.mission.scope.patch_target_paths.length <= 4 && entry.mission.scope.patch_target_paths.every(isAllowedGithubNativeRepairTarget)
         : isAllowedGithubNativeRepairTarget(entry.mission.scope?.patch_target_path)));
-  // Prefer a mission bound to this checkout. If none exists, select one stale
-  // bounded mission so it is explicitly rejected and recorded as failed.
+  // Stale bounded missions have already been retired; only current-base
+  // executable repair missions can remain eligible here.
   const currentBaseCandidates = boundedCandidates.filter(entry => entry.mission.base_sha === baseSha);
   const candidates = currentBaseCandidates.length ? currentBaseCandidates : boundedCandidates;
   if (!candidates.length) return { success: true, skipped: true, reason: "no_bounded_repair_mission" };
