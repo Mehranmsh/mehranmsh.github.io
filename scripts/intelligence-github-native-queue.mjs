@@ -142,7 +142,12 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   if (aiTarget) {
     const specifier = String(selected.missingSpecifier || "").replace(/[^a-zA-Z0-9._/@+-]/g, "").slice(0, 120);
     repairObjective = ("Repair the confirmed " + selected.code + " finding in " + aiTarget +
-      (specifier ? ". Missing import: " + specifier : "")).slice(0, 780);
+      (selected.code === "embedded_html_script_syntax_invalid"
+        ? ". Edit only inline script number " + String(selected.inlineScriptIndex) +
+          "; preserve its " + (selected.scriptModule === true ? "JavaScript module" : "classic JavaScript") +
+          " type and all surrounding HTML and other scripts. Original inline-script SHA-256: " +
+          String(selected.inlineScriptSha256 || "")
+        : (specifier ? ". Missing import: " + specifier : ""))).slice(0, 780);
   } else if (deterministicTarget && selected.code === "standalone_debugger_statement") {
     repairObjective = "Remove the single confirmed standalone debugger statement.";
   } else if (deterministicTarget && selected.code === "single_trailing_whitespace_line") {
