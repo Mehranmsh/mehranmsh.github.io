@@ -127,6 +127,40 @@ test("queues a medium-severity deterministic finding only with its exact target 
 
 
 
+test("HTML and CSS bridge selects only targets with the required source extension", () => {
+  const cases = [
+    { code: "css_asset_target_missing", valid: "assets/css/site.css", invalid: "scripts/not-a-style.js" },
+    { code: "html_media_target_missing", valid: "pages/home.html", invalid: "assets/css/not-a-page.css" }
+  ];
+  for (let index = 0; index < cases.length; index += 1) {
+    const item = cases[index];
+    const previous = process.cwd();
+    const root = mkdtempSync(join(tmpdir(), "mehran-html-css-bridge-"));
+    try {
+      process.chdir(root);
+      const result = buildDiagnosticInspectionTask({ runId: String(65000 + index), diagnostics: {
+        baseSha: "b".repeat(40),
+        findingGroups: [{
+          rootCauseKey: item.code, maxSeverity: "high", findingCodes: [item.code],
+          affectedTargets: [item.valid, item.invalid],
+          findingTargets: [
+            { code: item.code, targetPath: item.valid, severity: "high" },
+            { code: item.code, targetPath: item.invalid, severity: "high" }
+          ]
+        }]
+      }});
+      assert.equal(result.queued, true, item.code);
+      const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+      const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+      assert.deepEqual(task.payload.paths, [item.valid]);
+      assert.equal(task.payload.diagnostic.targetPath, item.valid);
+    } finally {
+      process.chdir(previous);
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
 test("does not enqueue test-authoring failures as application-source repair inspections", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-test-failure-bridge-"));
