@@ -657,3 +657,42 @@ test("recent mission findings preserve and classify their concrete failure code 
   assert.equal(result.mission.findings[0].failureCode, "isolated_test_authoring_failed");
   assert.equal(result.mission.findings[0].repairability.code, "isolated_test_authoring_failed");
 });
+
+
+test("confirmed missing-script evidence is preserved intact in the queued mission", () => {
+  const targetPath = "index.html";
+  const verification = {
+    status: "confirmed",
+    base_sha: "f".repeat(40),
+    target_path: targetPath,
+    finding_code: "html_script_target_missing",
+    digest: "a".repeat(64),
+    referenced_target_path: "assets/js/missing-entry.js",
+    reference_source: "./assets/js/missing-entry.js",
+    reference_tag: "script",
+    reference_attribute: "src",
+    reference_index: 2,
+    owner_sha256: "b".repeat(64)
+  };
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha: verification.base_sha,
+    findings: [{
+      severity: "high",
+      code: "html_script_target_missing",
+      targetPath,
+      referencedTargetPath: verification.referenced_target_path,
+      referenceSource: verification.reference_source,
+      referenceTag: verification.reference_tag,
+      referenceAttribute: verification.reference_attribute,
+      referenceIndex: verification.reference_index
+    }],
+    diagnosticVerification: verification
+  });
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.diagnostic_verification.referenced_target_path, verification.referenced_target_path);
+  assert.equal(result.mission.diagnostic_verification.reference_source, verification.reference_source);
+  assert.equal(result.mission.diagnostic_verification.reference_tag, "script");
+  assert.equal(result.mission.diagnostic_verification.reference_attribute, "src");
+  assert.equal(result.mission.diagnostic_verification.reference_index, 2);
+  assert.equal(result.mission.diagnostic_verification.owner_sha256, "b".repeat(64));
+});
