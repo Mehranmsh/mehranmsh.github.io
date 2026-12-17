@@ -8456,7 +8456,16 @@ export default {
               const providerAttempts = Array.isArray(error?.providerAttempts) ? error.providerAttempts : [];
               const safeProviderAttempts = sanitizeIntelligenceProviderAttempts(providerAttempts);
               if (safeProviderAttempts.length) {
-                await recordIntelligenceAIProviderDiagnostics(env, body.requestId, providerAttempts);
+                // Diagnostic archival is best-effort. A GitHub ledger conflict or
+                // temporary reports-repository outage must not abort generation
+                // before its durable request reservation is transitioned to failed.
+                try {
+                  await recordIntelligenceAIProviderDiagnostics(env, body.requestId, providerAttempts);
+                } catch {
+                  console.error("GITHUB_NATIVE_PATCH_PROVIDER_DIAGNOSTICS_PERSISTENCE_FAILED", JSON.stringify({
+                    requestId: String(body.requestId || "").slice(0, 64)
+                  }));
+                }
               }
               return {
                 ok: false,
