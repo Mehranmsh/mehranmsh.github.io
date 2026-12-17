@@ -166,8 +166,9 @@ function safeFailureEvidence(mission) {
     ...(validatedTestTargetPath ? { targetPath: validatedTestTargetPath } : {})
   } : null;
   const providerAttempts = sanitizeIntelligenceProviderAttempts(outcome.provider_diagnostic?.providerAttempts);
-  // A failed generated test is not proof that its source target is defective.
-  const repairTargetPath = !isolatedFailureClass && repairTargetClass === "valid_non_test_source" &&
+  // Any test-authoring failure is evidence about that lane, not proof that its source target is defective.
+  const testAuthoringFailure = safeFailedChecks(mission).includes("isolated_test_authoring_failed");
+  const repairTargetPath = !testAuthoringFailure && repairTargetClass === "valid_non_test_source" &&
     typeof targetPath === "string" ? targetPath : null;
   return {
     ...(failureClass ? { failureClass } : {}),
