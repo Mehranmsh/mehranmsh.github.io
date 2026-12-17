@@ -61,7 +61,7 @@ function ensureDirs() {
   // an unexpected *.tmp path to break durable-state persistence.
   for (const dir of directories) {
     for (const name of readdirSync(dir)) {
-      const match = name.match(/^(\\.?(\\d{14}_[A-Za-z0-9][A-Za-z0-9._:-]{0,7}\\.json))\\.(?:[0-9a-f-]{36}|\\d+\\.\\d+)\\.tmp$/);
+      const match = name.match(/^(\.?(\d{14}_[A-Za-z0-9][A-Za-z0-9._:-]{0,7}\.json))\.(?:[0-9a-f-]{36}|\d+\.\d+)\.tmp$/);
       if (!match) continue;
       const source = join(dir, name);
       const destination = join(dir, match[1] + ".corrupt.tmp." + randomUUID());
