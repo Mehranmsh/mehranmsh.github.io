@@ -94,6 +94,14 @@ export function isAllowedTestAuthoringTarget(path) {
   return isAllowedPatchPath(path);
 }
 
+export function isSafeRelativeImportSpecifier(value) {
+  return typeof value === "string" && value.length > 2 && value.length <= 180 &&
+    /^(?:\\.\\.\/|\\.\/)/.test(value) &&
+    /^[^\u0000-\u001f\u007f]+$/u.test(value) && !value.includes("\\\\") &&
+    !value.includes("\"") && !value.includes("'") &&
+    !value.split("/").some((part, index) => !part || (part === "." && index !== 0));
+}
+
 export function isAllowedInspectionPath(path) {
   if (path === "@app-inventory") return true;
   if (typeof path !== "string" || !path || path.length > 4096 || path.startsWith("/") || /^[A-Za-z]:/.test(path) ||
