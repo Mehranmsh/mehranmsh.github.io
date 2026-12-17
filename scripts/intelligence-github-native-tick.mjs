@@ -10,7 +10,7 @@ import { readFileSync, existsSync, writeFileSync, readdirSync, mkdtempSync, rmSy
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedInspectionPath, isTestSourcePath, isSafeRelativeImportSpecifier } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedInspectionPath, isTestSourcePath, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 import { buildIntelligenceStaticSecurityAudit } from "./intelligence-static-security-audit.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
@@ -1827,6 +1827,33 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       inspected?.sha256 === item.sourceSha256);
     const expectedDigest = createHash("sha256").update(JSON.stringify({
       baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+    })).digest("hex");
+    if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
+    return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
+      finding_code: code, digest: diagnostic.digest,
+      targets: [{ target_path: targetPath, finding_code: code, source_sha256: check.sourceSha256 }] };
+  }
+  if (code === "python_relative_import_target_missing" || code === "python_absolute_import_target_missing") {
+    const relativeImport = code === "python_relative_import_target_missing";
+    if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
+        !isAllowedDiagnosticSourcePath(targetPaths[0]) || !/\.py$/i.test(targetPaths[0]) ||
+        typeof diagnostic.missingSpecifier !== "string" ||
+        !isSafePythonImportSpecifier(diagnostic.missingSpecifier, relativeImport)) return null;
+    const targetPath = targetPaths[0];
+    const finding = findings.find(item => item?.code === code &&
+      item?.targetPath === targetPath && item?.severity === "high" &&
+      item?.missingSpecifier === diagnostic.missingSpecifier);
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    const check = verification.checks.find(item =>
+      item?.path === targetPath && item.findingCode === code &&
+      item.missingSpecifier === diagnostic.missingSpecifier &&
+      item.missing === true && item.passed === true &&
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspected?.sha256 === item.sourceSha256);
+    const expectedDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+      missingSpecifier: diagnostic.missingSpecifier
     })).digest("hex");
     if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
     return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
