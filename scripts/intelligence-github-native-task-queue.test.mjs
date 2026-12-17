@@ -185,6 +185,16 @@ test("enqueue is idempotent across queue states", () => isolated(() => {
   assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 1, leased: 0, completed: 0, failed: 0 });
 }));
 
+test("preferred task claim skips older queued tasks without consuming them", () => isolated(() => {
+  enqueueGithubNativeTask(task({ id: "older-task", idempotency_key: "older-idem" }));
+  enqueueGithubNativeTask(task({ id: "current-task", idempotency_key: "current-idem" }));
+  const claim = claimNextGithubNativeTask({ baseSha: sha, taskId: "current-task" });
+  assert.equal(claim.task.id, "current-task");
+  assert.deepEqual(readdirSync("intelligence/github-native/tasks/queued"), ["older-task.json"]);
+  assert.deepEqual(readdirSync("intelligence/github-native/tasks/leased"), ["current-task.json"]);
+  assert.throws(() => claimNextGithubNativeTask({ taskId: "../invalid" }), /invalid_task_identity/);
+}));
+
 test("claim issues a bounded lease and only its token can complete", () => isolated(() => {
   enqueueGithubNativeTask(task());
   const claim = claimNextGithubNativeTask({ now: 1_800_000_000_000, leaseMs: 60_000 });
