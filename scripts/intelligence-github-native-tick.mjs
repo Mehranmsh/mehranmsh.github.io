@@ -1785,7 +1785,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     ? diagnostic.targetPaths : [diagnostic.targetPath];
   if (code === "critical_source_syntax_invalid") {
     if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
-        !/^(?:scripts|src|tests)\/[A-Za-z0-9._/-]{1,180}\.(?:mjs|js|cjs)$/.test(targetPaths[0]) ||
+        !/^(?:scripts|src|tests)\/[A-Za-z0-9._/-]{1,180}\.(?:mjs|js|cjs|py)$/.test(targetPaths[0]) ||
         targetPaths[0].split("/").some(part => !part || part === "." || part === "..")) return null;
     const targetPath = targetPaths[0];
     const finding = findings.find(item => item?.code === code &&
@@ -1795,7 +1795,9 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     const check = verification.checks.find(item =>
       item?.path === targetPath && item.passed === false &&
       item.error_code === null && item.exit_code === 1 &&
-      /(?:SyntaxError:|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(String(item.stderr || "")));
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspected?.sha256 === item.sourceSha256 &&
+      /(?:(?:SyntaxError|IndentationError|TabError):|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(String(item.stderr || "")));
     if (!finding || !inspected || !check) return null;
     const expectedDigest = createHash("sha256").update(JSON.stringify({
       baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
