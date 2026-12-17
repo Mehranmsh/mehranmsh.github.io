@@ -8,7 +8,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
 import { isAllowedTestAuthoringTarget, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
-import { inspectPythonAbsoluteImports, inspectPythonDynamicImports, inspectPythonRelativeImports } from "./intelligence-github-native-tick.mjs";
+import { inspectPythonAbsoluteImports, inspectPythonDynamicImports, inspectPythonRelativeImports, extractInlineHtmlScripts } from "./intelligence-github-native-tick.mjs";
 import {
   claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
   recoverExpiredGithubNativeTaskLeases, githubNativeTaskQueueSummary
@@ -321,6 +321,50 @@ export function executeGithubNativeTask(task) {
           };
         } else {
           verification = { status: "inconclusive", checks: [], reason: "exact_json_target_missing_or_uninspected" };
+        }
+      } else if (codes.length === 1 && codes[0] === "embedded_html_script_syntax_invalid") {
+        const targetPath = task.payload.diagnostic?.targetPath;
+        const scriptIndex = task.payload.diagnostic?.inlineScriptIndex;
+        const expectedScriptSha = task.payload.diagnostic?.inlineScriptSha256;
+        const moduleScript = task.payload.diagnostic?.scriptModule;
+        const candidate = typeof targetPath === "string" &&
+          task.payload.paths.length === 1 && task.payload.paths[0] === targetPath &&
+          /\\.html$/i.test(targetPath)
+          ? inspected.files.find(file => file.path === targetPath) : null;
+        if (candidate && Number.isSafeInteger(scriptIndex) && scriptIndex > 0 &&
+            /^[a-f0-9]{64}$/.test(String(expectedScriptSha || "")) &&
+            typeof moduleScript === "boolean") {
+          const pageSource = readFileSync(safeFile(candidate.path), "utf8");
+          const inlineScripts = extractInlineHtmlScripts([candidate.path], () => pageSource);
+          const script = inlineScripts.find(item => item.scriptIndex === scriptIndex);
+          if (!script || script.sourceSha256 !== expectedScriptSha || script.module !== moduleScript) {
+            verification = { status: "inconclusive", checks: [], reason: "inline_html_script_evidence_mismatch" };
+          } else {
+            const syntax = spawnSync(process.execPath,
+              moduleScript ? ["--check", "--input-type=module"] : ["--check"], {
+                cwd: ROOT(), input: script.source, encoding: "utf8", timeout: 15000,
+                maxBuffer: 128 * 1024,
+                env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
+              });
+            const syntaxError = syntax.error === undefined && syntax.status === 1 &&
+              /(?:SyntaxError:|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(String(syntax.stderr || syntax.stdout || ""));
+            const sourceSha256 = createHash("sha256").update(pageSource).digest("hex");
+            verification = {
+              status: syntaxError ? "confirmed" :
+                syntax.status === 0 ? "not_reproduced" : "inconclusive",
+              checks: [{
+                path: candidate.path, findingCode: codes[0],
+                inlineScriptIndex: scriptIndex, inlineScriptSha256: script.sourceSha256,
+                scriptModule: moduleScript, sourceSha256,
+                passed: syntaxError, syntaxError,
+                exit_code: syntax.status,
+                error_code: syntax.error?.code || null,
+                detail: String(syntax.stderr || syntax.stdout || "").slice(-500)
+              }]
+            };
+          }
+        } else {
+          verification = { status: "inconclusive", checks: [], reason: "exact_inline_html_script_target_missing_or_unsafe" };
         }
       } else if (codes.includes("critical_source_syntax_invalid")) {
         const targetPath = task.payload.diagnostic?.targetPath;
