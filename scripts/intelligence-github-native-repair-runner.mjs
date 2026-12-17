@@ -298,11 +298,24 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       checked_out_base_sha: baseSha || null, finished_at: new Date().toISOString()
     });
   }
-  const candidates = boundedCandidates.filter(entry => entry.mission.base_sha === baseSha);
+  const nowMs = Date.now();
+  // A temporarily unavailable AI provider must not monopolize the FIFO repair
+  // queue. Deferred missions remain durable, but are skipped until retry time.
+  const candidates = boundedCandidates.filter(entry => {
+    if (entry.mission.base_sha !== baseSha) return false;
+    const retryAfter = Date.parse(entry.mission.ai_retry_after || "");
+    return !Number.isFinite(retryAfter) || retryAfter <= nowMs;
+  });
+  const deferredCandidates = boundedCandidates.filter(entry =>
+    entry.mission.base_sha === baseSha &&
+    Number.isFinite(Date.parse(entry.mission.ai_retry_after || "")) &&
+    Date.parse(entry.mission.ai_retry_after) > nowMs
+  );
   if (!candidates.length) return {
     success: true, skipped: true, reason: "no_current_bounded_repair_mission",
     quarantinedInvalidRepairMissions: invalidRepairMissions.length,
-    quarantinedStaleRepairMissions: staleCandidates.length
+    quarantinedStaleRepairMissions: staleCandidates.length,
+    deferredRepairMissions: deferredCandidates.length
   };
 
   const entry = candidates[0];
@@ -542,16 +555,17 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       if (error?.advanceRequestId === true) {
         const previousAttempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
         mission.ai_request_attempt = Math.min(10000, previousAttempt + 1);
-        mission.ai_last_retry_reason = String(error?.code || "worker_request_failed").slice(0, 80);
-        if (providerDiagnostic) mission.ai_last_provider_diagnostic = providerDiagnostic;
-        const retryTemp = entry.path + "." + process.pid + "." + Date.now() + ".tmp";
-        try {
-          writeFileSync(retryTemp, JSON.stringify({ ...mission, status: "queued" }, null, 2) + "\n", { flag: "wx" });
-          renameSync(retryTemp, entry.path);
-        } catch (writeError) {
-          rmSync(retryTemp, { force: true });
-          throw writeError;
-        }
+      }
+      mission.ai_last_retry_reason = String(error?.code || "worker_request_failed").slice(0, 80);
+      mission.ai_retry_after = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+      if (providerDiagnostic) mission.ai_last_provider_diagnostic = providerDiagnostic;
+      const retryTemp = entry.path + "." + process.pid + "." + Date.now() + ".tmp";
+      try {
+        writeFileSync(retryTemp, JSON.stringify({ ...mission, status: "queued" }, null, 2) + "\n", { flag: "wx" });
+        renameSync(retryTemp, entry.path);
+      } catch (writeError) {
+        rmSync(retryTemp, { force: true });
+        throw writeError;
       }
       return {
         success: false, skipped: true, deferred: true, queued: true,
