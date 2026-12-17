@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -280,4 +280,7 @@ test("stale-base queued tasks are retired without consuming the fresh task claim
   assert.equal(failed.stale_against_base_sha, sha);
   assert.equal(githubNativeTaskQueueSummary().queued, 0);
   assert.equal(githubNativeTaskQueueSummary().leased, 1);
+  assert.deepEqual(readdirSync("intelligence/github-native/tasks/queued"), []);
+  assert.deepEqual(readdirSync("intelligence/github-native/tasks/leased"), ["z-current.json"]);
+  assert.deepEqual(readdirSync("intelligence/github-native/tasks/failed"), ["a-stale.json"]);
 }));
