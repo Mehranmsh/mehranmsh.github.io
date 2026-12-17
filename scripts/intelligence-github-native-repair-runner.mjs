@@ -315,7 +315,7 @@ function persistQueuedMission(entry, mission) {
 
 function createOrFindRepairPullRequest({ branch, missionId, baseSha, summary, targetPaths, aiRequired, testsPassed }) {
   const existing = run("gh", ["pr", "list", "--repo", REPOSITORY, "--head", branch,
-    "--state", "open", "--json", "url,number"], { timeout: 60000 });
+    "--state", "all", "--json", "url,number"], { timeout: 60000 });
   let prUrl = "";
   try { prUrl = JSON.parse(existing.stdout || "[]")[0]?.url || ""; } catch {}
   if (!prUrl) {
@@ -344,8 +344,10 @@ function createOrFindRepairPullRequest({ branch, missionId, baseSha, summary, ta
 
 function resumePushedRepairMission(entry) {
   const checkpoint = entry.mission?.repair_checkpoint;
+  const safeId = String(entry.mission?.id || "").toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 48);
+  const expectedBranch = "intelligence/github-native-" + safeId;
   if (!checkpoint || checkpoint.status !== "branch_pushed" ||
-      typeof checkpoint.branch !== "string" ||
+      typeof checkpoint.branch !== "string" || checkpoint.branch !== expectedBranch ||
       !/^intelligence\/github-native-[a-z0-9-]{1,48}$/.test(checkpoint.branch) ||
       !/^[a-f0-9]{40}$/.test(String(checkpoint.base_sha || "")) ||
       !/^[a-f0-9]{40}$/.test(String(checkpoint.branch_commit_sha || "")) ||
