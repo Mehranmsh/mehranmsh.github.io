@@ -322,6 +322,13 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     if (entry.mission.base_sha !== baseSha) return false;
     const retryAfter = Date.parse(entry.mission.ai_retry_after || "");
     return !Number.isFinite(retryAfter) || retryAfter <= nowMs;
+  }).sort((a, b) => {
+    // Keep FIFO within each lane, but never let an older quota-consuming AI
+    // mission jump ahead of ready deterministic work. This implements the
+    // planner's zero-AI-first policy at execution time as well as intake time.
+    const aNeedsAI = a.mission.ai_required === true || a.mission.scope?.ai_patch_allowed === true;
+    const bNeedsAI = b.mission.ai_required === true || b.mission.scope?.ai_patch_allowed === true;
+    return Number(aNeedsAI) - Number(bNeedsAI);
   });
   const deferredCandidates = boundedCandidates.filter(entry =>
     entry.mission.base_sha === baseSha &&
