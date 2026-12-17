@@ -51,7 +51,7 @@ function validatePayload(actionType, payload) {
         new Set(payload.paths).size !== payload.paths.length ||
         !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes("..")) ||
         !payload.diagnostic || typeof payload.diagnostic !== "object" || Array.isArray(payload.diagnostic) ||
-        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "failureCodes", "severity", "digest", "targetPath", "targetPaths", "missingSpecifier", "testTargetPath", "sourceTargetPath", "referencedTargetPath", "referenceSource", "referenceTag", "referenceAttribute", "referenceIndex", "inlineStyleIndex", "inlineScriptIndex", "inlineScriptSha256", "scriptModule"].includes(key)) ||
+        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "failureCodes", "severity", "digest", "targetPath", "targetPaths", "missingSpecifier", "testTargetPath", "sourceTargetPath", "referencedTargetPath", "referenceSource", "referenceTag", "referenceAttribute", "referenceIndex", "inlineStyleIndex", "inlineScriptIndex", "inlineScriptSha256", "scriptModule", "controlIndex", "controlTag", "controlId", "controlSourceSha256"].includes(key)) ||
         !/^[a-z0-9_:-]{1,100}$/.test(payload.diagnostic.rootCauseKey || "") ||
         !Array.isArray(payload.diagnostic.findingCodes) || payload.diagnostic.findingCodes.length < 1 || payload.diagnostic.findingCodes.length > 5 ||
         !payload.diagnostic.findingCodes.every(code => /^[a-z0-9_:-]{1,100}$/.test(code)) ||
@@ -61,6 +61,7 @@ function validatePayload(actionType, payload) {
         !["critical", "high", "medium", "low", "info"].includes(payload.diagnostic.severity) ||
         !/^[a-f0-9]{64}$/.test(payload.diagnostic.digest || "")) return "invalid_diagnostic_finding_payload";
     const htmlCssFindingCodes = new Set(["css_asset_target_missing", "html_media_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid"]);
+    const htmlControlFinding = payload.diagnostic.findingCodes.length === 1 && payload.diagnostic.findingCodes[0] === "html_control_accessible_name_missing";
     const htmlCssFinding = payload.diagnostic.findingCodes.length === 1 && htmlCssFindingCodes.has(payload.diagnostic.findingCodes[0]);
     const deterministicRuleCodes = new Set([
       "standalone_debugger_statement", "single_trailing_whitespace_line",
@@ -108,8 +109,16 @@ function validatePayload(actionType, payload) {
       }
     }
     if (deterministicFinding && payload.diagnostic.severity !== "medium") return "invalid_deterministic_finding_severity";
-    if (!syntaxFinding && !jsonFinding && !importFinding && !deterministicFinding && !htmlCssFinding &&
+    if (!syntaxFinding && !jsonFinding && !importFinding && !deterministicFinding && !htmlCssFinding && !htmlControlFinding &&
         (payload.diagnostic.targetPath !== undefined || payload.diagnostic.targetPaths !== undefined)) return "unexpected_exact_target_path";
+    if (htmlControlFinding && (typeof payload.diagnostic.targetPath !== "string" ||
+        !/\.html$/i.test(payload.diagnostic.targetPath) || payload.paths.length !== 1 ||
+        payload.paths[0] !== payload.diagnostic.targetPath || payload.diagnostic.targetPaths !== undefined ||
+        !Number.isSafeInteger(payload.diagnostic.controlIndex) || payload.diagnostic.controlIndex < 1 ||
+        typeof payload.diagnostic.controlTag !== "string" ||
+        !/^(?:input|select|textarea|button)$/i.test(payload.diagnostic.controlTag) ||
+        (payload.diagnostic.controlId !== undefined && typeof payload.diagnostic.controlId !== "string") ||
+        !/^[a-f0-9]{64}$/.test(String(payload.diagnostic.controlSourceSha256 || "")))) return "incomplete_html_control_evidence";
     if (htmlCssFinding && (typeof payload.diagnostic.targetPath !== "string" ||
         payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.targetPath ||
         payload.diagnostic.targetPaths !== undefined)) return "invalid_html_css_exact_target_path";
