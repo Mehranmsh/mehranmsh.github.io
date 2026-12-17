@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractInlineHtmlScripts, validateInlineHtmlScript } from "./intelligence-html-inline-script-validator.mjs";
+import { createHash } from "node:crypto";
+import { extractInlineHtmlScripts, validateInlineHtmlScript, validateInlineHtmlScriptPatch } from "./intelligence-html-inline-script-validator.mjs";
 
 test("extracts only non-empty inline scripts and ignores comments and external scripts", () => {
   const html = `
@@ -33,4 +34,18 @@ test("rejects syntax errors and invalid script indexes", () => {
     "inline_script_syntax_invalid");
   assert.equal(validateInlineHtmlScript("<script>const valid = 1;</script>", 0, false).code,
     "invalid_inline_script_index");
+});
+
+test("accepts a patch only when it changes the exact diagnosed inline script body", () => {
+  const before = '<html><body><script>const value = ;</script><script>const untouched = 1;</script></body></html>';
+  const after = '<html><body><script>const value = 1;</script><script>const untouched = 1;</script></body></html>';
+  const originalScript = extractInlineHtmlScripts(before)[0].source;
+  const hash = createHash("sha256").update(originalScript).digest("hex");
+  assert.equal(validateInlineHtmlScriptPatch(before, after, 1, false, hash).ok, true);
+  const changedMarkup = after.replace("<body>", "<body class='changed'>");
+  assert.equal(validateInlineHtmlScriptPatch(before, changedMarkup, 1, false, hash).code,
+    "changes_outside_target_inline_script");
+  const changedOtherScript = after.replace("untouched = 1", "untouched = 2");
+  assert.equal(validateInlineHtmlScriptPatch(before, changedOtherScript, 1, false, hash).code,
+    "unrelated_inline_script_changed");
 });
