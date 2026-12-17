@@ -4,7 +4,9 @@ const OPERATION_POLICIES = Object.freeze({
   security_audit: { priority: "critical", maxTokens: 1200, maxInputChars: 16000, reservationCredits: 160 },
   recovery_decision: { priority: "critical", maxTokens: 900, maxInputChars: 8000, reservationCredits: 120 },
   self_repair_validation: { priority: "critical", maxTokens: 1200, maxInputChars: 16000, reservationCredits: 160 },
-  patch_proposal: { priority: "high", maxTokens: 1400, maxInputChars: 24000, reservationCredits: 120 },
+  // The bounded patch generator requests up to 2200 output tokens. A lower
+  // policy ceiling silently truncated valid diffs before artifact validation.
+  patch_proposal: { priority: "high", maxTokens: 2200, maxInputChars: 24000, reservationCredits: 120 },
   mission_plan: { priority: "normal", maxTokens: 1200, maxInputChars: 16000, reservationCredits: 60 },
   routine_summary: { priority: "low", maxTokens: 512, maxInputChars: 6000, reservationCredits: 30 },
   answer: { priority: "low", maxTokens: 512, maxInputChars: 8000, reservationCredits: 30 },
