@@ -93,7 +93,11 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       (!selectedSyntaxFinding || /\.(?:mjs|js|cjs|py)$/.test(finding.targetPath)) &&
       (!selectedJsonFinding || /\.json$/i.test(finding.targetPath)))
     .map(finding => finding.targetPath))].sort();
-  const batchTargets = exactCode && deterministicCode ? exactTargets.slice(0, 4) : [];
+  // Keep each repair mission bounded, but enqueue every target in FIFO batches.
+  const deterministicBatches = exactCode && deterministicCode
+    ? Array.from({ length: Math.ceil(exactTargets.length / 4) }, (_, index) => exactTargets.slice(index * 4, index * 4 + 4))
+    : [];
+  const batchTargets = deterministicBatches[0] || [];
   const testTargets = [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === "recent_github_native_mission_failure" &&
       finding?.targetKind === "test" && typeof finding.targetPath === "string" &&
@@ -137,19 +141,55 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     ...(missingSpecifier ? { missingSpecifier } : {}),
     digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes: provenanceFindingCodes, ...(provenanceFailureCodes.length ? { failureCodes: provenanceFailureCodes } : {}), paths, ...(targetPath ? { targetPath } : {}), ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}), ...(testTargetPath ? { testTargetPath } : {}), ...(sourceTargetPath ? { sourceTargetPath } : {}), ...(missingSpecifier ? { missingSpecifier } : {}) })).digest("hex")
   };
-  const task = createGithubNativeTask({
-    id: "diag-" + runId,
-    idempotency_key: "diagnostic-inspection:" + runId,
-    title: batchTargets.length > 1 ? "Inspect a bounded batch of matching deterministic findings" : "Inspect one diagnosed repository finding",
-    objective: "Inspect exact allowlisted diagnostic targets and preserve provenance at the exact base SHA.",
-    action_type: "diagnostic_finding_inspection",
-    payload: { paths, diagnostic: provenance },
-    base_sha: baseSha,
-    max_attempts: 2
-  });
-  const result = enqueueGithubNativeTask(task);
-  return { queued: result.created, duplicate: result.duplicate, task_id: result.taskId, status: result.status,
-    base_sha: baseSha, root_cause: provenance.rootCauseKey, inspected_paths: paths.length };
+  const taskBatches = deterministicBatches.length
+    ? deterministicBatches
+    : [paths];
+  const results = [];
+  for (let index = 0; index < taskBatches.length; index += 1) {
+    const batch = taskBatches[index];
+    const batchTargetPath = exactCode ? batch[0] : targetPath;
+    const batchProvenance = {
+      ...provenance,
+      ...(exactCode ? { targetPath: batchTargetPath } : {}),
+      ...(batch.length > 1 ? { targetPaths: batch } : { targetPaths: undefined }),
+      digest: createHash("sha256").update(JSON.stringify({
+        baseSha, rootCauseKey: candidate.rootCauseKey,
+        findingCodes: provenanceFindingCodes,
+        ...(provenanceFailureCodes.length ? { failureCodes: provenanceFailureCodes } : {}),
+        paths: batch,
+        ...(batchTargetPath ? { targetPath: batchTargetPath } : {}),
+        ...(batch.length > 1 ? { targetPaths: batch } : {}),
+        ...(testTargetPath ? { testTargetPath } : {}),
+        ...(sourceTargetPath ? { sourceTargetPath } : {}),
+        ...(missingSpecifier ? { missingSpecifier } : {})
+      })).digest("hex")
+    };
+    if (batch.length > 1) batchProvenance.targetPaths = batch;
+    else delete batchProvenance.targetPaths;
+    const task = createGithubNativeTask({
+      id: "diag-" + runId + (taskBatches.length > 1 ? "-" + String(index + 1).padStart(4, "0") : ""),
+      idempotency_key: "diagnostic-inspection:" + runId + (taskBatches.length > 1 ? ":" + String(index + 1).padStart(4, "0") : ""),
+      title: taskBatches.length > 1
+        ? "Inspect deterministic repair batch " + (index + 1) + " of " + taskBatches.length
+        : (batch.length > 1 ? "Inspect a bounded batch of matching deterministic findings" : "Inspect one diagnosed repository finding"),
+      objective: "Inspect exact allowlisted diagnostic targets and preserve provenance at the exact base SHA.",
+      action_type: "diagnostic_finding_inspection",
+      payload: { paths: batch, diagnostic: batchProvenance },
+      base_sha: baseSha,
+      max_attempts: 2
+    });
+    results.push(enqueueGithubNativeTask(task));
+  }
+  return {
+    queued: results.some(result => result.created),
+    duplicate: results.every(result => result.duplicate),
+    task_ids: results.map(result => result.taskId),
+    statuses: results.map(result => result.status),
+    queued_batches: results.filter(result => result.created).length,
+    total_batches: results.length,
+    base_sha: baseSha, root_cause: provenance.rootCauseKey,
+    inspected_paths: taskBatches.reduce((total, batch) => total + batch.length, 0)
+  };
 }
 
 if (process.argv[1]?.endsWith("intelligence-github-native-diagnostic-bridge.mjs")) {
