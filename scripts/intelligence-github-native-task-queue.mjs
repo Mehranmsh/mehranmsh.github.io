@@ -20,7 +20,7 @@ export const TASK_ACTIONS = Object.freeze([
 ]);
 const SHA = /^[a-f0-9]{40}$/;
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,95}$/;
-const PATH = /^[A-Za-z0-9_][A-Za-z0-9_./-]{0,4095}$/;
+const PATH = path => isAllowedInspectionPath(path);
 
 function dir(status) { return join(TASK_ROOT, status); }
 function ensureDirs() {
@@ -140,14 +140,14 @@ function validatePayload(actionType, payload) {
     if (keys.some(key => key !== "paths") || !Array.isArray(payload.paths) ||
         payload.paths.length < 1 || payload.paths.length > 24 ||
         new Set(payload.paths).size !== payload.paths.length ||
-        !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes(".."))) return "invalid_inspection_paths";
+        !payload.paths.every(path => typeof path === "string" && PATH(path) && !path.split("/").includes(".."))) return "invalid_inspection_paths";
     return null;
   }
   if (actionType === "diagnostic_finding_inspection") {
     if (keys.length !== 2 || keys.some(key => !["paths", "diagnostic"].includes(key)) ||
         !Array.isArray(payload.paths) || payload.paths.length < 1 || payload.paths.length > 24 ||
         new Set(payload.paths).size !== payload.paths.length ||
-        !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes("..")) ||
+        !payload.paths.every(path => typeof path === "string" && PATH(path) && !path.split("/").includes("..")) ||
         !payload.diagnostic || typeof payload.diagnostic !== "object" || Array.isArray(payload.diagnostic) ||
         Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "failureCodes", "severity", "digest", "targetPath", "targetPaths", "testTargetPath", "sourceTargetPath", "missingSpecifier"].includes(key)) ||
         !/^[a-z0-9_:-]{1,100}$/.test(payload.diagnostic.rootCauseKey || "") ||
@@ -174,7 +174,7 @@ function validatePayload(actionType, payload) {
     if ((syntaxFinding || deterministicFinding) && (
         batchTargets.length < 1 || batchTargets.length > (deterministicFinding ? 4 : 1) ||
         new Set(batchTargets).size !== batchTargets.length ||
-        !batchTargets.every(path => typeof path === "string" && PATH.test(path) && payload.paths.includes(path)) ||
+        !batchTargets.every(path => typeof path === "string" && PATH(path) && payload.paths.includes(path)) ||
         payload.paths.length !== batchTargets.length ||
         [...payload.paths].sort().join("\n") !== [...batchTargets].sort().join("\n") ||
         payload.diagnostic.findingCodes.length !== 1)) return "invalid_exact_diagnostic_target_path";
@@ -183,7 +183,7 @@ function validatePayload(actionType, payload) {
     if (importFinding && (payload.diagnostic.severity !== "high" ||
         typeof payload.diagnostic.targetPath !== "string" ||
         payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.targetPath ||
-        !/^[A-Za-z0-9_./-]{1,4096}\.(?:mjs|js|cjs)$/.test(payload.diagnostic.targetPath) ||
+        !isAllowedInspectionPath(payload.diagnostic.targetPath) || !/\.(?:mjs|js|cjs)$/.test(payload.diagnostic.targetPath) ||
         typeof payload.diagnostic.missingSpecifier !== "string" ||
         !/^(?:\.{1,2}\/)[A-Za-z0-9_./-]{1,180}$/.test(payload.diagnostic.missingSpecifier) ||
         payload.diagnostic.missingSpecifier.split("/").some((part, index) => part === "" || (part === "." && index !== 0)))) return "invalid_relative_import_target";
@@ -192,13 +192,13 @@ function validatePayload(actionType, payload) {
     if (payload.diagnostic.testTargetPath !== undefined &&
         (!payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") ||
          typeof payload.diagnostic.testTargetPath !== "string" ||
-         !/^[A-Za-z0-9_./-]{1,4096}\.test\.(?:mjs|js)$/.test(payload.diagnostic.testTargetPath) ||
+         !isAllowedTestAuthoringTarget(payload.diagnostic.testTargetPath) || !/\.test\.(?:mjs|js)$/.test(payload.diagnostic.testTargetPath) ||
          (payload.diagnostic.sourceTargetPath === undefined &&
           (payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.testTargetPath)))) return "invalid_exact_test_target_path";
     if (payload.diagnostic.sourceTargetPath !== undefined &&
         (!payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") ||
          typeof payload.diagnostic.sourceTargetPath !== "string" ||
-         !/^[A-Za-z0-9_./-]{1,4096}\.(?:mjs|js|cjs)$/.test(payload.diagnostic.sourceTargetPath) ||
+         !isAllowedInspectionPath(payload.diagnostic.sourceTargetPath) || !/\.(?:mjs|js|cjs)$/.test(payload.diagnostic.sourceTargetPath) ||
          /\.test\.(?:mjs|js|cjs)$/.test(payload.diagnostic.sourceTargetPath) ||
          payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.sourceTargetPath)) return "invalid_exact_test_source_target_path";
     if (payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") &&
