@@ -580,6 +580,19 @@ test("recent failure findings preserve only allowlisted non-test repair targets"
 });
 
 
+test("test-authoring validation failures without a test artifact still cannot implicate source", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "validationfail1",
+      created_at: "2026-12-16T00:00:00.000Z",
+      scope: { source_target_path: "src/application.js" },
+      outcome: { error: "new_test_file_must_be_additive_from_line_one" }
+    }
+  }], { nowMs: Date.parse("2026-12-16T00:30:00.000Z") });
+  assert.deepEqual(result.failures[0].failedChecks, ["isolated_test_authoring_failed"]);
+  assert.equal(result.findings[0].targetPath, undefined);
+  assert.equal(result.findings[0].testTargetPath, undefined);
+});
 test("failed test-authoring missions do not promote their source target into a repair finding", () => {
   const result = analyzeRecentGithubNativeFailures([{
     mission: {
