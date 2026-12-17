@@ -9,6 +9,7 @@ import { join } from "node:path";
 import {
   isBoundedGithubNativeRepairMission,
   isRetryableRepairInfrastructureFailure,
+  reconcilePendingRepairPush,
   assertNoSymlinkPathComponents,
   ensureSafeCreateFileParentDirectories,
   inspectSafeCreateFileTargetPath,
@@ -97,6 +98,38 @@ test("resumes PR creation from a durable checkpoint after the repair branch was 
     else process.env.PATH = previousPath;
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("reconciles ambiguous push outcomes by exact remote commit SHA", () => {
+  const makeEntry = () => ({
+    mission: {
+      id: "ambiguous-push",
+      diagnostic_verification: { finding_code: "standalone_debugger_statement" },
+      repair_checkpoint: {
+        status: "branch_push_pending",
+        branch: "intelligence/github-native-ambiguous-push",
+        base_sha: "a".repeat(40),
+        branch_commit_sha: "b".repeat(40),
+        target_paths: ["scripts/repaired.js"],
+        summary: "Repair source",
+        ai_required: false,
+        tests_passed: 2,
+        run_id: "ambiguous-run",
+        started_at: "2026-12-18T00:00:00.000Z"
+      }
+    }
+  });
+  const accepted = makeEntry();
+  assert.equal(reconcilePendingRepairPush(accepted, "b".repeat(40)), "push_confirmed");
+  assert.equal(accepted.mission.repair_checkpoint.status, "branch_pushed");
+
+  const absent = makeEntry();
+  assert.equal(reconcilePendingRepairPush(absent, ""), "remote_branch_absent");
+  assert.equal(Object.hasOwn(absent.mission, "repair_checkpoint"), false);
+
+  const conflicting = makeEntry();
+  assert.equal(reconcilePendingRepairPush(conflicting, "c".repeat(40)), "remote_branch_sha_mismatch");
+  assert.equal(conflicting.mission.repair_checkpoint.status, "branch_push_pending");
 });
 
 test("transient infrastructure failures defer a repair mission without retrying after a branch push", () => {
