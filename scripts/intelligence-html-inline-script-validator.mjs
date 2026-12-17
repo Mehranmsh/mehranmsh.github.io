@@ -58,7 +58,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const path = process.argv[2];
   const rawIndex = process.argv[3] || "";
   const index = Number(rawIndex);
-  if (!path || !/^\d+$/.test(rawIndex)) {
+  const rawModule = process.argv[4];
+  const expectedModule = rawModule === "1" ? true : rawModule === "0" ? false : null;
+  if (!path || !/^\d+$/.test(rawIndex) || expectedModule === null) {
     process.stderr.write("invalid_validator_arguments\n");
     process.exitCode = 2;
   } else {
