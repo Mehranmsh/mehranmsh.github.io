@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { enqueueGithubNativeMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding } from "./intelligence-github-native-queue.mjs";
+import { enqueueGithubNativeMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding, listGithubNativeMissions, GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_COMPLETED_DIR } from "./intelligence-github-native-queue.mjs";
 import { readdirSync } from "node:fs";
 
 test("diagnostic queue claimant skips bounded repair missions", () => {
@@ -21,6 +21,23 @@ test("diagnostic queue claimant skips bounded repair missions", () => {
     const claimed = claimNextGithubNativeMission();
     assert.equal(claimed.mission.id, diagnostic.id);
     assert.equal(claimNextGithubNativeMission().mission.id, diagnostic.id);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("terminal mission records suppress a stale duplicate left in the queued directory", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-terminal-dedupe-"));
+  try {
+    process.chdir(root);
+    mkdirSync(GITHUB_NATIVE_QUEUE_DIR, { recursive: true });
+    mkdirSync(GITHUB_NATIVE_COMPLETED_DIR, { recursive: true });
+    const name = "same-mission.json";
+    writeFileSync(join(GITHUB_NATIVE_QUEUE_DIR, name), JSON.stringify({ id: "same", status: "queued" }));
+    writeFileSync(join(GITHUB_NATIVE_COMPLETED_DIR, name), JSON.stringify({ id: "same", status: "completed" }));
+    assert.equal(listGithubNativeMissions("queued").some(entry => entry.name === name), false);
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
