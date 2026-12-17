@@ -1960,6 +1960,14 @@ export function runGithubNativeIntelligenceTick(options = {}) {
   const blockingQueued = queued.filter(entry =>
     isBlockingGithubNativeRepairWorkPackage(entry) && entry?.mission?.base_sha === baseSha
   );
+  // Test-authoring PRs share the awaiting_merge directory with repair PRs.
+  // They must not suspend intake of confirmed application repairs.
+  const blockingAwaitingMerge = awaitingMerge.filter(entry => {
+    const mission = entry?.mission || {};
+    const scope = mission.scope || {};
+    return ["bounded_app_repair", "auto_classify"].includes(mission.mode) ||
+      ["bounded_app_repair", "auto_classify"].includes(scope.mode);
+  });
   let enqueueResult = { skipped: true, reason: "not_attempted" };
   if (queueReadError) {
     enqueueResult = { skipped: true, reason: "queue_unreadable" };
@@ -1969,12 +1977,12 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       queued: blockingQueued.length,
       nonBlockingTestAuthoring: queued.length - blockingQueued.length
     };
-  } else if (awaitingMerge.length) {
-    // A repair PR is already awaiting an independent human merge decision.
-    // Do not recreate the same finding as a second repair mission/PR.
+  } else if (blockingAwaitingMerge.length) {
+    // Only an application-repair PR pauses repair intake. Test-authoring PRs
+    // are independent maintenance work and must never block source repair.
     enqueueResult = {
       skipped: true, reason: "repair_pr_awaiting_merge",
-      awaitingMerge: awaitingMerge.length
+      awaitingMerge: blockingAwaitingMerge.length
     };
   } else {
     const diagnosticVerification = resolveConfirmedGithubNativeDiagnostic(
