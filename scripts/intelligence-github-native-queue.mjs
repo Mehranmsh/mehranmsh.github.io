@@ -256,7 +256,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
       target?.target_path === repairTargetPaths[index] &&
       typeof target?.finding_code === "string" &&
       /^[a-f0-9]{64}$/.test(String(target?.source_sha256 || "")) &&
-      (repairTargetPaths.length === 1 || typeof target?.rule_id === "string") &&
+      (repairTargetPaths.length === 1 || target?.rule_id === batchRuleId) &&
       actionable.some(item => item?.code === target.finding_code &&
         item?.targetPath === target.target_path)
     );
