@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, statSync, lstatSync, realpathSync, existsSyn
 import { dirname, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
-import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
+import { isAllowedInspectionPath, isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
 import {
   claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
   githubNativeTaskQueueSummary
@@ -29,7 +29,7 @@ const SECRET_PATTERNS = [
 ];
 
 function safeFile(path) {
-  if (typeof path !== "string" || !path || path.startsWith("/") || path.includes("\\") ||
+  if (typeof path !== "string" || !path || (path !== "." && !isAllowedInspectionPath(path)) || path.startsWith("/") || path.includes("\\") ||
       (path !== "." && path.split("/").some(part => !part || part === "." || part === ".."))) {
     throw new Error("invalid_inspection_path");
   }
@@ -122,7 +122,7 @@ function verifyExactTestAuthoringSourceTarget(sourceTargetPath, paths, baseSha) 
     return { status: "inconclusive", reason: "checked_out_sha_mismatch", checks: [] };
   }
   if (typeof sourceTargetPath !== "string" ||
-      !/^[A-Za-z0-9_./-]+\.(?:mjs|js|cjs)$/.test(sourceTargetPath) ||
+      !isAllowedInspectionPath(sourceTargetPath) || !/\.(?:mjs|js|cjs)$/.test(sourceTargetPath) ||
       /\.test\.(?:mjs|js|cjs)$/.test(sourceTargetPath) ||
       !Array.isArray(paths) || paths.length !== 1 || paths[0] !== sourceTargetPath) {
     return { status: "inconclusive", reason: "exact_test_authoring_source_missing_or_not_allowlisted", checks: [] };
@@ -148,7 +148,7 @@ function verifyExactTestAuthoringSourceTarget(sourceTargetPath, paths, baseSha) 
 function verifyExactTestTarget(testTargetPath, paths, baseSha) {
   if (checkedOutSha() && checkedOutSha() !== baseSha) return { status: "inconclusive", reason: "checked_out_sha_mismatch", checks: [] };
   if (typeof testTargetPath !== "string" || !isAllowedTestAuthoringTarget(testTargetPath) ||
-      !/^[A-Za-z0-9_./-]+\.test\.(?:mjs|js)$/.test(testTargetPath) ||
+      !/\.test\.(?:mjs|js)$/.test(testTargetPath) ||
       !Array.isArray(paths) || paths.length !== 1 || paths[0] !== testTargetPath) {
     return { status: "inconclusive", reason: "exact_test_target_missing_or_not_allowlisted", checks: [] };
   }
