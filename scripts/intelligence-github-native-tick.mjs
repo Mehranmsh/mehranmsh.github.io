@@ -371,7 +371,7 @@ function maskHtmlRawTextElements(html, options = {}) {
   const preserveBlocks = new Set(options.preserveBlocks || []);
   const preserveOpenings = new Set(options.preserveOpenings || []);
   return String(html)
-    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<!--[\s\S]*?-->/g, whole => " ".repeat(whole.length))
     .replace(/<(script|style|textarea|title)\b((?:"[^"]*"|'[^']*'|[^'">])*)>[\s\S]*?(?:<\/\1\s*>|$)/gi,
       (whole, tag, attributes) => {
         const name = tag.toLowerCase();
