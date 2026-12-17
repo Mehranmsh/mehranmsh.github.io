@@ -1835,6 +1835,52 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       finding_code: code, digest: diagnostic.digest,
       targets: [{ target_path: targetPath, finding_code: code, source_sha256: check.sourceSha256 }] };
   }
+  if (code === "html_media_target_missing" || code === "html_script_target_missing") {
+    const targetPath = targetPaths[0];
+    const referencedTargetPath = diagnostic.referencedTargetPath;
+    const referenceSource = diagnostic.referenceSource;
+    const referenceIndex = diagnostic.referenceIndex;
+    const referenceTag = diagnostic.referenceTag;
+    const referenceAttribute = diagnostic.referenceAttribute;
+    if (targetPaths.length !== 1 || typeof targetPath !== "string" ||
+        !isAllowedInspectionPath(targetPath) || !/\\.html$/i.test(targetPath) ||
+        typeof referencedTargetPath !== "string" || typeof referenceSource !== "string" ||
+        !Number.isSafeInteger(referenceIndex) || referenceIndex < 1 ||
+        (code === "html_media_target_missing" &&
+          (typeof referenceTag !== "string" || typeof referenceAttribute !== "string"))) return null;
+    const finding = findings.find(item => item?.code === code &&
+      item?.targetPath === targetPath && item?.severity === "high" &&
+      item?.referencedTargetPath === referencedTargetPath &&
+      item?.referenceSource === referenceSource &&
+      item?.referenceIndex === referenceIndex &&
+      (code !== "html_media_target_missing" ||
+        (item?.referenceTag === referenceTag && item?.referenceAttribute === referenceAttribute)));
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    const check = verification.checks.find(item =>
+      item?.path === targetPath && item.findingCode === code &&
+      item.referencedTargetPath === referencedTargetPath &&
+      item.referenceSource === referenceSource &&
+      item.referenceIndex === referenceIndex &&
+      (code !== "html_media_target_missing" ||
+        (item.referenceTag === referenceTag && item.referenceAttribute === referenceAttribute)) &&
+      item.missing === true && item.passed === true &&
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspected?.sha256 === item.sourceSha256);
+    const referenceEvidence = {
+      referencedTargetPath, referenceSource,
+      ...(typeof referenceTag === "string" ? { referenceTag } : {}),
+      ...(typeof referenceAttribute === "string" ? { referenceAttribute } : {}),
+      referenceIndex
+    };
+    const expectedDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+      ...referenceEvidence
+    })).digest("hex");
+    if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
+    return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
+      finding_code: code, digest: diagnostic.digest };
+  }
   if (code === "embedded_html_script_syntax_invalid") {
     const targetPath = targetPaths[0];
     const scriptIndex = diagnostic.inlineScriptIndex;
