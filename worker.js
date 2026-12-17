@@ -8422,7 +8422,7 @@ export default {
             Number.isSafeInteger(createEvidence.referenceIndex) && createEvidence.referenceIndex >= 1
           );
           const targetPolicyValid = createFileRequest
-            ? targetPaths.length === 1 && targetPaths.every(target => isAllowedPatchPath(target) && /\\.(?:mjs|js)$/i.test(target))
+            ? targetPaths.length === 1 && targetPaths.every(target => isAllowedPatchPath(target) && /\.(?:mjs|js)$/i.test(target))
             : (testAuthoringRequest
               ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
               : targetPaths.every(isAllowedPatchPath));
