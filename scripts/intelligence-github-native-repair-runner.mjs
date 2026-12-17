@@ -155,6 +155,35 @@ export function isBoundedGithubNativeRepairMission(mission) {
     (targetPaths.length === 1 || typeof mission.scope?.deterministic_rule_id === "string"));
 }
 
+function assertNoSymlinkPathComponents(root, relativePath, { allowMissingLeaf = false } = {}) {
+  if (typeof relativePath !== "string" || !relativePath || relativePath.startsWith("/") ||
+      relativePath.includes("\\\\") || relativePath.split("/").some(part => !part || part === "." || part === "..")) {
+    throw new Error("create_path_not_canonical");
+  }
+  const rootReal = realpathSync(root);
+  const segments = relativePath.split("/");
+  let current = rootReal;
+  for (let index = 0; index < segments.length; index++) {
+    current = join(current, segments[index]);
+    const leaf = index === segments.length - 1;
+    let stat;
+    try { stat = lstatSync(current); }
+    catch (error) {
+      if (allowMissingLeaf && leaf && error?.code === "ENOENT") return current;
+      throw error;
+    }
+    if (stat.isSymbolicLink()) throw new Error("create_path_symlink_component");
+    if (!leaf && !stat.isDirectory()) throw new Error("create_path_parent_not_directory");
+    if (leaf && !allowMissingLeaf && !stat.isFile()) throw new Error("create_path_leaf_not_regular_file");
+  }
+  const parent = segments.length > 1 ? join(rootReal, ...segments.slice(0, -1)) : rootReal;
+  const resolvedParent = realpathSync(parent);
+  if (resolvedParent !== rootReal && !resolvedParent.startsWith(rootReal + sep)) {
+    throw new Error("create_path_escapes_checkout");
+  }
+  return current;
+}
+
 function safeTargetSource(workspace, targetPath) {
   if (!isAllowedPatchPath(targetPath)) throw new Error("target_path_not_allowlisted");
   const absolute = join(workspace, targetPath);
@@ -306,12 +335,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
           ownerPath !== mission.diagnostic_verification?.target_path ||
           !isAllowedPatchPath(ownerPath) || !/\.html?$/i.test(ownerPath) ||
           isTestSourcePath(ownerPath)) throw new Error("create_file_owner_scope_invalid");
-      const ownerCheckoutPath = join(checkoutRoot, ownerPath);
+      const ownerCheckoutPath = assertNoSymlinkPathComponents(checkoutRoot, ownerPath);
       const ownerRealPath = realpathSync(ownerCheckoutPath);
-      const ownerStat = lstatSync(ownerCheckoutPath);
-      if (!ownerRealPath.startsWith(checkoutRoot + sep) || !ownerStat.isFile() || ownerStat.isSymbolicLink()) {
-        throw new Error("create_file_owner_must_be_regular_file");
-      }
       const ownerSource = readFileSync(ownerRealPath, "utf8");
       const ownerSha256 = createHash("sha256").update(ownerSource, "utf8").digest("hex");
       if (ownerSha256 !== evidence.owner_sha256 ||
@@ -324,14 +349,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         script.targetPath === targetPath
       );
       if (!matchingReference) throw new Error("create_file_reference_evidence_mismatch");
-      const targetCheckoutPath = join(checkoutRoot, targetPath);
+      const targetCheckoutPath = assertNoSymlinkPathComponents(checkoutRoot, targetPath, { allowMissingLeaf: true });
       if (existsSync(targetCheckoutPath)) throw new Error("create_target_already_exists");
-      const parentPath = join(checkoutRoot, targetPath.slice(0, targetPath.lastIndexOf("/")) || ".");
-      const parentRealPath = realpathSync(parentPath);
-      const parentStat = lstatSync(parentPath);
-      if ((parentRealPath !== checkoutRoot && !parentRealPath.startsWith(checkoutRoot + sep)) || !parentStat.isDirectory() || parentStat.isSymbolicLink()) {
-        throw new Error("create_target_parent_not_safe");
-      }
       currentSources.set(ownerPath, ownerSource);
     } else {
       for (const path of targetPaths) {
@@ -469,17 +488,11 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         script.targetPath === targetPath
       );
       if (!reference) throw new Error("create_file_worktree_reference_mismatch");
-      const parentPath = join(workspace, targetPath.slice(0, targetPath.lastIndexOf("/")) || ".");
-      const rootRealPath = realpathSync(workspace);
-      const parentRealPath = realpathSync(parentPath);
-      const parentStat = lstatSync(parentPath);
-      if ((parentRealPath !== rootRealPath && !parentRealPath.startsWith(rootRealPath + sep)) || !parentStat.isDirectory() || parentStat.isSymbolicLink()) {
-        throw new Error("create_file_worktree_parent_not_safe");
-      }
-      const targetAbsolute = join(workspace, targetPath);
+      const targetAbsolute = assertNoSymlinkPathComponents(workspace, targetPath, { allowMissingLeaf: true });
       if (existsSync(targetAbsolute)) throw new Error("create_target_already_exists");
       let descriptor;
       try {
+        assertNoSymlinkPathComponents(workspace, targetPath, { allowMissingLeaf: true });
         descriptor = openSync(targetAbsolute, "wx");
         writeFileSync(descriptor, appliedFiles[0].content, "utf8");
       } catch (error) {
