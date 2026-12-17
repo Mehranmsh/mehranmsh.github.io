@@ -184,6 +184,34 @@ export function assertNoSymlinkPathComponents(root, relativePath, { allowMissing
   return current;
 }
 
+export function inspectSafeCreateFileTargetPath(root, relativePath) {
+  if (typeof relativePath !== "string" || !relativePath || relativePath.startsWith("/") ||
+      relativePath.includes("\\\\") || relativePath.split("/").some(part => !part || part === "." || part === "..")) {
+    throw new Error("create_path_not_canonical");
+  }
+  const rootReal = realpathSync(root);
+  const segments = relativePath.split("/");
+  let current = rootReal;
+  for (let index = 0; index < segments.length; index++) {
+    current = join(current, segments[index]);
+    let stat;
+    try { stat = lstatSync(current); }
+    catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+      return join(current, ...segments.slice(index + 1));
+    }
+    if (stat.isSymbolicLink()) throw new Error("create_path_symlink_component");
+    const leaf = index === segments.length - 1;
+    if (!leaf && !stat.isDirectory()) throw new Error("create_path_parent_not_directory");
+    if (leaf && !stat.isFile()) throw new Error("create_path_leaf_not_regular_file");
+    const resolved = realpathSync(current);
+    if (resolved !== rootReal && !resolved.startsWith(rootReal + sep)) {
+      throw new Error("create_path_escapes_checkout");
+    }
+  }
+  return current;
+}
+
 export function ensureSafeCreateFileParentDirectories(root, relativePath) {
   if (typeof relativePath !== "string" || !relativePath || relativePath.startsWith("/") ||
       relativePath.includes("\\\\") || relativePath.split("/").some(part => !part || part === "." || part === "..")) {
@@ -378,7 +406,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         script.targetPath === targetPath
       );
       if (!matchingReference) throw new Error("create_file_reference_evidence_mismatch");
-      const targetCheckoutPath = assertNoSymlinkPathComponents(checkoutRoot, targetPath, { allowMissingLeaf: true });
+      const targetCheckoutPath = inspectSafeCreateFileTargetPath(checkoutRoot, targetPath);
       if (existsSync(targetCheckoutPath)) throw new Error("create_target_already_exists");
       currentSources.set(ownerPath, ownerSource);
     } else {
