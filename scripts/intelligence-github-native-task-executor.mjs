@@ -322,6 +322,46 @@ export function executeGithubNativeTask(task) {
         } else {
           verification = { status: "inconclusive", checks: [], reason: "exact_json_target_missing_or_uninspected" };
         }
+      } else if (codes.length === 1 && codes[0] === "html_control_accessible_name_missing") {
+        const targetPath = task.payload.diagnostic?.targetPath;
+        const controlIndex = task.payload.diagnostic?.controlIndex;
+        const controlTag = task.payload.diagnostic?.controlTag;
+        const controlId = task.payload.diagnostic?.controlId;
+        const expectedControlSha = task.payload.diagnostic?.controlSourceSha256;
+        const candidate = typeof targetPath === "string" &&
+          task.payload.paths.length === 1 && task.payload.paths[0] === targetPath &&
+          /\\.html$/i.test(targetPath)
+          ? inspected.files.find(file => file.path === targetPath) : null;
+        if (candidate && Number.isSafeInteger(controlIndex) && controlIndex > 0 &&
+            typeof controlTag === "string" && /^[a-f0-9]{64}$/.test(String(expectedControlSha || ""))) {
+          const pageSource = readFileSync(safeFile(candidate.path), "utf8");
+          const inventory = inspectHtmlSemanticInventory([candidate.path], () => pageSource);
+          const page = inventory.pagesWithUnnamedControls.find(item => item.pagePath === candidate.path);
+          const control = page?.controls?.find(item => item.controlIndex === controlIndex);
+          const sourceSha256 = createHash("sha256").update(pageSource).digest("hex");
+          const exact = Boolean(control && control.tag === controlTag &&
+            control.sourceSha256 === expectedControlSha &&
+            (controlId === undefined || control.id === controlId));
+          verification = exact && inspected.files.find(file => file.path === candidate.path)?.sha256 === sourceSha256 ? {
+            status: "confirmed",
+            checks: [{
+              path: candidate.path, findingCode: codes[0], controlIndex, controlTag,
+              ...(controlId !== undefined ? { controlId } : {}),
+              controlSourceSha256: control.sourceSha256,
+              sourceSha256, unnamed: true, passed: true
+            }]
+          } : {
+            status: exact ? "inconclusive" : "not_reproduced",
+            checks: [{
+              path: candidate.path, findingCode: codes[0], controlIndex, controlTag,
+              ...(controlId !== undefined ? { controlId } : {}),
+              controlSourceSha256: expectedControlSha,
+              sourceSha256, unnamed: false, passed: false
+            }]
+          };
+        } else {
+          verification = { status: "inconclusive", checks: [], reason: "exact_html_control_evidence_missing_or_unsafe" };
+        }
       } else if (codes.length === 1 && codes[0] === "css_asset_target_missing") {
         const targetPath = task.payload.diagnostic?.targetPath;
         const referencedTargetPath = task.payload.diagnostic?.referencedTargetPath;
