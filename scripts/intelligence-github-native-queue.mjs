@@ -250,7 +250,8 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   const verifiedTargets = repairTargetPaths.length === 1
     ? allVerifiedTargets.filter(target =>
         target?.target_path === repairTargetPaths[0] &&
-        actionable.some(item => item?.code === target.finding_code &&
+        actionable.some(item =>
+          (item?.code === target.finding_code || item?.failureCode === target.finding_code) &&
           item?.targetPath === target.target_path))
     : allVerifiedTargets;
   const verificationReady = diagnosticVerification?.status === "confirmed" &&
@@ -263,7 +264,8 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
       typeof target?.finding_code === "string" &&
       /^[a-f0-9]{64}$/.test(String(target?.source_sha256 || "")) &&
       (repairTargetPaths.length === 1 || target?.rule_id === batchRuleId) &&
-      actionable.some(item => item?.code === target.finding_code &&
+      actionable.some(item =>
+        (item?.code === target.finding_code || item?.failureCode === target.finding_code) &&
         item?.targetPath === target.target_path)
     );
   const repairable = repairTargetPaths.length > 0 && verificationReady;
