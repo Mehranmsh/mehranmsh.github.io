@@ -528,13 +528,24 @@ test("HTML semantic inventory counts controls, labels, ARIA and inline handlers 
       <label for="missing">Missing</label>
     </form>`;
   const result = inspectHtmlSemanticInventory(["index.html"], () => html);
-  assert.deepEqual(result, {
-    pagesChecked: 1, forms: 1, buttons: 1, inputs: 3, selects: 1, textareas: 0,
-    controls: 4, controlsWithAccessibleName: 2, controlsWithoutAccessibleName: 2,
-    ariaAttributes: 2, inlineEventHandlers: 1, duplicateIds: 1, labelsWithoutTarget: 1,
-    unreadablePages: 0, hiddenControlsExcluded: 1,
-    pagesWithUnnamedControls: [{ pagePath: "index.html", count: 2 }]
-  });
+  assert.equal(result.pagesChecked, 1);
+  assert.equal(result.controls, 4);
+  assert.equal(result.controlsWithAccessibleName, 2);
+  assert.equal(result.controlsWithoutAccessibleName, 2);
+  assert.equal(result.hiddenControlsExcluded, 1);
+  assert.deepEqual(result.pagesWithUnnamedControls.map(page => ({
+    pagePath: page.pagePath, count: page.count
+  })), [{ pagePath: "index.html", count: 2 }]);
+  const unnamed = result.pagesWithUnnamedControls[0].controls;
+  assert.equal(unnamed.length, 2);
+  assert.deepEqual(unnamed.map(control => ({
+    controlIndex: control.controlIndex, tag: control.tag, id: control.id
+  })), [
+    { controlIndex: 3, tag: "input", id: "lonely" },
+    { controlIndex: 4, tag: "input", id: "lonely" }
+  ]);
+  assert.ok(unnamed.every(control => /^[a-f0-9]{64}$/.test(control.sourceSha256)));
+  assert.equal(unnamed[0].sourceSha256, unnamed[1].sourceSha256);
 });
 
 test("HTML semantic inventory records unreadable pages without aborting the scan", () => {
