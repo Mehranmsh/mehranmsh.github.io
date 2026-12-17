@@ -3,7 +3,7 @@ const MAX_CHANGED_LINES = 160;
 // Repair may cover source and configuration files anywhere in the repository.
 // Generated output, dependencies, secrets, deployment state, and protected control-plane
 // files remain excluded by explicit safety checks below.
-const FORBIDDEN_INSPECTION_PATH = /(?:^|\/)(?:\.env[^/]*|[^/]*(?:secret|credential|wallet|private[-_]?key|private[-_]?data|user[-_]?data|account[-_]?data)[^/]*|private(?:\.|\/$|$)|node_modules|vendor|dist|build|coverage|\.git|\.next|\.cache)\/?/i;
+const FORBIDDEN_INSPECTION_PATH = /(?:^|\/)(?:\.env[^/]*|[^/]*(?:secret|credential|wallet|private[-_]?key|private[-_]?data|user[-_]?data|account[-_]?data)[^/]*|private(?:\.|$)|node_modules|vendor|dist|build|coverage|\.git|\.next|\.cache)(?:\/|$)/i;
 const FORBIDDEN_PATCH_PATH = /(?:^|\/)(?:\.github(?:\/|$)|migrations?|[^/]*(?:deploy|release|publish)[^/]*|wrangler[^/]*|(?:credentials?|private[-_]?keys?|secrets?)(?:[-_.][^/]*)?)\/?/i;
 const PROTECTED_CONTROL_PLANE = /^scripts\/intelligence-(?:agent|capabilities|patch-policy|patch-apply|patch-artifact|patch-generation(?:-service)?|private-patch-store|proposal-pr-runner|proposal-pr-integrity|ai-policy|ai-budget-policy|checkpoint|mission-generator-policy|self-improvement)\.mjs$/i;
 const PROTECTED_RECOVERY_SUPERVISOR = /^scripts\/intelligence-recovery-supervisor(?:\.test)?\.cjs$/i;
