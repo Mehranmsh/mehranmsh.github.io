@@ -342,13 +342,12 @@ function createOrFindRepairPullRequest({ branch, missionId, baseSha, summary, ta
   return prUrl;
 }
 
-function resumePushedRepairMission(entry) {
-  const checkpoint = entry.mission?.repair_checkpoint;
+function validateRepairCheckpoint(entry, checkpoint) {
   const safeId = String(entry.mission?.id || "").toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 48);
   const expectedBranch = "intelligence/github-native-" + safeId;
-  if (!checkpoint || checkpoint.status !== "branch_pushed" ||
+  if (!checkpoint || !["branch_push_pending", "branch_pushed"].includes(checkpoint.status) ||
       typeof checkpoint.branch !== "string" || checkpoint.branch !== expectedBranch ||
-      !/^intelligence\/github-native-[a-z0-9-]{1,48}$/.test(checkpoint.branch) ||
+      !/^intelligence\\/github-native-[a-z0-9-]{1,48}$/.test(checkpoint.branch) ||
       !/^[a-f0-9]{40}$/.test(String(checkpoint.base_sha || "")) ||
       !/^[a-f0-9]{40}$/.test(String(checkpoint.branch_commit_sha || "")) ||
       !Array.isArray(checkpoint.target_paths) || checkpoint.target_paths.length < 1 ||
@@ -358,9 +357,25 @@ function resumePushedRepairMission(entry) {
       !Number.isSafeInteger(checkpoint.tests_passed) || checkpoint.tests_passed < 1) {
     throw new Error("repair_checkpoint_invalid");
   }
-  const remote = run("git", ["ls-remote", "origin", "refs/heads/" + checkpoint.branch], { timeout: 60000 });
-  const remoteSha = String(remote.stdout || "").trim().split(/\s+/)[0] || "";
-  if (remoteSha !== checkpoint.branch_commit_sha) throw new Error("pushed_repair_branch_sha_mismatch");
+  return checkpoint;
+}
+
+export function reconcilePendingRepairPush(entry, remoteSha) {
+  const checkpoint = validateRepairCheckpoint(entry, entry.mission?.repair_checkpoint);
+  if (checkpoint.status !== "branch_push_pending") return "not_pending";
+  const observedSha = String(remoteSha || "").trim().toLowerCase();
+  if (!observedSha) {
+    delete entry.mission.repair_checkpoint;
+    return "remote_branch_absent";
+  }
+  if (observedSha !== checkpoint.branch_commit_sha) return "remote_branch_sha_mismatch";
+  checkpoint.status = "branch_pushed";
+  return "push_confirmed";
+}
+
+function resumePushedRepairMission(entry) {
+  const checkpoint = validateRepairCheckpoint(entry, entry.mission?.repair_checkpoint);
+  if (checkpoint.status !== "branch_pushed") throw new Error("repair_checkpoint_not_pushed");
   const prUrl = createOrFindRepairPullRequest({
     branch: checkpoint.branch, missionId: entry.mission.id,
     baseSha: checkpoint.base_sha, summary: checkpoint.summary,
@@ -451,13 +466,31 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     }
   }
   const queuedEntries = listGithubNativeMissions("queued");
-  const checkpointEntry = queuedEntries.find(entry => entry.mission?.repair_checkpoint?.status === "branch_pushed");
+  const checkpointEntry = queuedEntries.find(entry =>
+    ["branch_push_pending", "branch_pushed"].includes(entry.mission?.repair_checkpoint?.status));
   if (checkpointEntry) {
-    try { return resumePushedRepairMission(checkpointEntry); }
-    catch (error) {
+    try {
+      if (checkpointEntry.mission.repair_checkpoint.status === "branch_push_pending") {
+        validateRepairCheckpoint(checkpointEntry, checkpointEntry.mission.repair_checkpoint);
+        const remote = run("git", ["ls-remote", "origin", "refs/heads/" + checkpointEntry.mission.repair_checkpoint.branch],
+          { timeout: 60000 });
+        const remoteSha = String(remote.stdout || "").trim().split(/\\s+/)[0] || "";
+        const recovery = reconcilePendingRepairPush(checkpointEntry, remoteSha);
+        if (recovery === "remote_branch_sha_mismatch") {
+          return { success: false, skipped: true, deferred: true, queued: true,
+            mission_id: checkpointEntry.mission.id, reason: recovery, retry: "next_bounded_repair_run" };
+        }
+        persistQueuedMission(checkpointEntry, checkpointEntry.mission);
+        if (recovery === "remote_branch_absent") {
+          return { success: false, skipped: true, deferred: true, queued: true,
+            mission_id: checkpointEntry.mission.id, reason: recovery, retry: "next_bounded_repair_run" };
+        }
+      }
+      return resumePushedRepairMission(checkpointEntry);
+    } catch (error) {
       return { success: false, skipped: true, deferred: true, queued: true,
         mission_id: checkpointEntry.mission.id,
-        reason: String(error?.code || error?.message || "repair_pr_recovery_unavailable").slice(0, 100),
+        reason: String(error?.code || error?.message || "repair_push_recovery_unavailable").slice(0, 100),
         retry: "next_bounded_repair_run" };
     }
   }
@@ -731,16 +764,19 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       "commit", "-m", "INTELLIGENCE: " + proposal.summary.slice(0, 100)], { cwd: workspace });
     const branchCommitSha = run("git", ["rev-parse", "HEAD"], { cwd: workspace }).stdout.trim().toLowerCase();
     if (!/^[a-f0-9]{40}$/.test(branchCommitSha)) throw new Error("repair_branch_commit_sha_invalid");
-    run("git", ["push", "origin", "HEAD:refs/heads/" + branch], { cwd: workspace, timeout: 120000 });
-    branchPushed = true;
-
     mission.repair_checkpoint = {
-      status: "branch_pushed", branch, base_sha: baseSha,
+      status: "branch_push_pending", branch, base_sha: baseSha,
       branch_commit_sha: branchCommitSha,
       target_paths: targetPaths, summary: proposal.summary, ai_required: aiRequired,
       tests_passed: testEvidence.summary.passed, run_id: String(runId).slice(0, 40),
       started_at: startedAt
     };
+    // Persist intent before the network side effect so an ambiguous push can
+    // be reconciled against the exact expected remote commit SHA.
+    persistQueuedMission(entry, mission);
+    run("git", ["push", "origin", "HEAD:refs/heads/" + branch], { cwd: workspace, timeout: 120000 });
+    branchPushed = true;
+    mission.repair_checkpoint.status = "branch_pushed";
     persistQueuedMission(entry, mission);
     const prUrl = createOrFindRepairPullRequest({
       branch, missionId: mission.id, baseSha, summary: proposal.summary,
@@ -768,11 +804,12 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     finishMission(entry, outcome);
     return outcome;
   } catch (error) {
-    if (branchPushed && mission.repair_checkpoint?.status === "branch_pushed") {
+    if (mission.repair_checkpoint &&
+        ["branch_push_pending", "branch_pushed"].includes(mission.repair_checkpoint.status)) {
       try { persistQueuedMission(entry, mission); } catch {}
       return { success: false, skipped: true, deferred: true, queued: true,
         mission_id: mission.id,
-        reason: String(error?.code || error?.message || "repair_pr_recovery_unavailable").slice(0, 100),
+        reason: String(error?.code || error?.message || "repair_push_recovery_unavailable").slice(0, 100),
         retry: "next_bounded_repair_run", branch: mission.repair_checkpoint.branch };
     }
     const deferred = error?.deferred === true ||
