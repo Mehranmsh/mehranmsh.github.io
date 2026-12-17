@@ -98,7 +98,7 @@ function walkMatchingFiles(root, rootPath, files, scan, predicate) {
       if (entry.isDirectory()) {
         pending.push(absolute);
       } else if (entry.isFile()) {
-        const path = relative(rootPath, absolute).split("\\\\").join("/");
+        const path = relative(rootPath, absolute).split("\\").join("/");
         if (predicate(path)) files.push(path);
       }
       // Symlinks and special files are intentionally not followed.
@@ -204,7 +204,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
       objective: "Restore the expected scheduled GitHub-native lifecycle and verify it with workflow policy tests."
     })),
     ...uncovered.sort((a, b) => (a.priority === "high" ? -1 : 1) - (b.priority === "high" ? -1 : 1) || a.path.localeCompare(b.path))
-      .slice(0, 20).map(item => {
+      .map(item => {
         const targetPath = testTargetPathForSource(item.path);
         return {
           id: "test_coverage_" + createHash("sha256").update(item.path).digest("hex").slice(0, 12),
