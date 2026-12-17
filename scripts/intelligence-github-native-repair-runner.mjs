@@ -242,8 +242,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
   const boundedCandidates = listGithubNativeMissions("queued")
     .filter(entry => isBoundedGithubNativeRepairMission(entry.mission) &&
       (Array.isArray(entry.mission.scope?.patch_target_paths)
-        ? entry.mission.scope.patch_target_paths.length >= 1 && entry.mission.scope.patch_target_paths.length <= 4 && entry.mission.scope.patch_target_paths.every(isAllowedGithubNativeRepairTarget)
-        : isAllowedGithubNativeRepairTarget(entry.mission.scope?.patch_target_path)));
+        ? entry.mission.scope.patch_target_paths.length >= 1 && entry.mission.scope.patch_target_paths.length <= 4 && entry.mission.scope.patch_target_paths.every(path => isAllowedGithubNativeRepairTarget(path, entry.mission.diagnostic_verification?.finding_code))
+        : isAllowedGithubNativeRepairTarget(entry.mission.scope?.patch_target_path, entry.mission.diagnostic_verification?.finding_code)));
   // Stale bounded missions have already been retired; only current-base
   // executable repair missions can remain eligible here.
   const currentBaseCandidates = boundedCandidates.filter(entry => entry.mission.base_sha === baseSha);
@@ -263,7 +263,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       ? mission.scope.patch_target_paths : [mission.scope?.patch_target_path];
     if (!Array.isArray(targetPaths) || targetPaths.length < 1 || targetPaths.length > 4 ||
         new Set(targetPaths).size !== targetPaths.length ||
-        !targetPaths.every(isAllowedGithubNativeRepairTarget)) {
+        !targetPaths.every(path => isAllowedGithubNativeRepairTarget(path, mission.diagnostic_verification?.finding_code))) {
       throw new Error("repair_requires_one_to_four_allowlisted_target_paths");
     }
     const targetPath = targetPaths[0];
