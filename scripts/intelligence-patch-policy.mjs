@@ -108,7 +108,7 @@ export function isAllowedInspectionPath(path) {
       !/^[^\u0000-\u001f\u007f]+$/u.test(path) || path.includes("\\") ||
       path.split("/").some(part => !part || part === "." || part === "..") ||
       FORBIDDEN_PATH.test(path) ||
-      (/\.(?:mjs|js|jsx|ts|tsx|html|css|json|py)$/i.test(path) === false &&
+      (/\.(?:mjs|js|cjs|jsx|ts|tsx|html|css|json|py)$/i.test(path) === false &&
        !(path.startsWith("docs/") && /\.(?:md|txt)$/i.test(path)))) return false;
   return true;
 }
