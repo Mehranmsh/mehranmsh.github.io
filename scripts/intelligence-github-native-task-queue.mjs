@@ -99,13 +99,13 @@ function validatePayload(actionType, payload) {
     if (htmlCssFinding) {
       const code = payload.diagnostic.findingCodes[0];
       if (code === "embedded_html_script_syntax_invalid" &&
-          (!/\\.html$/i.test(payload.diagnostic.targetPath) ||
+          (!/\.html$/i.test(payload.diagnostic.targetPath) ||
            !Number.isSafeInteger(payload.diagnostic.inlineScriptIndex) ||
            payload.diagnostic.inlineScriptIndex < 1 ||
            !/^[a-f0-9]{64}$/.test(String(payload.diagnostic.inlineScriptSha256 || "")) ||
            typeof payload.diagnostic.scriptModule !== "boolean")) return "incomplete_inline_html_script_evidence";
       if (["html_media_target_missing", "html_script_target_missing"].includes(code) &&
-          (!/\\.html$/i.test(payload.diagnostic.targetPath) ||
+          (!/\.html$/i.test(payload.diagnostic.targetPath) ||
            typeof payload.diagnostic.referencedTargetPath !== "string" ||
            typeof payload.diagnostic.referenceSource !== "string" ||
            !Number.isSafeInteger(payload.diagnostic.referenceIndex) ||
@@ -114,7 +114,7 @@ function validatePayload(actionType, payload) {
           (typeof payload.diagnostic.referenceTag !== "string" ||
            typeof payload.diagnostic.referenceAttribute !== "string")) return "incomplete_html_media_evidence";
       if (code === "css_asset_target_missing" &&
-          (!/\\.(?:html|css)$/i.test(payload.diagnostic.targetPath) ||
+          (!/\.(?:html|css)$/i.test(payload.diagnostic.targetPath) ||
            typeof payload.diagnostic.referencedTargetPath !== "string" ||
            typeof payload.diagnostic.referenceSource !== "string" ||
            !Number.isSafeInteger(payload.diagnostic.referenceIndex) ||
