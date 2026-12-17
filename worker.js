@@ -8440,7 +8440,7 @@ export default {
             try {
               const routed = await runIntelligenceAI(env, {
                 messages, purpose: "patch_generation", jsonMode: true,
-                jsonSchema: responseSchema || buildPatchGenerationResponseSchema({ multiFile }), temperature, maxTokens,
+                jsonSchema: responseSchema || (createFileRequest ? buildCreateFileResponseSchema() : buildPatchGenerationResponseSchema({ multiFile })), temperature, maxTokens,
                 cloudflareReservation: multiRequest ? 180 : 100,
                 automatic: env?.MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED !== "true",
                 operation: createFileRequest ? "create_file_proposal" : "patch_proposal"
