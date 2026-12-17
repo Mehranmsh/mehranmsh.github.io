@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-16T23:36:01.394Z",
+  "updatedAt": "2026-12-17T03:33:59.982Z",
   "missions": [
     {
       "id": "evolution-5f3046c55d1ecb4c",
@@ -686,11 +686,12 @@
       "lane": "manual_review",
       "requiresAI": false,
       "executable": false,
-      "status": "manual_review",
+      "status": "superseded",
       "reason": "test_authoring_target_missing_or_disallowed",
       "baseSha": "89841423a41f2aa08069e8ce8ce302700bf32635",
       "assessmentDigest": "3333e6c6da39ce7adba71f8fba93bb63105f9802bd413c644074d99d5e68aa2f",
-      "recordedAt": "2026-12-16T06:54:41.377Z"
+      "recordedAt": "2026-12-16T06:54:41.377Z",
+      "supersededAt": "2026-12-17T03:33:59.982Z"
     },
     {
       "id": "evolution-5e09a67b506dd887",
@@ -724,6 +725,22 @@
       "baseSha": "541236d3cd41447bc62be60e20d45b79f9940b09",
       "assessmentDigest": "c29724c1611d92fe36d74514ff7923aef7dce78c60503bbeccb1a032daac3380",
       "recordedAt": "2026-12-16T23:36:01.394Z"
+    },
+    {
+      "id": "evolution-62f7928868b81588",
+      "backlogId": "test_coverage_0a4ad60e2144",
+      "priority": "medium",
+      "capability": "music_and_studio",
+      "objective": "Add focused tests for the observed public contracts of scripts/import-additional-instruments.py.",
+      "evidence": "No conventionally paired test file was found for scripts/import-additional-instruments.py",
+      "lane": "manual_review",
+      "requiresAI": false,
+      "executable": false,
+      "status": "manual_review",
+      "reason": "test_authoring_target_missing_or_disallowed",
+      "baseSha": "541236d3cd41447bc62be60e20d45b79f9940b09",
+      "assessmentDigest": "c29724c1611d92fe36d74514ff7923aef7dce78c60503bbeccb1a032daac3380",
+      "recordedAt": "2026-12-17T03:33:59.982Z"
     }
   ]
 }
