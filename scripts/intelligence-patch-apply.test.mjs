@@ -127,3 +127,35 @@ test("applies multi-file patches atomically against one immutable base", async (
   assert.equal(rejected.ok, false);
   assert.equal(rejected.code, "context_mismatch");
 });
+
+
+test("applies a create-file proposal only when the target is absent", async () => {
+  const { applyValidatedCreateFileInMemory } = await import("./intelligence-patch-apply.mjs");
+  const proposal = {
+    baseSha,
+    targetPath: "assets/js/missing-entry.js",
+    ownerPath: "index.html",
+    ownerSha256: "d".repeat(64),
+    referenceSource: "./assets/js/missing-entry.js",
+    referenceTag: "script",
+    referenceAttribute: "src",
+    referenceIndex: 2,
+    content: "export const restored = true;\\n"
+  };
+  const created = applyValidatedCreateFileInMemory({
+    baseSha, expectedBaseSha: baseSha, proposal, existingPaths: ["index.html"]
+  });
+  assert.equal(created.ok, true);
+  assert.equal(created.operation, "create_file");
+  assert.equal(created.content, proposal.content);
+  assert.equal(created.mode, "in_memory_create_only");
+
+  const collision = applyValidatedCreateFileInMemory({
+    baseSha, expectedBaseSha: baseSha, proposal,
+    existingPaths: ["index.html", "assets/js/missing-entry.js"]
+  });
+  assert.equal(collision.code, "create_target_already_exists");
+  assert.equal(applyValidatedCreateFileInMemory({
+    baseSha, expectedBaseSha: "b".repeat(40), proposal
+  }).code, "stale_base_sha");
+});
