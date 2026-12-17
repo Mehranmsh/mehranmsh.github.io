@@ -202,7 +202,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
   const boundedCandidates = listGithubNativeMissions("queued")
     .filter(entry => isBoundedGithubNativeRepairMission(entry.mission) &&
       (Array.isArray(entry.mission.scope?.patch_target_paths)
-        ? entry.mission.scope.patch_target_paths.length >= 2 && entry.mission.scope.patch_target_paths.length <= 4 && entry.mission.scope.patch_target_paths.every(isAllowedGithubNativeRepairTarget)
+        ? entry.mission.scope.patch_target_paths.length >= 1 && entry.mission.scope.patch_target_paths.length <= 4 && entry.mission.scope.patch_target_paths.every(isAllowedGithubNativeRepairTarget)
         : isAllowedGithubNativeRepairTarget(entry.mission.scope?.patch_target_path)));
   // Prefer a mission bound to this checkout. If none exists, select one stale
   // bounded mission so it is explicitly rejected and recorded as failed.
