@@ -149,7 +149,7 @@ function verifyExactTestAuthoringSourceTarget(sourceTargetPath, paths, baseSha) 
 function verifyExactTestTarget(testTargetPath, paths, baseSha) {
   if (checkedOutSha() && checkedOutSha() !== baseSha) return { status: "inconclusive", reason: "checked_out_sha_mismatch", checks: [] };
   if (typeof testTargetPath !== "string" || !isAllowedTestAuthoringTarget(testTargetPath) ||
-      !/\.test\.(?:mjs|js)$/.test(testTargetPath) ||
+      !/\.test\.(?:mjs|js|cjs)$/.test(testTargetPath) ||
       !Array.isArray(paths) || paths.length !== 1 || paths[0] !== testTargetPath) {
     return { status: "inconclusive", reason: "exact_test_target_missing_or_not_allowlisted", checks: [] };
   }
