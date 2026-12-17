@@ -60,7 +60,7 @@ function walk(dir, out = [], diagnostics = null) {
     const full = join(dir, entry.name);
     if (entry.isSymbolicLink()) continue;
     if (entry.isDirectory()) walk(full, out, diagnostics);
-    else if (entry.isFile() && /\.(?:mjs|js|cjs|json|ts|py|html|css)$/.test(entry.name)) {
+    else if (entry.isFile() && /\.(?:mjs|js|cjs|jsx|ts|tsx|json|jsonc|py|html|css|yml|yaml|toml|sh|md|txt|xml|svg)$/i.test(entry.name)) {
       if (diagnostics) diagnostics.discovered += 1;
       if (out.length < MAX_FILES) out.push(full);
     }
