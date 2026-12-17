@@ -64,8 +64,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   // application-source repair findings. Their own lanes own those outcomes;
   // routing them here creates inspection tasks that can never authorize a patch.
   if (!candidate) return { queued: false, reason: "no_actionable_path_scoped_finding" };
-  const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
-  const failureCodes = [...new Set((candidate.failureCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
+  const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
+  const failureCodes = [...new Set((candidate.failureCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
   const syntaxFinding = findingCodes.includes("critical_source_syntax_invalid");
   const jsonFinding = findingCodes.includes("repository_json_invalid");
   const deterministicCode = findingCodes.find(code => [
