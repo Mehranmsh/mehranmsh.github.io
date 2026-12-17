@@ -160,11 +160,14 @@ test("rejects stale repair bases without invoking AI or creating a proposal", as
     };
     writeFileSync("intelligence/github-native/queue/mission.json", JSON.stringify(mission));
     const result = await executeNextGithubNativeRepair({ baseSha: "a".repeat(40) });
-    assert.equal(result.success, false);
-    assert.equal(result.ai_required, false);
-    assert.match(result.error, /stale_mission_base_sha/);
+    assert.equal(result.success, true);
+    assert.equal(result.skipped, true);
+    assert.equal(result.reason, "no_bounded_repair_mission");
     assert.deepEqual(readdirSync("intelligence/github-native/queue"), []);
     assert.deepEqual(readdirSync("intelligence/github-native/failed"), ["mission.json"]);
+    const failed = JSON.parse(readFileSync("intelligence/github-native/failed/mission.json", "utf8"));
+    assert.equal(failed.status, "failed");
+    assert.equal(failed.outcome.error, "stale_mission_base_sha");
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
