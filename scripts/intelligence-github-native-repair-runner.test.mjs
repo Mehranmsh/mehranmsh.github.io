@@ -557,3 +557,63 @@ test("accepts bounded deterministic repair only with independent provenance for 
   overLimit.scope.patch_target_paths.push("scripts/c.js", "scripts/d.js", "scripts/e.js");
   assert.equal(isBoundedGithubNativeRepairMission(overLimit), false);
 });
+
+test("repair runner admits only evidence-bound create-file missions for missing local scripts", () => {
+  const baseSha = "a".repeat(40);
+  const targetPath = "assets/js/missing-entry.js";
+  const verification = {
+    status: "confirmed",
+    base_sha: baseSha,
+    target_path: "index.html",
+    finding_code: "html_script_target_missing",
+    digest: "b".repeat(64),
+    referenced_target_path: targetPath,
+    reference_source: "./assets/js/missing-entry.js",
+    reference_tag: "script",
+    reference_attribute: "src",
+    reference_index: 2,
+    owner_sha256: "c".repeat(64)
+  };
+  const mission = {
+    mode: "bounded_app_repair",
+    base_sha: baseSha,
+    ai_required: true,
+    scope: {
+      operation: "create_file",
+      patch_target_path: targetPath,
+      ai_patch_allowed: true,
+      allowed_actions: ["propose_code_patch"],
+      create_file_evidence: {
+        owner_path: "index.html",
+        owner_sha256: verification.owner_sha256,
+        reference_source: verification.reference_source,
+        reference_tag: "script",
+        reference_attribute: "src",
+        reference_index: 2
+      }
+    },
+    diagnostic_verification: verification,
+    findings: [{
+      code: "html_script_target_missing",
+      targetPath: "index.html",
+      referencedTargetPath: targetPath,
+      referenceSource: verification.reference_source,
+      referenceTag: "script",
+      referenceAttribute: "src",
+      referenceIndex: 2
+    }]
+  };
+  assert.equal(isAllowedGithubNativeRepairTarget(targetPath, "html_script_target_missing"), true);
+  assert.equal(buildRepairTargetValidationCommand(targetPath, {
+    findingCode: "html_script_target_missing"
+  }), "node --check " + targetPath);
+  assert.equal(isBoundedGithubNativeRepairMission(mission), true);
+  const forged = {
+    ...mission,
+    scope: { ...mission.scope, create_file_evidence: {
+      ...mission.scope.create_file_evidence, reference_source: "./assets/js/other.js"
+    }}
+  };
+  assert.equal(isBoundedGithubNativeRepairMission(forged), false);
+  assert.equal(isAllowedGithubNativeRepairTarget("assets/css/missing.css", "html_script_target_missing"), false);
+});
