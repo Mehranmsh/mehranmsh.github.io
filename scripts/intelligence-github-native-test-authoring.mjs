@@ -319,6 +319,17 @@ function canonicalMissionIntent(mission) {
   return JSON.stringify(normalize(intent));
 }
 
+function writeMissionAtomic(path, mission) {
+  const temporary = path + "." + randomUUID() + ".tmp";
+  try {
+    writeFileSync(temporary, JSON.stringify(mission, null, 2) + "\n", { flag: "wx" });
+    renameSync(temporary, path);
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
+}
+
 function moveMission(entry, status, outcome) {
   const directory = status === "awaiting_merge" ? AWAITING : FAILED;
   mkdirSync(directory, { recursive: true });
@@ -572,12 +583,18 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
         mission.ai_request_attempt = Math.min(10000, (Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0) + 1);
         mission.ai_last_retry_reason = String(error?.code || "worker_request_failed").slice(0, 80);
         if (providerDiagnostic) mission.ai_last_provider_diagnostic = providerDiagnostic;
-        writeFileSync(entry.path, JSON.stringify({ ...mission, status: "queued" }, null, 2) + "\n");
+        writeMissionAtomic(entry.path, { ...mission, status: "queued" });
       }
       return { success: false, skipped: true, deferred: true, queued: true,
         mission_id: mission.id, ai_required: true, d1_required: false,
         reason: String(error?.code || error?.message || "ai_test_authoring_deferred").slice(0, 120),
         ...(providerDiagnostic ? { provider_diagnostic: providerDiagnostic } : {}) };
+    }
+    if (error?.code === "test_authoring_terminal_record_conflict") {
+      return {
+        success: false, skipped: true, reason: "terminal_record_conflict",
+        mission_id: mission.id, ai_required: true, d1_required: false
+      };
     }
     const failureEvidence = extractSafeIsolatedTestFailureEvidence(error);
     const outcome = {
