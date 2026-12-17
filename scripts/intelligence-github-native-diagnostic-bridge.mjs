@@ -59,6 +59,10 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
          typeof item?.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
          (code.startsWith("python_") ? /\.py$/i.test(item.targetPath) : /\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
          typeof item?.missingSpecifier === "string"))
+   ) || eligibleGroups.find(group =>
+     Array.isArray(group.findingCodes) &&
+     group.findingCodes.some(code => deterministicCodes.has(code) &&
+       hasExactTarget(group, code))
    );
   // Test-authoring failures and unsupported high-severity groups are not
   // application-source repair findings. Their own lanes own those outcomes;
