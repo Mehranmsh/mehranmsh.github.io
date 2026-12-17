@@ -23,7 +23,23 @@ const ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,95}$/;
 const PATH = /^[A-Za-z0-9_][A-Za-z0-9_./-]{0,4095}$/;
 
 function dir(status) { return join(TASK_ROOT, status); }
-function ensureDirs() { for (const status of TASK_STATUSES) mkdirSync(dir(status), { recursive: true }); }
+function ensureDirs() {
+  for (const status of TASK_STATUSES) mkdirSync(dir(status), { recursive: true });
+  // A killed atomic write leaves a sibling *.tmp file. Retain its exact bytes
+  // under the already-allowlisted corruption namespace so queue persistence
+  // can continue without silently discarding potentially useful evidence.
+  for (const status of TASK_STATUSES) {
+    for (const name of readdirSync(dir(status))) {
+      const match = name.match(/^([A-Za-z0-9][A-Za-z0-9._:-]{0,95}\\.json)\\.[0-9a-f-]{36}\\.tmp$/);
+      if (!match) continue;
+      const source = join(dir(status), name);
+      const destination = join(dir(status), match[1] + ".corrupt.tmp." + randomUUID());
+      try { renameSync(source, destination); } catch (error) {
+        if (error?.code !== "ENOENT") throw error;
+      }
+    }
+  }
+}
 function quarantineCorruptJson(path, raw, reason) {
   const marker = path + ".corrupt";
   const evidence = {
