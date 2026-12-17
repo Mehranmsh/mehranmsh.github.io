@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   isBoundedGithubNativeRepairMission,
+  isRetryableRepairInfrastructureFailure,
   assertNoSymlinkPathComponents,
   ensureSafeCreateFileParentDirectories,
   inspectSafeCreateFileTargetPath,
@@ -32,6 +33,24 @@ test("repair runner combines reconciliation and mission outcome into one parseab
   assert.deepEqual(parsed.reconciliation, {
     checked: 2, completed: 1, failed: 0, still_open: 1, unavailable: 0
   });
+});
+
+test("transient infrastructure failures defer a repair mission without retrying after a branch push", () => {
+  for (const error of [
+    Object.assign(new Error("spawn docker ENOENT"), { code: "ENOENT" }),
+    Object.assign(new Error("command timed out"), { code: "ETIMEDOUT" }),
+    Object.assign(new Error("Cannot connect to the Docker daemon"), { code: "REPAIR_COMMAND_FAILED" }),
+    Object.assign(new Error("fatal: unable to access remote: Could not resolve host"), { code: "REPAIR_COMMAND_FAILED" })
+  ]) {
+    assert.equal(isRetryableRepairInfrastructureFailure(error), true);
+  }
+  assert.equal(isRetryableRepairInfrastructureFailure(
+    Object.assign(new Error("Cannot connect to the Docker daemon"), { code: "REPAIR_COMMAND_FAILED" }),
+    { branchPushed: true }
+  ), false);
+  assert.equal(isRetryableRepairInfrastructureFailure(
+    Object.assign(new Error("invalid patch content"), { code: "REPAIR_COMMAND_FAILED" })
+  ), false);
 });
 
 test("repair runner refuses test fixtures and test directories as autonomous targets", () => {
