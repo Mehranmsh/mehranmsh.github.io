@@ -94,6 +94,12 @@ function inspect(paths, { ignoreMissing = false } = {}) {
   const diagnostics = { discovered: 0, readErrors: [] };
   const files = [];
   for (const path of paths) {
+    if (path === "@app-inventory") {
+      // This is the canonical whole-repository inventory token emitted by
+      // read-only diagnostic missions; it is not a literal filesystem path.
+      walk(ROOT(), files, diagnostics);
+      continue;
+    }
     let full;
     try { full = safeFile(path); }
     catch (error) {
