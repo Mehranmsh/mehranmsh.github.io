@@ -1,5 +1,6 @@
 import { buildPatchGenerationPrompt, buildBoundedPatchSourceContext, validateGeneratedPatch, MAX_PATCH_GENERATION_INPUT_CHARS } from "./intelligence-patch-generation.mjs";
-import { isAllowedPatchPath, isAllowedTestAuthoringTarget, validatePatchProposal } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, validatePatchProposal } from "./intelligence-patch-policy.mjs";
+import { validateCreateFileProposal } from "./intelligence-create-file-contract.mjs";
 import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import { buildDeterministicRepairPatch, listDeterministicRepairRules } from "./intelligence-deterministic-repair.mjs";
 import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
@@ -855,3 +856,136 @@ export const PATCH_GENERATION_SERVICE_POLICY = Object.freeze({
   appliesPatch: false,
   createsPullRequest: false
 });
+
+
+/**
+ * Generate a standalone create-file artifact from a confirmed missing local
+ * script reference. It never encodes file creation as a unified diff.
+ */
+export async function generateCreateFileArtifact({
+  env,
+  baseSha,
+  targetPath,
+  objective,
+  createFileEvidence,
+  runAI,
+  fetchImpl = fetch,
+  now = () => new Date().toISOString(),
+  proposalId = () => crypto.randomUUID()
+} = {}) {
+  if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) return fail("invalid_base_sha");
+  if (typeof targetPath !== "string" || !isAllowedAIPatchTarget(targetPath) ||
+      !/\\.(?:mjs|js)$/i.test(targetPath)) return fail("create_target_not_allowed");
+  if (typeof objective !== "string" || objective.trim().length < 12 || objective.length > 800) {
+    return fail("invalid_objective");
+  }
+  if (!createFileEvidence || typeof createFileEvidence !== "object" || Array.isArray(createFileEvidence)) {
+    return fail("create_file_evidence_missing");
+  }
+  if (typeof runAI !== "function") return fail("ai_unavailable");
+  const evidence = {
+    ownerPath: createFileEvidence.ownerPath,
+    ownerSha256: createFileEvidence.ownerSha256,
+    referenceSource: createFileEvidence.referenceSource,
+    referenceTag: createFileEvidence.referenceTag,
+    referenceAttribute: createFileEvidence.referenceAttribute,
+    referenceIndex: createFileEvidence.referenceIndex
+  };
+  const mainCommit = await fetchCurrentMainCommit(fetchImpl);
+  if (!mainCommit.ok) return mainCommit;
+  if (mainCommit.sha !== baseSha) return fail("stale_base_sha");
+
+  const ownerUrl = `https://raw.githubusercontent.com/${REPOSITORY}/${baseSha}/${evidence.ownerPath}`;
+  let ownerResponse;
+  try { ownerResponse = await fetchImpl(ownerUrl, { headers: { "Accept": "text/plain" } }); }
+  catch { return fail("create_file_owner_fetch_failed"); }
+  if (!ownerResponse.ok) return fail("create_file_owner_fetch_failed");
+  const ownerSource = await readBoundedText(ownerResponse, MAX_SOURCE_BYTES);
+  if (ownerSource === null || !ownerSource.trim()) return fail("create_file_owner_source_invalid");
+  if (await digestText(ownerSource) !== evidence.ownerSha256) return fail("create_file_owner_hash_mismatch");
+  if (!ownerSource.includes(evidence.referenceSource)) return fail("create_file_reference_not_found");
+
+  const targetUrl = `https://raw.githubusercontent.com/${REPOSITORY}/${baseSha}/${targetPath}`;
+  let targetResponse;
+  try { targetResponse = await fetchImpl(targetUrl, { headers: { "Accept": "text/plain" } }); }
+  catch { return fail("create_target_lookup_failed"); }
+  if (targetResponse.status !== 404) {
+    try { await targetResponse.body?.cancel(); } catch {}
+    return fail(targetResponse.ok ? "create_target_already_exists" : "create_target_lookup_failed");
+  }
+
+  const prompt = [
+    "Create the missing local JavaScript file required by an existing HTML script reference.",
+    "Return JSON only with exactly two string fields: summary and content.",
+    "Do not return a unified diff, markdown fences, placeholders, TODO-only files, or empty content.",
+    "Write a complete, minimal, production-appropriate module that satisfies the page's referenced entry point.",
+    "Do not change the HTML page or invent remote dependencies.",
+    "The output will be syntax-checked and independently verified against the exact repository reference before it can be applied.",
+    "Target file: " + targetPath,
+    "Owner HTML: " + evidence.ownerPath,
+    "Exact script src: " + evidence.referenceSource,
+    "Script tag index: " + String(evidence.referenceIndex),
+    "Confirmed owner SHA-256: " + evidence.ownerSha256,
+    "Repair objective: " + objective.trim(),
+    "Relevant owner HTML context:",
+    ownerSource.slice(0, 16000)
+  ].join("\\n");
+  let generated;
+  try {
+    generated = await runAI({
+      messages: [{ role: "system", content: "You generate strictly bounded source files. Follow the requested JSON schema exactly." },
+        { role: "user", content: prompt }],
+      maxTokens: 3500,
+      temperature: 0.1,
+      responseSchema: {
+        type: "object",
+        properties: { summary: { type: "string" }, content: { type: "string" } },
+        required: ["summary", "content"],
+        additionalProperties: false
+      }
+    });
+  } catch { return fail("create_file_model_request_failed"); }
+  if (!generated?.ok || typeof generated.text !== "string") {
+    return fail(generated?.code || "create_file_model_request_failed");
+  }
+  const jsonText = extractJsonObject(generated.text);
+  let output;
+  try { output = JSON.parse(jsonText); } catch { return fail("create_file_model_output_invalid"); }
+  if (!output || typeof output !== "object" || Array.isArray(output) ||
+      Object.keys(output).sort().join(",") !== "content,summary" ||
+      typeof output.summary !== "string" || typeof output.content !== "string") {
+    return fail("create_file_model_output_invalid");
+  }
+  const validated = validateCreateFileProposal({
+    baseSha, expectedBaseSha: baseSha, targetPath, content: output.content, ...evidence
+  });
+  if (!validated.ok) return validated;
+  const finalMainCommit = await fetchCurrentMainCommit(fetchImpl);
+  if (!finalMainCommit.ok) return fail("main_commit_recheck_failed");
+  if (finalMainCommit.sha !== baseSha) return fail("stale_base_sha");
+  const artifact = await createPatchArtifactRecord({
+    operation: "create_file",
+    proposalId: proposalId(),
+    createdAt: now(),
+    baseSha,
+    targetPath,
+    summary: output.summary,
+    content: validated.content,
+    ownerPath: evidence.ownerPath,
+    ownerSha256: evidence.ownerSha256,
+    referenceSource: evidence.referenceSource,
+    referenceTag: evidence.referenceTag,
+    referenceAttribute: evidence.referenceAttribute,
+    referenceIndex: evidence.referenceIndex
+  });
+  if (!artifact?.ok) return artifact;
+  return {
+    ok: true,
+    artifact: artifact.artifact,
+    artifactSha256: artifact.artifactSha256,
+    validation: { mode: "create_file_contract_validated", contentBytes: validated.contentBytes },
+    model: generated.model || null,
+    provider: generated.provider || null,
+    mode: "ai_create_file_validate_only"
+  };
+}
