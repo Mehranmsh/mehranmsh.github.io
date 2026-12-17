@@ -102,6 +102,10 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     ? Array.from({ length: Math.ceil(exactTargets.length / 4) }, (_, index) => exactTargets.slice(index * 4, index * 4 + 4))
     : [];
   const batchTargets = deterministicBatches[0] || [];
+  const selectedExactTargetIndex = exactTargets.length
+    ? Number(BigInt(runId) % BigInt(exactTargets.length))
+    : 0;
+  const selectedExactTarget = exactTargets[selectedExactTargetIndex];
   const testTargets = [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === "recent_github_native_mission_failure" &&
       finding?.targetKind === "test" && typeof finding.targetPath === "string" &&
@@ -113,7 +117,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       isQueueInspectionPath(finding.targetPath) && /\.(?:mjs|js|cjs)$/.test(finding.targetPath) &&
       !/\.test\.(?:mjs|js|cjs)$/.test(finding.targetPath))
     .map(finding => finding.targetPath))].sort();
-  const targetPath = exactCode ? exactTargets[0] : undefined;
+  const targetPath = exactCode ? selectedExactTarget : undefined;
   const missingSpecifier = importFinding && exactCode === importCode ? importFinding.missingSpecifier : undefined;
   // Exact repair verifiers accept one finding code only. A clustered group may
   // contain unrelated codes, so preserve only the selected, path-scoped code.
