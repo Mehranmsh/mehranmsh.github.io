@@ -10,6 +10,7 @@ import {
   isBoundedGithubNativeRepairMission,
   isRetryableRepairInfrastructureFailure,
   reconcilePendingRepairPush,
+  isStaleQueuedRepairMission,
   assertNoSymlinkPathComponents,
   ensureSafeCreateFileParentDirectories,
   inspectSafeCreateFileTargetPath,
@@ -98,6 +99,24 @@ test("resumes PR creation from a durable checkpoint after the repair branch was 
     else process.env.PATH = previousPath;
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("does not stale-retire a repair mission while a pushed branch checkpoint is pending recovery", () => {
+  const mission = {
+    id: "stale-checkpoint",
+    status: "queued",
+    base_sha: "a".repeat(40),
+    ai_required: false,
+    scope: { patch_target_path: "scripts/application.mjs" },
+    diagnostic_verification: { finding_code: "standalone_debugger_statement" },
+    repair_checkpoint: {
+      status: "branch_pushed",
+      branch: "intelligence/github-native-stale-checkpoint"
+    }
+  };
+  assert.equal(isStaleQueuedRepairMission(mission, "b".repeat(40)), false);
+  delete mission.repair_checkpoint;
+  assert.equal(isStaleQueuedRepairMission(mission, "b".repeat(40)), true);
 });
 
 test("reconciles ambiguous push outcomes by exact remote commit SHA", () => {
