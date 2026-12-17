@@ -529,6 +529,12 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     // would be non-fast-forward and incorrectly terminally fail that mission.
     const existing = run("gh", ["pr", "list", "--repo", REPOSITORY, "--head", branch, "--state", "open",
       "--json", "url,number,headRefName,baseRefName,body,state"], { allowFailure: true });
+    if (existing.error || existing.status !== 0) {
+      const error = new Error("repair_pr_lookup_unavailable");
+      error.code = "repair_pr_lookup_unavailable";
+      error.deferred = true;
+      throw error;
+    }
     let existingPr = null;
     if (existing.status === 0) {
       try {
@@ -607,7 +613,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       // failures. Keep the mission queued instead of terminally failing repair.
       "request_ledger_read_failed", "request_ledger_write_failed",
       "request_ledger_conflict", "request_finalization_failed",
-      "private_artifact_store_temporarily_unavailable"
+      "private_artifact_store_temporarily_unavailable",
+      "repair_pr_lookup_unavailable"
     ].includes(String(error?.code || ""));
     if (deferred) {
       if (error?.advanceRequestId === true) {
