@@ -7,7 +7,8 @@ import { readFileSync, readdirSync, statSync, lstatSync, realpathSync, existsSyn
 import { dirname, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
-import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isSafeRepositoryRelativePath, isSafeRelativeImportSpecifier } from "./intelligence-patch-policy.mjs";
+import { inspectPythonAbsoluteImports, inspectPythonDynamicImports, inspectPythonRelativeImports } from "./intelligence-github-native-tick.mjs";
+import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isSafeRepositoryRelativePath, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 import {
   claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
   githubNativeTaskQueueSummary
@@ -304,6 +305,35 @@ export function executeGithubNativeTask(task) {
           }
         } else {
           verification = { status: "inconclusive", checks: [], reason: "relative_import_target_missing_or_unsafe" };
+        }
+      } else if (codes.length === 1 &&
+          ["python_relative_import_target_missing", "python_absolute_import_target_missing"].includes(codes[0])) {
+        const targetPath = task.payload.diagnostic?.targetPath;
+        const specifier = task.payload.diagnostic?.missingSpecifier;
+        const relativeImport = codes[0] === "python_relative_import_target_missing";
+        const candidate = typeof targetPath === "string" && task.payload.paths.length === 1 &&
+          task.payload.paths[0] === targetPath && /\.py$/i.test(targetPath)
+          ? inspected.files.find(file => file.path === targetPath) : null;
+        if (candidate && isSafePythonImportSpecifier(specifier, relativeImport)) {
+          const sourcePath = safeFile(candidate.path);
+          const source = readFileSync(sourcePath, "utf8");
+          const checks = relativeImport
+            ? inspectPythonRelativeImports(candidate.path, source)
+            : [...inspectPythonAbsoluteImports(candidate.path, source),
+               ...inspectPythonDynamicImports(candidate.path, source)];
+          const exact = checks.find(check => check.target === specifier);
+          verification = exact
+            ? {
+                status: exact.present ? "not_reproduced" : "confirmed",
+                checks: [{
+                  path: candidate.path, findingCode: codes[0], missingSpecifier: specifier,
+                  missing: !exact.present, passed: !exact.present,
+                  sourceSha256: createHash("sha256").update(readFileSync(sourcePath)).digest("hex")
+                }]
+              }
+            : { status: "inconclusive", checks: [], reason: "python_import_evidence_not_exact" };
+        } else {
+          verification = { status: "inconclusive", checks: [], reason: "python_import_target_missing_or_unsafe" };
         }
       } else if (codes.length === 1 && codes[0] === "repository_json_invalid") {
         const targetPath = task.payload.diagnostic?.targetPath;
