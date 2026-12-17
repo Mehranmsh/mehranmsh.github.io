@@ -9,6 +9,7 @@ import { join } from "node:path";
 import {
   isBoundedGithubNativeRepairMission,
   assertNoSymlinkPathComponents,
+  ensureSafeCreateFileParentDirectories,
   isAllowedGithubNativeRepairTarget,
   executeNextGithubNativeRepair,
   buildRepairTargetValidationCommand,
@@ -637,6 +638,34 @@ test("create-file path guard rejects symlinked ancestor components", () => {
     );
     assert.throws(
       () => assertNoSymlinkPathComponents(root, "safe/../outside.js", { allowMissingLeaf: true }),
+      /create_path_not_canonical/
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+
+test("create-file parent preparation creates nested missing directories without following symlinks", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-create-parent-"));
+  const outside = mkdtempSync(join(tmpdir(), "mehran-create-parent-outside-"));
+  try {
+    const target = ensureSafeCreateFileParentDirectories(root, "assets/generated/js/entry.mjs");
+    assert.equal(target, join(root, "assets", "generated", "js", "entry.mjs"));
+    assert.equal(readFileSync(join(root, "assets", "generated", "js"), { encoding: "utf8", flag: "r" }).length >= 0, true);
+    symlinkSync(outside, join(root, "linked"), "dir");
+    assert.throws(
+      () => ensureSafeCreateFileParentDirectories(root, "linked/escape.js"),
+      /create_path_symlink_component/
+    );
+    writeFileSync(join(root, "regular-file"), "not a directory");
+    assert.throws(
+      () => ensureSafeCreateFileParentDirectories(root, "regular-file/child.js"),
+      /create_path_parent_not_directory/
+    );
+    assert.throws(
+      () => ensureSafeCreateFileParentDirectories(root, "assets/../escape.js"),
       /create_path_not_canonical/
     );
   } finally {
