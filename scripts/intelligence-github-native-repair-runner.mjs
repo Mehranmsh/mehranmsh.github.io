@@ -323,12 +323,18 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     const retryAfter = Date.parse(entry.mission.ai_retry_after || "");
     return !Number.isFinite(retryAfter) || retryAfter <= nowMs;
   }).sort((a, b) => {
-    // Keep FIFO within each lane, but never let an older quota-consuming AI
-    // mission jump ahead of ready deterministic work. This implements the
-    // planner's zero-AI-first policy at execution time as well as intake time.
+    // Deterministic work has priority over quota-consuming AI work. Within
+    // each lane use the persisted creation time, with mission ID as a stable
+    // tie-breaker; filesystem enumeration order is not a queue contract.
     const aNeedsAI = a.mission.ai_required === true || a.mission.scope?.ai_patch_allowed === true;
     const bNeedsAI = b.mission.ai_required === true || b.mission.scope?.ai_patch_allowed === true;
-    return Number(aNeedsAI) - Number(bNeedsAI);
+    const laneOrder = Number(aNeedsAI) - Number(bNeedsAI);
+    if (laneOrder) return laneOrder;
+    const aCreated = Date.parse(a.mission.created_at || a.mission.createdAt || "");
+    const bCreated = Date.parse(b.mission.created_at || b.mission.createdAt || "");
+    const aTime = Number.isFinite(aCreated) ? aCreated : Number.MAX_SAFE_INTEGER;
+    const bTime = Number.isFinite(bCreated) ? bCreated : Number.MAX_SAFE_INTEGER;
+    return aTime - bTime || String(a.mission.id || "").localeCompare(String(b.mission.id || ""));
   });
   const deferredCandidates = boundedCandidates.filter(entry =>
     entry.mission.base_sha === baseSha &&
