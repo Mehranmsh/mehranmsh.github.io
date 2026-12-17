@@ -248,6 +248,26 @@ test("rejects an artifact whose digest or target does not match the request", as
   assert.equal(result.code, "ai_patch_artifact_verification_failed");
 });
 
+test("HTML repair transport requires the exact diagnosed embedded-script finding", async () => {
+  let calls = 0;
+  const env = { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN };
+  const denied = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: ["pages/index.html"],
+    env, fetchImpl: async () => { calls++; throw new Error("must not call"); }
+  });
+  assert.equal(denied.code, "ai_patch_request_out_of_scope");
+  assert.equal(calls, 0);
+
+  const targetPath = "pages/index.html";
+  const payload = await validPayload({ targetPath });
+  const accepted = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [targetPath],
+    findingCode: "embedded_html_script_syntax_invalid",
+    env, fetchImpl: async () => new Response(JSON.stringify(payload), { status: 200 })
+  });
+  assert.equal(accepted.ok, true);
+});
+
 test("rejects protected control-plane targets before network access", async () => {
   let calls = 0;
   const result = await generateGithubNativeAIProposal({
