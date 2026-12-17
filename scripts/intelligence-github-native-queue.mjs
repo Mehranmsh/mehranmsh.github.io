@@ -280,7 +280,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   let repairObjective = "";
   if (aiTarget) {
     const specifier = String(selected.missingSpecifier || "").replace(/[^a-zA-Z0-9._/@+-]/g, "").slice(0, 120);
-    repairObjective = ("Repair the confirmed " + selected.code + " finding in " + aiTarget +
+    repairObjective = ("Repair the confirmed " + classification.code + " finding in " + aiTarget +
       (specifier ? ". Missing import: " + specifier : "")).slice(0, 780);
   } else if (deterministicTarget && classification.code === "standalone_debugger_statement") {
     repairObjective = "Remove the single confirmed standalone debugger statement.";
@@ -314,7 +314,8 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
           ...actionable.slice(0, 5).map((item, index) => {
             const target = typeof item.targetPath === "string" ? " in " + item.targetPath : "";
             const specifier = typeof item.missingSpecifier === "string" ? " (" + item.missingSpecifier + ")" : "";
-            const description = item.code === "python_relative_import_target_missing" ? "unresolved relative import" : item.code;
+            const findingCode = String(item.failureCode || item.code || "unknown");
+            const description = findingCode === "python_relative_import_target_missing" ? "unresolved relative import" : findingCode;
             return (index + 1) + ". [" + item.severity + "] " + description + target + specifier + ": " + (item.detail || "");
           }).map(value => value.slice(0, 200))
         ].join(" ").slice(0, 700),
