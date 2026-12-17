@@ -156,29 +156,37 @@ function moveMissionState(entry, status, outcome) {
         canonicalMissionIntent(existing) === canonicalMissionIntent(entry.mission)) {
       // A prior attempt already committed this exact transition. Retire only
       // the duplicate source record; never overwrite the authoritative state.
-      unlinkSync(entry.path);
-      return;
+      // The terminal destination is already authoritative. If source
+      // retirement fails, leave the duplicate for queue reconciliation; do
+      // not turn a committed success into a contradictory failed transition.
+      try { unlinkSync(entry.path); } catch (error) {
+        if (error?.code !== "ENOENT") return { persisted: true, source_retirement_pending: true };
+      }
+      return { persisted: true, source_retirement_pending: false };
     }
     // A filename collision must not abort the entire repair pass. Preserve the
     // source record under a unique marker for later inspection.
     renameSync(entry.path, entry.path + ".collision." + randomUUID());
-    return;
+    return { persisted: false, conflict: true };
   }
 
-  // Commit the complete destination record first. If interrupted before
-  // retiring the queued copy, the queue reader reconciles it against this
-  // authoritative state and will not execute the mission twice.
+  // Commit the complete destination record first. Source retirement is a
+  // separate best-effort step: after the rename, the terminal record is
+  // durable and the queue reader can reconcile any surviving source copy.
   const temporary = join(targetDir, "." + entry.name + "." + process.pid + "." + Date.now() + ".tmp");
   try {
     writeFileSync(temporary, JSON.stringify({
       ...entry.mission, status, outcome
     }, null, 2) + "\n", { flag: "wx" });
     renameSync(temporary, destination);
-    unlinkSync(entry.path);
   } catch (error) {
     rmSync(temporary, { force: true });
     throw error;
   }
+  try { unlinkSync(entry.path); } catch (error) {
+    if (error?.code !== "ENOENT") return { persisted: true, source_retirement_pending: true };
+  }
+  return { persisted: true, source_retirement_pending: false };
 }
 
 function finishMission(entry, outcome) {
