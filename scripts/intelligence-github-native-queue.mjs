@@ -352,7 +352,8 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     } : {}),
     findings: missionFindings.slice(0, batchRuleId ? 4 : 5).map(item => ({
       repairability: classifyGithubNativeFinding(item),
-      severity: item.severity === "high" ? "high" : "medium",
+      severity: ["critical", "high"].includes(String(item.severity || "").toLowerCase())
+        ? String(item.severity).toLowerCase() : "medium",
       code: String(item.code || "unknown").slice(0, 64),
       ...(typeof item.failureCode === "string" && /^[a-z0-9_]{1,80}$/.test(item.failureCode)
         ? { failureCode: item.failureCode } : {}),
