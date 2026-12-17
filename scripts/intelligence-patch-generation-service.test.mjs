@@ -1,6 +1,7 @@
 import test from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff } from "./intelligence-patch-generation-service.mjs";
+import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, generateCreateFileArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff } from "./intelligence-patch-generation-service.mjs";
 import { buildPatchGenerationPrompt, MAX_PATCH_GENERATION_INPUT_CHARS, PATCH_GENERATION_POLICY } from "./intelligence-patch-generation.mjs";
 import { planIntelligenceAIBudget } from "./intelligence-ai-budget-policy.mjs";
 
@@ -1219,4 +1220,82 @@ test("test-authoring still rejects unified-diff context and deletion lines", asy
   assert.equal(result.diagnostic.shape.deletions, 1);
   assert.equal(result.diagnostic.shape.contexts, 1);
   assert.equal(calls, 2, "one bounded corrective attempt is allowed");
+});
+
+
+test("create-file generation requires the exact parsed script src occurrence", async () => {
+  const targetPath = "assets/js/missing-entry.js";
+  const ownerPath = "index.html";
+  const ownerSource = '<!doctype html>\\n<script src="./assets/js/missing-entry.js"></script>\\n';
+  const ownerSha256 = createHash("sha256").update(ownerSource, "utf8").digest("hex");
+  let aiCalls = 0;
+  const result = await generateCreateFileArtifact({
+    env: { MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED: "true" },
+    baseSha,
+    targetPath,
+    objective: "Restore the exact missing JavaScript entry referenced by the page.",
+    createFileEvidence: {
+      ownerPath, ownerSha256, referenceSource: "./assets/js/missing-entry.js",
+      referenceTag: "script", referenceAttribute: "src", referenceIndex: 1
+    },
+    runAI: async () => {
+      aiCalls++;
+      return {
+        ok: true,
+        text: JSON.stringify({
+          summary: "Restore the missing JavaScript entry module",
+          content: "export const boot = true;\\n"
+        }),
+        model: "test-model", provider: "test"
+      };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.endsWith("/" + ownerPath)) return new Response(ownerSource, { status: 200 });
+      if (value.endsWith("/" + targetPath)) return new Response("not found", { status: 404 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true, result.code);
+  assert.equal(result.artifact.operation, "create_file");
+  assert.equal(result.artifact.createFile.referenceIndex, 1);
+  assert.equal(aiCalls, 1);
+
+  let rejectedAiCalls = 0;
+  const commentedOwner = '<!-- <script src="./assets/js/missing-entry.js"></script> -->';
+  const rejected = await generateCreateFileArtifact({
+    env: { MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED: "true" },
+    baseSha, targetPath,
+    objective: "Restore the exact missing JavaScript entry referenced by the page.",
+    createFileEvidence: {
+      ownerPath,
+      ownerSha256: createHash("sha256").update(commentedOwner, "utf8").digest("hex"),
+      referenceSource: "./assets/js/missing-entry.js",
+      referenceTag: "script", referenceAttribute: "src", referenceIndex: 1
+    },
+    runAI: async () => {
+      rejectedAiCalls++;
+      return { ok: true, text: "{}" };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.endsWith("/" + ownerPath)) return new Response(commentedOwner, { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.code, "create_file_reference_evidence_mismatch");
+  assert.equal(rejectedAiCalls, 0);
 });
