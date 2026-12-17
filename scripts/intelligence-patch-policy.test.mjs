@@ -83,10 +83,19 @@ test("AI patch targets exclude test fixtures and all Intelligence control-plane 
     "scripts/nested/test-fixtures/example.js",
     "scripts/intelligence-example.mjs",
     "scripts/../src/example.js",
-    "src/example.js",
-    "worker.js"
+    "src/auth-session.js",
+    "scripts/secrets.json"
   ]) {
     assert.equal(isAllowedAIPatchTarget(path), false, path);
+  }
+  for (const path of [
+    "src/example.js", "src/nested/module.mjs", "pages/home.js",
+    "components/card.js", "modules/core.py", "social/feed.js",
+    "nexus/runtime.mjs", "ai/agent.js", "music-studio/player.js",
+    "studio/editor.js", "assets/js/app.js", "public/js/app.js",
+    "worker.js", "instrument-sampler.js"
+  ]) {
+    assert.equal(isAllowedAIPatchTarget(path), true, path);
   }
 });
 
