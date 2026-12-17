@@ -205,53 +205,61 @@ function collectRepositorySourceFiles(onReadError) {
     ".venv", "venv", "__pycache__", ".pytest_cache", ".turbo", ".vercel",
     "build", "target", "out"
   ]);
-  const visit = path => {
+  // Iterative traversal avoids call-stack exhaustion on deeply nested repositories.
+  const pending = ["."];
+  while (pending.length) {
+    const directory = pending.pop();
     let entries = [];
-    try { entries = readdirSync(path, { withFileTypes: true }); }
-    catch (error) { noteScanReadError(onReadError, path, "readdir_source_directory", error); return; }
+    try { entries = readdirSync(directory, { withFileTypes: true }); }
+    catch (error) { noteScanReadError(onReadError, directory, "readdir_source_directory", error); continue; }
     for (const entry of entries) {
-      if (entry.isDirectory() && ignored.has(entry.name)) continue;
-      const child = join(path, entry.name);
-      if (entry.isDirectory()) visit(child);
-      else if (entry.isFile() && /\.(?:mjs|cjs|js|py)$/.test(entry.name)) found.push(child);
+      if (entry.isDirectory()) {
+        if (!ignored.has(entry.name)) pending.push(join(directory, entry.name));
+      } else if (entry.isFile() && /\.(?:mjs|cjs|js|py)$/.test(entry.name)) {
+        found.push(join(directory, entry.name));
+      }
     }
-  };
-  visit(".");
+  }
   return [...new Set(found)].sort();
 }
 
 function collectRepositoryHtmlFiles(onReadError) {
   const found = [];
   const ignored = new Set([".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor", ".venv", "venv", "__pycache__", ".pytest_cache", ".turbo", ".vercel", "build", "target", "out"]);
-  const visit = path => {
+  const pending = ["."];
+  while (pending.length) {
+    const directory = pending.pop();
     let entries = [];
-    try { entries = readdirSync(path, { withFileTypes: true }); } catch (error) { noteScanReadError(onReadError, path, "readdir_html_directory", error); return; }
+    try { entries = readdirSync(directory, { withFileTypes: true }); }
+    catch (error) { noteScanReadError(onReadError, directory, "readdir_html_directory", error); continue; }
     for (const entry of entries) {
-      if (entry.isDirectory() && ignored.has(entry.name)) continue;
-      const child = join(path, entry.name);
-      if (entry.isDirectory()) visit(child);
-      else if (entry.isFile() && /\.html?$/i.test(entry.name)) found.push(child);
+      if (entry.isDirectory()) {
+        if (!ignored.has(entry.name)) pending.push(join(directory, entry.name));
+      } else if (entry.isFile() && /\.html?$/i.test(entry.name)) {
+        found.push(join(directory, entry.name));
+      }
     }
-  };
-  visit(".");
+  }
   return [...new Set(found)].sort();
 }
 
-/** Extract inline executable scripts from HTML pages for syntax-only checks. */
 function collectRepositoryStylesheetFiles(onReadError) {
   const found = [];
   const ignored = new Set([".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor", ".venv", "venv", "__pycache__", ".pytest_cache", ".turbo", ".vercel", "build", "target", "out"]);
-  const visit = path => {
+  const pending = ["."];
+  while (pending.length) {
+    const directory = pending.pop();
     let entries = [];
-    try { entries = readdirSync(path, { withFileTypes: true }); } catch (error) { noteScanReadError(onReadError, path, "readdir_stylesheet_directory", error); return; }
+    try { entries = readdirSync(directory, { withFileTypes: true }); }
+    catch (error) { noteScanReadError(onReadError, directory, "readdir_stylesheet_directory", error); continue; }
     for (const entry of entries) {
-      if (entry.isDirectory() && ignored.has(entry.name)) continue;
-      const child = join(path, entry.name);
-      if (entry.isDirectory()) visit(child);
-      else if (entry.isFile() && /\.css$/i.test(entry.name)) found.push(child);
+      if (entry.isDirectory()) {
+        if (!ignored.has(entry.name)) pending.push(join(directory, entry.name));
+      } else if (entry.isFile() && /\.css$/i.test(entry.name)) {
+        found.push(join(directory, entry.name));
+      }
     }
-  };
-  visit(".");
+  }
   return [...new Set(found)].sort();
 }
 
