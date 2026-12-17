@@ -1802,7 +1802,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       item.error_code === null && item.exit_code === 1 &&
       /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
       inspected?.sha256 === item.sourceSha256 &&
-      /(?:SyntaxError:|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(String(item.stderr || "")));
+      /(?:(?:SyntaxError|IndentationError|TabError):|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(String(item.stderr || "")));
     if (!finding || !inspected || !check) return null;
     const expectedDigest = createHash("sha256").update(JSON.stringify({
       baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
