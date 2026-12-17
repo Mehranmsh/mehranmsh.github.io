@@ -122,7 +122,10 @@ export function isBoundedGithubNativeRepairMission(mission) {
     (verification?.finding_code !== "embedded_html_script_syntax_invalid" ||
       (targetPaths.length === 1 && Number.isSafeInteger(verification.inline_script_index) &&
        verification.inline_script_index >= 1 && /^[a-f0-9]{64}$/.test(String(verification.inline_script_sha256 || "")) &&
-       typeof verification.script_module === "boolean")) &&
+       typeof verification.script_module === "boolean" &&
+       verifiedTargets.length === 1 && verifiedTargets[0]?.finding_code === "embedded_html_script_syntax_invalid" &&
+       verifiedTargets[0]?.target_path === targetPaths[0] &&
+       /^[a-f0-9]{64}$/.test(String(verifiedTargets[0]?.source_sha256 || "")))) &&
     batchEvidenceValid &&
     (targetPaths.length === 1 || typeof mission.scope?.deterministic_rule_id === "string"));
 }
