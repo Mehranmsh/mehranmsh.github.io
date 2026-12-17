@@ -169,3 +169,42 @@ test("queues up to four exact-path homogeneous deterministic findings as one bou
     assert.match(task.payload.diagnostic.digest, /^[a-f0-9]{64}$/);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+test("bridges exact JSON and import findings into provenance-bound inspection tasks", () => {
+  const cases = [
+    { code: "repository_json_invalid", path: "scripts/broken.json" },
+    { code: "relative_import_target_missing", path: "scripts/app.mjs", missingSpecifier: "./missing.mjs" },
+    { code: "python_relative_import_target_missing", path: "scripts/app.py", missingSpecifier: ".missing" },
+    { code: "python_absolute_import_target_missing", path: "scripts/app.py", missingSpecifier: "missing_package" }
+  ];
+  for (let index = 0; index < cases.length; index += 1) {
+    const item = cases[index];
+    const previous = process.cwd();
+    const root = mkdtempSync(join(tmpdir(), "mehran-exact-route-"));
+    try {
+      process.chdir(root);
+      const result = buildDiagnosticInspectionTask({ runId: String(81000 + index), diagnostics: {
+        baseSha: "a".repeat(40),
+        findingGroups: [{
+          rootCauseKey: item.code, maxSeverity: "high",
+          findingCodes: [item.code], affectedTargets: [item.path],
+          findingTargets: [{
+            code: item.code, targetPath: item.path, severity: "high",
+            ...(item.missingSpecifier ? { missingSpecifier: item.missingSpecifier } : {})
+          }]
+        }]
+      }});
+      assert.equal(result.queued, true, item.code);
+      const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+      const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+      assert.deepEqual(task.payload.paths, [item.path]);
+      assert.deepEqual(task.payload.diagnostic.findingCodes, [item.code]);
+      if (item.missingSpecifier) assert.equal(task.payload.diagnostic.missingSpecifier, item.missingSpecifier);
+      assert.equal(task.requires_ai, false);
+      assert.equal(task.requires_d1, false);
+    } finally {
+      process.chdir(previous);
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
