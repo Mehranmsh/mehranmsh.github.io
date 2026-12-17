@@ -108,3 +108,15 @@ test("preserves exact per-control evidence for accessible-name findings", () => 
     { targetPath: "pages/form.html", controlIndex: 3, controlTag: "button", controlId: "submit", controlSourceSha256: "b".repeat(64) }
   ]);
 });\n
+
+test("does not truncate exact diagnostic targets or control evidence", () => {
+  const controlEvidence = Array.from({ length: 45 }, (_, index) => ({
+    controlIndex: index + 1, tag: "input", id: "field-" + index,
+    sourceSha256: String(index + 1).padStart(64, "0")
+  }));
+  const groups = groupDiagnosticFindings([{
+    code: "html_control_accessible_name_missing", severity: "medium",
+    targetPath: "pages/form.html", controlEvidence
+  }]);
+  assert.equal(groups[0].findingTargets.filter(item => Number.isSafeInteger(item.controlIndex)).length, 45);
+});
