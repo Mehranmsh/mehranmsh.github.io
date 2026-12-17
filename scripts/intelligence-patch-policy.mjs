@@ -79,12 +79,15 @@ export function validatePatchProposal(input) {
 }
 
 export function isAllowedAIPatchTarget(path) {
-  return typeof path === "string" &&
-    /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path) &&
-    !path.split("/").includes("..") &&
-    !isTestSourcePath(path) &&
-    (AUTONOMY_DIAGNOSTIC_REPAIR_TARGETS.has(path) || !/^scripts\/intelligence-/i.test(path)) &&
-    isAllowedPatchPath(path);
+  if (typeof path !== "string" ||
+      !/\.(?:mjs|js|cjs|py|json)$/i.test(path) ||
+      !isAllowedPatchPath(path) || isTestSourcePath(path) ||
+      path.split("/").some(part => !part || part === "." || part === "..")) return false;
+  const scriptTarget = /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path) &&
+    (AUTONOMY_DIAGNOSTIC_REPAIR_TARGETS.has(path) || !/^scripts\/intelligence-/i.test(path));
+  const applicationTarget = /^(?:src|pages|components|modules|social|nexus|ai|music-studio|studio|assets\/js|public\/js)\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path);
+  const explicitRootTarget = path === "worker.js" || path === "instrument-sampler.js";
+  return scriptTarget || applicationTarget || explicitRootTarget;
 }
 
 export function isSafeRelativeImportSpecifier(value) {
