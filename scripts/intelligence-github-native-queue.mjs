@@ -54,8 +54,21 @@ const ALLOWED_ACTIONS = Object.freeze([
 ]);
 
 function ensureDirs() {
-  for (const dir of [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR]) {
-    mkdirSync(dir, { recursive: true });
+  const directories = [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR];
+  for (const dir of directories) mkdirSync(dir, { recursive: true });
+  // Atomic writers can be killed after creating a sibling temp file but before
+  // rename. Preserve those bytes as quarantined evidence instead of allowing
+  // an unexpected *.tmp path to break durable-state persistence.
+  for (const dir of directories) {
+    for (const name of readdirSync(dir)) {
+      const match = name.match(/^(\\.?(\\d{14}_[A-Za-z0-9][A-Za-z0-9._:-]{0,7}\\.json))\\.(?:[0-9a-f-]{36}|\\d+\\.\\d+)\\.tmp$/);
+      if (!match) continue;
+      const source = join(dir, name);
+      const destination = join(dir, match[1] + ".corrupt.tmp." + randomUUID());
+      try { renameSync(source, destination); } catch (error) {
+        if (error?.code !== "ENOENT") throw error;
+      }
+    }
   }
 }
 
