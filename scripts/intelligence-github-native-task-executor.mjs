@@ -20,6 +20,13 @@ function checkedOutSha() {
   return result.status === 0 ? result.stdout.trim() : (process.env.GITHUB_SHA || "");
 }
 const SAFE_ROOTS = ["scripts", "src", "tests"];
+const SAFE_UI_PREFIXES = [
+  "pages/", "components/", "modules/", "social/", "nexus/", "ai/",
+  "music-studio/", "studio/", "assets/js/", "assets/css/", "public/js/", "public/css/"
+];
+const SAFE_ROOT_HTML_FILES = new Set([
+  "index.html", "social.html", "nexus.html", "ai.html", "services.html", "music-studio.html"
+]);
 const MAX_FILE_BYTES = 256 * 1024;
 const MAX_FILES = 80;
 const SECRET_PATTERNS = [
@@ -34,18 +41,25 @@ function safeFile(path) {
       path.split("/").some(part => !part || part === "." || part === "..")) {
     throw new Error("invalid_inspection_path");
   }
-  const full = resolve(ROOT(), path);
-  const root = SAFE_ROOTS.map(name => resolve(ROOT(), name))
-    .find(candidate => full.startsWith(candidate + "/"));
-  if (!root) throw new Error("path_outside_allowlist");
+  const normalized = path.replaceAll("\\", "/");
+  const isCorePath = SAFE_ROOTS.some(name => normalized === name || normalized.startsWith(name + "/"));
+  const isUiPath = SAFE_UI_PREFIXES.some(prefix => normalized.startsWith(prefix));
+  const isRootHtml = SAFE_ROOT_HTML_FILES.has(normalized);
+  if (!isCorePath && !isUiPath && !isRootHtml) throw new Error("path_outside_allowlist");
+
+  const repositoryRoot = realpathSync(ROOT());
+  const full = resolve(repositoryRoot, normalized);
+  const rootRelative = relative(repositoryRoot, full);
+  if (!rootRelative || rootRelative.startsWith("..") || rootRelative.startsWith("/")) {
+    throw new Error("resolved_path_outside_repository");
+  }
   const linkInfo = lstatSync(full);
   if (linkInfo.isSymbolicLink() || (!linkInfo.isFile() && !linkInfo.isDirectory()) ||
       (linkInfo.isFile() && linkInfo.size > MAX_FILE_BYTES)) {
     throw new Error("file_not_regular_or_too_large");
   }
   const real = realpathSync(full);
-  const realRoot = realpathSync(root);
-  if (!real.startsWith(realRoot + "/")) throw new Error("resolved_path_outside_allowlist");
+  if (!real.startsWith(repositoryRoot + "/")) throw new Error("resolved_path_outside_repository");
   return real;
 }
 function walk(dir, out = []) {
