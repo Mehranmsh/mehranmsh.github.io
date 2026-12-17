@@ -303,6 +303,86 @@ function finishMission(entry, outcome) {
   moveMissionState(entry, outcome.success === true ? "completed" : "failed", outcome);
 }
 
+function persistQueuedMission(entry, mission) {
+  const temporaryPath = entry.path + "." + randomUUID() + ".tmp";
+  try {
+    writeFileSync(temporaryPath, JSON.stringify({ ...mission, status: "queued" }, null, 2) + "\n", { flag: "wx" });
+    renameSync(temporaryPath, entry.path);
+  } finally {
+    if (existsSync(temporaryPath)) rmSync(temporaryPath, { force: true });
+  }
+}
+
+function createOrFindRepairPullRequest({ branch, missionId, baseSha, summary, targetPaths, aiRequired, testsPassed }) {
+  const existing = run("gh", ["pr", "list", "--repo", REPOSITORY, "--head", branch,
+    "--state", "open", "--json", "url,number"], { timeout: 60000 });
+  let prUrl = "";
+  try { prUrl = JSON.parse(existing.stdout || "[]")[0]?.url || ""; } catch {}
+  if (!prUrl) {
+    const body = [
+      "## GitHub-native " + (aiRequired ? "AI-assisted bounded repair" : "deterministic repair"),
+      "", summary, "",
+      "- Mission: `" + missionId + "`",
+      "- Immutable base: `" + baseSha + "`",
+      "- Targets: " + targetPaths.map(path => "`" + path + "`").join(", "),
+      "- Repair route: `" + (aiRequired ? "worker_ai_assisted_quota_gated" : "deterministic_no_ai") + "`",
+      "- Isolated validation: " + testsPassed + " passed, 0 failed",
+      "- D1: not used; AI: " + (aiRequired ? "used for a complex bounded patch" : "not used"),
+      "",
+      "This PR was generated from a validated, allowlisted patch. Auto-merge is disabled; merge requires independent review and required GitHub checks."
+    ].join("\n");
+    const created = run("gh", ["pr", "create", "--repo", REPOSITORY, "--base", "main",
+      "--head", branch, "--title", "[INTELLIGENCE] " + summary.slice(0, 110),
+      "--body", body], { timeout: 60000 });
+    prUrl = String(created.stdout || "").trim();
+  }
+  if (!/^https:\/\/github\.com\/Mehranmsh\/mehranmsh\.github\.io\/pull\//.test(prUrl)) {
+    throw new Error("pull_request_url_unverified");
+  }
+  return prUrl;
+}
+
+function resumePushedRepairMission(entry) {
+  const checkpoint = entry.mission?.repair_checkpoint;
+  if (!checkpoint || checkpoint.status !== "branch_pushed" ||
+      typeof checkpoint.branch !== "string" ||
+      !/^intelligence\/github-native-[a-z0-9-]{1,48}$/.test(checkpoint.branch) ||
+      !/^[a-f0-9]{40}$/.test(String(checkpoint.base_sha || "")) ||
+      !/^[a-f0-9]{40}$/.test(String(checkpoint.branch_commit_sha || "")) ||
+      !Array.isArray(checkpoint.target_paths) || checkpoint.target_paths.length < 1 ||
+      checkpoint.target_paths.length > 4 ||
+      !checkpoint.target_paths.every(path => isAllowedGithubNativeRepairTarget(path, entry.mission?.diagnostic_verification?.finding_code)) ||
+      typeof checkpoint.summary !== "string" || !checkpoint.summary ||
+      !Number.isSafeInteger(checkpoint.tests_passed) || checkpoint.tests_passed < 1) {
+    throw new Error("repair_checkpoint_invalid");
+  }
+  const remote = run("git", ["ls-remote", "origin", "refs/heads/" + checkpoint.branch], { timeout: 60000 });
+  const remoteSha = String(remote.stdout || "").trim().split(/\s+/)[0] || "";
+  if (remoteSha !== checkpoint.branch_commit_sha) throw new Error("pushed_repair_branch_sha_mismatch");
+  const prUrl = createOrFindRepairPullRequest({
+    branch: checkpoint.branch, missionId: entry.mission.id,
+    baseSha: checkpoint.base_sha, summary: checkpoint.summary,
+    targetPaths: checkpoint.target_paths, aiRequired: checkpoint.ai_required === true,
+    testsPassed: checkpoint.tests_passed
+  });
+  const outcome = {
+    success: true, proposal_created: true, mission_id: entry.mission.id,
+    mode: checkpoint.ai_required ? "github_native_ai_repair" : "github_native_deterministic_repair",
+    d1_required: false, ai_required: checkpoint.ai_required === true,
+    target_path: checkpoint.target_paths[0], target_paths: checkpoint.target_paths,
+    base_sha: checkpoint.base_sha, pr_url: prUrl,
+    pr_number: Number(prUrl.match(/\/pull\/(\d+)/)?.[1] || 0),
+    isolated_tests: { passed: checkpoint.tests_passed, failed: 0 },
+    auto_merge_queued: false, repair_status: "pr_created_pending_merge",
+    repair_merged: false, run_id: String(checkpoint.run_id || "").slice(0, 40),
+    started_at: checkpoint.started_at, finished_at: new Date().toISOString(),
+    recovered_after_branch_push: true
+  };
+  delete entry.mission.repair_checkpoint;
+  finishMission(entry, outcome);
+  return outcome;
+}
+
 /**
  * Reconcile queued PRs against GitHub's authoritative merge state.
  * Lookup failures are non-terminal: the mission remains awaiting_merge.
@@ -364,7 +444,18 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       });
     }
   }
-  const boundedCandidates = listGithubNativeMissions("queued")
+  const queuedEntries = listGithubNativeMissions("queued");
+  const checkpointEntry = queuedEntries.find(entry => entry.mission?.repair_checkpoint?.status === "branch_pushed");
+  if (checkpointEntry) {
+    try { return resumePushedRepairMission(checkpointEntry); }
+    catch (error) {
+      return { success: false, skipped: true, deferred: true, queued: true,
+        mission_id: checkpointEntry.mission.id,
+        reason: String(error?.code || error?.message || "repair_pr_recovery_unavailable").slice(0, 100),
+        retry: "next_bounded_repair_run" };
+    }
+  }
+  const boundedCandidates = queuedEntries
     .filter(entry => isBoundedGithubNativeRepairMission(entry.mission) &&
       (Array.isArray(entry.mission.scope?.patch_target_paths)
         ? entry.mission.scope.patch_target_paths.length >= 1 && entry.mission.scope.patch_target_paths.length <= 4 && entry.mission.scope.patch_target_paths.every(path => isAllowedGithubNativeRepairTarget(path, entry.mission.diagnostic_verification?.finding_code))
@@ -635,37 +726,19 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     run("git", ["push", "origin", "HEAD:refs/heads/" + branch], { cwd: workspace, timeout: 120000 });
     branchPushed = true;
 
-    const existing = run("gh", ["pr", "list", "--repo", REPOSITORY, "--head", branch, "--state", "open", "--json", "url,number"], { allowFailure: true });
-    let prUrl = "";
-    if (existing.status === 0) {
-      try { prUrl = JSON.parse(existing.stdout || "[]")[0]?.url || ""; } catch {}
-    }
-    if (!prUrl) {
-      const body = [
-        "## GitHub-native " + (aiRequired ? "AI-assisted bounded repair" : "deterministic repair"),
-        "",
-        proposal.summary,
-        "",
-        "- Mission: `" + mission.id + "`",
-        "- Immutable base: `" + baseSha + "`",
-        "- Targets: " + targetPaths.map(path => "`" + path + "`").join(", "),
-        "- Repair route: `" + (aiRequired ? "worker_ai_assisted_quota_gated" : "deterministic_no_ai") + "`",
-        "- Isolated validation: " + testEvidence.summary.passed + " passed, 0 failed",
-        "- D1: not used; AI: " + (aiRequired ? "used for a complex bounded patch" : "not used"),
-        "",
-        "This PR was generated from a validated, allowlisted patch. Auto-merge is disabled; merge requires independent review and required GitHub checks."
-      ].join("\n");
-      const created = run("gh", ["pr", "create", "--repo", REPOSITORY, "--base", "main",
-        "--head", branch, "--title", "[INTELLIGENCE] " + proposal.summary.slice(0, 110),
-        "--body", body], { timeout: 60000 });
-      prUrl = String(created.stdout || "").trim();
-    }
-    if (!/^https:\/\/github\.com\/Mehranmsh\/mehranmsh\.github\.io\/pull\//.test(prUrl)) {
-      throw new Error("pull_request_url_unverified");
-    }
+    mission.repair_checkpoint = {
+      status: "branch_pushed", branch, base_sha: baseSha,
+      branch_commit_sha: run("git", ["rev-parse", "HEAD"], { cwd: workspace }).stdout.trim().toLowerCase(),
+      target_paths: targetPaths, summary: proposal.summary, ai_required: aiRequired,
+      tests_passed: testEvidence.summary.passed, run_id: String(runId).slice(0, 40),
+      started_at: startedAt
+    };
+    persistQueuedMission(entry, mission);
+    const prUrl = createOrFindRepairPullRequest({
+      branch, missionId: mission.id, baseSha, summary: proposal.summary,
+      targetPaths, aiRequired, testsPassed: testEvidence.summary.passed
+    });
 
-    // Automatic merge is prohibited; every repair PR requires human review.
-    const autoMergeQueued = false;
     const outcome = {
       success: true, proposal_created: true,
       ...(!autoMergeQueued ? { error: "auto_merge_disabled_by_policy" } : {}),
@@ -687,6 +760,13 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     finishMission(entry, outcome);
     return outcome;
   } catch (error) {
+    if (branchPushed && mission.repair_checkpoint?.status === "branch_pushed") {
+      try { persistQueuedMission(entry, mission); } catch {}
+      return { success: false, skipped: true, deferred: true, queued: true,
+        mission_id: mission.id,
+        reason: String(error?.code || error?.message || "repair_pr_recovery_unavailable").slice(0, 100),
+        retry: "next_bounded_repair_run", branch: mission.repair_checkpoint.branch };
+    }
     const deferred = error?.deferred === true ||
       isRetryableRepairInfrastructureFailure(error, { branchPushed }) || [
         "ai_worker_not_configured", "ai_worker_unreachable", "ai_budget_exhausted",
