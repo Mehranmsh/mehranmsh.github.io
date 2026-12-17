@@ -1943,13 +1943,15 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
         typeof referencedTargetPath !== "string" || typeof referenceSource !== "string" ||
         !Number.isSafeInteger(referenceIndex) || referenceIndex < 1 ||
         (code === "html_media_target_missing" &&
-          (typeof referenceTag !== "string" || typeof referenceAttribute !== "string"))) return null;
+          (typeof referenceTag !== "string" || typeof referenceAttribute !== "string")) ||
+        (code === "html_script_target_missing" &&
+          (referenceTag !== "script" || referenceAttribute !== "src"))) return null;
     const finding = findings.find(item => item?.code === code &&
       item?.targetPath === targetPath && item?.severity === "high" &&
       item?.referencedTargetPath === referencedTargetPath &&
       item?.referenceSource === referenceSource &&
       item?.referenceIndex === referenceIndex &&
-      (code !== "html_media_target_missing" ||
+      ((code !== "html_media_target_missing" && code !== "html_script_target_missing") ||
         (item?.referenceTag === referenceTag && item?.referenceAttribute === referenceAttribute)));
     const inspected = Array.isArray(evidence.files)
       ? evidence.files.find(file => file?.path === targetPath) : null;
@@ -1958,7 +1960,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       item.referencedTargetPath === referencedTargetPath &&
       item.referenceSource === referenceSource &&
       item.referenceIndex === referenceIndex &&
-      (code !== "html_media_target_missing" ||
+      ((code !== "html_media_target_missing" && code !== "html_script_target_missing") ||
         (item.referenceTag === referenceTag && item.referenceAttribute === referenceAttribute)) &&
       item.missing === true && item.passed === true &&
       /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
