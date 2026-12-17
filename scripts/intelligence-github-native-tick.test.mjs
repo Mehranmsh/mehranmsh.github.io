@@ -870,3 +870,78 @@ test("only valid current-base repair missions block current repair intake", asyn
   assert.equal(isBlockingGithubNativeRepairWorkPackage(malformed, { baseSha }), false);
   assert.equal(isBlockingGithubNativeRepairWorkPackage(stale), true);
 });
+
+
+test("confirmed missing-script diagnostics return the owner hash and exact reference identity", async () => {
+  const { createHash } = await import("node:crypto");
+  const baseSha = "e".repeat(40);
+  const targetPath = "index.html";
+  const referencedTargetPath = "assets/js/missing-entry.js";
+  const rootCauseKey = "finding:html_script_target_missing";
+  const findingCodes = ["html_script_target_missing"];
+  const referenceEvidence = {
+    referencedTargetPath,
+    referenceSource: "./assets/js/missing-entry.js",
+    referenceTag: "script",
+    referenceAttribute: "src",
+    referenceIndex: 2
+  };
+  const ownerSha256 = "c".repeat(64);
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+    ...referenceEvidence
+  })).digest("hex");
+  const taskResult = {
+    executed: true,
+    status: "completed",
+    result: {
+      success: true,
+      evidence: {
+        baseSha,
+        files: [{ path: targetPath, sha256: ownerSha256 }],
+        diagnostic: {
+          rootCauseKey, targetPath, findingCodes, digest,
+          referencedTargetPath,
+          referenceSource: referenceEvidence.referenceSource,
+          referenceTag: "script",
+          referenceAttribute: "src",
+          referenceIndex: 2
+        },
+        verification: {
+          status: "confirmed",
+          checks: [{
+            path: targetPath,
+            findingCode: "html_script_target_missing",
+            referencedTargetPath,
+            referenceSource: referenceEvidence.referenceSource,
+            referenceTag: "script",
+            referenceAttribute: "src",
+            referenceIndex: 2,
+            missing: true,
+            passed: true,
+            sourceSha256: ownerSha256
+          }]
+        }
+      }
+    }
+  };
+  const findings = [{
+    severity: "high",
+    code: "html_script_target_missing",
+    targetPath,
+    referencedTargetPath,
+    referenceSource: referenceEvidence.referenceSource,
+    referenceTag: "script",
+    referenceAttribute: "src",
+    referenceIndex: 2
+  }];
+  const confirmed = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+  assert.equal(confirmed?.status, "confirmed");
+  assert.equal(confirmed?.target_path, targetPath);
+  assert.equal(confirmed?.referenced_target_path, referencedTargetPath);
+  assert.equal(confirmed?.reference_source, referenceEvidence.referenceSource);
+  assert.equal(confirmed?.reference_tag, "script");
+  assert.equal(confirmed?.reference_attribute, "src");
+  assert.equal(confirmed?.reference_index, 2);
+  assert.equal(confirmed?.owner_sha256, ownerSha256);
+});
