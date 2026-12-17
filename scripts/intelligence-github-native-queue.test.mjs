@@ -297,7 +297,7 @@ test("every diagnostic finding has an explicit repairability lane", async () => 
   assert.equal(summary.manual_review, 5);
   for (const finding of findings) {
     const classification = classifyGithubNativeFinding(finding);
-    assert.ok(["deterministic", "ai_assisted", "manual_review", "blocked"].includes(classification.lane), finding.code);
+    assert.ok(["deterministic", "ai_assisted", "create_file", "manual_review", "blocked"].includes(classification.lane), finding.code);
     assert.equal(typeof classification.reason, "string");
   }
 });
@@ -744,3 +744,50 @@ test("confirmed missing local script becomes an AI-quota-gated create-file missi
     reference_index: finding.referenceIndex
   });
 });
+
+test("confirmed missing local script produces a runner-eligible create-file mission", async () => {
+  const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
+  const baseSha = "a".repeat(40);
+  const finding = {
+    severity: "high", code: "html_script_target_missing",
+    targetPath: "index.html", referencedTargetPath: "assets/js/missing-entry.js",
+    referenceSource: "./assets/js/missing-entry.js", referenceTag: "script",
+    referenceAttribute: "src", referenceIndex: 2,
+    detail: "confirmed local script reference"
+  };
+  const verification = {
+    status: "confirmed", base_sha: baseSha, target_path: finding.targetPath,
+    finding_code: finding.code, digest: "b".repeat(64),
+    referenced_target_path: finding.referencedTargetPath,
+    reference_source: finding.referenceSource, reference_tag: "script",
+    reference_attribute: "src", reference_index: finding.referenceIndex,
+    owner_sha256: "c".repeat(64)
+  };
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [finding], diagnosticVerification: verification
+  });
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(result.mission.scope.operation, "create_file");
+  assert.equal(result.mission.scope.patch_target_path, finding.referencedTargetPath);
+  assert.equal(result.mission.scope.ai_patch_allowed, true);
+  assert.equal(result.mission.ai_required, true);
+  assert.equal(result.mission.d1_required, false);
+  assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
+
+  const stale = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [finding],
+    diagnosticVerification: { ...verification, base_sha: "d".repeat(40) }
+  });
+  assert.equal(stale.mission.mode, "read_only_diagnostic");
+  assert.equal(stale.mission.scope.operation, undefined);
+  assert.equal(isBoundedGithubNativeRepairMission(stale.mission), false);
+
+  const malformedDigest = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [finding],
+    diagnosticVerification: { ...verification, digest: "not-a-digest" }
+  });
+  assert.equal(malformedDigest.mission.mode, "read_only_diagnostic");
+  assert.equal(isBoundedGithubNativeRepairMission(malformedDigest.mission), false);
+});
+
