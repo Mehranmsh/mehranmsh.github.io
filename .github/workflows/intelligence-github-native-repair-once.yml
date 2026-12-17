@@ -100,7 +100,7 @@ jobs:
           cat "$RUNNER_TEMP/repair-result.json" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Persist mission state
-        if: steps.mission.outputs.eligible == 'true'
+        if: always() && steps.mission.outputs.eligible == 'true' && !cancelled()
         env:
           STATE_BRANCH: intelligence-state
         run: |
@@ -120,6 +120,17 @@ jobs:
           cp -a intelligence/github-native "$STATE_WORKTREE/intelligence/"
           git -C "$STATE_WORKTREE" add -A -- intelligence/github-native
           if ! git -C "$STATE_WORKTREE" diff --cached --quiet; then
+            while IFS= read -r -d '' state_path; do
+              case "$state_path" in
+                intelligence/github-native/queue/*.json|intelligence/github-native/awaiting_merge/*.json|intelligence/github-native/completed/*.json|intelligence/github-native/failed/*.json|intelligence/github-native/tasks/queued/*.json|intelligence/github-native/tasks/leased/*.json|intelligence/github-native/tasks/leased/*.json.finished|intelligence/github-native/tasks/completed/*.json|intelligence/github-native/tasks/failed/*.json) ;;
+                *) echo "Refusing unexpected state path: $state_path" >&2; exit 1 ;;
+              esac
+              if [ -L "$STATE_WORKTREE/$state_path" ] || [ ! -f "$STATE_WORKTREE/$state_path" ]; then
+                echo "Refusing non-regular state file: $state_path" >&2
+                exit 1
+              fi
+              node -e 'const fs=require("node:fs"); const p=process.argv[1]; const s=fs.statSync(p); if(s.size>1048576) throw Error("state_file_too_large"); const v=JSON.parse(fs.readFileSync(p,"utf8")); if(!v || typeof v!=="object" || Array.isArray(v)) throw Error("state_json_must_be_object");' "$STATE_WORKTREE/$state_path"
+            done < <(git -C "$STATE_WORKTREE" diff --cached --name-only -z)
             git -C "$STATE_WORKTREE" commit -m "chore(intelligence): persist one bounded repair outcome"
             git -C "$STATE_WORKTREE" push origin "HEAD:refs/heads/$STATE_BRANCH"
           else
