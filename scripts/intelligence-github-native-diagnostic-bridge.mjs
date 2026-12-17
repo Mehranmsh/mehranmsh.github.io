@@ -77,7 +77,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const testAuthoringFailure = failureCodes.includes("isolated_test_authoring_failed");
   const importFinding = (candidate.findingTargets || []).find(item =>
     importRepairCodes.has(item?.code) && typeof item?.targetPath === "string" &&
-    isQueueInspectionPath(item.targetPath) && /\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
+    isQueueInspectionPath(item.targetPath) &&
+    (item.code.startsWith("python_") ? /\.py$/i.test(item.targetPath) : /\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
     typeof item?.missingSpecifier === "string");
   const importCode = importFinding?.code;
   const exactCode = syntaxFinding ? "critical_source_syntax_invalid" : (jsonFinding ? "repository_json_invalid" : (deterministicCode || importCode));
