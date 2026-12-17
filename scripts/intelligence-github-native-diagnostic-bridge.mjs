@@ -28,7 +28,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   ]);
   const importRepairCodes = new Set(["relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing"]);
   const jsonRepairCodes = new Set(["repository_json_invalid"]);
-  const htmlCssRepairCodes = new Set(["css_asset_target_missing", "html_media_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid", "html_control_accessible_name_missing"]);
+  const htmlCssRepairCodes = new Set(["css_asset_target_missing", "html_media_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid"]);
   const eligibleGroups = groups.filter(group =>
     // Test-authoring failures belong to their own lane and cannot establish a source defect.
     !(Array.isArray(group.failureCodes) && group.failureCodes.includes("isolated_test_authoring_failed")) &&
