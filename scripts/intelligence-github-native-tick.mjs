@@ -13,6 +13,7 @@ import { join, dirname } from "node:path";
 import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedInspectionPath, isTestSourcePath, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 import { buildIntelligenceStaticSecurityAudit } from "./intelligence-static-security-audit.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
+import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
 import {
   buildGithubNativeSelfRepairMission, enqueueGithubNativeMission,
@@ -78,12 +79,12 @@ export function isConditionallyQuotaGatedGithubNativeRepairWorkflow(path, source
 /** Test-authoring missions share durable storage but must not block repair intake. */
 export function isBlockingGithubNativeRepairWorkPackage(entry = {}, { baseSha = "" } = {}) {
   const mission = entry?.mission && typeof entry.mission === "object" ? entry.mission : entry;
-  // A repair mission tied to another immutable checkout cannot block intake
-  // for the current commit; the isolated repair runner will reject that stale
-  // mission and prefer any current-base mission.
+  // Only a fully verified, executable repair mission may reserve the repair
+  // lane. Malformed/read-only work must not deadlock intake indefinitely.
   if (/^[a-f0-9]{40}$/.test(baseSha) &&
       /^[a-f0-9]{40}$/.test(String(mission?.base_sha || "")) &&
       mission.base_sha !== baseSha) return false;
+  if (isBoundedGithubNativeRepairMission(mission)) return true;
   const scope = mission?.scope || {};
   const actions = Array.isArray(scope.allowed_actions) ? scope.allowed_actions : [];
   const targetPath = typeof scope.test_target_path === "string" ? scope.test_target_path : "";
@@ -97,7 +98,7 @@ export function isBlockingGithubNativeRepairWorkPackage(entry = {}, { baseSha = 
     sourcePath === expectedSourcePath &&
     sourcePath.startsWith("scripts/") &&
     isAllowedInspectionPath(sourcePath) && !isTestSourcePath(sourcePath);
-  return !validTestAuthoringMission;
+  return false;
 }
 
 export function buildGithubNativeNextActions(findings = [], operationalRisks = []) {
