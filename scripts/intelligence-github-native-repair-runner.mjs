@@ -523,14 +523,27 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     run("git", ["add", "--", ...targetPaths], { cwd: workspace });
     run("git", ["-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
       "commit", "-m", "INTELLIGENCE: " + proposal.summary.slice(0, 100)], { cwd: workspace });
-    run("git", ["push", "origin", "HEAD:refs/heads/" + branch], { cwd: workspace, timeout: 120000 });
-
-    const existing = run("gh", ["pr", "list", "--repo", REPOSITORY, "--head", branch, "--state", "open", "--json", "url,number"], { allowFailure: true });
-    let prUrl = "";
+    // Reconcile an already-created PR before pushing. A prior run may have
+    // pushed the mission branch and created its PR, then crashed before the
+    // durable queue transition. Rebuilding a fresh commit and pushing first
+    // would be non-fast-forward and incorrectly terminally fail that mission.
+    const existing = run("gh", ["pr", "list", "--repo", REPOSITORY, "--head", branch, "--state", "open",
+      "--json", "url,number,headRefName,baseRefName,body,state"], { allowFailure: true });
+    let existingPr = null;
     if (existing.status === 0) {
-      try { prUrl = JSON.parse(existing.stdout || "[]")[0]?.url || ""; } catch {}
+      try {
+        existingPr = JSON.parse(existing.stdout || "[]").find(pr =>
+          pr?.state === "OPEN" &&
+          pr?.headRefName === branch &&
+          pr?.baseRefName === "main" &&
+          typeof pr?.body === "string" &&
+          pr.body.includes("- Mission: \`" + mission.id + "\`")
+        ) || null;
+      } catch {}
     }
+    let prUrl = existingPr?.url || "";
     if (!prUrl) {
+      run("git", ["push", "origin", "HEAD:refs/heads/" + branch], { cwd: workspace, timeout: 120000 });
       const body = [
         "## GitHub-native " + (aiRequired ? "AI-assisted bounded repair" : "deterministic repair"),
         "",
