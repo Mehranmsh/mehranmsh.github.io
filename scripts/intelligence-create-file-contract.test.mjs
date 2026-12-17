@@ -35,6 +35,7 @@ test("create-file contract binds the new path to the owner's exact relative scri
 test("create-file contract rejects missing or malformed reference identity", () => {
   assert.equal(validateCreateFileProposal({ ...base, ownerSha256: "bad" }).code, "reference_owner_hash_invalid");
   assert.equal(validateCreateFileProposal({ ...base, referenceIndex: -1 }).code, "reference_identity_invalid");
+  assert.equal(validateCreateFileProposal({ ...base, referenceIndex: 0 }).code, "reference_identity_invalid");
   assert.equal(validateCreateFileProposal({ ...base, referenceAttribute: "href" }).code, "reference_identity_invalid");
 });
 
