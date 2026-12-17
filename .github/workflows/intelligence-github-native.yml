@@ -220,8 +220,8 @@ jobs:
               throw error;
             }
             for (const name of names) {
-              const missionWriterTemp = /^\\.\\d{14}_[A-Za-z0-9][A-Za-z0-9._:-]{0,7}\\.json\\.\\d+\\.\\d+\\.tmp$/.test(name);
-              const atomicWriterTemp = /^.+\\.json\\.[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\.tmp$/i.test(name);
+              const missionWriterTemp = /^\.\d{14}_[A-Za-z0-9][A-Za-z0-9._:-]{0,7}\.json\.\d+\.\d+\.tmp$/.test(name);
+              const atomicWriterTemp = /^.+\.json\.[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.tmp$/i.test(name);
               if (!missionWriterTemp && !atomicWriterTemp) continue;
               const file = join(directory, name);
               const stat = lstatSync(file);
@@ -231,8 +231,8 @@ jobs:
               // A temp may be the only surviving copy of a newly enqueued
               // mission/task. Preserve its bytes as quarantined evidence.
               const evidenceName = missionWriterTemp
-                ? name.slice(1).replace(/\\.\\d+\\.\\d+\\.tmp$/, ".corrupt.tmp." + randomUUID())
-                : name.replace(/\\.json\\.[0-9a-f-]{36}\\.tmp$/i, ".json.corrupt.tmp." + randomUUID());
+                ? name.slice(1).replace(/\.\d+\.\d+\.tmp$/, ".corrupt.tmp." + randomUUID())
+                : name.replace(/\.json\.[0-9a-f-]{36}\.tmp$/i, ".json.corrupt.tmp." + randomUUID());
               renameSync(file, join(directory, evidenceName));
             }
           }
