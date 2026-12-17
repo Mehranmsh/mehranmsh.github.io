@@ -110,7 +110,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const sourceTargetPath = testAuthoringFailure ? sourceTargets[0] : undefined;
   const eligibleTargets = [...new Set(candidate.affectedTargets.filter(path => isQueueInspectionPath(path)))].sort();
   const paths = exactCode ? (batchTargets.length ? batchTargets : (targetPath ? [targetPath] : []))
-    : testAuthoringFailure ? (sourceTargetPath ? [sourceTargetPath] : []) : eligibleTargets.slice(0, 6);
+    : testAuthoringFailure ? (sourceTargetPath ? [sourceTargetPath] : []) : eligibleTargets;
   if (exactCode && provenanceFindingCodes.length !== 1) return { queued: false, reason: "diagnostic_code_not_isolated" };
   if (testAuthoringFailure && (!testTargetPath || testTargets.length !== 1 ||
       !sourceTargetPath || sourceTargets.length !== 1)) {
