@@ -322,3 +322,27 @@ test("diagnostic inspection confirms an exact Python syntax error with source ha
   assert.match(result.evidence.verification.checks[0].stderr, /SyntaxError/);
   assert.match(result.evidence.verification.checks[0].sourceSha256, /^[a-f0-9]{64}$/);
 }));
+
+
+test("diagnostic inspection confirms one exact unnamed HTML control at the checked-out SHA", async () => isolated(() => {
+  mkdirSync("pages", { recursive: true });
+  const tag = '<input id="email">';
+  writeFileSync("pages/form.html", "<form>" + tag + "</form>\\n");
+  const { createHash } = await import("node:crypto");
+  const controlSourceSha256 = createHash("sha256").update(tag).digest("hex");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: {
+    paths: ["pages/form.html"], diagnostic: {
+      rootCauseKey: "finding:html_control_accessible_name_missing",
+      findingCodes: ["html_control_accessible_name_missing"],
+      severity: "medium", targetPath: "pages/form.html",
+      controlIndex: 1, controlTag: "input", controlId: "email",
+      controlSourceSha256, digest: "f".repeat(64)
+    }
+  }});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(result.evidence.verification.checks[0].unnamed, true);
+  assert.equal(result.evidence.verification.checks[0].controlIndex, 1);
+  assert.equal(result.evidence.verification.checks[0].controlSourceSha256, controlSourceSha256);
+}));
