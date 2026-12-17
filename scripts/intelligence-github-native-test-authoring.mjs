@@ -4,17 +4,16 @@
  */
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { validatePatchProposal, isAllowedInspectionPath, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { generateGithubNativeAIProposal, safeWorkerDiagnostic } from "./intelligence-github-native-ai-transport.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
+import { listGithubNativeMissions } from "./intelligence-github-native-queue.mjs";
 
-const ROOT = "intelligence/github-native";
-const QUEUE = join(ROOT, "queue");
-const AWAITING = join(ROOT, "awaiting_merge");
-const FAILED = join(ROOT, "failed");
+const AWAITING = join("intelligence/github-native", "awaiting_merge");
+const FAILED = join("intelligence/github-native", "failed");
 const REPOSITORY = "Mehranmsh/mehranmsh.github.io";
 const IMAGE = process.env.MEHRAN_REPAIR_DOCKER_IMAGE || "node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a";
 const DOCKER = process.env.MEHRAN_REPAIR_DOCKER_BIN || "docker";
@@ -30,16 +29,10 @@ function run(command, args, { cwd, timeout = 120000, allowFailure = false } = {}
 }
 
 function readQueuedTestMissions() {
-  if (!existsSync(QUEUE)) return [];
-  return readdirSync(QUEUE).sort().flatMap(name => {
-    const path = join(QUEUE, name);
-    try {
-      const stat = lstatSync(path);
-      if (!name.endsWith(".json") || !stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024) return [];
-      const mission = JSON.parse(readFileSync(path, "utf8"));
-      return isBoundedTestAuthoringMission(mission) ? [{ name, path, mission }] : [];
-    } catch { return []; }
-  });
+  // Share the canonical queue reader so corrupt JSON, identity mismatches,
+  // lifecycle collisions, and interrupted atomic writes are handled uniformly.
+  return listGithubNativeMissions("queued")
+    .filter(entry => isBoundedTestAuthoringMission(entry.mission));
 }
 
 function sourcePathForTestTarget(targetPath) {
