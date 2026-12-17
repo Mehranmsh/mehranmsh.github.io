@@ -62,8 +62,8 @@ function pairedTestCandidates(path) {
   const extension = extname(path);
   const stem = path.slice(0, -extension.length);
   return [
-    stem + ".test.mjs", stem + ".test.js", stem + ".spec.mjs",
-    stem + ".spec.js", stem + ".test.cjs", stem + ".test.py"
+    stem + ".test.mjs", stem + ".test.js", stem + ".test.cjs", stem + ".test.py",
+    stem + ".spec.mjs", stem + ".spec.js", stem + ".spec.cjs", stem + ".spec.py"
   ];
 }
 
