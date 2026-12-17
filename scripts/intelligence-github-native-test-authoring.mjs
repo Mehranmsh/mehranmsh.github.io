@@ -163,9 +163,8 @@ export function buildAssertionCorrectionObjective(objective, evidence = {}) {
   const instructions = [
     "One correction only. Inspect source and failures; edit only the new test file, never source.",
     "Async tests and await calls are required; assert.rejects checks Promise rejection, not assert.throws.",
-    "For every success-path response fixture, encode the body first, compute its actual UTF-8 byteLength, set Content-Length to that exact byteLength, and choose maxBytes >= byteLength.",
+    "For every success-path response fixture, encode the body first, compute its actual UTF-8 byteLength, set Content-Length to that exact byteLength, and choose maxBytes >= byteLength. Oversized responses reject.",
     "A test for a positive safe integer must validate the bound argument itself; it must not accidentally become an oversized-response test. Only the explicit oversized-response case may set maxBytes below actual streamed bytes.",
-    "For every success-path response fixture, encode the body first, compute its actual UTF-8 byteLength, set Content-Length to that exact byteLength, and choose maxBytes >= byteLength. Oversized responses reject."
     "Keep meaningful assertions; never weaken, delete, skip, or replace with smoke tests. If source is defective, keep a failing assertion. Return complete Node tests."
   ].join(" ");
   const prefix = [safeObjective ? "Objective: " + safeObjective : "",
