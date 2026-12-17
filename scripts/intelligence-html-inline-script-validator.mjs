@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,9 +7,9 @@ import vm from "node:vm";
 function maskHtmlRawTextElements(html) {
   return String(html)
     .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<(script|style|textarea|title)\b((?:"[^"]*"|'[^']*'|[^'">])*)>[\s\S]*?(?:<\/\1\s*>|$)/gi,
+    .replace(/<!--[\s\S]*?-->/g, whole => " ".repeat(whole.length))
       (whole, tag) => tag.toLowerCase() === "script" ? whole : " ");
-}
+      (whole, tag) => tag.toLowerCase() === "script" ? whole : " ".repeat(whole.length));
 
 function findAttribute(attributes, name) {
   const pattern = new RegExp(String.raw`(?<![\w:-])${name}\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`, "i");
@@ -25,12 +26,45 @@ export function extractInlineHtmlScripts(html) {
     if (findAttribute(attributes, "src") !== null || !body.trim()) continue;
     scripts.push({
       source: body,
+      start: match.index + match[0].indexOf(body),
+      end: match.index + match[0].indexOf(body) + body.length,
       module: String(findAttribute(attributes, "type") || "").toLowerCase() === "module"
     });
   }
   return scripts;
 }
 
+export function validateInlineHtmlScriptPatch(beforeHtml, afterHtml, scriptIndex, expectedModule, expectedSourceSha256) {
+  if (!/^[a-f0-9]{64}$/.test(String(expectedSourceSha256 || ""))) {
+    return { ok: false, code: "invalid_original_inline_script_hash" };
+  }
+  const before = extractInlineHtmlScripts(beforeHtml);
+  const after = extractInlineHtmlScripts(afterHtml);
+  const original = before[scriptIndex - 1];
+  const repaired = after[scriptIndex - 1];
+  if (!original || !repaired || before.length !== after.length) {
+    return { ok: false, code: "inline_script_inventory_changed" };
+  }
+  const originalHash = createHash("sha256").update(original.source).digest("hex");
+  if (originalHash !== expectedSourceSha256) {
+    return { ok: false, code: "original_inline_script_hash_mismatch" };
+  }
+  if (original.module !== expectedModule || repaired.module !== expectedModule) {
+    return { ok: false, code: "inline_script_type_changed" };
+  }
+  for (let index = 0; index < before.length; index++) {
+    if (index !== scriptIndex - 1 &&
+        (before[index].source !== after[index].source || before[index].module !== after[index].module)) {
+      return { ok: false, code: "unrelated_inline_script_changed" };
+    }
+  }
+  if (beforeHtml.slice(0, original.start) !== afterHtml.slice(0, repaired.start) ||
+      beforeHtml.slice(original.end) !== afterHtml.slice(repaired.end)) {
+    return { ok: false, code: "changes_outside_target_inline_script" };
+  }
+  const syntax = validateInlineHtmlScript(afterHtml, scriptIndex, expectedModule);
+  return syntax.ok ? { ok: true, scriptIndex, module: expectedModule } : syntax;
+}
 export function validateInlineHtmlScript(html, scriptIndex, expectedModule) {
   if (!Number.isSafeInteger(scriptIndex) || scriptIndex < 1) {
     return { ok: false, code: "invalid_inline_script_index" };
