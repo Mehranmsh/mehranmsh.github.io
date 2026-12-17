@@ -72,6 +72,33 @@ test("syntax diagnostics require one exact allowlisted JavaScript target", () =>
   }), /invalid_exact_diagnostic_target_path/);
 });
 
+test("relative JavaScript and Python import diagnostics preserve exact safe specifiers", () => {
+  const cases = [
+    ["js-import", "src/app.mjs", "relative_import_target_missing", "../missing.mjs"],
+    ["py-relative-import", "src/package/module.py", "python_relative_import_target_missing", ".missing"],
+    ["py-absolute-import", "scripts/tool.py", "python_absolute_import_target_missing", "package.missing"]
+  ];
+  for (const [id, targetPath, code, missingSpecifier] of cases) {
+    const valid = createGithubNativeTask({
+      id, idempotency_key: id, title: "Verify exact import evidence",
+      objective: "Inspect one exact import reference from diagnosis.",
+      action_type: "diagnostic_finding_inspection",
+      payload: { paths: [targetPath], diagnostic: {
+        rootCauseKey: code, findingCodes: [code], severity: "high",
+        targetPath, missingSpecifier, digest: "b".repeat(64)
+      }},
+      base_sha: sha
+    });
+    assert.equal(validateGithubNativeTask(valid).valid, true, code);
+    assert.throws(() => createGithubNativeTask({
+      ...valid, id: id + "-unsafe", idempotency_key: id + "-unsafe",
+      payload: { ...valid.payload, diagnostic: {
+        ...valid.payload.diagnostic, missingSpecifier: "../../outside"
+      }}
+    }), /invalid_exact_import_target_evidence/);
+  }
+});
+
 test("JSON diagnostics accept one exact JSON source target", () => {
   const valid = createGithubNativeTask({
     id: "json-evidence", idempotency_key: "json-evidence",
