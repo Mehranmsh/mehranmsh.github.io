@@ -46,7 +46,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       (!extensionPattern || extensionPattern.test(item.targetPath)));
   const candidate = eligibleGroups.find(group =>
     Array.isArray(group.findingCodes) && group.findingCodes.includes("critical_source_syntax_invalid") &&
-    hasExactTarget(group, "critical_source_syntax_invalid", /\.(?:mjs|js|cjs)$/)
+    hasExactTarget(group, "critical_source_syntax_invalid", /\.(?:mjs|js|cjs|py)$/)
   ) || eligibleGroups.find(group =>
     Array.isArray(group.findingCodes) &&
     group.findingCodes.some(code => deterministicCodes.has(code) && hasExactTarget(group, code))
@@ -81,7 +81,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const exactTargets = importFinding ? [importFinding.targetPath] : [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === exactCode &&
       typeof finding.targetPath === "string" && isQueueInspectionPath(finding.targetPath) &&
-      (!syntaxFinding || /\.(?:mjs|js|cjs)$/.test(finding.targetPath)))
+      (!syntaxFinding || /\.(?:mjs|js|cjs|py)$/.test(finding.targetPath)))
     .map(finding => finding.targetPath))].sort();
   const batchTargets = exactCode && deterministicCode ? exactTargets.slice(0, 4) : [];
   const testTargets = [...new Set((candidate.findingTargets || [])
