@@ -118,7 +118,7 @@ test("rejects stale repair bases without invoking AI or creating a proposal", as
         finding_code: "standalone_debugger_statement", digest: "d".repeat(64)
       },
       findings: [{ code: "standalone_debugger_statement", targetPath: "scripts/example.js" }],
-      scope: { mode: "bounded_app_repair", patch_target_path: "scripts/example.js", allowed_actions: ["propose_code_patch"] }
+      scope: { mode: "bounded_app_repair", patch_target_paths: ["scripts/example.js"], allowed_actions: ["propose_code_patch"] }
     };
     writeFileSync("intelligence/github-native/queue/mission.json", JSON.stringify(mission));
     const result = await executeNextGithubNativeRepair({ baseSha: "a".repeat(40) });
