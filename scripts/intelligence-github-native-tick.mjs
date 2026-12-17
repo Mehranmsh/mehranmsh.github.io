@@ -1853,6 +1853,47 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       finding_code: code, digest: diagnostic.digest,
       targets: [{ target_path: targetPath, finding_code: code, source_sha256: check.sourceSha256 }] };
   }
+  if (code === "html_control_accessible_name_missing") {
+    const targetPath = targetPaths[0];
+    const controlIndex = diagnostic.controlIndex;
+    const controlTag = diagnostic.controlTag;
+    const controlId = diagnostic.controlId;
+    const controlSourceSha256 = diagnostic.controlSourceSha256;
+    if (targetPaths.length !== 1 || typeof targetPath !== "string" ||
+        !isAllowedInspectionPath(targetPath) || !/\\.html$/i.test(targetPath) ||
+        !Number.isSafeInteger(controlIndex) || controlIndex < 1 ||
+        typeof controlTag !== "string" || !/^(?:input|select|textarea|button)$/i.test(controlTag) ||
+        (controlId !== undefined && typeof controlId !== "string") ||
+        !/^[a-f0-9]{64}$/.test(String(controlSourceSha256 || ""))) return null;
+    const finding = findings.find(item => item?.code === code &&
+      item?.targetPath === targetPath && item?.severity === "medium" &&
+      Array.isArray(item.controlEvidence) && item.controlEvidence.some(control =>
+        control?.controlIndex === controlIndex && control?.tag === controlTag &&
+        control?.sourceSha256 === controlSourceSha256 &&
+        (controlId === undefined || control?.id === controlId)));
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    const check = verification.checks.find(item =>
+      item?.path === targetPath && item.findingCode === code &&
+      item.controlIndex === controlIndex && item.controlTag === controlTag &&
+      item.controlSourceSha256 === controlSourceSha256 &&
+      (controlId === undefined || item.controlId === controlId) &&
+      item.unnamed === true && item.passed === true &&
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspected?.sha256 === item.sourceSha256);
+    const controlEvidence = {
+      controlIndex, controlTag,
+      ...(controlId !== undefined ? { controlId } : {}),
+      controlSourceSha256
+    };
+    const expectedDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+      ...controlEvidence
+    })).digest("hex");
+    if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
+    return { status: "confirmed", base_sha: baseSha,
+      target_path: targetPath, finding_code: code, digest: diagnostic.digest };
+  }
   if (code === "css_asset_target_missing") {
     const targetPath = targetPaths[0];
     const referencedTargetPath = diagnostic.referencedTargetPath;
