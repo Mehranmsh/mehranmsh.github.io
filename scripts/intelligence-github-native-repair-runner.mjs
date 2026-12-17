@@ -4,9 +4,9 @@
  * quota-guarded Worker proposal. Every accepted patch is tested offline before PR creation.
  */
 import { spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
-  existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
+  closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync,
   renameSync, rmSync, writeFileSync
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,9 +14,10 @@ import { join, sep } from "node:path";
 import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
 import { buildDeterministicRepairBatch } from "./intelligence-deterministic-repair-batch.mjs";
-import { applyValidatedPatchInMemory, applyValidatedPatchesInMemory } from "./intelligence-patch-apply.mjs";
+import { applyValidatedCreateFileInMemory, applyValidatedPatchInMemory, applyValidatedPatchesInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { validateInlineHtmlScriptPatch } from "./intelligence-html-inline-script-validator.mjs";
+import { extractExternalHtmlScripts } from "./intelligence-github-native-tick.mjs";
 import { generateGithubNativeAIProposal, safeWorkerDiagnostic } from "./intelligence-github-native-ai-transport.mjs";
 import {
   GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR,
@@ -44,12 +45,14 @@ function run(command, args, { cwd, timeout = 120000, allowFailure = false } = {}
 }
 
 export function isAllowedGithubNativeRepairTarget(path, findingCode) {
-  // HTML is admitted only for the exact embedded-script syntax finding. CSS,
-  // media references, missing assets, and accessibility findings stay closed.
+  // HTML is admitted only for the exact embedded-script syntax finding. A
+  // missing external script may target only an allowlisted JS/MJS create path.
   const verifiedInlineHtmlTarget = findingCode === "embedded_html_script_syntax_invalid" &&
     typeof path === "string" && /\.html$/i.test(path) && isAllowedUIAIPatchTarget(path);
+  const verifiedMissingScriptTarget = findingCode === "html_script_target_missing" &&
+    typeof path === "string" && /\.(?:mjs|js)$/i.test(path) && isAllowedAIPatchTarget(path);
   return typeof path === "string" &&
-    (isAllowedAIPatchTarget(path) || verifiedInlineHtmlTarget) &&
+    (isAllowedAIPatchTarget(path) || verifiedInlineHtmlTarget || verifiedMissingScriptTarget) &&
     isAllowedPatchPath(path) &&
     !isTestSourcePath(path);
 }
@@ -83,7 +86,28 @@ export function isBoundedGithubNativeRepairMission(mission) {
   const verifiedTargets = Array.isArray(verification?.targets) ? verification.targets : [{
     target_path: verification?.target_path, finding_code: verification?.finding_code
   }];
-  const legacySingleEvidence = !Array.isArray(verification?.targets) && targetPaths.length === 1 &&
+  const createFileEvidence = mission?.scope?.operation === "create_file" &&
+    verification?.finding_code === "html_script_target_missing" &&
+    targetPaths.length === 1 &&
+    mission?.scope?.create_file_evidence?.owner_path === verification?.target_path &&
+    mission?.scope?.create_file_evidence?.owner_sha256 === verification?.owner_sha256 &&
+    mission?.scope?.create_file_evidence?.reference_source === verification?.reference_source &&
+    mission?.scope?.create_file_evidence?.reference_tag === "script" &&
+    mission?.scope?.create_file_evidence?.reference_attribute === "src" &&
+    mission?.scope?.create_file_evidence?.reference_index === verification?.reference_index &&
+    verification?.referenced_target_path === targetPaths[0] &&
+    /^[a-f0-9]{64}$/.test(String(verification?.owner_sha256 || "")) &&
+    typeof verification?.reference_source === "string" &&
+    Number.isSafeInteger(verification?.reference_index) && verification.reference_index >= 1 &&
+    mission?.findings?.some(finding =>
+      finding?.code === "html_script_target_missing" &&
+      finding?.targetPath === verification.target_path &&
+      finding?.referencedTargetPath === targetPaths[0] &&
+      finding?.referenceSource === verification.reference_source &&
+      finding?.referenceTag === "script" && finding?.referenceAttribute === "src" &&
+      finding?.referenceIndex === verification.reference_index
+    );
+  const legacySingleEvidence = !Array.isArray(verification?.targets) && !createFileEvidence && targetPaths.length === 1 &&
     verification?.target_path === targetPaths[0] &&
     mission?.findings?.some(finding =>
       finding?.code === verification?.finding_code && finding?.targetPath === verification?.target_path
@@ -93,7 +117,7 @@ export function isBoundedGithubNativeRepairMission(mission) {
     "relative_import_target_missing", "python_relative_import_target_missing",
     "python_absolute_import_target_missing", "embedded_html_script_syntax_invalid"
   ]);
-  const batchEvidenceValid = legacySingleEvidence || (
+  const batchEvidenceValid = createFileEvidence || legacySingleEvidence || (
     verifiedTargets.length === targetPaths.length &&
     verifiedTargets.length >= 1 && verifiedTargets.length <= 4 &&
     verifiedTargets.every((target, index) => {
