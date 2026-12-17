@@ -184,6 +184,35 @@ export function assertNoSymlinkPathComponents(root, relativePath, { allowMissing
   return current;
 }
 
+export function ensureSafeCreateFileParentDirectories(root, relativePath) {
+  if (typeof relativePath !== "string" || !relativePath || relativePath.startsWith("/") ||
+      relativePath.includes("\\\\") || relativePath.split("/").some(part => !part || part === "." || part === "..")) {
+    throw new Error("create_path_not_canonical");
+  }
+  const rootReal = realpathSync(root);
+  const segments = relativePath.split("/");
+  let current = rootReal;
+  for (const segment of segments.slice(0, -1)) {
+    current = join(current, segment);
+    let stat;
+    try {
+      stat = lstatSync(current);
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+      try { mkdirSync(current, { mode: 0o755 }); }
+      catch (createError) { if (createError?.code !== "EEXIST") throw createError; }
+      stat = lstatSync(current);
+    }
+    if (stat.isSymbolicLink()) throw new Error("create_path_symlink_component");
+    if (!stat.isDirectory()) throw new Error("create_path_parent_not_directory");
+    const resolved = realpathSync(current);
+    if (resolved !== rootReal && !resolved.startsWith(rootReal + sep)) {
+      throw new Error("create_path_escapes_checkout");
+    }
+  }
+  return assertNoSymlinkPathComponents(rootReal, relativePath, { allowMissingLeaf: true });
+}
+
 function safeTargetSource(workspace, targetPath) {
   if (!isAllowedPatchPath(targetPath)) throw new Error("target_path_not_allowlisted");
   const absolute = join(workspace, targetPath);
@@ -489,7 +518,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         script.targetPath === targetPath
       );
       if (!reference) throw new Error("create_file_worktree_reference_mismatch");
-      const targetAbsolute = assertNoSymlinkPathComponents(workspace, targetPath, { allowMissingLeaf: true });
+      const targetAbsolute = ensureSafeCreateFileParentDirectories(workspace, targetPath);
       if (existsSync(targetAbsolute)) throw new Error("create_target_already_exists");
       let descriptor;
       try {
