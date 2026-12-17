@@ -110,11 +110,6 @@ jobs:
           cat "$RUNNER_TEMP/inbox-bridge.json" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Verify GitHub-native AI and D1 isolation
-        env:
-          MEHRAN_SKIP_FULL_REPOSITORY_SCAN_TEST: "true"
-        run: node --test scripts/intelligence-github-native-policy.test.mjs scripts/intelligence-github-native-html-script-assets.test.mjs scripts/intelligence-github-native-css-assets.test.mjs scripts/intelligence-github-native-html-media-assets.test.mjs scripts/intelligence-github-native-scan-completeness.test.mjs scripts/intelligence-github-native-patch-request-store.test.mjs scripts/intelligence-github-native-patch-generation.test.mjs scripts/intelligence-github-native-queue.test.mjs scripts/intelligence-github-native-repair-runner.test.mjs
-
       - name: Assess application capabilities and self-evolution opportunities
         run: |
           set -euo pipefail
@@ -160,13 +155,6 @@ jobs:
         if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
         run: docker build --file scripts/intelligence-github-native-repair-runner.Dockerfile --tag "mehran-repair-runner:${GITHUB_SHA}" .
 
-      - name: Validate isolated repairer with controlled test fixtures
-        if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
-        env:
-          MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER: "true"
-          MEHRAN_REPAIR_DOCKER_IMAGE: mehran-repair-runner:${{ github.sha }}
-        run: node --test scripts/intelligence-github-native-repair-runner.test.mjs
-
       - name: Execute one bounded repair and open a gated PR
         if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true' && env.GITHUB_NATIVE_DIAGNOSTICS_ONLY != 'true'
         id: deterministic_repair
@@ -184,6 +172,18 @@ jobs:
           echo '```json' >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/github-native-repair.json" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify GitHub-native AI and D1 isolation
+        env:
+          MEHRAN_SKIP_FULL_REPOSITORY_SCAN_TEST: "true"
+        run: node --test scripts/intelligence-github-native-policy.test.mjs scripts/intelligence-github-native-html-script-assets.test.mjs scripts/intelligence-github-native-css-assets.test.mjs scripts/intelligence-github-native-html-media-assets.test.mjs scripts/intelligence-github-native-scan-completeness.test.mjs scripts/intelligence-github-native-patch-request-store.test.mjs scripts/intelligence-github-native-patch-generation.test.mjs scripts/intelligence-github-native-queue.test.mjs scripts/intelligence-github-native-repair-runner.test.mjs
+
+      - name: Validate isolated repairer with controlled test fixtures
+        if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'
+        env:
+          MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER: "true"
+          MEHRAN_REPAIR_DOCKER_IMAGE: mehran-repair-runner:${{ github.sha }}
+        run: node --test scripts/intelligence-github-native-repair-runner.test.mjs
 
       - name: Persist durable queue and repair outcomes
         if: always() && steps.checkout_main.outcome == 'success' && steps.restore_queue_state.outcome == 'success'
