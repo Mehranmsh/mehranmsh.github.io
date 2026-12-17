@@ -1795,7 +1795,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
         !isAllowedDiagnosticSourcePath(targetPaths[0]) ||
         targetPaths[0].split("/").some(part => !part || part === "." || part === "..")) return null;
     const targetPath = targetPaths[0];
-    const finding = findings.find(item => item?.code === code &&
+    const finding = findings.find(item => (item?.code === code || item?.failureCode === code) &&
       item?.targetPath === targetPath && ["critical", "high"].includes(String(item?.severity || "").toLowerCase()));
     const inspected = Array.isArray(evidence.files)
       ? evidence.files.find(file => file?.path === targetPath) : null;
@@ -1818,7 +1818,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
         !isAllowedAIPatchTarget(targetPaths[0]) || !/\.json$/i.test(targetPaths[0])) return null;
     const targetPath = targetPaths[0];
-    const finding = findings.find(item => item?.code === code &&
+    const finding = findings.find(item => (item?.code === code || item?.failureCode === code) &&
       item?.targetPath === targetPath && ["critical", "high"].includes(String(item?.severity || "").toLowerCase()));
     const inspected = Array.isArray(evidence.files)
       ? evidence.files.find(file => file?.path === targetPath) : null;
@@ -1842,7 +1842,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
         typeof diagnostic.missingSpecifier !== "string" ||
         !isSafePythonImportSpecifier(diagnostic.missingSpecifier, relativeImport)) return null;
     const targetPath = targetPaths[0];
-    const finding = findings.find(item => item?.code === code &&
+    const finding = findings.find(item => (item?.code === code || item?.failureCode === code) &&
       item?.targetPath === targetPath && ["critical", "high"].includes(String(item?.severity || "").toLowerCase()) &&
       item?.missingSpecifier === diagnostic.missingSpecifier);
     const inspected = Array.isArray(evidence.files)
@@ -1869,7 +1869,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
         typeof diagnostic.missingSpecifier !== "string" ||
         !isSafeRelativeImportSpecifier(diagnostic.missingSpecifier)) return null;
     const targetPath = targetPaths[0];
-    const finding = findings.find(item => item?.code === code &&
+    const finding = findings.find(item => (item?.code === code || item?.failureCode === code) &&
       item?.targetPath === targetPath && ["critical", "high"].includes(String(item?.severity || "").toLowerCase()) &&
       item?.missingSpecifier === diagnostic.missingSpecifier);
     const inspected = Array.isArray(evidence.files)
@@ -1912,7 +1912,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       inspected?.sha256 === item.sourceSha256
     );
     const finding = findings.find(item =>
-      item?.code === code && item?.targetPath === targetPath &&
+      (item?.code === code || item?.failureCode === code) && item?.targetPath === targetPath &&
       ["critical", "high", "medium"].includes(String(item?.severity || "").toLowerCase())
     );
     if (!check || !finding) return null;
