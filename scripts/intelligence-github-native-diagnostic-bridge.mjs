@@ -26,15 +26,13 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     "single_standalone_console_info", "single_standalone_console_warn",
     "single_standalone_console_error"
   ]);
-  const inspectableFailureCodes = new Set(["isolated_test_authoring_failed"]);
   const importRepairCodes = new Set(["relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing"]);
   const jsonRepairCodes = new Set(["repository_json_invalid"]);
   const eligibleGroups = groups.filter(group =>
     (["critical", "high"].includes(group.maxSeverity) ||
-      (group.maxSeverity === "medium" && (
-        (Array.isArray(group.findingCodes) && group.findingCodes.some(code => deterministicCodes.has(code))) ||
-        (Array.isArray(group.failureCodes) && group.failureCodes.some(code => inspectableFailureCodes.has(code)))
-      ))) &&
+      (group.maxSeverity === "medium" &&
+        Array.isArray(group.findingCodes) &&
+        group.findingCodes.some(code => deterministicCodes.has(code)))) &&
     Array.isArray(group.affectedTargets) &&
     group.affectedTargets.some(path => isQueueInspectionPath(path))
   );
