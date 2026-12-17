@@ -36,6 +36,24 @@ jobs:
           ref: main
           persist-credentials: true
 
+      - name: Restore durable GitHub-native queue state
+        env:
+          STATE_BRANCH: intelligence-state
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
+            git fetch origin "refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
+            mkdir -p "$RUNNER_TEMP/mehran-state"
+            git archive "origin/$STATE_BRANCH" intelligence/github-native | tar -x -C "$RUNNER_TEMP/mehran-state"
+            if [ -d "$RUNNER_TEMP/mehran-state/intelligence/github-native" ]; then
+              rm -rf intelligence/github-native
+              mkdir -p intelligence
+              cp -a "$RUNNER_TEMP/mehran-state/intelligence/github-native" intelligence/
+            fi
+          else
+            echo "No durable state branch yet; starting with an empty queue."
+          fi
+
       - name: Confirm one bounded queued mission exists
         id: mission
         shell: bash
@@ -51,7 +69,7 @@ jobs:
             return isBoundedGithubNativeRepairMission(mission) &&
               targets.length >= 1 && targets.length <= 4 &&
               new Set(targets).size === targets.length &&
-              targets.every(isAllowedGithubNativeRepairTarget) &&
+              targets.every(path => isAllowedGithubNativeRepairTarget(path, mission.diagnostic_verification?.finding_code)) &&
               mission.base_sha === process.env.GITHUB_SHA;
           });
           if (candidates.length === 0) {
@@ -83,14 +101,27 @@ jobs:
 
       - name: Persist mission state
         if: steps.mission.outputs.eligible == 'true'
+        env:
+          STATE_BRANCH: intelligence-state
         run: |
           set -euo pipefail
-          git config user.name "Mehranmsh Intelligence"
-          git config user.email "actions@users.noreply.github.com"
-          git add intelligence/github-native/queue intelligence/github-native/awaiting_merge intelligence/github-native/completed intelligence/github-native/failed
-          if git diff --cached --quiet; then
-            echo "No mission state changed."
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          STATE_WORKTREE="$RUNNER_TEMP/mehran-intelligence-state-worktree"
+          mkdir -p intelligence/github-native/queue intelligence/github-native/awaiting_merge intelligence/github-native/completed intelligence/github-native/failed
+          if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
+            git fetch origin "refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
+            git worktree add -B "$STATE_BRANCH" "$STATE_WORKTREE" "origin/$STATE_BRANCH"
           else
-            git commit -m "chore(intelligence): record one bounded repair outcome"
-            git push origin HEAD:main
+            git worktree add -b "$STATE_BRANCH" "$STATE_WORKTREE" HEAD
+          fi
+          mkdir -p "$STATE_WORKTREE/intelligence"
+          rm -rf "$STATE_WORKTREE/intelligence/github-native"
+          cp -a intelligence/github-native "$STATE_WORKTREE/intelligence/"
+          git -C "$STATE_WORKTREE" add -A -- intelligence/github-native
+          if ! git -C "$STATE_WORKTREE" diff --cached --quiet; then
+            git -C "$STATE_WORKTREE" commit -m "chore(intelligence): persist one bounded repair outcome"
+            git -C "$STATE_WORKTREE" push origin "HEAD:refs/heads/$STATE_BRANCH"
+          else
+            echo "No mission state changed."
           fi
