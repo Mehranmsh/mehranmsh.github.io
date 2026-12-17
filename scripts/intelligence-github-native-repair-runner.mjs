@@ -477,6 +477,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     run("git", ["worktree", "add", "--detach", workspace, baseSha]);
     if (createFileOperation) {
       const evidence = mission.scope.create_file_evidence;
+      assertNoSymlinkPathComponents(workspace, evidence.owner_path);
       const ownerSource = safeTargetSource(workspace, evidence.owner_path);
       const ownerHash = createHash("sha256").update(ownerSource, "utf8").digest("hex");
       if (ownerSource !== currentSources.get(evidence.owner_path) || ownerHash !== evidence.owner_sha256) {
