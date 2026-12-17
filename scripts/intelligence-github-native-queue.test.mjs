@@ -774,6 +774,7 @@ test("confirmed missing local script produces a runner-eligible create-file miss
   assert.equal(result.mission.ai_required, true);
   assert.equal(result.mission.d1_required, false);
   assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
+  assert.equal(classifyGithubNativeFinding({ ...finding, targetPath: ".github/workflows/unsafe.html" }).lane, "manual_review");
 
   const stale = buildGithubNativeSelfRepairMission({
     baseSha, findings: [finding],
