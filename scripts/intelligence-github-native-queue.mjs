@@ -11,6 +11,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   unlinkSync,
   writeFileSync
 } from "node:fs";
@@ -65,7 +66,13 @@ function readJson(path) {
 }
 
 function writeJson(path, value) {
-  writeFileSync(path, JSON.stringify(value, null, 2) + "\n");
+  const temporaryPath = path + "." + randomUUID() + ".tmp";
+  try {
+    writeFileSync(temporaryPath, JSON.stringify(value, null, 2) + "\n", { flag: "wx" });
+    renameSync(temporaryPath, path);
+  } finally {
+    if (existsSync(temporaryPath)) unlinkSync(temporaryPath);
+  }
 }
 
 export function listGithubNativeMissions(status = "queued") {
