@@ -14,8 +14,10 @@ import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarge
 import { buildIntelligenceStaticSecurityAudit } from "./intelligence-static-security-audit.mjs";
 import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
+import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 import {
   buildGithubNativeSelfRepairMission, enqueueGithubNativeMission,
+  claimNextGithubNativeMission, executeGithubNativeMission,
   githubNativeQueueDigest, listGithubNativeMissions
 } from "./intelligence-github-native-queue.mjs";
 
@@ -2199,21 +2201,60 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       }
     }
   }
-  // Intake must never claim or retire a repair mission. The dedicated
-  // bounded-repair runner owns claiming, patch generation, isolated validation,
-  // branch creation, and PR persistence. Consuming the queue here would route
-  // the mission into the legacy read-only dispatcher and make the real runner
-  // report "no_bounded_repair_mission".
-  const execution = {
-    skipped: true,
-    reason: "repair_execution_delegated_to_bounded_runner"
-  };
+  let execution = null;
+  if (!queueReadError) {
+    try {
+      const next = claimNextGithubNativeMission();
+      if (next) {
+        let missionDiagnostics = observed;
+        const requestedActions = Array.isArray(next.mission?.scope?.allowed_actions)
+          ? next.mission.scope.allowed_actions : [];
+        if (requestedActions.includes("run_repository_tests")) {
+          // Execute the repository test suite in this exact checked-out commit.
+          // No workflow status from another run or SHA is accepted as evidence.
+          const testRun = spawnSync(process.execPath, ["--test", "--test-reporter=tap"], {
+            encoding: "utf8", timeout: 240000, maxBuffer: 4 * 1024 * 1024,
+            env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }
+          });
+          const testEvidence = summarizeIntelligenceTestOutput({
+            stdout: String(testRun.stdout || ""),
+            stderr: String(testRun.stderr || testRun.error?.message || ""),
+            exitCode: Number.isInteger(testRun.status) ? testRun.status : 1
+          });
+          missionDiagnostics = {
+            ...observed,
+            repositoryTests: {
+              status: testEvidence.valid && testEvidence.passed ? "passed" : "failed",
+              baseSha,
+              testsPassed: Number.isSafeInteger(testEvidence.summary?.passed) ? testEvidence.summary.passed : 0,
+              testsFailed: Number.isSafeInteger(testEvidence.summary?.failed) ? testEvidence.summary.failed : 1,
+              testTotal: Number.isSafeInteger(testEvidence.summary?.total) ? testEvidence.summary.total : 0,
+              failureClass: testEvidence.failureClass || "test_evidence_invalid",
+              failedTests: Array.isArray(testEvidence.failedTests) ? testEvidence.failedTests.slice(0, 8) : [],
+              failedTestsTruncated: Number.isSafeInteger(testEvidence.failedTestsTruncated) ? testEvidence.failedTestsTruncated : 0
+            }
+          };
+        }
+        execution = executeGithubNativeMission(next, { baseSha, diagnostics: missionDiagnostics });
+      }
+    } catch (error) {
+      const detail = String(error?.message || error).slice(0, 240);
+      observed.findings.push({ severity: "high", code: "queue_execution_failed", detail });
+      execution = { success: false, reason: "queue_execution_failed", error: detail };
+    }
+  }
   let queue = null;
   try { queue = githubNativeQueueDigest(); }
   catch (error) {
     const detail = String(error?.message || error).slice(0, 240);
     observed.findings.push({ severity: "high", code: "queue_digest_failed", detail });
     queue = { available: false, error: detail };
+  }
+  if (execution?.success === false) {
+    observed.findings.push({
+      severity: "high", code: "mission_execution_failed",
+      detail: String(execution.error || execution.reason || "mission_execution_failed").slice(0, 240)
+    });
   }
   const healthy = observed.findings.length === 0 && observed.operationalRisks.length === 0;
   const result = {
