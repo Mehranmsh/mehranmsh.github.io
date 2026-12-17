@@ -4,6 +4,7 @@
  * quota-guarded Worker proposal. Every accepted patch is tested offline before PR creation.
  */
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import {
   existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
   renameSync, rmSync, writeFileSync
@@ -135,9 +136,15 @@ function moveMissionState(entry, status, outcome) {
   const targetDir = directories[status];
   if (!targetDir) throw new Error("invalid_repair_mission_state");
   mkdirSync(targetDir, { recursive: true });
-  writeFileSync(entry.path, JSON.stringify({
-    ...entry.mission, status, outcome
-  }, null, 2) + "\n");
+  const temporaryPath = entry.path + "." + randomUUID() + ".tmp";
+  try {
+    writeFileSync(temporaryPath, JSON.stringify({
+      ...entry.mission, status, outcome
+    }, null, 2) + "\n", { flag: "wx" });
+    renameSync(temporaryPath, entry.path);
+  } finally {
+    if (existsSync(temporaryPath)) rmSync(temporaryPath, { force: true });
+  }
   const destination = join(targetDir, entry.name);
   if (entry.path !== destination) renameSync(entry.path, destination);
 }
