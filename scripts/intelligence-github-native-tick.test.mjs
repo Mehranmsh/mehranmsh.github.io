@@ -765,3 +765,36 @@ test("resolver accepts exact same-SHA Python syntax evidence only with matching 
   bad.result.evidence.verification.checks[0].sourceSha256 = "7".repeat(64);
   assert.equal(resolveConfirmedGithubNativeDiagnostic(bad, { baseSha, findings }), null);
 });
+
+
+test("resolver accepts exact same-SHA evidence for one unnamed HTML control only", async () => {
+  const { createHash } = await import("node:crypto");
+  const baseSha = "6".repeat(40);
+  const targetPath = "pages/form.html";
+  const rootCauseKey = "finding:html_control_accessible_name_missing";
+  const findingCodes = ["html_control_accessible_name_missing"];
+  const controlEvidence = {
+    controlIndex: 2, controlTag: "input", controlId: "email",
+    controlSourceSha256: "a".repeat(64)
+  };
+  const sourceSha256 = "b".repeat(64);
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath, ...controlEvidence
+  })).digest("hex");
+  const taskResult = { executed: true, status: "completed", result: { success: true, evidence: {
+    baseSha, files: [{ path: targetPath, sha256: sourceSha256 }],
+    diagnostic: { rootCauseKey, findingCodes, targetPath, ...controlEvidence, digest },
+    verification: { status: "confirmed", checks: [{
+      path: targetPath, findingCode: findingCodes[0], ...controlEvidence,
+      sourceSha256, unnamed: true, passed: true
+    }] }
+  } } };
+  const findings = [{
+    severity: "medium", code: findingCodes[0], targetPath,
+    controlEvidence: [{ controlIndex: 2, tag: "input", id: "email", sourceSha256: controlEvidence.controlSourceSha256 }]
+  }];
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings })?.finding_code, findingCodes[0]);
+  const forged = structuredClone(taskResult);
+  forged.result.evidence.verification.checks[0].controlIndex = 3;
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(forged, { baseSha, findings }), null);
+});
