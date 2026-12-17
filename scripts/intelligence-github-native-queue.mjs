@@ -56,7 +56,7 @@ export function classifyGithubNativeFinding(finding = {}) {
 
 export function summarizeGithubNativeRepairability(findings = []) {
   const classified = findings.map(classifyGithubNativeFinding);
-  return { total: classified.length, deterministic: classified.filter(x => x.lane === "deterministic").length, ai_assisted: classified.filter(x => x.lane === "ai_assisted").length, manual_review: classified.filter(x => x.lane === "manual_review").length, blocked: classified.filter(x => x.lane === "blocked").length, findings: classified };
+  return { total: classified.length, deterministic: classified.filter(x => x.lane === "deterministic").length, ai_assisted: classified.filter(x => x.lane === "ai_assisted").length, create_file: classified.filter(x => x.lane === "create_file").length, manual_review: classified.filter(x => x.lane === "manual_review").length, blocked: classified.filter(x => x.lane === "blocked").length, findings: classified };
 }
 const ALLOWED_ACTIONS = Object.freeze([
   "inspect_repository",
@@ -236,7 +236,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         : ["source_changes","patch_application","branch_creation","pull_request_creation",
             "merge","deployment","secret_access","arbitrary_shell","changes_to_production_state",
             "wallet_operations","ai_inference"],
-      inspect_paths: repairable ? repairTargetPaths : ["@app-inventory"]
+      inspect_paths: repairable ? (createFileTarget ? [selected.targetPath, ...repairTargetPaths] : repairTargetPaths) : ["@app-inventory"]
     },
     repairability,
     ...(diagnosticVerification && typeof diagnosticVerification === "object" ? {
