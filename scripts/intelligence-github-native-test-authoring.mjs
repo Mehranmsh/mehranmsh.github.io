@@ -3,7 +3,8 @@
  * It can add one new allowlisted test file, never edit an existing file.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { validatePatchProposal, isAllowedInspectionPath, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
@@ -308,17 +309,65 @@ export function normalizeNodeTestImports(source) {
   return { content, changed: content !== original, addedImports, correctedAssertImport };
 }
 
+function canonicalMissionIntent(mission) {
+  const normalize = value => {
+    if (Array.isArray(value)) return value.map(normalize);
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, normalize(value[key])]));
+  };
+  const { status, outcome, ...intent } = mission || {};
+  return JSON.stringify(normalize(intent));
+}
+
 function moveMission(entry, status, outcome) {
   const directory = status === "awaiting_merge" ? AWAITING : FAILED;
   mkdirSync(directory, { recursive: true });
-  writeFileSync(entry.path, JSON.stringify({ ...entry.mission, status, outcome }, null, 2) + "\n");
   const destination = join(directory, entry.name);
-  if (entry.path !== destination) renameSync(entry.path, destination);
+  const nextMission = { ...entry.mission, status, outcome };
+  if (existsSync(destination)) {
+    let existing = null;
+    try { existing = JSON.parse(readFileSync(destination, "utf8")); } catch {}
+    if (existing?.id === entry.mission?.id && existing?.status === status &&
+        canonicalMissionIntent(existing) === canonicalMissionIntent(nextMission)) {
+      try { unlinkSync(entry.path); } catch (error) { if (error?.code !== "ENOENT") return; }
+      return;
+    }
+    const collision = entry.path + ".collision." + randomUUID();
+    try { renameSync(entry.path, collision); } catch (error) { if (error?.code !== "ENOENT") throw error; }
+    const conflict = new Error("test_authoring_terminal_record_conflict");
+    conflict.code = "test_authoring_terminal_record_conflict";
+    throw conflict;
+  }
+  const temporary = destination + "." + randomUUID() + ".tmp";
+  try {
+    writeFileSync(temporary, JSON.stringify(nextMission, null, 2) + "\n", { flag: "wx" });
+    renameSync(temporary, destination);
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
+  // Destination-first transition is recoverable if source retirement is
+  // interrupted: the queue reconciler compares the exact mission intent.
+  try { unlinkSync(entry.path); } catch (error) { if (error?.code !== "ENOENT") return; }
 }
 
 export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = "" } = {}) {
   const candidates = readQueuedTestMissions();
   if (!candidates.length) return { success: true, skipped: true, reason: "no_test_authoring_mission" };
+  // Immutable missions from earlier commits can never execute on this checkout.
+  // Retire them durably so the queue does not accumulate stale work forever.
+  const stale = candidates.filter(entry =>
+    /^[a-f0-9]{40}$/.test(String(baseSha || "")) &&
+    /^[a-f0-9]{40}$/.test(String(entry.mission.base_sha || "")) &&
+    entry.mission.base_sha !== baseSha
+  );
+  for (const entry of stale) {
+    moveMission(entry, "failed", {
+      success: false, error: "stale_mission_base_sha",
+      base_sha: entry.mission.base_sha, current_base_sha: baseSha,
+      finished_at: new Date().toISOString()
+    });
+  }
   const matching = candidates.filter(entry => entry.mission.base_sha === baseSha);
   // Never claim or fail an immutable mission from a different checkout.
   // Stale records remain durable history; only an exact-base mission executes.
