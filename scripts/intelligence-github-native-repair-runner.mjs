@@ -39,9 +39,20 @@ function run(command, args, { cwd, timeout = 120000, allowFailure = false } = {}
     env: childEnv
   });
   if (!allowFailure && (result.error || result.status !== 0)) {
-    throw new Error(String(result.error?.message || result.stderr || result.stdout || command + "_failed").slice(-1800));
+    const error = new Error(String(result.error?.message || result.stderr || result.stdout || command + "_failed").slice(-1800));
+    error.code = result.error?.code || (result.error?.name === "TimeoutError" ? "ETIMEDOUT" : "REPAIR_COMMAND_FAILED");
+    error.command = command;
+    throw error;
   }
   return result;
+}
+
+export function isRetryableRepairInfrastructureFailure(error, { branchPushed = false } = {}) {
+  if (branchPushed || !error || typeof error !== "object") return false;
+  const code = String(error.code || "");
+  if (["ENOENT", "ETIMEDOUT", "EAGAIN", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH"].includes(code)) return true;
+  const message = String(error.message || "");
+  return /cannot connect to the docker daemon|docker daemon is not running|could not resolve host|connection timed out|connection reset by peer|failed to connect to .* port \d+|remote end hung up unexpectedly/i.test(message);
 }
 
 export function isAllowedGithubNativeRepairTarget(path, findingCode) {
@@ -370,6 +381,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
   let workspace = "";
   let tempRoot = "";
   let providerDiagnostic = null;
+  let branchPushed = false;
   try {
     if (!/^[a-f0-9]{40}$/.test(String(baseSha || ""))) throw new Error("invalid_checked_out_base_sha");
     if (mission.base_sha !== baseSha) throw new Error("stale_mission_base_sha");
@@ -621,6 +633,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     run("git", ["-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
       "commit", "-m", "INTELLIGENCE: " + proposal.summary.slice(0, 100)], { cwd: workspace });
     run("git", ["push", "origin", "HEAD:refs/heads/" + branch], { cwd: workspace, timeout: 120000 });
+    branchPushed = true;
 
     const existing = run("gh", ["pr", "list", "--repo", REPOSITORY, "--head", branch, "--state", "open", "--json", "url,number"], { allowFailure: true });
     let prUrl = "";
@@ -674,13 +687,14 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     finishMission(entry, outcome);
     return outcome;
   } catch (error) {
-    const deferred = error?.deferred === true || [
-      "ai_worker_not_configured", "ai_worker_unreachable", "ai_budget_exhausted",
-      "ai_worker_http_401", "ai_worker_http_403", "ai_worker_http_408",
-      "ai_worker_http_425", "ai_worker_http_429", "ai_worker_http_500",
-      "ai_worker_http_502", "ai_worker_http_503", "ai_worker_http_504",
-      "private_reports_store_unavailable", "ai_patch_generation_disabled_by_owner_policy"
-    ].includes(String(error?.code || ""));
+    const deferred = error?.deferred === true ||
+      isRetryableRepairInfrastructureFailure(error, { branchPushed }) || [
+        "ai_worker_not_configured", "ai_worker_unreachable", "ai_budget_exhausted",
+        "ai_worker_http_401", "ai_worker_http_403", "ai_worker_http_408",
+        "ai_worker_http_425", "ai_worker_http_429", "ai_worker_http_500",
+        "ai_worker_http_502", "ai_worker_http_503", "ai_worker_http_504",
+        "private_reports_store_unavailable", "ai_patch_generation_disabled_by_owner_policy"
+      ].includes(String(error?.code || ""));
     if (deferred) {
       if (error?.advanceRequestId === true) {
         const previousAttempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
