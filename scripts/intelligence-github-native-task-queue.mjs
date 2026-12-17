@@ -82,7 +82,8 @@ function validatePayload(actionType, payload) {
         payload.paths.length !== batchTargets.length ||
         [...payload.paths].sort().join("\n") !== [...batchTargets].sort().join("\n") ||
         payload.diagnostic.findingCodes.length !== 1)) return "invalid_exact_diagnostic_target_path";
-    if (syntaxFinding && (batchTargets.length !== 1 || !/\.(?:mjs|js|cjs)$/.test(batchTargets[0]))) return "invalid_syntax_target_path";
+    if (syntaxFinding && (batchTargets.length !== 1 || !/\.(?:mjs|js|cjs|py)$/i.test(batchTargets[0]))) return "invalid_syntax_target_path";
+    if (jsonFinding && (batchTargets.length !== 1 || !/\.json$/i.test(batchTargets[0]))) return "invalid_json_target_path";
     if (deterministicFinding && payload.diagnostic.severity !== "medium") return "invalid_deterministic_finding_severity";
     if (!syntaxFinding && !jsonFinding && !deterministicFinding && !htmlCssFinding &&
         (payload.diagnostic.targetPath !== undefined || payload.diagnostic.targetPaths !== undefined)) return "unexpected_exact_target_path";
