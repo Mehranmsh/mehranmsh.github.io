@@ -92,7 +92,8 @@ export function isBoundedGithubNativeRepairMission(mission) {
     typeof verifiedTargets[0]?.finding_code === "string" &&
     /^[a-f0-9]{64}$/.test(String(verifiedTargets[0]?.source_sha256 || "")) &&
     mission?.findings?.some(finding =>
-      finding?.code === verifiedTargets[0].finding_code &&
+      (finding?.code === verifiedTargets[0].finding_code ||
+        finding?.failureCode === verifiedTargets[0].finding_code) &&
       finding?.targetPath === verifiedTargets[0].target_path
     );
   const batchEvidenceValid = singleEvidenceValid || (
@@ -104,7 +105,8 @@ export function isBoundedGithubNativeRepairMission(mission) {
       typeof target?.rule_id === "string" &&
       /^[a-f0-9]{64}$/.test(String(target?.source_sha256 || "")) &&
       mission?.findings?.some(finding =>
-        finding?.code === target.finding_code && finding?.targetPath === target.target_path
+        (finding?.code === target.finding_code || finding?.failureCode === target.finding_code) &&
+        finding?.targetPath === target.target_path
       )
     )
   );
