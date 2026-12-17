@@ -30,7 +30,7 @@ function ensureDirs() {
   // can continue without silently discarding potentially useful evidence.
   for (const status of TASK_STATUSES) {
     for (const name of readdirSync(dir(status))) {
-      const match = name.match(/^([A-Za-z0-9][A-Za-z0-9._:-]{0,95}\\.json)\\.[0-9a-f-]{36}\\.tmp$/);
+      const match = name.match(/^([A-Za-z0-9][A-Za-z0-9._:-]{0,95}\.json)\.[0-9a-f-]{36}\.tmp$/);
       if (!match) continue;
       const source = join(dir(status), name);
       const destination = join(dir(status), match[1] + ".corrupt.tmp." + randomUUID());
