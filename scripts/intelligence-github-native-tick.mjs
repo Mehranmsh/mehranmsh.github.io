@@ -1912,7 +1912,8 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       inspected?.sha256 === item.sourceSha256
     );
     const finding = findings.find(item =>
-      item?.code === code && item?.targetPath === targetPath && item?.severity === "medium"
+      item?.code === code && item?.targetPath === targetPath &&
+      ["critical", "high", "medium"].includes(String(item?.severity || "").toLowerCase())
     );
     if (!check || !finding) return null;
     targets.push({ target_path: targetPath, finding_code: code,
