@@ -28,6 +28,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   ]);
   const inspectableFailureCodes = new Set(["isolated_test_authoring_failed"]);
   const importRepairCodes = new Set(["relative_import_target_missing"]);
+  const jsonRepairCodes = new Set(["repository_json_invalid"]);
   const eligibleGroups = groups.filter(group =>
     (["critical", "high"].includes(group.maxSeverity) ||
       (group.maxSeverity === "medium" && (
@@ -51,6 +52,10 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     Array.isArray(group.findingCodes) &&
     group.findingCodes.some(code => deterministicCodes.has(code) && hasExactTarget(group, code))
   ) || eligibleGroups.find(group =>
+  ) || eligibleGroups.find(group =>
+    Array.isArray(group.findingCodes) &&
+    group.findingCodes.some(code => jsonRepairCodes.has(code) &&
+      hasExactTarget(group, code, /\.json$/i))
     Array.isArray(group.findingCodes) &&
     group.findingCodes.some(code => importRepairCodes.has(code) &&
       (group.findingTargets || []).some(item => item?.code === code &&
@@ -65,6 +70,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
   const failureCodes = [...new Set((candidate.failureCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
   const syntaxFinding = findingCodes.includes("critical_source_syntax_invalid");
+  const jsonFinding = findingCodes.includes("repository_json_invalid");
   const deterministicCode = findingCodes.find(code => [
     "standalone_debugger_statement", "single_trailing_whitespace_line",
     "single_standalone_console_debug", "single_standalone_console_log",
@@ -77,11 +83,11 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     isQueueInspectionPath(item.targetPath) && /\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
     typeof item?.missingSpecifier === "string");
   const importCode = importFinding?.code;
-  const exactCode = syntaxFinding ? "critical_source_syntax_invalid" : (deterministicCode || importCode);
+  const exactCode = syntaxFinding ? "critical_source_syntax_invalid" : (jsonFinding ? "repository_json_invalid" : (deterministicCode || importCode));
   const exactTargets = importFinding ? [importFinding.targetPath] : [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === exactCode &&
       typeof finding.targetPath === "string" && isQueueInspectionPath(finding.targetPath) &&
-      (!syntaxFinding || /\.(?:mjs|js|cjs|py)$/.test(finding.targetPath)))
+      (!syntaxFinding || /\.(?:mjs|js|cjs|py)$/.test(finding.targetPath)) && (!jsonFinding || /\.json$/i.test(finding.targetPath)))
     .map(finding => finding.targetPath))].sort();
   const batchTargets = exactCode && deterministicCode ? exactTargets.slice(0, 4) : [];
   const testTargets = [...new Set((candidate.findingTargets || [])
