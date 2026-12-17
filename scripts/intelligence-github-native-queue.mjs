@@ -233,8 +233,25 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         : actionable.map(item => item.targetPath))
     : (deterministicTarget ? [deterministicTarget] : (aiTarget ? [aiTarget] : []));
   const repairTarget = repairTargetPaths[0] || null;
-  const repairable = repairTargetPaths.length > 0 &&
-    /^[a-f0-9]{40}$/.test(String(baseSha || ""));
+  // A patch mission is admissible only when every selected target is backed by
+  // same-commit, exact-path verification. Without this gate the planner could
+  // emit a queued repair that the runner must immediately quarantine.
+  const verifiedTargets = Array.isArray(diagnosticVerification?.targets)
+    ? diagnosticVerification.targets : [];
+  const verificationReady = diagnosticVerification?.status === "confirmed" &&
+    diagnosticVerification?.base_sha === baseSha &&
+    /^[a-f0-9]{40}$/.test(String(baseSha || "")) &&
+    /^[a-f0-9]{64}$/.test(String(diagnosticVerification?.digest || "")) &&
+    verifiedTargets.length === repairTargetPaths.length &&
+    verifiedTargets.every((target, index) =>
+      target?.target_path === repairTargetPaths[index] &&
+      typeof target?.finding_code === "string" &&
+      /^[a-f0-9]{64}$/.test(String(target?.source_sha256 || "")) &&
+      (repairTargetPaths.length === 1 || typeof target?.rule_id === "string") &&
+      actionable.some(item => item?.code === target.finding_code &&
+        item?.targetPath === target.target_path)
+    );
+  const repairable = repairTargetPaths.length > 0 && verificationReady;
   const aiRequired = Boolean(aiTarget);
   // Preserve the exact finding(s) selected for repair. A finding beyond the
   // first five in a large diagnostic report must not produce a mission whose
