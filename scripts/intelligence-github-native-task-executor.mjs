@@ -566,10 +566,11 @@ export function executeGithubNativeTask(task) {
     default: throw new Error("action_not_allowlisted");
   }
 }
-export function runOneGithubNativeTask() {
+export function runOneGithubNativeTask({ taskId = process.env.GITHUB_NATIVE_TASK_ID || "" } = {}) {
   recoverExpiredGithubNativeTaskLeases();
-  const claim = claimNextGithubNativeTask({ baseSha: checkedOutSha() });
-  if (!claim) return { executed: false, reason: "queue_empty", summary: githubNativeTaskQueueSummary() };
+  const claim = claimNextGithubNativeTask({ baseSha: checkedOutSha(), taskId });
+  if (!claim) return { executed: false, reason: taskId ? "requested_task_not_queued" : "queue_empty",
+    requestedTaskId: taskId || null, summary: githubNativeTaskQueueSummary() };
   try {
     const result = executeGithubNativeTask(claim.task);
     if (result.success) completeGithubNativeTask(claim.task.id, claim.lease_token, result);
