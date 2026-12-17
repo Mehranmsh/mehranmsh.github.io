@@ -12,7 +12,7 @@ const STATE_DIRS = [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, G
 
 const MAX_TRANSIENT_RETRIES = 1;
 // Bump only when the bounded correction evidence contract materially changes.
-const TEST_AUTHORING_CORRECTION_VERSION = "failure-evidence-v2";
+const TEST_AUTHORING_CORRECTION_VERSION = "valid-fixture-byte-bound-v3";
 const TRANSIENT_RETRY_CODES = new Set([
   "ai_model_request_failed",
   "model_request_failed",
