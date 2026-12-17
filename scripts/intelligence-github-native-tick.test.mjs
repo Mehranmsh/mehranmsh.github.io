@@ -101,10 +101,11 @@ test("GitHub-native next-action contract preserves finding and risk actions toge
   assert.deepEqual(buildGithubNativeNextActions([], []), ["continue_github_native_schedule"]);
 });
 
-test("repair verification requires a confirmed exact-path finding at the same SHA", async () => {
+test("repair verification accepts application-source syntax findings only with exact same-SHA hash evidence", async () => {
   const { createHash } = await import("node:crypto");
   const baseSha = "a".repeat(40);
-  const targetPath = "scripts/broken.mjs";
+  const targetPath = "src/broken.mjs";
+  const sourceSha256 = "c".repeat(64);
   const rootCauseKey = "source_syntax";
   const findingCodes = ["critical_source_syntax_invalid"];
   const digest = createHash("sha256").update(JSON.stringify({
@@ -115,25 +116,32 @@ test("repair verification requires a confirmed exact-path finding at the same SH
     executed: true, status: "completed",
     result: { success: true, evidence: {
       baseSha,
-      files: [{ path: targetPath }],
+      files: [{ path: targetPath, sha256: sourceSha256 }],
       diagnostic: { rootCauseKey, targetPath, findingCodes, digest },
       verification: { status: "confirmed", checks: [{
         path: targetPath, passed: false, error_code: null, exit_code: 1,
-        stderr: "SyntaxError: Unexpected token"
+        sourceSha256, stderr: "SyntaxError: Unexpected token"
       }] }
     } }
   };
   const accepted = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
   assert.deepEqual(accepted, {
     status: "confirmed", base_sha: baseSha, target_path: targetPath,
-    finding_code: "critical_source_syntax_invalid", digest
+    finding_code: "critical_source_syntax_invalid", digest,
+    targets: [{
+      target_path: targetPath, finding_code: "critical_source_syntax_invalid",
+      source_sha256: sourceSha256
+    }]
   });
   assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha: "b".repeat(40), findings }), null);
   const tampered = structuredClone(taskResult);
   tampered.result.evidence.diagnostic.digest = "d".repeat(64);
   assert.equal(resolveConfirmedGithubNativeDiagnostic(tampered, { baseSha, findings }), null);
+  const hashMismatch = structuredClone(taskResult);
+  hashMismatch.result.evidence.verification.checks[0].sourceSha256 = "e".repeat(64);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(hashMismatch, { baseSha, findings }), null);
   assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, {
-    baseSha, findings: [{ severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/other.mjs" }]
+    baseSha, findings: [{ severity: "high", code: "critical_source_syntax_invalid", targetPath: "src/other.mjs" }]
   }), null);
   const inconclusive = structuredClone(taskResult);
   inconclusive.result.evidence.verification.status = "inconclusive";
