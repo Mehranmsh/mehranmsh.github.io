@@ -52,17 +52,20 @@ export function groupDiagnosticFindings(findings = []) {
         }, {})),
         ...(typeof finding.inlineScriptSha256 === "string" && /^[a-f0-9]{64}$/.test(finding.inlineScriptSha256)
           ? { inlineScriptSha256: finding.inlineScriptSha256 } : {}),
-        ...(typeof finding.scriptModule === "boolean" ? { scriptModule: finding.scriptModule } : {}),
-        ...(Array.isArray(finding.controlEvidence) ? finding.controlEvidence
-          .filter(control => Number.isSafeInteger(control?.controlIndex) && control.controlIndex > 0 &&
-            typeof control.tag === "string" && /^[a-f0-9]{64}$/.test(String(control.sourceSha256 || "")))
-          .slice(0, 40).map(control => ({
+        ...(typeof finding.scriptModule === "boolean" ? { scriptModule: finding.scriptModule } : {})
+      });
+      if (Array.isArray(finding.controlEvidence)) {
+        for (const control of finding.controlEvidence.slice(0, 40)) {
+          if (!Number.isSafeInteger(control?.controlIndex) || control.controlIndex < 1 ||
+              typeof control.tag !== "string" || !/^[a-f0-9]{64}$/.test(String(control.sourceSha256 || ""))) continue;
+          group.findingTargets.push({
             code, targetPath: finding.targetPath, targetKind: "source", severity,
             controlIndex: control.controlIndex, controlTag: control.tag,
             ...(typeof control.id === "string" ? { controlId: control.id } : {}),
             controlSourceSha256: control.sourceSha256
-          })) : [])
-      });
+          });
+        }
+      }
     }
     if (typeof finding.testTargetPath === "string" && finding.testTargetPath.length <= 240) {
       group.affectedTargets.add(finding.testTargetPath);
