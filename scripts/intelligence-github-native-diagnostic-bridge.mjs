@@ -98,7 +98,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       (!selectedJsonFinding || /\.json$/i.test(finding.targetPath)))
     .map(finding => finding.targetPath))].sort();
   // Keep each repair mission bounded, but enqueue every target in FIFO batches.
-  const deterministicBatches = exactCode && deterministicCode
+  const deterministicBatches = exactCode && exactCode === deterministicCode
     ? Array.from({ length: Math.ceil(exactTargets.length / 4) }, (_, index) => exactTargets.slice(index * 4, index * 4 + 4))
     : [];
   const batchTargets = deterministicBatches[0] || [];
