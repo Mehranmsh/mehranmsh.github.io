@@ -6,7 +6,7 @@
  * the claim boundary. No network, D1, AI, shell execution, or auto-merge.
  */
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 
@@ -249,7 +249,7 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
     // A previous process may have written the terminal record and stopped
     // before retiring its lease file. Never resurrect terminal work.
     if (["completed", "failed"].includes(task.status) || terminalPaths.some(existsSync)) {
-      renameSync(path, path + ".terminal-reconciled");
+      unlinkSync(path);
       continue;
     }
     const expiry = Date.parse(task.lease_expires_at || "");
@@ -264,7 +264,7 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
     };
     const destination = join(dir(nextStatus), task.id + ".json");
     writeAtomic(destination, next);
-    renameSync(path, path + ".recovered");
+    unlinkSync(path);
     recovered.push({ taskId: task.id, status: nextStatus });
   }
   return recovered;
@@ -282,14 +282,14 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
         ...task, status: "failed", last_error_code: "task_base_sha_stale",
         stale_against_base_sha: baseSha
       });
-      renameSync(path, path + ".stale");
+      unlinkSync(path);
       continue;
     }
     const validation = validateGithubNativeTask(task);
     if (!validation.valid) {
       const failed = { ...task, status: "failed", last_error_code: validation.reason };
       writeAtomic(join(dir("failed"), task.id + ".json"), failed);
-      renameSync(path, path + ".rejected");
+      unlinkSync(path);
       continue;
     }
     const leased = {
@@ -325,7 +325,7 @@ function finishGithubNativeTask(taskId, leaseToken, status, result = {}) {
   };
   const destination = join(dir(status), taskId + ".json");
   writeAtomic(destination, completed);
-  renameSync(path, path + ".finished");
+  unlinkSync(path);
   return { updated: true, taskId, status, path: destination };
 }
 
