@@ -428,8 +428,9 @@ export function executeGithubNativeTask(task) {
         if (candidate && typeof referencedTargetPath === "string" &&
             typeof referenceSource === "string" && Number.isSafeInteger(referenceIndex) &&
             referenceIndex > 0 &&
-            (codes[0] === "html_script_target_missing" ||
-              (typeof referenceTag === "string" && typeof referenceAttribute === "string"))) {
+            (codes[0] === "html_script_target_missing"
+              ? referenceTag === "script" && referenceAttribute === "src"
+              : typeof referenceTag === "string" && typeof referenceAttribute === "string")) {
           const pageSource = readFileSync(safeFile(candidate.path), "utf8");
           const references = codes[0] === "html_script_target_missing"
             ? extractExternalHtmlScripts([candidate.path], () => pageSource)
@@ -442,8 +443,9 @@ export function executeGithubNativeTask(task) {
             !targetRelative.startsWith(".." + "/") && !targetRelative.startsWith("/"));
           const exact = reference && reference.targetPath === referencedTargetPath &&
             reference.source === referenceSource &&
-            (codes[0] !== "html_media_target_missing" ||
-              (reference.tag === referenceTag && reference.attribute === referenceAttribute));
+            (codes[0] === "html_script_target_missing"
+              ? referenceTag === "script" && referenceAttribute === "src"
+              : reference.tag === referenceTag && reference.attribute === referenceAttribute);
           const missing = contained && exact && !existsSync(targetAbsolute);
           const sourceSha256 = createHash("sha256").update(pageSource).digest("hex");
           verification = exact && contained ? {
