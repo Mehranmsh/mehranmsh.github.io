@@ -399,38 +399,31 @@ test("multi-finding repair selects one bounded target and prefers deterministic 
 });
 
 
-test("allowlisted Python syntax findings enter AI repair while JSON config remains manual review", () => {
-  const python = classifyGithubNativeFinding({
-    severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/tool.py"
-  });
-  assert.equal(python.lane, "ai_assisted");
-  assert.equal(python.automated, true);
-
+test("allowlisted Python and JSON findings enter AI repair while protected targets remain manual review", () => {
   for (const finding of [
-    { severity: "high", code: "repository_json_invalid", targetPath: "scripts/settings.json" },
+    { severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/tool.py" },
+    { severity: "high", code: "repository_json_invalid", targetPath: "scripts/settings.json" }
+  ]) {
+    const classification = classifyGithubNativeFinding(finding);
+    assert.equal(classification.lane, "ai_assisted");
+    assert.equal(classification.automated, true);
+  }
+  for (const finding of [
     { severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/quality-check.py" },
     { severity: "high", code: "repository_json_invalid", targetPath: "scripts/secrets.json" }
-  ]) {
-    assert.equal(classifyGithubNativeFinding(finding).lane, "manual_review");
-  }
+  ]) assert.equal(classifyGithubNativeFinding(finding).lane, "manual_review");
 });
 
 
-test("single allowlisted Python syntax failure becomes AI repair while JSON config stays manual review", () => {
+test("single allowlisted JSON syntax failure becomes quota-gated AI repair", () => {
   const baseSha = "c".repeat(40);
-  const python = buildGithubNativeSelfRepairMission({
-    baseSha, findings: [{ severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/tool.py", detail: "invalid syntax" }]
-  });
   const json = buildGithubNativeSelfRepairMission({
     baseSha, findings: [{ severity: "high", code: "repository_json_invalid", targetPath: "scripts/settings.json", detail: "unexpected token" }]
   });
-  assert.equal(python.mission.mode, "bounded_app_repair");
-  assert.equal(python.mission.scope.ai_patch_allowed, true);
-  assert.equal(python.mission.ai_required, true);
-  assert.equal(python.mission.d1_required, false);
-  assert.equal(json.mission.mode, "read_only_diagnostic");
-  assert.equal(json.mission.ai_required, false);
-  assert.equal(json.mission.scope.ai_patch_allowed, undefined);
+  assert.equal(json.mission.mode, "bounded_app_repair");
+  assert.equal(json.mission.scope.ai_patch_allowed, true);
+  assert.equal(json.mission.ai_required, true);
+  assert.equal(json.mission.d1_required, false);
   assert.match(json.mission.objective, /settings\.json/);
 });
 
