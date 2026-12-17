@@ -116,7 +116,6 @@ export function isAllowedInspectionPath(path) {
       path.split("/").some(part => !part || part === "." || part === "..") ||
       FORBIDDEN_INSPECTION_PATH.test(path) ||
       (/\.(?:mjs|js|cjs|jsx|ts|tsx|html|css|json|jsonc|py|yml|yaml|toml|sh|md|txt|xml|svg)$/i.test(path) === false)) return false;
-       !(path.startsWith("docs/") && /\.(?:md|txt)$/i.test(path)))) return false;
   return true;
 }
 
