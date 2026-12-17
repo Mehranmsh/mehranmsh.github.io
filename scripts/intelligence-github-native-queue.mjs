@@ -229,7 +229,13 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         ? { failureCode: item.failureCode } : {}),
       detail: String(item.detail || "").slice(0, 240),
       ...(typeof item.targetPath === "string" ? { targetPath: item.targetPath } : {}),
-      ...(typeof item.missingSpecifier === "string" ? { missingSpecifier: item.missingSpecifier.slice(0, 180) } : {})
+      ...(typeof item.missingSpecifier === "string" ? { missingSpecifier: item.missingSpecifier.slice(0, 180) } : {}),
+      ...(typeof item.referencedTargetPath === "string" ? { referencedTargetPath: item.referencedTargetPath.slice(0, 240) } : {}),
+      ...(typeof item.referenceSource === "string" ? { referenceSource: item.referenceSource.slice(0, 240) } : {}),
+      ...(typeof item.referenceTag === "string" ? { referenceTag: item.referenceTag.slice(0, 32) } : {}),
+      ...(typeof item.referenceAttribute === "string" ? { referenceAttribute: item.referenceAttribute.slice(0, 32) } : {}),
+      ...(Number.isSafeInteger(item.referenceIndex) && item.referenceIndex >= 0 ? { referenceIndex: item.referenceIndex } : {}),
+      ...(Number.isSafeInteger(item.inlineStyleIndex) && item.inlineStyleIndex >= 0 ? { inlineStyleIndex: item.inlineStyleIndex } : {})
     })),
     status: "queued",
     d1_required: false,
