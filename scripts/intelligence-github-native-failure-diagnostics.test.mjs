@@ -364,7 +364,8 @@ test("recognizes isolated test suite failures from the bounded test-authoring ex
   }], { nowMs: Date.parse("2026-12-16T11:00:00.000Z") });
   assert.equal(result.recordsWithoutRecognizedFailure, 0);
   assert.deepEqual(result.failures[0].failedChecks, ["isolated_test_authoring_failed"]);
-  assert.equal(result.findings[0].targetPath, "scripts/application.mjs");
+  assert.equal(result.findings[0].targetPath, undefined);
+  assert.equal(result.findings[0].testTargetPath, "scripts/application.test.mjs");
 });
 
 test("classifies bounded test-authoring validation and AI policy failures", () => {
