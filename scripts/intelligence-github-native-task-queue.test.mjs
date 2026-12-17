@@ -60,6 +60,44 @@ test("syntax diagnostics require one exact allowlisted JavaScript target", () =>
   }), /invalid_exact_diagnostic_target_path/);
 });
 
+test("HTML and CSS diagnostic evidence accepts exact source extensions", () => {
+  const cases = [
+    {
+      id: "css-evidence", code: "css_asset_target_missing",
+      targetPath: "assets/css/main.css",
+      extra: { referencedTargetPath: "assets/images/missing.svg", referenceSource: "../images/missing.svg", referenceIndex: 1 }
+    },
+    {
+      id: "html-media-evidence", code: "html_media_target_missing",
+      targetPath: "pages/home.html",
+      extra: { referencedTargetPath: "pages/images/missing.png", referenceSource: "./images/missing.png", referenceTag: "img", referenceAttribute: "src", referenceIndex: 1 }
+    },
+    {
+      id: "html-script-evidence", code: "html_script_target_missing",
+      targetPath: "pages/home.html",
+      extra: { referencedTargetPath: "pages/js/missing.js", referenceSource: "./js/missing.js", referenceIndex: 1 }
+    },
+    {
+      id: "inline-script-evidence", code: "embedded_html_script_syntax_invalid",
+      targetPath: "pages/home.html",
+      extra: { inlineScriptIndex: 1, inlineScriptSha256: "b".repeat(64), scriptModule: false }
+    }
+  ];
+  for (const item of cases) {
+    const valid = createGithubNativeTask({
+      id: item.id, idempotency_key: item.id, title: "Verify exact HTML or CSS evidence",
+      objective: "Validate a path-scoped HTML or CSS diagnostic evidence record.",
+      action_type: "diagnostic_finding_inspection",
+      payload: { paths: [item.targetPath], diagnostic: {
+        rootCauseKey: item.code, findingCodes: [item.code], severity: "high",
+        targetPath: item.targetPath, digest: "c".repeat(64), ...item.extra
+      }},
+      base_sha: sha
+    });
+    assert.equal(validateGithubNativeTask(valid).valid, true, item.code);
+  }
+});
+
 test("diagnostic queue preserves only the explicit isolated test-authoring failure code", () => {
   const valid = createGithubNativeTask({
     id: "test-authoring-diagnostic", idempotency_key: "test-authoring-diagnostic-idem",
