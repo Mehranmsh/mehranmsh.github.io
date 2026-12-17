@@ -112,7 +112,7 @@ function walkTestFiles(root, rootPath, files, scan) {
     path => SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && isAllowedInspectionPath(path) && isTestSourcePath(path));
 }
 
-function isRegularTestCandidate(root, candidate, testScan) {
+function isRegularInspectionFile(root, candidate, testScan) {
   if (!isAllowedInspectionPath(candidate)) return false;
   try {
     const stat = lstatSync(join(root, candidate));
@@ -152,11 +152,21 @@ function collectAggregateTestCoverage(root, testFiles, sourceSet, testScan) {
   return covered;
 }
 
-function workflowSignals(path) {
+function workflowSignals(path, root, scan) {
   if (!existsSync(path)) return { exists: false, scheduled: false, cron: [] };
-  const source = readFileSync(path, "utf8");
-  const cron = [...source.matchAll(/cron:\s*["']([^"']+)["']/g)].map(match => match[1]);
-  return { exists: true, scheduled: /\bschedule\s*:/.test(source), cron };
+  try {
+    const stat = lstatSync(path);
+    if (!stat.isFile() || stat.isSymbolicLink()) {
+      recordScanError(scan, root, path, new Error("workflow_not_regular_file"), "lstat");
+      return { exists: true, scheduled: false, cron: [] };
+    }
+    const source = readFileSync(path, "utf8");
+    const cron = [...source.matchAll(/cron:\s*["']([^"']+)["']/g)].map(match => match[1]);
+    return { exists: true, scheduled: /\bschedule\s*:/.test(source), cron };
+  } catch (error) {
+    recordScanError(scan, root, path, error, "readFile");
+    return { exists: true, scheduled: false, cron: [] };
+  }
 }
 
 export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() } = {}) {
@@ -164,7 +174,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
   const sourceScan = { readErrors: [], truncated: false };
   for (const directory of SOURCE_ROOTS) walkSources(join(root, directory), root, files, sourceScan);
   for (const path of ENTRY_FILES) {
-    if (existsSync(join(root, path)) && !files.includes(path)) files.push(path);
+    if (isRegularInspectionFile(root, path, sourceScan) && !files.includes(path)) files.push(path);
   }
   files.sort();
 
@@ -178,7 +188,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
   for (const path of files) {
     const capability = classifyCapability(path);
     capabilities.set(capability, (capabilities.get(capability) || 0) + 1);
-    const hasTest = pairedTestCandidates(path).some(candidate => isRegularTestCandidate(root, candidate, testScan)) ||
+    const hasTest = pairedTestCandidates(path).some(candidate => isRegularInspectionFile(root, candidate, testScan)) ||
       aggregateTestCoverage.has(path);
     if (!hasTest) {
       let sourceHasExports = false;
@@ -199,8 +209,8 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
   }
 
   const missingCore = CORE_REQUIREMENTS.filter(item => !existsSync(join(root, item.path)));
-  const diagnosisWorkflow = workflowSignals(join(root, ".github/workflows/intelligence-github-native.yml"));
-  const repairWorkflow = workflowSignals(join(root, ".github/workflows/intelligence-github-native-bounded-repair.yml"));
+  const diagnosisWorkflow = workflowSignals(join(root, ".github/workflows/intelligence-github-native.yml"), root, sourceScan);
+  const repairWorkflow = workflowSignals(join(root, ".github/workflows/intelligence-github-native-bounded-repair.yml"), root, sourceScan);
   const scheduleGaps = [];
   if (!diagnosisWorkflow.scheduled || !diagnosisWorkflow.cron.includes("20 * * * *")) {
     scheduleGaps.push({ id: "hourly_diagnosis_schedule", priority: "high", reason: "Expected hourly GitHub-native diagnosis schedule is missing or changed." });
