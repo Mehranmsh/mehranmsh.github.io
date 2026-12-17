@@ -270,11 +270,21 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
   return recovered;
 }
 
-export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 * 1000 } = {}) {
+export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 * 1000, baseSha = "" } = {}) {
   ensureDirs();
   recoverExpiredGithubNativeTaskLeases({ now });
   for (const path of taskFiles("queued")) {
     const task = readJson(path);
+    // Retire stale-base work before claiming a task. Otherwise one obsolete
+    // task consumes an entire scheduled executor run and delays fresh diagnosis.
+    if (SHA.test(baseSha) && task.base_sha !== baseSha) {
+      writeAtomic(join(dir("failed"), task.id + ".json"), {
+        ...task, status: "failed", last_error_code: "task_base_sha_stale",
+        stale_against_base_sha: baseSha
+      });
+      renameSync(path, path + ".stale");
+      continue;
+    }
     const validation = validateGithubNativeTask(task);
     if (!validation.valid) {
       const failed = { ...task, status: "failed", last_error_code: validation.reason };
