@@ -265,9 +265,14 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
   const queuedMissions = listGithubNativeMissions("queued");
   const isRepairIntent = entry => {
     const mission = entry?.mission || {};
-    const actions = Array.isArray(mission.scope?.allowed_actions) ? mission.scope.allowed_actions : [];
+    const scope = mission.scope || {};
+    // Test-authoring is a separate maintenance lane. It also proposes a patch,
+    // but its mission contract is not the application-repair contract and must
+    // never be quarantined by this runner as an invalid repair mission.
+    if (mission.mode === "bounded_test_authoring" || scope.lane === "test_authoring") return false;
+    const actions = Array.isArray(scope.allowed_actions) ? scope.allowed_actions : [];
     return ["bounded_app_repair", "auto_classify"].includes(mission.mode) ||
-      ["bounded_app_repair", "auto_classify"].includes(mission.scope?.mode) ||
+      ["bounded_app_repair", "auto_classify"].includes(scope.mode) ||
       actions.includes("propose_code_patch");
   };
   // Invalid patch-intent records must not remain invisible in the queue forever.
