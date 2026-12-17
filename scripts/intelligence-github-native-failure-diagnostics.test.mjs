@@ -364,7 +364,8 @@ test("recognizes isolated test suite failures from the bounded test-authoring ex
   }], { nowMs: Date.parse("2026-12-16T11:00:00.000Z") });
   assert.equal(result.recordsWithoutRecognizedFailure, 0);
   assert.deepEqual(result.failures[0].failedChecks, ["isolated_test_authoring_failed"]);
-  assert.equal(result.findings[0].targetPath, "scripts/application.mjs");
+  assert.equal(result.findings[0].targetPath, undefined);
+  assert.equal(result.findings[0].testTargetPath, "scripts/application.test.mjs");
 });
 
 test("classifies bounded test-authoring validation and AI policy failures", () => {
@@ -579,23 +580,33 @@ test("recent failure findings preserve only allowlisted non-test repair targets"
 });
 
 
-test("failed test-authoring missions expose the validated source target for diagnosis", () => {
+test("test-authoring validation failures without a test artifact still cannot implicate source", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "validationfail1",
+      created_at: "2026-12-16T00:00:00.000Z",
+      scope: { source_target_path: "src/application.js" },
+      outcome: { error: "new_test_file_must_be_additive_from_line_one" }
+    }
+  }], { nowMs: Date.parse("2026-12-16T00:30:00.000Z") });
+  assert.deepEqual(result.failures[0].failedChecks, ["isolated_test_authoring_failed"]);
+  assert.equal(result.findings[0].targetPath, undefined);
+  assert.equal(result.findings[0].testTargetPath, undefined);
+});
+test("failed test-authoring missions do not promote their source target into a repair finding", () => {
   const result = analyzeRecentGithubNativeFailures([{
     mission: {
       id: "sourcetarget1",
       created_at: "2026-12-16T00:00:00.000Z",
-      scope: {
-        source_target_path: "src/application.js",
-        test_target_path: "scripts/application.test.mjs"
-      },
+      scope: { source_target_path: "src/application.js", test_target_path: "scripts/application.test.mjs" },
       outcome: { error: "isolated_new_test_not_verified_pass" }
     }
   }], { nowMs: Date.parse("2026-12-16T00:30:00.000Z") });
   assert.equal(result.failures[0].repairTargetClass, "valid_non_test_source");
-  assert.equal(result.failures[0].repairTargetPath, "src/application.js");
-  assert.equal(result.findings[0].targetPath, "src/application.js");
-  assert.equal(result.findings[0].targetKind, "source");
+  assert.equal(result.failures[0].repairTargetPath, undefined);
+  assert.equal(result.findings[0].targetPath, undefined);
+  assert.equal(result.findings[0].targetKind, undefined);
   assert.equal(result.findings[0].testTargetPath, "scripts/application.test.mjs");
   assert.equal(result.findings[0].testTargetKind, "test");
-  assert.equal(result.findings[0].detail.includes("scripts/application.test.mjs"), false);
+  assert.equal(result.findings[0].detail.includes("src/application.js"), false);
 });
