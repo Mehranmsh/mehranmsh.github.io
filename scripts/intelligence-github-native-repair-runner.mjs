@@ -52,21 +52,28 @@ export function isAllowedGithubNativeRepairTarget(path) {
     !isTestSourcePath(path);
 }
 
+function shellQuote(value) {
+  // All repository paths are passed as one literal shell argument, including
+  // spaces, Unicode, quotes, and leading dashes.
+  return "'" + String(value).replace(/'/g, "'\\''") + "'";
+}
+
 export function buildRepairTargetValidationCommand(targetPath) {
   if (!isAllowedGithubNativeRepairTarget(targetPath)) return null;
   const extension = targetPath.slice(targetPath.lastIndexOf(".")).toLowerCase();
-  if ([".mjs", ".js", ".cjs"].includes(extension)) return "node --check " + targetPath;
+  const quotedPath = shellQuote(targetPath);
+  if ([".mjs", ".js", ".cjs"].includes(extension)) return "node --check -- " + quotedPath;
   if (extension === ".py") {
-    return "python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); compile(p.read_text(encoding=\"utf-8\"), str(p), \"exec\")' " + targetPath;
+    return "python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); compile(p.read_text(encoding=\"utf-8\"), str(p), \"exec\")' " + quotedPath;
   }
   if (extension === ".json") {
-    return "node -e 'JSON.parse(require(\"node:fs\").readFileSync(process.argv[1], \"utf8\"))' " + targetPath;
+    return "node -e 'JSON.parse(require(\"node:fs\").readFileSync(process.argv[1], \"utf8\"))' " + quotedPath;
   }
   if (extension === ".html") {
-    return "python3 -c 'import pathlib,sys; from html.parser import HTMLParser; p=HTMLParser(convert_charrefs=True); p.feed(pathlib.Path(sys.argv[1]).read_text(encoding=\"utf-8\")); p.close()' " + targetPath;
+    return "python3 -c 'import pathlib,sys; from html.parser import HTMLParser; p=HTMLParser(convert_charrefs=True); p.feed(pathlib.Path(sys.argv[1]).read_text(encoding=\"utf-8\")); p.close()' " + quotedPath;
   }
   if (extension === ".css") {
-    return "node -e 'const s=require(\"node:fs\").readFileSync(process.argv[1],\"utf8\");let n=0;for(const x of s){if(x===\"{\")n++;else if(x===\"}\"&&--n<0)process.exit(1)}if(n!==0)process.exit(1)' " + targetPath;
+    return "node -e 'const s=require(\"node:fs\").readFileSync(process.argv[1],\"utf8\");let n=0;for(const x of s){if(x===\"{\")n++;else if(x===\"}\"&&--n<0)process.exit(1)}if(n!==0)process.exit(1)' " + quotedPath;
   }
   return null;
 }
