@@ -925,6 +925,7 @@ export async function generateCreateFileArtifact({
 
   const prompt = [
     "Create the missing local JavaScript file required by an existing HTML script reference.",
+    "Repair classification: evidence-backed bounded code repair.",
     "Return JSON only with exactly two string fields: summary and content.",
     "Do not return a unified diff, markdown fences, placeholders, TODO-only files, or empty content.",
     "Write a complete, minimal, production-appropriate module that satisfies the page's referenced entry point.",
