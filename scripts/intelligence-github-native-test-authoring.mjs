@@ -361,19 +361,25 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     /^[a-f0-9]{40}$/.test(String(entry.mission.base_sha || "")) &&
     entry.mission.base_sha !== baseSha
   );
+  let staleRetirementConflicts = 0;
   for (const entry of stale) {
-    moveMission(entry, "failed", {
-      success: false, error: "stale_mission_base_sha",
-      base_sha: entry.mission.base_sha, current_base_sha: baseSha,
-      finished_at: new Date().toISOString()
-    });
+    try {
+      moveMission(entry, "failed", {
+        success: false, error: "stale_mission_base_sha",
+        base_sha: entry.mission.base_sha, current_base_sha: baseSha,
+        finished_at: new Date().toISOString()
+      });
+    } catch (error) {
+      if (error?.code !== "test_authoring_terminal_record_conflict") throw error;
+      staleRetirementConflicts++;
+    }
   }
   const matching = candidates.filter(entry => entry.mission.base_sha === baseSha);
   // Never claim or fail an immutable mission from a different checkout.
   // Stale records remain durable history; only an exact-base mission executes.
   if (!matching.length) {
     return { success: true, skipped: true, reason: "no_current_base_test_authoring_mission",
-      stale_queued_missions: candidates.length };
+      stale_queued_missions: stale.length, stale_retirement_conflicts: staleRetirementConflicts };
   }
   const entry = matching[0];
   const mission = entry.mission;
