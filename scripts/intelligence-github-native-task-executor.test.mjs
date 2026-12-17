@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { createGithubNativeTask, enqueueGithubNativeTask, githubNativeTaskQueueSummary } from "./intelligence-github-native-task-queue.mjs";
 import { executeGithubNativeTask, runOneGithubNativeTask } from "./intelligence-github-native-task-executor.mjs";
@@ -324,11 +325,10 @@ test("diagnostic inspection confirms an exact Python syntax error with source ha
 }));
 
 
-test("diagnostic inspection confirms one exact unnamed HTML control at the checked-out SHA", async () => isolated(() => {
+test("diagnostic inspection confirms one exact unnamed HTML control at the checked-out SHA", () => isolated(() => {
   mkdirSync("pages", { recursive: true });
   const tag = '<input id="email">';
   writeFileSync("pages/form.html", "<form>" + tag + "</form>\\n");
-  const { createHash } = await import("node:crypto");
   const controlSourceSha256 = createHash("sha256").update(tag).digest("hex");
   const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: {
     paths: ["pages/form.html"], diagnostic: {
