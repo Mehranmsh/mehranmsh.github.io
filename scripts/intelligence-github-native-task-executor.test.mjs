@@ -305,3 +305,20 @@ test("diagnostic inspection confirms an exact missing Python relative import", (
   assert.equal(result.evidence.verification.checks[0].missing, true);
   assert.equal(result.evidence.verification.checks[0].missingSpecifier, ".missing");
 }));
+
+
+test("diagnostic inspection confirms an exact Python syntax error with source hash", () => isolated(() => {
+  writeFileSync("scripts/broken.py", "def broken(:\n    pass\n");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: {
+    paths: ["scripts/broken.py"], diagnostic: {
+      rootCauseKey: "critical_source_syntax_invalid",
+      findingCodes: ["critical_source_syntax_invalid"],
+      targetPath: "scripts/broken.py", severity: "high", digest: "c".repeat(64)
+    }
+  }});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.match(result.evidence.verification.checks[0].stderr, /SyntaxError/);
+  assert.match(result.evidence.verification.checks[0].sourceSha256, /^[a-f0-9]{64}$/);
+}));
