@@ -756,18 +756,20 @@ export function collectWorkflowFiles(
 function collectRepositoryJsonFiles(onReadError) {
   const found = [];
   const ignored = new Set([".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor", ".venv", "venv", "__pycache__", ".pytest_cache", ".turbo", ".vercel", "build", "target", "out"]);
-  const visit = path => {
+  const pending = ["."];
+  while (pending.length) {
+    const directory = pending.pop();
     let entries = [];
-    try { entries = readdirSync(path, { withFileTypes: true }); }
-    catch (error) { noteScanReadError(onReadError, path, "readdir_json_directory", error); return; }
+    try { entries = readdirSync(directory, { withFileTypes: true }); }
+    catch (error) { noteScanReadError(onReadError, directory, "readdir_json_directory", error); continue; }
     for (const entry of entries) {
-      if (entry.isDirectory() && ignored.has(entry.name)) continue;
-      const child = join(path, entry.name);
-      if (entry.isDirectory()) visit(child);
-      else if (entry.isFile() && /\.json$/i.test(entry.name)) found.push(child);
+      if (entry.isDirectory()) {
+        if (!ignored.has(entry.name)) pending.push(join(directory, entry.name));
+      } else if (entry.isFile() && /\.json$/i.test(entry.name)) {
+        found.push(join(directory, entry.name));
+      }
     }
-  };
-  visit(".");
+  }
   return [...new Set(found)].sort();
 }
 
