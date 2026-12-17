@@ -1804,7 +1804,8 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     })).digest("hex");
     if (diagnostic.digest !== expectedDigest) return null;
     return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
-      finding_code: code, digest: diagnostic.digest };
+      finding_code: code, digest: diagnostic.digest,
+      targets: [{ target_path: targetPath, finding_code: code, source_sha256: check.sourceSha256 }] };
   }
   if (code === "repository_json_invalid") {
     if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
