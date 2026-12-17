@@ -97,11 +97,14 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   // syntax and JSON suffix rules would otherwise make every target impossible.
   const selectedSyntaxFinding = exactCode === "critical_source_syntax_invalid";
   const selectedJsonFinding = exactCode === "repository_json_invalid";
+  const selectedHtmlCssFinding = ["css_asset_target_missing", "html_media_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid"].includes(exactCode);
   const exactTargets = importFinding && exactCode === importCode ? [importFinding.targetPath] : [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === exactCode &&
       typeof finding.targetPath === "string" && isQueueInspectionPath(finding.targetPath) &&
       (!selectedSyntaxFinding || /\.(?:mjs|js|cjs|py)$/.test(finding.targetPath)) &&
-      (!selectedJsonFinding || /\.json$/i.test(finding.targetPath)))
+      (!selectedJsonFinding || /\.json$/i.test(finding.targetPath)) &&
+      (!selectedHtmlCssFinding || (exactCode === "css_asset_target_missing"
+        ? /\.(?:html|css)$/i.test(finding.targetPath) : /\.html$/i.test(finding.targetPath))))
     .map(finding => finding.targetPath))].sort();
   // Keep each repair mission bounded, but enqueue every target in FIFO batches.
   const deterministicBatches = exactCode && exactCode === deterministicCode
