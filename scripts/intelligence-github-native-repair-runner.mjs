@@ -408,7 +408,11 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
     let pr;
     try {
       pr = lookup(number);
-      if (!pr || !["open", "closed"].includes(pr.state)) throw new Error("invalid_pull_request_state");
+      const normalizedState = String(pr?.state || "").toLowerCase();
+      if (!pr || !["open", "closed", "merged"].includes(normalizedState)) {
+        throw new Error("invalid_pull_request_state");
+      }
+      pr = { ...pr, state: normalizedState };
     } catch {
       summary.unavailable += 1;
       continue;
