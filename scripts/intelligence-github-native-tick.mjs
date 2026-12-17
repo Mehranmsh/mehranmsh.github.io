@@ -1456,6 +1456,8 @@ export function observeGithubNativeFindings() {
         targetPath: script.pagePath,
         referencedTargetPath: script.targetPath,
         referenceSource: script.source,
+        referenceTag: "script",
+        referenceAttribute: "src",
         referenceIndex: script.index
       });
   }
