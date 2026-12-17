@@ -179,7 +179,7 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
     timedOut, total, passed, failed, failureClass,
     runnerError: timedOut ? "timeout" : spawnFailed ? "runner_error" : null };
   const status = result.status === 0 && !result.error ? "not_reproduced"
-    : !timedOut && !spawnFailed && result.status === 1 && total > 0 && failed > 0 ? "confirmed" : "inconclusive";
+    : !timedOut && !spawnFailed && result.status === 1 && total > 0 && failed > 0 ? "test_failure_reproduced" : "inconclusive";
   return { status, checks: [check], ...(status === "inconclusive" ? {
     reason: timedOut ? "exact_test_timeout" : spawnFailed ? "exact_test_runner_error" : "test_failure_not_proven_by_tap_summary"
   } : {}) };
@@ -399,9 +399,11 @@ export function executeGithubNativeTask(task) {
         verification = verifyExactTestTarget(
           task.payload.diagnostic?.testTargetPath, task.payload.paths, task.base_sha);
       }
-      const verificationAccepted = (verification.status === "confirmed" ||
-        verification.status === "not_reproduced") &&
-        (isTestAuthoringFailure || inspected.scan_complete === true);
+      const verificationAccepted = (
+        (verification.status === "confirmed" && !isTestAuthoringFailure) ||
+        (isTestAuthoringFailure &&
+          ["test_failure_reproduced", "not_reproduced"].includes(verification.status))
+      ) && (isTestAuthoringFailure || inspected.scan_complete === true);
       if (isTestAuthoringFailure && verificationAccepted) inspected = inspect(task.payload.paths);
       const finalAccepted = verificationAccepted &&
         (!isTestAuthoringFailure || inspected.scan_complete === true);
