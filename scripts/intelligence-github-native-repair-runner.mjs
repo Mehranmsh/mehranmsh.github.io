@@ -234,20 +234,25 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
     let pr;
     try {
       pr = lookup(number);
-      if (!pr || !["open", "closed"].includes(pr.state)) throw new Error("invalid_pull_request_state");
+      const pullRequestState = String(pr?.state || "").toLowerCase();
+      if (!pr || !["open", "closed", "merged"].includes(pullRequestState)) {
+        throw new Error("invalid_pull_request_state");
+      }
     } catch {
       summary.unavailable += 1;
       continue;
     }
     summary.checked += 1;
-    if (pr.merged === true || (typeof pr.mergedAt === "string" && pr.mergedAt.length > 0)) {
+    const pullRequestState = String(pr.state || "").toLowerCase();
+    if (pullRequestState === "merged" || pr.merged === true ||
+        (typeof pr.mergedAt === "string" && pr.mergedAt.length > 0)) {
       const mergedOutcome = {
         ...outcome, success: true, repair_status: "merged", repair_merged: true,
         merged_at: pr.mergedAt || new Date().toISOString()
       };
       moveMissionState(entry, "completed", mergedOutcome);
       summary.completed += 1;
-    } else if (pr.state === "closed") {
+    } else if (pullRequestState === "closed") {
       const failedOutcome = {
         ...outcome, success: false, repair_status: "closed_unmerged",
         repair_merged: false, error: "pull_request_closed_without_merge"
