@@ -99,7 +99,7 @@ export function isSafePythonImportSpecifier(value, relativeImport = false) {
   if (typeof value !== "string" || value.length < (relativeImport ? 2 : 1) || value.length > 180) return false;
   return relativeImport
     ? /^\.+[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(value)
-    : /^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(value);
+    : /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(value);
 }
 
 export function isAllowedAutonomyDiagnosticRepairTarget(path) {
