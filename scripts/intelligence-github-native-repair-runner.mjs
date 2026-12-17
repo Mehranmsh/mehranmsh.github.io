@@ -205,10 +205,9 @@ function finishMission(entry, outcome) {
       repair_status: outcome.auto_merge_queued === true ? "awaiting_merge" : "pr_created_pending_merge",
       repair_merged: false
     };
-    moveMissionState(entry, "awaiting_merge", outcome);
-    return;
+    return moveMissionState(entry, "awaiting_merge", outcome);
   }
-  moveMissionState(entry, outcome.success === true ? "completed" : "failed", outcome);
+  return moveMissionState(entry, outcome.success === true ? "completed" : "failed", outcome);
 }
 
 /**
@@ -250,15 +249,17 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
         ...outcome, success: true, repair_status: "merged", repair_merged: true,
         merged_at: pr.mergedAt || new Date().toISOString()
       };
-      moveMissionState(entry, "completed", mergedOutcome);
-      summary.completed += 1;
+      const transition = moveMissionState(entry, "completed", mergedOutcome);
+      if (transition.persisted) summary.completed += 1;
+      else summary.unavailable += 1;
     } else if (pullRequestState === "closed") {
       const failedOutcome = {
         ...outcome, success: false, repair_status: "closed_unmerged",
         repair_merged: false, error: "pull_request_closed_without_merge"
       };
-      moveMissionState(entry, "failed", failedOutcome);
-      summary.failed += 1;
+      const transition = moveMissionState(entry, "failed", failedOutcome);
+      if (transition.persisted) summary.failed += 1;
+      else summary.unavailable += 1;
     } else {
       summary.still_open += 1;
     }
@@ -571,8 +572,15 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       repair_merged: false,
       run_id: String(runId).slice(0, 40), started_at: startedAt, finished_at: new Date().toISOString()
     };
-    finishMission(entry, outcome);
-    return outcome;
+    const transition = finishMission(entry, outcome);
+    return {
+      ...outcome,
+      mission_state_persisted: transition.persisted === true,
+      ...(transition.persisted === true ? {} : {
+        success: false,
+        error: "repair_outcome_created_but_mission_state_transition_conflicted"
+      })
+    };
   } catch (error) {
     const deferred = error?.deferred === true || [
       "ai_worker_not_configured", "ai_worker_unreachable", "ai_budget_exhausted",
@@ -614,8 +622,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       ...(providerDiagnostic ? { provider_diagnostic: providerDiagnostic } : {}),
       started_at: startedAt, finished_at: new Date().toISOString()
     };
-    finishMission(entry, outcome);
-    return outcome;
+    const transition = finishMission(entry, outcome);
+    return { ...outcome, mission_state_persisted: transition.persisted === true };
   } finally {
     if (workspace) {
       try { run("git", ["worktree", "remove", "--force", workspace], { allowFailure: true }); } catch {}
