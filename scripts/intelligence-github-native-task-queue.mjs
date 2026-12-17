@@ -59,7 +59,7 @@ function validatePayload(actionType, payload) {
           !payload.diagnostic.failureCodes.every(code => code === "isolated_test_authoring_failed"))) ||
         !["critical", "high", "medium", "low", "info"].includes(payload.diagnostic.severity) ||
         !/^[a-f0-9]{64}$/.test(payload.diagnostic.digest || "")) return "invalid_diagnostic_finding_payload";
-    const htmlCssFindingCodes = new Set(["css_asset_target_missing", "html_media_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid", "html_control_accessible_name_missing"]);
+    const htmlCssFindingCodes = new Set(["css_asset_target_missing", "html_media_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid"]);
     const htmlCssFinding = payload.diagnostic.findingCodes.length === 1 && htmlCssFindingCodes.has(payload.diagnostic.findingCodes[0]);
     const deterministicRuleCodes = new Set([
       "standalone_debugger_statement", "single_trailing_whitespace_line",
