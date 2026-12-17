@@ -295,16 +295,54 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       throw new Error("repair_requires_one_to_four_allowlisted_target_paths");
     }
     const targetPath = targetPaths[0];
+    const createFileOperation = mission.scope?.operation === "create_file";
     const checkoutRoot = realpathSync(process.cwd());
     const currentSources = new Map();
-    for (const path of targetPaths) {
-      const checkoutPath = join(checkoutRoot, path);
-      const checkoutRealPath = realpathSync(checkoutPath);
-      const checkoutStat = lstatSync(checkoutPath);
-      if (!checkoutRealPath.startsWith(checkoutRoot + sep) || !checkoutStat.isFile() || checkoutStat.isSymbolicLink()) {
-        throw new Error("target_must_be_regular_file_inside_checkout");
+    if (createFileOperation) {
+      const evidence = mission.scope?.create_file_evidence;
+      const ownerPath = evidence?.owner_path;
+      if (mission.diagnostic_verification?.finding_code !== "html_script_target_missing" ||
+          targetPaths.length !== 1 || typeof ownerPath !== "string" ||
+          ownerPath !== mission.diagnostic_verification?.target_path ||
+          !isAllowedPatchPath(ownerPath) || !/\.html?$/i.test(ownerPath) ||
+          isTestSourcePath(ownerPath)) throw new Error("create_file_owner_scope_invalid");
+      const ownerCheckoutPath = join(checkoutRoot, ownerPath);
+      const ownerRealPath = realpathSync(ownerCheckoutPath);
+      const ownerStat = lstatSync(ownerCheckoutPath);
+      if (!ownerRealPath.startsWith(checkoutRoot + sep) || !ownerStat.isFile() || ownerStat.isSymbolicLink()) {
+        throw new Error("create_file_owner_must_be_regular_file");
       }
-      currentSources.set(path, readFileSync(checkoutRealPath, "utf8"));
+      const ownerSource = readFileSync(ownerRealPath, "utf8");
+      const ownerSha256 = createHash("sha256").update(ownerSource, "utf8").digest("hex");
+      if (ownerSha256 !== evidence.owner_sha256 ||
+          ownerSha256 !== mission.diagnostic_verification?.owner_sha256) {
+        throw new Error("create_file_owner_hash_mismatch");
+      }
+      const matchingReference = extractExternalHtmlScripts([ownerPath], () => ownerSource).find(script =>
+        script.index === evidence.reference_index &&
+        script.source === evidence.reference_source &&
+        script.targetPath === targetPath
+      );
+      if (!matchingReference) throw new Error("create_file_reference_evidence_mismatch");
+      const targetCheckoutPath = join(checkoutRoot, targetPath);
+      if (existsSync(targetCheckoutPath)) throw new Error("create_target_already_exists");
+      const parentPath = join(checkoutRoot, targetPath.slice(0, targetPath.lastIndexOf("/")) || ".");
+      const parentRealPath = realpathSync(parentPath);
+      const parentStat = lstatSync(parentPath);
+      if (!parentRealPath.startsWith(checkoutRoot) || !parentStat.isDirectory() || parentStat.isSymbolicLink()) {
+        throw new Error("create_target_parent_not_safe");
+      }
+      currentSources.set(ownerPath, ownerSource);
+    } else {
+      for (const path of targetPaths) {
+        const checkoutPath = join(checkoutRoot, path);
+        const checkoutRealPath = realpathSync(checkoutPath);
+        const checkoutStat = lstatSync(checkoutPath);
+        if (!checkoutRealPath.startsWith(checkoutRoot + sep) || !checkoutStat.isFile() || checkoutStat.isSymbolicLink()) {
+          throw new Error("target_must_be_regular_file_inside_checkout");
+        }
+        currentSources.set(path, readFileSync(checkoutRealPath, "utf8"));
+      }
     }
     const currentSource = currentSources.get(targetPath);
     const batchRuleId = mission.scope?.deterministic_rule_id;
@@ -321,9 +359,18 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       if (mission.scope?.ai_patch_allowed !== true || targetPaths.length !== 1) {
         throw new Error("ai_repair_scope_not_approved");
       }
+      const createEvidence = mission.scope?.create_file_evidence;
       const generated = await generateGithubNativeAIProposal({
         baseSha, objective: mission.objective, targetPaths,
         findingCode: mission.diagnostic_verification?.finding_code,
+        ...(createFileOperation ? { createFileEvidence: {
+          ownerPath: createEvidence.owner_path,
+          ownerSha256: createEvidence.owner_sha256,
+          referenceSource: createEvidence.reference_source,
+          referenceTag: createEvidence.reference_tag,
+          referenceAttribute: createEvidence.reference_attribute,
+          referenceIndex: createEvidence.reference_index
+        } } : {}),
         attempt: Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0
       });
       if (!generated.ok) {
@@ -337,8 +384,9 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       }
       proposal = {
         ok: true,
+        operation: createFileOperation ? "create_file" : "patch",
         summary: generated.artifact.summary,
-        diff: generated.artifact.diff,
+        ...(createFileOperation ? { createFile: generated.artifact.createFile } : { diff: generated.artifact.diff }),
         artifact_sha256: generated.artifactSha256,
         artifact_path: generated.artifactPath,
         request_id: generated.requestId
@@ -359,19 +407,34 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         ? "repair_requires_manual_review:" + String(route.reason || "unsupported_deterministic_change")
         : "repair_route_rejected:" + String(route.reason || route.mode));
     }
-    const applied = targetPaths.length > 1
-      ? applyValidatedPatchesInMemory({
-          baseSha, expectedBaseSha: baseSha, summary: proposal.summary,
-          files: proposal.files.map(file => ({
-            targetPath: file.targetPath,
-            source: currentSources.get(file.targetPath),
-            diff: file.diff
-          }))
+    const applied = createFileOperation
+      ? applyValidatedCreateFileInMemory({
+          baseSha, expectedBaseSha: baseSha,
+          existingPaths: [],
+          proposal: {
+            baseSha, targetPath,
+            ownerPath: proposal.createFile?.ownerPath,
+            ownerSha256: proposal.createFile?.ownerSha256,
+            referenceSource: proposal.createFile?.referenceSource,
+            referenceTag: proposal.createFile?.referenceTag,
+            referenceAttribute: proposal.createFile?.referenceAttribute,
+            referenceIndex: proposal.createFile?.referenceIndex,
+            content: proposal.createFile?.content
+          }
         })
-      : applyValidatedPatchInMemory({
-          baseSha, expectedBaseSha: baseSha, source: currentSource, targetPath,
-          summary: proposal.summary, diff: proposal.diff
-        });
+      : (targetPaths.length > 1
+        ? applyValidatedPatchesInMemory({
+            baseSha, expectedBaseSha: baseSha, summary: proposal.summary,
+            files: proposal.files.map(file => ({
+              targetPath: file.targetPath,
+              source: currentSources.get(file.targetPath),
+              diff: file.diff
+            }))
+          })
+        : applyValidatedPatchInMemory({
+            baseSha, expectedBaseSha: baseSha, source: currentSource, targetPath,
+            summary: proposal.summary, diff: proposal.diff
+          }));
     if (!applied.ok || (targetPaths.length === 1
         ? typeof applied.content !== "string"
         : !Array.isArray(applied.files) || applied.files.length !== targetPaths.length)) {
