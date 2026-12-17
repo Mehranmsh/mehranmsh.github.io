@@ -2004,7 +2004,8 @@ export function runGithubNativeIntelligenceTick(options = {}) {
         ? diagnosticVerification.targets : [{ target_path: diagnosticVerification.target_path,
             finding_code: diagnosticVerification.finding_code }];
       const verifiedFindings = observed.findings.filter(item =>
-        verifiedTargets.some(target => item?.code === target.finding_code &&
+        verifiedTargets.some(target =>
+          (item?.code === target.finding_code || item?.failureCode === target.finding_code) &&
           item?.targetPath === target.target_path)
       );
       const planned = buildGithubNativeSelfRepairMission({
