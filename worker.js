@@ -8443,7 +8443,7 @@ export default {
                 jsonSchema: responseSchema || (createFileRequest ? buildCreateFileResponseSchema() : buildPatchGenerationResponseSchema({ multiFile })), temperature, maxTokens,
                 cloudflareReservation: multiRequest ? 180 : 100,
                 automatic: env?.MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED !== "true",
-                operation: createFileRequest ? "create_file_proposal" : "patch_proposal"
+                operation: "patch_proposal"
               });
               const text = extractPatchModelText(routed?.result);
               if (typeof text !== "string" || !text.trim()) {
