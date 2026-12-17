@@ -242,3 +242,37 @@ test("bridges exact JSON and import findings into provenance-bound inspection ta
     }
   }
 });
+
+
+test("queues an exact per-control HTML diagnostic inspection task", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-html-control-bridge-"));
+  try {
+    process.chdir(root);
+    const baseSha = "a".repeat(40);
+    const result = buildDiagnosticInspectionTask({ runId: "65002", diagnostics: {
+      baseSha, findingGroups: [{
+        rootCauseKey: "finding:html_control_accessible_name_missing",
+        maxSeverity: "medium",
+        findingCodes: ["html_control_accessible_name_missing"],
+        affectedTargets: ["pages/form.html"],
+        findingTargets: [{
+          code: "html_control_accessible_name_missing",
+          targetPath: "pages/form.html", severity: "medium",
+          controlIndex: 2, controlTag: "input", controlId: "email",
+          controlSourceSha256: "c".repeat(64)
+        }]
+      }]
+    }});
+    assert.equal(result.queued, true);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.deepEqual(task.payload.paths, ["pages/form.html"]);
+    assert.equal(task.payload.diagnostic.findingCodes[0], "html_control_accessible_name_missing");
+    assert.equal(task.payload.diagnostic.controlIndex, 2);
+    assert.equal(task.payload.diagnostic.controlTag, "input");
+    assert.equal(task.payload.diagnostic.controlSourceSha256, "c".repeat(64));
+    assert.equal(task.requires_ai, false);
+    assert.equal(task.requires_d1, false);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
