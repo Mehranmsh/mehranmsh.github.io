@@ -1842,7 +1842,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     const referenceIndex = diagnostic.referenceIndex;
     const inlineStyleIndex = diagnostic.inlineStyleIndex;
     if (targetPaths.length !== 1 || typeof targetPath !== "string" ||
-        !isAllowedInspectionPath(targetPath) || !/\\.(?:html|css)$/i.test(targetPath) ||
+        !isAllowedInspectionPath(targetPath) || !/\.(?:html|css)$/i.test(targetPath) ||
         typeof referencedTargetPath !== "string" || typeof referenceSource !== "string" ||
         !Number.isSafeInteger(referenceIndex) || referenceIndex < 1 ||
         (inlineStyleIndex !== undefined &&
@@ -1884,7 +1884,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     const referenceTag = diagnostic.referenceTag;
     const referenceAttribute = diagnostic.referenceAttribute;
     if (targetPaths.length !== 1 || typeof targetPath !== "string" ||
-        !isAllowedInspectionPath(targetPath) || !/\\.html$/i.test(targetPath) ||
+        !isAllowedInspectionPath(targetPath) || !/\.html$/i.test(targetPath) ||
         typeof referencedTargetPath !== "string" || typeof referenceSource !== "string" ||
         !Number.isSafeInteger(referenceIndex) || referenceIndex < 1 ||
         (code === "html_media_target_missing" &&
@@ -1928,7 +1928,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     const scriptSha = diagnostic.inlineScriptSha256;
     const moduleScript = diagnostic.scriptModule;
     if (targetPaths.length !== 1 || typeof targetPath !== "string" ||
-        !isAllowedInspectionPath(targetPath) || !/\\.html$/i.test(targetPath) ||
+        !isAllowedInspectionPath(targetPath) || !/\.html$/i.test(targetPath) ||
         !Number.isSafeInteger(scriptIndex) || scriptIndex < 1 ||
         !/^[a-f0-9]{64}$/.test(String(scriptSha || "")) ||
         typeof moduleScript !== "boolean") return null;
