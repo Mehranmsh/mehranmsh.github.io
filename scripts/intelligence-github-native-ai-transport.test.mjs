@@ -277,6 +277,25 @@ test("allows an explicitly allowlisted JSON application target through the AI tr
   assert.equal(JSON.parse(request.options.body).targetPath, targetPath);
 });
 
+test("allows an explicitly allowlisted HTML page through the quota-gated repair transport", async () => {
+  const targetPath = "pages/home.html";
+  const payload = await validPayload({ targetPath });
+  let request;
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE,
+    objective: "Repair the confirmed embedded JavaScript syntax error in this HTML page.",
+    targetPaths: [targetPath],
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example/", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.artifact.targetPath, targetPath);
+  assert.equal(JSON.parse(request.options.body).targetPath, targetPath);
+});
+
 test("test-authoring transport sends the explicit lane and verifies only its test target", async () => {
   const objective = "Add deterministic regression tests for the observed module contracts.";
   const payload = await validPayload({ lane: "test_authoring", targetPath: TEST_TARGET, objective });
