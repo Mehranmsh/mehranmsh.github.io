@@ -79,18 +79,13 @@ export function isConditionallyQuotaGatedGithubNativeRepairWorkflow(path, source
 export function isBlockingGithubNativeRepairWorkPackage(entry = {}) {
   const mission = entry?.mission && typeof entry.mission === "object" ? entry.mission : entry;
   const scope = mission?.scope || {};
+  // Test-authoring is a separate queue lane. Even malformed entries in that
+  // lane must not starve application repair; the dedicated test-authoring
+  // executor quarantines invalid records before attempting execution.
+  const testAuthoringIntent = mission?.mode === "bounded_test_authoring" ||
+    scope.lane === "test_authoring";
+  if (testAuthoringIntent) return false;
   const actions = Array.isArray(scope.allowed_actions) ? scope.allowed_actions : [];
-  const targetPath = typeof scope.test_target_path === "string" ? scope.test_target_path : "";
-  const sourcePath = typeof scope.source_target_path === "string" ? scope.source_target_path : "";
-  const expectedSourcePath = targetPath.replace(/\.test(\.mjs|\.cjs|\.js)$/, "$1");
-  const validTestAuthoringMission = mission?.mode === "bounded_test_authoring" &&
-    mission?.status === "queued" && mission?.ai_required === true &&
-    mission?.d1_required === false && scope.lane === "test_authoring" &&
-    actions.includes("propose_code_patch") &&
-    isAllowedTestAuthoringTarget(targetPath) &&
-    sourcePath === expectedSourcePath &&
-    isAllowedInspectionPath(sourcePath) && !isTestSourcePath(sourcePath);
-  if (validTestAuthoringMission) return false;
   const requestsPatch = ["bounded_app_repair", "auto_classify"].includes(mission?.mode) ||
     ["bounded_app_repair", "auto_classify"].includes(scope.mode) ||
     actions.includes("propose_code_patch");
