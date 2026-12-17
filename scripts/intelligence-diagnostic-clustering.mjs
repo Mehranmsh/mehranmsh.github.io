@@ -52,13 +52,13 @@ export function groupDiagnosticFindings(findings = []) {
     rootCauseKey: group.rootCauseKey, label: group.label, count: group.count,
     maxSeverity: group.maxSeverity,
     recurrence: group.count >= 3 ? "frequent" : group.count === 2 ? "repeated" : "single",
-    findingCodes: [...group.findingCodes].sort().slice(0, 20),
-    ...(group.failureCodes.size ? { failureCodes: [...group.failureCodes].sort().slice(0, 20) } : {}),
-    affectedTargets: [...group.affectedTargets].sort().slice(0, 20),
+    findingCodes: [...group.findingCodes].sort(),
+    ...(group.failureCodes.size ? { failureCodes: [...group.failureCodes].sort() } : {}),
+    affectedTargets: [...group.affectedTargets].sort(),
     ...(group.findingTargets.length ? { findingTargets: group.findingTargets
       .sort((a, b) => a.code.localeCompare(b.code) ||
         (a.targetKind || "").localeCompare(b.targetKind || "") || a.targetPath.localeCompare(b.targetPath))
-      .slice(0, 40) } : {})
+      .slice() } : {})
   })).sort((a, b) =>
     (severityRank[b.maxSeverity] ?? 0) - (severityRank[a.maxSeverity] ?? 0) ||
     b.count - a.count || a.rootCauseKey.localeCompare(b.rootCauseKey)
