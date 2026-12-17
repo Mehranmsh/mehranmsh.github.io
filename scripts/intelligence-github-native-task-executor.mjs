@@ -56,7 +56,7 @@ function walk(dir, out = [], diagnostics = null) {
     try { entries = readdirSync(current, { withFileTypes: true }); }
     catch (error) {
       if (diagnostics) diagnostics.readErrors.push({
-        path: relative(ROOT(), current).replaceAll("\\\\", "/"),
+        path: relative(ROOT(), current).replaceAll("\\", "/"),
         code: String(error?.code || "READ_FAILED")
       });
       continue;
@@ -64,7 +64,7 @@ function walk(dir, out = [], diagnostics = null) {
     for (const entry of entries.sort((a,b) => a.name.localeCompare(b.name))) {
       if (skipped.has(entry.name) || entry.isSymbolicLink()) continue;
       const full = join(current, entry.name);
-      const relativePath = relative(ROOT(), full).replaceAll("\\\\", "/");
+      const relativePath = relative(ROOT(), full).replaceAll("\\", "/");
       if (entry.isDirectory()) {
         // Reuse the canonical privacy policy for directory segments without
         // weakening it or traversing private/secret subtrees.
