@@ -102,6 +102,29 @@ test("verified AI findings create bounded quota-gated missions across applicatio
   assert.equal(result.mission.d1_required, false);
 });
 
+test("repair mission retains exact missing HTML and CSS reference evidence", () => {
+  const findings = [
+    {
+      severity: "high", code: "html_script_target_missing",
+      targetPath: "index.html", referencedTargetPath: "assets/js/missing-entry.js",
+      referenceSource: "./assets/js/missing-entry.js", referenceTag: "script",
+      referenceAttribute: "src", referenceIndex: 2,
+      detail: "index.html -> missing external script"
+    }
+  ];
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha: "e".repeat(40), findings
+  });
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.findings[0].referencedTargetPath, "assets/js/missing-entry.js");
+  assert.equal(result.mission.findings[0].referenceSource, "./assets/js/missing-entry.js");
+  assert.equal(result.mission.findings[0].referenceTag, "script");
+  assert.equal(result.mission.findings[0].referenceAttribute, "src");
+  assert.equal(result.mission.findings[0].referenceIndex, 2);
+  assert.equal(result.mission.scope.patch_target_path, undefined);
+  assert.equal(result.mission.ai_required, false);
+});
+
 test("mixed diagnostics select one explicitly repairable finding without widening the patch scope", async () => {
   const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
   const result = buildGithubNativeSelfRepairMission({
