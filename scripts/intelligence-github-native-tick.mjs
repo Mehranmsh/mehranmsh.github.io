@@ -76,8 +76,14 @@ export function isConditionallyQuotaGatedGithubNativeRepairWorkflow(path, source
 }
 
 /** Test-authoring missions share durable storage but must not block repair intake. */
-export function isBlockingGithubNativeRepairWorkPackage(entry = {}) {
+export function isBlockingGithubNativeRepairWorkPackage(entry = {}, { baseSha = "" } = {}) {
   const mission = entry?.mission && typeof entry.mission === "object" ? entry.mission : entry;
+  // A repair mission tied to another immutable checkout cannot block intake
+  // for the current commit; the isolated repair runner will reject that stale
+  // mission and prefer any current-base mission.
+  if (/^[a-f0-9]{40}$/.test(baseSha) &&
+      /^[a-f0-9]{40}$/.test(String(mission?.base_sha || "")) &&
+      mission.base_sha !== baseSha) return false;
   const scope = mission?.scope || {};
   const actions = Array.isArray(scope.allowed_actions) ? scope.allowed_actions : [];
   const targetPath = typeof scope.test_target_path === "string" ? scope.test_target_path : "";
@@ -2161,7 +2167,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     queueReadError = String(error?.message || error).slice(0, 240);
     observed.findings.push({ severity: "high", code: "queue_read_failed", detail: queueReadError });
   }
-  const blockingQueued = queued.filter(isBlockingGithubNativeRepairWorkPackage);
+  const blockingQueued = queued.filter(entry => isBlockingGithubNativeRepairWorkPackage(entry, { baseSha }));
   let enqueueResult = { skipped: true, reason: "not_attempted" };
   if (queueReadError) {
     enqueueResult = { skipped: true, reason: "queue_unreadable" };
