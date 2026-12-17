@@ -1,13 +1,14 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, chmodSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, chmodSync, symlinkSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { delimiter } from "node:path";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   isBoundedGithubNativeRepairMission,
+  assertNoSymlinkPathComponents,
   isAllowedGithubNativeRepairTarget,
   executeNextGithubNativeRepair,
   buildRepairTargetValidationCommand,
@@ -616,4 +617,30 @@ test("repair runner admits only evidence-bound create-file missions for missing 
   };
   assert.equal(isBoundedGithubNativeRepairMission(forged), false);
   assert.equal(isAllowedGithubNativeRepairTarget("assets/css/missing.css", "html_script_target_missing"), false);
+});
+
+
+test("create-file path guard rejects symlinked ancestor components", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-create-path-guard-"));
+  const outside = mkdtempSync(join(tmpdir(), "mehran-create-path-outside-"));
+  try {
+    mkdirSync(join(root, "safe"));
+    writeFileSync(join(root, "safe", "owner.html"), "<html></html>");
+    symlinkSync(outside, join(root, "linked"), "dir");
+    assert.equal(
+      assertNoSymlinkPathComponents(root, "safe/new-entry.js", { allowMissingLeaf: true }),
+      join(root, "safe", "new-entry.js")
+    );
+    assert.throws(
+      () => assertNoSymlinkPathComponents(root, "linked/new-entry.js", { allowMissingLeaf: true }),
+      /create_path_symlink_component/
+    );
+    assert.throws(
+      () => assertNoSymlinkPathComponents(root, "safe/../outside.js", { allowMissingLeaf: true }),
+      /create_path_not_canonical/
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
 });
