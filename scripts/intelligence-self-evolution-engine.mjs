@@ -112,14 +112,14 @@ function walkTestFiles(root, rootPath, files, scan) {
     path => SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && isAllowedInspectionPath(path) && isTestSourcePath(path));
 }
 
-function isRegularInspectionFile(root, candidate, testScan) {
+function isRegularInspectionFile(root, candidate, scan) {
   if (!isAllowedInspectionPath(candidate)) return false;
   try {
     const stat = lstatSync(join(root, candidate));
     return stat.isFile() && !stat.isSymbolicLink();
   } catch (error) {
     if (error?.code !== "ENOENT") {
-      recordScanError(testScan, root, join(root, candidate), error, "lstat");
+      recordScanError(scan, root, join(root, candidate), error, "lstat");
     }
     return false;
   }
