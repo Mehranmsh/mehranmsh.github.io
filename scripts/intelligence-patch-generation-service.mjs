@@ -882,6 +882,9 @@ export async function generateCreateFileArtifact({
   if (!createFileEvidence || typeof createFileEvidence !== "object" || Array.isArray(createFileEvidence)) {
     return fail("create_file_evidence_missing");
   }
+  const allowAiFallback = env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true" ||
+    env?.MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED === "true";
+  if (!allowAiFallback) return fail("ai_patch_generation_disabled_by_owner_policy");
   if (typeof runAI !== "function") return fail("ai_unavailable");
   const evidence = {
     ownerPath: createFileEvidence.ownerPath,
