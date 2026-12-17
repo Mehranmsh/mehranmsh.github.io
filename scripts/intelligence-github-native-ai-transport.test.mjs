@@ -305,6 +305,7 @@ test("allows an explicitly allowlisted HTML page through the quota-gated repair 
     baseSha: BASE,
     objective: "Repair the confirmed embedded JavaScript syntax error in this HTML page.",
     targetPaths: [targetPath],
+    findingCode: "embedded_html_script_syntax_invalid",
     env: { MEHRAN_WORKER_BASE_URL: "https://worker.example/", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
     fetchImpl: async (url, options) => {
       request = { url, options };
