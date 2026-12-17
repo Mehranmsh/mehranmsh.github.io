@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-17T16:57:46.231Z",
+  "updatedAt": "2026-12-17T21:31:32.855Z",
   "missions": [
     {
       "id": "evolution-5f3046c55d1ecb4c",
@@ -774,6 +774,22 @@
       "baseSha": "541236d3cd41447bc62be60e20d45b79f9940b09",
       "assessmentDigest": "c29724c1611d92fe36d74514ff7923aef7dce78c60503bbeccb1a032daac3380",
       "recordedAt": "2026-12-17T16:57:46.231Z"
+    },
+    {
+      "id": "evolution-17af005c6d511069",
+      "backlogId": "test_coverage_841932034ef3",
+      "priority": "medium",
+      "capability": "general",
+      "objective": "Add focused tests for the observed public contracts of scripts/browser-smoke.py.",
+      "evidence": "No conventionally paired test file was found for scripts/browser-smoke.py",
+      "lane": "manual_review",
+      "requiresAI": false,
+      "executable": false,
+      "status": "manual_review",
+      "reason": "test_authoring_target_missing_or_disallowed",
+      "baseSha": "541236d3cd41447bc62be60e20d45b79f9940b09",
+      "assessmentDigest": "c29724c1611d92fe36d74514ff7923aef7dce78c60503bbeccb1a032daac3380",
+      "recordedAt": "2026-12-17T21:31:32.855Z"
     }
   ]
 }
