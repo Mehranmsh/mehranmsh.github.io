@@ -18,9 +18,10 @@ const ENTRY_FILES = Object.freeze([
 const SOURCE_EXTENSIONS = new Set([".mjs", ".js", ".cjs", ".py"]);
 const TEST_SUFFIX = /(?:\.test|\.spec|[-_]test)$/i;
 const EXCLUDED_DIRS = new Set(["node_modules", "vendor", "dist", "build", "coverage", ".git", ".next", ".cache"]);
-const MAX_SOURCE_FILES = 3000;
-const MAX_TEST_FILES = 5000;
-const MAX_DEPTH = 64;
+// Inventory all eligible repository source and test files. The walker is
+// iterative (not recursive) so repository depth and file count do not silently
+// truncate the assessment. Generated/dependency directories remain excluded.
+
 
 const CORE_REQUIREMENTS = Object.freeze([
   { id: "diagnosis", path: "scripts/intelligence-github-native-tick.mjs", capability: "diagnostics" },
@@ -78,42 +79,41 @@ function recordScanError(scan, rootPath, absolute, error) {
   });
 }
 
-function walkSources(root, rootPath, files, scan, depth = 0) {
-  if (depth > MAX_DEPTH) { scan.truncated = true; return; }
-  if (files.length >= MAX_SOURCE_FILES) { scan.truncated = true; return; }
-  if (!existsSync(root)) return;
-  let entries;
-  try { entries = readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)); }
-  catch (error) { recordScanError(scan, rootPath, root, error); return; }
-  for (const entry of entries) {
-    if (files.length >= MAX_SOURCE_FILES) { scan.truncated = true; return; }
-    if (entry.name === ".git" || EXCLUDED_DIRS.has(entry.name)) continue;
-    const absolute = join(root, entry.name);
-    if (entry.isDirectory()) walkSources(absolute, rootPath, files, scan, depth + 1);
-    else if (entry.isFile()) {
-      const path = relative(rootPath, absolute).split("\\").join("/");
-      if (SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && !isTestFile(path)) files.push(path);
+function walkMatchingFiles(root, rootPath, files, scan, predicate) {
+  const pending = [root];
+  while (pending.length) {
+    const directory = pending.pop();
+    if (!existsSync(directory)) continue;
+    let entries;
+    try {
+      entries = readdirSync(directory, { withFileTypes: true })
+        .sort((a, b) => b.name.localeCompare(a.name));
+    } catch (error) {
+      recordScanError(scan, rootPath, directory, error);
+      continue;
+    }
+    for (const entry of entries) {
+      if (entry.name === ".git" || EXCLUDED_DIRS.has(entry.name)) continue;
+      const absolute = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        pending.push(absolute);
+      } else if (entry.isFile()) {
+        const path = relative(rootPath, absolute).split("\\\\").join("/");
+        if (predicate(path)) files.push(path);
+      }
+      // Symlinks and special files are intentionally not followed.
     }
   }
 }
 
-function walkTestFiles(root, rootPath, files, scan, depth = 0) {
-  if (depth > MAX_DEPTH) { scan.truncated = true; return; }
-  if (files.length >= MAX_TEST_FILES) { scan.truncated = true; return; }
-  if (!existsSync(root)) return;
-  let entries;
-  try { entries = readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)); }
-  catch (error) { recordScanError(scan, rootPath, root, error); return; }
-  for (const entry of entries) {
-    if (files.length >= MAX_TEST_FILES) { scan.truncated = true; return; }
-    if (entry.name === ".git" || EXCLUDED_DIRS.has(entry.name)) continue;
-    const absolute = join(root, entry.name);
-    if (entry.isDirectory()) walkTestFiles(absolute, rootPath, files, scan, depth + 1);
-    else if (entry.isFile()) {
-      const path = relative(rootPath, absolute).split("\\").join("/");
-      if (SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && isTestFile(path)) files.push(path);
-    }
-  }
+function walkSources(root, rootPath, files, scan) {
+  walkMatchingFiles(root, rootPath, files, scan,
+    path => SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && !isTestFile(path));
+}
+
+function walkTestFiles(root, rootPath, files, scan) {
+  walkMatchingFiles(root, rootPath, files, scan,
+    path => SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && isTestFile(path));
 }
 
 function collectAggregateTestCoverage(root, testFiles, sourceSet) {
@@ -242,7 +242,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
     summary,
     capabilities: Object.fromEntries([...capabilities.entries()].sort(([a], [b]) => a.localeCompare(b))),
     coreRequirements: CORE_REQUIREMENTS.map(item => ({ ...item, present: sourceSet.has(item.path) || existsSync(join(root, item.path)) })),
-    backlog: backlog.slice(0, 40),
+    backlog,
     missionPlan: planNextSelfEvolutionMission(backlog, { assessmentDigest: digest }),
     guardrails: {
       sourceMutation: false,
