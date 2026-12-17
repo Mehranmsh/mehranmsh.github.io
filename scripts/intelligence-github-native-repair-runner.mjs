@@ -16,6 +16,7 @@ import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repa
 import { buildDeterministicRepairBatch } from "./intelligence-deterministic-repair-batch.mjs";
 import { applyValidatedPatchInMemory, applyValidatedPatchesInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { validateInlineHtmlScriptPatch } from "./intelligence-html-inline-script-validator.mjs";
 import { generateGithubNativeAIProposal, safeWorkerDiagnostic } from "./intelligence-github-native-ai-transport.mjs";
 import {
   GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR,
@@ -350,6 +351,15 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         ? typeof applied.content !== "string"
         : !Array.isArray(applied.files) || applied.files.length !== targetPaths.length)) {
       throw new Error("validated_patch_application_rejected:" + String(applied.code || "unknown"));
+    }
+    if (mission.diagnostic_verification?.finding_code === "embedded_html_script_syntax_invalid") {
+      const scoped = validateInlineHtmlScriptPatch(
+        currentSources.get(targetPath), applied.content,
+        mission.diagnostic_verification.inline_script_index,
+        mission.diagnostic_verification.script_module,
+        mission.diagnostic_verification.inline_script_sha256
+      );
+      if (!scoped.ok) throw new Error("html_inline_script_scope_rejected:" + scoped.code);
     }
     const appliedFiles = targetPaths.length === 1
       ? [{ targetPath, content: applied.content }]
