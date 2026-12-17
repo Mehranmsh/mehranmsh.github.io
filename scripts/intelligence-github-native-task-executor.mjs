@@ -8,7 +8,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
 import { isAllowedTestAuthoringTarget, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
-import { inspectPythonAbsoluteImports, inspectPythonDynamicImports, inspectPythonRelativeImports, extractInlineHtmlScripts } from "./intelligence-github-native-tick.mjs";
+import { inspectPythonAbsoluteImports, inspectPythonDynamicImports, inspectPythonRelativeImports, extractInlineHtmlScripts, extractExternalHtmlScripts, extractHtmlMediaReferences } from "./intelligence-github-native-tick.mjs";
 import {
   claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
   recoverExpiredGithubNativeTaskLeases, githubNativeTaskQueueSummary
@@ -321,6 +321,55 @@ export function executeGithubNativeTask(task) {
           };
         } else {
           verification = { status: "inconclusive", checks: [], reason: "exact_json_target_missing_or_uninspected" };
+        }
+      } else if (codes.length === 1 &&
+          ["html_media_target_missing", "html_script_target_missing"].includes(codes[0])) {
+        const targetPath = task.payload.diagnostic?.targetPath;
+        const referencedTargetPath = task.payload.diagnostic?.referencedTargetPath;
+        const referenceSource = task.payload.diagnostic?.referenceSource;
+        const referenceIndex = task.payload.diagnostic?.referenceIndex;
+        const referenceTag = task.payload.diagnostic?.referenceTag;
+        const referenceAttribute = task.payload.diagnostic?.referenceAttribute;
+        const candidate = typeof targetPath === "string" &&
+          task.payload.paths.length === 1 && task.payload.paths[0] === targetPath &&
+          /\\.html$/i.test(targetPath)
+          ? inspected.files.find(file => file.path === targetPath) : null;
+        if (candidate && typeof referencedTargetPath === "string" &&
+            typeof referenceSource === "string" && Number.isSafeInteger(referenceIndex) &&
+            referenceIndex > 0 &&
+            (codes[0] === "html_script_target_missing" ||
+              (typeof referenceTag === "string" && typeof referenceAttribute === "string"))) {
+          const pageSource = readFileSync(safeFile(candidate.path), "utf8");
+          const references = codes[0] === "html_script_target_missing"
+            ? extractExternalHtmlScripts([candidate.path], () => pageSource)
+            : extractHtmlMediaReferences([candidate.path], () => pageSource);
+          const reference = references.find(item => item.index === referenceIndex);
+          const root = resolve(ROOT());
+          const targetAbsolute = resolve(root, referencedTargetPath);
+          const targetRelative = relative(root, targetAbsolute);
+          const contained = Boolean(targetRelative && targetRelative !== ".." &&
+            !targetRelative.startsWith(".." + "/") && !targetRelative.startsWith("/"));
+          const exact = reference && reference.targetPath === referencedTargetPath &&
+            reference.source === referenceSource &&
+            (codes[0] !== "html_media_target_missing" ||
+              (reference.tag === referenceTag && reference.attribute === referenceAttribute));
+          const missing = contained && exact && !existsSync(targetAbsolute);
+          const sourceSha256 = createHash("sha256").update(pageSource).digest("hex");
+          verification = exact && contained ? {
+            status: missing ? "confirmed" : "not_reproduced",
+            checks: [{
+              path: candidate.path, findingCode: codes[0],
+              referencedTargetPath, referenceSource, referenceIndex,
+              ...(referenceTag ? { referenceTag } : {}),
+              ...(referenceAttribute ? { referenceAttribute } : {}),
+              sourceSha256, missing, passed: missing
+            }]
+          } : { status: "inconclusive", checks: [], reason: "html_reference_evidence_mismatch_or_outside_repository" };
+          if (inspected.files.find(file => file.path === candidate.path)?.sha256 !== sourceSha256) {
+            verification = { status: "inconclusive", checks: [], reason: "html_source_sha_mismatch" };
+          }
+        } else {
+          verification = { status: "inconclusive", checks: [], reason: "exact_html_reference_target_missing_or_unsafe" };
         }
       } else if (codes.length === 1 && codes[0] === "embedded_html_script_syntax_invalid") {
         const targetPath = task.payload.diagnostic?.targetPath;
