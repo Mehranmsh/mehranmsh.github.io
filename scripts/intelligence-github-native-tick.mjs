@@ -85,19 +85,6 @@ export function isBlockingGithubNativeRepairWorkPackage(entry = {}, { baseSha = 
       /^[a-f0-9]{40}$/.test(String(mission?.base_sha || "")) &&
       mission.base_sha !== baseSha) return false;
   if (isBoundedGithubNativeRepairMission(mission)) return true;
-  const scope = mission?.scope || {};
-  const actions = Array.isArray(scope.allowed_actions) ? scope.allowed_actions : [];
-  const targetPath = typeof scope.test_target_path === "string" ? scope.test_target_path : "";
-  const sourcePath = typeof scope.source_target_path === "string" ? scope.source_target_path : "";
-  const expectedSourcePath = targetPath.replace(/\.test(\.mjs|\.cjs|\.js)$/, "$1");
-  const validTestAuthoringMission = mission?.mode === "bounded_test_authoring" &&
-    mission?.status === "queued" && mission?.ai_required === true &&
-    mission?.d1_required === false && scope.lane === "test_authoring" &&
-    actions.includes("propose_code_patch") &&
-    isAllowedTestAuthoringTarget(targetPath) &&
-    sourcePath === expectedSourcePath &&
-    sourcePath.startsWith("scripts/") &&
-    isAllowedInspectionPath(sourcePath) && !isTestSourcePath(sourcePath);
   return false;
 }
 
