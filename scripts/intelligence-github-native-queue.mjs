@@ -16,7 +16,7 @@ import {
   writeFileSync
 } from "node:fs";
 import { join } from "node:path";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 
 export const GITHUB_NATIVE_ROOT = "intelligence/github-native";
 export const GITHUB_NATIVE_QUEUE_DIR = join(GITHUB_NATIVE_ROOT, "queue");
@@ -36,6 +36,7 @@ export function classifyGithubNativeFinding(finding = {}) {
   if (BLOCKED_REPAIR_CODES.has(code)) return { code, lane: "blocked", automated: false, reason: "integrity_or_infrastructure_recovery_required" };
   if (["standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error"].includes(code) && allowed) return { code, lane: "deterministic", automated: true, reason: "allowlisted_single_source_cleanup" };
   if (["critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid"].includes(code) && isAllowedAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "bounded_worker_ai_patch_with_cloudflare_quota_gate" };
+  if (code === "embedded_html_script_syntax_invalid" && /\.html$/i.test(targetPath) && isAllowedUIAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "verified_embedded_script_syntax_repair_with_quota_gate" };
   // HTML/CSS findings are inspected with exact evidence, but remain manual-review
   // until the isolated repair runner has strict HTML + embedded-script and CSS validators.
   // Never enqueue an AI mission that the executor will reject or cannot validate safely.
@@ -127,8 +128,9 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     actionable.find(item => classifyGithubNativeFinding(item).lane === "ai_assisted") || null);
   const classification = selected ? classifyGithubNativeFinding(selected) : null;
   const deterministicTarget = classification?.lane === "deterministic" ? selected.targetPath : null;
-  const aiTarget = classification?.lane === "ai_assisted" && isAllowedAIPatchTarget(selected?.targetPath)
-    ? selected.targetPath : null;
+  const aiTargetAllowed = classification?.lane === "ai_assisted" && (isAllowedAIPatchTarget(selected?.targetPath) ||
+    (selected?.code === "embedded_html_script_syntax_invalid" && /\.html$/i.test(String(selected?.targetPath || "")) && isAllowedUIAIPatchTarget(selected?.targetPath)));
+  const aiTarget = aiTargetAllowed ? selected.targetPath : null;
   const repairTargetPaths = batchRuleId ? actionable.map(item => item.targetPath).sort() :
     (deterministicTarget ? [deterministicTarget] : (aiTarget ? [aiTarget] : []));
   const repairTarget = repairTargetPaths[0] || null;
@@ -202,6 +204,9 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         target_path: diagnosticVerification.target_path,
         finding_code: diagnosticVerification.finding_code,
         digest: diagnosticVerification.digest,
+        ...(Number.isSafeInteger(diagnosticVerification.inline_script_index) ? { inline_script_index: diagnosticVerification.inline_script_index } : {}),
+        ...(typeof diagnosticVerification.inline_script_sha256 === "string" ? { inline_script_sha256: diagnosticVerification.inline_script_sha256 } : {}),
+        ...(typeof diagnosticVerification.script_module === "boolean" ? { script_module: diagnosticVerification.script_module } : {}),
         ...(Array.isArray(diagnosticVerification.targets) ? {
           targets: diagnosticVerification.targets.map(target => ({
             target_path: target.target_path,
