@@ -166,7 +166,8 @@ function safeFailureEvidence(mission) {
     ...(validatedTestTargetPath ? { targetPath: validatedTestTargetPath } : {})
   } : null;
   const providerAttempts = sanitizeIntelligenceProviderAttempts(outcome.provider_diagnostic?.providerAttempts);
-  const repairTargetPath = repairTargetClass === "valid_non_test_source" &&
+  // A failed generated test is not proof that its source target is defective.
+  const repairTargetPath = !isolatedFailureClass && repairTargetClass === "valid_non_test_source" &&
     typeof targetPath === "string" ? targetPath : null;
   return {
     ...(failureClass ? { failureClass } : {}),
