@@ -2,7 +2,7 @@ import { buildDeterministicRoutinePlan, bindTrustedIntelligenceMissionBaseSha } 
 import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";
 import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";
 import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";
-import { buildPatchGenerationResponseSchema } from "./scripts/intelligence-patch-response-schema.mjs";
+import { buildCreateFileResponseSchema, buildPatchGenerationResponseSchema } from "./scripts/intelligence-patch-response-schema.mjs";
 import { generateGithubNativePatchProposal } from "./scripts/intelligence-github-native-patch-generation.mjs";
 import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";
 import { selectDeterministicRepairRuleForObjective } from "./scripts/intelligence-repair-routing.mjs";
@@ -8408,12 +8408,26 @@ export default {
           const singleRequest = requestKeys === "baseSha,objective,requestId,targetPath";
           const testAuthoringRequest = requestKeys === "baseSha,lane,objective,requestId,targetPath" && body?.lane === "test_authoring";
           const multiRequest = requestKeys === "baseSha,objective,requestId,targetPaths";
+          const createFileRequest = requestKeys === "baseSha,createFileEvidence,objective,requestId,targetPath";
           const targetPaths = Array.isArray(body?.targetPaths) ? body.targetPaths : [body?.targetPath];
           const multiFile = multiRequest;
-          const targetPolicyValid = testAuthoringRequest
-            ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
-            : targetPaths.every(isAllowedPatchPath);
-          if (!body || (!singleRequest && !testAuthoringRequest && !multiRequest) ||
+          const createEvidence = body?.createFileEvidence;
+          const createEvidenceValid = !createFileRequest || (
+            createEvidence && typeof createEvidence === "object" && !Array.isArray(createEvidence) &&
+            Object.keys(createEvidence).sort().join(",") === "ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceSource,referenceTag" &&
+            typeof createEvidence.ownerPath === "string" && typeof createEvidence.ownerSha256 === "string" &&
+            /^[a-f0-9]{64}$/.test(createEvidence.ownerSha256) &&
+            typeof createEvidence.referenceSource === "string" &&
+            createEvidence.referenceTag === "script" && createEvidence.referenceAttribute === "src" &&
+            Number.isSafeInteger(createEvidence.referenceIndex) && createEvidence.referenceIndex >= 1
+          );
+          const targetPolicyValid = createFileRequest
+            ? targetPaths.length === 1 && targetPaths.every(target => isAllowedPatchPath(target) && /\\.(?:mjs|js)$/i.test(target))
+            : (testAuthoringRequest
+              ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
+              : targetPaths.every(isAllowedPatchPath));
+          if (!body || (!singleRequest && !testAuthoringRequest && !multiRequest && !createFileRequest) ||
+              !createEvidenceValid ||
               typeof body.baseSha !== "string" || !/^[a-f0-9]{40}$/.test(body.baseSha) ||
               typeof body.requestId !== "string" || !/^[a-f0-9]{64}$/.test(body.requestId) ||
               typeof body.objective !== "string" || body.objective.trim().length < 12 ||
@@ -8422,13 +8436,14 @@ export default {
               new Set(targetPaths).size !== targetPaths.length || !targetPolicyValid) {
             return error("A bounded immutable-base patch request with allowlisted targets is required.",400);
           }
-          const runAI = async ({ messages, maxTokens, temperature }) => {
+          const runAI = async ({ messages, maxTokens, temperature, responseSchema }) => {
             try {
               const routed = await runIntelligenceAI(env, {
                 messages, purpose: "patch_generation", jsonMode: true,
-                jsonSchema: buildPatchGenerationResponseSchema({ multiFile }), temperature, maxTokens,
+                jsonSchema: responseSchema || buildPatchGenerationResponseSchema({ multiFile }), temperature, maxTokens,
                 cloudflareReservation: multiRequest ? 180 : 100,
-                automatic: env?.MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED !== "true", operation: "patch_proposal"
+                automatic: env?.MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED !== "true",
+                operation: createFileRequest ? "create_file_proposal" : "patch_proposal"
               });
               const text = extractPatchModelText(routed?.result);
               if (typeof text !== "string" || !text.trim()) {
