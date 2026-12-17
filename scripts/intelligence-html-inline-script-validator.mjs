@@ -31,13 +31,16 @@ export function extractInlineHtmlScripts(html) {
   return scripts;
 }
 
-export function validateInlineHtmlScript(html, scriptIndex) {
+export function validateInlineHtmlScript(html, scriptIndex, expectedModule) {
   if (!Number.isSafeInteger(scriptIndex) || scriptIndex < 1) {
     return { ok: false, code: "invalid_inline_script_index" };
   }
   const scripts = extractInlineHtmlScripts(html);
   const target = scripts[scriptIndex - 1];
   if (!target) return { ok: false, code: "inline_script_target_missing" };
+  if (typeof expectedModule === "boolean" && target.module !== expectedModule) {
+    return { ok: false, code: "inline_script_type_changed" };
+  }
   try {
     if (target.module) new vm.SourceTextModule(target.source, { identifier: "inline-html-script-" + scriptIndex });
     else new vm.Script(target.source, { filename: "inline-html-script-" + scriptIndex });
@@ -60,7 +63,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     process.exitCode = 2;
   } else {
     try {
-      const result = validateInlineHtmlScript(readFileSync(path, "utf8"), index);
+      const result = validateInlineHtmlScript(readFileSync(path, "utf8"), index, expectedModule);
       process.stdout.write(JSON.stringify(result) + "\n");
       if (!result.ok) process.exitCode = 1;
     } catch (error) {
