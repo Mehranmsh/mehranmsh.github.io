@@ -432,6 +432,10 @@ test("Python syntax and allowlisted JSON parse targets pass the diagnostic eligi
   assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-github-native-tick.mjs"), true);
   assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-github-native-queue.mjs"), false);
   assert.equal(isAllowedDiagnosticSourcePath("scripts/quality-check.py"), false);
+  assert.equal(isAllowedDiagnosticSourcePath("src/app.py"), true);
+  assert.equal(isAllowedDiagnosticSourcePath("pages/module.js"), true);
+  assert.equal(isAllowedDiagnosticSourcePath("assets/js/runtime.mjs"), true);
+  assert.equal(isAllowedDiagnosticSourcePath("worker.js"), false);
   const checks = inspectRepositoryJsonFiles(
     ["scripts/settings.json", ".github/workflows/secret.json"],
     path => path === "scripts/settings.json" ? "{ invalid" : "{ invalid"
@@ -451,6 +455,12 @@ test("allowlisted Python syntax findings enter the quota-gated AI lane while pro
   assert.equal(classification.lane, "ai_assisted");
   assert.equal(classification.automated, true);
   assert.equal(classification.reason, "bounded_worker_ai_patch_with_cloudflare_quota_gate");
+
+  for (const path of ["src/app.py", "pages/module.js", "assets/js/runtime.mjs"]) {
+    const finding = buildSourceSyntaxFinding(path, "invalid syntax");
+    assert.equal(finding.code, "critical_source_syntax_invalid");
+    assert.equal(classifyGithubNativeFinding(finding).lane, "ai_assisted");
+  }
 
   const coreFinding = buildSourceSyntaxFinding("scripts/intelligence-github-native-tick.mjs", "invalid syntax");
   assert.equal(coreFinding.code, "critical_source_syntax_invalid");
