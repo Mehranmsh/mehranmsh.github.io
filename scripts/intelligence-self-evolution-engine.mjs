@@ -72,10 +72,10 @@ function pairedTestCandidates(path) {
   ];
 }
 
-function recordScanError(scan, rootPath, absolute, error) {
+function recordScanError(scan, rootPath, absolute, error, operation = "readdir") {
   scan.readErrors.push({
     path: relative(rootPath, absolute).split("\\").join("/") || ".",
-    operation: "readdir",
+    operation,
     error: String(error?.code || error?.message || "read_failed").slice(0, 100)
   });
 }
@@ -171,12 +171,17 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
       aggregateTestCoverage.has(path);
     if (!hasTest) {
       let sourceHasExports = false;
+      let sourceSha256 = "";
       try {
-        const source = readFileSync(join(root, path), "utf8");
-        sourceHasExports = /^[\t ]*export(?:\s|\{|\*)/m.test(source);
-      } catch {}
+        const source = readFileSync(join(root, path));
+        sourceSha256 = createHash("sha256").update(source).digest("hex");
+        sourceHasExports = /^[\\t ]*export(?:\\s|\\{|\\*)/m.test(source.toString("utf8"));
+      } catch (error) {
+        recordScanError(sourceScan, root, join(root, path), error, "readFile");
+      }
       uncovered.push({
-        path, capability, sourceHasExports,
+        id: "test_coverage_" + createHash("sha256").update(path + "\\0" + sourceSha256).digest("hex").slice(0, 12),
+        path, capability, sourceHasExports, sourceSha256,
         priority: /intelligence-(?:github-native|self-improvement|repair|mission)/i.test(path) ? "high" : "medium"
       });
     }
@@ -208,11 +213,12 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
       .map(item => {
         const targetPath = testTargetPathForSource(item.path);
         return {
-          id: "test_coverage_" + createHash("sha256").update(item.path).digest("hex").slice(0, 12),
+          id: item.id,
           capability: item.capability, priority: item.priority,
           ...(targetPath ? { targetPath } : {}),
           sourcePath: item.path,
           sourceHasExports: item.sourceHasExports === true,
+          sourceSha256: item.sourceSha256,
           evidence: "No conventionally paired test file was found for " + item.path,
           objective: "Add focused tests for the observed public contracts of " + item.path + "."
         };
