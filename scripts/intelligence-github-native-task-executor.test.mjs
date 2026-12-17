@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, symlinkSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
@@ -58,6 +58,15 @@ test("one queued task is claimed, executed, and persisted as completed", () => i
   assert.equal(result.executed, true);
   assert.equal(result.status, "completed");
   assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 0, completed: 1, failed: 0 });
+}));
+
+test("executor runs the requested diagnostic task instead of an older queued task", () => isolated(() => {
+  enqueueGithubNativeTask(makeTask({ id: "older-task", idempotency_key: "older-idem" }));
+  enqueueGithubNativeTask(makeTask({ id: "current-task", idempotency_key: "current-idem" }));
+  const result = runOneGithubNativeTask({ taskId: "current-task" });
+  assert.equal(result.taskId, "current-task");
+  assert.equal(result.status, "completed");
+  assert.deepEqual(readdirSync("intelligence/github-native/tasks/queued"), ["older-task.json"]);
 }));
 
 test("empty queue exits without attempting execution", () => isolated(() => {
