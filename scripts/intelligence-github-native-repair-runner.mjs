@@ -136,17 +136,19 @@ function moveMissionState(entry, status, outcome) {
   const targetDir = directories[status];
   if (!targetDir) throw new Error("invalid_repair_mission_state");
   mkdirSync(targetDir, { recursive: true });
-  const temporaryPath = entry.path + "." + randomUUID() + ".tmp";
+  const destination = join(targetDir, entry.name);
+  const temporaryPath = destination + "." + randomUUID() + ".tmp";
   try {
     writeFileSync(temporaryPath, JSON.stringify({
       ...entry.mission, status, outcome
     }, null, 2) + "\n", { flag: "wx" });
-    renameSync(temporaryPath, entry.path);
+    renameSync(temporaryPath, destination);
   } finally {
     if (existsSync(temporaryPath)) rmSync(temporaryPath, { force: true });
   }
-  const destination = join(targetDir, entry.name);
-  if (entry.path !== destination) renameSync(entry.path, destination);
+  // The terminal record is durable before the queued copy is retired. Queue
+  // readers suppress that duplicate if the process stops between these steps.
+  if (entry.path !== destination && existsSync(entry.path)) rmSync(entry.path, { force: true });
 }
 
 function finishMission(entry, outcome) {
