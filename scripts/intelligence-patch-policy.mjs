@@ -102,6 +102,15 @@ export function isSafePythonImportSpecifier(value, relativeImport = false) {
     : /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(value);
 }
 
+export function isAllowedUIAIPatchTarget(path) {
+  if (typeof path !== "string" || !/\.(?:html|css)$/i.test(path) ||
+      !isAllowedPatchPath(path) || isTestSourcePath(path)) return false;
+  const allowedUiPath = /^(?:pages|components|modules|social|nexus|ai|music-studio|studio|assets\/(?:js|css)|public\/(?:js|css))\/[A-Za-z0-9_./-]+\.(?:html|css)$/i.test(path);
+  const allowedRootPage = new Set(["index.html","social.html","nexus.html","ai.html","services.html","music-studio.html"]).has(path);
+  return (allowedUiPath || allowedRootPage) &&
+    !path.split("/").some(part => !part || part === "." || part === "..");
+}
+
 export function isAllowedAutonomyDiagnosticRepairTarget(path) {
   return typeof path === "string" && AUTONOMY_DIAGNOSTIC_REPAIR_TARGETS.has(path) &&
     isAllowedAIPatchTarget(path);
