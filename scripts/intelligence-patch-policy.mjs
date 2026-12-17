@@ -87,6 +87,21 @@ export function isAllowedAIPatchTarget(path) {
     isAllowedPatchPath(path);
 }
 
+export function isSafeRelativeImportSpecifier(value) {
+  return typeof value === "string" && value.length > 2 && value.length <= 180 &&
+    /^(?:\.\.\/|\.\/)/.test(value) &&
+    /^[^\u0000-\u001f\u007f]+$/u.test(value) && !value.includes("\\") &&
+    !value.includes("\"") && !value.includes("'") &&
+    !value.split("/").some((part, index) => !part || (part === "." && index !== 0));
+}
+
+export function isSafePythonImportSpecifier(value, relativeImport = false) {
+  if (typeof value !== "string" || value.length < (relativeImport ? 2 : 1) || value.length > 180) return false;
+  return relativeImport
+    ? /^\\.+[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(value)
+    : /^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(value);
+}
+
 export function isAllowedAutonomyDiagnosticRepairTarget(path) {
   return typeof path === "string" && AUTONOMY_DIAGNOSTIC_REPAIR_TARGETS.has(path) &&
     isAllowedAIPatchTarget(path);
