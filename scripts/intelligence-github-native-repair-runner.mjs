@@ -299,6 +299,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       }
       const generated = await generateGithubNativeAIProposal({
         baseSha, objective: mission.objective, targetPaths,
+        findingCode: mission.diagnostic_verification?.finding_code,
         attempt: Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0
       });
       if (!generated.ok) {
