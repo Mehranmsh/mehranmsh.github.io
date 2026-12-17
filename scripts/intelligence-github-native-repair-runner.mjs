@@ -725,12 +725,14 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     run("git", ["add", "--", ...targetPaths], { cwd: workspace });
     run("git", ["-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
       "commit", "-m", "INTELLIGENCE: " + proposal.summary.slice(0, 100)], { cwd: workspace });
+    const branchCommitSha = run("git", ["rev-parse", "HEAD"], { cwd: workspace }).stdout.trim().toLowerCase();
+    if (!/^[a-f0-9]{40}$/.test(branchCommitSha)) throw new Error("repair_branch_commit_sha_invalid");
     run("git", ["push", "origin", "HEAD:refs/heads/" + branch], { cwd: workspace, timeout: 120000 });
     branchPushed = true;
 
     mission.repair_checkpoint = {
       status: "branch_pushed", branch, base_sha: baseSha,
-      branch_commit_sha: run("git", ["rev-parse", "HEAD"], { cwd: workspace }).stdout.trim().toLowerCase(),
+      branch_commit_sha: branchCommitSha,
       target_paths: targetPaths, summary: proposal.summary, ai_required: aiRequired,
       tests_passed: testEvidence.summary.passed, run_id: String(runId).slice(0, 40),
       started_at: startedAt
