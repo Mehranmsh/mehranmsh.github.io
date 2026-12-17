@@ -28,6 +28,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   ]);
   const importRepairCodes = new Set(["relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing"]);
   const jsonRepairCodes = new Set(["repository_json_invalid"]);
+  const htmlCssRepairCodes = new Set(["css_asset_target_missing", "html_media_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid", "html_control_accessible_name_missing"]);
   const eligibleGroups = groups.filter(group =>
     // Test-authoring failures belong to their own lane and cannot establish a source defect.
     !(Array.isArray(group.failureCodes) && group.failureCodes.includes("isolated_test_authoring_failed")) &&
@@ -61,6 +62,10 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
          typeof item?.missingSpecifier === "string"))
    ) || eligibleGroups.find(group =>
      Array.isArray(group.findingCodes) &&
+     group.findingCodes.some(code => htmlCssRepairCodes.has(code) &&
+       hasExactTarget(group, code, /\.(?:html|css)$/i))
+   ) || eligibleGroups.find(group =>
+     Array.isArray(group.findingCodes) &&
      group.findingCodes.some(code => deterministicCodes.has(code) &&
        hasExactTarget(group, code))
    );
@@ -72,6 +77,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const failureCodes = [...new Set((candidate.failureCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
   const syntaxFinding = findingCodes.includes("critical_source_syntax_invalid");
   const jsonFinding = findingCodes.includes("repository_json_invalid");
+  const htmlCssCode = findingCodes.find(code => htmlCssRepairCodes.has(code));
   const deterministicCode = findingCodes.find(code => [
     "standalone_debugger_statement", "single_trailing_whitespace_line",
     "single_standalone_console_debug", "single_standalone_console_log",
@@ -85,7 +91,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     (item.code.startsWith("python_") ? /\.py$/i.test(item.targetPath) : /\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
     typeof item?.missingSpecifier === "string");
   const importCode = importFinding?.code;
-  const exactCode = syntaxFinding ? "critical_source_syntax_invalid" : (jsonFinding ? "repository_json_invalid" : (deterministicCode || importCode));
+  const exactCode = syntaxFinding ? "critical_source_syntax_invalid" : (jsonFinding ? "repository_json_invalid" : (htmlCssCode || deterministicCode || importCode));
   // A diagnostic cluster can contain several finding classes. Once one exact
   // code is selected, apply only that class's target validator; intersecting
   // syntax and JSON suffix rules would otherwise make every target impossible.
@@ -119,6 +125,20 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     .map(finding => finding.targetPath))].sort();
   const targetPath = exactCode ? selectedExactTarget : undefined;
   const missingSpecifier = importFinding && exactCode === importCode ? importFinding.missingSpecifier : undefined;
+  const referenceFinding = (candidate.findingTargets || []).find(item =>
+    item?.code === exactCode && item?.targetPath === targetPath
+  );
+  const referenceEvidence = referenceFinding ? {
+    ...(typeof referenceFinding.referencedTargetPath === "string" ? { referencedTargetPath: referenceFinding.referencedTargetPath } : {}),
+    ...(typeof referenceFinding.referenceSource === "string" ? { referenceSource: referenceFinding.referenceSource } : {}),
+    ...(typeof referenceFinding.referenceTag === "string" ? { referenceTag: referenceFinding.referenceTag } : {}),
+    ...(typeof referenceFinding.referenceAttribute === "string" ? { referenceAttribute: referenceFinding.referenceAttribute } : {}),
+    ...(Number.isSafeInteger(referenceFinding.referenceIndex) ? { referenceIndex: referenceFinding.referenceIndex } : {}),
+    ...(Number.isSafeInteger(referenceFinding.inlineStyleIndex) ? { inlineStyleIndex: referenceFinding.inlineStyleIndex } : {}),
+    ...(Number.isSafeInteger(referenceFinding.inlineScriptIndex) ? { inlineScriptIndex: referenceFinding.inlineScriptIndex } : {}),
+    ...(typeof referenceFinding.inlineScriptSha256 === "string" ? { inlineScriptSha256: referenceFinding.inlineScriptSha256 } : {}),
+    ...(typeof referenceFinding.scriptModule === "boolean" ? { scriptModule: referenceFinding.scriptModule } : {})
+  } : {};
   // Exact repair verifiers accept one finding code only. A clustered group may
   // contain unrelated codes, so preserve only the selected, path-scoped code.
   // Failure-lane metadata belongs only to test-authoring inspection tasks.
@@ -147,7 +167,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     ...(testTargetPath ? { testTargetPath } : {}),
     ...(sourceTargetPath ? { sourceTargetPath } : {}),
     ...(missingSpecifier ? { missingSpecifier } : {}),
-    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes: provenanceFindingCodes, ...(provenanceFailureCodes.length ? { failureCodes: provenanceFailureCodes } : {}), paths, ...(targetPath ? { targetPath } : {}), ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}), ...(testTargetPath ? { testTargetPath } : {}), ...(sourceTargetPath ? { sourceTargetPath } : {}), ...(missingSpecifier ? { missingSpecifier } : {}) })).digest("hex")
+    ...referenceEvidence,
+    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes: provenanceFindingCodes, ...(provenanceFailureCodes.length ? { failureCodes: provenanceFailureCodes } : {}), paths, ...(targetPath ? { targetPath } : {}), ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}), ...(testTargetPath ? { testTargetPath } : {}), ...(sourceTargetPath ? { sourceTargetPath } : {}), ...(missingSpecifier ? { missingSpecifier } : {}), ...referenceEvidence })).digest("hex")
   };
   // The workflow executor intentionally claims one task per run. Enqueue
   // only one deterministic batch for this run; round-robin by the unique
@@ -175,7 +196,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
         ...(batch.length > 1 ? { targetPaths: batch } : {}),
         ...(testTargetPath ? { testTargetPath } : {}),
         ...(sourceTargetPath ? { sourceTargetPath } : {}),
-        ...(missingSpecifier ? { missingSpecifier } : {})
+        ...(missingSpecifier ? { missingSpecifier } : {}),
+        ...referenceEvidence
       })).digest("hex")
     };
     if (batch.length > 1) batchProvenance.targetPaths = batch;
