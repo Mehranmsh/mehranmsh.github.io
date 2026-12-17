@@ -456,12 +456,45 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     tempRoot = mkdtempSync(join(tmpdir(), "mehran-github-native-repair-"));
     workspace = join(tempRoot, "repo");
     run("git", ["worktree", "add", "--detach", workspace, baseSha]);
-    for (const file of appliedFiles) {
-      const original = safeTargetSource(workspace, file.targetPath);
-      if (original !== currentSources.get(file.targetPath)) throw new Error("worktree_source_mismatch");
-    }
-    for (const file of appliedFiles) {
-      writeFileSync(join(workspace, file.targetPath), file.content, "utf8");
+    if (createFileOperation) {
+      const evidence = mission.scope.create_file_evidence;
+      const ownerSource = safeTargetSource(workspace, evidence.owner_path);
+      const ownerHash = createHash("sha256").update(ownerSource, "utf8").digest("hex");
+      if (ownerSource !== currentSources.get(evidence.owner_path) || ownerHash !== evidence.owner_sha256) {
+        throw new Error("create_file_worktree_owner_mismatch");
+      }
+      const reference = extractExternalHtmlScripts([evidence.owner_path], () => ownerSource).find(script =>
+        script.index === evidence.reference_index &&
+        script.source === evidence.reference_source &&
+        script.targetPath === targetPath
+      );
+      if (!reference) throw new Error("create_file_worktree_reference_mismatch");
+      const parentPath = join(workspace, targetPath.slice(0, targetPath.lastIndexOf("/")) || ".");
+      const rootRealPath = realpathSync(workspace);
+      const parentRealPath = realpathSync(parentPath);
+      const parentStat = lstatSync(parentPath);
+      if (!parentRealPath.startsWith(rootRealPath + sep) || !parentStat.isDirectory() || parentStat.isSymbolicLink()) {
+        throw new Error("create_file_worktree_parent_not_safe");
+      }
+      const targetAbsolute = join(workspace, targetPath);
+      if (existsSync(targetAbsolute)) throw new Error("create_target_already_exists");
+      let descriptor;
+      try {
+        descriptor = openSync(targetAbsolute, "wx");
+        writeFileSync(descriptor, appliedFiles[0].content, "utf8");
+      } catch (error) {
+        throw new Error("create_file_exclusive_write_failed:" + String(error?.code || error?.message || "unknown").slice(0, 80));
+      } finally {
+        if (descriptor !== undefined) closeSync(descriptor);
+      }
+    } else {
+      for (const file of appliedFiles) {
+        const original = safeTargetSource(workspace, file.targetPath);
+        if (original !== currentSources.get(file.targetPath)) throw new Error("worktree_source_mismatch");
+      }
+      for (const file of appliedFiles) {
+        writeFileSync(join(workspace, file.targetPath), file.content, "utf8");
+      }
     }
 
     const targetValidationCommands = targetPaths.map(path => buildRepairTargetValidationCommand(path, {
