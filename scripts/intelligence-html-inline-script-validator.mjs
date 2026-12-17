@@ -6,11 +6,10 @@ import vm from "node:vm";
 
 function maskHtmlRawTextElements(html) {
   return String(html)
-    .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/<!--[\s\S]*?-->/g, whole => " ".repeat(whole.length))
-      (whole, tag) => tag.toLowerCase() === "script" ? whole : " ");
+    .replace(/<(script|style|textarea|title)\b((?:"[^"]*"|'[^']*'|[^'">])*)>[\s\S]*?(?:<\/\1\s*>|$)/gi,
       (whole, tag) => tag.toLowerCase() === "script" ? whole : " ".repeat(whole.length));
-
+}
 function findAttribute(attributes, name) {
   const pattern = new RegExp(String.raw`(?<![\w:-])${name}\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`, "i");
   const found = pattern.exec(String(attributes || ""));
