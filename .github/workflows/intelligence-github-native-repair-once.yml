@@ -100,7 +100,7 @@ jobs:
           cat "$RUNNER_TEMP/repair-result.json" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Persist mission state
-        if: always() && steps.mission.outputs.eligible == 'true' && !cancelled()
+        if: always() && steps.mission.outputs.eligible == 'true'
         env:
           STATE_BRANCH: intelligence-state
         run: |
