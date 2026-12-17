@@ -175,7 +175,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
       try {
         const source = readFileSync(join(root, path));
         sourceSha256 = createHash("sha256").update(source).digest("hex");
-        sourceHasExports = /^[\\t ]*export(?:\\s|\\{|\\*)/m.test(source.toString("utf8"));
+        sourceHasExports = /^[\t ]*export(?:\s|\{|\*)/m.test(source.toString("utf8"));
       } catch (error) {
         recordScanError(sourceScan, root, join(root, path), error, "readFile");
       }
