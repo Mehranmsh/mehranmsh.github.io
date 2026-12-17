@@ -41,7 +41,19 @@ export function groupDiagnosticFindings(findings = []) {
       group.affectedTargets.add(finding.targetPath);
       group.findingTargets.push({ code, targetPath: finding.targetPath,
         targetKind: finding.targetKind === "test" ? "test" : "source", severity,
-        ...(typeof finding.missingSpecifier === "string" ? { missingSpecifier: finding.missingSpecifier.slice(0, 180) } : {}) });
+        ...(typeof finding.missingSpecifier === "string" ? { missingSpecifier: finding.missingSpecifier.slice(0, 180) } : {}),
+        ...(["referencedTargetPath", "referenceSource", "referenceTag", "referenceAttribute"].reduce((out, key) => {
+          if (typeof finding[key] === "string" && finding[key].length <= 240) out[key] = finding[key];
+          return out;
+        }, {})),
+        ...(["referenceIndex", "inlineStyleIndex", "inlineScriptIndex"].reduce((out, key) => {
+          if (Number.isSafeInteger(finding[key]) && finding[key] > 0) out[key] = finding[key];
+          return out;
+        }, {})),
+        ...(typeof finding.inlineScriptSha256 === "string" && /^[a-f0-9]{64}$/.test(finding.inlineScriptSha256)
+          ? { inlineScriptSha256: finding.inlineScriptSha256 } : {}),
+        ...(typeof finding.scriptModule === "boolean" ? { scriptModule: finding.scriptModule } : {})
+      });
     }
     if (typeof finding.testTargetPath === "string" && finding.testTargetPath.length <= 240) {
       group.affectedTargets.add(finding.testTargetPath);
