@@ -27,7 +27,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     "single_standalone_console_error"
   ]);
   const inspectableFailureCodes = new Set(["isolated_test_authoring_failed"]);
-  const importRepairCodes = new Set(["relative_import_target_missing"]);
+  const importRepairCodes = new Set(["relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing"]);
   const jsonRepairCodes = new Set(["repository_json_invalid"]);
   const eligibleGroups = groups.filter(group =>
     (["critical", "high"].includes(group.maxSeverity) ||
@@ -57,7 +57,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
      group.findingCodes.some(code => importRepairCodes.has(code) &&
        (group.findingTargets || []).some(item => item?.code === code &&
          typeof item?.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-         /\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
+         (code.startsWith("python_") ? /\.py$/i.test(item.targetPath) : /\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
          typeof item?.missingSpecifier === "string"))
    );
   // Test-authoring failures and unsupported high-severity groups are not
