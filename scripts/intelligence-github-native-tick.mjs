@@ -76,7 +76,7 @@ export function isConditionallyQuotaGatedGithubNativeRepairWorkflow(path, source
     runnerSource.includes("generateGithubNativeAIProposal");
 }
 
-/** Test-authoring missions share durable storage but must not block repair intake. */
+/** Only valid current-base repair missions reserve the repair intake lane. */
 export function isBlockingGithubNativeRepairWorkPackage(entry = {}, { baseSha = "" } = {}) {
   const mission = entry?.mission && typeof entry.mission === "object" ? entry.mission : entry;
   // Only a fully verified, executable repair mission may reserve the repair
