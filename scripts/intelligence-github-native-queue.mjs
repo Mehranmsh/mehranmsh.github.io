@@ -236,8 +236,17 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   // A patch mission is admissible only when every selected target is backed by
   // same-commit, exact-path verification. Without this gate the planner could
   // emit a queued repair that the runner must immediately quarantine.
-  const verifiedTargets = Array.isArray(diagnosticVerification?.targets)
+  const allVerifiedTargets = Array.isArray(diagnosticVerification?.targets)
     ? diagnosticVerification.targets : [];
+  // A diagnostic task may verify several findings while this tick deliberately
+  // selects only one repair target. Narrow the immutable evidence to the exact
+  // selected target instead of rejecting the repair because the report is wider.
+  const verifiedTargets = repairTargetPaths.length === 1
+    ? allVerifiedTargets.filter(target =>
+        target?.target_path === repairTargetPaths[0] &&
+        actionable.some(item => item?.code === target.finding_code &&
+          item?.targetPath === target.target_path))
+    : allVerifiedTargets;
   const verificationReady = diagnosticVerification?.status === "confirmed" &&
     diagnosticVerification?.base_sha === baseSha &&
     /^[a-f0-9]{40}$/.test(String(baseSha || "")) &&
@@ -322,11 +331,11 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
       diagnostic_verification: {
         status: diagnosticVerification.status,
         base_sha: diagnosticVerification.base_sha,
-        target_path: diagnosticVerification.target_path,
-        finding_code: diagnosticVerification.finding_code,
+        target_path: verifiedTargets[0]?.target_path || diagnosticVerification.target_path,
+        finding_code: verifiedTargets[0]?.finding_code || diagnosticVerification.finding_code,
         digest: diagnosticVerification.digest,
-        ...(Array.isArray(diagnosticVerification.targets) ? {
-          targets: diagnosticVerification.targets.map(target => ({
+        ...(repairable ? {
+          targets: verifiedTargets.map(target => ({
             target_path: target.target_path,
             finding_code: target.finding_code,
             rule_id: target.rule_id,
