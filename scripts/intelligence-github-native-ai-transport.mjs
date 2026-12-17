@@ -52,7 +52,7 @@ function fail(code, deferred = false, advanceRequestId = false, diagnostic = nul
   };
 }
 
-export function buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, attempt = 0, lane = "repair" } = {}) {
+export function buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, attempt = 0, lane = "repair", createFileEvidence } = {}) {
   const safeAttempt = Number.isSafeInteger(attempt) && attempt >= 0 && attempt <= 10000 ? attempt : 0;
   const identityInput = {
     schemaVersion: 1,
@@ -60,7 +60,8 @@ export function buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, 
     objective: String(objective || "").trim(),
     targetPaths,
     attempt: safeAttempt,
-    ...(lane === "test_authoring" ? { lane } : {})
+    ...(lane === "test_authoring" ? { lane } : {}),
+    ...(createFileEvidence ? { createFileEvidence } : {})
   };
   const identity = JSON.stringify(identityInput);
   return createHash("sha256").update(identity, "utf8").digest("hex");
@@ -118,6 +119,7 @@ export async function generateGithubNativeAIProposal({
   objective,
   targetPaths,
   findingCode,
+  createFileEvidence,
   attempt = 0,
   lane = "repair",
   env = process.env,
@@ -131,6 +133,15 @@ export async function generateGithubNativeAIProposal({
       typeof objective !== "string" || objective.trim().length < 12 || objective.length > 800 ||
       !Array.isArray(targetPaths) || targetPaths.length !== 1 ||
       !["repair", "test_authoring"].includes(lane) ||
+      (createFileEvidence !== undefined && findingCode !== "html_script_target_missing") ||
+      (createFileEvidence !== undefined && (!createFileEvidence || typeof createFileEvidence !== "object" ||
+        Array.isArray(createFileEvidence) ||
+        Object.keys(createFileEvidence).sort().join(",") !== "ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceSource,referenceTag" ||
+        typeof createFileEvidence.ownerPath !== "string" ||
+        !/^[a-f0-9]{64}$/.test(String(createFileEvidence.ownerSha256 || "")) ||
+        typeof createFileEvidence.referenceSource !== "string" ||
+        createFileEvidence.referenceTag !== "script" || createFileEvidence.referenceAttribute !== "src" ||
+        !Number.isSafeInteger(createFileEvidence.referenceIndex) || createFileEvidence.referenceIndex < 1)) ||
       !targetPaths.every(path => lane === "test_authoring"
         ? isAllowedTestAuthoringTarget(path)
         : (isAllowedAIPatchTarget(path) || (findingCode === "embedded_html_script_syntax_invalid" &&
@@ -152,7 +163,7 @@ export async function generateGithubNativeAIProposal({
     return fail("ai_worker_url_invalid", true);
   }
 
-  const requestId = buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, attempt, lane });
+  const requestId = buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, attempt, lane, createFileEvidence });
   const signal = AbortSignal.timeout(timeoutMs);
   let response;
   try {
@@ -163,7 +174,7 @@ export async function generateGithubNativeAIProposal({
         "Content-Type": "application/json",
         Authorization: "Bearer " + token
       },
-      body: JSON.stringify({ baseSha, ...(lane === "test_authoring" ? { lane } : {}), requestId, objective: objective.trim(), targetPath: targetPaths[0] }),
+      body: JSON.stringify({ baseSha, ...(lane === "test_authoring" ? { lane } : {}), requestId, objective: objective.trim(), targetPath: targetPaths[0], ...(createFileEvidence ? { createFileEvidence } : {}) }),
       signal
     });
   } catch (error) {
@@ -217,10 +228,19 @@ export async function generateGithubNativeAIProposal({
   try { expectedArtifactPath = getPrivatePatchArtifactPath(payload.artifact); }
   catch { return fail("ai_patch_artifact_verification_failed"); }
   const verified = await verifyPatchArtifactRecord(payload.artifact, payload.artifactSha256);
+  const createFileOperation = createFileEvidence !== undefined;
   if (!verified.ok || payload.artifactPath !== expectedArtifactPath ||
       payload.artifact.baseSha !== baseSha ||
-      payload.artifact.schemaVersion !== 1 ||
-      payload.artifact.targetPath !== targetPaths[0] ||
+      (createFileOperation
+        ? (payload.artifact.schemaVersion !== 3 || payload.artifact.operation !== "create_file" ||
+          payload.artifact.targetPath !== targetPaths[0] ||
+          payload.artifact.createFile?.ownerPath !== createFileEvidence.ownerPath ||
+          payload.artifact.createFile?.ownerSha256 !== createFileEvidence.ownerSha256 ||
+          payload.artifact.createFile?.referenceSource !== createFileEvidence.referenceSource ||
+          payload.artifact.createFile?.referenceTag !== createFileEvidence.referenceTag ||
+          payload.artifact.createFile?.referenceAttribute !== createFileEvidence.referenceAttribute ||
+          payload.artifact.createFile?.referenceIndex !== createFileEvidence.referenceIndex)
+        : (payload.artifact.schemaVersion !== 1 || payload.artifact.targetPath !== targetPaths[0])) ||
       verified.targetPaths.length !== 1 || verified.targetPaths[0] !== targetPaths[0]) {
     return fail("ai_patch_artifact_verification_failed");
   }
