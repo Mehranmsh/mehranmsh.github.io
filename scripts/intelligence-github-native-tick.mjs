@@ -793,7 +793,7 @@ export function inspectRepositoryJsonFiles(jsonFiles, readSource = path => readF
   });
 }
 
-export function inspectQueueIntegrity(findings = [], root = "intelligence/github-native", maxEntries = 100, onReadError, readSource = path => readFileSync(path, "utf8")) {
+export function inspectQueueIntegrity(findings = [], root = "intelligence/github-native", _legacyMaxEntries = Number.POSITIVE_INFINITY, onReadError, readSource = path => readFileSync(path, "utf8")) {
   const result = {
     queued: 0, awaiting_merge: 0, completed: 0, failed: 0,
     malformed: [], unreadable: [], statusMismatches: [], truncated: []
@@ -808,12 +808,9 @@ export function inspectQueueIntegrity(findings = [], root = "intelligence/github
       continue;
     }
     result[status === "queue" ? "queued" : status] += names.length;
-    if (names.length > maxEntries) {
-      result.truncated.push({ status, discovered: names.length, checked: maxEntries });
-      addFinding(findings, "high", "queue_scan_limit_exceeded",
-        status + " contains " + names.length + " mission files; only " + maxEntries + " were checked.");
-    }
-    for (const name of names.slice(0, maxEntries)) {
+    // Queue integrity is a complete inventory: never silently ignore records
+    // beyond a diagnostic sample limit. Keep the legacy argument for callers.
+    for (const name of names) {
       let source;
       try { source = readSource(join(dir, name)); }
       catch (error) {
