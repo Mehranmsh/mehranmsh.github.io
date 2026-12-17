@@ -329,7 +329,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       const parentPath = join(checkoutRoot, targetPath.slice(0, targetPath.lastIndexOf("/")) || ".");
       const parentRealPath = realpathSync(parentPath);
       const parentStat = lstatSync(parentPath);
-      if (!parentRealPath.startsWith(checkoutRoot) || !parentStat.isDirectory() || parentStat.isSymbolicLink()) {
+      if ((parentRealPath !== checkoutRoot && !parentRealPath.startsWith(checkoutRoot + sep)) || !parentStat.isDirectory() || parentStat.isSymbolicLink()) {
         throw new Error("create_target_parent_not_safe");
       }
       currentSources.set(ownerPath, ownerSource);
@@ -473,7 +473,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       const rootRealPath = realpathSync(workspace);
       const parentRealPath = realpathSync(parentPath);
       const parentStat = lstatSync(parentPath);
-      if (!parentRealPath.startsWith(rootRealPath + sep) || !parentStat.isDirectory() || parentStat.isSymbolicLink()) {
+      if ((parentRealPath !== rootRealPath && !parentRealPath.startsWith(rootRealPath + sep)) || !parentStat.isDirectory() || parentStat.isSymbolicLink()) {
         throw new Error("create_file_worktree_parent_not_safe");
       }
       const targetAbsolute = join(workspace, targetPath);
