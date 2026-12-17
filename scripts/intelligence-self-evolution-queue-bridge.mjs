@@ -43,8 +43,13 @@ function persistedBacklogState(currentBaseSha) {
         const stat = lstatSync(path);
         if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024) continue;
         const mission = JSON.parse(readFileSync(path, "utf8"));
+        // Only test-authoring lifecycle records may suppress a coverage backlog
+        // candidate. Other mission lanes can carry coincidental backlog_id
+        // metadata and must never poison test-authoring deduplication.
+        if (mission?.mode !== "bounded_test_authoring" ||
+            mission?.scope?.lane !== "test_authoring") continue;
         const backlogId = mission?.backlog_id;
-        if (typeof backlogId !== "string") continue;
+        if (typeof backlogId !== "string" || !/^test_coverage_[a-f0-9]{12}$/.test(backlogId)) continue;
         if (directory !== GITHUB_NATIVE_FAILED_DIR) {
           // A queued test-authoring mission is immutable to its base SHA.
           // Once main advances, let the planner enqueue a fresh mission for
