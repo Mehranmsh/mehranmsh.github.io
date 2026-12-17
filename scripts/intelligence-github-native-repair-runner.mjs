@@ -360,6 +360,12 @@ function validateRepairCheckpoint(entry, checkpoint) {
   return checkpoint;
 }
 
+export function isStaleQueuedRepairMission(mission, baseSha) {
+  return isBoundedGithubNativeRepairMission(mission) &&
+    !["branch_push_pending", "branch_pushed"].includes(mission?.repair_checkpoint?.status) &&
+    mission.base_sha !== baseSha;
+}
+
 export function reconcilePendingRepairPush(entry, remoteSha) {
   const checkpoint = validateRepairCheckpoint(entry, entry.mission?.repair_checkpoint);
   if (checkpoint.status !== "branch_push_pending") return "not_pending";
@@ -457,9 +463,7 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
 export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}) {
   if (/^[a-f0-9]{40}$/.test(String(baseSha || ""))) {
     const staleMissions = listGithubNativeMissions("queued").filter(entry =>
-      isBoundedGithubNativeRepairMission(entry.mission) &&
-      !["branch_push_pending", "branch_pushed"].includes(entry.mission?.repair_checkpoint?.status) &&
-      entry.mission.base_sha !== baseSha);
+      isStaleQueuedRepairMission(entry.mission, baseSha));
     for (const entry of staleMissions) {
       moveMissionState(entry, "failed", {
         success: false, error: "stale_mission_base_sha",
