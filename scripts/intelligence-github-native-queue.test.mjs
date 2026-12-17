@@ -376,27 +376,47 @@ test("console scanner detects exactly one simple standalone call per method and 
   ]);
 });
 
-test("missing asset references and embedded HTML syntax findings remain manual review only", async () => {
+test("missing HTML/CSS assets remain manual while verified inline-script syntax can enter repair", async () => {
   const { classifyGithubNativeFinding, buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
-  const findings = [
-    { severity: "high", code: "css_asset_target_missing", detail: "style.css -> ./missing.svg" },
-    { severity: "high", code: "html_media_target_missing", detail: "index.html -> img[src] ./missing.png" },
-    { severity: "high", code: "html_script_target_missing", detail: "index.html -> ./missing.js" },
-    { severity: "high", code: "embedded_html_script_syntax_invalid", detail: "index.html#inline-script-1" }
+  const manualFindings = [
+    { severity: "high", code: "css_asset_target_missing", targetPath: "assets/css/site.css", detail: "style.css -> ./missing.svg" },
+    { severity: "high", code: "html_media_target_missing", targetPath: "pages/index.html", detail: "index.html -> img[src] ./missing.png" },
+    { severity: "high", code: "html_script_target_missing", targetPath: "pages/index.html", detail: "index.html -> ./missing.js" }
   ];
-  for (const finding of findings) {
+  for (const finding of manualFindings) {
     const classification = classifyGithubNativeFinding(finding);
     assert.equal(classification.lane, "manual_review", finding.code);
     assert.equal(classification.automated, false, finding.code);
   }
-  const mission = buildGithubNativeSelfRepairMission({
-    baseSha: "e".repeat(40),
-    findings: [findings[0]]
+  const missingAssetMission = buildGithubNativeSelfRepairMission({
+    baseSha: "e".repeat(40), findings: [manualFindings[0]]
   });
-  assert.equal(mission.mission.mode, "read_only_diagnostic");
-  assert.equal(mission.mission.scope.patch_target_path, undefined);
-  assert.equal(mission.mission.ai_required, false);
-  assert.equal(mission.mission.d1_required, false);
+  assert.equal(missingAssetMission.mission.mode, "read_only_diagnostic");
+  assert.equal(missingAssetMission.mission.scope.patch_target_path, undefined);
+  assert.equal(missingAssetMission.mission.ai_required, false);
+
+  const targetPath = "pages/index.html";
+  const finding = {
+    severity: "high", code: "embedded_html_script_syntax_invalid",
+    targetPath, detail: targetPath + "#inline-script-1"
+  };
+  assert.equal(classifyGithubNativeFinding(finding).lane, "ai_assisted");
+  const diagnosticVerification = {
+    status: "confirmed", base_sha: "f".repeat(40), target_path: targetPath,
+    finding_code: finding.code, digest: "a".repeat(64),
+    inline_script_index: 1, inline_script_sha256: "b".repeat(64),
+    script_module: false,
+    targets: [{ target_path: targetPath, finding_code: finding.code, source_sha256: "c".repeat(64) }]
+  };
+  const repairMission = buildGithubNativeSelfRepairMission({
+    baseSha: "f".repeat(40), findings: [finding], diagnosticVerification
+  });
+  assert.equal(repairMission.mission.mode, "bounded_app_repair");
+  assert.equal(repairMission.mission.ai_required, true);
+  assert.equal(repairMission.mission.scope.patch_target_path, targetPath);
+  assert.equal(repairMission.mission.diagnostic_verification.inline_script_index, 1);
+  assert.equal(repairMission.mission.diagnostic_verification.script_module, false);
+  assert.equal(repairMission.mission.d1_required, false);
 });
 
 
