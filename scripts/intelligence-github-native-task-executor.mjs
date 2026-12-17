@@ -330,7 +330,7 @@ export function executeGithubNativeTask(task) {
         const expectedControlSha = task.payload.diagnostic?.controlSourceSha256;
         const candidate = typeof targetPath === "string" &&
           task.payload.paths.length === 1 && task.payload.paths[0] === targetPath &&
-          /\\.html$/i.test(targetPath)
+          /\.html$/i.test(targetPath)
           ? inspected.files.find(file => file.path === targetPath) : null;
         if (candidate && Number.isSafeInteger(controlIndex) && controlIndex > 0 &&
             typeof controlTag === "string" && /^[a-f0-9]{64}$/.test(String(expectedControlSha || ""))) {
