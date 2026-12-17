@@ -37,9 +37,8 @@ export function classifyGithubNativeFinding(finding = {}) {
   if (["standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error"].includes(code) && allowed) return { code, lane: "deterministic", automated: true, reason: "allowlisted_single_source_cleanup" };
   if (["critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid"].includes(code) && isAllowedAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "bounded_worker_ai_patch_with_cloudflare_quota_gate" };
   if (code === "embedded_html_script_syntax_invalid" && /\.html$/i.test(targetPath) && isAllowedUIAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "verified_embedded_script_syntax_repair_with_quota_gate" };
-  // HTML/CSS findings are inspected with exact evidence, but remain manual-review
-  // until the isolated repair runner has strict HTML + embedded-script and CSS validators.
-  // Never enqueue an AI mission that the executor will reject or cannot validate safely.
+  // Other HTML/CSS findings remain manual-review: missing assets need file creation,
+  // CSS lacks a strict validator, and accessibility findings need semantic review.
   if (["critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid"].includes(code) && allowed) return { code, lane: "manual_review", automated: false, reason: "complex_patch_target_not_approved_for_worker_ai" };
   if (["standalone_debugger_statement", "critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid", "protected_source_syntax_invalid"].includes(code)) return { code, lane: "manual_review", automated: false, reason: "target_missing_or_disallowed" };
   return { code, lane: "manual_review", automated: false, reason: "no_approved_repair_rule" };
