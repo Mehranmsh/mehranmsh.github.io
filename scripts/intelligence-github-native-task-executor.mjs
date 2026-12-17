@@ -341,7 +341,7 @@ export function executeGithubNativeTask(task) {
             verification = { status: "inconclusive", checks: [], reason: "inline_html_script_evidence_mismatch" };
           } else {
             const syntax = spawnSync(process.execPath,
-              moduleScript ? ["--check", "--input-type=module"] : ["--check"], {
+              moduleScript ? ["--check", "--input-type=module", "-"] : ["--check", "-"], {
                 cwd: ROOT(), input: script.source, encoding: "utf8", timeout: 15000,
                 maxBuffer: 128 * 1024,
                 env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
