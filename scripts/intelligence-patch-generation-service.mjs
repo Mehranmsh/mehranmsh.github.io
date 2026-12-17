@@ -875,7 +875,7 @@ export async function generateCreateFileArtifact({
 } = {}) {
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) return fail("invalid_base_sha");
   if (typeof targetPath !== "string" || !isAllowedAIPatchTarget(targetPath) ||
-      !/\\.(?:mjs|js)$/i.test(targetPath)) return fail("create_target_not_allowed");
+      !/\.(?:mjs|js)$/i.test(targetPath)) return fail("create_target_not_allowed");
   if (typeof objective !== "string" || objective.trim().length < 12 || objective.length > 800) {
     return fail("invalid_objective");
   }
@@ -929,7 +929,7 @@ export async function generateCreateFileArtifact({
     "Repair objective: " + objective.trim(),
     "Relevant owner HTML context:",
     ownerSource.slice(0, 16000)
-  ].join("\\n");
+  ].join("\n");
   let generated;
   try {
     generated = await runAI({
