@@ -1812,6 +1812,27 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       finding_code: code, digest: diagnostic.digest,
       targets: [{ target_path: targetPath, finding_code: code, source_sha256: check.sourceSha256 }] };
   }
+  if (code === "repository_json_invalid") {
+    if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
+        !isAllowedAIPatchTarget(targetPaths[0]) || !/\.json$/i.test(targetPaths[0])) return null;
+    const targetPath = targetPaths[0];
+    const finding = findings.find(item => item?.code === code &&
+      item?.targetPath === targetPath && item?.severity === "high");
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    const check = verification.checks.find(item =>
+      item?.path === targetPath && item.findingCode === code &&
+      item.invalid === true && item.passed === true &&
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspected?.sha256 === item.sourceSha256);
+    const expectedDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+    })).digest("hex");
+    if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
+    return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
+      finding_code: code, digest: diagnostic.digest,
+      targets: [{ target_path: targetPath, finding_code: code, source_sha256: check.sourceSha256 }] };
+  }
   if (code === "relative_import_target_missing") {
     if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
         !isAllowedDiagnosticSourcePath(targetPaths[0]) ||
