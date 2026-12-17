@@ -20,7 +20,7 @@ export const TASK_ACTIONS = Object.freeze([
 ]);
 const SHA = /^[a-f0-9]{40}$/;
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,95}$/;
-const PATH = /^(?:scripts|src|tests)\/[a-zA-Z0-9._/-]{1,180}$/;
+const PATH = /^(?:(?:scripts|src|tests|pages|components|modules|social|nexus|ai|music-studio|studio|assets\/(?:js|css)|public\/(?:js|css))\/[A-Za-z0-9._/-]{1,180}|(?:index|social|nexus|ai|services|music-studio)\.html)$/i;
 
 function dir(status) { return join(TASK_ROOT, status); }
 function ensureDirs() { for (const status of TASK_STATUSES) mkdirSync(dir(status), { recursive: true }); }
@@ -50,7 +50,7 @@ function validatePayload(actionType, payload) {
         new Set(payload.paths).size !== payload.paths.length ||
         !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes("..")) ||
         !payload.diagnostic || typeof payload.diagnostic !== "object" || Array.isArray(payload.diagnostic) ||
-        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "failureCodes", "severity", "digest", "targetPath", "targetPaths", "testTargetPath", "sourceTargetPath"].includes(key)) ||
+        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "failureCodes", "severity", "digest", "targetPath", "targetPaths", "testTargetPath", "sourceTargetPath", "referencedTargetPath", "referenceSource", "referenceTag", "referenceAttribute", "referenceIndex", "inlineStyleIndex", "inlineScriptIndex", "inlineScriptSha256", "scriptModule"].includes(key)) ||
         !/^[a-z0-9_:-]{1,100}$/.test(payload.diagnostic.rootCauseKey || "") ||
         !Array.isArray(payload.diagnostic.findingCodes) || payload.diagnostic.findingCodes.length < 1 || payload.diagnostic.findingCodes.length > 5 ||
         !payload.diagnostic.findingCodes.every(code => /^[a-z0-9_:-]{1,100}$/.test(code)) ||
@@ -59,6 +59,8 @@ function validatePayload(actionType, payload) {
           !payload.diagnostic.failureCodes.every(code => code === "isolated_test_authoring_failed"))) ||
         !["critical", "high", "medium", "low", "info"].includes(payload.diagnostic.severity) ||
         !/^[a-f0-9]{64}$/.test(payload.diagnostic.digest || "")) return "invalid_diagnostic_finding_payload";
+    const htmlCssFindingCodes = new Set(["css_asset_target_missing", "html_media_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid", "html_control_accessible_name_missing"]);
+    const htmlCssFinding = payload.diagnostic.findingCodes.length === 1 && htmlCssFindingCodes.has(payload.diagnostic.findingCodes[0]);
     const deterministicRuleCodes = new Set([
       "standalone_debugger_statement", "single_trailing_whitespace_line",
       "single_standalone_console_debug", "single_standalone_console_log",
@@ -79,8 +81,25 @@ function validatePayload(actionType, payload) {
         payload.diagnostic.findingCodes.length !== 1)) return "invalid_exact_diagnostic_target_path";
     if (syntaxFinding && (batchTargets.length !== 1 || !/\.(?:mjs|js|cjs)$/.test(batchTargets[0]))) return "invalid_syntax_target_path";
     if (deterministicFinding && payload.diagnostic.severity !== "medium") return "invalid_deterministic_finding_severity";
-    if (!syntaxFinding && !deterministicFinding &&
+    if (!syntaxFinding && !deterministicFinding && !htmlCssFinding &&
         (payload.diagnostic.targetPath !== undefined || payload.diagnostic.targetPaths !== undefined)) return "unexpected_exact_target_path";
+    if (htmlCssFinding && (typeof payload.diagnostic.targetPath !== "string" ||
+        payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.targetPath ||
+        payload.diagnostic.targetPaths !== undefined)) return "invalid_html_css_exact_target_path";
+    if (htmlCssFinding && payload.diagnostic.referenceIndex !== undefined &&
+        (!Number.isSafeInteger(payload.diagnostic.referenceIndex) || payload.diagnostic.referenceIndex < 1)) return "invalid_reference_index";
+    if (htmlCssFinding && payload.diagnostic.inlineStyleIndex !== undefined &&
+        (!Number.isSafeInteger(payload.diagnostic.inlineStyleIndex) || payload.diagnostic.inlineStyleIndex < 1)) return "invalid_inline_style_index";
+    if (htmlCssFinding && payload.diagnostic.inlineScriptIndex !== undefined &&
+        (!Number.isSafeInteger(payload.diagnostic.inlineScriptIndex) || payload.diagnostic.inlineScriptIndex < 1)) return "invalid_inline_script_index";
+    if (htmlCssFinding && payload.diagnostic.inlineScriptSha256 !== undefined &&
+        !/^[a-f0-9]{64}$/.test(payload.diagnostic.inlineScriptSha256)) return "invalid_inline_script_sha";
+    if (htmlCssFinding && payload.diagnostic.scriptModule !== undefined &&
+        typeof payload.diagnostic.scriptModule !== "boolean") return "invalid_script_module_flag";
+    if (htmlCssFinding && payload.diagnostic.referencedTargetPath !== undefined &&
+        (typeof payload.diagnostic.referencedTargetPath !== "string" || payload.diagnostic.referencedTargetPath.length > 240)) return "invalid_referenced_target_path";
+    if (htmlCssFinding && ["referenceSource", "referenceTag", "referenceAttribute"].some(key =>
+        payload.diagnostic[key] !== undefined && (typeof payload.diagnostic[key] !== "string" || payload.diagnostic[key].length > 240))) return "invalid_reference_metadata";
     if (payload.diagnostic.testTargetPath !== undefined &&
         (!payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") ||
          typeof payload.diagnostic.testTargetPath !== "string" ||
