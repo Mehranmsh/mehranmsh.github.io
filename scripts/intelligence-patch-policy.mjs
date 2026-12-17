@@ -3,8 +3,8 @@ const MAX_CHANGED_LINES = 160;
 // Repair may cover source and configuration files anywhere in the repository.
 // Generated output, dependencies, secrets, deployment state, and protected control-plane
 // files remain excluded by explicit safety checks below.
-const FORBIDDEN_PATH = /(?:^|\/)(?:\.env[^/]*|[^/]*(?:secret|credential|wallet|private[-_]?key|private[-_]?data|user[-_]?data|account[-_]?data)[^/]*|private(?:\.|\/$|$)|node_modules|\.github(?:\/|$)|vendor|dist|build|coverage|\.git|\.next|\.cache|migrations?|[^/]*(?:deploy|release|publish)[^/]*)\/?/i;
-const FORBIDDEN_PATCH_PATH = /(?:^|\/)(?:wrangler[^/]*|(?:credentials?|private[-_]?keys?|secrets?)(?:[-_.][^/]*)?)\/?/i;
+const FORBIDDEN_INSPECTION_PATH = /(?:^|\/)(?:\.env[^/]*|[^/]*(?:secret|credential|wallet|private[-_]?key|private[-_]?data|user[-_]?data|account[-_]?data)[^/]*|private(?:\.|\/$|$)|node_modules|vendor|dist|build|coverage|\.git|\.next|\.cache)\/?/i;
+const FORBIDDEN_PATCH_PATH = /(?:^|\/)(?:\.github(?:\/|$)|migrations?|[^/]*(?:deploy|release|publish)[^/]*|wrangler[^/]*|(?:credentials?|private[-_]?keys?|secrets?)(?:[-_.][^/]*)?)\/?/i;
 const PROTECTED_CONTROL_PLANE = /^scripts\/intelligence-(?:agent|capabilities|patch-policy|patch-apply|patch-artifact|patch-generation(?:-service)?|private-patch-store|proposal-pr-runner|proposal-pr-integrity|ai-policy|ai-budget-policy|checkpoint|mission-generator-policy|self-improvement)\.mjs$/i;
 const PROTECTED_RECOVERY_SUPERVISOR = /^scripts\/intelligence-recovery-supervisor(?:\.test)?\.cjs$/i;
 const PROTECTED_QUALITY_GATE = /^scripts\/quality-check\.py$/i;
@@ -33,7 +33,7 @@ export function isSafeRepositoryRelativePath(path) {
 function fail(code) { return { ok: false, code }; }
 export function isAllowedPatchPath(path) {
   if (!isSafeRepositoryRelativePath(path) ||
-      FORBIDDEN_PATH.test(path) || FORBIDDEN_PATCH_PATH.test(path) || PROTECTED_CONTROL_PLANE.test(path) || PROTECTED_RECOVERY_SUPERVISOR.test(path) || PROTECTED_QUALITY_GATE.test(path) ||
+      FORBIDDEN_INSPECTION_PATH.test(path) || FORBIDDEN_PATCH_PATH.test(path) || PROTECTED_CONTROL_PLANE.test(path) || PROTECTED_RECOVERY_SUPERVISOR.test(path) || PROTECTED_QUALITY_GATE.test(path) ||
       !/\.(?:mjs|js|cjs|json|py|html|css)$/i.test(path)) return false;
   return true;
 }
@@ -114,8 +114,8 @@ export function isAllowedInspectionPath(path) {
   if (typeof path !== "string" || !path || path.length > 4096 || path.startsWith("/") || /^[A-Za-z]:/.test(path) ||
       !/^[^\u0000-\u001f\u007f]+$/u.test(path) || path.includes("\\") ||
       path.split("/").some(part => !part || part === "." || part === "..") ||
-      FORBIDDEN_PATH.test(path) ||
-      (/\.(?:mjs|js|cjs|jsx|ts|tsx|html|css|json|py)$/i.test(path) === false &&
+      FORBIDDEN_INSPECTION_PATH.test(path) ||
+      (/\.(?:mjs|js|cjs|jsx|ts|tsx|html|css|json|jsonc|py|yml|yaml|toml|sh|md|txt|xml|svg)$/i.test(path) === false)) return false;
        !(path.startsWith("docs/") && /\.(?:md|txt)$/i.test(path)))) return false;
   return true;
 }
@@ -132,4 +132,4 @@ export function normalizeInspectionPaths(paths) {
   return normalized.length ? normalized : ["@app-inventory"];
 }
 
-export const PATCH_PROPOSAL_POLICY=Object.freeze({maxPatchBytes:MAX_PATCH_BYTES,maxChangedLines:MAX_CHANGED_LINES,repositoryWidePaths:true,allowedPaths:Object.freeze(["repository-root-and-non-protected-directories"]),allowedRootFiles:Object.freeze([]),allowedPrefixes:Object.freeze([]),forbiddenPathPattern:FORBIDDEN_PATH.source,appliesChanges:false,createsBranches:false,createsPullRequests:false});
+export const PATCH_PROPOSAL_POLICY=Object.freeze({maxPatchBytes:MAX_PATCH_BYTES,maxChangedLines:MAX_CHANGED_LINES,repositoryWidePaths:true,allowedPaths:Object.freeze(["repository-root-and-non-protected-directories"]),allowedRootFiles:Object.freeze([]),allowedPrefixes:Object.freeze([]),forbiddenPathPattern:FORBIDDEN_INSPECTION_PATH.source + FORBIDDEN_PATCH_PATH.source,appliesChanges:false,createsBranches:false,createsPullRequests:false});
