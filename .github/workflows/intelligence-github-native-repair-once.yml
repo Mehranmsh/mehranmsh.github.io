@@ -14,7 +14,7 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: mehran-intelligence-github-native
+  group: mehran-intelligence-state-writer
   cancel-in-progress: false
 
 jobs:
