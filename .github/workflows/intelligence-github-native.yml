@@ -22,6 +22,7 @@ on:
       - "scripts/intelligence-github-native-queue.mjs"
       - "scripts/intelligence-github-native-inbox-bridge.mjs"
       - "scripts/intelligence-github-native-repair-runner.mjs"
+      - "scripts/intelligence-github-native-repair-runner.Dockerfile"
       - "scripts/intelligence-github-native-ai-transport.mjs"
       - "scripts/intelligence-deterministic-repair.mjs"
       - "scripts/intelligence-deterministic-repair-batch.mjs"
