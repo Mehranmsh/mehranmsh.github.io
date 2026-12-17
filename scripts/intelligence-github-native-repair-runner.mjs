@@ -589,7 +589,12 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       "ai_worker_http_401", "ai_worker_http_403", "ai_worker_http_408",
       "ai_worker_http_425", "ai_worker_http_429", "ai_worker_http_500",
       "ai_worker_http_502", "ai_worker_http_503", "ai_worker_http_504",
-      "private_reports_store_unavailable", "ai_patch_generation_disabled_by_owner_policy"
+      "private_reports_store_unavailable", "ai_patch_generation_disabled_by_owner_policy",
+      // GitHub Contents API contention/outages are transient infrastructure
+      // failures. Keep the mission queued instead of terminally failing repair.
+      "request_ledger_read_failed", "request_ledger_write_failed",
+      "request_ledger_conflict", "request_finalization_failed",
+      "private_artifact_store_temporarily_unavailable"
     ].includes(String(error?.code || ""));
     if (deferred) {
       if (error?.advanceRequestId === true) {
