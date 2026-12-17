@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, statSync, lstatSync, realpathSync, existsSyn
 import { dirname, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
-import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isSafeRepositoryRelativePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isSafeRepositoryRelativePath, isSafeRelativeImportSpecifier } from "./intelligence-patch-policy.mjs";
 import {
   claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
   githubNativeTaskQueueSummary
@@ -272,7 +272,7 @@ export function executeGithubNativeTask(task) {
           task.payload.paths[0] === targetPath
           ? inspected.files.find(file => file.path === targetPath) : null;
         const safeSpecifier = typeof specifier === "string" &&
-          /^(?:\.{1,2}\/)[A-Za-z0-9_./-]{1,180}$/.test(specifier) &&
+          isSafeRelativeImportSpecifier(specifier) &&
           !specifier.split("/").some((part, index) => part === "" || (part === "." && index !== 0));
         if (candidate && safeSpecifier) {
           const sourcePath = safeFile(candidate.path);
