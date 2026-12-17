@@ -132,7 +132,7 @@ export async function generateGithubNativeAIProposal({
       !["repair", "test_authoring"].includes(lane) ||
       !targetPaths.every(path => lane === "test_authoring"
         ? isAllowedTestAuthoringTarget(path)
-        : (isAllowedAIPatchTarget(path) || (/\\.html$/i.test(path) && isAllowedUIAIPatchTarget(path))))) {
+        : (isAllowedAIPatchTarget(path) || (/\.html$/i.test(path) && isAllowedUIAIPatchTarget(path))))) {
     return fail("ai_patch_request_out_of_scope");
   }
   const rawBase = typeof env?.MEHRAN_WORKER_BASE_URL === "string" ? env.MEHRAN_WORKER_BASE_URL.trim() : "";
