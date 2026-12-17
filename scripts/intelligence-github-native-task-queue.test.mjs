@@ -241,3 +241,23 @@ test("a terminal record wins over a stale duplicate lease", () => isolated(() =>
   assert.equal(githubNativeTaskQueueSummary().completed, 1);
   assert.equal(githubNativeTaskQueueSummary().queued, 0);
 }));
+\ntest("HTML control diagnostics require one exact safe control identity and source hash", () => {
+  const valid = task({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["pages/form.html"], diagnostic: {
+      rootCauseKey: "finding:html_control_accessible_name_missing",
+      findingCodes: ["html_control_accessible_name_missing"], severity: "medium",
+      targetPath: "pages/form.html", controlIndex: 2, controlTag: "input",
+      controlId: "email", controlSourceSha256: "c".repeat(64), digest: "d".repeat(64)
+    }}
+  });
+  assert.equal(validateGithubNativeTask(valid).valid, true);
+  assert.throws(() => task({
+    action_type: "diagnostic_finding_inspection",
+    payload: { ...valid.payload, diagnostic: { ...valid.payload.diagnostic, controlIndex: 0 } }
+  }), /incomplete_html_control_evidence/);
+  assert.throws(() => task({
+    action_type: "diagnostic_finding_inspection",
+    payload: { ...valid.payload, diagnostic: { ...valid.payload.diagnostic, controlTag: "script" } }
+  }), /incomplete_html_control_evidence/);
+});\n
