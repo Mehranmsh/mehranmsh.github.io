@@ -153,7 +153,7 @@ jobs:
           changed = sorted(path for path, digest in after.items() if before.get(path) != digest)
           deleted = sorted(set(before) - set(after))
           Path(os.environ["RUNNER_TEMP"], "mehran-state-delta.json").write_text(
-              json.dumps({"changed": changed, "deleted": deleted}), encoding="utf-8"
+              json.dumps({"changed": changed, "deleted": deleted, "before": before, "after": after}), encoding="utf-8"
           )
           print(f"State delta: {len(changed)} changed, {len(deleted)} deleted")
           PY
@@ -175,18 +175,30 @@ jobs:
           delta = json.loads(delta_file.read_text(encoding="utf-8"))
           root = target / "intelligence" / "github-native"
           root.mkdir(parents=True, exist_ok=True)
+          import hashlib
+          def digest(path):
+              return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
           for rel in delta["deleted"]:
               dest = root / rel
               if dest.is_symlink():
                   raise SystemExit(f"Refusing symlink destination: {rel}")
-              if dest.exists():
-                  if not dest.is_file():
-                      raise SystemExit(f"Refusing non-file destination: {rel}")
+              current = digest(dest) if dest.is_file() else None
+              expected = delta["before"].get(rel)
+              if current not in (None, expected):
+                  raise SystemExit(f"State file conflict; refusing to delete newer data: {rel}")
+              if current is not None:
                   dest.unlink()
           for rel in delta["changed"]:
               src, dest = working / rel, root / rel
               if src.is_symlink() or not src.is_file():
                   raise SystemExit(f"Refusing non-regular source: {rel}")
+              desired = delta["after"][rel]
+              current = digest(dest) if dest.is_file() else None
+              expected = delta["before"].get(rel)
+              if current not in (expected, desired):
+                  raise SystemExit(f"State file conflict; refusing to overwrite newer data: {rel}")
+              if current == desired:
+                  continue
               dest.parent.mkdir(parents=True, exist_ok=True)
               if dest.is_symlink():
                   raise SystemExit(f"Refusing symlink destination: {rel}")
