@@ -169,10 +169,6 @@ jobs:
         id: build_repair_image
         run: docker build --file scripts/intelligence-github-native-repair-runner.Dockerfile --tag "$MEHRAN_REPAIR_DOCKER_IMAGE" .
 
-      - name: Certify isolated repair and test-authoring lanes
-        id: certify_lanes
-        run: node --check scripts/intelligence-github-native-task-executor.mjs && node --check scripts/intelligence-github-native-diagnostic-bridge.mjs && node --test scripts/intelligence-github-native-task-queue.test.mjs scripts/intelligence-github-native-task-executor.test.mjs scripts/intelligence-github-native-diagnostic-bridge.test.mjs scripts/intelligence-github-native-repair-runner.test.mjs scripts/intelligence-github-native-ai-transport.test.mjs scripts/intelligence-github-native-test-authoring.test.mjs scripts/intelligence-self-evolution-queue-bridge.test.mjs scripts/intelligence-self-evolution-mission-planner.test.mjs scripts/intelligence-self-evolution-engine.test.mjs
-
       - name: Execute at most one bounded repair and open PR
         env:
           MEHRAN_WORKER_BASE_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
@@ -193,6 +189,10 @@ jobs:
             process.exitCode = 1;
           }
           NODE
+
+      - name: Certify isolated repair and test-authoring lanes
+        id: certify_lanes
+        run: node --check scripts/intelligence-github-native-task-executor.mjs && node --check scripts/intelligence-github-native-diagnostic-bridge.mjs && node --test scripts/intelligence-github-native-task-queue.test.mjs scripts/intelligence-github-native-task-executor.test.mjs scripts/intelligence-github-native-diagnostic-bridge.test.mjs scripts/intelligence-github-native-repair-runner.test.mjs scripts/intelligence-github-native-ai-transport.test.mjs scripts/intelligence-github-native-test-authoring.test.mjs scripts/intelligence-self-evolution-queue-bridge.test.mjs scripts/intelligence-self-evolution-mission-planner.test.mjs scripts/intelligence-self-evolution-engine.test.mjs
 
       - name: Execute one bounded test-authoring mission
         if: always() && steps.checkout_main.outcome == 'success' && steps.restore_queue_state.outcome == 'success' && steps.self_evolution.outcome == 'success' && steps.restore_queue_state.outcome == 'success' && steps.enqueue_self_evolution.outcome == 'success' && steps.build_repair_image.outcome == 'success' && steps.certify_lanes.outcome == 'success'
