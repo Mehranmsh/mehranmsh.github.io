@@ -67,12 +67,15 @@ function validatePayload(actionType, payload) {
       "single_standalone_console_info", "single_standalone_console_warn",
       "single_standalone_console_error"
     ]);
-    const syntaxFinding = payload.diagnostic.findingCodes.includes("critical_source_syntax_invalid");
+    const syntaxFinding = payload.diagnostic.findingCodes.length === 1 &&
+      payload.diagnostic.findingCodes[0] === "critical_source_syntax_invalid";
+    const jsonFinding = payload.diagnostic.findingCodes.length === 1 &&
+      payload.diagnostic.findingCodes[0] === "repository_json_invalid";
     const deterministicFinding = payload.diagnostic.findingCodes.some(code => deterministicRuleCodes.has(code));
     const batchTargets = Array.isArray(payload.diagnostic.targetPaths)
       ? payload.diagnostic.targetPaths
       : (typeof payload.diagnostic.targetPath === "string" ? [payload.diagnostic.targetPath] : []);
-    if ((syntaxFinding || deterministicFinding) && (
+    if ((syntaxFinding || jsonFinding || deterministicFinding) && (
         batchTargets.length < 1 || batchTargets.length > (deterministicFinding ? 4 : 1) ||
         new Set(batchTargets).size !== batchTargets.length ||
         !batchTargets.every(path => typeof path === "string" && PATH.test(path) && payload.paths.includes(path)) ||
@@ -81,7 +84,7 @@ function validatePayload(actionType, payload) {
         payload.diagnostic.findingCodes.length !== 1)) return "invalid_exact_diagnostic_target_path";
     if (syntaxFinding && (batchTargets.length !== 1 || !/\.(?:mjs|js|cjs)$/.test(batchTargets[0]))) return "invalid_syntax_target_path";
     if (deterministicFinding && payload.diagnostic.severity !== "medium") return "invalid_deterministic_finding_severity";
-    if (!syntaxFinding && !deterministicFinding && !htmlCssFinding &&
+    if (!syntaxFinding && !jsonFinding && !deterministicFinding && !htmlCssFinding &&
         (payload.diagnostic.targetPath !== undefined || payload.diagnostic.targetPaths !== undefined)) return "unexpected_exact_target_path";
     if (htmlCssFinding && (typeof payload.diagnostic.targetPath !== "string" ||
         payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.targetPath ||
