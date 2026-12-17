@@ -241,7 +241,8 @@ test("a terminal record wins over a stale duplicate lease", () => isolated(() =>
   assert.equal(githubNativeTaskQueueSummary().completed, 1);
   assert.equal(githubNativeTaskQueueSummary().queued, 0);
 }));
-\ntest("HTML control diagnostics require one exact safe control identity and source hash", () => {
+
+test("HTML control diagnostics require one exact safe control identity and source hash", () => {
   const valid = task({
     action_type: "diagnostic_finding_inspection",
     payload: { paths: ["pages/form.html"], diagnostic: {
