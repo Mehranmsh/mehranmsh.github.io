@@ -217,6 +217,16 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
 }
 
 export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}) {
+  if (/^[a-f0-9]{40}$/.test(String(baseSha || ""))) {
+    const staleMissions = listGithubNativeMissions("queued").filter(entry =>
+      isBoundedGithubNativeRepairMission(entry.mission) && entry.mission.base_sha !== baseSha);
+    for (const entry of staleMissions) {
+      moveMissionState(entry, "failed", {
+        success: false, error: "stale_mission_base_sha",
+        stale_against_base_sha: baseSha, failed_at: new Date().toISOString()
+      });
+    }
+  }
   const boundedCandidates = listGithubNativeMissions("queued")
     .filter(entry => isBoundedGithubNativeRepairMission(entry.mission) &&
       (Array.isArray(entry.mission.scope?.patch_target_paths)
