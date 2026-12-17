@@ -98,8 +98,8 @@ function validatePayload(actionType, payload) {
         ? isSafePythonImportSpecifier(payload.diagnostic.missingSpecifier, code === "python_relative_import_target_missing")
         : isSafeRelativeImportSpecifier(payload.diagnostic.missingSpecifier);
       const validExtension = pythonImport
-        ? /\\.py$/i.test(batchTargets[0])
-        : /\\.(?:mjs|js|cjs)$/i.test(batchTargets[0]);
+        ? /\.py$/i.test(batchTargets[0])
+        : /\.(?:mjs|js|cjs)$/i.test(batchTargets[0]);
       if (batchTargets.length !== 1 || !validExtension || !validSpecifier ||
           typeof payload.diagnostic.targetPath !== "string" ||
           payload.diagnostic.targetPath !== batchTargets[0] ||
