@@ -345,10 +345,19 @@ function missionLifecycleIdentityExists(missionId) {
       try {
         const marker = JSON.parse(readFileSync(markerPath, "utf8"));
         if (marker?.id === missionId) return true;
+        if (typeof marker?.id === "string") {
+          if (!MISSION_ID.test(marker.id)) return true;
+          // Another full ID with the same filename prefix is not a collision.
+          continue;
+        }
         if (typeof marker?.original_content_base64 === "string") {
           const original = JSON.parse(Buffer.from(marker.original_content_base64, "base64").toString("utf8"));
           if (original?.id === missionId) return true;
+          if (typeof original?.id !== "string" || !MISSION_ID.test(original.id)) return true;
+          continue;
         }
+        // A parseable but identity-less marker sharing this filename prefix
+        // is ambiguous and must block reuse just like unreadable evidence.
       } catch {
         // An unreadable lifecycle marker is ambiguous for this eight-character
         // filename prefix. Fail closed rather than reusing a possibly live ID.
