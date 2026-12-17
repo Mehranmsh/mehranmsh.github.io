@@ -82,10 +82,16 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     typeof item?.missingSpecifier === "string");
   const importCode = importFinding?.code;
   const exactCode = syntaxFinding ? "critical_source_syntax_invalid" : (jsonFinding ? "repository_json_invalid" : (deterministicCode || importCode));
+  // A diagnostic cluster can contain several finding classes. Once one exact
+  // code is selected, apply only that class's target validator; intersecting
+  // syntax and JSON suffix rules would otherwise make every target impossible.
+  const selectedSyntaxFinding = exactCode === "critical_source_syntax_invalid";
+  const selectedJsonFinding = exactCode === "repository_json_invalid";
   const exactTargets = importFinding && exactCode === importCode ? [importFinding.targetPath] : [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === exactCode &&
       typeof finding.targetPath === "string" && isQueueInspectionPath(finding.targetPath) &&
-      (!syntaxFinding || /\.(?:mjs|js|cjs|py)$/.test(finding.targetPath)) && (!jsonFinding || /\.json$/i.test(finding.targetPath)))
+      (!selectedSyntaxFinding || /\.(?:mjs|js|cjs|py)$/.test(finding.targetPath)) &&
+      (!selectedJsonFinding || /\.json$/i.test(finding.targetPath)))
     .map(finding => finding.targetPath))].sort();
   const batchTargets = exactCode && deterministicCode ? exactTargets.slice(0, 4) : [];
   const testTargets = [...new Set((candidate.findingTargets || [])
