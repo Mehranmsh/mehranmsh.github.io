@@ -1,6 +1,7 @@
 import { buildPatchGenerationPrompt, buildBoundedPatchSourceContext, validateGeneratedPatch, MAX_PATCH_GENERATION_INPUT_CHARS } from "./intelligence-patch-generation.mjs";
 import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, validatePatchProposal } from "./intelligence-patch-policy.mjs";
 import { validateCreateFileProposal } from "./intelligence-create-file-contract.mjs";
+import { extractExternalHtmlScripts } from "./intelligence-github-native-tick.mjs";
 import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import { buildDeterministicRepairPatch, listDeterministicRepairRules } from "./intelligence-deterministic-repair.mjs";
 import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
@@ -912,7 +913,12 @@ export async function generateCreateFileArtifact({
   const ownerSource = await readBoundedText(ownerResponse, MAX_SOURCE_BYTES);
   if (ownerSource === null || !ownerSource.trim()) return fail("create_file_owner_source_invalid");
   if (await digestText(ownerSource) !== evidence.ownerSha256) return fail("create_file_owner_hash_mismatch");
-  if (!ownerSource.includes(evidence.referenceSource)) return fail("create_file_reference_not_found");
+  const exactReference = extractExternalHtmlScripts([evidence.ownerPath], () => ownerSource).find(script =>
+    script.index === evidence.referenceIndex &&
+    script.source === evidence.referenceSource &&
+    script.targetPath === targetPath
+  );
+  if (!exactReference) return fail("create_file_reference_evidence_mismatch");
 
   const targetUrl = `https://raw.githubusercontent.com/${REPOSITORY}/${baseSha}/${targetPath}`;
   let targetResponse;
