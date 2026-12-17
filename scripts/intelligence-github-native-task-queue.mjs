@@ -396,8 +396,18 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
     };
     const destination = join(dir(nextStatus), task.id + ".json");
     if (existsSync(destination)) {
-      // Another recovery/runner may already have materialized this task.
-      // Never replace that canonical record with an older leased snapshot.
+      // Recovery may have committed the destination and then been interrupted
+      // before retiring this lease. Identical task intent is a completed
+      // idempotent recovery, not a conflict; divergent intent remains preserved.
+      const existing = readJson(destination);
+      const existingValidation = existing && validateGithubNativeTask(existing);
+      if (existingValidation?.valid && existing.id === task.id &&
+          existing.status === nextStatus &&
+          canonicalTaskIntent(existing) === canonicalTaskIntent(next)) {
+        retireWithMarker(path, ".recovered");
+        recovered.push({ taskId: task.id, status: "duplicate_recovery_snapshot_retired" });
+        continue;
+      }
       retireWithMarker(path, ".recovery-conflict");
       recovered.push({ taskId: task.id, status: "conflict_preserved_existing" });
       continue;
