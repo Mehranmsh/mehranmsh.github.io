@@ -126,6 +126,13 @@ export async function generateGithubNativePatchProposal({
     token, artifact, artifactSha256: generated.artifactSha256, fetchImpl
   });
   if (!stored.stored) {
+    // GitHub Contents API read/write failures are transient. Keep the durable
+    // request in processing so the stale-reservation recovery can retry it with
+    // the same immutable request ID after the runner's backoff. Integrity and
+    // identity conflicts remain terminal and are explicitly failed below.
+    if (["artifact_lookup_failed", "artifact_write_failed"].includes(stored.code)) {
+      return fail("private_artifact_store_temporarily_unavailable", { code: stored.code });
+    }
     await failGithubNativePatchRequest({
       token, requestId: body.requestId, failureCode: "private_artifact_store_failed",
       fetchImpl, now: now()
