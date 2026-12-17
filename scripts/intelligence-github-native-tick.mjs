@@ -329,10 +329,12 @@ export function extractCssAssetReferences(stylesheetFiles, readSource = path => 
         index += 1;
         references.push({
           stylesheetPath,
+          sourceFilePath: stylesheetPath.split("#inline-style", 1)[0],
+          inlineStyleIndex: Number(/#inline-style(?:-attribute)?-(\d+)$/.exec(stylesheetPath)?.[1] || 0) || null,
           source: raw,
           targetPath: localPath.startsWith("/")
             ? localPath.slice(1)
-            : join(dirname(stylesheetPath), localPath),
+            : join(dirname(stylesheetPath.split("#inline-style", 1)[0]), localPath),
           index
         });
       }
@@ -602,7 +604,10 @@ export function extractInlineHtmlScripts(htmlFiles, readSource = path => readFil
       index += 1;
       scripts.push({
         path: path + "#inline-script-" + index,
+        pagePath: path,
+        scriptIndex: index,
         source,
+        sourceSha256: createHash("sha256").update(source).digest("hex"),
         module: findHtmlAttribute(attributes, "type")?.value.toLowerCase() === "module"
       });
     }
@@ -691,7 +696,12 @@ function checkInlineHtmlScriptSyntax(scripts, findings) {
     const script = scripts.find(item => item.path === check.path);
     const language = script?.module ? "javascript_module" : "javascript";
     if (!check.passed) addFinding(findings, "high", "embedded_html_script_syntax_invalid",
-      script.path + ": " + check.detail);
+      script.path + ": " + check.detail, {
+        targetPath: script.pagePath,
+        inlineScriptIndex: script.scriptIndex,
+        inlineScriptSha256: script.sourceSha256,
+        scriptModule: script.module === true
+      });
     return { ...check, language };
   });
 }
@@ -1399,7 +1409,13 @@ export function observeGithubNativeFindings() {
   ];
   for (const asset of cssAssetReferences) {
     if (!asset.present) addFinding(findings, "high", "css_asset_target_missing",
-      asset.stylesheetPath + " -> " + asset.source);
+      asset.stylesheetPath + " -> " + asset.source, {
+        targetPath: asset.sourceFilePath || asset.stylesheetPath,
+        referencedTargetPath: asset.targetPath,
+        referenceSource: asset.source,
+        referenceIndex: asset.index,
+        inlineStyleIndex: asset.inlineStyleIndex || null
+      });
   }
   const embeddedScripts = extractInlineHtmlScripts(htmlFiles, readSourceCached, onScanReadError);
   const externalHtmlScripts = inspectExternalHtmlScriptTargets(htmlFiles, readSourceCached, existsSync, onScanReadError);
@@ -1412,11 +1428,23 @@ export function observeGithubNativeFindings() {
   }
   for (const media of htmlMediaReferences) {
     if (!media.present) addFinding(findings, "high", "html_media_target_missing",
-      media.pagePath + " -> " + media.tag + "[" + media.attribute + "] " + media.source);
+      media.pagePath + " -> " + media.tag + "[" + media.attribute + "] " + media.source, {
+        targetPath: media.pagePath,
+        referencedTargetPath: media.targetPath,
+        referenceSource: media.source,
+        referenceTag: media.tag,
+        referenceAttribute: media.attribute,
+        referenceIndex: media.index
+      });
   }
   for (const script of externalHtmlScripts) {
     if (!script.present) addFinding(findings, "high", "html_script_target_missing",
-      script.pagePath + " -> " + script.source);
+      script.pagePath + " -> " + script.source, {
+        targetPath: script.pagePath,
+        referencedTargetPath: script.targetPath,
+        referenceSource: script.source,
+        referenceIndex: script.index
+      });
   }
   const sourceScanPlan = buildRepositorySourceScanPlan(sourceFiles, embeddedScripts);
   const sourceScanDiscovered = sourceScanPlan.filesDiscovered;
