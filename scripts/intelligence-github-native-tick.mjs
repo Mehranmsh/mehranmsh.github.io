@@ -227,7 +227,7 @@ function collectRepositorySourceFiles(onReadError) {
 
 function collectRepositoryHtmlFiles(onReadError) {
   const found = [];
-  const ignored = new Set([".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor"]);
+  const ignored = new Set([".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor", ".venv", "venv", "__pycache__", ".pytest_cache", ".turbo", ".vercel", "build", "target", "out"]);
   const visit = path => {
     let entries = [];
     try { entries = readdirSync(path, { withFileTypes: true }); } catch (error) { noteScanReadError(onReadError, path, "readdir_html_directory", error); return; }
@@ -245,7 +245,7 @@ function collectRepositoryHtmlFiles(onReadError) {
 /** Extract inline executable scripts from HTML pages for syntax-only checks. */
 function collectRepositoryStylesheetFiles(onReadError) {
   const found = [];
-  const ignored = new Set([".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor"]);
+  const ignored = new Set([".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor", ".venv", "venv", "__pycache__", ".pytest_cache", ".turbo", ".vercel", "build", "target", "out"]);
   const visit = path => {
     let entries = [];
     try { entries = readdirSync(path, { withFileTypes: true }); } catch (error) { noteScanReadError(onReadError, path, "readdir_stylesheet_directory", error); return; }
@@ -752,7 +752,7 @@ export function collectWorkflowFiles(
 
 function collectRepositoryJsonFiles(onReadError) {
   const found = [];
-  const ignored = new Set([".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor"]);
+  const ignored = new Set([".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor", ".venv", "venv", "__pycache__", ".pytest_cache", ".turbo", ".vercel", "build", "target", "out"]);
   const visit = path => {
     let entries = [];
     try { entries = readdirSync(path, { withFileTypes: true }); }
