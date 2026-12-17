@@ -1,4 +1,4 @@
-import { generatePatchArtifact } from "./intelligence-patch-generation-service.mjs";
+import { generateCreateFileArtifact, generatePatchArtifact } from "./intelligence-patch-generation-service.mjs";
 import { isAllowedAIPatchTarget, isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
 import {
   getPrivatePatchArtifactPath,
@@ -26,10 +26,19 @@ function validBody(body) {
   const keys = Object.keys(body).sort().join(",");
   const single = keys === "baseSha,objective,requestId,targetPath" || keys === "baseSha,lane,objective,requestId,targetPath";
   const multi = keys === "baseSha,objective,requestId,targetPaths";
-  if (!single && !multi) return false;
-  const paths = single ? [body.targetPath] : body.targetPaths;
+  const createFile = keys === "baseSha,createFileEvidence,objective,requestId,targetPath";
+  if (!single && !multi && !createFile) return false;
+  const paths = single || createFile ? [body.targetPath] : body.targetPaths;
   const laneValid = body.lane === undefined || body.lane === "test_authoring";
-  return laneValid && SHA.test(String(body.baseSha || "")) &&
+  const evidence = body.createFileEvidence;
+  const evidenceValid = !createFile || (
+    evidence && typeof evidence === "object" && !Array.isArray(evidence) &&
+    Object.keys(evidence).sort().join(",") === "ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceSource,referenceTag" &&
+    typeof evidence.ownerPath === "string" && typeof evidence.ownerSha256 === "string" &&
+    typeof evidence.referenceSource === "string" && typeof evidence.referenceTag === "string" &&
+    typeof evidence.referenceAttribute === "string" && Number.isSafeInteger(evidence.referenceIndex)
+  );
+  return evidenceValid && laneValid && SHA.test(String(body.baseSha || "")) &&
     REQUEST_ID.test(String(body.requestId || "")) &&
     typeof body.objective === "string" &&
     body.objective.trim().length >= 12 && body.objective.length <= 800 &&
@@ -59,11 +68,17 @@ export async function generateGithubNativePatchProposal({
   const targetPaths = Array.isArray(body.targetPaths) ? [...body.targetPaths] : [body.targetPath];
   const objective = body.objective.trim();
   const testAuthoring = body.lane === "test_authoring";
-  const targetAllowed = testAuthoring
-    ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
-    : targetPaths.every(isAllowedAIPatchTarget);
+  const createFileRequest = body.createFileEvidence !== undefined;
+  const targetAllowed = createFileRequest
+    ? targetPaths.length === 1 && targetPaths.every(isAllowedAIPatchTarget)
+    : (testAuthoring
+      ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
+      : targetPaths.every(isAllowedAIPatchTarget));
   if (!targetAllowed) return fail(testAuthoring ? "test_authoring_target_not_allowed" : "ai_patch_target_not_allowed");
-  const objectiveSha256 = await digestText(`${body.lane || "repair"}\n${objective}`);
+  const objectiveIdentity = createFileRequest
+    ? JSON.stringify({ objective, createFileEvidence: body.createFileEvidence })
+    : objective;
+  const objectiveSha256 = await digestText(`${body.lane || "repair"}\n${objectiveIdentity}`);
   const reservation = await reserveGithubNativePatchRequest({
     token, requestId: body.requestId, baseSha: body.baseSha,
     objectiveSha256, targetPaths, fetchImpl, now: now()
@@ -87,24 +102,32 @@ export async function generateGithubNativePatchProposal({
   const allowAiFallback = env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true" ||
     env?.MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED === "true";
   const guardedRunAI = async input => {
-    const stillAllowed = testAuthoring
-      ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
-      : targetPaths.every(isAllowedAIPatchTarget);
+    const stillAllowed = createFileRequest
+      ? targetPaths.length === 1 && targetPaths.every(isAllowedAIPatchTarget)
+      : (testAuthoring
+        ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
+        : targetPaths.every(isAllowedAIPatchTarget));
     if (!stillAllowed) return fail(testAuthoring ? "test_authoring_target_not_allowed" : "ai_patch_target_not_allowed");
     return runAI(input);
   };
-  const generated = await generatePatchArtifact({
-    env,
-    baseSha: body.baseSha,
-    objective,
-    targetPath: targetPaths[0],
-    ...(Array.isArray(body.targetPaths) ? { targetPaths } : {}),
-    allowAiFallback,
-    allowTestAuthoring: testAuthoring,
-    runAI: guardedRunAI,
-    fetchImpl,
-    now
-  });
+  const generated = createFileRequest
+    ? await generateCreateFileArtifact({
+        env, baseSha: body.baseSha, objective, targetPath: targetPaths[0],
+        createFileEvidence: body.createFileEvidence,
+        runAI: guardedRunAI, fetchImpl, now
+      })
+    : await generatePatchArtifact({
+        env,
+        baseSha: body.baseSha,
+        objective,
+        targetPath: targetPaths[0],
+        ...(Array.isArray(body.targetPaths) ? { targetPaths } : {}),
+        allowAiFallback,
+        allowTestAuthoring: testAuthoring,
+        runAI: guardedRunAI,
+        fetchImpl,
+        now
+      });
   if (!generated.ok) {
     await failGithubNativePatchRequest({
       token, requestId: body.requestId,
