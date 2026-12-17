@@ -204,6 +204,34 @@ test("queues up to four exact-path homogeneous deterministic findings as one bou
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
+test("does not let an unlinked JSON code shadow a valid exact import target in a mixed group", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-mixed-code-selection-"));
+  try {
+    process.chdir(root);
+    const result = buildDiagnosticInspectionTask({ runId: "31415", diagnostics: {
+      baseSha: "f".repeat(40),
+      findingGroups: [{
+        rootCauseKey: "mixed_repository_findings",
+        maxSeverity: "high",
+        findingCodes: ["repository_json_invalid", "relative_import_target_missing"],
+        affectedTargets: ["scripts/import-owner.mjs"],
+        findingTargets: [{
+          code: "relative_import_target_missing",
+          targetPath: "scripts/import-owner.mjs",
+          missingSpecifier: "./missing-module.mjs"
+        }]
+      }]
+    }});
+    assert.equal(result.queued, true);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.deepEqual(task.payload.paths, ["scripts/import-owner.mjs"]);
+    assert.deepEqual(task.payload.diagnostic.findingCodes, ["relative_import_target_missing"]);
+    assert.equal(task.payload.diagnostic.missingSpecifier, "./missing-module.mjs");
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
 test("bridges exact JSON and import findings into provenance-bound inspection tasks", () => {
   const cases = [
     { code: "repository_json_invalid", path: "scripts/broken.json" },
