@@ -12,7 +12,6 @@ import { createGithubNativeTask, enqueueGithubNativeTask } from "./intelligence-
 // Keep producer paths identical to the queue envelope allowlist.
 function isQueueInspectionPath(path) {
   return isAllowedInspectionPath(path) &&
-    /^[A-Za-z0-9_][A-Za-z0-9_./-]{0,4095}$/.test(path) &&
     !path.split("/").some(part => !part || part === "." || part === "..");
 }
 
@@ -56,7 +55,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     group.findingCodes.some(code => importRepairCodes.has(code) &&
       (group.findingTargets || []).some(item => item?.code === code &&
         typeof item?.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-        /^[A-Za-z0-9_./-]+\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
+        /\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
         typeof item?.missingSpecifier === "string"))
   );
   // Test-authoring failures and unsupported high-severity groups are not
@@ -75,7 +74,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const testAuthoringFailure = failureCodes.includes("isolated_test_authoring_failed");
   const importFinding = (candidate.findingTargets || []).find(item =>
     importRepairCodes.has(item?.code) && typeof item?.targetPath === "string" &&
-    isQueueInspectionPath(item.targetPath) && /^[A-Za-z0-9_./-]+\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
+    isQueueInspectionPath(item.targetPath) && /\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
     typeof item?.missingSpecifier === "string");
   const importCode = importFinding?.code;
   const exactCode = syntaxFinding ? "critical_source_syntax_invalid" : (deterministicCode || importCode);
@@ -88,12 +87,12 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const testTargets = [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === "recent_github_native_mission_failure" &&
       finding?.targetKind === "test" && typeof finding.targetPath === "string" &&
-      isQueueInspectionPath(finding.targetPath) && /^[A-Za-z0-9_./-]+\.test\.(?:mjs|js)$/.test(finding.targetPath))
+      isQueueInspectionPath(finding.targetPath) && /\.test\.(?:mjs|js)$/.test(finding.targetPath))
     .map(finding => finding.targetPath))].sort();
   const sourceTargets = [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === "recent_github_native_mission_failure" &&
       finding?.targetKind === "source" && typeof finding.targetPath === "string" &&
-      isQueueInspectionPath(finding.targetPath) && /^[A-Za-z0-9_./-]+\.(?:mjs|js|cjs)$/.test(finding.targetPath) &&
+      isQueueInspectionPath(finding.targetPath) && /\.(?:mjs|js|cjs)$/.test(finding.targetPath) &&
       !/\.test\.(?:mjs|js|cjs)$/.test(finding.targetPath))
     .map(finding => finding.targetPath))].sort();
   const targetPath = exactCode ? exactTargets[0] : undefined;
