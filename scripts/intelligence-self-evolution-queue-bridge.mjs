@@ -13,6 +13,16 @@ const STATE_DIRS = [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, G
 const MAX_TRANSIENT_RETRIES = 1;
 // Bump only when the bounded correction evidence contract materially changes.
 const TEST_AUTHORING_CORRECTION_VERSION = "valid-fixture-byte-bound-v3";
+function expectedTestTarget(sourcePath) {
+  if (typeof sourcePath !== "string") return null;
+  for (const extension of [".mjs", ".cjs", ".js"]) {
+    if (sourcePath.endsWith(extension)) {
+      return sourcePath.slice(0, -extension.length) + ".test" + extension;
+    }
+  }
+  return null;
+}
+
 const TRANSIENT_RETRY_CODES = new Set([
   "ai_model_request_failed",
   "model_request_failed",
@@ -163,7 +173,8 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
     /^test_coverage_[a-f0-9]{12}$/.test(String(item?.id || "")) &&
     isAllowedTestAuthoringTarget(item?.targetPath) &&
     typeof item?.sourcePath === "string" &&
-    isAllowedInspectionPath(item.sourcePath) && !isTestSourcePath(item.sourcePath));
+    isAllowedInspectionPath(item.sourcePath) && !isTestSourcePath(item.sourcePath) &&
+    expectedTestTarget(item.sourcePath) === item.targetPath);
   const persisted = persistedBacklogState(baseSha);
   const plan = planNextSelfEvolutionMission(eligible, {
     assessmentDigest: String(assessment.digest || ""), baseSha,
