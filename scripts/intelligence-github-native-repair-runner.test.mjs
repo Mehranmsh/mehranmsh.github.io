@@ -77,6 +77,15 @@ test("selects offline syntax validators for each enabled target language", () =>
   assert.match(buildRepairTargetValidationCommand("scripts/config.json"), /^node -e /);
   assert.equal(buildRepairTargetValidationCommand("scripts/app.html"), null);
   assert.equal(buildRepairTargetValidationCommand("scripts/app.ts"), null);
+  const inlineHtmlCode = "embedded_html_script_syntax_invalid";
+  assert.equal(isAllowedGithubNativeRepairTarget("pages/app.html", inlineHtmlCode), true);
+  assert.match(buildRepairTargetValidationCommand("pages/app.html", {
+    findingCode: inlineHtmlCode, inlineScriptIndex: 2, scriptModule: true
+  }), /^node --experimental-vm-modules scripts\\/intelligence-html-inline-script-validator\\.mjs pages\\/app\\.html 2 1$/);
+  assert.equal(buildRepairTargetValidationCommand("pages/app.html", {
+    findingCode: inlineHtmlCode, inlineScriptIndex: 2
+  }), null);
+  assert.equal(isAllowedGithubNativeRepairTarget("assets/css/app.css", inlineHtmlCode), false);
 });
 
 test("AI-assisted repair missions accept exact source-hash evidence without a deterministic rule id", () => {
@@ -114,6 +123,40 @@ test("AI-assisted repair missions accept exact source-hash evidence without a de
     deterministicWithoutRule.diagnostic_verification.targets[0].finding_code = "standalone_debugger_statement";
     deterministicWithoutRule.findings[0].code = "standalone_debugger_statement";
     assert.equal(isBoundedGithubNativeRepairMission(deterministicWithoutRule), false, findingCode);
+  }
+});
+
+test("inline HTML script repair requires exact finding, index, hash, and module evidence", () => {
+  const baseSha = "d".repeat(40);
+  const targetPath = "pages/index.html";
+  const findingCode = "embedded_html_script_syntax_invalid";
+  const mission = {
+    mode: "bounded_app_repair", base_sha: baseSha,
+    diagnostic_verification: {
+      status: "confirmed", base_sha: baseSha, target_path: targetPath,
+      finding_code: findingCode, digest: "e".repeat(64),
+      inline_script_index: 2, inline_script_sha256: "f".repeat(64),
+      script_module: true,
+      targets: [{ target_path: targetPath, finding_code: findingCode, source_sha256: "a".repeat(64) }]
+    },
+    findings: [{ code: findingCode, targetPath }],
+    scope: {
+      patch_target_path: targetPath,
+      allowed_actions: ["inspect_repository", "propose_code_patch"],
+      ai_patch_allowed: true
+    }
+  };
+  assert.equal(isBoundedGithubNativeRepairMission(mission), true);
+  for (const change of [
+    value => { delete value.diagnostic_verification.inline_script_index; },
+    value => { value.diagnostic_verification.inline_script_sha256 = "invalid"; },
+    value => { value.diagnostic_verification.script_module = "module"; },
+    value => { value.diagnostic_verification.finding_code = "html_media_target_missing"; },
+    value => { value.scope.patch_target_path = "assets/css/site.css"; }
+  ]) {
+    const invalid = structuredClone(mission);
+    change(invalid);
+    assert.equal(isBoundedGithubNativeRepairMission(invalid), false);
   }
 });
 
