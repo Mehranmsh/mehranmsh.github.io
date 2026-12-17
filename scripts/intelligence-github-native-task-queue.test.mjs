@@ -52,12 +52,44 @@ test("syntax diagnostics require one exact allowlisted JavaScript target", () =>
     base_sha: sha
   });
   assert.equal(validateGithubNativeTask(valid).valid, true);
+  const python = createGithubNativeTask({
+    id: "python-syntax-task", idempotency_key: "python-syntax-idem",
+    title: "Verify Python syntax target",
+    objective: "Verify the exact Python source file reported by diagnosis.",
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["src/module.py"], diagnostic: {
+      rootCauseKey: "python_source_syntax", findingCodes: ["critical_source_syntax_invalid"],
+      severity: "high", targetPath: "src/module.py", digest: "e".repeat(64)
+    }},
+    base_sha: sha
+  });
+  assert.equal(validateGithubNativeTask(python).valid, true);
   assert.throws(() => createGithubNativeTask({ ...valid, id: "bad-syntax", idempotency_key: "bad-syntax-idem",
     payload: { ...valid.payload, diagnostic: { ...valid.payload.diagnostic, targetPath: "scripts/other.mjs" } }
   }), /invalid_exact_diagnostic_target_path/);
   assert.throws(() => createGithubNativeTask({ ...valid, id: "missing-syntax", idempotency_key: "missing-syntax-idem",
     payload: { ...valid.payload, diagnostic: { ...valid.payload.diagnostic, targetPath: undefined } }
   }), /invalid_exact_diagnostic_target_path/);
+});
+
+test("JSON diagnostics accept one exact JSON source target", () => {
+  const valid = createGithubNativeTask({
+    id: "json-evidence", idempotency_key: "json-evidence",
+    title: "Verify exact JSON diagnostic evidence",
+    objective: "Inspect the exact JSON file identified by repository diagnosis.",
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/settings.json"], diagnostic: {
+      rootCauseKey: "json_parse", findingCodes: ["repository_json_invalid"],
+      severity: "high", targetPath: "scripts/settings.json", digest: "a".repeat(64)
+    }},
+    base_sha: sha
+  });
+  assert.equal(validateGithubNativeTask(valid).valid, true);
+  assert.throws(() => createGithubNativeTask({
+    ...valid, id: "bad-json-target", idempotency_key: "bad-json-target",
+    payload: { ...valid.payload, paths: ["scripts/settings.mjs"],
+      diagnostic: { ...valid.payload.diagnostic, targetPath: "scripts/settings.mjs" } }
+  }), /invalid_json_target_path/);
 });
 
 test("HTML and CSS diagnostic evidence accepts exact source extensions", () => {
