@@ -8,6 +8,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isSafeRelativeImportSpecifier } from "./intelligence-patch-policy.mjs";
 
 export const TASK_ROOT = "intelligence/github-native/tasks";
 export const TASK_STATUSES = Object.freeze(["queued", "leased", "completed", "failed"]);
