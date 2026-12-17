@@ -58,6 +58,33 @@ test("diagnostic finding becomes a single-target deterministic repair mission", 
   assert.equal(result.mission.ai_required, false);
 });
 
+test("verified AI findings create bounded quota-gated missions across application source directories", async () => {
+  const baseSha = "b".repeat(40);
+  const targetPath = "src/runtime/importer.mjs";
+  const finding = {
+    severity: "high", code: "relative_import_target_missing",
+    targetPath, missingSpecifier: "../missing-module.mjs",
+    detail: "one exact missing relative import"
+  };
+  const verification = {
+    status: "confirmed", base_sha: baseSha, target_path: targetPath,
+    finding_code: finding.code, digest: "c".repeat(64),
+    targets: [{
+      target_path: targetPath, finding_code: finding.code,
+      source_sha256: "d".repeat(64)
+    }]
+  };
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [finding], diagnosticVerification: verification
+  });
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(result.mission.scope.patch_target_path, targetPath);
+  assert.equal(result.mission.scope.ai_patch_allowed, true);
+  assert.equal(result.mission.ai_required, true);
+  assert.equal(result.mission.d1_required, false);
+});
+
 test("mixed diagnostics select one explicitly repairable finding without widening the patch scope", async () => {
   const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
   const result = buildGithubNativeSelfRepairMission({
