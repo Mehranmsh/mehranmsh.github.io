@@ -319,6 +319,7 @@ jobs:
                 echo "Refusing non-regular state file: $state_path" >&2
                 exit 1
               fi
+              case "$state_path" in *.corrupt*) continue ;; esac
               node -e 'const fs=require("node:fs"); const p=process.argv[1]; const s=fs.statSync(p); if(s.size>1048576) throw Error("state_file_too_large"); const v=JSON.parse(fs.readFileSync(p,"utf8")); if(!v || typeof v!=="object" || Array.isArray(v)) throw Error("state_json_must_be_object");' "$STATE_WORKTREE/$state_path"
             done < <(git -C "$STATE_WORKTREE" diff --cached --diff-filter=ACMRT --name-only -z)
             git -C "$STATE_WORKTREE" commit -m "chore(intelligence): persist bounded repair state"
