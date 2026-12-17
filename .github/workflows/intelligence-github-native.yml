@@ -204,7 +204,8 @@ jobs:
           # Retire only crash-orphaned atomic-write temps before snapshotting.
           # The source record remains authoritative until its atomic rename succeeds.
           node --input-type=module <<'NODE'
-          import { readdirSync, lstatSync, unlinkSync } from "node:fs";
+          import { readdirSync, lstatSync, renameSync } from "node:fs";
+          import { randomUUID } from "node:crypto";
           import { join } from "node:path";
           const root = "intelligence/github-native";
           const directories = [
@@ -227,7 +228,12 @@ jobs:
               if (!stat.isFile() || stat.isSymbolicLink()) {
                 throw new Error("refusing_non_regular_queue_temp:" + relative + "/" + name);
               }
-              unlinkSync(file);
+              // A temp may be the only surviving copy of a newly enqueued
+              // mission/task. Preserve its bytes as quarantined evidence.
+              const evidenceName = missionWriterTemp
+                ? name.slice(1).replace(/\\.\\d+\\.\\d+\\.tmp$/, ".corrupt.tmp." + randomUUID())
+                : name.replace(/\\.json\\.[0-9a-f-]{36}\\.tmp$/i, ".json.corrupt.tmp." + randomUUID());
+              renameSync(file, join(directory, evidenceName));
             }
           }
           NODE
