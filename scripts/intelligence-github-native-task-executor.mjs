@@ -330,7 +330,7 @@ export function executeGithubNativeTask(task) {
         const inlineStyleIndex = task.payload.diagnostic?.inlineStyleIndex;
         const candidate = typeof targetPath === "string" &&
           task.payload.paths.length === 1 && task.payload.paths[0] === targetPath &&
-          /\\.(?:html|css)$/i.test(targetPath)
+          /\.(?:html|css)$/i.test(targetPath)
           ? inspected.files.find(file => file.path === targetPath) : null;
         if (candidate && typeof referencedTargetPath === "string" &&
             typeof referenceSource === "string" && Number.isSafeInteger(referenceIndex) &&
@@ -338,10 +338,10 @@ export function executeGithubNativeTask(task) {
             (inlineStyleIndex === undefined || (Number.isSafeInteger(inlineStyleIndex) && inlineStyleIndex > 0))) {
           const source = readFileSync(safeFile(candidate.path), "utf8");
           let cssReferences = [];
-          if (/\\.html$/i.test(candidate.path)) {
+          if (/\.html$/i.test(candidate.path)) {
             const inlineStyles = extractInlineHtmlStyles([candidate.path], () => source);
             const selectedStyles = inlineStyleIndex === undefined
-              ? [] : inlineStyles.filter(item => Number(/#inline-style(?:-attribute)?-(\\d+)$/.exec(item.path)?.[1] || 0) === inlineStyleIndex);
+              ? [] : inlineStyles.filter(item => Number(/#inline-style(?:-attribute)?-(\d+)$/.exec(item.path)?.[1] || 0) === inlineStyleIndex);
             cssReferences = selectedStyles.flatMap(item =>
               extractCssAssetReferences([item.path], () => item.source));
           } else {
@@ -383,7 +383,7 @@ export function executeGithubNativeTask(task) {
         const referenceAttribute = task.payload.diagnostic?.referenceAttribute;
         const candidate = typeof targetPath === "string" &&
           task.payload.paths.length === 1 && task.payload.paths[0] === targetPath &&
-          /\\.html$/i.test(targetPath)
+          /\.html$/i.test(targetPath)
           ? inspected.files.find(file => file.path === targetPath) : null;
         if (candidate && typeof referencedTargetPath === "string" &&
             typeof referenceSource === "string" && Number.isSafeInteger(referenceIndex) &&
@@ -429,7 +429,7 @@ export function executeGithubNativeTask(task) {
         const moduleScript = task.payload.diagnostic?.scriptModule;
         const candidate = typeof targetPath === "string" &&
           task.payload.paths.length === 1 && task.payload.paths[0] === targetPath &&
-          /\\.html$/i.test(targetPath)
+          /\.html$/i.test(targetPath)
           ? inspected.files.find(file => file.path === targetPath) : null;
         if (candidate && Number.isSafeInteger(scriptIndex) && scriptIndex > 0 &&
             /^[a-f0-9]{64}$/.test(String(expectedScriptSha || "")) &&
