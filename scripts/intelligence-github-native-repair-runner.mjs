@@ -15,7 +15,7 @@ import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
 import { buildDeterministicRepairBatch } from "./intelligence-deterministic-repair-batch.mjs";
 import { applyValidatedPatchInMemory, applyValidatedPatchesInMemory } from "./intelligence-patch-apply.mjs";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { generateGithubNativeAIProposal, safeWorkerDiagnostic } from "./intelligence-github-native-ai-transport.mjs";
 import {
   GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR,
@@ -42,20 +42,28 @@ function run(command, args, { cwd, timeout = 120000, allowFailure = false } = {}
   return result;
 }
 
-export function isAllowedGithubNativeRepairTarget(path) {
-  // Repair execution must honor the same exact AI/control-plane allowlist used
-  // during mission admission; a broad scripts/ prefix is not sufficient.
-  // Python and JSON have dedicated offline validators in the isolated image.
+export function isAllowedGithubNativeRepairTarget(path, findingCode) {
+  // HTML is admitted only for the exact embedded-script syntax finding. CSS,
+  // media references, missing assets, and accessibility findings stay closed.
+  const verifiedInlineHtmlTarget = findingCode === "embedded_html_script_syntax_invalid" &&
+    typeof path === "string" && /\.html$/i.test(path) && isAllowedUIAIPatchTarget(path);
   return typeof path === "string" &&
-    /\.(?:mjs|js|cjs|py|json)$/i.test(path) &&
-    isAllowedAIPatchTarget(path) &&
+    (isAllowedAIPatchTarget(path) || verifiedInlineHtmlTarget) &&
     isAllowedPatchPath(path) &&
     !isTestSourcePath(path);
 }
 
-export function buildRepairTargetValidationCommand(targetPath) {
-  if (!isAllowedGithubNativeRepairTarget(targetPath)) return null;
+export function buildRepairTargetValidationCommand(targetPath, {
+  findingCode, inlineScriptIndex
+} = {}) {
+  if (!isAllowedGithubNativeRepairTarget(targetPath, findingCode)) return null;
   const extension = targetPath.slice(targetPath.lastIndexOf(".")).toLowerCase();
+  if (extension === ".html") {
+    if (findingCode !== "embedded_html_script_syntax_invalid" ||
+        !Number.isSafeInteger(inlineScriptIndex) || inlineScriptIndex < 1) return null;
+    return "node --experimental-vm-modules scripts/intelligence-html-inline-script-validator.mjs " +
+      targetPath + " " + inlineScriptIndex;
+  }
   if ([".mjs", ".js", ".cjs"].includes(extension)) return "node --check " + targetPath;
   if (extension === ".py") {
     return "python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); compile(p.read_text(encoding=\"utf-8\"), str(p), \"exec\")' " + targetPath;
@@ -82,7 +90,7 @@ export function isBoundedGithubNativeRepairMission(mission) {
   const aiVerifiedFindingCodes = new Set([
     "critical_source_syntax_invalid", "repository_json_invalid",
     "relative_import_target_missing", "python_relative_import_target_missing",
-    "python_absolute_import_target_missing"
+    "python_absolute_import_target_missing", "embedded_html_script_syntax_invalid"
   ]);
   const batchEvidenceValid = legacySingleEvidence || (
     verifiedTargets.length === targetPaths.length &&
@@ -110,7 +118,11 @@ export function isBoundedGithubNativeRepairMission(mission) {
     /^[a-f0-9]{64}$/.test(String(verification.digest || "")) &&
     Array.isArray(targetPaths) && targetPaths.length >= 1 && targetPaths.length <= 4 &&
     new Set(targetPaths).size === targetPaths.length &&
-    targetPaths.every(isAllowedGithubNativeRepairTarget) &&
+    targetPaths.every(path => isAllowedGithubNativeRepairTarget(path, verification?.finding_code)) &&
+    (verification?.finding_code !== "embedded_html_script_syntax_invalid" ||
+      (targetPaths.length === 1 && Number.isSafeInteger(verification.inline_script_index) &&
+       verification.inline_script_index >= 1 && /^[a-f0-9]{64}$/.test(String(verification.inline_script_sha256 || "")) &&
+       typeof verification.script_module === "boolean")) &&
     batchEvidenceValid &&
     (targetPaths.length === 1 || typeof mission.scope?.deterministic_rule_id === "string"));
 }
@@ -351,6 +363,14 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       writeFileSync(join(workspace, file.targetPath), file.content, "utf8");
     }
 
+    const targetValidationCommands = targetPaths.map(path => buildRepairTargetValidationCommand(path, {
+      findingCode: mission.diagnostic_verification?.finding_code,
+      inlineScriptIndex: mission.diagnostic_verification?.inline_script_index
+    }));
+    if (targetValidationCommands.some(command => typeof command !== "string")) {
+      throw new Error("repair_target_validator_unavailable");
+    }
+
     const dockerArgs = [
       "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
       "--env", "GIT_CONFIG_COUNT=1", "--env", "GIT_CONFIG_KEY_0=safe.directory", "--env", "GIT_CONFIG_VALUE_0=/workspace",
@@ -358,7 +378,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       "--cpus", "1", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=64m",
       "--mount", "type=bind,src=" + workspace + ",dst=/workspace,readonly",
       "--workdir", "/workspace", IMAGE, "sh", "-c",
-      "node --check worker.js && " + targetPaths.map(buildRepairTargetValidationCommand).join(" && ") + " && node --test --test-reporter=tap"
+      "node --check worker.js && " + targetValidationCommands.join(" && ") + " && node --test --test-reporter=tap"
     ];
     const test = run(DOCKER, dockerArgs, { timeout: 240000, allowFailure: true });
     const testEvidence = summarizeIntelligenceTestOutput({
