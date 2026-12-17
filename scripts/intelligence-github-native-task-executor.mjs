@@ -48,20 +48,43 @@ function safeFile(path) {
   return real;
 }
 function walk(dir, out = [], diagnostics = null) {
-  let entries;
-  try { entries = readdirSync(dir, { withFileTypes: true }); }
-  catch (error) {
-    if (diagnostics) diagnostics.readErrors.push({ path: relative(ROOT(), dir).replaceAll("\\", "/"), code: String(error?.code || "READ_FAILED") });
-    return out;
-  }
+  const pending = [dir];
   const skipped = new Set([".git",".next",".cache","node_modules","vendor","dist","build","coverage",".venv","venv","__pycache__",".pytest_cache",".turbo",".vercel","target","out"]);
-  for (const entry of entries.sort((a,b) => a.name.localeCompare(b.name))) {
-    if (skipped.has(entry.name)) continue;
-    const full = join(dir, entry.name);
-    if (entry.isSymbolicLink()) continue;
-    if (entry.isDirectory()) walk(full, out, diagnostics);
-    else if (entry.isFile() && /\.(?:mjs|js|cjs|jsx|ts|tsx|json|jsonc|py|html|css|yml|yaml|toml|sh|md|txt|xml|svg)$/i.test(entry.name)) {
+  while (pending.length) {
+    const current = pending.pop();
+    let entries;
+    try { entries = readdirSync(current, { withFileTypes: true }); }
+    catch (error) {
+      if (diagnostics) diagnostics.readErrors.push({
+        path: relative(ROOT(), current).replaceAll("\\\\", "/"),
+        code: String(error?.code || "READ_FAILED")
+      });
+      continue;
+    }
+    for (const entry of entries.sort((a,b) => a.name.localeCompare(b.name))) {
+      if (skipped.has(entry.name) || entry.isSymbolicLink()) continue;
+      const full = join(current, entry.name);
+      const relativePath = relative(ROOT(), full).replaceAll("\\\\", "/");
+      if (entry.isDirectory()) {
+        // Reuse the canonical privacy policy for directory segments without
+        // weakening it or traversing private/secret subtrees.
+        if (isAllowedInspectionPath(relativePath + "/__inspection_probe__.js")) pending.push(full);
+        continue;
+      }
+      if (!entry.isFile() || !isAllowedInspectionPath(relativePath)) continue;
       if (diagnostics) diagnostics.discovered += 1;
+      let size;
+      try { size = statSync(full).size; }
+      catch (error) {
+        if (diagnostics) diagnostics.readErrors.push({
+          path: relativePath, code: String(error?.code || "STAT_FAILED")
+        });
+        continue;
+      }
+      if (size > MAX_FILE_BYTES) {
+        if (diagnostics) diagnostics.readErrors.push({ path: relativePath, code: "FILE_TOO_LARGE" });
+        continue;
+      }
       if (out.length < MAX_FILES) out.push(full);
     }
   }
