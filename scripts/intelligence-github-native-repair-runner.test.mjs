@@ -35,6 +35,70 @@ test("repair runner combines reconciliation and mission outcome into one parseab
   });
 });
 
+test("resumes PR creation from a durable checkpoint after the repair branch was pushed", async () => {
+  const previous = process.cwd();
+  const previousPath = process.env.PATH;
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-pr-recovery-"));
+  try {
+    const repo = join(root, "repo");
+    const remote = join(root, "remote.git");
+    const bin = join(root, "bin");
+    mkdirSync(repo); mkdirSync(bin);
+    execFileSync("git", ["init", "--bare", remote], { stdio: "ignore" });
+    execFileSync("git", ["init", repo], { stdio: "ignore" });
+    execFileSync("git", ["-C", repo, "config", "user.name", "test"]);
+    execFileSync("git", ["-C", repo, "config", "user.email", "test@example.invalid"]);
+    writeFileSync(join(repo, "worker.js"), "export default 1;\n");
+    execFileSync("git", ["-C", repo, "add", "worker.js"]);
+    execFileSync("git", ["-C", repo, "commit", "-m", "base"], { stdio: "ignore" });
+    const baseSha = execFileSync("git", ["-C", repo, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+    const branchName = "intelligence/github-native-recovery-test";
+    writeFileSync(join(repo, "repair.js"), "export const repaired = true;\n");
+    execFileSync("git", ["-C", repo, "add", "repair.js"]);
+    execFileSync("git", ["-C", repo, "commit", "-m", "repair"], { stdio: "ignore" });
+    const branchSha = execFileSync("git", ["-C", repo, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+    execFileSync("git", ["-C", repo, "remote", "add", "origin", remote]);
+    execFileSync("git", ["-C", repo, "push", "origin", "HEAD:refs/heads/" + branchName], { stdio: "ignore" });
+
+    writeFileSync(join(bin, "gh"), [
+      "#!/bin/sh", "set -eu",
+      "if [ \"$1\" = pr ] && [ \"$2\" = list ]; then printf '[]\\n'; exit 0; fi",
+      "if [ \"$1\" = pr ] && [ \"$2\" = create ]; then printf 'https://github.com/Mehranmsh/mehranmsh.github.io/pull/87654\\n'; exit 0; fi",
+      "exit 92"
+    ].join("\n") + "\n");
+    chmodSync(join(bin, "gh"), 0o755);
+    mkdirSync(join(repo, "intelligence/github-native/queue"), { recursive: true });
+    for (const dir of ["awaiting_merge", "completed", "failed"]) {
+      mkdirSync(join(repo, "intelligence/github-native", dir), { recursive: true });
+    }
+    writeFileSync(join(repo, "intelligence/github-native/queue/recovery.json"), JSON.stringify({
+      id: "recovery-test", status: "queued",
+      diagnostic_verification: { finding_code: "standalone_debugger_statement" },
+      repair_checkpoint: {
+        status: "branch_pushed", branch: branchName, base_sha: baseSha,
+        branch_commit_sha: branchSha, target_paths: ["scripts/repaired.js"],
+        summary: "Recovered repair", ai_required: false, tests_passed: 3,
+        run_id: "recovery-run", started_at: "2026-12-18T00:00:00.000Z"
+      }
+    }));
+    process.chdir(repo);
+    process.env.PATH = bin + delimiter + (previousPath || "");
+    const result = await executeNextGithubNativeRepair({ baseSha });
+    assert.equal(result.success, true, result.reason);
+    assert.equal(result.recovered_after_branch_push, true);
+    assert.equal(result.pr_number, 87654);
+    assert.deepEqual(readdirSync("intelligence/github-native/queue"), []);
+    const awaiting = JSON.parse(readFileSync("intelligence/github-native/awaiting_merge/recovery.json", "utf8"));
+    assert.equal(awaiting.outcome.pr_number, 87654);
+    assert.equal(awaiting.outcome.isolated_tests.passed, 3);
+  } finally {
+    process.chdir(previous);
+    if (previousPath === undefined) delete process.env.PATH;
+    else process.env.PATH = previousPath;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("transient infrastructure failures defer a repair mission without retrying after a branch push", () => {
   for (const error of [
     Object.assign(new Error("spawn docker ENOENT"), { code: "ENOENT" }),
