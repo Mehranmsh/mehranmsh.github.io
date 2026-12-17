@@ -74,7 +74,12 @@ export async function generateGithubNativePatchProposal({
     const retrieved = await getVerifiedPrivatePatchArtifactAtPath({
       token, path: record.artifactPath, artifactSha256: record.artifactSha256, fetchImpl
     });
-    if (!retrieved.retrieved) return fail("prepared_artifact_retrieval_failed", { code: retrieved.code });
+    if (!retrieved.retrieved) {
+      if (retrieved.code === "artifact_lookup_failed") {
+        return fail("private_artifact_store_temporarily_unavailable", { code: retrieved.code });
+      }
+      return fail("prepared_artifact_retrieval_failed", { code: retrieved.code });
+    }
     return {
       ok: true, replayed: true, requestId: body.requestId,
       artifactPath: record.artifactPath, artifactSha256: record.artifactSha256,
