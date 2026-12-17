@@ -455,7 +455,10 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
   }
   const queuedPaths = taskFiles("queued");
   const preferredPath = typeof preferredTaskId === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/.test(preferredTaskId)
-    ? queuedPaths.find(path => path.slice(path.lastIndexOf("/") + 1) === preferredTaskId + ".json") : null;
+    ? queuedPaths.find(path => {
+        const filename = path.slice(path.lastIndexOf("/") + 1);
+        return filename === preferredTaskId + ".json" || filename.startsWith(preferredTaskId + "-");
+      }) : null;
   const orderedPaths = preferredPath
     ? [preferredPath, ...queuedPaths.filter(path => path !== preferredPath)]
     : queuedPaths;
