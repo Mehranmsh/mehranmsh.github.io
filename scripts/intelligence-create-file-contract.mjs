@@ -38,7 +38,7 @@ export function validateCreateFileProposal(input = {}) {
     return fail("reference_source_invalid");
   }
   if (referenceTag !== "script" || referenceAttribute !== "src" ||
-      !Number.isSafeInteger(referenceIndex) || referenceIndex < 0 || referenceIndex > 10000) {
+      !Number.isSafeInteger(referenceIndex) || referenceIndex < 1 || referenceIndex > 10000) {
     return fail("reference_identity_invalid");
   }
   const resolvedSegments = ownerPath.split("/").slice(0, -1);
