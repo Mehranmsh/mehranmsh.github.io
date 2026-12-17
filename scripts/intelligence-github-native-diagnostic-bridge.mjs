@@ -79,10 +79,6 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   if (!candidate) return { queued: false, reason: "no_actionable_path_scoped_finding" };
   const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
   const failureCodes = [...new Set((candidate.failureCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
-  const syntaxFinding = findingCodes.includes("critical_source_syntax_invalid");
-  const jsonFinding = findingCodes.includes("repository_json_invalid");
-  const htmlCssCode = findingCodes.find(code => htmlCssRepairCodes.has(code));
-  const htmlControlCode = findingCodes.includes(htmlControlRepairCode) ? htmlControlRepairCode : null;
   const controlFindingCandidates = (candidate.findingTargets || []).filter(item =>
     item?.code === htmlControlRepairCode && typeof item.targetPath === "string" &&
     isQueueInspectionPath(item.targetPath) && /\.html$/i.test(item.targetPath) &&
@@ -90,12 +86,21 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     typeof item.controlTag === "string" && /^[a-f0-9]{64}$/.test(String(item.controlSourceSha256 || "")));
   const selectedControlFinding = controlFindingCandidates.length
     ? controlFindingCandidates[Number(BigInt(runId) % BigInt(controlFindingCandidates.length))] : null;
+  // Select only a code that has its own exact, extension-valid target evidence.
+  // A clustered unsupported code must never shadow a later actionable code.
+  const syntaxFinding = findingCodes.includes("critical_source_syntax_invalid") &&
+    hasExactTarget(candidate, "critical_source_syntax_invalid", /\.(?:mjs|js|cjs|py)$/);
+  const jsonFinding = findingCodes.includes("repository_json_invalid") &&
+    hasExactTarget(candidate, "repository_json_invalid", /\.json$/i);
+  const htmlCssCode = findingCodes.find(code => htmlCssRepairCodes.has(code) &&
+    hasExactTarget(candidate, code, code === "css_asset_target_missing" ? /\.(?:html|css)$/i : /\.html$/i));
+  const htmlControlCode = selectedControlFinding ? htmlControlRepairCode : null;
   const deterministicCode = findingCodes.find(code => [
     "standalone_debugger_statement", "single_trailing_whitespace_line",
     "single_standalone_console_debug", "single_standalone_console_log",
     "single_standalone_console_info", "single_standalone_console_warn",
     "single_standalone_console_error"
-  ].includes(code));
+  ].includes(code) && hasExactTarget(candidate, code));
   const testAuthoringFailure = failureCodes.includes("isolated_test_authoring_failed");
   const importFinding = (candidate.findingTargets || []).find(item =>
     importRepairCodes.has(item?.code) && typeof item?.targetPath === "string" &&
