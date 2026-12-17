@@ -347,7 +347,7 @@ function validateRepairCheckpoint(entry, checkpoint) {
   const expectedBranch = "intelligence/github-native-" + safeId;
   if (!checkpoint || !["branch_push_pending", "branch_pushed"].includes(checkpoint.status) ||
       typeof checkpoint.branch !== "string" || checkpoint.branch !== expectedBranch ||
-      !/^intelligence\\/github-native-[a-z0-9-]{1,48}$/.test(checkpoint.branch) ||
+      !/^intelligence\/github-native-[a-z0-9-]{1,48}$/.test(checkpoint.branch) ||
       !/^[a-f0-9]{40}$/.test(String(checkpoint.base_sha || "")) ||
       !/^[a-f0-9]{40}$/.test(String(checkpoint.branch_commit_sha || "")) ||
       !Array.isArray(checkpoint.target_paths) || checkpoint.target_paths.length < 1 ||
@@ -474,7 +474,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         validateRepairCheckpoint(checkpointEntry, checkpointEntry.mission.repair_checkpoint);
         const remote = run("git", ["ls-remote", "origin", "refs/heads/" + checkpointEntry.mission.repair_checkpoint.branch],
           { timeout: 60000 });
-        const remoteSha = String(remote.stdout || "").trim().split(/\\s+/)[0] || "";
+        const remoteSha = String(remote.stdout || "").trim().split(/\s+/)[0] || "";
         const recovery = reconcilePendingRepairPush(checkpointEntry, remoteSha);
         if (recovery === "remote_branch_sha_mismatch") {
           return { success: false, skipped: true, deferred: true, queued: true,
