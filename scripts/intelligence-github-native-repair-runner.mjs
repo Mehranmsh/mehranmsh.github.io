@@ -457,7 +457,9 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
 export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}) {
   if (/^[a-f0-9]{40}$/.test(String(baseSha || ""))) {
     const staleMissions = listGithubNativeMissions("queued").filter(entry =>
-      isBoundedGithubNativeRepairMission(entry.mission) && entry.mission.base_sha !== baseSha);
+      isBoundedGithubNativeRepairMission(entry.mission) &&
+      !["branch_push_pending", "branch_pushed"].includes(entry.mission?.repair_checkpoint?.status) &&
+      entry.mission.base_sha !== baseSha);
     for (const entry of staleMissions) {
       moveMissionState(entry, "failed", {
         success: false, error: "stale_mission_base_sha",
