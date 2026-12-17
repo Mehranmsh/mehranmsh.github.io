@@ -139,14 +139,14 @@ function validatePayload(actionType, payload) {
   const keys = Object.keys(payload);
   if (actionType === "inspect_repository") {
     if (keys.some(key => key !== "paths") || !Array.isArray(payload.paths) ||
-        payload.paths.length < 1 || payload.paths.length > 2000 ||
+        payload.paths.length < 1 ||
         new Set(payload.paths).size !== payload.paths.length ||
         !payload.paths.every(path => typeof path === "string" && PATH(path) && !path.split("/").includes(".."))) return "invalid_inspection_paths";
     return null;
   }
   if (actionType === "diagnostic_finding_inspection") {
     if (keys.length !== 2 || keys.some(key => !["paths", "diagnostic"].includes(key)) ||
-        !Array.isArray(payload.paths) || payload.paths.length < 1 || payload.paths.length > 2000 ||
+        !Array.isArray(payload.paths) || payload.paths.length < 1 ||
         new Set(payload.paths).size !== payload.paths.length ||
         !payload.paths.every(path => typeof path === "string" && PATH(path) && !path.split("/").includes("..")) ||
         !payload.diagnostic || typeof payload.diagnostic !== "object" || Array.isArray(payload.diagnostic) ||
