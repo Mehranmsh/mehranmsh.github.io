@@ -155,7 +155,7 @@ export function isBoundedGithubNativeRepairMission(mission) {
     (targetPaths.length === 1 || typeof mission.scope?.deterministic_rule_id === "string"));
 }
 
-function assertNoSymlinkPathComponents(root, relativePath, { allowMissingLeaf = false } = {}) {
+export function assertNoSymlinkPathComponents(root, relativePath, { allowMissingLeaf = false } = {}) {
   if (typeof relativePath !== "string" || !relativePath || relativePath.startsWith("/") ||
       relativePath.includes("\\\\") || relativePath.split("/").some(part => !part || part === "." || part === "..")) {
     throw new Error("create_path_not_canonical");
