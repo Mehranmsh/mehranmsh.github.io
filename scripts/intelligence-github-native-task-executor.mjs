@@ -188,7 +188,7 @@ function runTests(baseSha) {
   if (actualSha && actualSha !== baseSha) throw new Error("checked_out_sha_mismatch");
   const testFiles = SAFE_ROOTS.flatMap(root => walk(resolve(ROOT(), root)))
     .filter(path => /(?:^|\/)[^/]+\.test\.(?:mjs|js|cjs)$/.test(path))
-    .sort().slice(0, 40);
+    .sort();
   if (!testFiles.length) return { passed: false, error_code: "no_allowlisted_tests_found" };
   const relativeFiles = testFiles.map(path => relative(ROOT(), path));
   const result = spawnSync(process.execPath, ["--test", ...relativeFiles], {
