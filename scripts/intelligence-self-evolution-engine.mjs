@@ -4,7 +4,7 @@
  * It turns repository evidence into deterministic, testable improvement candidates.
  */
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, extname, basename, dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { planNextSelfEvolutionMission } from "./intelligence-self-evolution-mission-planner.mjs";
@@ -117,14 +117,30 @@ function walkTestFiles(root, rootPath, files, scan) {
     path => SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && isAllowedInspectionPath(path) && isTestFile(path));
 }
 
-function collectAggregateTestCoverage(root, testFiles, sourceSet) {
+function isRegularTestCandidate(root, candidate, testScan) {
+  if (!isAllowedInspectionPath(candidate)) return false;
+  try {
+    const stat = lstatSync(join(root, candidate));
+    return stat.isFile() && !stat.isSymbolicLink();
+  } catch (error) {
+    if (error?.code !== "ENOENT") {
+      recordScanError(testScan, root, join(root, candidate), error, "lstat");
+    }
+    return false;
+  }
+}
+
+function collectAggregateTestCoverage(root, testFiles, sourceSet, testScan) {
   const covered = new Set();
   const importPattern = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s*)["']([^"']+)["']/g;
   const extensions = [".mjs", ".js", ".cjs", ".py"];
   for (const testPath of testFiles) {
     let source;
     try { source = readFileSync(join(root, testPath), "utf8"); }
-    catch { continue; }
+    catch (error) {
+      recordScanError(testScan, root, join(root, testPath), error, "readFile");
+      continue;
+    }
     importPattern.lastIndex = 0;
     for (const match of source.matchAll(importPattern)) {
       const specifier = match[1];
@@ -161,13 +177,13 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
   const testFiles = [];
   const testScan = { readErrors: [], truncated: false };
   for (const directory of SOURCE_ROOTS) walkTestFiles(join(root, directory), root, testFiles, testScan);
-  const aggregateTestCoverage = collectAggregateTestCoverage(root, testFiles, sourceSet);
+  const aggregateTestCoverage = collectAggregateTestCoverage(root, testFiles, sourceSet, testScan);
   const capabilities = new Map();
   const uncovered = [];
   for (const path of files) {
     const capability = classifyCapability(path);
     capabilities.set(capability, (capabilities.get(capability) || 0) + 1);
-    const hasTest = pairedTestCandidates(path).some(candidate => existsSync(join(root, candidate))) ||
+    const hasTest = pairedTestCandidates(path).some(candidate => isRegularTestCandidate(root, candidate, testScan)) ||
       aggregateTestCoverage.has(path);
     if (!hasTest) {
       let sourceHasExports = false;
