@@ -76,3 +76,16 @@ test("untrusted failure-code values cannot override the generic finding classifi
   assert.equal(groups[0].rootCauseKey, "finding:recent_github_native_mission_failure");
   assert.equal(JSON.stringify(groups).includes("private-token"), false);
 });
+
+
+test("preserves bounded missing import specifiers for exact diagnostic intake", () => {
+  const groups = groupDiagnosticFindings([{
+    code: "relative_import_target_missing", severity: "high",
+    targetPath: "scripts/app.mjs", missingSpecifier: "./missing-module.mjs"
+  }]);
+  assert.equal(groups.length, 1);
+  assert.deepEqual(groups[0].findingTargets, [{
+    code: "relative_import_target_missing", targetPath: "scripts/app.mjs",
+    targetKind: "source", severity: "high", missingSpecifier: "./missing-module.mjs"
+  }]);
+});
