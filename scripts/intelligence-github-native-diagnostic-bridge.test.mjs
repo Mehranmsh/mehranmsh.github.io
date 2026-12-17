@@ -276,3 +276,27 @@ test("queues an exact per-control HTML diagnostic inspection task", () => {
     assert.equal(task.requires_d1, false);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("round-robins every actionable group instead of repeatedly choosing the first", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-diagnostic-rotation-"));
+  try {
+    process.chdir(root);
+    const baseSha = "a".repeat(40);
+    const groups = ["scripts/alpha.mjs", "scripts/beta.mjs"].map(targetPath => ({
+      rootCauseKey: "source_syntax", maxSeverity: "high",
+      findingCodes: ["critical_source_syntax_invalid"], affectedTargets: [targetPath],
+      findingTargets: [{ code: "critical_source_syntax_invalid", targetPath, severity: "high" }]
+    }));
+    const paths = [];
+    for (const runId of ["12345", "12346"]) {
+      const result = buildDiagnosticInspectionTask({ runId, diagnostics: { baseSha, findingGroups: groups } });
+      assert.equal(result.queued, true);
+      const file = readdirSync("intelligence/github-native/tasks/queued").find(name => name.includes(runId));
+      const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+      paths.push(task.payload.paths[0]);
+    }
+    assert.deepEqual(new Set(paths), new Set(["scripts/alpha.mjs", "scripts/beta.mjs"]));
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
