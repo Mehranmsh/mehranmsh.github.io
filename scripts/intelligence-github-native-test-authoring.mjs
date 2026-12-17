@@ -28,10 +28,17 @@ function run(command, args, { cwd, timeout = 120000, allowFailure = false } = {}
   return result;
 }
 
-function readQueuedTestMissions() {
+function readQueuedTestAuthoringEntries() {
   // Share the canonical queue reader so corrupt JSON, identity mismatches,
   // lifecycle collisions, and interrupted atomic writes are handled uniformly.
-  return listGithubNativeMissions("queued")
+  return listGithubNativeMissions("queued").filter(entry =>
+    entry?.mission?.mode === "bounded_test_authoring" ||
+    entry?.mission?.scope?.lane === "test_authoring"
+  );
+}
+
+function readQueuedTestMissions() {
+  return readQueuedTestAuthoringEntries()
     .filter(entry => isBoundedTestAuthoringMission(entry.mission));
 }
 
@@ -357,8 +364,35 @@ function moveMission(entry, status, outcome) {
 }
 
 export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = "" } = {}) {
-  const candidates = readQueuedTestMissions();
-  if (!candidates.length) return { success: true, skipped: true, reason: "no_test_authoring_mission" };
+  const queuedTestEntries = readQueuedTestAuthoringEntries();
+  const invalidTestEntries = queuedTestEntries.filter(entry =>
+    !isBoundedTestAuthoringMission(entry.mission)
+  );
+  let invalidMissionsQuarantined = 0;
+  let invalidMissionRetirementConflicts = 0;
+  for (const entry of invalidTestEntries) {
+    try {
+      moveMission(entry, "failed", {
+        success: false,
+        error: "invalid_bounded_test_authoring_mission",
+        reason: "test_authoring_intent_did_not_satisfy_the_bounded_mission_contract",
+        mission_id: entry.mission?.id || null,
+        finished_at: new Date().toISOString()
+      });
+      invalidMissionsQuarantined++;
+    } catch (error) {
+      if (error?.code !== "test_authoring_terminal_record_conflict") throw error;
+      invalidMissionRetirementConflicts++;
+    }
+  }
+  const candidates = queuedTestEntries.filter(entry =>
+    isBoundedTestAuthoringMission(entry.mission)
+  );
+  if (!candidates.length) return {
+    success: true, skipped: true, reason: "no_test_authoring_mission",
+    invalid_missions_quarantined: invalidMissionsQuarantined,
+    invalid_mission_retirement_conflicts: invalidMissionRetirementConflicts
+  };
   // Immutable missions from earlier commits can never execute on this checkout.
   // Retire them durably so the queue does not accumulate stale work forever.
   const stale = candidates.filter(entry =>
