@@ -64,7 +64,9 @@ function ensureDirs() {
       const match = name.match(/^(\.?(\d{14}_[A-Za-z0-9][A-Za-z0-9._:-]{0,7}\.json))\.(?:[0-9a-f-]{36}|\d+\.\d+)\.tmp$/);
       if (!match) continue;
       const source = join(dir, name);
-      const destination = join(dir, match[1] + ".corrupt.tmp." + randomUUID());
+      // Drop the leading dot used by repair-runner's atomic transition temp
+      // name. GitHub Actions pathspecs do not include hidden files by default.
+      const destination = join(dir, match[2] + ".corrupt.tmp." + randomUUID());
       try { renameSync(source, destination); } catch (error) {
         if (error?.code !== "ENOENT") throw error;
       }
