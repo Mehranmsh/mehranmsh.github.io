@@ -767,6 +767,48 @@ test("resolver accepts exact same-SHA Python syntax evidence only with matching 
 });
 
 
+test("resolver attaches exact same-SHA proof for an invalid embedded HTML script", async () => {
+  const { createHash } = await import("node:crypto");
+  const baseSha = "4".repeat(40);
+  const targetPath = "pages/home.html";
+  const findingCode = "embedded_html_script_syntax_invalid";
+  const rootCauseKey = "finding:embedded_html_script_syntax_invalid";
+  const findingCodes = [findingCode];
+  const inlineScriptIndex = 2;
+  const inlineScriptSha256 = "5".repeat(64);
+  const scriptModule = true;
+  const sourceSha256 = "6".repeat(64);
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+    inlineScriptIndex, inlineScriptSha256, scriptModule
+  })).digest("hex");
+  const taskResult = { executed: true, status: "completed", result: { success: true, evidence: {
+    baseSha, files: [{ path: targetPath, sha256: sourceSha256 }],
+    diagnostic: {
+      rootCauseKey, findingCodes, targetPath, inlineScriptIndex,
+      inlineScriptSha256, scriptModule, digest
+    },
+    verification: { status: "confirmed", checks: [{
+      path: targetPath, findingCode, inlineScriptIndex, inlineScriptSha256,
+      scriptModule, syntaxError: true, passed: true, error_code: null,
+      exit_code: 1, sourceSha256
+    }] }
+  } } };
+  const findings = [{
+    severity: "high", code: findingCode, targetPath, inlineScriptIndex,
+    inlineScriptSha256, scriptModule
+  }];
+  const resolved = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+  assert.equal(resolved?.finding_code, findingCode);
+  assert.equal(resolved?.inline_script_index, inlineScriptIndex);
+  assert.equal(resolved?.inline_script_sha256, inlineScriptSha256);
+  assert.equal(resolved?.script_module, true);
+  assert.equal(resolved?.targets?.[0]?.source_sha256, sourceSha256);
+  const forged = structuredClone(taskResult);
+  forged.result.evidence.verification.checks[0].inlineScriptIndex = 3;
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(forged, { baseSha, findings }), null);
+});
+
 test("resolver accepts exact same-SHA evidence for one unnamed HTML control only", async () => {
   const { createHash } = await import("node:crypto");
   const baseSha = "6".repeat(40);
