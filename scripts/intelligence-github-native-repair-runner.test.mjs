@@ -102,13 +102,33 @@ test("resumes PR creation from a durable checkpoint after the repair branch was 
 });
 
 test("does not stale-retire a repair mission while a pushed branch checkpoint is pending recovery", () => {
+  const baseSha = "a".repeat(40);
   const mission = {
     id: "stale-checkpoint",
+    mode: "bounded_app_repair",
     status: "queued",
-    base_sha: "a".repeat(40),
-    ai_required: false,
-    scope: { patch_target_path: "scripts/application.mjs" },
-    diagnostic_verification: { finding_code: "standalone_debugger_statement" },
+    base_sha: baseSha,
+    scope: {
+      patch_target_path: "scripts/application.mjs",
+      allowed_actions: ["propose_code_patch"]
+    },
+    diagnostic_verification: {
+      status: "confirmed",
+      base_sha: baseSha,
+      digest: "d".repeat(64),
+      target_path: "scripts/application.mjs",
+      finding_code: "standalone_debugger_statement",
+      targets: [{
+        target_path: "scripts/application.mjs",
+        finding_code: "standalone_debugger_statement",
+        rule_id: "remove-standalone-debugger",
+        source_sha256: "e".repeat(64)
+      }]
+    },
+    findings: [{
+      code: "standalone_debugger_statement",
+      targetPath: "scripts/application.mjs"
+    }],
     repair_checkpoint: {
       status: "branch_pushed",
       branch: "intelligence/github-native-stale-checkpoint"
