@@ -902,11 +902,11 @@ export function findSingleTrailingWhitespaceLines(sourceFiles, readSource = path
 /** Resolve explicit Python relative imports without importing or executing modules. */
 /** True only for application source files eligible for diagnostic repair routing. */
 export function isAllowedDiagnosticSourcePath(path) {
-  if (typeof path !== "string" || !/\.(?:mjs|js|cjs|py)$/i.test(path) ||
-      path === "worker.js" || isTestSourcePath(path) || !isAllowedPatchPath(path)) return false;
-  // Preserve the established repair scope for ordinary application files.
-  // Intelligence modules require the narrower exact diagnostic-core allowlist.
-  return !/^scripts\/intelligence-/i.test(path) || isAllowedAIPatchTarget(path);
+  // Keep diagnosis and repair admission aligned: every source accepted here
+  // must also have an isolated validator and pass the central patch allowlist.
+  return typeof path === "string" &&
+    /\.(?:mjs|js|cjs|py)$/i.test(path) &&
+    isAllowedAIPatchTarget(path);
 }
 
 /** Import diagnostics cover every scanned application source; repair eligibility stays separate. */
@@ -1813,8 +1813,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     ? diagnostic.targetPaths : [diagnostic.targetPath];
   if (code === "critical_source_syntax_invalid") {
     if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
-        !/^(?:scripts|src|tests)\/[A-Za-z0-9._/-]{1,180}\.(?:mjs|js|cjs|py)$/.test(targetPaths[0]) ||
-        targetPaths[0].split("/").some(part => !part || part === "." || part === "..")) return null;
+        !isAllowedDiagnosticSourcePath(targetPaths[0])) return null;
     const targetPath = targetPaths[0];
     const finding = findings.find(item => item?.code === code &&
       item?.targetPath === targetPath && item?.severity === "high");
