@@ -585,7 +585,13 @@ export function executeGithubNativeMission(entry, { baseSha, diagnostics = {} } 
     if (existing?.id === mission.id && existing?.status === targetStatus &&
         canonicalMissionIntent(existing) === canonicalMissionIntent(mission)) {
       // The terminal write succeeded in an earlier interrupted attempt.
-      if (existsSync(entry.path)) unlinkSync(entry.path);
+      // Terminal state is already durable. A failed source unlink is recovered
+      // by listGithubNativeMissions("queued") on the next pass.
+      if (existsSync(entry.path)) {
+        try { unlinkSync(entry.path); } catch (error) {
+          if (error?.code !== "ENOENT") return existing.outcome || outcome;
+        }
+      }
       return existing.outcome || outcome;
     }
     const marker = entry.path + ".collision";
@@ -600,7 +606,13 @@ export function executeGithubNativeMission(entry, { baseSha, diagnostics = {} } 
     status: targetStatus,
     outcome
   });
-  if (existsSync(entry.path)) unlinkSync(entry.path);
+  // Destination-first commit: never report the mission as failed solely
+  // because retiring its duplicate queued source was interrupted.
+  if (existsSync(entry.path)) {
+    try { unlinkSync(entry.path); } catch (error) {
+      if (error?.code !== "ENOENT") return outcome;
+    }
+  }
 
   return outcome;
 }
