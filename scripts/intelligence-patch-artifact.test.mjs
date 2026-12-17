@@ -158,6 +158,6 @@ test("create-file artifacts reject a forged owner reference or stale base", asyn
   };
   assert.equal((await createPatchArtifactRecord({ ...base, referenceAttribute: "href" })).code,
     "reference_identity_invalid");
-  assert.equal((await createPatchArtifactRecord({ ...base, baseSha: "e".repeat(40), expectedBaseSha: "c".repeat(40) })).code,
+  assert.equal((await createPatchArtifactRecord({ ...base, baseSha: "not-a-commit-sha" })).code,
     "stale_base_sha");
 });
