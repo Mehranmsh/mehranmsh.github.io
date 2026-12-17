@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateGithubNativePatchProposal } from "./intelligence-github-native-patch-generation.mjs";
@@ -19,6 +20,10 @@ function makeGitHub(fetchSource) {
       return new Response(JSON.stringify({ sha: BASE_SHA }), { status: 200 });
     }
     if (parsed.hostname === "raw.githubusercontent.com") {
+      if (typeof fetchSource === "function") {
+        const response = await fetchSource(parsed.pathname);
+        return response instanceof Response ? response : new Response(response.body || "", { status: response.status || 200 });
+      }
       return new Response(fetchSource, { status: 200 });
     }
     if (parsed.hostname === "api.github.com" && parsed.pathname.includes("/contents/")) {
@@ -314,4 +319,86 @@ test("test-authoring lane rejects production files and ordinary lane rejects tes
   assert.equal(rejectedOrdinaryLane.code, "ai_patch_target_not_allowed");
   assert.equal(aiCalls, 0);
   assert.equal(memory.files.size, 0, "rejected lanes must not leave orphaned processing records");
+});
+
+
+test("confirmed missing-script create-file proposals use exact owner evidence and replay without duplicate inference", async () => {
+  const ownerPath = "index.html";
+  const targetPath = "assets/js/missing-entry.js";
+  const ownerSource = '<!doctype html>\\n<script src="./assets/js/missing-entry.js"></script>\\n';
+  const ownerSha256 = createHash("sha256").update(ownerSource, "utf8").digest("hex");
+  const memory = makeGitHub(pathname => {
+    if (pathname.endsWith("/" + ownerPath)) return new Response(ownerSource, { status: 200 });
+    if (pathname.endsWith("/" + targetPath)) return new Response("not found", { status: 404 });
+    return new Response("not found", { status: 404 });
+  });
+  const createRequest = request({
+    body: {
+      baseSha: BASE_SHA,
+      objective: "Restore the missing local JavaScript entry point referenced by the confirmed HTML script tag.",
+      requestId: "9".repeat(64),
+      targetPath,
+      createFileEvidence: {
+        ownerPath, ownerSha256, referenceSource: "./assets/js/missing-entry.js",
+        referenceTag: "script", referenceAttribute: "src", referenceIndex: 1
+      }
+    }
+  });
+  let aiCalls = 0;
+  const runAI = async ({ responseSchema }) => {
+    aiCalls++;
+    assert.deepEqual(responseSchema.required, ["summary", "content"]);
+    return {
+      ok: true, provider: "cloudflare", model: "test-model",
+      text: JSON.stringify({
+        summary: "Restore the referenced JavaScript entry module",
+        content: "export function initializePage() { return true; }\\n"
+      })
+    };
+  };
+  const first = await generateGithubNativePatchProposal({
+    ...createRequest, runAI, fetchImpl: memory.fetchImpl
+  });
+  const replay = await generateGithubNativePatchProposal({
+    ...createRequest, runAI, fetchImpl: memory.fetchImpl
+  });
+  assert.equal(first.ok, true, first.code);
+  assert.equal(first.artifact.operation, "create_file");
+  assert.equal(first.artifact.createFile.ownerSha256, ownerSha256);
+  assert.equal(first.artifact.createFile.content, "export function initializePage() { return true; }\\n");
+  assert.equal(replay.ok, true);
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.artifactSha256, first.artifactSha256);
+  assert.equal(aiCalls, 1);
+});
+
+test("create-file generation rejects mismatched HTML evidence before inference or storage", async () => {
+  const ownerPath = "index.html";
+  const targetPath = "assets/js/missing-entry.js";
+  const ownerSource = '<script src="./assets/js/real-entry.js"></script>';
+  const ownerSha256 = createHash("sha256").update(ownerSource, "utf8").digest("hex");
+  const memory = makeGitHub(pathname => pathname.endsWith("/" + ownerPath)
+    ? new Response(ownerSource, { status: 200 })
+    : new Response("not found", { status: 404 }));
+  let aiCalls = 0;
+  const result = await generateGithubNativePatchProposal({
+    ...request({
+      body: {
+        baseSha: BASE_SHA,
+        objective: "Restore the missing local JavaScript entry point referenced by the confirmed HTML script tag.",
+        requestId: "8".repeat(64),
+        targetPath,
+        createFileEvidence: {
+          ownerPath, ownerSha256, referenceSource: "./assets/js/missing-entry.js",
+          referenceTag: "script", referenceAttribute: "src", referenceIndex: 1
+        }
+      }
+    }),
+    runAI: async () => { aiCalls++; return { ok: true, text: "{}" }; },
+    fetchImpl: memory.fetchImpl
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "create_file_reference_evidence_mismatch");
+  assert.equal(aiCalls, 0);
+  assert.equal(memory.files.size, 1); // only the failed request ledger is retained
 });
