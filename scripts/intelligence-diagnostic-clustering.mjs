@@ -52,7 +52,16 @@ export function groupDiagnosticFindings(findings = []) {
         }, {})),
         ...(typeof finding.inlineScriptSha256 === "string" && /^[a-f0-9]{64}$/.test(finding.inlineScriptSha256)
           ? { inlineScriptSha256: finding.inlineScriptSha256 } : {}),
-        ...(typeof finding.scriptModule === "boolean" ? { scriptModule: finding.scriptModule } : {})
+        ...(typeof finding.scriptModule === "boolean" ? { scriptModule: finding.scriptModule } : {}),
+        ...(Array.isArray(finding.controlEvidence) ? finding.controlEvidence
+          .filter(control => Number.isSafeInteger(control?.controlIndex) && control.controlIndex > 0 &&
+            typeof control.tag === "string" && /^[a-f0-9]{64}$/.test(String(control.sourceSha256 || "")))
+          .slice(0, 40).map(control => ({
+            code, targetPath: finding.targetPath, targetKind: "source", severity,
+            controlIndex: control.controlIndex, controlTag: control.tag,
+            ...(typeof control.id === "string" ? { controlId: control.id } : {}),
+            controlSourceSha256: control.sourceSha256
+          })) : [])
       });
     }
     if (typeof finding.testTargetPath === "string" && finding.testTargetPath.length <= 240) {
