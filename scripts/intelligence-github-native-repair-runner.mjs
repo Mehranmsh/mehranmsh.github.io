@@ -527,8 +527,12 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     // pushed the mission branch and created its PR, then crashed before the
     // durable queue transition. Rebuilding a fresh commit and pushing first
     // would be non-fast-forward and incorrectly terminally fail that mission.
-    const existing = run("gh", ["pr", "list", "--repo", REPOSITORY, "--head", branch, "--state", "open",
-      "--json", "url,number,headRefName,baseRefName,body,state"], { allowFailure: true });
+    // Search every PR state, not only open PRs. A previous run may have
+    // created the PR and then stopped after it was merged or closed but before
+    // the durable mission transition. Reusing that PR lets the normal
+    // reconciliation path record the authoritative terminal state.
+    const existing = run("gh", ["pr", "list", "--repo", REPOSITORY, "--head", branch, "--state", "all",
+      "--json", "url,number,headRefName,baseRefName,body,state,mergedAt"], { allowFailure: true });
     if (existing.error || existing.status !== 0) {
       const error = new Error("repair_pr_lookup_unavailable");
       error.code = "repair_pr_lookup_unavailable";
@@ -536,17 +540,15 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       throw error;
     }
     let existingPr = null;
-    if (existing.status === 0) {
-      try {
-        existingPr = JSON.parse(existing.stdout || "[]").find(pr =>
-          pr?.state === "OPEN" &&
-          pr?.headRefName === branch &&
-          pr?.baseRefName === "main" &&
-          typeof pr?.body === "string" &&
-          pr.body.includes("- Mission: \`" + mission.id + "\`")
-        ) || null;
-      } catch {}
-    }
+    try {
+      existingPr = JSON.parse(existing.stdout || "[]").find(pr =>
+        ["OPEN", "CLOSED", "MERGED"].includes(pr?.state) &&
+        pr?.headRefName === branch &&
+        pr?.baseRefName === "main" &&
+        typeof pr?.body === "string" &&
+        pr.body.includes("- Mission: \`" + mission.id + "\`")
+      ) || null;
+    } catch {}
     let prUrl = existingPr?.url || "";
     if (!prUrl) {
       run("git", ["push", "origin", "HEAD:refs/heads/" + branch], { cwd: workspace, timeout: 120000 });
