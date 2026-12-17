@@ -210,11 +210,13 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     single_standalone_console_warn: "remove-standalone-console-warn-v1",
     single_standalone_console_error: "remove-standalone-console-error-v1"
   };
+  const batchClassifications = actionable.map(item => classifyGithubNativeFinding(item));
   const batchCode = actionable.length >= 2 && actionable.length <= 4 &&
-    actionable.every(item => item.code === actionable[0].code) &&
+    batchClassifications.every(item => item.lane === "deterministic" &&
+      item.code === batchClassifications[0]?.code) &&
     new Set(actionable.map(item => item.targetPath)).size === actionable.length &&
-    actionable.every(item => classifyGithubNativeFinding(item).lane === "deterministic" &&
-      typeof item.targetPath === "string") ? actionable[0].code : null;
+    actionable.every(item => typeof item.targetPath === "string")
+      ? batchClassifications[0].code : null;
   const batchRuleId = batchCode ? ruleByCode[batchCode] : null;
   // One tick must still make progress when the diagnostic scan finds many
   // unrelated issues. Prefer deterministic work (zero AI quota), then select
