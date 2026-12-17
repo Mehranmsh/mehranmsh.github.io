@@ -1860,7 +1860,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     const controlId = diagnostic.controlId;
     const controlSourceSha256 = diagnostic.controlSourceSha256;
     if (targetPaths.length !== 1 || typeof targetPath !== "string" ||
-        !isAllowedInspectionPath(targetPath) || !/\\.html$/i.test(targetPath) ||
+        !isAllowedInspectionPath(targetPath) || !/\.html$/i.test(targetPath) ||
         !Number.isSafeInteger(controlIndex) || controlIndex < 1 ||
         typeof controlTag !== "string" || !/^(?:input|select|textarea|button)$/i.test(controlTag) ||
         (controlId !== undefined && typeof controlId !== "string") ||
