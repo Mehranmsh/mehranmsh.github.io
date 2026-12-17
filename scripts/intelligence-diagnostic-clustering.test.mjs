@@ -89,3 +89,21 @@ test("preserves bounded missing import specifiers for exact diagnostic intake", 
     targetKind: "source", severity: "high", missingSpecifier: "./missing-module.mjs"
   }]);
 });
+\ntest("preserves exact per-control evidence for accessible-name findings", () => {
+  const groups = groupDiagnosticFindings([{
+    code: "html_control_accessible_name_missing", severity: "medium",
+    targetPath: "pages/form.html", controlEvidence: [
+      { controlIndex: 2, tag: "input", id: "email", sourceSha256: "a".repeat(64) },
+      { controlIndex: 3, tag: "button", id: "submit", sourceSha256: "b".repeat(64) }
+    ]
+  }]);
+  const targets = groups[0].findingTargets.filter(item => Number.isSafeInteger(item.controlIndex));
+  assert.deepEqual(targets.map(item => ({
+    targetPath: item.targetPath, controlIndex: item.controlIndex,
+    controlTag: item.controlTag, controlId: item.controlId,
+    controlSourceSha256: item.controlSourceSha256
+  })), [
+    { targetPath: "pages/form.html", controlIndex: 2, controlTag: "input", controlId: "email", controlSourceSha256: "a".repeat(64) },
+    { targetPath: "pages/form.html", controlIndex: 3, controlTag: "button", controlId: "submit", controlSourceSha256: "b".repeat(64) }
+  ]);
+});\n
