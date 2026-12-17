@@ -274,14 +274,14 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     const specifier = String(selected.missingSpecifier || "").replace(/[^a-zA-Z0-9._/@+-]/g, "").slice(0, 120);
     repairObjective = ("Repair the confirmed " + selected.code + " finding in " + aiTarget +
       (specifier ? ". Missing import: " + specifier : "")).slice(0, 780);
-  } else if (deterministicTarget && selected.code === "standalone_debugger_statement") {
+  } else if (deterministicTarget && classification.code === "standalone_debugger_statement") {
     repairObjective = "Remove the single confirmed standalone debugger statement.";
-  } else if (deterministicTarget && selected.code === "single_trailing_whitespace_line") {
+  } else if (deterministicTarget && classification.code === "single_trailing_whitespace_line") {
     repairObjective = "Remove trailing whitespace from the single confirmed source line.";
   } else if (batchRuleId) {
     repairObjective = "Apply the same confirmed deterministic cleanup to " + repairTargetPaths.length + " source files.";
-  } else if (deterministicTarget && /^single_standalone_console_(?:debug|log|info|warn|error)$/.test(selected.code)) {
-    const method = selected.code.slice("single_standalone_console_".length);
+  } else if (deterministicTarget && /^single_standalone_console_(?:debug|log|info|warn|error)$/.test(classification.code)) {
+    const method = classification.code.slice("single_standalone_console_".length);
     repairObjective = "Remove the single confirmed standalone console." + method + " statement.";
   }
 
