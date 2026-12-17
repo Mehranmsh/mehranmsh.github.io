@@ -29,6 +29,9 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   ]);
   const inspectableFailureCodes = new Set(["isolated_test_authoring_failed"]);
   const eligibleGroups = groups.filter(group =>
+    // Test-authoring failures belong to their own lane; they do not establish
+    // a defect in the application source and must never create repair inspections.
+    !(Array.isArray(group.failureCodes) && group.failureCodes.includes("isolated_test_authoring_failed")) &&
     (["critical", "high"].includes(group.maxSeverity) ||
       (group.maxSeverity === "medium" && (
         (Array.isArray(group.findingCodes) && group.findingCodes.some(code => deterministicCodes.has(code))) ||
