@@ -305,6 +305,38 @@ jobs:
           else
             git worktree add -b "$STATE_BRANCH" "$STATE_WORKTREE" HEAD
           fi
+          # Atomic queue writers may leave an uncommitted temporary file if the
+          # runner is terminated between write and rename. The authoritative
+          # source record remains in place until the rename succeeds, so these
+          # narrowly identified temp files are safe to retire before snapshotting.
+          node --input-type=module <<'NODE'
+          import { readdirSync, lstatSync, unlinkSync } from "node:fs";
+          import { join } from "node:path";
+          const root = "intelligence/github-native";
+          const directories = [
+            "queue", "awaiting_merge", "completed", "failed",
+            "tasks/queued", "tasks/leased", "tasks/completed", "tasks/failed"
+          ];
+          for (const relative of directories) {
+            const directory = join(root, relative);
+            let names = [];
+            try { names = readdirSync(directory); } catch (error) {
+              if (error?.code === "ENOENT") continue;
+              throw error;
+            }
+            for (const name of names) {
+              const missionWriterTemp = /^\\.\\d{14}_[A-Za-z0-9][A-Za-z0-9._:-]{0,7}\\.json\\.\\d+\\.\\d+\\.tmp$/.test(name);
+              const atomicWriterTemp = /^.+\\.json\\.[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\.tmp$/i.test(name);
+              if (!missionWriterTemp && !atomicWriterTemp) continue;
+              const file = join(directory, name);
+              const stat = lstatSync(file);
+              if (!stat.isFile() || stat.isSymbolicLink()) {
+                throw new Error("refusing_non_regular_queue_temp:" + relative + "/" + name);
+              }
+              unlinkSync(file);
+            }
+          }
+          NODE
           mkdir -p "$STATE_WORKTREE/intelligence"
           rm -rf "$STATE_WORKTREE/intelligence/github-native"
           cp -a intelligence/github-native "$STATE_WORKTREE/intelligence/"
