@@ -97,34 +97,6 @@ function qualityCheck() {
   if (packageJson && (!packageJson.scripts || typeof packageJson.scripts !== "object")) findings.push("package_scripts_missing");
   return { package_json_valid: Boolean(packageJson), findings };
 }
-function verifyExactTestAuthoringSourceTarget(sourceTargetPath, paths, baseSha) {
-  if (checkedOutSha() && checkedOutSha() !== baseSha) {
-    return { status: "inconclusive", reason: "checked_out_sha_mismatch", checks: [] };
-  }
-  if (typeof sourceTargetPath !== "string" ||
-      !/^scripts\/.+\.(?:mjs|js|cjs)$/.test(sourceTargetPath) ||
-      /\.test\.(?:mjs|js|cjs)$/.test(sourceTargetPath) ||
-      !Array.isArray(paths) || paths.length !== 1 || paths[0] !== sourceTargetPath) {
-    return { status: "inconclusive", reason: "exact_test_authoring_source_missing_or_not_allowlisted", checks: [] };
-  }
-  let fullPath;
-  try { fullPath = safeFile(sourceTargetPath); }
-  catch (error) {
-    return { status: "inconclusive", reason: error?.message || "unsafe_test_authoring_source", checks: [] };
-  }
-  const content = readFileSync(fullPath, "utf8");
-  return {
-    status: "confirmed",
-    checks: [{
-      path: sourceTargetPath,
-      exists: true,
-      bytes: Buffer.byteLength(content, "utf8"),
-      sha256: createHash("sha256").update(content).digest("hex"),
-      generatedTestArtifactExpectedToBeEphemeral: true
-    }]
-  };
-}
-
 function verifyExactTestTarget(testTargetPath, paths, baseSha) {
   if (checkedOutSha() && checkedOutSha() !== baseSha) return { status: "inconclusive", reason: "checked_out_sha_mismatch", checks: [] };
   if (typeof testTargetPath !== "string" || !isAllowedTestAuthoringTarget(testTargetPath) ||
@@ -157,7 +129,7 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
     timedOut, total, passed, failed, failureClass,
     runnerError: timedOut ? "timeout" : spawnFailed ? "runner_error" : null };
   const status = result.status === 0 && !result.error ? "not_reproduced"
-    : !timedOut && !spawnFailed && result.status === 1 && total > 0 && failed > 0 ? "confirmed" : "inconclusive";
+    : !timedOut && !spawnFailed && result.status === 1 && total > 0 && failed > 0 ? "test_failure_reproduced" : "inconclusive";
   return { status, checks: [check], ...(status === "inconclusive" ? {
     reason: timedOut ? "exact_test_timeout" : spawnFailed ? "exact_test_runner_error" : "test_failure_not_proven_by_tap_summary"
   } : {}) };
@@ -272,13 +244,16 @@ export function executeGithubNativeTask(task) {
           verification = { status: "inconclusive", checks: [], reason: "exact_syntax_target_missing_or_uninspected" };
         }
       } else if (isTestAuthoringFailure) {
-        verification = task.payload.diagnostic?.sourceTargetPath
-          ? verifyExactTestAuthoringSourceTarget(
-              task.payload.diagnostic.sourceTargetPath, task.payload.paths, task.base_sha)
-          : verifyExactTestTarget(task.payload.diagnostic.testTargetPath, task.payload.paths, task.base_sha);
+        // A source file's existence cannot confirm a generated-test failure.
+        // Reproduce only against the exact test artifact; missing artifacts stay inconclusive.
+        verification = verifyExactTestTarget(
+          task.payload.diagnostic?.testTargetPath, task.payload.paths, task.base_sha);
       }
-      const verificationAccepted = verification.status === "confirmed" ||
-        verification.status === "not_reproduced";
+      const verificationAccepted = (
+        (verification.status === "confirmed" && !isTestAuthoringFailure) ||
+        (isTestAuthoringFailure &&
+          ["test_failure_reproduced", "not_reproduced"].includes(verification.status))
+      );
       if (isTestAuthoringFailure && verificationAccepted) inspected = inspect(task.payload.paths);
       return { success: verificationAccepted, evidence: { verified: verificationAccepted, baseSha: task.base_sha,
         diagnostic: task.payload.diagnostic, verification, ...inspected } };
