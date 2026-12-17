@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { verifyPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import { getPrivatePatchArtifactPath } from "./intelligence-private-patch-store.mjs";
-import { isAllowedAIPatchTarget, isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
+import { isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
 import { sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provider-diagnostics.mjs";
 
 const ENDPOINT = "/agent/v1/github-native/patch-proposals/generate";
@@ -132,7 +132,7 @@ export async function generateGithubNativeAIProposal({
       !["repair", "test_authoring"].includes(lane) ||
       !targetPaths.every(path => lane === "test_authoring"
         ? isAllowedTestAuthoringTarget(path)
-        : isAllowedAIPatchTarget(path))) {
+        : (isAllowedAIPatchTarget(path) || (/\\.html$/i.test(path) && isAllowedUIAIPatchTarget(path))))) {
     return fail("ai_patch_request_out_of_scope");
   }
   const rawBase = typeof env?.MEHRAN_WORKER_BASE_URL === "string" ? env.MEHRAN_WORKER_BASE_URL.trim() : "";
