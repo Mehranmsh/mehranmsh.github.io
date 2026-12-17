@@ -8,7 +8,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, extname, basename, dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { planNextSelfEvolutionMission } from "./intelligence-self-evolution-mission-planner.mjs";
-import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
+import { isAllowedInspectionPath, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 
 // Inventory the repository rather than a hand-maintained directory shortlist.
 // Hidden/control-plane and generated directories remain excluded by the walker.
@@ -47,11 +47,6 @@ function classifyCapability(path) {
   return "general";
 }
 
-function isTestFile(path) {
-  const name = basename(path);
-  const stem = name.replace(/\.[^.]+$/, "");
-  return /^test[-_]/i.test(stem) || TEST_SUFFIX.test(stem);
-}
 
 export function testTargetPathForSource(path) {
   if (typeof path !== "string" || !path || path.startsWith("/") ||
@@ -109,12 +104,12 @@ function walkMatchingFiles(root, rootPath, files, scan, predicate) {
 
 function walkSources(root, rootPath, files, scan) {
   walkMatchingFiles(root, rootPath, files, scan,
-    path => SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && isAllowedInspectionPath(path) && !isTestFile(path));
+    path => SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && isAllowedInspectionPath(path) && !isTestSourcePath(path));
 }
 
 function walkTestFiles(root, rootPath, files, scan) {
   walkMatchingFiles(root, rootPath, files, scan,
-    path => SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && isAllowedInspectionPath(path) && isTestFile(path));
+    path => SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && isAllowedInspectionPath(path) && isTestSourcePath(path));
 }
 
 function isRegularTestCandidate(root, candidate, testScan) {
