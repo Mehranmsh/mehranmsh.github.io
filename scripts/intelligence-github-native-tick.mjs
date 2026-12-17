@@ -1817,7 +1817,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
         !isAllowedDiagnosticSourcePath(targetPaths[0]) ||
         targetPaths[0].split("/").some(part => !part || part === "." || part === "..") ||
         typeof diagnostic.missingSpecifier !== "string" ||
-        !/^(?:\.{1,2}\/)[A-Za-z0-9_./-]{1,180}$/.test(diagnostic.missingSpecifier)) return null;
+        !isSafeRelativeImportSpecifier(diagnostic.missingSpecifier)) return null;
     const targetPath = targetPaths[0];
     const finding = findings.find(item => item?.code === code &&
       item?.targetPath === targetPath && item?.severity === "high" &&
