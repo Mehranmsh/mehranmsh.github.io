@@ -332,28 +332,21 @@ export function executeGithubNativeTask(task) {
         const candidate = typeof targetPath === "string" &&
           task.payload.paths.length === 1 && task.payload.paths[0] === targetPath
           ? inspected.files.find(file => file.path === targetPath) : null;
-         const candidates = candidate && /\.(?:mjs|js|cjs|py)$/.test(candidate.path) ? [candidate] : [];
-         if (candidates.length) {
-           const checks = candidates.map(file => {
-             const absolutePath = resolve(ROOT(), file.path);
-             const python = /\.py$/i.test(file.path);
-             const result = python
-               ? spawnSync("python3", ["-c", "import ast,pathlib,sys; ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'), filename=sys.argv[1])", absolutePath], {
-                   cwd: ROOT(), encoding: "utf8", timeout: 15000, maxBuffer: 128 * 1024,
-                   env: { PATH: process.env.PATH || "", CI: "true", PYTHONDONTWRITEBYTECODE: "1" }
-                 })
-               : spawnSync(process.execPath, ["--check", absolutePath], {
-                   cwd: ROOT(), encoding: "utf8", timeout: 15000,
-                   maxBuffer: 128 * 1024, env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
-                 });
-             const sourceSha256 = createHash("sha256").update(readFileSync(absolutePath)).digest("hex");
-             return { path: file.path, sourceSha256, passed: result.status === 0,
-               error_code: result.error?.code || null, exit_code: result.status,
-               stderr: String(result.stderr || "").slice(-1200) };
-           });
-            const sourceSha256 = createHash("sha256").update(
-              readFileSync(resolve(ROOT(), file.path))
-            ).digest("hex");
+        const candidates = candidate && /\.(?:mjs|js|cjs|py)$/.test(candidate.path) ? [candidate] : [];
+        if (candidates.length) {
+          const checks = candidates.map(file => {
+            const absolutePath = resolve(ROOT(), file.path);
+            const python = /\.py$/i.test(file.path);
+            const result = python
+              ? spawnSync("python3", ["-c", "import ast,pathlib,sys; ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'), filename=sys.argv[1])", absolutePath], {
+                  cwd: ROOT(), encoding: "utf8", timeout: 15000, maxBuffer: 128 * 1024,
+                  env: { PATH: process.env.PATH || "", CI: "true", PYTHONDONTWRITEBYTECODE: "1" }
+                })
+              : spawnSync(process.execPath, ["--check", absolutePath], {
+                  cwd: ROOT(), encoding: "utf8", timeout: 15000,
+                  maxBuffer: 128 * 1024, env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
+                });
+            const sourceSha256 = createHash("sha256").update(readFileSync(absolutePath)).digest("hex");
             return { path: file.path, sourceSha256, passed: result.status === 0,
               error_code: result.error?.code || null, exit_code: result.status,
               stderr: String(result.stderr || "").slice(-1200) };
