@@ -37,11 +37,6 @@ function readQueuedTestAuthoringEntries() {
   );
 }
 
-function readQueuedTestMissions() {
-  return readQueuedTestAuthoringEntries()
-    .filter(entry => isBoundedTestAuthoringMission(entry.mission));
-}
-
 function sourcePathForTestTarget(targetPath) {
   if (typeof targetPath !== "string") return null;
   for (const extension of [".mjs", ".cjs", ".js"]) {
