@@ -346,3 +346,45 @@ test("diagnostic inspection confirms one exact unnamed HTML control at the check
   assert.equal(result.evidence.verification.checks[0].controlIndex, 1);
   assert.equal(result.evidence.verification.checks[0].controlSourceSha256, controlSourceSha256);
 }));
+
+
+test("HTML missing-script inspection requires and returns exact script src evidence", () => isolated(() => {
+  writeFileSync("index.html", '<script src="./assets/js/missing-entry.js"></script>\\n');
+  const diagnostic = {
+    rootCauseKey: "html_script_target_missing",
+    findingCodes: ["html_script_target_missing"],
+    severity: "high",
+    targetPath: "index.html",
+    referencedTargetPath: "assets/js/missing-entry.js",
+    referenceSource: "./assets/js/missing-entry.js",
+    referenceTag: "script",
+    referenceAttribute: "src",
+    referenceIndex: 1,
+    digest: "d".repeat(64)
+  };
+  const task = makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["index.html"], diagnostic }
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.deepEqual(result.evidence.verification.checks[0], {
+    path: "index.html",
+    findingCode: "html_script_target_missing",
+    referencedTargetPath: "assets/js/missing-entry.js",
+    referenceSource: "./assets/js/missing-entry.js",
+    referenceIndex: 1,
+    referenceTag: "script",
+    referenceAttribute: "src",
+    sourceSha256: result.evidence.files[0].sha256,
+    missing: true,
+    passed: true
+  });
+
+  const forged = executeGithubNativeTask(makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["index.html"], diagnostic: { ...diagnostic, referenceTag: "link" } }
+  }));
+  assert.equal(forged.evidence.verification.status, "inconclusive");
+  assert.equal(forged.evidence.verification.reason, "exact_html_reference_target_missing_or_unsafe");
+}));
