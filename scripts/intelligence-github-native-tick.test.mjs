@@ -800,14 +800,27 @@ test("resolver accepts exact same-SHA evidence for one unnamed HTML control only
 });
 
 
-test("stale-base repair missions do not block current-base repair intake", async () => {
+test("only valid current-base repair missions block current repair intake", async () => {
   const { isBlockingGithubNativeRepairWorkPackage } = await import("./intelligence-github-native-tick.mjs");
-  const stale = {
-    mode: "bounded_app_repair", status: "queued", base_sha: "b".repeat(40),
-    scope: { allowed_actions: ["inspect_repository", "propose_code_patch"] }
+  const targetPath = "scripts/example.js";
+  const baseSha = "a".repeat(40);
+  const evidence = {
+    status: "confirmed", base_sha: baseSha, target_path: targetPath,
+    finding_code: "standalone_debugger_statement", digest: "d".repeat(64)
   };
-  const current = { ...stale, base_sha: "a".repeat(40) };
-  assert.equal(isBlockingGithubNativeRepairWorkPackage(stale, { baseSha: "a".repeat(40) }), false);
-  assert.equal(isBlockingGithubNativeRepairWorkPackage(current, { baseSha: "a".repeat(40) }), true);
+  const current = {
+    mode: "bounded_app_repair", status: "queued", base_sha: baseSha,
+    diagnostic_verification: evidence,
+    findings: [{ code: evidence.finding_code, targetPath }],
+    scope: { patch_target_path: targetPath, allowed_actions: ["inspect_repository", "propose_code_patch"] }
+  };
+  const stale = {
+    ...current, base_sha: "b".repeat(40),
+    diagnostic_verification: { ...evidence, base_sha: "b".repeat(40) }
+  };
+  const malformed = { ...current, diagnostic_verification: undefined };
+  assert.equal(isBlockingGithubNativeRepairWorkPackage(stale, { baseSha }), false);
+  assert.equal(isBlockingGithubNativeRepairWorkPackage(current, { baseSha }), true);
+  assert.equal(isBlockingGithubNativeRepairWorkPackage(malformed, { baseSha }), false);
   assert.equal(isBlockingGithubNativeRepairWorkPackage(stale), true);
 });
