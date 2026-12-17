@@ -78,18 +78,27 @@ export function isBoundedGithubNativeRepairMission(mission) {
     mission?.findings?.some(finding =>
       finding?.code === verification?.finding_code && finding?.targetPath === verification?.target_path
     );
+  const aiVerifiedFindingCodes = new Set([
+    "critical_source_syntax_invalid", "repository_json_invalid",
+    "relative_import_target_missing", "python_relative_import_target_missing",
+    "python_absolute_import_target_missing"
+  ]);
   const batchEvidenceValid = legacySingleEvidence || (
     verifiedTargets.length === targetPaths.length &&
     verifiedTargets.length >= 1 && verifiedTargets.length <= 4 &&
-    verifiedTargets.every((target, index) =>
-      target?.target_path === targetPaths[index] &&
-      typeof target?.finding_code === "string" &&
-      typeof target?.rule_id === "string" &&
-      /^[a-f0-9]{64}$/.test(String(target?.source_sha256 || "")) &&
-      mission?.findings?.some(finding =>
-        finding?.code === target.finding_code && finding?.targetPath === target.target_path
-      )
-    )
+    verifiedTargets.every((target, index) => {
+      const hasDeterministicRule = typeof target?.rule_id === "string" &&
+        /^[a-z0-9-]{1,100}$/.test(target.rule_id);
+      const isVerifiedAiFinding = target?.rule_id === undefined &&
+        aiVerifiedFindingCodes.has(target?.finding_code);
+      return target?.target_path === targetPaths[index] &&
+        typeof target?.finding_code === "string" &&
+        (hasDeterministicRule || isVerifiedAiFinding) &&
+        /^[a-f0-9]{64}$/.test(String(target?.source_sha256 || "")) &&
+        mission?.findings?.some(finding =>
+          finding?.code === target.finding_code && finding?.targetPath === target.target_path
+        );
+    })
   );
   return Boolean(mission && ["bounded_app_repair", "auto_classify"].includes(mission.mode) &&
     Array.isArray(mission.scope?.allowed_actions) &&
