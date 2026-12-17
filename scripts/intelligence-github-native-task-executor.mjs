@@ -8,7 +8,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
 import { isAllowedTestAuthoringTarget, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
-import { inspectPythonAbsoluteImports, inspectPythonDynamicImports, inspectPythonRelativeImports, extractInlineHtmlScripts, extractExternalHtmlScripts, extractHtmlMediaReferences } from "./intelligence-github-native-tick.mjs";
+import { inspectPythonAbsoluteImports, inspectPythonDynamicImports, inspectPythonRelativeImports, extractInlineHtmlScripts, extractExternalHtmlScripts, extractHtmlMediaReferences, extractCssAssetReferences, extractInlineHtmlStyles } from "./intelligence-github-native-tick.mjs";
 import {
   claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
   recoverExpiredGithubNativeTaskLeases, githubNativeTaskQueueSummary
@@ -321,6 +321,57 @@ export function executeGithubNativeTask(task) {
           };
         } else {
           verification = { status: "inconclusive", checks: [], reason: "exact_json_target_missing_or_uninspected" };
+        }
+      } else if (codes.length === 1 && codes[0] === "css_asset_target_missing") {
+        const targetPath = task.payload.diagnostic?.targetPath;
+        const referencedTargetPath = task.payload.diagnostic?.referencedTargetPath;
+        const referenceSource = task.payload.diagnostic?.referenceSource;
+        const referenceIndex = task.payload.diagnostic?.referenceIndex;
+        const inlineStyleIndex = task.payload.diagnostic?.inlineStyleIndex;
+        const candidate = typeof targetPath === "string" &&
+          task.payload.paths.length === 1 && task.payload.paths[0] === targetPath &&
+          /\\.(?:html|css)$/i.test(targetPath)
+          ? inspected.files.find(file => file.path === targetPath) : null;
+        if (candidate && typeof referencedTargetPath === "string" &&
+            typeof referenceSource === "string" && Number.isSafeInteger(referenceIndex) &&
+            referenceIndex > 0 &&
+            (inlineStyleIndex === undefined || (Number.isSafeInteger(inlineStyleIndex) && inlineStyleIndex > 0))) {
+          const source = readFileSync(safeFile(candidate.path), "utf8");
+          let cssReferences = [];
+          if (/\\.html$/i.test(candidate.path)) {
+            const inlineStyles = extractInlineHtmlStyles([candidate.path], () => source);
+            const selectedStyles = inlineStyleIndex === undefined
+              ? [] : inlineStyles.filter(item => Number(/#inline-style(?:-attribute)?-(\\d+)$/.exec(item.path)?.[1] || 0) === inlineStyleIndex);
+            cssReferences = selectedStyles.flatMap(item =>
+              extractCssAssetReferences([item.path], () => item.source));
+          } else {
+            cssReferences = extractCssAssetReferences([candidate.path], () => source);
+          }
+          const reference = cssReferences.find(item => item.index === referenceIndex);
+          const root = resolve(ROOT());
+          const targetAbsolute = resolve(root, referencedTargetPath);
+          const targetRelative = relative(root, targetAbsolute);
+          const contained = Boolean(targetRelative && targetRelative !== ".." &&
+            !targetRelative.startsWith(".." + "/") && !targetRelative.startsWith("/"));
+          const exact = reference && reference.targetPath === referencedTargetPath &&
+            reference.source === referenceSource &&
+            (inlineStyleIndex === undefined || reference.inlineStyleIndex === inlineStyleIndex);
+          const missing = contained && exact && !existsSync(targetAbsolute);
+          const sourceSha256 = createHash("sha256").update(source).digest("hex");
+          verification = exact && contained ? {
+            status: missing ? "confirmed" : "not_reproduced",
+            checks: [{
+              path: candidate.path, findingCode: codes[0], referencedTargetPath,
+              referenceSource, referenceIndex,
+              ...(inlineStyleIndex !== undefined ? { inlineStyleIndex } : {}),
+              sourceSha256, missing, passed: missing
+            }]
+          } : { status: "inconclusive", checks: [], reason: "css_reference_evidence_mismatch_or_outside_repository" };
+          if (inspected.files.find(file => file.path === candidate.path)?.sha256 !== sourceSha256) {
+            verification = { status: "inconclusive", checks: [], reason: "css_source_sha_mismatch" };
+          }
+        } else {
+          verification = { status: "inconclusive", checks: [], reason: "exact_css_reference_target_missing_or_unsafe" };
         }
       } else if (codes.length === 1 &&
           ["html_media_target_missing", "html_script_target_missing"].includes(codes[0])) {
