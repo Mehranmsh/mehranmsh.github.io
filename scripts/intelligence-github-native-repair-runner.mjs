@@ -287,11 +287,18 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       finished_at: new Date().toISOString()
     });
   }
-  const boundedCandidates = queuedMissions
-    .filter(entry => isBoundedGithubNativeRepairMission(entry.mission) &&
-      (Array.isArray(entry.mission.scope?.patch_target_paths)
-        ? entry.mission.scope.patch_target_paths.length >= 2 && entry.mission.scope.patch_target_paths.length <= 4 && entry.mission.scope.patch_target_paths.every(isAllowedGithubNativeRepairTarget)
-        : isAllowedGithubNativeRepairTarget(entry.mission.scope?.patch_target_path)));
+  const boundedCandidates = queuedMissions.filter(entry => {
+    const mission = entry?.mission || {};
+    if (!isBoundedGithubNativeRepairMission(mission)) return false;
+    // Keep candidate selection consistent with mission validation: both a
+    // single target and a 2–4 file deterministic batch may be represented as
+    // patch_target_paths. Previously the array form accidentally required at
+    // least two paths, stranding otherwise-valid one-file missions forever.
+    const targetPaths = Array.isArray(mission.scope?.patch_target_paths)
+      ? mission.scope.patch_target_paths : [mission.scope?.patch_target_path];
+    return targetPaths.length >= 1 && targetPaths.length <= 4 &&
+      targetPaths.every(isAllowedGithubNativeRepairTarget);
+  });
   // Drain every stale base-SHA mission in this pass. A single stale item must
   // not occupy one workflow run per tick ahead of current, executable work.
   const staleCandidates = boundedCandidates.filter(entry => entry.mission.base_sha !== baseSha);
