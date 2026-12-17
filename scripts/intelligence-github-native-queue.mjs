@@ -37,6 +37,16 @@ export function classifyGithubNativeFinding(finding = {}) {
   if (["standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error"].includes(code) && allowed) return { code, lane: "deterministic", automated: true, reason: "allowlisted_single_source_cleanup" };
   if (["critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid"].includes(code) && isAllowedAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "bounded_worker_ai_patch_with_cloudflare_quota_gate" };
   if (code === "embedded_html_script_syntax_invalid" && /\.html$/i.test(targetPath) && isAllowedUIAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "verified_embedded_script_syntax_repair_with_quota_gate" };
+  if (code === "html_script_target_missing" && /\.html?$/i.test(targetPath) &&
+      finding?.referenceTag === "script" && finding?.referenceAttribute === "src" &&
+      Number.isSafeInteger(finding?.referenceIndex) && finding.referenceIndex >= 1 &&
+      typeof finding?.referenceSource === "string" &&
+      typeof finding?.referencedTargetPath === "string" &&
+      /\.(?:mjs|js)$/i.test(finding.referencedTargetPath) &&
+      isAllowedAIPatchTarget(finding.referencedTargetPath) &&
+      !isTestSourcePath(finding.referencedTargetPath)) {
+    return { code, lane: "create_file", automated: true, reason: "confirmed_local_script_reference_create_only" };
+  }
   // Other HTML/CSS findings remain manual-review: missing assets need file creation,
   // CSS lacks a strict validator, and accessibility findings need semantic review.
   if (["critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid"].includes(code) && allowed) return { code, lane: "manual_review", automated: false, reason: "complex_patch_target_not_approved_for_worker_ai" };
@@ -124,22 +134,39 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   // batches retain their existing all-or-nothing path.
   const selected = batchRuleId ? null : (single ||
     actionable.find(item => classifyGithubNativeFinding(item).lane === "deterministic") ||
-    actionable.find(item => classifyGithubNativeFinding(item).lane === "ai_assisted") || null);
+    actionable.find(item => classifyGithubNativeFinding(item).lane === "ai_assisted") ||
+    actionable.find(item => classifyGithubNativeFinding(item).lane === "create_file") || null);
   const classification = selected ? classifyGithubNativeFinding(selected) : null;
   const deterministicTarget = classification?.lane === "deterministic" ? selected.targetPath : null;
   const aiTargetAllowed = classification?.lane === "ai_assisted" && (isAllowedAIPatchTarget(selected?.targetPath) ||
     (selected?.code === "embedded_html_script_syntax_invalid" && /\.html$/i.test(String(selected?.targetPath || "")) && isAllowedUIAIPatchTarget(selected?.targetPath)));
   const aiTarget = aiTargetAllowed ? selected.targetPath : null;
+  const createFileEvidenceValid = classification?.lane === "create_file" &&
+    diagnosticVerification?.status === "confirmed" &&
+    diagnosticVerification?.finding_code === "html_script_target_missing" &&
+    diagnosticVerification?.target_path === selected?.targetPath &&
+    diagnosticVerification?.referenced_target_path === selected?.referencedTargetPath &&
+    diagnosticVerification?.reference_source === selected?.referenceSource &&
+    diagnosticVerification?.reference_tag === "script" &&
+    diagnosticVerification?.reference_attribute === "src" &&
+    diagnosticVerification?.reference_index === selected?.referenceIndex &&
+    /^[a-f0-9]{64}$/.test(String(diagnosticVerification?.owner_sha256 || ""));
+  const createFileTarget = createFileEvidenceValid ? selected.referencedTargetPath : null;
   const repairTargetPaths = batchRuleId ? actionable.map(item => item.targetPath).sort() :
-    (deterministicTarget ? [deterministicTarget] : (aiTarget ? [aiTarget] : []));
+    (deterministicTarget ? [deterministicTarget] : (aiTarget ? [aiTarget] : (createFileTarget ? [createFileTarget] : [])));
   const repairTarget = repairTargetPaths[0] || null;
   const repairable = repairTargetPaths.length > 0 &&
     /^[a-f0-9]{40}$/.test(String(baseSha || ""));
-  const aiRequired = Boolean(aiTarget);
+  const aiRequired = Boolean(aiTarget || createFileTarget);
   const id = randomUUID();
 
   let repairObjective = "";
-  if (aiTarget) {
+  if (createFileTarget) {
+    repairObjective = ("Create the missing local JavaScript entry file " + createFileTarget +
+      " referenced by " + selected.targetPath + " using the exact script src " +
+      selected.referenceSource + " at script tag index " + selected.referenceIndex +
+      ". Preserve the owner HTML unchanged and implement the required entry point; do not create a placeholder.").slice(0, 780);
+  } else if (aiTarget) {
     const specifier = String(selected.missingSpecifier || "").replace(/[^a-zA-Z0-9._/@+-]/g, "").slice(0, 120);
     repairObjective = ("Repair the confirmed " + selected.code + " finding in " + aiTarget +
       (selected.code === "embedded_html_script_syntax_invalid"
@@ -192,6 +219,17 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
       ...(repairable ? (repairTargetPaths.length > 1
         ? { patch_target_paths: repairTargetPaths, deterministic_rule_id: batchRuleId }
         : { patch_target_path: repairTarget }) : {}),
+      ...(createFileTarget ? {
+        operation: "create_file",
+        create_file_evidence: {
+          owner_path: selected.targetPath,
+          owner_sha256: diagnosticVerification.owner_sha256,
+          reference_source: selected.referenceSource,
+          reference_tag: "script",
+          reference_attribute: "src",
+          reference_index: selected.referenceIndex
+        }
+      } : {}),
       ...(aiRequired ? { ai_patch_allowed: true } : {}),
       forbidden: repairable
         ? forbidden
