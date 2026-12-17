@@ -270,11 +270,16 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
   return recovered;
 }
 
-export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 * 1000, baseSha = "" } = {}) {
+export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 * 1000, baseSha = "", taskId = "" } = {}) {
   ensureDirs();
   recoverExpiredGithubNativeTaskLeases({ now });
+  if (taskId && !ID.test(taskId)) throw new TypeError("invalid_task_identity");
   for (const path of taskFiles("queued")) {
     const task = readJson(path);
+    // A workflow that just enqueued a diagnostic must claim that exact task.
+    // Never substitute an older queued result: the tick would bind it to the
+    // current diagnosis and reject the provenance, stalling repair intake.
+    if (taskId && task.id !== taskId) continue;
     // Retire stale-base work before claiming a task. Otherwise one obsolete
     // task consumes an entire scheduled executor run and delays fresh diagnosis.
     if (SHA.test(baseSha) && task.base_sha !== baseSha) {
