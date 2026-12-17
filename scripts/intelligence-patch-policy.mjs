@@ -23,10 +23,16 @@ export function isTestSourcePath(path) {
     stem.toLowerCase().endsWith("_test");
 }
 
+export function isSafeRepositoryRelativePath(path) {
+  return typeof path === "string" && path.length > 0 && path.length <= 4096 &&
+    !path.startsWith("/") && !/^[A-Za-z]:/.test(path) &&
+    /^[^\u0000-\u001f\u007f]+$/u.test(path) && !path.includes("\\") &&
+    !path.split("/").some(part => !part || part === "." || part === "..");
+}
+
 function fail(code) { return { ok: false, code }; }
 export function isAllowedPatchPath(path) {
-  if (typeof path !== "string" || !path || path.length > 4096 || path.startsWith("/") || /^[A-Za-z]:/.test(path) || !/^[^\u0000-\u001f\u007f]+$/u.test(path) ||
-      path.includes("\\") || path.split("/").some(part => !part || part === "." || part === "..") ||
+  if (!isSafeRepositoryRelativePath(path) ||
       FORBIDDEN_PATH.test(path) || FORBIDDEN_PATCH_PATH.test(path) || PROTECTED_CONTROL_PLANE.test(path) || PROTECTED_RECOVERY_SUPERVISOR.test(path) || PROTECTED_QUALITY_GATE.test(path) ||
       !/\.(?:mjs|js|cjs|json|py|html|css)$/i.test(path)) return false;
   return true;
