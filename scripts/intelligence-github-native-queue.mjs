@@ -143,6 +143,8 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   const aiTarget = aiTargetAllowed ? selected.targetPath : null;
   const createFileEvidenceValid = classification?.lane === "create_file" &&
     diagnosticVerification?.status === "confirmed" &&
+    diagnosticVerification?.base_sha === String(baseSha || "").toLowerCase() &&
+    /^[a-f0-9]{64}$/.test(String(diagnosticVerification?.digest || "")) &&
     diagnosticVerification?.finding_code === "html_script_target_missing" &&
     diagnosticVerification?.target_path === selected?.targetPath &&
     diagnosticVerification?.referenced_target_path === selected?.referencedTargetPath &&
