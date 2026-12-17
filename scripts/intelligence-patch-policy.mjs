@@ -86,7 +86,7 @@ export function isAllowedAIPatchTarget(path) {
   const scriptTarget = /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path) &&
     (AUTONOMY_DIAGNOSTIC_REPAIR_TARGETS.has(path) || !/^scripts\/intelligence-/i.test(path));
   const applicationTarget = /^(?:src|pages|components|modules|social|nexus|ai|music-studio|studio|assets\/js|public\/js)\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path);
-  const explicitRootTarget = path === "instrument-sampler.js";
+  const explicitRootTarget = false;
   return scriptTarget || applicationTarget || explicitRootTarget;
 }
 
