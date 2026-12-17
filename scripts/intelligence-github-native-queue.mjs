@@ -84,6 +84,11 @@ export function listGithubNativeMissions(status = "queued") {
     GITHUB_NATIVE_QUEUE_DIR;
   return readdirSync(dir)
     .filter(name => name.endsWith(".json"))
+    // A terminal record wins if a process stopped after writing it but before
+    // retiring the original queued file.
+    .filter(name => status !== "queued" || ![
+      GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR
+    ].some(terminalDir => existsSync(join(terminalDir, name))))
     .sort()
     .map(name => {
       const path = join(dir, name);
