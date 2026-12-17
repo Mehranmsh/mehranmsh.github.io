@@ -8,7 +8,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isSafeRelativeImportSpecifier } from "./intelligence-patch-policy.mjs";
+import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 
 export const TASK_ROOT = "intelligence/github-native/tasks";
 export const TASK_STATUSES = Object.freeze(["queued", "leased", "completed", "failed"]);
@@ -169,7 +169,7 @@ function validatePayload(actionType, payload) {
     const jsonFinding = payload.diagnostic.findingCodes.includes("repository_json_invalid");
     const deterministicFinding = payload.diagnostic.findingCodes.some(code => deterministicRuleCodes.has(code));
     const importFinding = payload.diagnostic.findingCodes.length === 1 &&
-      payload.diagnostic.findingCodes[0] === "relative_import_target_missing";
+      ["relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing"].includes(payload.diagnostic.findingCodes[0]);
     const batchTargets = Array.isArray(payload.diagnostic.targetPaths)
       ? payload.diagnostic.targetPaths
       : (typeof payload.diagnostic.targetPath === "string" ? [payload.diagnostic.targetPath] : []);
@@ -186,10 +186,15 @@ function validatePayload(actionType, payload) {
     if (importFinding && (payload.diagnostic.severity !== "high" ||
         typeof payload.diagnostic.targetPath !== "string" ||
         payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.targetPath ||
-        !isAllowedInspectionPath(payload.diagnostic.targetPath) || !/\.(?:mjs|js|cjs)$/.test(payload.diagnostic.targetPath) ||
+        !isAllowedInspectionPath(payload.diagnostic.targetPath) ||
+        (payload.diagnostic.findingCodes[0].startsWith("python_")
+          ? !/\.py$/i.test(payload.diagnostic.targetPath)
+          : !/\.(?:mjs|js|cjs)$/.test(payload.diagnostic.targetPath)) ||
         typeof payload.diagnostic.missingSpecifier !== "string" ||
-        !isSafeRelativeImportSpecifier(payload.diagnostic.missingSpecifier) ||
-        payload.diagnostic.missingSpecifier.split("/").some((part, index) => part === "" || (part === "." && index !== 0)))) return "invalid_relative_import_target";
+        (payload.diagnostic.findingCodes[0] === "relative_import_target_missing"
+          ? !isSafeRelativeImportSpecifier(payload.diagnostic.missingSpecifier)
+          : !isSafePythonImportSpecifier(payload.diagnostic.missingSpecifier,
+              payload.diagnostic.findingCodes[0] === "python_relative_import_target_missing")))) return "invalid_relative_import_target";
     if (!syntaxFinding && !jsonFinding && !deterministicFinding && !importFinding &&
         (payload.diagnostic.targetPath !== undefined || payload.diagnostic.targetPaths !== undefined)) return "unexpected_exact_target_path";
     if (payload.diagnostic.testTargetPath !== undefined &&
