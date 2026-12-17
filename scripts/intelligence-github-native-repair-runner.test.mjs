@@ -158,7 +158,7 @@ test("keeps AI-dependent missions queued when Worker credentials are not configu
         finding_code: "critical_source_syntax_invalid", digest: "d".repeat(64)
       },
       findings: [{ code: "critical_source_syntax_invalid", targetPath: "scripts/example.js" }],
-      scope: { ai_patch_allowed: true, patch_target_path: "scripts/example.js", allowed_actions: ["propose_code_patch"] }
+      scope: { ai_patch_allowed: true, patch_target_paths: ["scripts/example.js"], allowed_actions: ["propose_code_patch"] }
     }));
     const result = await executeNextGithubNativeRepair({ baseSha });
     assert.equal(result.success, false);
