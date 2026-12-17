@@ -729,8 +729,9 @@ test("resolver accepts exact same-SHA Python syntax evidence only with matching 
     }] }
   } } };
   const findings = [{ severity: "high", code: "critical_source_syntax_invalid", targetPath }];
-  assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings })?.finding_code,
-    "critical_source_syntax_invalid");
+  const resolved = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+  assert.equal(resolved?.finding_code, "critical_source_syntax_invalid");
+  assert.equal(resolved?.targets?.[0]?.source_sha256, sourceSha256);
   const bad = structuredClone(taskResult);
   bad.result.evidence.verification.checks[0].sourceSha256 = "7".repeat(64);
   assert.equal(resolveConfirmedGithubNativeDiagnostic(bad, { baseSha, findings }), null);
