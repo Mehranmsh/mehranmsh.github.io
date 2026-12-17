@@ -25,8 +25,8 @@ export function extractInlineHtmlScripts(html) {
     if (findAttribute(attributes, "src") !== null || !body.trim()) continue;
     scripts.push({
       source: body,
-      start: match.index + match[0].indexOf(body),
-      end: match.index + match[0].indexOf(body) + body.length,
+      start: match.index + 8 + attributes.length,
+      end: match.index + 8 + attributes.length + body.length,
       module: String(findAttribute(attributes, "type") || "").toLowerCase() === "module"
     });
   }
