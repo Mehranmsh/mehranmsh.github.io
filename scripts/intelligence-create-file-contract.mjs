@@ -33,13 +33,26 @@ export function validateCreateFileProposal(input = {}) {
   }
   if (typeof ownerSha256 !== "string" || !HASH.test(ownerSha256)) return fail("reference_owner_hash_invalid");
   if (typeof referenceSource !== "string" || !referenceSource.trim() ||
-      referenceSource.length > 240 || /[\u0000-\u001f]/.test(referenceSource)) {
+      referenceSource.length > 240 || /[\u0000-\u0020?#\\\\]/.test(referenceSource) ||
+      /^[a-z][a-z0-9+.-]*:/i.test(referenceSource) || referenceSource.startsWith("/")) {
     return fail("reference_source_invalid");
   }
   if (referenceTag !== "script" || referenceAttribute !== "src" ||
       !Number.isSafeInteger(referenceIndex) || referenceIndex < 0 || referenceIndex > 10000) {
     return fail("reference_identity_invalid");
   }
+  const resolvedSegments = ownerPath.split("/").slice(0, -1);
+  for (const segment of referenceSource.split("/")) {
+    if (!segment || segment === ".") continue;
+    if (segment === "..") {
+      if (!resolvedSegments.length) return fail("reference_path_escapes_repository");
+      resolvedSegments.pop();
+    } else {
+      if (!/^[A-Za-z0-9_.-]+$/.test(segment)) return fail("reference_source_invalid");
+      resolvedSegments.push(segment);
+    }
+  }
+  if (resolvedSegments.join("/") !== targetPath) return fail("reference_target_mismatch");
   if (typeof content !== "string" || !content.trim() ||
       new TextEncoder().encode(content).byteLength > MAX_CREATE_FILE_BYTES ||
       content.includes("\u0000") || content.includes("\r")) {
