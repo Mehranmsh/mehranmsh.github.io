@@ -11,7 +11,7 @@ function maskHtmlRawTextElements(html) {
 }
 
 function findAttribute(attributes, name) {
-  const pattern = new RegExp(\`(?<![\\\\w:-])\${name}\\\\s*=\\\\s*(?:"([^"]*)"|'([^']*)'|([^\\\\s>]+))\`, "i");
+  const pattern = new RegExp(String.raw`(?<![\w:-])${name}\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`, "i");
   const found = pattern.exec(String(attributes || ""));
   return found ? String(found[1] ?? found[2] ?? found[3] ?? "").trim() : null;
 }
