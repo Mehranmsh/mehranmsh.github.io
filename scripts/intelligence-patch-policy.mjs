@@ -102,6 +102,14 @@ export function isSafeRelativeImportSpecifier(value) {
     !value.split("/").some((part, index) => !part || (part === "." && index !== 0));
 }
 
+export function isSafePythonImportSpecifier(value, relativeImport = false) {
+  if (typeof value !== "string" || value.length < 2 || value.length > 180) return false;
+  const moduleName = "[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*";
+  return relativeImport
+    ? new RegExp("^\\.+ " .replace(" ", "") + moduleName + "$").test(value)
+    : new RegExp("^" + moduleName + "$").test(value);
+}
+
 export function isAllowedInspectionPath(path) {
   if (path === "@app-inventory") return true;
   if (typeof path !== "string" || !path || path.length > 4096 || path.startsWith("/") || /^[A-Za-z]:/.test(path) ||
