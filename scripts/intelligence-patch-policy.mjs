@@ -125,7 +125,6 @@ export function normalizeInspectionPaths(paths) {
   for (const path of candidates) {
     if (isAllowedInspectionPath(path) && !normalized.includes(path)) {
       normalized.push(path);
-      if (normalized.length === 2000) break;
     }
   }
   return normalized.length ? normalized : ["@app-inventory"];
