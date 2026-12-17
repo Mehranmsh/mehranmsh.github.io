@@ -1929,7 +1929,15 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     })).digest("hex");
     if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
     return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
-      finding_code: code, digest: diagnostic.digest };
+      finding_code: code, digest: diagnostic.digest,
+      ...(code === "html_script_target_missing" ? {
+        referenced_target_path: referencedTargetPath,
+        reference_source: referenceSource,
+        reference_tag: referenceTag,
+        reference_attribute: referenceAttribute,
+        reference_index: referenceIndex,
+        owner_sha256: inspected.sha256
+      } : {}) };
   }
   if (code === "html_media_target_missing" || code === "html_script_target_missing") {
     const targetPath = targetPaths[0];
