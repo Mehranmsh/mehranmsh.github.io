@@ -300,3 +300,50 @@ test("round-robins every actionable group instead of repeatedly choosing the fir
     assert.deepEqual(new Set(paths), new Set(["scripts/alpha.mjs", "scripts/beta.mjs"]));
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+test("bridges a missing external HTML script with exact reference provenance for create-file verification", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-missing-script-bridge-"));
+  try {
+    process.chdir(root);
+    const baseSha = "d".repeat(40);
+    const finding = {
+      code: "html_script_target_missing",
+      targetPath: "pages/index.html",
+      referencedTargetPath: "scripts/app-entry.mjs",
+      referenceSource: "../scripts/app-entry.mjs",
+      referenceTag: "script",
+      referenceAttribute: "src",
+      referenceIndex: 3,
+      severity: "high"
+    };
+    const result = buildDiagnosticInspectionTask({ runId: "7654321", diagnostics: {
+      baseSha,
+      findingGroups: [{
+        rootCauseKey: "finding:html_script_target_missing",
+        maxSeverity: "high",
+        findingCodes: ["html_script_target_missing"],
+        affectedTargets: ["pages/index.html"],
+        findingTargets: [finding]
+      }]
+    }});
+    assert.equal(result.queued, true);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.deepEqual(task.payload.paths, ["pages/index.html"]);
+    assert.deepEqual(task.payload.diagnostic.findingCodes, ["html_script_target_missing"]);
+    assert.equal(task.payload.diagnostic.targetPath, "pages/index.html");
+    assert.equal(task.payload.diagnostic.referencedTargetPath, "scripts/app-entry.mjs");
+    assert.equal(task.payload.diagnostic.referenceSource, "../scripts/app-entry.mjs");
+    assert.equal(task.payload.diagnostic.referenceTag, "script");
+    assert.equal(task.payload.diagnostic.referenceAttribute, "src");
+    assert.equal(task.payload.diagnostic.referenceIndex, 3);
+    assert.match(task.payload.diagnostic.digest, /^[a-f0-9]{64}$/);
+    assert.equal(task.requires_ai, false);
+    assert.equal(task.requires_d1, false);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
