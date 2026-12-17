@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedInspectionPath, normalizeInspectionPaths, validatePatchProposal } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedUIAIPatchTarget, isTestSourcePath, isAllowedInspectionPath, normalizeInspectionPaths, validatePatchProposal } from "./intelligence-patch-policy.mjs";
 
 const path = "scripts/intelligence-capabilities.test.mjs";
 const base = {
@@ -69,6 +69,23 @@ test("recovery supervisor and its tests are protected from autonomous patch prop
   assert.equal(isAllowedPatchPath("scripts/quality-check.py"), false);
 });
 
+
+test("HTML and CSS test fixtures are excluded from every automatic repair lane", () => {
+  for (const path of [
+    "pages/example.test.html",
+    "components/widget.spec.html",
+    "assets/css/theme.test.css",
+    "public/css/theme.spec.css",
+    "pages/legacy_test.html",
+    "assets/css/test-theme.css"
+  ]) {
+    assert.equal(isTestSourcePath(path), true, path);
+    assert.equal(isAllowedAIPatchTarget(path), false, path);
+    assert.equal(isAllowedUIAIPatchTarget(path), false, path);
+  }
+  assert.equal(isAllowedUIAIPatchTarget("pages/home.html"), true);
+  assert.equal(isAllowedUIAIPatchTarget("assets/css/theme.css"), true);
+});
 
 test("AI patch targets exclude test fixtures and all Intelligence control-plane modules", () => {
   assert.equal(isAllowedAIPatchTarget("scripts/example.mjs"), true);
