@@ -669,3 +669,42 @@ test("reuses cached diagnostics only for the exact immutable base SHA", () => {
   assert.equal(resolveCachedGithubNativeDiagnostics({ baseSha: "b".repeat(40), diagnostics }, baseSha), null);
   assert.equal(resolveCachedGithubNativeDiagnostics({ baseSha, diagnostics: { findings: [] } }, baseSha), null);
 });
+
+
+test("resolver accepts only exact same-SHA JSON and missing-import evidence", async () => {
+  const { createHash } = await import("node:crypto");
+  const baseSha = "e".repeat(40);
+  const cases = [
+    { code: "repository_json_invalid", path: "scripts/settings.json", sourceSha: "1".repeat(64) },
+    { code: "relative_import_target_missing", path: "scripts/app.mjs", missingSpecifier: "./missing.mjs", sourceSha: "2".repeat(64) },
+    { code: "python_relative_import_target_missing", path: "scripts/app.py", missingSpecifier: ".missing", sourceSha: "3".repeat(64) },
+    { code: "python_absolute_import_target_missing", path: "scripts/app.py", missingSpecifier: "missing_package", sourceSha: "4".repeat(64) }
+  ];
+  for (const item of cases) {
+    const rootCauseKey = item.code;
+    const findingCodes = [item.code];
+    const digest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [item.path], targetPath: item.path,
+      ...(item.missingSpecifier ? { missingSpecifier: item.missingSpecifier } : {})
+    })).digest("hex");
+    const check = {
+      path: item.path, findingCode: item.code, sourceSha256: item.sourceSha,
+      passed: true, ...(item.code === "repository_json_invalid"
+        ? { invalid: true } : { missing: true, missingSpecifier: item.missingSpecifier })
+    };
+    const taskResult = { executed: true, status: "completed", result: { success: true, evidence: {
+      baseSha, files: [{ path: item.path, sha256: item.sourceSha }],
+      diagnostic: { rootCauseKey, targetPath: item.path, findingCodes, digest,
+        ...(item.missingSpecifier ? { missingSpecifier: item.missingSpecifier } : {}) },
+      verification: { status: "confirmed", checks: [check] }
+    } } };
+    const findings = [{ severity: "high", code: item.code, targetPath: item.path,
+      ...(item.missingSpecifier ? { missingSpecifier: item.missingSpecifier } : {}) }];
+    const resolved = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+    assert.equal(resolved?.finding_code, item.code);
+    assert.equal(resolved?.targets?.[0]?.source_sha256, item.sourceSha);
+    assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, {
+      baseSha: "f".repeat(40), findings
+    }), null);
+  }
+});
