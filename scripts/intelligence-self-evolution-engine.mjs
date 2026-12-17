@@ -8,6 +8,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, extname, basename, dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { planNextSelfEvolutionMission } from "./intelligence-self-evolution-mission-planner.mjs";
+import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 
 // Inventory the repository rather than a hand-maintained directory shortlist.
 // Hidden/control-plane and generated directories remain excluded by the walker.
@@ -108,12 +109,12 @@ function walkMatchingFiles(root, rootPath, files, scan, predicate) {
 
 function walkSources(root, rootPath, files, scan) {
   walkMatchingFiles(root, rootPath, files, scan,
-    path => SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && !isTestFile(path));
+    path => SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && isAllowedInspectionPath(path) && !isTestFile(path));
 }
 
 function walkTestFiles(root, rootPath, files, scan) {
   walkMatchingFiles(root, rootPath, files, scan,
-    path => SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && isTestFile(path));
+    path => SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && isAllowedInspectionPath(path) && isTestFile(path));
 }
 
 function collectAggregateTestCoverage(root, testFiles, sourceSet) {
