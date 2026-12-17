@@ -104,10 +104,9 @@ export function isSafeRelativeImportSpecifier(value) {
 
 export function isSafePythonImportSpecifier(value, relativeImport = false) {
   if (typeof value !== "string" || value.length < 2 || value.length > 180) return false;
-  const moduleName = "[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*";
   return relativeImport
-    ? new RegExp("^\\.+ " .replace(" ", "") + moduleName + "$").test(value)
-    : new RegExp("^" + moduleName + "$").test(value);
+    ? /^\\.+[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(value)
+    : /^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(value);
 }
 
 export function isAllowedInspectionPath(path) {
