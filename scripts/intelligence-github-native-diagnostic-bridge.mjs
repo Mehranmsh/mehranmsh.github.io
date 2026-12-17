@@ -100,7 +100,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       !/\.test\.(?:mjs|js|cjs)$/.test(finding.targetPath))
     .map(finding => finding.targetPath))].sort();
   const targetPath = exactCode ? exactTargets[0] : undefined;
-  const missingSpecifier = importFinding?.missingSpecifier;
+  const missingSpecifier = importFinding && exactCode === importCode ? importFinding.missingSpecifier : undefined;
   // Exact repair verifiers accept one finding code only. A clustered group may
   // contain unrelated codes, so preserve only the selected, path-scoped code.
   // Failure-lane metadata belongs only to test-authoring inspection tasks.
