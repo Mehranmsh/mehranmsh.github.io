@@ -180,9 +180,12 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     };
     if (batch.length > 1) batchProvenance.targetPaths = batch;
     else delete batchProvenance.targetPaths;
+    const runAttempt = /^[1-9][0-9]{0,5}$/.test(String(process.env.GITHUB_RUN_ATTEMPT || "1"))
+    ? String(process.env.GITHUB_RUN_ATTEMPT || "1") : "1";
+    const taskIdentity = "diag-" + runId + "-a" + runAttempt;
     const task = createGithubNativeTask({
-      id: "diag-" + runId,
-      idempotency_key: "diagnostic-inspection:" + runId,
+      id: taskIdentity,
+      idempotency_key: "diagnostic-inspection:" + runId + ":attempt:" + runAttempt,
       title: deterministicBatches.length
         ? "Inspect deterministic repair batch " + (selectedBatchIndex + 1) + " of " + deterministicBatches.length
         : (batch.length > 1 ? "Inspect a bounded batch of matching deterministic findings" : "Inspect one diagnosed repository finding"),
