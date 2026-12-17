@@ -106,3 +106,58 @@ test("rejects duplicate paths, mismatched paths, tampering, and aggregate limits
   });
   assert.equal(tooMany.code, "invalid_file_count");
 });
+
+
+test("creates and verifies a strict create-file artifact with exact HTML reference evidence", async () => {
+  const created = await createPatchArtifactRecord({
+    operation: "create_file",
+    proposalId: "223e4567-e89b-42d3-a456-426614174000",
+    createdAt: "2026-12-18T00:00:00.000Z",
+    baseSha: "c".repeat(40),
+    targetPath: "assets/js/missing-entry.js",
+    ownerPath: "index.html",
+    ownerSha256: "d".repeat(64),
+    referenceSource: "./assets/js/missing-entry.js",
+    referenceTag: "script",
+    referenceAttribute: "src",
+    referenceIndex: 2,
+    summary: "Restore the exact missing local script referenced by the page",
+    content: "export const restored = true;\\n"
+  });
+  assert.equal(created.ok, true);
+  assert.equal(created.artifact.schemaVersion, 3);
+  assert.equal(created.artifact.operation, "create_file");
+  const verified = await verifyPatchArtifactRecord(created.artifact, created.artifactSha256);
+  assert.equal(verified.ok, true);
+  assert.equal(verified.operation, "create_file");
+  assert.deepEqual(verified.targetPaths, ["assets/js/missing-entry.js"]);
+
+  const tampered = {
+    ...created.artifact,
+    createFile: { ...created.artifact.createFile, content: "export const altered = true;\\n" }
+  };
+  assert.equal((await verifyPatchArtifactRecord(tampered, created.artifactSha256)).code,
+    "create_file_content_digest_mismatch");
+});
+
+test("create-file artifacts reject a forged owner reference or stale base", async () => {
+  const base = {
+    operation: "create_file",
+    proposalId: "323e4567-e89b-42d3-a456-426614174000",
+    createdAt: "2026-12-18T00:00:00.000Z",
+    baseSha: "c".repeat(40),
+    targetPath: "assets/js/missing-entry.js",
+    ownerPath: "index.html",
+    ownerSha256: "d".repeat(64),
+    referenceSource: "./assets/js/missing-entry.js",
+    referenceTag: "script",
+    referenceAttribute: "src",
+    referenceIndex: 2,
+    summary: "Restore the exact missing local script referenced by the page",
+    content: "export const restored = true;\\n"
+  };
+  assert.equal((await createPatchArtifactRecord({ ...base, referenceAttribute: "href" })).code,
+    "reference_identity_invalid");
+  assert.equal((await createPatchArtifactRecord({ ...base, baseSha: "e".repeat(40), expectedBaseSha: "c".repeat(40) })).code,
+    "stale_base_sha");
+});
