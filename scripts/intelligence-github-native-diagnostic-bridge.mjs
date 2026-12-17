@@ -48,21 +48,18 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const candidate = eligibleGroups.find(group =>
     Array.isArray(group.findingCodes) && group.findingCodes.includes("critical_source_syntax_invalid") &&
     hasExactTarget(group, "critical_source_syntax_invalid", /\.(?:mjs|js|cjs|py)$/)
-  ) || eligibleGroups.find(group =>
-    Array.isArray(group.findingCodes) &&
-    group.findingCodes.some(code => deterministicCodes.has(code) && hasExactTarget(group, code))
-  ) || eligibleGroups.find(group =>
-  ) || eligibleGroups.find(group =>
-    Array.isArray(group.findingCodes) &&
-    group.findingCodes.some(code => jsonRepairCodes.has(code) &&
-      hasExactTarget(group, code, /\.json$/i))
-    Array.isArray(group.findingCodes) &&
-    group.findingCodes.some(code => importRepairCodes.has(code) &&
-      (group.findingTargets || []).some(item => item?.code === code &&
-        typeof item?.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-        /\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
-        typeof item?.missingSpecifier === "string"))
-  );
+   ) || eligibleGroups.find(group =>
+     Array.isArray(group.findingCodes) &&
+     group.findingCodes.some(code => jsonRepairCodes.has(code) &&
+       hasExactTarget(group, code, /\.json$/i))
+   ) || eligibleGroups.find(group =>
+     Array.isArray(group.findingCodes) &&
+     group.findingCodes.some(code => importRepairCodes.has(code) &&
+       (group.findingTargets || []).some(item => item?.code === code &&
+         typeof item?.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
+         /\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
+         typeof item?.missingSpecifier === "string"))
+   );
   // Test-authoring failures and unsupported high-severity groups are not
   // application-source repair findings. Their own lanes own those outcomes;
   // routing them here creates inspection tasks that can never authorize a patch.
