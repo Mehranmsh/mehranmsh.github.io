@@ -1959,9 +1959,15 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     queueReadError = String(error?.message || error).slice(0, 240);
     observed.findings.push({ severity: "high", code: "queue_read_failed", detail: queueReadError });
   }
-  const blockingQueued = queued.filter(entry =>
-    isBlockingGithubNativeRepairWorkPackage(entry) && entry?.mission?.base_sha === baseSha
-  );
+  const nowMs = Date.now();
+  const blockingQueued = queued.filter(entry => {
+    if (!isBlockingGithubNativeRepairWorkPackage(entry) || entry?.mission?.base_sha !== baseSha) return false;
+    // A temporarily deferred AI repair remains durable, but it must not hold
+    // the intake lock while the runner is deliberately skipping it. Otherwise
+    // deterministic work behind it can never enter the queue.
+    const retryAfter = Date.parse(entry?.mission?.ai_retry_after || "");
+    return !Number.isFinite(retryAfter) || retryAfter <= nowMs;
+  });
   // Test-authoring PRs share the awaiting_merge directory with repair PRs.
   // They must not suspend intake of confirmed application repairs.
   const blockingAwaitingMerge = awaitingMerge.filter(entry => {
