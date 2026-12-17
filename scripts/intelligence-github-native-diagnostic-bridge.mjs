@@ -145,8 +145,14 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     ...(missingSpecifier ? { missingSpecifier } : {}),
     digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes: provenanceFindingCodes, ...(provenanceFailureCodes.length ? { failureCodes: provenanceFailureCodes } : {}), paths, ...(targetPath ? { targetPath } : {}), ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}), ...(testTargetPath ? { testTargetPath } : {}), ...(sourceTargetPath ? { sourceTargetPath } : {}), ...(missingSpecifier ? { missingSpecifier } : {}) })).digest("hex")
   };
+  // The workflow executor intentionally claims one task per run. Enqueue
+  // only one deterministic batch for this run; round-robin by the unique
+  // GitHub run ID so batches progress without building an unbounded backlog.
+  const selectedBatchIndex = deterministicBatches.length
+    ? Number(runId) % deterministicBatches.length
+    : 0;
   const taskBatches = deterministicBatches.length
-    ? deterministicBatches
+    ? [deterministicBatches[selectedBatchIndex]]
     : [paths];
   const results = [];
   for (let index = 0; index < taskBatches.length; index += 1) {
@@ -171,10 +177,10 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     if (batch.length > 1) batchProvenance.targetPaths = batch;
     else delete batchProvenance.targetPaths;
     const task = createGithubNativeTask({
-      id: "diag-" + runId + (taskBatches.length > 1 ? "-" + String(index + 1).padStart(4, "0") : ""),
-      idempotency_key: "diagnostic-inspection:" + runId + (taskBatches.length > 1 ? ":" + String(index + 1).padStart(4, "0") : ""),
-      title: taskBatches.length > 1
-        ? "Inspect deterministic repair batch " + (index + 1) + " of " + taskBatches.length
+      id: "diag-" + runId,
+      idempotency_key: "diagnostic-inspection:" + runId,
+      title: deterministicBatches.length
+        ? "Inspect deterministic repair batch " + (selectedBatchIndex + 1) + " of " + deterministicBatches.length
         : (batch.length > 1 ? "Inspect a bounded batch of matching deterministic findings" : "Inspect one diagnosed repository finding"),
       objective: "Inspect exact allowlisted diagnostic targets and preserve provenance at the exact base SHA.",
       action_type: "diagnostic_finding_inspection",
@@ -190,7 +196,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     task_ids: results.map(result => result.taskId),
     statuses: results.map(result => result.status),
     queued_batches: results.filter(result => result.created).length,
-    total_batches: results.length,
+    total_batches: deterministicBatches.length || 1,
+    selected_batch: deterministicBatches.length ? selectedBatchIndex + 1 : 1,
     base_sha: baseSha, root_cause: provenance.rootCauseKey,
     inspected_paths: taskBatches.reduce((total, batch) => total + batch.length, 0)
   };
