@@ -54,15 +54,15 @@ export function isAllowedGithubNativeRepairTarget(path, findingCode) {
 }
 
 export function buildRepairTargetValidationCommand(targetPath, {
-  findingCode, inlineScriptIndex
+  findingCode, inlineScriptIndex, scriptModule
 } = {}) {
   if (!isAllowedGithubNativeRepairTarget(targetPath, findingCode)) return null;
   const extension = targetPath.slice(targetPath.lastIndexOf(".")).toLowerCase();
   if (extension === ".html") {
     if (findingCode !== "embedded_html_script_syntax_invalid" ||
-        !Number.isSafeInteger(inlineScriptIndex) || inlineScriptIndex < 1) return null;
+        !Number.isSafeInteger(inlineScriptIndex) || inlineScriptIndex < 1 || typeof scriptModule !== "boolean") return null;
     return "node --experimental-vm-modules scripts/intelligence-html-inline-script-validator.mjs " +
-      targetPath + " " + inlineScriptIndex;
+      targetPath + " " + inlineScriptIndex + " " + (scriptModule ? "1" : "0");
   }
   if ([".mjs", ".js", ".cjs"].includes(extension)) return "node --check " + targetPath;
   if (extension === ".py") {
@@ -365,7 +365,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
 
     const targetValidationCommands = targetPaths.map(path => buildRepairTargetValidationCommand(path, {
       findingCode: mission.diagnostic_verification?.finding_code,
-      inlineScriptIndex: mission.diagnostic_verification?.inline_script_index
+      inlineScriptIndex: mission.diagnostic_verification?.inline_script_index,
+      scriptModule: mission.diagnostic_verification?.script_module
     }));
     if (targetValidationCommands.some(command => typeof command !== "string")) {
       throw new Error("repair_target_validator_unavailable");
