@@ -199,7 +199,7 @@ test("legacy source-only test-authoring evidence is inconclusive, never confirme
   assert.deepEqual(result.evidence.verification.checks, []);
 }));
 
-test("isolated test-authoring diagnostic executes the exact failing test and confirms reproduction", () => isolated(() => {
+test("isolated test-authoring diagnostic reproduces the exact test failure without confirming a source defect", () => isolated(() => {
   writeFileSync("scripts/sample.test.mjs", "import test from 'node:test'; import assert from 'node:assert/strict'; test('fails', () => assert.equal(1, 2));\n");
   const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: { paths: ["scripts/sample.test.mjs"], diagnostic: {
     rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
