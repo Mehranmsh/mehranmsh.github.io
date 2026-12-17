@@ -256,3 +256,52 @@ test("isolated test-authoring verifier rejects non-test paths", () => isolated((
     failureCodes: ["isolated_test_authoring_failed"], severity: "medium", testTargetPath: "scripts/sample.mjs", digest: "f".repeat(64)
   }}})), /invalid_exact_test_target_path/);
 }));
+
+
+test("diagnostic inspection confirms an exact malformed JSON target with source provenance", () => isolated(() => {
+  writeFileSync("scripts/broken.json", "{ invalid json }");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: {
+    paths: ["scripts/broken.json"], diagnostic: {
+      rootCauseKey: "repository_json_invalid", findingCodes: ["repository_json_invalid"],
+      targetPath: "scripts/broken.json", severity: "high", digest: "f".repeat(64)
+    }
+  }});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(result.evidence.verification.checks[0].invalid, true);
+  assert.equal(result.evidence.verification.checks[0].path, "scripts/broken.json");
+}));
+
+test("diagnostic inspection confirms an exact missing JavaScript relative import", () => isolated(() => {
+  writeFileSync("scripts/sample.mjs", "import missing from './missing.mjs';\n");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: {
+    paths: ["scripts/sample.mjs"], diagnostic: {
+      rootCauseKey: "relative_import_target_missing", findingCodes: ["relative_import_target_missing"],
+      targetPath: "scripts/sample.mjs", missingSpecifier: "./missing.mjs",
+      severity: "high", digest: "e".repeat(64)
+    }
+  }});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(result.evidence.verification.checks[0].missing, true);
+  assert.equal(result.evidence.verification.checks[0].missingSpecifier, "./missing.mjs");
+}));
+
+test("diagnostic inspection confirms an exact missing Python relative import", () => isolated(() => {
+  writeFileSync("scripts/sample.py", "from .missing import item\n");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: {
+    paths: ["scripts/sample.py"], diagnostic: {
+      rootCauseKey: "python_relative_import_target_missing",
+      findingCodes: ["python_relative_import_target_missing"],
+      targetPath: "scripts/sample.py", missingSpecifier: ".missing",
+      severity: "high", digest: "d".repeat(64)
+    }
+  }});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(result.evidence.verification.checks[0].missing, true);
+  assert.equal(result.evidence.verification.checks[0].missingSpecifier, ".missing");
+}));
