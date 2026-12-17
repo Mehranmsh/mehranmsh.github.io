@@ -894,6 +894,12 @@ export async function generateCreateFileArtifact({
     referenceAttribute: createFileEvidence.referenceAttribute,
     referenceIndex: createFileEvidence.referenceIndex
   };
+  const evidenceShape = validateCreateFileProposal({
+    baseSha, expectedBaseSha: baseSha, targetPath,
+    content: "export const __createFileEvidenceCheck = true;\\n",
+    ...evidence
+  });
+  if (!evidenceShape.ok) return evidenceShape;
   const mainCommit = await fetchCurrentMainCommit(fetchImpl);
   if (!mainCommit.ok) return mainCommit;
   if (mainCommit.sha !== baseSha) return fail("stale_base_sha");
