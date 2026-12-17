@@ -182,7 +182,7 @@ test("deterministic batch preflight fails closed when any target is missing", ()
 }));
 
 test("legacy source-only test-authoring evidence is inconclusive, never confirmed", () => isolated(() => {
-  writeFileSync("scripts/sample.mjs", "export function readBoundedResponse() { return true; }\\n");
+  writeFileSync("scripts/sample.mjs", "export function readBoundedResponse() { return true; }");
   const task = makeTask({ action_type: "diagnostic_finding_inspection",
     payload: { paths: ["scripts/sample.mjs"], diagnostic: {
       rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
