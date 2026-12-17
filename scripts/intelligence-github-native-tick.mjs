@@ -1796,7 +1796,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
         targetPaths[0].split("/").some(part => !part || part === "." || part === "..")) return null;
     const targetPath = targetPaths[0];
     const finding = findings.find(item => item?.code === code &&
-      item?.targetPath === targetPath && item?.severity === "high");
+      item?.targetPath === targetPath && ["critical", "high"].includes(String(item?.severity || "").toLowerCase()));
     const inspected = Array.isArray(evidence.files)
       ? evidence.files.find(file => file?.path === targetPath) : null;
     const check = verification.checks.find(item =>
@@ -1819,7 +1819,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
         !isAllowedAIPatchTarget(targetPaths[0]) || !/\.json$/i.test(targetPaths[0])) return null;
     const targetPath = targetPaths[0];
     const finding = findings.find(item => item?.code === code &&
-      item?.targetPath === targetPath && item?.severity === "high");
+      item?.targetPath === targetPath && ["critical", "high"].includes(String(item?.severity || "").toLowerCase()));
     const inspected = Array.isArray(evidence.files)
       ? evidence.files.find(file => file?.path === targetPath) : null;
     const check = verification.checks.find(item =>
@@ -1843,7 +1843,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
         !isSafePythonImportSpecifier(diagnostic.missingSpecifier, relativeImport)) return null;
     const targetPath = targetPaths[0];
     const finding = findings.find(item => item?.code === code &&
-      item?.targetPath === targetPath && item?.severity === "high" &&
+      item?.targetPath === targetPath && ["critical", "high"].includes(String(item?.severity || "").toLowerCase()) &&
       item?.missingSpecifier === diagnostic.missingSpecifier);
     const inspected = Array.isArray(evidence.files)
       ? evidence.files.find(file => file?.path === targetPath) : null;
@@ -1870,7 +1870,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
         !isSafeRelativeImportSpecifier(diagnostic.missingSpecifier)) return null;
     const targetPath = targetPaths[0];
     const finding = findings.find(item => item?.code === code &&
-      item?.targetPath === targetPath && item?.severity === "high" &&
+      item?.targetPath === targetPath && ["critical", "high"].includes(String(item?.severity || "").toLowerCase()) &&
       item?.missingSpecifier === diagnostic.missingSpecifier);
     const inspected = Array.isArray(evidence.files)
       ? evidence.files.find(file => file?.path === targetPath) : null;
