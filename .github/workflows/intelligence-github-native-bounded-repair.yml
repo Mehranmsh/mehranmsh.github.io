@@ -141,9 +141,20 @@ jobs:
           node scripts/intelligence-github-native-diagnostic-bridge.mjs | tee "$RUNNER_TEMP/github-native-diagnostic-bridge.json"
           echo "## Diagnostic-to-task bridge" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/github-native-diagnostic-bridge.json" >> "$GITHUB_STEP_SUMMARY"
+          TASK_ID="$(node --input-type=module - "$RUNNER_TEMP/github-native-diagnostic-bridge.json" <<'NODE'
+          import { readFileSync } from "node:fs";
+          const result = JSON.parse(readFileSync(process.argv[2], "utf8"));
+          const id = result.task_ids?.[0];
+          const status = result.statuses?.[0];
+          if (typeof id === "string" && status === "queued") process.stdout.write(id);
+          NODE
+          )"
+          echo "task_id=$TASK_ID" >> "$GITHUB_OUTPUT"
 
-      - name: Execute at most one queued GitHub-native task
-        if: steps.restore_queue_state.outcome == 'success' && steps.enqueue_diagnostic_task.outcome == 'success'
+      - name: Execute the exact diagnostic task created or retained for this run
+        if: steps.restore_queue_state.outcome == 'success' && steps.enqueue_diagnostic_task.outcome == 'success' && steps.enqueue_diagnostic_task.outputs.task_id != ''
+        env:
+          GITHUB_NATIVE_TASK_ID: ${{ steps.enqueue_diagnostic_task.outputs.task_id }}
         run: |
           set -euo pipefail
           node scripts/intelligence-github-native-task-executor.mjs | tee "$RUNNER_TEMP/github-native-task-executor.json"
