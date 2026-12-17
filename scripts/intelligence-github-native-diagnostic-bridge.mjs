@@ -149,7 +149,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   // only one deterministic batch for this run; round-robin by the unique
   // GitHub run ID so batches progress without building an unbounded backlog.
   const selectedBatchIndex = deterministicBatches.length
-    ? Number(runId) % deterministicBatches.length
+    ? Number(BigInt(runId) % BigInt(deterministicBatches.length))
     : 0;
   const taskBatches = deterministicBatches.length
     ? [deterministicBatches[selectedBatchIndex]]
