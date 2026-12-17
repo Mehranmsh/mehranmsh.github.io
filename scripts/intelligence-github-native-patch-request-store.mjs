@@ -114,7 +114,35 @@ export async function reserveGithubNativePatchRequest(input = {}) {
       return fail("request_id_conflict");
     }
     if (record.status === "prepared") return { ok: true, reserved: false, prepared: true, record };
-    if (record.status === "processing") return { ok: true, reserved: false, inProgress: true, record };
+    if (record.status === "processing") {
+      const nowDate = input.now instanceof Date ? input.now : new Date(input.now || Date.now());
+      const updatedAt = Date.parse(record.updatedAt);
+      const staleAfterMs = 10 * 60 * 1000;
+      if (!Number.isFinite(updatedAt) || nowDate.getTime() - updatedAt < staleAfterMs) {
+        return { ok: true, reserved: false, inProgress: true, record };
+      }
+      // Recover an abandoned reservation only through the Contents API SHA
+      // precondition. A live concurrent worker refreshes or finalizes the same
+      // record first, causing this compare-and-swap to fail closed.
+      const recovered = { ...record, updatedAt: nowDate.toISOString() };
+      const written = await writeRecord({
+        token, path: current.path, record: recovered, sha: current.sha, fetchImpl,
+        message: "Recover stale GitHub-native AI patch request " + input.requestId.slice(0, 12)
+      });
+      if (written.ok) return { ok: true, reserved: true, recovered: true, record: recovered };
+      if (written.code !== "request_ledger_conflict") return written;
+      const raced = await readRecord({ token, requestId: input.requestId, fetchImpl });
+      if (!raced.ok) return raced;
+      if (!raced.exists) return fail("request_ledger_not_found");
+      if (raced.record.baseSha !== input.baseSha ||
+          raced.record.objectiveSha256 !== input.objectiveSha256 ||
+          JSON.stringify(raced.record.targetPaths) !== JSON.stringify(input.targetPaths)) {
+        return fail("request_id_conflict");
+      }
+      if (raced.record.status === "prepared") return { ok: true, reserved: false, prepared: true, record: raced.record };
+      if (raced.record.status === "processing") return { ok: true, reserved: false, inProgress: true, record: raced.record };
+      return { ok: true, reserved: false, failed: true, record: raced.record };
+    }
     return { ok: true, reserved: false, failed: true, record };
   }
   const timestamp = (input.now instanceof Date ? input.now : new Date(input.now || Date.now())).toISOString();
@@ -211,18 +239,26 @@ export async function failGithubNativePatchRequest(input = {}) {
     return fail("invalid_request_identity");
   }
   const token = input.token.trim();
-  const current = await readRecord({ token, requestId: input.requestId, fetchImpl });
+  let current = await readRecord({ token, requestId: input.requestId, fetchImpl });
   if (!current.ok || !current.exists) return current.ok ? fail("request_ledger_not_found") : current;
-  if (current.record.status === "failed") return { ok: true, alreadyFailed: true, record: current.record };
-  if (current.record.status !== "processing") return fail("request_not_processing");
   const code = /^[a-z0-9_]{1,64}$/.test(String(input.failureCode || "")) ? input.failureCode : "generation_failed";
   const timestamp = (input.now instanceof Date ? input.now : new Date(input.now || Date.now())).toISOString();
-  const record = { ...current.record, status: "failed", updatedAt: timestamp, failureCode: code };
-  const written = await writeRecord({
-    token, path: current.path, record, sha: current.sha, fetchImpl,
-    message: "Fail GitHub-native AI patch request " + input.requestId.slice(0, 12)
-  });
-  return written.ok ? { ok: true, alreadyFailed: false, record } : written;
+  // Artifact and budget writes can advance the same reports-repository branch.
+  // Re-read the ledger SHA and retry only while this exact request is processing.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (current.record.status === "failed") return { ok: true, alreadyFailed: true, record: current.record };
+    if (current.record.status !== "processing") return fail("request_not_processing");
+    const record = { ...current.record, status: "failed", updatedAt: timestamp, failureCode: code };
+    const written = await writeRecord({
+      token, path: current.path, record, sha: current.sha, fetchImpl,
+      message: "Fail GitHub-native AI patch request " + input.requestId.slice(0, 12)
+    });
+    if (written.ok) return { ok: true, alreadyFailed: false, record };
+    if (written.code !== "request_ledger_conflict") return written;
+    current = await readRecord({ token, requestId: input.requestId, fetchImpl });
+    if (!current.ok || !current.exists) return current.ok ? fail("request_ledger_not_found") : current;
+  }
+  return fail("request_ledger_conflict");
 }
 
 export async function getGithubNativePatchRequest({ token, requestId, fetchImpl = fetch } = {}) {
@@ -238,6 +274,7 @@ export const GITHUB_NATIVE_PATCH_REQUEST_STORE_POLICY = Object.freeze({
   pathPrefix: REQUEST_ROOT + "/",
   idempotent: true,
   createOnlyReservation: true,
-  retryProcessingRequests: false,
+  retryProcessingRequests: "recover_after_10_minutes_with_sha_compare_and_swap",
+  failureTransitionConflictRetries: 3,
   databaseRequired: false
 });
