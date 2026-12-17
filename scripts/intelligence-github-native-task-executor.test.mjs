@@ -181,8 +181,8 @@ test("deterministic batch preflight fails closed when any target is missing", ()
   assert.equal(result.evidence.verification.reason, "batch_targets_missing_unsafe_or_uninspected");
 }));
 
-test("test-authoring diagnostic verifies the immutable source when generated test artifact is ephemeral", () => isolated(() => {
-  writeFileSync("scripts/sample.mjs", "export function readBoundedResponse() { return true; }\n");
+test("legacy source-only test-authoring evidence is inconclusive, never confirmed", () => isolated(() => {
+  writeFileSync("scripts/sample.mjs", "export function readBoundedResponse() { return true; }\\n");
   const task = makeTask({ action_type: "diagnostic_finding_inspection",
     payload: { paths: ["scripts/sample.mjs"], diagnostic: {
       rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
@@ -192,11 +192,11 @@ test("test-authoring diagnostic verifies the immutable source when generated tes
     }}
   });
   const result = executeGithubNativeTask(task);
-  assert.equal(result.success, true);
-  assert.equal(result.evidence.verification.status, "confirmed");
-  assert.equal(result.evidence.verification.checks[0].path, "scripts/sample.mjs");
-  assert.equal(result.evidence.verification.checks[0].generatedTestArtifactExpectedToBeEphemeral, true);
-  assert.equal(result.evidence.files[0].path, "scripts/sample.mjs");
+  assert.equal(result.success, false);
+  assert.equal(result.evidence.verified, false);
+  assert.equal(result.evidence.verification.status, "inconclusive");
+  assert.equal(result.evidence.verification.reason, "exact_test_target_missing_or_not_allowlisted");
+  assert.deepEqual(result.evidence.verification.checks, []);
 }));
 
 test("isolated test-authoring diagnostic executes the exact failing test and confirms reproduction", () => isolated(() => {
