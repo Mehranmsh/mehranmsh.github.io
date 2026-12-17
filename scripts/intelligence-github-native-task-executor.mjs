@@ -305,6 +305,28 @@ export function executeGithubNativeTask(task) {
         } else {
           verification = { status: "inconclusive", checks: [], reason: "relative_import_target_missing_or_unsafe" };
         }
+      } else if (codes.length === 1 && codes[0] === "repository_json_invalid") {
+        const targetPath = task.payload.diagnostic?.targetPath;
+        const candidate = typeof targetPath === "string" && task.payload.paths.length === 1 &&
+          task.payload.paths[0] === targetPath && /\.json$/i.test(targetPath)
+          ? inspected.files.find(file => file.path === targetPath) : null;
+        if (candidate) {
+          const raw = readFileSync(safeFile(candidate.path));
+          let invalid = false;
+          let detail = "";
+          try { JSON.parse(raw.toString("utf8")); }
+          catch (error) { invalid = true; detail = String(error?.message || "json_parse_failed").slice(0, 300); }
+          verification = {
+            status: invalid ? "confirmed" : "not_reproduced",
+            checks: [{
+              path: candidate.path, findingCode: codes[0], invalid,
+              sourceSha256: createHash("sha256").update(raw).digest("hex"),
+              passed: invalid, detail
+            }]
+          };
+        } else {
+          verification = { status: "inconclusive", checks: [], reason: "exact_json_target_missing_or_uninspected" };
+        }
       } else if (codes.includes("critical_source_syntax_invalid")) {
         const targetPath = task.payload.diagnostic?.targetPath;
         const candidate = typeof targetPath === "string" &&
