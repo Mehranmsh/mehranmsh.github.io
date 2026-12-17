@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, statSync, lstatSync, realpathSync, existsSyn
 import { dirname, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
-import { isAllowedInspectionPath, isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
+import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isSafeRepositoryRelativePath } from "./intelligence-patch-policy.mjs";
 import {
   claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
   githubNativeTaskQueueSummary
@@ -29,7 +29,7 @@ const SECRET_PATTERNS = [
 ];
 
 function safeFile(path) {
-  if (typeof path !== "string" || !path || (path !== "." && !isAllowedInspectionPath(path)) || path.startsWith("/") || path.includes("\\") ||
+  if (typeof path !== "string" || !path || (path !== "." && !isSafeRepositoryRelativePath(path)) ||
       (path !== "." && path.split("/").some(part => !part || part === "." || part === ".."))) {
     throw new Error("invalid_inspection_path");
   }
