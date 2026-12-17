@@ -82,7 +82,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     typeof item?.missingSpecifier === "string");
   const importCode = importFinding?.code;
   const exactCode = syntaxFinding ? "critical_source_syntax_invalid" : (jsonFinding ? "repository_json_invalid" : (deterministicCode || importCode));
-  const exactTargets = importFinding ? [importFinding.targetPath] : [...new Set((candidate.findingTargets || [])
+  const exactTargets = importFinding && exactCode === importCode ? [importFinding.targetPath] : [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === exactCode &&
       typeof finding.targetPath === "string" && isQueueInspectionPath(finding.targetPath) &&
       (!syntaxFinding || /\.(?:mjs|js|cjs|py)$/.test(finding.targetPath)) && (!jsonFinding || /\.json$/i.test(finding.targetPath)))
