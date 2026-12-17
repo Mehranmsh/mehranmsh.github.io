@@ -21,7 +21,7 @@ function checkedOutSha() {
 }
 const SAFE_ROOTS = ["."];
 const MAX_FILE_BYTES = 256 * 1024;
-const MAX_FILES = 2000;
+const MAX_FILES = Number.POSITIVE_INFINITY;
 const SECRET_PATTERNS = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
   /\bgh[pousr]_[A-Za-z0-9]{30,}\b/,
