@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, chmodSync, symlinkSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, chmodSync, symlinkSync, lstatSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { delimiter } from "node:path";
 import { tmpdir } from "node:os";
@@ -653,7 +653,7 @@ test("create-file parent preparation creates nested missing directories without 
   try {
     const target = ensureSafeCreateFileParentDirectories(root, "assets/generated/js/entry.mjs");
     assert.equal(target, join(root, "assets", "generated", "js", "entry.mjs"));
-    assert.equal(readFileSync(join(root, "assets", "generated", "js"), { encoding: "utf8", flag: "r" }).length >= 0, true);
+    assert.equal(lstatSync(join(root, "assets", "generated", "js")).isDirectory(), true);
     symlinkSync(outside, join(root, "linked"), "dir");
     assert.throws(
       () => ensureSafeCreateFileParentDirectories(root, "linked/escape.js"),
