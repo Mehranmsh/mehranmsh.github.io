@@ -91,6 +91,22 @@ function validatePayload(actionType, payload) {
         payload.diagnostic.findingCodes.length !== 1)) return "invalid_exact_diagnostic_target_path";
     if (syntaxFinding && (batchTargets.length !== 1 || !/\.(?:mjs|js|cjs|py)$/i.test(batchTargets[0]))) return "invalid_syntax_target_path";
     if (jsonFinding && (batchTargets.length !== 1 || !/\.json$/i.test(batchTargets[0]))) return "invalid_json_target_path";
+    if (importFinding) {
+      const code = payload.diagnostic.findingCodes[0];
+      const pythonImport = code.startsWith("python_");
+      const validSpecifier = pythonImport
+        ? isSafePythonImportSpecifier(payload.diagnostic.missingSpecifier, code === "python_relative_import_target_missing")
+        : isSafeRelativeImportSpecifier(payload.diagnostic.missingSpecifier);
+      const validExtension = pythonImport
+        ? /\\.py$/i.test(batchTargets[0])
+        : /\\.(?:mjs|js|cjs)$/i.test(batchTargets[0]);
+      if (batchTargets.length !== 1 || !validExtension || !validSpecifier ||
+          typeof payload.diagnostic.targetPath !== "string" ||
+          payload.diagnostic.targetPath !== batchTargets[0] ||
+          payload.paths.length !== 1 || payload.paths[0] !== batchTargets[0]) {
+        return "invalid_exact_import_target_evidence";
+      }
+    }
     if (deterministicFinding && payload.diagnostic.severity !== "medium") return "invalid_deterministic_finding_severity";
     if (!syntaxFinding && !jsonFinding && !importFinding && !deterministicFinding && !htmlCssFinding &&
         (payload.diagnostic.targetPath !== undefined || payload.diagnostic.targetPaths !== undefined)) return "unexpected_exact_target_path";
