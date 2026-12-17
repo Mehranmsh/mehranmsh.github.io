@@ -157,7 +157,7 @@ export function isBoundedGithubNativeRepairMission(mission) {
 
 export function assertNoSymlinkPathComponents(root, relativePath, { allowMissingLeaf = false } = {}) {
   if (typeof relativePath !== "string" || !relativePath || relativePath.startsWith("/") ||
-      relativePath.includes("\\\\") || relativePath.split("/").some(part => !part || part === "." || part === "..")) {
+      relativePath.includes("\\") || relativePath.split("/").some(part => !part || part === "." || part === "..")) {
     throw new Error("create_path_not_canonical");
   }
   const rootReal = realpathSync(root);
@@ -186,7 +186,7 @@ export function assertNoSymlinkPathComponents(root, relativePath, { allowMissing
 
 export function inspectSafeCreateFileTargetPath(root, relativePath) {
   if (typeof relativePath !== "string" || !relativePath || relativePath.startsWith("/") ||
-      relativePath.includes("\\\\") || relativePath.split("/").some(part => !part || part === "." || part === "..")) {
+      relativePath.includes("\\") || relativePath.split("/").some(part => !part || part === "." || part === "..")) {
     throw new Error("create_path_not_canonical");
   }
   const rootReal = realpathSync(root);
@@ -214,7 +214,7 @@ export function inspectSafeCreateFileTargetPath(root, relativePath) {
 
 export function ensureSafeCreateFileParentDirectories(root, relativePath) {
   if (typeof relativePath !== "string" || !relativePath || relativePath.startsWith("/") ||
-      relativePath.includes("\\\\") || relativePath.split("/").some(part => !part || part === "." || part === "..")) {
+      relativePath.includes("\\") || relativePath.split("/").some(part => !part || part === "." || part === "..")) {
     throw new Error("create_path_not_canonical");
   }
   const rootReal = realpathSync(root);
