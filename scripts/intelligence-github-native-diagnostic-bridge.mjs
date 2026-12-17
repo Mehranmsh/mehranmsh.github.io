@@ -29,13 +29,14 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const importRepairCodes = new Set(["relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing"]);
   const jsonRepairCodes = new Set(["repository_json_invalid"]);
   const htmlCssRepairCodes = new Set(["css_asset_target_missing", "html_media_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid"]);
+  const htmlControlRepairCode = "html_control_accessible_name_missing";
   const eligibleGroups = groups.filter(group =>
     // Test-authoring failures belong to their own lane and cannot establish a source defect.
     !(Array.isArray(group.failureCodes) && group.failureCodes.includes("isolated_test_authoring_failed")) &&
     (["critical", "high"].includes(group.maxSeverity) ||
       (group.maxSeverity === "medium" &&
         Array.isArray(group.findingCodes) &&
-        group.findingCodes.some(code => deterministicCodes.has(code)))) &&
+        group.findingCodes.some(code => deterministicCodes.has(code) || code === htmlControlRepairCode))) &&
     Array.isArray(group.affectedTargets) &&
     group.affectedTargets.some(path => isQueueInspectionPath(path))
   );
@@ -61,6 +62,12 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
          (code.startsWith("python_") ? /\.py$/i.test(item.targetPath) : /\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
          typeof item?.missingSpecifier === "string"))
    ) || eligibleGroups.find(group =>
+     Array.isArray(group.findingCodes) && group.findingCodes.includes(htmlControlRepairCode) &&
+     (group.findingTargets || []).some(item => item?.code === htmlControlRepairCode &&
+       typeof item.targetPath === "string" && /\.html$/i.test(item.targetPath) &&
+       Number.isSafeInteger(item.controlIndex) && item.controlIndex > 0 &&
+       typeof item.controlTag === "string" && /^[a-f0-9]{64}$/.test(String(item.controlSourceSha256 || "")))
+   ) || eligibleGroups.find(group =>
      Array.isArray(group.findingCodes) &&
      group.findingCodes.some(code => htmlCssRepairCodes.has(code) &&
        hasExactTarget(group, code, /\.(?:html|css)$/i))
@@ -78,6 +85,14 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const syntaxFinding = findingCodes.includes("critical_source_syntax_invalid");
   const jsonFinding = findingCodes.includes("repository_json_invalid");
   const htmlCssCode = findingCodes.find(code => htmlCssRepairCodes.has(code));
+  const htmlControlCode = findingCodes.includes(htmlControlRepairCode) ? htmlControlRepairCode : null;
+  const controlFindingCandidates = (candidate.findingTargets || []).filter(item =>
+    item?.code === htmlControlRepairCode && typeof item.targetPath === "string" &&
+    isQueueInspectionPath(item.targetPath) && /\.html$/i.test(item.targetPath) &&
+    Number.isSafeInteger(item.controlIndex) && item.controlIndex > 0 &&
+    typeof item.controlTag === "string" && /^[a-f0-9]{64}$/.test(String(item.controlSourceSha256 || "")));
+  const selectedControlFinding = controlFindingCandidates.length
+    ? controlFindingCandidates[Number(BigInt(runId) % BigInt(controlFindingCandidates.length))] : null;
   const deterministicCode = findingCodes.find(code => [
     "standalone_debugger_statement", "single_trailing_whitespace_line",
     "single_standalone_console_debug", "single_standalone_console_log",
@@ -91,18 +106,22 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     (item.code.startsWith("python_") ? /\.py$/i.test(item.targetPath) : /\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
     typeof item?.missingSpecifier === "string");
   const importCode = importFinding?.code;
-  const exactCode = syntaxFinding ? "critical_source_syntax_invalid" : (jsonFinding ? "repository_json_invalid" : (htmlCssCode || deterministicCode || importCode));
+  const exactCode = syntaxFinding ? "critical_source_syntax_invalid" : (jsonFinding ? "repository_json_invalid" : (htmlControlCode || htmlCssCode || deterministicCode || importCode));
   // A diagnostic cluster can contain several finding classes. Once one exact
   // code is selected, apply only that class's target validator; intersecting
   // syntax and JSON suffix rules would otherwise make every target impossible.
   const selectedSyntaxFinding = exactCode === "critical_source_syntax_invalid";
   const selectedJsonFinding = exactCode === "repository_json_invalid";
   const selectedHtmlCssFinding = ["css_asset_target_missing", "html_media_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid"].includes(exactCode);
-  const exactTargets = importFinding && exactCode === importCode ? [importFinding.targetPath] : [...new Set((candidate.findingTargets || [])
+  const selectedHtmlControlFinding = exactCode === htmlControlRepairCode;
+  const exactTargets = selectedHtmlControlFinding && selectedControlFinding
+    ? [selectedControlFinding.targetPath]
+    : importFinding && exactCode === importCode ? [importFinding.targetPath] : [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === exactCode &&
       typeof finding.targetPath === "string" && isQueueInspectionPath(finding.targetPath) &&
       (!selectedSyntaxFinding || /\.(?:mjs|js|cjs|py)$/.test(finding.targetPath)) &&
       (!selectedJsonFinding || /\.json$/i.test(finding.targetPath)) &&
+      (!selectedHtmlControlFinding || /\.html$/i.test(finding.targetPath)) &&
       (!selectedHtmlCssFinding || (exactCode === "css_asset_target_missing"
         ? /\.(?:html|css)$/i.test(finding.targetPath) : /\.html$/i.test(finding.targetPath))))
     .map(finding => finding.targetPath))].sort();
@@ -128,7 +147,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     .map(finding => finding.targetPath))].sort();
   const targetPath = exactCode ? selectedExactTarget : undefined;
   const missingSpecifier = importFinding && exactCode === importCode ? importFinding.missingSpecifier : undefined;
-  const referenceFinding = (candidate.findingTargets || []).find(item =>
+  const referenceFinding = selectedHtmlControlFinding ? selectedControlFinding : (candidate.findingTargets || []).find(item =>
     item?.code === exactCode && item?.targetPath === targetPath
   );
   const referenceEvidence = referenceFinding ? {
@@ -140,7 +159,11 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     ...(Number.isSafeInteger(referenceFinding.inlineStyleIndex) ? { inlineStyleIndex: referenceFinding.inlineStyleIndex } : {}),
     ...(Number.isSafeInteger(referenceFinding.inlineScriptIndex) ? { inlineScriptIndex: referenceFinding.inlineScriptIndex } : {}),
     ...(typeof referenceFinding.inlineScriptSha256 === "string" ? { inlineScriptSha256: referenceFinding.inlineScriptSha256 } : {}),
-    ...(typeof referenceFinding.scriptModule === "boolean" ? { scriptModule: referenceFinding.scriptModule } : {})
+    ...(typeof referenceFinding.scriptModule === "boolean" ? { scriptModule: referenceFinding.scriptModule } : {}),
+    ...(Number.isSafeInteger(referenceFinding.controlIndex) ? { controlIndex: referenceFinding.controlIndex } : {}),
+    ...(typeof referenceFinding.controlTag === "string" ? { controlTag: referenceFinding.controlTag } : {}),
+    ...(typeof referenceFinding.controlId === "string" ? { controlId: referenceFinding.controlId } : {}),
+    ...(typeof referenceFinding.controlSourceSha256 === "string" ? { controlSourceSha256: referenceFinding.controlSourceSha256 } : {})
   } : {};
   // Exact repair verifiers accept one finding code only. A clustered group may
   // contain unrelated codes, so preserve only the selected, path-scoped code.
