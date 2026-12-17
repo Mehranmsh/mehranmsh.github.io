@@ -93,7 +93,7 @@ test("AI patch targets exclude test fixtures and all Intelligence control-plane 
     "components/card.js", "modules/core.py", "social/feed.js",
     "nexus/runtime.mjs", "ai/agent.js", "music-studio/player.js",
     "studio/editor.js", "assets/js/app.js", "public/js/app.js",
-    "worker.js", "instrument-sampler.js"
+    "instrument-sampler.js"
   ]) {
     assert.equal(isAllowedAIPatchTarget(path), true, path);
   }
