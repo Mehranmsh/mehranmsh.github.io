@@ -26,6 +26,12 @@ test("create-file contract rejects stale base, unsafe paths, tests, and non-JS t
   assert.equal(validateCreateFileProposal({ ...base, targetPath: "assets/css/site.css" }).code, "create_path_not_allowed");
 });
 
+test("create-file contract binds the new path to the owner's exact relative script URL", () => {
+  assert.equal(validateCreateFileProposal({ ...base, referenceSource: "./other.js" }).code, "reference_target_mismatch");
+  assert.equal(validateCreateFileProposal({ ...base, referenceSource: "../../outside.js" }).code, "reference_path_escapes_repository");
+  assert.equal(validateCreateFileProposal({ ...base, referenceSource: "https://example.com/new.js" }).code, "reference_source_invalid");
+});
+
 test("create-file contract rejects missing or malformed reference identity", () => {
   assert.equal(validateCreateFileProposal({ ...base, ownerSha256: "bad" }).code, "reference_owner_hash_invalid");
   assert.equal(validateCreateFileProposal({ ...base, referenceIndex: -1 }).code, "reference_identity_invalid");
