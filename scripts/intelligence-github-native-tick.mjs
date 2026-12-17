@@ -1992,8 +1992,12 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       item?.scriptModule === moduleScript);
     const inspected = Array.isArray(evidence.files)
       ? evidence.files.find(file => file?.path === targetPath) : null;
+    // Inline-script syntax checks are keyed by the scanner's virtual path
+    // (page.html#inline-script-N), while the repair target is the owning HTML page.
+    // Match both identities explicitly; comparing the check path to targetPath
+    // made every confirmed inline-script repair mission ineligible.
     const check = verification.checks.find(item =>
-      item?.path === targetPath && item.findingCode === code &&
+      item?.path === targetPath + "#inline-script-" + scriptIndex && item.findingCode === code &&
       item.inlineScriptIndex === scriptIndex &&
       item.inlineScriptSha256 === scriptSha &&
       item.scriptModule === moduleScript &&
