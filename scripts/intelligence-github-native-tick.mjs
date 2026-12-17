@@ -1862,7 +1862,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     if (targetPaths.length !== 1 || typeof targetPath !== "string" ||
         !isAllowedInspectionPath(targetPath) || !/\.html$/i.test(targetPath) ||
         !Number.isSafeInteger(controlIndex) || controlIndex < 1 ||
-        typeof controlTag !== "string" || !/^(?:input|select|textarea|button)$/i.test(controlTag) ||
+        typeof controlTag !== "string" || !/^(?:input|select|textarea)$/i.test(controlTag) ||
         (controlId !== undefined && typeof controlId !== "string") ||
         !/^[a-f0-9]{64}$/.test(String(controlSourceSha256 || ""))) return null;
     const finding = findings.find(item => item?.code === code &&
