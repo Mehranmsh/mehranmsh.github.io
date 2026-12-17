@@ -79,6 +79,33 @@ test("selects offline syntax validators for each enabled target language", () =>
   assert.equal(buildRepairTargetValidationCommand("scripts/app.ts"), null);
 });
 
+test("AI-assisted repair missions accept exact source-hash evidence without a deterministic rule id", () => {
+  const baseSha = "c".repeat(40);
+  const targetPath = "scripts/config.json";
+  const evidence = {
+    status: "confirmed", base_sha: baseSha, target_path: targetPath,
+    finding_code: "repository_json_invalid", digest: "e".repeat(64),
+    targets: [{
+      target_path: targetPath, finding_code: "repository_json_invalid",
+      source_sha256: "f".repeat(64)
+    }]
+  };
+  const mission = {
+    mode: "bounded_app_repair", base_sha: baseSha,
+    diagnostic_verification: evidence,
+    findings: [{ code: "repository_json_invalid", targetPath }],
+    scope: { patch_target_path: targetPath, allowed_actions: ["inspect_repository", "propose_code_patch"], ai_patch_allowed: true }
+  };
+  assert.equal(isBoundedGithubNativeRepairMission(mission), true);
+  const missingHash = structuredClone(mission);
+  delete missingHash.diagnostic_verification.targets[0].source_sha256;
+  assert.equal(isBoundedGithubNativeRepairMission(missingHash), false);
+  const deterministicWithoutRule = structuredClone(mission);
+  deterministicWithoutRule.diagnostic_verification.targets[0].finding_code = "standalone_debugger_statement";
+  deterministicWithoutRule.findings[0].code = "standalone_debugger_statement";
+  assert.equal(isBoundedGithubNativeRepairMission(deterministicWithoutRule), false);
+});
+
 test("repair missions require exact confirmed diagnostic provenance", () => {
   const baseSha = "a".repeat(40);
   const evidence = {
