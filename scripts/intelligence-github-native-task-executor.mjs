@@ -54,7 +54,7 @@ function walk(dir, out = [], diagnostics = null) {
     if (diagnostics) diagnostics.readErrors.push({ path: relative(ROOT(), dir).replaceAll("\\", "/"), code: String(error?.code || "READ_FAILED") });
     return out;
   }
-  const skipped = new Set([".git",".next",".cache","node_modules","vendor","dist","build","coverage"]);
+  const skipped = new Set([".git",".next",".cache","node_modules","vendor","dist","build","coverage",".venv","venv","__pycache__",".pytest_cache",".turbo",".vercel","target","out"]);
   for (const entry of entries.sort((a,b) => a.name.localeCompare(b.name))) {
     if (skipped.has(entry.name)) continue;
     const full = join(dir, entry.name);
