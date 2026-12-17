@@ -696,3 +696,51 @@ test("confirmed missing-script evidence is preserved intact in the queued missio
   assert.equal(result.mission.diagnostic_verification.reference_index, 2);
   assert.equal(result.mission.diagnostic_verification.owner_sha256, "b".repeat(64));
 });
+
+
+test("confirmed missing local script becomes an AI-quota-gated create-file mission", async () => {
+  const baseSha = "9".repeat(40);
+  const targetPath = "assets/js/missing-entry.js";
+  const finding = {
+    severity: "high",
+    code: "html_script_target_missing",
+    targetPath: "index.html",
+    referencedTargetPath: targetPath,
+    referenceSource: "./assets/js/missing-entry.js",
+    referenceTag: "script",
+    referenceAttribute: "src",
+    referenceIndex: 3,
+    detail: "confirmed missing local script"
+  };
+  const verification = {
+    status: "confirmed",
+    base_sha: baseSha,
+    target_path: "index.html",
+    finding_code: finding.code,
+    digest: "a".repeat(64),
+    referenced_target_path: targetPath,
+    reference_source: finding.referenceSource,
+    reference_tag: "script",
+    reference_attribute: "src",
+    reference_index: finding.referenceIndex,
+    owner_sha256: "b".repeat(64)
+  };
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [finding], diagnosticVerification: verification
+  });
+  assert.equal(classifyGithubNativeFinding(finding).lane, "create_file");
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.scope.operation, "create_file");
+  assert.equal(result.mission.scope.patch_target_path, targetPath);
+  assert.equal(result.mission.scope.ai_patch_allowed, true);
+  assert.equal(result.mission.ai_required, true);
+  assert.deepEqual(result.mission.scope.inspect_paths, ["index.html", targetPath]);
+  assert.deepEqual(result.mission.scope.create_file_evidence, {
+    owner_path: "index.html",
+    owner_sha256: verification.owner_sha256,
+    reference_source: finding.referenceSource,
+    reference_tag: "script",
+    reference_attribute: "src",
+    reference_index: finding.referenceIndex
+  });
+});
