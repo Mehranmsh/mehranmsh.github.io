@@ -159,6 +159,8 @@ jobs:
           PY
           DELTA="$RUNNER_TEMP/mehran-state-delta.json"
           for attempt in 1 2 3; do
+            git worktree remove --force "$STATE_WORKTREE" >/dev/null 2>&1 || true
+            git worktree prune
             rm -rf "$STATE_WORKTREE"
             if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
               git fetch origin "+refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
@@ -205,7 +207,7 @@ jobs:
                 exit 1
               fi
               node -e 'const fs=require("node:fs"); const p=process.argv[1]; const s=fs.statSync(p); if(s.size>1048576) throw Error("state_file_too_large"); const v=JSON.parse(fs.readFileSync(p,"utf8")); if(!v || typeof v!=="object" || Array.isArray(v)) throw Error("state_json_must_be_object");' "$STATE_WORKTREE/$state_path"
-            done < <(git -C "$STATE_WORKTREE" diff --cached --name-only -z)
+            done < <(git -C "$STATE_WORKTREE" diff --cached --diff-filter=ACMRT --name-only -z)
             git -C "$STATE_WORKTREE" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "chore(intelligence): persist one bounded repair outcome"
             if git -C "$STATE_WORKTREE" push origin "HEAD:refs/heads/$STATE_BRANCH"; then
               echo "Mission state persisted on attempt $attempt."
