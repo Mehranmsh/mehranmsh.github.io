@@ -398,7 +398,8 @@ test("missing HTML/CSS assets remain manual while verified inline-script syntax 
   const targetPath = "pages/index.html";
   const finding = {
     severity: "high", code: "embedded_html_script_syntax_invalid",
-    targetPath, detail: targetPath + "#inline-script-1"
+    targetPath, inlineScriptIndex: 1, inlineScriptSha256: "b".repeat(64),
+    scriptModule: false, detail: targetPath + "#inline-script-1"
   };
   assert.equal(classifyGithubNativeFinding(finding).lane, "ai_assisted");
   const diagnosticVerification = {
@@ -416,6 +417,9 @@ test("missing HTML/CSS assets remain manual while verified inline-script syntax 
   assert.equal(repairMission.mission.scope.patch_target_path, targetPath);
   assert.equal(repairMission.mission.diagnostic_verification.inline_script_index, 1);
   assert.equal(repairMission.mission.diagnostic_verification.script_module, false);
+  assert.match(repairMission.mission.objective, /inline script number 1/);
+  assert.match(repairMission.mission.objective, /classic JavaScript/);
+  assert.match(repairMission.mission.objective, new RegExp("b".repeat(64)));
   assert.equal(repairMission.mission.d1_required, false);
 });
 
