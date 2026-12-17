@@ -708,3 +708,30 @@ test("resolver accepts only exact same-SHA JSON and missing-import evidence", as
     }), null);
   }
 });
+
+
+test("resolver accepts exact same-SHA Python syntax evidence only with matching source hash", async () => {
+  const { createHash } = await import("node:crypto");
+  const baseSha = "9".repeat(40);
+  const targetPath = "scripts/broken.py";
+  const sourceSha256 = "8".repeat(64);
+  const rootCauseKey = "syntax:python";
+  const findingCodes = ["critical_source_syntax_invalid"];
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+  })).digest("hex");
+  const taskResult = { executed: true, status: "completed", result: { success: true, evidence: {
+    baseSha, files: [{ path: targetPath, sha256: sourceSha256 }],
+    diagnostic: { rootCauseKey, targetPath, findingCodes, digest },
+    verification: { status: "confirmed", checks: [{
+      path: targetPath, passed: false, error_code: null, exit_code: 1,
+      sourceSha256, stderr: "SyntaxError: invalid syntax"
+    }] }
+  } } };
+  const findings = [{ severity: "high", code: "critical_source_syntax_invalid", targetPath }];
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings })?.finding_code,
+    "critical_source_syntax_invalid");
+  const bad = structuredClone(taskResult);
+  bad.result.evidence.verification.checks[0].sourceSha256 = "7".repeat(64);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(bad, { baseSha, findings }), null);
+});
