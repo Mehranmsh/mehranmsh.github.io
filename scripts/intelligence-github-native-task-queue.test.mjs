@@ -93,7 +93,7 @@ test("relative JavaScript and Python import diagnostics preserve exact safe spec
     assert.throws(() => createGithubNativeTask({
       ...valid, id: id + "-unsafe", idempotency_key: id + "-unsafe",
       payload: { ...valid.payload, diagnostic: {
-        ...valid.payload.diagnostic, missingSpecifier: "../bad\\"module"
+        ...valid.payload.diagnostic, missingSpecifier: "../bad\"module"
       }}
     }), /invalid_exact_import_target_evidence/);
   }
