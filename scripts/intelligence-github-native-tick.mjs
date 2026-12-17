@@ -462,7 +462,16 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
           else totals[tag === "select" ? "selects" : "textareas"] += 1;
           totals.controls += 1;
           controls.push({
-            id,
+            controlIndex: controls.length + 1,
+            tag,
+            id: id || null,
+            type: attrs.get("type") || null,
+            name: attrs.get("name") || null,
+            placeholder: attrs.get("placeholder") || null,
+            ariaLabel: attrs.get("aria-label") || null,
+            ariaLabelledBy: attrs.get("aria-labelledby") || null,
+            title: attrs.get("title") || null,
+            sourceSha256: createHash("sha256").update(match[0]).digest("hex"),
             namedByAttribute: Boolean(attrs.get("aria-label") || attrs.get("title")),
             labelledByIds: (attrs.get("aria-labelledby") || "").split(/\s+/).filter(Boolean),
             insideLabel: labelDepth > 0
@@ -484,6 +493,7 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
       if (!labelableIds.has(target)) totals.labelsWithoutTarget += 1;
     }
     let unnamedControlsOnPage = 0;
+    const unnamedControlEvidence = [];
     for (const control of controls) {
       const named = control.namedByAttribute || control.insideLabel ||
         control.labelledByIds.some(target => ids.has(target)) || (control.id && labelTargets.has(control.id));
@@ -491,9 +501,17 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
       else {
         totals.controlsWithoutAccessibleName += 1;
         unnamedControlsOnPage += 1;
+        unnamedControlEvidence.push({
+          controlIndex: control.controlIndex, tag: control.tag, id: control.id,
+          type: control.type, name: control.name, placeholder: control.placeholder,
+          ariaLabel: control.ariaLabel, ariaLabelledBy: control.ariaLabelledBy,
+          title: control.title, sourceSha256: control.sourceSha256
+        });
       }
     }
-    if (unnamedControlsOnPage > 0) totals.pagesWithUnnamedControls.push({ pagePath, count: unnamedControlsOnPage });
+    if (unnamedControlsOnPage > 0) totals.pagesWithUnnamedControls.push({
+      pagePath, count: unnamedControlsOnPage, controls: unnamedControlEvidence
+    });
     for (const count of ids.values()) if (count > 1) totals.duplicateIds += 1;
   }
   return totals;
@@ -1424,7 +1442,8 @@ export function observeGithubNativeFindings() {
   for (const page of htmlSemanticInventory.pagesWithUnnamedControls || []) {
     addFinding(findings, "medium", "html_control_accessible_name_missing",
       page.pagePath + ": " + page.count + " form control(s) lack an accessible name",
-      { targetPath: page.pagePath, affectedCount: page.count });
+      { targetPath: page.pagePath, affectedCount: page.count,
+        controlEvidence: Array.isArray(page.controls) ? page.controls : [] });
   }
   for (const media of htmlMediaReferences) {
     if (!media.present) addFinding(findings, "high", "html_media_target_missing",
