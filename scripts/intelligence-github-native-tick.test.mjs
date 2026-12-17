@@ -798,3 +798,16 @@ test("resolver accepts exact same-SHA evidence for one unnamed HTML control only
   forged.result.evidence.verification.checks[0].controlIndex = 3;
   assert.equal(resolveConfirmedGithubNativeDiagnostic(forged, { baseSha, findings }), null);
 });
+
+
+test("stale-base repair missions do not block current-base repair intake", async () => {
+  const { isBlockingGithubNativeRepairWorkPackage } = await import("./intelligence-github-native-tick.mjs");
+  const stale = {
+    mode: "bounded_app_repair", status: "queued", base_sha: "b".repeat(40),
+    scope: { allowed_actions: ["inspect_repository", "propose_code_patch"] }
+  };
+  const current = { ...stale, base_sha: "a".repeat(40) };
+  assert.equal(isBlockingGithubNativeRepairWorkPackage(stale, { baseSha: "a".repeat(40) }), false);
+  assert.equal(isBlockingGithubNativeRepairWorkPackage(current, { baseSha: "a".repeat(40) }), true);
+  assert.equal(isBlockingGithubNativeRepairWorkPackage(stale), true);
+});
