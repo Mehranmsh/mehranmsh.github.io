@@ -1,23 +1,25 @@
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 function maskHtmlRawTextElements(html) {
   return String(html)
-    .replace(/<!--[\\s\\S]*?-->/g, " ")
-    .replace(/<(script|style|textarea|title)\\b((?:"[^"]*"|'[^']*'|[^'">])*)>[\\s\\S]*?(?:<\\/\\1\\s*>|$)/gi,
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|textarea|title)\b((?:"[^"]*"|'[^']*'|[^'">])*)>[\s\S]*?(?:<\/\1\s*>|$)/gi,
       (whole, tag) => tag.toLowerCase() === "script" ? whole : " ");
 }
 
 function findAttribute(attributes, name) {
-  const found = new RegExp("(?<![\\w:-])" + name + "\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))", "i")
-    .exec(String(attributes || ""));
+  const pattern = new RegExp(\`(?<![\\\\w:-])\${name}\\\\s*=\\\\s*(?:"([^"]*)"|'([^']*)'|([^\\\\s>]+))\`, "i");
+  const found = pattern.exec(String(attributes || ""));
   return found ? String(found[1] ?? found[2] ?? found[3] ?? "").trim() : null;
 }
 
 export function extractInlineHtmlScripts(html) {
   const scripts = [];
   const source = maskHtmlRawTextElements(html);
-  for (const match of source.matchAll(/<script\\b((?:"[^"]*"|'[^']*'|[^'">])*)>([\\s\\S]*?)<\\/script\\s*>/gi)) {
+  for (const match of source.matchAll(/<script\b((?:"[^"]*"|'[^']*'|[^'">])*)>([\s\S]*?)<\/script\s*>/gi)) {
     const attributes = match[1] || "";
     const body = match[2] || "";
     if (findAttribute(attributes, "src") !== null || !body.trim()) continue;
@@ -43,25 +45,26 @@ export function validateInlineHtmlScript(html, scriptIndex) {
     return {
       ok: false,
       code: "inline_script_syntax_invalid",
-      detail: String(error?.message || error).replace(/\\s+/g, " ").slice(0, 180)
+      detail: String(error?.message || error).replace(/\s+/g, " ").slice(0, 180)
     };
   }
   return { ok: true, scriptIndex, module: target.module };
 }
 
-if (process.argv[1] && import.meta.url === new URL("file://" + process.argv[1]).href) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const path = process.argv[2];
-  const index = Number(process.argv[3]);
-  if (!path || !/^\\d+$/.test(String(process.argv[3] || ""))) {
-    process.stderr.write("invalid_validator_arguments\\n");
+  const rawIndex = process.argv[3] || "";
+  const index = Number(rawIndex);
+  if (!path || !/^\d+$/.test(rawIndex)) {
+    process.stderr.write("invalid_validator_arguments\n");
     process.exitCode = 2;
   } else {
     try {
       const result = validateInlineHtmlScript(readFileSync(path, "utf8"), index);
-      process.stdout.write(JSON.stringify(result) + "\\n");
+      process.stdout.write(JSON.stringify(result) + "\n");
       if (!result.ok) process.exitCode = 1;
     } catch (error) {
-      process.stderr.write(String(error?.message || error).slice(0, 180) + "\\n");
+      process.stderr.write(String(error?.message || error).slice(0, 180) + "\n");
       process.exitCode = 2;
     }
   }
