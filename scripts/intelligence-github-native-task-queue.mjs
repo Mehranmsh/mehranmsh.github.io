@@ -166,13 +166,14 @@ function validatePayload(actionType, payload) {
       "single_standalone_console_error"
     ]);
     const syntaxFinding = payload.diagnostic.findingCodes.includes("critical_source_syntax_invalid");
+    const jsonFinding = payload.diagnostic.findingCodes.includes("repository_json_invalid");
     const deterministicFinding = payload.diagnostic.findingCodes.some(code => deterministicRuleCodes.has(code));
     const importFinding = payload.diagnostic.findingCodes.length === 1 &&
       payload.diagnostic.findingCodes[0] === "relative_import_target_missing";
     const batchTargets = Array.isArray(payload.diagnostic.targetPaths)
       ? payload.diagnostic.targetPaths
       : (typeof payload.diagnostic.targetPath === "string" ? [payload.diagnostic.targetPath] : []);
-    if ((syntaxFinding || deterministicFinding) && (
+    if ((syntaxFinding || jsonFinding || deterministicFinding) && (
         batchTargets.length < 1 || batchTargets.length > (deterministicFinding ? 4 : 1) ||
         new Set(batchTargets).size !== batchTargets.length ||
         !batchTargets.every(path => typeof path === "string" && PATH(path) && payload.paths.includes(path)) ||
@@ -180,6 +181,7 @@ function validatePayload(actionType, payload) {
         [...payload.paths].sort().join("\n") !== [...batchTargets].sort().join("\n") ||
         payload.diagnostic.findingCodes.length !== 1)) return "invalid_exact_diagnostic_target_path";
     if (syntaxFinding && (batchTargets.length !== 1 || !/\.(?:mjs|js|cjs|py)$/.test(batchTargets[0]))) return "invalid_syntax_target_path";
+    if (jsonFinding && (batchTargets.length !== 1 || !/\.json$/i.test(batchTargets[0]))) return "invalid_json_target_path";
     if (deterministicFinding && payload.diagnostic.severity !== "medium") return "invalid_deterministic_finding_severity";
     if (importFinding && (payload.diagnostic.severity !== "high" ||
         typeof payload.diagnostic.targetPath !== "string" ||
@@ -188,7 +190,7 @@ function validatePayload(actionType, payload) {
         typeof payload.diagnostic.missingSpecifier !== "string" ||
         !isSafeRelativeImportSpecifier(payload.diagnostic.missingSpecifier) ||
         payload.diagnostic.missingSpecifier.split("/").some((part, index) => part === "" || (part === "." && index !== 0)))) return "invalid_relative_import_target";
-    if (!syntaxFinding && !deterministicFinding && !importFinding &&
+    if (!syntaxFinding && !jsonFinding && !deterministicFinding && !importFinding &&
         (payload.diagnostic.targetPath !== undefined || payload.diagnostic.targetPaths !== undefined)) return "unexpected_exact_target_path";
     if (payload.diagnostic.testTargetPath !== undefined &&
         (!payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") ||
