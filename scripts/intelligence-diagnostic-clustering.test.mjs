@@ -89,7 +89,8 @@ test("preserves bounded missing import specifiers for exact diagnostic intake", 
     targetKind: "source", severity: "high", missingSpecifier: "./missing-module.mjs"
   }]);
 });
-\ntest("preserves exact per-control evidence for accessible-name findings", () => {
+
+test("preserves exact per-control evidence for accessible-name findings", () => {
   const groups = groupDiagnosticFindings([{
     code: "html_control_accessible_name_missing", severity: "medium",
     targetPath: "pages/form.html", controlEvidence: [
