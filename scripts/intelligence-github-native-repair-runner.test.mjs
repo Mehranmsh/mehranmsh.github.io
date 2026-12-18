@@ -26,6 +26,14 @@ import {
 } from "./intelligence-github-native-repair-runner.mjs";
 
 
+test("terminal mission persistence never overwrites an existing conflicting destination", () => {
+  const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
+  assert.match(source, /mission_terminal_destination_unreadable/);
+  assert.match(source, /mission_terminal_destination_conflict/);
+  assert.match(source, /existing\.id !== entry\.mission\?\.id \|\| existing\.status !== status/);
+  assert.match(source, /if \(entry\.path !== destination && existsSync\(entry\.path\)\) rmSync\(entry\.path, \{ force: true \}\);\s*return;/);
+});
+
 test("deferred AI retry metadata uses atomic queue persistence", () => {
   const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
   assert.match(source, /if \(error\?\.advanceRequestId === true\)[\s\S]{0,500}persistQueuedMission\(entry, mission\);/);
