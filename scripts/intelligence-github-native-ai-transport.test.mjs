@@ -248,6 +248,59 @@ test("rejects an artifact whose digest or target does not match the request", as
   assert.equal(result.code, "ai_patch_artifact_verification_failed");
 });
 
+test("CSS create-file transport accepts exact inline HTML style-block evidence", async () => {
+  const targetPath = "pages/theme.css";
+  const createFileEvidence = {
+    ownerPath: "pages/home.html", ownerSha256: "b".repeat(64),
+    referenceSource: "./theme.css", referenceTag: "css",
+    referenceAttribute: "import", referenceIndex: 1,
+    referenceKind: "import", inlineStyleIndex: 2
+  };
+  const artifact = await createPatchArtifactRecord({
+    operation: "create_file",
+    proposalId: "123e4567-e89b-42d3-a456-426614174000",
+    createdAt: "2026-12-12T00:00:00.000Z",
+    baseSha: BASE, targetPath,
+    summary: "Create the exact missing inline stylesheet target",
+    ...createFileEvidence,
+    content: ".theme { color: blue; }"
+  });
+  assert.equal(artifact.ok, true);
+  const payload = {
+    success: true, ok: true,
+    requestId: buildGithubNativeAIRequestId({
+      baseSha: BASE, objective: OBJECTIVE, targetPaths: [targetPath],
+      createFileEvidence
+    }),
+    artifactPath: "patch-proposals/2026/12/123e4567-e89b-42d3-a456-426614174000.json",
+    artifactSha256: artifact.artifactSha256, artifact: artifact.artifact
+  };
+  let requestBody;
+  const accepted = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [targetPath],
+    findingCode: "css_asset_target_missing", createFileEvidence,
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async (_url, options) => {
+      requestBody = JSON.parse(options.body);
+      return new Response(JSON.stringify(payload), { status: 200 });
+    }
+  });
+  assert.equal(accepted.ok, true);
+  assert.equal(requestBody.createFileEvidence.inlineStyleIndex, 2);
+  assert.equal(accepted.artifact.createFile.inlineStyleIndex, 2);
+
+  const invalidEvidence = { ...createFileEvidence, inlineStyleIndex: 0 };
+  let calls = 0;
+  const denied = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [targetPath],
+    findingCode: "css_asset_target_missing", createFileEvidence: invalidEvidence,
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async () => { calls++; throw new Error("must not call"); }
+  });
+  assert.equal(denied.code, "ai_patch_request_out_of_scope");
+  assert.equal(calls, 0);
+});
+
 test("HTML repair transport requires the exact diagnosed embedded-script finding", async () => {
   let calls = 0;
   const env = { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN };
