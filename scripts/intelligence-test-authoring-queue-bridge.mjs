@@ -36,6 +36,35 @@ function persistTestAuthoringQueue(queuePath, queue) {
   renameSync(temporaryPath, queuePath);
 }
 
+export function reconcileTestAuthoringMissionStatuses(missionState, queue, reconciledAt = new Date().toISOString()) {
+  if (!missionState || !Array.isArray(missionState.missions) || !queue || !Array.isArray(queue.missions)) {
+    throw new Error("test_authoring_cross_store_state_invalid");
+  }
+  const queueRecords = [...queue.missions, ...(Array.isArray(queue.history) ? queue.history : [])];
+  const byId = new Map(queueRecords
+    .filter(item => item && typeof item.missionId === "string")
+    .map(item => [item.missionId, item]));
+  let changed = 0;
+  for (const mission of missionState.missions) {
+    if (!mission || typeof mission.id !== "string" || mission.status === "superseded") continue;
+    const record = byId.get(mission.id);
+    if (!record) continue;
+    const nextStatus = ["queued", "awaiting_merge", "completed", "failed"].includes(record.status)
+      ? record.status : null;
+    if (!nextStatus || mission.status === nextStatus) continue;
+    mission.status = nextStatus;
+    mission.queueUpdatedAt = String(record.updatedAt || record.finishedAt || reconciledAt).slice(0, 40);
+    if (typeof record.lastError === "string") mission.queueLastError = record.lastError.slice(0, 160);
+    if (typeof record.prUrl === "string") mission.prUrl = record.prUrl;
+    if (Number.isSafeInteger(record.prNumber)) mission.prNumber = record.prNumber;
+    if (typeof record.finishedAt === "string") mission.finishedAt = record.finishedAt;
+    mission.reconciledAt = reconciledAt;
+    changed++;
+  }
+  if (changed) missionState.updatedAt = reconciledAt;
+  return { changed, matched: byId.size };
+}
+
 export function readTestAuthoringQueue(queuePath) {
   if (!existsSync(queuePath)) return { schemaVersion: TEST_AUTHORING_QUEUE_SCHEMA, missions: [] };
   const state = JSON.parse(readFileSync(queuePath, "utf8"));
@@ -57,6 +86,7 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
   if (!/^[a-f0-9]{40}$/.test(String(currentBaseSha || ""))) throw new Error("current_base_sha_invalid");
 
   const queue = readTestAuthoringQueue(queuePath);
+  reconcileTestAuthoringMissionStatuses(missionState, queue, queuedAt);
   const queuedIds = new Set([...queue.missions, ...(queue.history || [])].map(item => item?.missionId).filter(Boolean));
   const candidate = missionState.missions.find(mission =>
     mission && mission.status === "awaiting_ai_quota" &&
