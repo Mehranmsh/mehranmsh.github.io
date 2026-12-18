@@ -380,3 +380,41 @@ test("legacy operational risk tasks accept only fixed read-only file scopes", ()
     payload: { ...valid.payload, mutation: true }
   }), /invalid_legacy_operational_risk_scope/);
 });
+
+
+test("idempotent enqueue retries only transient executor failures within attempt budget", () => isolated(() => {
+  const original = task({ max_attempts: 2 });
+  enqueueGithubNativeTask(original);
+  const firstClaim = claimNextGithubNativeTask({ baseSha: sha });
+  assert.equal(firstClaim.task.attempts, 1);
+  assert.equal(failGithubNativeTask(original.id, firstClaim.lease_token, "executor_error", "temporary runner fault").updated, true);
+
+  const retry = enqueueGithubNativeTask(original);
+  assert.equal(retry.created, true);
+  assert.equal(retry.retried, true);
+  const queuedPath = "intelligence/github-native/tasks/queued/task-001.json";
+  const queued = JSON.parse(readFileSync(queuedPath, "utf8"));
+  assert.equal(queued.status, "queued");
+  assert.equal(queued.attempts, 1);
+  assert.equal(queued.retry_history.length, 1);
+  assert.equal(queued.retry_history[0].error_code, "executor_error");
+
+  const secondClaim = claimNextGithubNativeTask({ baseSha: sha });
+  assert.equal(secondClaim.task.attempts, 2);
+  assert.equal(failGithubNativeTask(original.id, secondClaim.lease_token, "executor_error", "second runner fault").updated, true);
+  const exhausted = enqueueGithubNativeTask(original);
+  assert.equal(exhausted.created, false);
+  assert.equal(exhausted.status, "failed");
+  assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 0, completed: 0, failed: 1 });
+}));
+
+test("idempotent enqueue never retries failed checks or stale-base terminal records", () => isolated(() => {
+  const original = task({ max_attempts: 2 });
+  enqueueGithubNativeTask(original);
+  const claim = claimNextGithubNativeTask({ baseSha: sha });
+  assert.equal(failGithubNativeTask(original.id, claim.lease_token, "task_checks_failed", "verified check failure").updated, true);
+  const duplicate = enqueueGithubNativeTask(original);
+  assert.equal(duplicate.created, false);
+  assert.equal(duplicate.status, "failed");
+  assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 0, completed: 0, failed: 1 });
+}));
