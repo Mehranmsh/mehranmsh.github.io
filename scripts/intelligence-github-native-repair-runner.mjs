@@ -1008,11 +1008,19 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       if (ownerSource !== currentSources.get(evidence.owner_path) || ownerHash !== evidence.owner_sha256) {
         throw new Error("create_file_worktree_owner_mismatch");
       }
-      const reference = extractExternalHtmlScripts([evidence.owner_path], () => ownerSource).find(script =>
-        script.index === evidence.reference_index &&
-        script.source === evidence.reference_source &&
-        script.targetPath === targetPath
-      );
+      const cssImportCreate = mission.diagnostic_verification?.finding_code === "css_asset_target_missing";
+      const reference = cssImportCreate
+        ? extractCssAssetReferences([evidence.owner_path], () => ownerSource).find(item =>
+            item.referenceKind === "import" &&
+            item.index === evidence.reference_index &&
+            item.source === evidence.reference_source &&
+            item.targetPath === targetPath
+          )
+        : extractExternalHtmlScripts([evidence.owner_path], () => ownerSource).find(script =>
+            script.index === evidence.reference_index &&
+            script.source === evidence.reference_source &&
+            script.targetPath === targetPath
+          );
       if (!reference) throw new Error("create_file_worktree_reference_mismatch");
       const targetAbsolute = ensureSafeCreateFileParentDirectories(workspace, targetPath);
       if (existsSync(targetAbsolute)) throw new Error("create_target_already_exists");
