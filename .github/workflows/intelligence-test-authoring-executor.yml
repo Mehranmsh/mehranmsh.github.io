@@ -59,19 +59,33 @@ jobs:
           BASELINE_DIR="$RUNNER_TEMP/test-authoring-executor-baseline"
           mkdir -p "$BASELINE_DIR"
           printf 'absent' > "$BASELINE_DIR/queue.sha256"
+          printf 'absent' > "$BASELINE_DIR/missions.sha256"
           if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
             git fetch origin "refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
             mkdir -p "$RUNNER_TEMP/mehran-state"
             git archive "origin/$STATE_BRANCH" intelligence | tar -x -C "$RUNNER_TEMP/mehran-state"
             REMOTE_QUEUE="$RUNNER_TEMP/mehran-state/intelligence/github-native/test-authoring/queue.json"
-            if [ -L "$REMOTE_QUEUE" ]; then echo "Refusing symlinked queue baseline." >&2; exit 1; fi
+            REMOTE_MISSIONS="$RUNNER_TEMP/mehran-state/intelligence/self-evolution/missions.json"
+            if [ -L "$REMOTE_QUEUE" ] || [ -L "$REMOTE_MISSIONS" ]; then
+              echo "Refusing symlinked durable state baseline." >&2
+              exit 1
+            fi
             if [ -f "$REMOTE_QUEUE" ]; then
               cp "$REMOTE_QUEUE" intelligence/github-native/test-authoring/queue.json
               sha256sum "$REMOTE_QUEUE" | cut -d ' ' -f 1 > "$BASELINE_DIR/queue.sha256"
             fi
+            if [ -f "$REMOTE_MISSIONS" ]; then
+              mkdir -p intelligence/self-evolution
+              cp "$REMOTE_MISSIONS" intelligence/self-evolution/missions.json
+              sha256sum "$REMOTE_MISSIONS" | cut -d ' ' -f 1 > "$BASELINE_DIR/missions.sha256"
+            fi
           fi
           if [ ! -f intelligence/github-native/test-authoring/queue.json ]; then
-            printf '%s\n' '{"schemaVersion":1,"missions":[]}' > intelligence/github-native/test-authoring/queue.json
+            printf '%s\\n' '{"schemaVersion":1,"missions":[]}' > intelligence/github-native/test-authoring/queue.json
+          fi
+          if [ ! -f intelligence/self-evolution/missions.json ]; then
+            mkdir -p intelligence/self-evolution
+            printf '%s\\n' '{"schemaVersion":1,"missions":[]}' > intelligence/self-evolution/missions.json
           fi
 
       - name: Build isolated test-authoring image
