@@ -154,7 +154,9 @@ export async function generateGithubNativeAIProposal({
                : createFileEvidence.inlineStyleIndex !== undefined)))) ||
       !targetPaths.every(path => lane === "test_authoring"
         ? isAllowedTestAuthoringTarget(path)
-        : (isAllowedAIPatchTarget(path) || (["embedded_html_script_syntax_invalid", "html_control_accessible_name_missing"].includes(findingCode) &&
+        : (isAllowedAIPatchTarget(path) || (createFileEvidence?.referenceKind === "import" &&
+          findingCode === "css_asset_target_missing" && /\.css$/i.test(path) && isAllowedPatchPath(path)) ||
+          (["embedded_html_script_syntax_invalid", "html_control_accessible_name_missing"].includes(findingCode) &&
           /\.html?$/i.test(path) && isAllowedUIAIPatchTarget(path))))) {
     return fail("ai_patch_request_out_of_scope");
   }
