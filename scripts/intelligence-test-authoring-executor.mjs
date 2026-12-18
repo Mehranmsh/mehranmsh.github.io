@@ -201,9 +201,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     }
   });
   if (reconcileOnly === true) {
-    if (reconciled.length || queue.missions.some(x=>x?.lastReconcileError || x?.prHeadShaBackfilledAt)) {
-      persistQueue(queuePath,queue);
-    }
+    persistQueue(queuePath,queue);
     return {success:true,skipped:true,reason:"pr_lifecycle_reconciliation_only",reconciled};
   }
   const {item,staleMissionIds}=selectNextTestAuthoringMission(queue,baseSha);
@@ -294,7 +292,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       ...(error?.diagnostics?{lastDiagnostics:error.diagnostics}:{}),
       ...(deferred?{}:{finishedAt:new Date().toISOString()})
     });
-    writeFileSync(queuePath,JSON.stringify(queue,null,2)+"\n");
+    persistQueue(queuePath,queue);
     return {success:false,deferred,missionId:item.missionId,error:item.lastError,...(item.lastDiagnostics?{diagnostics:item.lastDiagnostics}:{})};
   } finally {
     if(workspace) { try { run("git",["worktree","remove","--force",workspace],{allowFailure:true}); } catch {} }
