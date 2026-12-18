@@ -191,18 +191,24 @@ export function validateHtmlControlAccessibleNamePatch(originalHtml, patchedHtml
 
 export function buildRepairTargetValidationCommand(targetPath, {
   findingCode, inlineScriptIndex, scriptModule, createFileOwnerPath,
-  createFileReferenceSource, createFileReferenceIndex
+  createFileReferenceSource, createFileReferenceIndex, createFileInlineStyleIndex
 } = {}) {
   if (!isAllowedGithubNativeRepairTarget(targetPath, findingCode)) return null;
   const extension = targetPath.slice(targetPath.lastIndexOf(".")).toLowerCase();
   if (extension === ".css") {
+    const htmlOwner = typeof createFileOwnerPath === "string" && /\.html?$/i.test(createFileOwnerPath);
     if (findingCode !== "css_asset_target_missing" ||
-        typeof createFileOwnerPath !== "string" || !/\.css$/i.test(createFileOwnerPath) ||
+        typeof createFileOwnerPath !== "string" ||
+        !(htmlOwner || /\.css$/i.test(createFileOwnerPath)) ||
         typeof createFileReferenceSource !== "string" || !/\.css$/i.test(createFileReferenceSource) ||
-        !Number.isSafeInteger(createFileReferenceIndex) || createFileReferenceIndex < 1) return null;
+        !Number.isSafeInteger(createFileReferenceIndex) || createFileReferenceIndex < 1 ||
+        (htmlOwner
+          ? !Number.isSafeInteger(createFileInlineStyleIndex) || createFileInlineStyleIndex < 1
+          : createFileInlineStyleIndex !== undefined)) return null;
     const quote = value => "'" + String(value).replace(/'/g, "'\\''") + "'";
     return "node scripts/intelligence-css-create-file-validator.mjs " +
-      [targetPath, createFileOwnerPath, createFileReferenceSource, createFileReferenceIndex].map(quote).join(" ");
+      [targetPath, createFileOwnerPath, createFileReferenceSource, createFileReferenceIndex,
+        ...(Number.isSafeInteger(createFileInlineStyleIndex) ? [createFileInlineStyleIndex] : [])].map(quote).join(" ");
   }
   if (extension === ".html") {
     if (findingCode === "html_control_accessible_name_missing") return "node -e 'process.exit(0)'";
@@ -235,8 +241,10 @@ export function isBoundedGithubNativeRepairMission(mission) {
     createEvidence?.reference_tag === "css" && createEvidence?.reference_attribute === "import" &&
     /\.css$/i.test(String(targetPaths[0] || "")) &&
     /\.css$/i.test(String(verification?.reference_source || "")) &&
-    /\.css$/i.test(String(createEvidence?.owner_path || "")) &&
-    createEvidence?.inline_style_index === undefined;
+    (/\.css$/i.test(String(createEvidence?.owner_path || ""))
+      ? createEvidence?.inline_style_index === undefined
+      : /\.html?$/i.test(String(createEvidence?.owner_path || "")) &&
+        Number.isSafeInteger(createEvidence?.inline_style_index) && createEvidence.inline_style_index >= 1);
   const scriptCreate = verification?.finding_code === "html_script_target_missing" &&
     createEvidence?.reference_tag === "script" && createEvidence?.reference_attribute === "src";
   const createFileEvidence = mission?.scope?.operation === "create_file" &&
@@ -838,7 +846,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
           targetPaths.length !== 1 || typeof ownerPath !== "string" ||
           ownerPath !== mission.diagnostic_verification?.target_path ||
           !isAllowedPatchPath(ownerPath) ||
-          !(cssImportCreate ? /\.css$/i.test(ownerPath) : /\.html?$/i.test(ownerPath)) ||
+          !(cssImportCreate ? /\.(?:css|html?)$/i.test(ownerPath) : /\.html?$/i.test(ownerPath)) ||
           (cssImportCreate ? !/\.css$/i.test(targetPath) : !/\.(?:mjs|js)$/i.test(targetPath)) ||
           isTestSourcePath(ownerPath) || isTestSourcePath(targetPath)) throw new Error("create_file_owner_scope_invalid");
       const ownerCheckoutPath = assertNoSymlinkPathComponents(checkoutRoot, ownerPath);
@@ -1020,12 +1028,25 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       }
       const cssImportCreate = mission.diagnostic_verification?.finding_code === "css_asset_target_missing";
       const reference = cssImportCreate
-        ? extractCssAssetReferences([evidence.owner_path], () => ownerSource).find(item =>
-            item.referenceKind === "import" &&
-            item.index === evidence.reference_index &&
-            item.source === evidence.reference_source &&
-            item.targetPath === targetPath
-          )
+        ? (/\.html?$/i.test(evidence.owner_path)
+          ? (() => {
+              const styles = extractInlineHtmlStyles([evidence.owner_path], () => ownerSource);
+              const selected = styles.find(item => item.inlineStyleIndex === evidence.inline_style_index);
+              return selected
+                ? extractCssAssetReferences([selected.path], () => selected.source).find(item =>
+                    item.referenceKind === "import" &&
+                    item.index === evidence.reference_index &&
+                    item.source === evidence.reference_source &&
+                    item.targetPath === targetPath &&
+                    item.inlineStyleIndex === evidence.inline_style_index)
+                : null;
+            })()
+          : extractCssAssetReferences([evidence.owner_path], () => ownerSource).find(item =>
+              item.referenceKind === "import" &&
+              item.index === evidence.reference_index &&
+              item.source === evidence.reference_source &&
+              item.targetPath === targetPath
+            ))
         : extractExternalHtmlScripts([evidence.owner_path], () => ownerSource).find(script =>
             script.index === evidence.reference_index &&
             script.source === evidence.reference_source &&
@@ -1081,7 +1102,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       scriptModule: mission.diagnostic_verification?.script_module,
       createFileOwnerPath: mission.scope?.create_file_evidence?.owner_path,
       createFileReferenceSource: mission.scope?.create_file_evidence?.reference_source,
-      createFileReferenceIndex: mission.scope?.create_file_evidence?.reference_index
+      createFileReferenceIndex: mission.scope?.create_file_evidence?.reference_index,
+      createFileInlineStyleIndex: mission.scope?.create_file_evidence?.inline_style_index
     }));
     if (targetValidationCommands.some(command => typeof command !== "string")) {
       throw new Error("repair_target_validator_unavailable");
