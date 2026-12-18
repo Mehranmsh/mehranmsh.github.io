@@ -109,7 +109,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     reason: "no_actionable_path_scoped_finding",
     operational_risks_considered: operationalRisks.length,
     operational_risk_tasks_queued: riskResults.filter(result => result.created).length,
-    operational_risk_task_ids: riskResults.map(result => result.taskId)
+    operational_risk_task_ids: riskResults.map(result => result.taskId),
+    operational_risk_statuses: riskResults.map(result => result.status)
   };
   const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
   const failureCodes = [...new Set((candidate.failureCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
