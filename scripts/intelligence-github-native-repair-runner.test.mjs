@@ -10,6 +10,7 @@ import {
   isBoundedGithubNativeRepairMission,
   isRetryableRepairInfrastructureFailure,
   reconcilePendingRepairPush,
+  extractRemoteBranchSha,
   quarantineConflictingRepairPush,
   isStaleQueuedRepairMission,
   assertNoSymlinkPathComponents,
@@ -144,6 +145,13 @@ test("does not stale-retire a repair mission while a pushed branch checkpoint is
   assert.equal(isStaleQueuedRepairMission(mission, "b".repeat(40)), false);
   delete mission.repair_checkpoint;
   assert.equal(isStaleQueuedRepairMission(mission, "b".repeat(40)), true);
+});
+
+test("extracts the exact remote branch SHA from git ls-remote output", () => {
+  const sha = "c".repeat(40);
+  assert.equal(extractRemoteBranchSha(sha + "\\trefs/heads/intelligence/github-native-example\\n"), sha);
+  assert.equal(extractRemoteBranchSha(""), "");
+  assert.equal(extractRemoteBranchSha("  " + sha + "  refs/heads/example  "), sha);
 });
 
 test("reconciles ambiguous push outcomes by exact remote commit SHA", () => {
