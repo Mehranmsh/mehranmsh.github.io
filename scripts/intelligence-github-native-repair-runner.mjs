@@ -81,16 +81,35 @@ function validateHtmlControlAccessibleNamePatch(originalHtml, patchedHtml, evide
   }
   const parse = html => {
     const controls = [];
-    const pattern = /<(\/?)(input|select|textarea)\b(("[^"]*"|'[^']*'|[^'">])*)>/gi;
+    const voidTags = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
+    const hiddenAncestors = [];
+    const pattern = /<(\/)?([a-z][a-z0-9:-]*)\b(("[^"]*"|'[^']*'|[^'">])*)>/gi;
     for (const match of String(html).matchAll(pattern)) {
-      if (match[1]) continue;
+      const closing = Boolean(match[1]);
+      const tag = match[2].toLowerCase();
+      if (closing) {
+        const index = hiddenAncestors.map(item => item.tag).lastIndexOf(tag);
+        if (index >= 0) hiddenAncestors.length = index;
+        continue;
+      }
       const attrs = new Map();
       for (const attr of (match[3] || "").matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'\x60=<>]+)))?/g)) {
         attrs.set(attr[1].toLowerCase(), String(attr[2] ?? attr[3] ?? attr[4] ?? "").trim());
       }
-      if (attrs.has("hidden") || attrs.get("aria-hidden") === "true" ||
-          (match[2].toLowerCase() === "input" && attrs.get("type") === "hidden")) continue;
-      controls.push({ tag: match[2].toLowerCase(), attrs, opening: match[0], offset: match.index });
+      const style = (attrs.get("style") || "").toLowerCase().replace(/\s+/g, "");
+      const hiddenSelf = attrs.has("hidden") || attrs.get("aria-hidden") === "true" ||
+        /(?:^|;)display:none(?:;|$)/.test(style) ||
+        /(?:^|;)visibility:hidden(?:;|$)/.test(style);
+      const hiddenByAncestor = hiddenAncestors.some(item => item.hidden);
+      if (["input", "select", "textarea"].includes(tag)) {
+        const hiddenInput = tag === "input" && (attrs.get("type") || "").toLowerCase() === "hidden";
+        if (!hiddenSelf && !hiddenByAncestor && !hiddenInput) {
+          controls.push({ tag, attrs, opening: match[0], offset: match.index });
+        }
+      }
+      if (!voidTags.has(tag) && !/\/\s*$/.test(match[3] || "")) {
+        hiddenAncestors.push({ tag, hidden: hiddenSelf || hiddenByAncestor });
+      }
     }
     return controls;
   };
