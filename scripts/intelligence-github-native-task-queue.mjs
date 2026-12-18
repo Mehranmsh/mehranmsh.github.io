@@ -310,8 +310,22 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
       lease_token: null, lease_expires_at: null
     };
     const destination = join(dir(nextStatus), task.id + ".json");
+    if (existsSync(destination)) {
+      const existing = readJson(destination);
+      if (existing.id !== task.id || existing.idempotency_key !== task.idempotency_key) {
+        recovered.push({ taskId: task.id, status: "recovery_conflict" });
+        continue;
+      }
+      // A prior recovery may have moved the lease before the process stopped.
+      // Keep the already-durable destination; never overwrite another record.
+      unlinkSync(path);
+      recovered.push({ taskId: task.id, status: existing.status || nextStatus });
+      continue;
+    }
+    // Move the sole durable record first. Unlike write-then-unlink, this avoids
+    // a crash window that leaves both queued and leased copies of one task.
+    renameSync(path, destination);
     writeAtomic(destination, next);
-    unlinkSync(path);
     recovered.push({ taskId: task.id, status: nextStatus });
   }
   return recovered;
