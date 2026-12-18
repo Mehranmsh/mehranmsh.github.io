@@ -104,7 +104,13 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   // Test-authoring failures and unsupported high-severity groups are not
   // application-source repair findings. Their own lanes own those outcomes;
   // routing them here creates inspection tasks that can never authorize a patch.
-  if (!candidate) return { queued: false, reason: "no_actionable_path_scoped_finding" };
+  if (!candidate) return {
+    queued: riskResults.some(result => result.created),
+    reason: "no_actionable_path_scoped_finding",
+    operational_risks_considered: operationalRisks.length,
+    operational_risk_tasks_queued: riskResults.filter(result => result.created).length,
+    operational_risk_task_ids: riskResults.map(result => result.taskId)
+  };
   const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
   const failureCodes = [...new Set((candidate.failureCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
   const controlFindingCandidates = (candidate.findingTargets || []).filter(item =>
