@@ -2338,6 +2338,23 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     });
   }
   const healthy = observed.findings.length === 0 && observed.operationalRisks.length === 0;
+  const riskEvidence = options.diagnosticTaskResult?.result?.evidence;
+  const allowedRiskPaths = {
+    legacy_worker_automatic_ai_enabled_in_config: "wrangler.jsonc",
+    legacy_worker_d1_binding_configured: "wrangler.jsonc",
+    legacy_worker_scheduled_handler_d1_dependency: "worker.js"
+  };
+  const operationalRiskInspection =
+    options.diagnosticTaskResult?.executed === true &&
+    options.diagnosticTaskResult?.status === "completed" &&
+    options.diagnosticTaskResult?.result?.success === true &&
+    riskEvidence?.verified === true && riskEvidence?.inspectionOnly === true &&
+    riskEvidence?.observation === "read_only_configuration_evidence" &&
+    riskEvidence?.baseSha === baseSha &&
+    allowedRiskPaths[riskEvidence?.riskCode] === riskEvidence?.path
+      ? { status: "inspected_read_only", inspectionOnly: true, baseSha,
+          riskCode: riskEvidence.riskCode, evidence: riskEvidence }
+      : null;
   const result = {
     success: true, mode: "github_native", healthy, baseSha,
     startedAt, finishedAt: new Date().toISOString(),
@@ -2359,6 +2376,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       } : null
     },
     findings: observed.findings, findingGroups: findingGroups(), selfRepair: enqueueResult, execution,
+    operationalRiskInspection,
     queue,
     nextActions: buildGithubNativeNextActions(observed.findings, observed.operationalRisks)
   };
