@@ -147,3 +147,17 @@ test("keeps open PRs awaiting merge and records lookup failures without losing t
   assert.equal(mission.status,"awaiting_merge");
   assert.equal(mission.lastReconcileError,"temporary API failure");
 });
+
+test("backfills exact head SHA for legacy queue records only from their mission-bound PR branch",()=>{
+  const mission={missionId:"evolution-4444444444444444",status:"awaiting_merge",prNumber:10,
+    prUrl:"https://github.com/Mehranmsh/mehranmsh.github.io/pull/10"};
+  const head="f".repeat(40);
+  const queue={schemaVersion:1,missions:[mission]};
+  reconcileAwaitingMergeMissions(queue,{getPullRequest:()=>({
+    url:mission.prUrl,state:"MERGED",mergedAt:"2026-12-18T01:00:00Z",baseRefName:"main",
+    headRefName:"intelligence/github-native-evolution-4444444444444444",headRefOid:head
+  })});
+  assert.equal(mission.prHeadSha,head);
+  assert.equal(mission.status,"completed");
+  assert.ok(mission.prHeadShaBackfilledAt);
+});
