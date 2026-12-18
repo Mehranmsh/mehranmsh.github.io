@@ -172,7 +172,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     ...(typeof referenceFinding.scriptModule === "boolean" ? { scriptModule: referenceFinding.scriptModule } : {}),
     ...(Number.isSafeInteger(referenceFinding.controlIndex) ? { controlIndex: referenceFinding.controlIndex } : {}),
     ...(typeof referenceFinding.controlTag === "string" ? { controlTag: referenceFinding.controlTag } : {}),
-    ...(typeof referenceFinding.controlId === "string" ? { controlId: referenceFinding.controlId } : {}),
+    ...(referenceFinding.controlId === null || typeof referenceFinding.controlId === "string" ? { controlId: referenceFinding.controlId } : {}),
     ...(typeof referenceFinding.controlSourceSha256 === "string" ? { controlSourceSha256: referenceFinding.controlSourceSha256 } : {})
   } : {};
   // Exact repair verifiers accept one finding code only. A clustered group may
