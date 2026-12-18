@@ -757,7 +757,7 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
       ? pr.files.map(file => typeof file === "string" ? file : file?.path).filter(path => typeof path === "string").sort()
       : [];
     if (!/^[a-f0-9]{40}$/.test(expectedSha) ||
-        !/^intelligence\\/github-native-[a-z0-9-]{1,48}$/.test(expectedBranch) ||
+        !/^intelligence\/github-native-[a-z0-9-]{1,48}$/.test(expectedBranch) ||
         outcome.base_ref !== "main" || outcome.head_repository !== REPOSITORY ||
         pr.headRefOid !== expectedSha || pr.headRefName !== expectedBranch ||
         pr.baseRefName !== "main" || expectedPaths.length < 1 ||
