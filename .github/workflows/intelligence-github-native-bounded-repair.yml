@@ -14,6 +14,7 @@ on:
       - "scripts/intelligence-diagnostic-clustering.mjs"
       - "scripts/intelligence-diagnostic-clustering.test.mjs"
       - "scripts/intelligence-github-native-tick.mjs"
+      - "scripts/intelligence-github-native-tick.test.mjs"
       - "scripts/intelligence-github-native-queue.mjs"
       - "scripts/intelligence-github-native-task-queue.mjs"
       - "scripts/intelligence-github-native-task-queue.test.mjs"
