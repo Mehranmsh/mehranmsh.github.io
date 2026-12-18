@@ -417,7 +417,13 @@ export function quarantineConflictingRepairPush(entry, remoteSha) {
 }
 
 export function extractRemoteBranchSha(output) {
-  return String(output || "").trim().split(/\s+/)[0] || "";
+  const text = String(output || "").trim();
+  if (!text) return "";
+  const lines = text.split(/\r?\n/);
+  if (lines.length !== 1) throw new Error("remote_branch_lookup_unverified");
+  const match = lines[0].trim().match(/^([a-f0-9]{40})\s+(refs\/heads\/[A-Za-z0-9._/-]+)$/);
+  if (!match) throw new Error("remote_branch_lookup_unverified");
+  return match[1];
 }
 
 export function reconcilePendingRepairPush(entry, remoteSha) {
