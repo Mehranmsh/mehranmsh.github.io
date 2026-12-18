@@ -23,6 +23,12 @@ import {
 } from "./intelligence-github-native-repair-runner.mjs";
 
 
+test("deferred AI retry metadata uses atomic queue persistence", () => {
+  const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
+  assert.match(source, /if \(error\?\.advanceRequestId === true\)[\s\S]{0,500}persistQueuedMission\(entry, mission\);/);
+  assert.doesNotMatch(source, /writeFileSync\(entry\.path, JSON\.stringify\(\{ \.\.\.mission, status: "queued" \}/);
+});
+
 test("repair runner combines reconciliation and mission outcome into one parseable JSON document", () => {
   const result = buildGithubNativeRepairRunnerResult(
     { checked: 2, completed: 1, failed: 0, still_open: 1, unavailable: 0 },
