@@ -39,6 +39,14 @@ export function classifyGithubNativeFinding(finding = {}) {
   if (["standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error"].includes(code) && allowed) return { code, lane: "deterministic", automated: true, reason: "allowlisted_single_source_cleanup" };
   if (["critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid"].includes(code) && isAllowedAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "bounded_worker_ai_patch_with_cloudflare_quota_gate" };
   if (code === "embedded_html_script_syntax_invalid" && /\.html$/i.test(targetPath) && isAllowedUIAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "verified_embedded_script_syntax_repair_with_quota_gate" };
+  if (code === "html_control_accessible_name_missing" && /\\.html?$/i.test(targetPath) &&
+      isAllowedUIAIPatchTarget(targetPath) &&
+      Number.isSafeInteger(finding?.controlEvidence?.controlIndex) && finding.controlEvidence.controlIndex >= 1 &&
+      ["button", "input", "select", "textarea"].includes(finding.controlEvidence.tag) &&
+      /^[a-f0-9]{64}$/.test(String(finding.controlEvidence.sourceSha256 || "")) &&
+      (finding.controlEvidence.id === null || typeof finding.controlEvidence.id === "string")) {
+    return { code, lane: "ai_assisted", automated: true, reason: "exact_control_identity_and_post_patch_semantic_validation_with_quota_gate" };
+  }
   if (code === "html_script_target_missing" && allowed && /\.html?$/i.test(targetPath) &&
       finding?.referenceTag === "script" && finding?.referenceAttribute === "src" &&
       Number.isSafeInteger(finding?.referenceIndex) && finding.referenceIndex >= 1 &&
