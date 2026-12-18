@@ -162,9 +162,14 @@ jobs:
           const result = JSON.parse(readFileSync(process.argv[2], "utf8"));
           const genericId = result.task_ids?.[0];
           const genericStatus = result.statuses?.[0];
-          const riskId = result.operational_risk_task_ids?.[0];
-          const riskStatus = result.operational_risk_statuses?.[0];
-          // Drain the dedicated read-only legacy-risk lane before generic findings.
+          const riskIds = result.operational_risk_task_ids || [];
+          const riskStatuses = result.operational_risk_statuses || [];
+          const queuedRiskIndex = riskStatuses.findIndex(status => status === "queued");
+          const completedRiskIndex = riskStatuses.findIndex(status => status === "completed");
+          const selectedRiskIndex = queuedRiskIndex >= 0 ? queuedRiskIndex : completedRiskIndex;
+          const riskId = selectedRiskIndex >= 0 ? riskIds[selectedRiskIndex] : undefined;
+          const riskStatus = selectedRiskIndex >= 0 ? riskStatuses[selectedRiskIndex] : undefined;
+          // Drain each queued read-only legacy-risk task before generic findings.
           const id = typeof riskId === "string" ? riskId : genericId;
           const status = typeof riskId === "string" ? riskStatus : genericStatus;
           if (typeof id === "string" && ["queued", "completed"].includes(status)) {
