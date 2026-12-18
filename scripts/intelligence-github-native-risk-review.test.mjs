@@ -13,6 +13,10 @@ test("builds stable human-review records with exact diagnostic SHA provenance", 
     operationalRisks: [
       { code: "legacy_worker_d1_binding_configured", path: "wrangler.jsonc", confirmedD1Use: false, detail: "Binding remains configured." },
       { code: "legacy_worker_d1_binding_configured", path: "wrangler.jsonc", detail: "Duplicate is ignored." },
+      { code: "legacy_worker_scheduled_handler_d1_dependency", path: "worker.js",
+        confirmedD1Use: false, schedulingDisabled: true, triggerActivationUnknown: true,
+        schedule: ["*/5 * * * *"], handlerModes: [{ cron: "*/5 * * * *", handlerMode: "five_minute_scheduler" }],
+        detail: "Guard disables the legacy scheduled handler." },
       { code: "unsafe", path: "../outside" }
     ]
   });
@@ -21,6 +25,13 @@ test("builds stable human-review records with exact diagnostic SHA provenance", 
   assert.equal(records[0].status, "review_required");
   assert.equal(records[0].latest_base_sha, baseSha);
   assert.equal(records[0].evidence[0].confirmed_d1_use, false);
+  const schedulerRisk = records.find(record => record.risk_code === "legacy_worker_scheduled_handler_d1_dependency");
+  assert.equal(schedulerRisk.evidence[0].scheduling_disabled, true);
+  assert.equal(schedulerRisk.evidence[0].trigger_activation_unknown, true);
+  assert.deepEqual(schedulerRisk.evidence[0].schedule, ["*/5 * * * *"]);
+  assert.deepEqual(schedulerRisk.evidence[0].handler_modes, [
+    { cron: "*/5 * * * *", handler_mode: "five_minute_scheduler" }
+  ]);
 });
 
 test("persists review records idempotently and preserves human disposition", () => {
