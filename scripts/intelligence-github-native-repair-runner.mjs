@@ -136,7 +136,7 @@ function validateHtmlControlAccessibleNamePatch(originalHtml, patchedHtml, evide
       for (const attr of (match[1] || "").matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'\x60=<>]+)))?/g)) {
         attrs.set(attr[1].toLowerCase(), String(attr[2] ?? attr[3] ?? attr[4] ?? "").trim());
       }
-      if (attrs.get("for") === id && nonempty(match[5].replace(/<[^>]*>/g, " ").trim())) named = true;
+      if (attrs.get("for") === id && nonempty(match[3].replace(/<[^>]*>/g, " ").trim())) named = true;
     }
   }
   if (!named) return { ok: false, code: "html_control_accessible_name_still_missing" };
