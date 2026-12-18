@@ -81,11 +81,11 @@ jobs:
             fi
           fi
           if [ ! -f intelligence/github-native/test-authoring/queue.json ]; then
-            printf '%s\\n' '{"schemaVersion":1,"missions":[]}' > intelligence/github-native/test-authoring/queue.json
+            printf '%s\n' '{"schemaVersion":1,"missions":[]}' > intelligence/github-native/test-authoring/queue.json
           fi
           if [ ! -f intelligence/self-evolution/missions.json ]; then
             mkdir -p intelligence/self-evolution
-            printf '%s\\n' '{"schemaVersion":1,"missions":[]}' > intelligence/self-evolution/missions.json
+            printf '%s\n' '{"schemaVersion":1,"missions":[]}' > intelligence/self-evolution/missions.json
           fi
 
       - name: Build isolated test-authoring image
@@ -125,8 +125,8 @@ jobs:
           }
           compactTestAuthoringQueue(queue);
           const result = reconcileTestAuthoringMissionStatuses(missions, queue);
-          writeFileSync(queuePath, JSON.stringify(queue, null, 2) + "\\n");
-          writeFileSync(missionPath, JSON.stringify(missions, null, 2) + "\\n");
+          writeFileSync(queuePath, JSON.stringify(queue, null, 2) + "\n");
+          writeFileSync(missionPath, JSON.stringify(missions, null, 2) + "\n");
           console.log(JSON.stringify(result));
           NODE
 
