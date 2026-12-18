@@ -184,7 +184,8 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   const classification = selected ? classifyGithubNativeFinding(selected) : null;
   const deterministicTarget = classification?.lane === "deterministic" ? selected.targetPath : null;
   const aiTargetAllowed = classification?.lane === "ai_assisted" && (isAllowedAIPatchTarget(selected?.targetPath) ||
-    (selected?.code === "embedded_html_script_syntax_invalid" && /\.html$/i.test(String(selected?.targetPath || "")) && isAllowedUIAIPatchTarget(selected?.targetPath)));
+    (["embedded_html_script_syntax_invalid", "html_control_accessible_name_missing"].includes(selected?.code) &&
+      /\.html?$/i.test(String(selected?.targetPath || "")) && isAllowedUIAIPatchTarget(selected?.targetPath)));
   const aiTarget = aiTargetAllowed ? selected.targetPath : null;
   const createFileEvidenceValid = classification?.lane === "create_file" &&
     diagnosticVerification?.status === "confirmed" &&
@@ -215,13 +216,28 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
       ". Preserve the owner HTML unchanged and implement the required entry point; do not create a placeholder.").slice(0, 780);
   } else if (aiTarget) {
     const specifier = String(selected.missingSpecifier || "").replace(/[^a-zA-Z0-9._/@+-]/g, "").slice(0, 120);
-    repairObjective = ("Repair the confirmed " + selected.code + " finding in " + aiTarget +
-      (selected.code === "embedded_html_script_syntax_invalid"
-        ? ". Edit only inline script number " + String(selected.inlineScriptIndex) +
-          "; preserve its " + (selected.scriptModule === true ? "JavaScript module" : "classic JavaScript") +
-          " type and all surrounding HTML and other scripts. Original inline-script SHA-256: " +
-          String(selected.inlineScriptSha256 || "")
-        : (specifier ? ". Missing import: " + specifier : ""))).slice(0, 780);
+    if (selected.code === "html_control_accessible_name_missing") {
+      const control = Array.isArray(selected.controlEvidence)
+        ? selected.controlEvidence.find(item => item?.controlIndex === diagnosticVerification?.control_index)
+        : null;
+      repairObjective = ("Repair exactly the diagnosed HTML form control in " + aiTarget +
+        ": control index " + String(diagnosticVerification?.control_index) +
+        ", tag " + String(diagnosticVerification?.control_tag) +
+        ", id " + String(control?.id ?? "(no id)") +
+        ", type " + String(control?.type ?? "(unspecified)") +
+        ", name " + String(control?.name ?? "(unspecified)") +
+        ", placeholder " + String(control?.placeholder ?? "(unspecified)") +
+        ". Preserve the control's identity and behavior. Add a meaningful accessible name using an appropriate label, aria-label, or aria-labelledby. Do not alter unrelated controls or page content. Original control opening-tag SHA-256: " +
+        String(diagnosticVerification?.control_source_sha256 || "")).slice(0, 780);
+    } else {
+      repairObjective = ("Repair the confirmed " + selected.code + " finding in " + aiTarget +
+        (selected.code === "embedded_html_script_syntax_invalid"
+          ? ". Edit only inline script number " + String(selected.inlineScriptIndex) +
+            "; preserve its " + (selected.scriptModule === true ? "JavaScript module" : "classic JavaScript") +
+            " type and all surrounding HTML and other scripts. Original inline-script SHA-256: " +
+            String(selected.inlineScriptSha256 || "")
+          : (specifier ? ". Missing import: " + specifier : ""))).slice(0, 780);
+    }
   } else if (deterministicTarget && selected.code === "standalone_debugger_statement") {
     repairObjective = "Remove the single confirmed standalone debugger statement.";
   } else if (deterministicTarget && selected.code === "single_trailing_whitespace_line") {
