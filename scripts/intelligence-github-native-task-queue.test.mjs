@@ -322,3 +322,22 @@ test("stale-base queued tasks are retired without consuming the fresh task claim
   assert.deepEqual(readdirSync("intelligence/github-native/tasks/leased"), ["z-current.json"]);
   assert.deepEqual(readdirSync("intelligence/github-native/tasks/failed"), ["a-stale.json"]);
 }));
+
+test("legacy operational risk tasks accept only fixed read-only file scopes", () => {
+  const valid = createGithubNativeTask({
+    id: "risk-task", idempotency_key: "risk-idem", title: "Inspect legacy D1 binding",
+    objective: "Read-only inspection of a fixed legacy configuration risk.",
+    action_type: "inspect_legacy_operational_risk",
+    payload: { riskCode: "legacy_worker_d1_binding_configured", path: "wrangler.jsonc" },
+    base_sha: sha
+  });
+  assert.equal(validateGithubNativeTask(valid).valid, true);
+  assert.throws(() => createGithubNativeTask({
+    ...valid, id: "risk-unsafe", idempotency_key: "risk-unsafe",
+    payload: { riskCode: "legacy_worker_d1_binding_configured", path: "worker.js" }
+  }), /invalid_legacy_operational_risk_scope/);
+  assert.throws(() => createGithubNativeTask({
+    ...valid, id: "risk-extra", idempotency_key: "risk-extra",
+    payload: { ...valid.payload, mutation: true }
+  }), /invalid_legacy_operational_risk_scope/);
+});
