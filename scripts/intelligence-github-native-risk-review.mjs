@@ -76,9 +76,10 @@ const DISPOSITION_RULES = Object.freeze({
   resolved: { from: ["review_required", "acknowledged", "accepted_risk", "mitigated"] }
 });
 
-export function applyOperationalRiskDisposition({ root = "intelligence/github-native/review_required", riskId, decision, reviewer, rationale, reviewedAt = new Date().toISOString() } = {}) {
+export function applyOperationalRiskDisposition({ root = "intelligence/github-native/review_required", riskId, decision, reviewer, expectedBaseSha, rationale, reviewedAt = new Date().toISOString() } = {}) {
   if (typeof riskId !== "string" || !/^risk-[a-f0-9]{32}$/.test(riskId)) throw new TypeError("invalid_risk_id");
   if (typeof reviewer !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(reviewer)) throw new TypeError("invalid_reviewer");
+  if (!SHA.test(String(expectedBaseSha || ""))) throw new TypeError("expected_base_sha_required");
   if (!Number.isFinite(Date.parse(reviewedAt))) throw new TypeError("invalid_reviewed_at");
   const rule = DISPOSITION_RULES[decision];
   if (!rule) throw new TypeError("invalid_review_decision");
@@ -89,6 +90,7 @@ export function applyOperationalRiskDisposition({ root = "intelligence/github-na
   if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("unsafe_review_state_record");
   const existing = JSON.parse(readFileSync(path, "utf8"));
   if (!existing || existing.id !== riskId || !REVIEW_STATUSES.has(existing.status)) throw new Error("review_record_identity_mismatch");
+  if (existing.latest_base_sha !== expectedBaseSha) throw new Error("stale_review_record_base_sha");
   if (!rule.from.includes(existing.status)) throw new Error("invalid_review_status_transition:" + existing.status + "->" + decision);
   const history = Array.isArray(existing.review_history) ? existing.review_history : [];
   const note = rationale.trim();
@@ -150,9 +152,9 @@ if (process.argv[1]?.endsWith("intelligence-github-native-risk-review.mjs")) {
   if (command === "record") {
     result = persistOperationalRiskReviewRecords({ reportPath: args[0] });
   } else if (command === "disposition") {
-    result = applyOperationalRiskDisposition({ riskId: args[0], decision: args[1], reviewer: args[2], rationale: args.slice(3).join(" ") });
+    result = applyOperationalRiskDisposition({ riskId: args[0], decision: args[1], reviewer: args[2], expectedBaseSha: args[3], rationale: args.slice(4).join(" ") });
   } else {
-    throw new Error("usage: risk-review.mjs record <diagnostics.json> | disposition <risk-id> <decision> <reviewer> <rationale>");
+    throw new Error("usage: risk-review.mjs record <diagnostics.json> | disposition <risk-id> <decision> <reviewer> <expected-base-sha> <rationale>");
   }
   process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 }
