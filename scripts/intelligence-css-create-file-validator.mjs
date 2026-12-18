@@ -1,15 +1,15 @@
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { extractCssAssetReferences } from "./intelligence-github-native-tick.mjs";
 
 function fail(code) {
-  process.stderr.write(code + "\\n");
+  process.stderr.write(code + "\n");
   process.exitCode = 1;
 }
 
 function safeRegularFile(root, filePath) {
   if (typeof filePath !== "string" || !filePath || isAbsolute(filePath) ||
-      filePath.split(/[\\\\/]/).some(part => !part || part === "." || part === "..")) {
+      filePath.split(/[\\/]/).some(part => !part || part === "." || part === "..")) {
     throw new Error("path_invalid");
   }
   const absolute = resolve(root, filePath);
@@ -20,11 +20,9 @@ function safeRegularFile(root, filePath) {
   let cursor = root;
   for (const part of rel.split(sep)) {
     cursor = resolve(cursor, part);
-    const stat = lstatSync(cursor);
-    if (stat.isSymbolicLink()) throw new Error("symlink_rejected");
+    if (lstatSync(cursor).isSymbolicLink()) throw new Error("symlink_rejected");
   }
-  const stat = lstatSync(absolute);
-  if (!stat.isFile()) throw new Error("non_regular_file");
+  if (!lstatSync(absolute).isFile()) throw new Error("non_regular_file");
   if (realpathSync(absolute) !== absolute) throw new Error("realpath_mismatch");
   return absolute;
 }
@@ -34,8 +32,8 @@ try {
   const referenceIndex = Number(rawIndex);
   if (!targetPath || !ownerPath || !referenceSource ||
       !Number.isSafeInteger(referenceIndex) || referenceIndex < 1 ||
-      !/\\.css$/i.test(targetPath) || !/\\.css$/i.test(ownerPath) ||
-      !/\\.css$/i.test(referenceSource) || /[\\u0000-\\u0020?#%\\\\]/.test(referenceSource) ||
+      !/\.css$/i.test(targetPath) || !/\.css$/i.test(ownerPath) ||
+      !/\.css$/i.test(referenceSource) || /[\u0000-\u0020?#%\\]/.test(referenceSource) ||
       referenceSource.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(referenceSource)) {
     throw new Error("css_import_validation_arguments_invalid");
   }
@@ -52,10 +50,10 @@ try {
   );
   if (!exact) throw new Error("exact_css_import_not_found");
   const css = readFileSync(targetAbsolute, "utf8");
-  const normalized = css.replace(/\\/\\*[\\s\\S]*?\\*\\//g, "").trim();
+  const normalized = css.replace(/\/\*[\s\S]*?\*\//g, "").trim();
   if (!normalized || !/[{}]/.test(normalized) ||
-      !/[A-Za-z_-][\\w-]*\\s*:[^;{}]+/.test(normalized) ||
-      /@import\\b|url\\s*\\(/i.test(normalized)) {
+      !/[A-Za-z_-][\w-]*\s*:[^;{}]+/.test(normalized) ||
+      /@import\b|url\s*\(/i.test(normalized)) {
     throw new Error("created_css_content_invalid");
   }
 } catch (error) {
