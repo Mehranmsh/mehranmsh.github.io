@@ -177,6 +177,33 @@ test("dedicated GitHub-native repair flag enables only this patch route without 
   assert.equal(aiCalls, 1);
 });
 
+test("native patch request validation accepts only indexed HTML CSS create evidence", async () => {
+  const baseBody = {
+    baseSha: BASE_SHA,
+    objective: "Create the exact missing CSS stylesheet referenced from inline HTML.",
+    requestId: "d".repeat(64),
+    targetPath: "pages/theme.css",
+    createFileEvidence: {
+      ownerPath: "pages/home.html", ownerSha256: "e".repeat(64),
+      referenceSource: "./theme.css", referenceTag: "css",
+      referenceAttribute: "import", referenceKind: "import",
+      referenceIndex: 1, inlineStyleIndex: 2
+    }
+  };
+  const acceptedShape = await generateGithubNativePatchProposal({
+    env: {}, body: baseBody, runAI: async () => { throw new Error("must not run"); }
+  });
+  assert.equal(acceptedShape.code, "private_reports_store_unavailable");
+  const invalidShape = await generateGithubNativePatchProposal({
+    env: {}, body: {
+      ...baseBody,
+      createFileEvidence: { ...baseBody.createFileEvidence, inlineStyleIndex: 0 }
+    },
+    runAI: async () => { throw new Error("must not run"); }
+  });
+  assert.equal(invalidShape.code, "invalid_patch_request");
+});
+
 test("Worker patch-generation endpoint bypasses all D1 initialization", () => {
   const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
   const routeIndex = worker.indexOf("if (githubNativePatchGenerationRoute)");
