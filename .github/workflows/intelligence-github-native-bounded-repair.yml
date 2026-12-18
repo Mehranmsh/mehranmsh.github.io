@@ -190,6 +190,7 @@ jobs:
           if [ "$GITHUB_NATIVE_TASK_STATUS" = "completed" ]; then
             node --input-type=module <<'NODE' > "$RUNNER_TEMP/github-native-task-executor.json"
             import { readFileSync } from "node:fs";
+            import { isAllowedPatchPath } from "./scripts/intelligence-patch-policy.mjs";
             const id = process.env.GITHUB_NATIVE_TASK_ID;
             if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/.test(id || "")) throw new Error("invalid_completed_task_id");
             const path = "intelligence/github-native/tasks/completed/" + id + ".json";
@@ -301,10 +302,10 @@ jobs:
             const branch = String(result.branch || "");
             const paths = Array.isArray(result.target_paths) ? [...new Set(result.target_paths)].sort() : [];
             if (result.proposal_created !== true || !/^[a-f0-9]{40}$/.test(sha) ||
-                !/^intelligence\\/github-native-[a-z0-9-]{1,48}$/.test(branch) ||
+                !/^intelligence\/github-native-[a-z0-9-]{1,48}$/.test(branch) ||
                 paths.length < 1 || paths.length > 4 ||
                 !paths.every(path => typeof path === "string" &&
-                  /^(?:scripts|src|tests)\\/[A-Za-z0-9._/-]{1,180}$/.test(path) &&
+                  isAllowedPatchPath(path).test(path) &&
                   !path.split("/").some(part => !part || part === "." || part === ".."))) {
               throw new Error("repair outcome lacks bounded durable PR provenance");
             }
