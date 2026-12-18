@@ -10974,7 +10974,13 @@ export default {
               firstSeenAt: record.first_seen_at || null, lastSeenAt: record.last_seen_at || null,
               reviewedAt: record.reviewed_at || null, reviewedBy: record.reviewed_by || null,
               reviewRationale: String(record.review_rationale || "").slice(0, 1000),
-              reviewHistory: Array.isArray(record.review_history) ? record.review_history.slice(-10) : []
+              reviewHistory: Array.isArray(record.review_history) ? record.review_history.slice(-10) : [],
+              evidence: Array.isArray(record.evidence) ? record.evidence.slice(-5).map(item => ({
+                baseSha: typeof item?.base_sha === "string" ? item.base_sha : "",
+                observedAt: item?.observed_at || null,
+                confirmedD1Use: item?.confirmed_d1_use === true,
+                detail: String(item?.detail || "").slice(0, 1000)
+              })) : []
             };
           } catch (recordError) {
             console.warn("INTELLIGENCE_RISK_REVIEW_RECORD_SKIPPED", file.name);
