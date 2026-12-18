@@ -58,7 +58,9 @@ export function isRetryableRepairInfrastructureFailure(error, { branchPushed = f
 export function isAllowedGithubNativeRepairTarget(path, findingCode) {
   // HTML is admitted only for the exact embedded-script syntax finding. A
   // missing external script may target only an allowlisted JS/MJS create path.
-  const verifiedAccessibleNameHtmlTarget = findingCode === "html_control_accessible_name_missing" &&\n    typeof path === "string" && /\\.html?$/i.test(path) && isAllowedUIAIPatchTarget(path);\n  const verifiedInlineHtmlTarget = findingCode === "embedded_html_script_syntax_invalid" &&
+  const verifiedAccessibleNameHtmlTarget = findingCode === "html_control_accessible_name_missing" &&
+    typeof path === "string" && /\.html?$/i.test(path) && isAllowedUIAIPatchTarget(path);
+  const verifiedInlineHtmlTarget = findingCode === "embedded_html_script_syntax_invalid" &&
     typeof path === "string" && /\.html$/i.test(path) && isAllowedUIAIPatchTarget(path);
   const verifiedMissingScriptTarget = findingCode === "html_script_target_missing" &&
     typeof path === "string" && /\.(?:mjs|js)$/i.test(path) && isAllowedAIPatchTarget(path);
@@ -79,11 +81,11 @@ function validateHtmlControlAccessibleNamePatch(originalHtml, patchedHtml, evide
   }
   const parse = html => {
     const controls = [];
-    const pattern = /<(\\/?)(input|select|textarea)\\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi;
+    const pattern = /<(\/?)(input|select|textarea)\b(("[^"]*"|'[^']*'|[^'">])*)>/gi;
     for (const match of String(html).matchAll(pattern)) {
       if (match[1]) continue;
       const attrs = new Map();
-      for (const attr of (match[3] || "").matchAll(/([^\\s=/>]+)(?:\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'\\x60=<>]+)))?/g)) {
+      for (const attr of (match[3] || "").matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'\x60=<>]+)))?/g)) {
         attrs.set(attr[1].toLowerCase(), String(attr[2] ?? attr[3] ?? attr[4] ?? "").trim());
       }
       if (attrs.has("hidden") || attrs.get("aria-hidden") === "true" ||
@@ -113,41 +115,25 @@ function validateHtmlControlAccessibleNamePatch(originalHtml, patchedHtml, evide
   }
   const nonempty = value => typeof value === "string" && value.trim().length > 0;
   let named = nonempty(repaired.attrs.get("aria-label")) || nonempty(repaired.attrs.get("title"));
-  const ids = (repaired.attrs.get("aria-labelledby") || "").split(/\\s+/).filter(Boolean);
+  const ids = (repaired.attrs.get("aria-labelledby") || "").split(/\s+/).filter(Boolean);
   if (!named && ids.length) {
-    for (const match of String(patchedHtml).matchAll(/<([a-z][a-z0-9:-]*)\\b((?:"[^"]*"|'[^']*'|[^'">])*)>([\\s\\S]*?)<\\/\\1\\s*>/gi)) {
+    for (const match of String(patchedHtml).matchAll(/<([a-z][a-z0-9:-]*)\b(("[^"]*"|'[^']*'|[^'">])*)>([\s\S]*?)<\/\1\s*>/gi)) {
       const attrs = new Map();
-      for (const attr of (match[2] || "").matchAll(/([^\\s=/>]+)(?:\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'\\x60=<>]+)))?/g)) {
+      for (const attr of (match[2] || "").matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'\x60=<>]+)))?/g)) {
         attrs.set(attr[1].toLowerCase(), String(attr[2] ?? attr[3] ?? attr[4] ?? "").trim());
       }
-      if (ids.includes(attrs.get("id")) && nonempty(match[3].replace(/<[^>]*>/g, " ").trim())) named = true;
+      if (ids.includes(attrs.get("id")) && nonempty(match[4].replace(/<[^>]*>/g, " ").trim())) named = true;
     }
   }
   const id = repaired.attrs.get("id");
   if (!named && id) {
-    for (const match of String(patchedHtml).matchAll(/<label\\b((?:"[^"]*"|'[^']*'|[^'">])*)>([\\s\\S]*?)<\\/label\\s*>/gi)) {
+    for (const match of String(patchedHtml).matchAll(/<label\b(("([^"]*)"|'([^']*)'|[^'">])*)>([\s\S]*?)<\/label\s*>/gi)) {
       const attrs = new Map();
-      for (const attr of (match[1] || "").matchAll(/([^\\s=/>]+)(?:\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'\\x60=<>]+)))?/g)) {
+      for (const attr of (match[1] || "").matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'\x60=<>]+)))?/g)) {
         attrs.set(attr[1].toLowerCase(), String(attr[2] ?? attr[3] ?? attr[4] ?? "").trim());
       }
-      if (attrs.get("for") === id && nonempty(match[2].replace(/<[^>]*>/g, " ").trim())) named = true;
+      if (attrs.get("for") === id && nonempty(match[5].replace(/<[^>]*>/g, " ").trim())) named = true;
     }
-  }
-  if (!named) return { ok: false, code: "html_control_accessible_name_still_missing" };
-  return { ok: true, code: "html_control_accessible_name_verified" };
-}
-
-export function buildRepairTargetValidationCommand(targetPath, {");
-    const re = new RegExp("<[a-z][a-z0-9:-]*\\b(?=[^>]*\\bid\\s*=\\s*(?:\"" + escaped + "\"|'" + escaped + "'|"+ escaped + "(?:\\s|>)))[^>]*>([\\s\\S]*?)<\\/[^>]+>", "i");
-    const match = re.exec(patchedHtml);
-    return Boolean(match && nonempty(match[1].replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;/gi, " ")));
-  };
-  named = named || (repaired.attrs.get("aria-labelledby") || "").split(/\\s+/).some(textForId);
-  const id = repaired.attrs.get("id");
-  if (!named && id) {
-    const escaped = id.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\export function buildRepairTargetValidationCommand(targetPath, {");
-    const labels = new RegExp("<label\\b(?=[^>]*\\bfor\\s*=\\s*(?:\"" + escaped + "\"|'" + escaped + "'|"+ escaped + "(?:\\s|>)))[^>]*>([\\s\\S]*?)<\\/label\\s*>", "gi");
-    named = [...patchedHtml.matchAll(labels)].some(match => nonempty(match[1].replace(/<[^>]*>/g, " ")));
   }
   if (!named) return { ok: false, code: "html_control_accessible_name_still_missing" };
   return { ok: true, code: "html_control_accessible_name_verified" };
