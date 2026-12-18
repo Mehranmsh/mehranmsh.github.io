@@ -1,0 +1,97 @@
+/**
+ * Persist operational risks as durable human-review records.
+ *
+ * This lane never repairs or executes a risk. It records exact diagnostic
+ * provenance on the GitHub-native state branch for later human disposition.
+ */
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const SHA = /^[a-f0-9]{40}$/;
+const CODE = /^[a-z0-9_:-]{1,100}$/;
+const REVIEW_STATUSES = new Set(["review_required", "acknowledged", "accepted_risk", "mitigated"]);
+
+function stableRiskId(code, path) {
+  return "risk-" + createHash("sha256").update(code + "\n" + path).digest("hex").slice(0, 32);
+}
+
+export function buildOperationalRiskReviewRecords({ baseSha, operationalRisks = [], observedAt = new Date().toISOString() } = {}) {
+  if (!SHA.test(String(baseSha || ""))) throw new TypeError("invalid_diagnostic_base_sha");
+  if (!Array.isArray(operationalRisks)) throw new TypeError("operational_risks_must_be_array");
+  if (!Number.isFinite(Date.parse(observedAt))) throw new TypeError("invalid_observed_at");
+  const records = [];
+  const seen = new Set();
+  for (const risk of operationalRisks) {
+    const code = risk?.code;
+    const path = risk?.path;
+    if (!CODE.test(String(code || "")) || typeof path !== "string" || !path.trim() || path.length > 240) continue;
+    const id = stableRiskId(code, path);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    records.push({
+      schema_version: 1,
+      id,
+      status: "review_required",
+      risk_code: code,
+      source_path: path,
+      first_seen_at: observedAt,
+      last_seen_at: observedAt,
+      occurrences: 1,
+      latest_base_sha: baseSha,
+      evidence: [{
+        base_sha: baseSha,
+        observed_at: observedAt,
+        confirmed_d1_use: risk.confirmedD1Use === true,
+        detail: String(risk.detail || "").slice(0, 500)
+      }]
+    });
+  }
+  return records;
+}
+
+export function persistOperationalRiskReviewRecords({ reportPath, root = "intelligence/github-native/review_required", now = new Date().toISOString() } = {}) {
+  if (typeof reportPath !== "string" || !reportPath) throw new TypeError("diagnostic_report_path_required");
+  const report = JSON.parse(readFileSync(reportPath, "utf8"));
+  const diagnostics = report?.diagnostics && typeof report.diagnostics === "object" ? report.diagnostics : report;
+  const baseSha = report?.baseSha || diagnostics?.baseSha;
+  const records = buildOperationalRiskReviewRecords({
+    baseSha,
+    operationalRisks: diagnostics?.operationalRisks || [],
+    observedAt: now
+  });
+  mkdirSync(root, { recursive: true });
+  const results = [];
+  for (const incoming of records) {
+    const path = join(root, incoming.id + ".json");
+    let next = incoming;
+    if (existsSync(path)) {
+      const existing = JSON.parse(readFileSync(path, "utf8"));
+      if (!existing || existing.id !== incoming.id || !REVIEW_STATUSES.has(existing.status)) {
+        throw new Error("existing_review_record_invalid:" + incoming.id);
+      }
+      const evidence = Array.isArray(existing.evidence) ? existing.evidence : [];
+      const alreadyObserved = evidence.some(item => item?.base_sha === incoming.latest_base_sha);
+      next = {
+        ...existing,
+        status: existing.status,
+        first_seen_at: existing.first_seen_at || incoming.first_seen_at,
+        last_seen_at: now,
+        occurrences: (Number.isSafeInteger(existing.occurrences) ? existing.occurrences : 0) + (alreadyObserved ? 0 : 1),
+        latest_base_sha: incoming.latest_base_sha,
+        evidence: alreadyObserved ? evidence : [...evidence, ...incoming.evidence].slice(-20)
+      };
+    }
+    const temporary = path + "." + randomUUID() + ".tmp";
+    writeFileSync(temporary, JSON.stringify(next, null, 2) + "\n", { flag: "wx" });
+    renameSync(temporary, path);
+    results.push({ id: next.id, status: next.status, path });
+  }
+  return { success: true, recorded: results.length, records: results };
+}
+
+if (process.argv[1]?.endsWith("intelligence-github-native-risk-review.mjs")) {
+  const reportPath = process.argv[2];
+  const result = persistOperationalRiskReviewRecords({ reportPath });
+  process.stdout.write(JSON.stringify(result, null, 2) + "\n");
+}
