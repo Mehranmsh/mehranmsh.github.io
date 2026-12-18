@@ -124,7 +124,7 @@ test("HTML and CSS diagnostic evidence accepts exact source extensions", () => {
     {
       id: "css-evidence", code: "css_asset_target_missing",
       targetPath: "assets/css/main.css",
-      extra: { referencedTargetPath: "assets/images/missing.svg", referenceSource: "../images/missing.svg", referenceIndex: 1 }
+      extra: { referencedTargetPath: "assets/images/missing.svg", referenceSource: "../images/missing.svg", referenceKind: "url", referenceIndex: 1 }
     },
     {
       id: "html-media-evidence", code: "html_media_target_missing",
@@ -155,6 +155,29 @@ test("HTML and CSS diagnostic evidence accepts exact source extensions", () => {
     });
     assert.equal(validateGithubNativeTask(valid).valid, true, item.code);
   }
+});
+
+test("CSS diagnostics require a typed import or url reference", () => {
+  const base = {
+    id: "css-kind", idempotency_key: "css-kind", title: "Verify CSS reference kind",
+    objective: "Inspect one exact CSS asset reference.", action_type: "diagnostic_finding_inspection",
+    base_sha: sha,
+    payload: { paths: ["assets/css/main.css"], diagnostic: {
+      rootCauseKey: "css_asset_target_missing", findingCodes: ["css_asset_target_missing"],
+      severity: "high", targetPath: "assets/css/main.css",
+      referencedTargetPath: "assets/css/theme.css", referenceSource: "./theme.css",
+      referenceIndex: 1, referenceKind: "import", digest: "b".repeat(64)
+    }}
+  };
+  assert.equal(validateGithubNativeTask(createGithubNativeTask(base)).valid, true);
+  assert.throws(() => createGithubNativeTask({
+    ...base, id: "css-no-kind", idempotency_key: "css-no-kind",
+    payload: { ...base.payload, diagnostic: { ...base.payload.diagnostic, referenceKind: undefined } }
+  }), /invalid_css_reference_kind/);
+  assert.throws(() => createGithubNativeTask({
+    ...base, id: "css-bad-kind", idempotency_key: "css-bad-kind",
+    payload: { ...base.payload, diagnostic: { ...base.payload.diagnostic, referenceKind: "script" } }
+  }), /invalid_css_reference_kind/);
 });
 
 test("diagnostic queue preserves only the explicit isolated test-authoring failure code", () => {
