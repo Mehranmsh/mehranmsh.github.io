@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { delimiter } from "node:path";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   isBoundedGithubNativeRepairMission,
   isRetryableRepairInfrastructureFailure,
@@ -352,6 +353,32 @@ test("selects offline syntax validators for each enabled target language", () =>
     findingCode: inlineHtmlCode, inlineScriptIndex: 2
   }), null);
   assert.equal(isAllowedGithubNativeRepairTarget("assets/css/app.css", inlineHtmlCode), false);
+});
+
+test("isolated CSS create-file validator verifies exact local imports and stylesheet content", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-css-create-validator-"));
+  const cssDir = join(root, "assets", "css");
+  mkdirSync(cssDir, { recursive: true });
+  const owner = join(cssDir, "main.css");
+  const target = join(cssDir, "theme.css");
+  const validator = fileURLToPath(new URL("./intelligence-css-create-file-validator.mjs", import.meta.url));
+  try {
+    writeFileSync(owner, '@import "./theme.css";\\n', "utf8");
+    writeFileSync(target, ".theme { color: red; }\\n", "utf8");
+    assert.doesNotThrow(() => execFileSync(process.execPath, [
+      validator, "assets/css/theme.css", "assets/css/main.css", "./theme.css", "1"
+    ], { cwd: root, stdio: "pipe" }));
+    writeFileSync(target, ".theme { background: url('./pixel.png'); }\\n", "utf8");
+    assert.throws(() => execFileSync(process.execPath, [
+      validator, "assets/css/theme.css", "assets/css/main.css", "./theme.css", "1"
+    ], { cwd: root, stdio: "pipe" }));
+    writeFileSync(target, ".theme { color: red; }\\n", "utf8");
+    assert.throws(() => execFileSync(process.execPath, [
+      validator, "assets/css/theme.css", "assets/css/main.css", "./missing.css", "1"
+    ], { cwd: root, stdio: "pipe" }));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("CSS import create-file missions receive an exact isolated post-create validator", () => {
