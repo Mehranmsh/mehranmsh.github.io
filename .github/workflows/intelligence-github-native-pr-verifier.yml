@@ -163,10 +163,9 @@ jobs:
             });
             core.info("Required check completed with conclusion: " + conclusion);
 
-      - name: Queue squash auto-merge after successful exact-SHA verification
+      - name: Record successful exact-SHA verification without merging
         if: success()
         env:
-          GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ steps.create_check.outputs.pr_number }}
           EXPECTED_HEAD_SHA: ${{ steps.create_check.outputs.expected_head_sha }}
         run: |
@@ -175,9 +174,9 @@ jobs:
           node -e '
             const p = JSON.parse(process.argv[1]);
             if (p.state !== "OPEN" || p.baseRefName !== "main" ||
-                !/^intelligence\/github-native-[a-z0-9-]{1,48}$/.test(p.headRefName || "") ||
+                !/^intelligence\\/github-native-[a-z0-9-]{1,48}$/.test(p.headRefName || "") ||
                 p.headRefOid !== process.env.EXPECTED_HEAD_SHA) {
-              throw new Error("PR changed after verification; auto-merge refused");
+              throw new Error("PR changed after verification; verified status not recorded");
             }
           ' "$PR_JSON"
-          gh pr merge "$PR_NUMBER" --repo "${GITHUB_REPOSITORY}" --auto --squash --delete-branch
+          echo "Exact SHA verified; merge intentionally not performed."
