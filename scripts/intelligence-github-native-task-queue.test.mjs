@@ -254,6 +254,12 @@ test("an expired worker lease cannot write a late completion and is safely recla
   assert.deepEqual(late, { updated: false, reason: "lease_expired" });
   const recovered = recoverExpiredGithubNativeTaskLeases({ now: Date.now() });
   assert.deepEqual(recovered, [{ taskId: "task-001", status: "queued" }]);
+  assert.deepEqual(readdirSync("intelligence/github-native/tasks/leased"), []);
+  assert.deepEqual(readdirSync("intelligence/github-native/tasks/queued"), ["task-001.json"]);
+  const recoveredTask = JSON.parse(readFileSync("intelligence/github-native/tasks/queued/task-001.json", "utf8"));
+  assert.equal(recoveredTask.status, "queued");
+  assert.equal(recoveredTask.attempts, 1);
+  assert.equal(recoveredTask.lease_token, null);
   const secondClaim = claimNextGithubNativeTask({ now: Date.now(), leaseMs: 60_000 });
   assert.notEqual(secondClaim.lease_token, firstClaim.lease_token);
   assert.equal(completeGithubNativeTask("task-001", firstClaim.lease_token, {
