@@ -25,7 +25,7 @@ export function buildOperationalRiskReviewRecords({ baseSha, operationalRisks = 
   for (const risk of operationalRisks) {
     const code = risk?.code;
     const path = risk?.path;
-    if (!CODE.test(String(code || "")) || typeof path !== "string" || !path.trim() || path.length > 240) continue;
+    if (!CODE.test(String(code || "")) || typeof path !== "string" || !path.trim() || path.length > 240 || path.startsWith("/") || path.split(/[\\/]/).includes("..")) continue;
     const id = stableRiskId(code, path);
     if (seen.has(id)) continue;
     seen.add(id);
