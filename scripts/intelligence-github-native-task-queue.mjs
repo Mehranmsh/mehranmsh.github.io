@@ -17,7 +17,8 @@ export const TASK_ACTIONS = Object.freeze([
   "source_security_audit",
   "inspect_repository",
   "run_repository_tests",
-  "diagnostic_finding_inspection"
+  "diagnostic_finding_inspection",
+  "inspect_legacy_operational_risk"
 ]);
 const SHA = /^[a-f0-9]{40}$/;
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,95}$/;
@@ -178,6 +179,18 @@ function validatePayload(actionType, payload) {
          payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.sourceTargetPath)) return "invalid_exact_test_source_target_path";
     if (payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") &&
         payload.diagnostic.testTargetPath === undefined) return "missing_exact_test_target_path";
+    return null;
+  }
+  if (actionType === "inspect_legacy_operational_risk") {
+    const allowed = {
+      legacy_worker_automatic_ai_enabled_in_config: "wrangler.jsonc",
+      legacy_worker_d1_binding_configured: "wrangler.jsonc",
+      legacy_worker_scheduled_handler_d1_dependency: "worker.js"
+    };
+    if (keys.length !== 2 || keys.some(key => !["riskCode", "path"].includes(key)) ||
+        typeof payload.riskCode !== "string" || allowed[payload.riskCode] !== payload.path) {
+      return "invalid_legacy_operational_risk_scope";
+    }
     return null;
   }
   if (actionType === "run_repository_tests") {
