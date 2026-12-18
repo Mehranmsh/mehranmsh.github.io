@@ -76,7 +76,7 @@ const DISPOSITION_RULES = Object.freeze({
   resolved: { from: ["review_required", "acknowledged", "accepted_risk", "mitigated"] }
 });
 
-export function applyOperationalRiskDisposition({ root = "intelligence/github-native/review_required", riskId, decision, reviewer, expectedBaseSha, rationale, reviewedAt = new Date().toISOString() } = {}) {
+export function applyOperationalRiskDisposition({ root = "intelligence/github-native/review_required", riskId, decision, reviewer, expectedBaseSha, rationale, attestationNonce, reviewedAt = new Date().toISOString() } = {}) {
   if (typeof riskId !== "string" || !/^risk-[a-f0-9]{32}$/.test(riskId)) throw new TypeError("invalid_risk_id");
   if (typeof reviewer !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,133}$/.test(reviewer)) throw new TypeError("invalid_reviewer");
   if (!SHA.test(String(expectedBaseSha || ""))) throw new TypeError("expected_base_sha_required");
@@ -84,6 +84,7 @@ export function applyOperationalRiskDisposition({ root = "intelligence/github-na
   const rule = DISPOSITION_RULES[decision];
   if (!rule) throw new TypeError("invalid_review_decision");
   if (typeof rationale !== "string" || rationale.trim().length < 8 || rationale.length > 1000) throw new TypeError("review_rationale_required");
+  if (attestationNonce !== undefined && (typeof attestationNonce !== "string" || !/^[0-9a-fA-F-]{36}$/.test(attestationNonce))) throw new TypeError("invalid_attestation_nonce");
   ensureSafeDirectory(root);
   const path = join(root, riskId + ".json");
   const stat = lstatSync(path);
@@ -93,9 +94,12 @@ export function applyOperationalRiskDisposition({ root = "intelligence/github-na
   if (existing.latest_base_sha !== expectedBaseSha) throw new Error("stale_review_record_base_sha");
   if (!rule.from.includes(existing.status)) throw new Error("invalid_review_status_transition:" + existing.status + "->" + decision);
   const history = Array.isArray(existing.review_history) ? existing.review_history : [];
+  if (attestationNonce && history.some(item => item?.attestation_nonce === attestationNonce)) throw new Error("risk_review_attestation_replayed");
   const note = rationale.trim();
+  const auditEntry = { from: existing.status, to: decision, reviewer, rationale: note, reviewed_at: reviewedAt,
+    ...(attestationNonce ? { attestation_nonce: attestationNonce } : {}) };
   const next = { ...existing, status: decision, reviewed_at: reviewedAt, reviewed_by: reviewer, review_rationale: note,
-    review_history: [...history, { from: existing.status, to: decision, reviewer, rationale: note, reviewed_at: reviewedAt }].slice(-30) };
+    review_history: [...history, auditEntry].slice(-30) };
   const temporary = path + "." + randomUUID() + ".tmp";
   writeFileSync(temporary, JSON.stringify(next, null, 2) + "\n", { flag: "wx" });
   renameSync(temporary, path);
@@ -170,11 +174,12 @@ if (process.argv[1]?.endsWith("intelligence-github-native-risk-review.mjs")) {
   if (command === "record") {
     result = persistOperationalRiskReviewRecords({ reportPath: args[0], root });
   } else if (command === "disposition") {
-    result = applyOperationalRiskDisposition({ root, riskId: args[0], decision: args[1], reviewer: args[2], expectedBaseSha: args[3], rationale: args.slice(4).join(" ") });
+    if (!/^[0-9a-fA-F-]{36}$/.test(args[4] || "")) throw new TypeError("attestation_nonce_required");
+    result = applyOperationalRiskDisposition({ root, riskId: args[0], decision: args[1], reviewer: args[2], expectedBaseSha: args[3], attestationNonce: args[4], rationale: args.slice(5).join(" ") });
   } else if (command === "list") {
     result = listOperationalRiskReviews({ root });
   } else {
-    throw new Error("usage: risk-review.mjs list | record <diagnostics.json> | disposition <risk-id> <decision> <reviewer> <expected-base-sha> <rationale>");
+    throw new Error("usage: risk-review.mjs list | record <diagnostics.json> | disposition <risk-id> <decision> <reviewer> <expected-base-sha> <attestation-nonce> <rationale>");
   }
   process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 }
