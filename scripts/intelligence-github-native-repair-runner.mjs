@@ -388,6 +388,10 @@ export function quarantineConflictingRepairPush(entry, remoteSha) {
   return outcome;
 }
 
+export function extractRemoteBranchSha(output) {
+  return String(output || "").trim().split(/\\s+/)[0] || "";
+}
+
 export function reconcilePendingRepairPush(entry, remoteSha) {
   const checkpoint = validateRepairCheckpoint(entry, entry.mission?.repair_checkpoint);
   if (checkpoint.status !== "branch_push_pending") return "not_pending";
