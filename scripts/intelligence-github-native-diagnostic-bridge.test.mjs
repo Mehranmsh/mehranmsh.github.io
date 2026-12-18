@@ -426,6 +426,38 @@ test("bridges a missing CSS @import with its reference kind into the exact task 
   }
 });
 
+test("does not enqueue CSS url() findings into the @import create-file lane", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-css-url-bridge-"));
+  try {
+    process.chdir(root);
+    const result = buildDiagnosticInspectionTask({ runId: "7654323", diagnostics: {
+      baseSha: "f".repeat(40),
+      findingGroups: [{
+        rootCauseKey: "finding:css_asset_target_missing",
+        maxSeverity: "high",
+        findingCodes: ["css_asset_target_missing"],
+        affectedTargets: ["pages/home.html"],
+        findingTargets: [{
+          code: "css_asset_target_missing",
+          targetPath: "pages/home.html",
+          referencedTargetPath: "assets/images/missing.webp",
+          referenceSource: "./missing.webp",
+          referenceKind: "url",
+          referenceIndex: 1,
+          inlineStyleIndex: 2,
+          severity: "high"
+        }]
+      }]
+    }});
+    assert.equal(result.queued, false);
+    assert.equal(result.reason, "no_actionable_path_scoped_finding");
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("bridges a missing external HTML script with exact reference provenance for create-file verification", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-missing-script-bridge-"));
