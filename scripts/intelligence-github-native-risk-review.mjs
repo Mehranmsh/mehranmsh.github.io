@@ -92,10 +92,10 @@ export function applyOperationalRiskDisposition({ root = "intelligence/github-na
   const existing = JSON.parse(readFileSync(path, "utf8"));
   if (!existing || existing.id !== riskId || !REVIEW_STATUSES.has(existing.status)) throw new Error("review_record_identity_mismatch");
   if (existing.latest_base_sha !== expectedBaseSha) throw new Error("stale_review_record_base_sha");
-  if (!rule.from.includes(existing.status)) throw new Error("invalid_review_status_transition:" + existing.status + "->" + decision);
-  const history = Array.isArray(existing.review_history) ? existing.review_history : [];
   const usedNonces = Array.isArray(existing.used_attestation_nonces) ? existing.used_attestation_nonces : [];
   if (attestationNonce && usedNonces.includes(attestationNonce)) throw new Error("risk_review_attestation_replayed");
+  if (!rule.from.includes(existing.status)) throw new Error("invalid_review_status_transition:" + existing.status + "->" + decision);
+  const history = Array.isArray(existing.review_history) ? existing.review_history : [];
   const note = rationale.trim();
   const auditEntry = { from: existing.status, to: decision, reviewer, rationale: note, reviewed_at: reviewedAt,
     ...(attestationNonce ? { attestation_nonce: attestationNonce } : {}) };
