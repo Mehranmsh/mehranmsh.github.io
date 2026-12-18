@@ -11038,9 +11038,15 @@ export default {
           console.warn("INTELLIGENCE_RISK_REVIEW_DISPATCH_FAILED", outcome, "http_" + response.status);
           return error("Risk review workflow was not dispatched (" + outcome + "). No disposition was recorded.", response.status === 401 || response.status === 403 ? 503 : 502);
         }
-        await writeAdminAudit(env, admin, "intelligence_risk_review_disposition_dispatched", "intelligence_risk_review", riskId,
-          JSON.stringify({ decision, expectedBaseSha }));
-        return json({ success: true, dispatched: true, riskId, decision, expectedBaseSha,
+        let auditLogged = true;
+        try {
+          await writeAdminAudit(env, admin, "intelligence_risk_review_disposition_dispatched", "intelligence_risk_review", riskId,
+            JSON.stringify({ decision, expectedBaseSha }));
+        } catch (auditError) {
+          auditLogged = false;
+          console.warn("INTELLIGENCE_RISK_REVIEW_AUDIT_WRITE_FAILED", "dispatch_accepted");
+        }
+        return json({ success: true, dispatched: true, auditLogged, riskId, decision, expectedBaseSha,
           message: "Review request dispatched. The durable status changes only after the GitHub workflow completes successfully." }, 202);
       }
 
