@@ -175,7 +175,7 @@ jobs:
         if: steps.enqueue_diagnostic_task.outcome == 'success'
         run: |
           set -euo pipefail
-          node scripts/intelligence-github-native-risk-review.mjs "$RUNNER_TEMP/github-native-diagnostics.json" | tee "$RUNNER_TEMP/github-native-risk-review.json"
+          node scripts/intelligence-github-native-risk-review.mjs record "$RUNNER_TEMP/github-native-diagnostics.json" | tee "$RUNNER_TEMP/github-native-risk-review.json"
           echo "## Operational risks awaiting human review" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/github-native-risk-review.json" >> "$GITHUB_STEP_SUMMARY"
 
