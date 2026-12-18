@@ -343,6 +343,12 @@ function finishGithubNativeTask(taskId, leaseToken, status, result = {}) {
   if (!Number.isFinite(leaseExpiry) || leaseExpiry <= Date.now()) {
     return { updated: false, reason: "lease_expired" };
   }
+  const existingTerminal = ["completed", "failed"].find(terminalStatus =>
+    existsSync(join(dir(terminalStatus), taskId + ".json"))
+  );
+  if (existingTerminal) {
+    return { updated: false, reason: "terminal_record_exists", terminalStatus: existingTerminal };
+  }
   const safeResult = JSON.parse(JSON.stringify(result));
   if (JSON.stringify(safeResult).length > 20_000) throw new TypeError("task_result_too_large");
   const completed = {
