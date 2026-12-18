@@ -19,6 +19,28 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   if (!/^[0-9]{1,24}$/.test(String(runId || ""))) return { queued: false, reason: "invalid_run_id" };
   const baseSha = diagnostics?.baseSha || "";
   if (!/^[a-f0-9]{40}$/.test(baseSha)) return { queued: false, reason: "invalid_base_sha" };
+  const operationalRiskPaths = {
+    legacy_worker_automatic_ai_enabled_in_config: "wrangler.jsonc",
+    legacy_worker_d1_binding_configured: "wrangler.jsonc",
+    legacy_worker_scheduled_handler_d1_dependency: "worker.js"
+  };
+  const operationalRisks = Array.isArray(diagnostics?.operationalRisks)
+    ? diagnostics.operationalRisks.filter(risk =>
+        operationalRiskPaths[risk?.code] === risk?.path)
+    : [];
+  const riskResults = [];
+  for (const risk of operationalRisks) {
+    const task = createGithubNativeTask({
+      id: "risk-" + runId + "-" + risk.code.replaceAll("_", "-"),
+      idempotency_key: "operational-risk-inspection:" + baseSha + ":" + risk.code,
+      title: "Inspect legacy operational risk " + risk.code,
+      objective: "Read-only inspection of a fixed legacy configuration risk at the exact base SHA.",
+      action_type: "inspect_legacy_operational_risk",
+      payload: { riskCode: risk.code, path: risk.path },
+      base_sha: baseSha, max_attempts: 2
+    });
+    riskResults.push(enqueueGithubNativeTask(task));
+  }
   const groups = Array.isArray(diagnostics?.findingGroups) ? diagnostics.findingGroups : [];
   const deterministicCodes = new Set([
     "standalone_debugger_statement", "single_trailing_whitespace_line",
@@ -272,7 +294,10 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     results.push(enqueueGithubNativeTask(task));
   }
   return {
-    queued: results.some(result => result.created),
+    operational_risks_considered: operationalRisks.length,
+    operational_risk_tasks_queued: riskResults.filter(result => result.created).length,
+    operational_risk_task_ids: riskResults.map(result => result.taskId),
+    queued: results.some(result => result.created) || riskResults.some(result => result.created),
     duplicate: results.every(result => result.duplicate),
     task_ids: results.map(result => result.taskId),
     statuses: results.map(result => result.status),
