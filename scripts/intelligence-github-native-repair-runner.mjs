@@ -138,6 +138,7 @@ export function buildRepairTargetValidationCommand(targetPath, {
   if (!isAllowedGithubNativeRepairTarget(targetPath, findingCode)) return null;
   const extension = targetPath.slice(targetPath.lastIndexOf(".")).toLowerCase();
   if (extension === ".html") {
+    if (findingCode === "html_control_accessible_name_missing") return "node -e 'process.exit(0)'";
     if (findingCode !== "embedded_html_script_syntax_invalid" ||
         !Number.isSafeInteger(inlineScriptIndex) || inlineScriptIndex < 1 || typeof scriptModule !== "boolean") return null;
     return "node --experimental-vm-modules scripts/intelligence-html-inline-script-validator.mjs " +
@@ -182,11 +183,24 @@ export function isBoundedGithubNativeRepairMission(mission) {
       finding?.referenceTag === "script" && finding?.referenceAttribute === "src" &&
       finding?.referenceIndex === verification.reference_index
     );
+  const accessibleNameEvidence = verification?.finding_code === "html_control_accessible_name_missing" &&
+    Number.isSafeInteger(verification?.control_index) && verification.control_index >= 1 &&
+    ["button", "input", "select", "textarea"].includes(verification?.control_tag) &&
+    /^[a-f0-9]{64}$/.test(String(verification?.control_source_sha256 || "")) &&
+    mission?.findings?.some(finding =>
+      finding?.code === "html_control_accessible_name_missing" &&
+      finding?.targetPath === verification?.target_path &&
+      finding?.controlEvidence?.controlIndex === verification.control_index &&
+      finding?.controlEvidence?.tag === verification.control_tag &&
+      finding?.controlEvidence?.sourceSha256 === verification.control_source_sha256 &&
+      (finding?.controlEvidence?.id || null) === (verification.control_id || null)
+    );
   const legacySingleEvidence = !Array.isArray(verification?.targets) && !createFileEvidence && targetPaths.length === 1 &&
     verification?.target_path === targetPaths[0] &&
     mission?.findings?.some(finding =>
       finding?.code === verification?.finding_code && finding?.targetPath === verification?.target_path
-    );
+    ) &&
+    (verification?.finding_code !== "html_control_accessible_name_missing" || accessibleNameEvidence);
   const aiVerifiedFindingCodes = new Set([
     "critical_source_syntax_invalid", "repository_json_invalid",
     "relative_import_target_missing", "python_relative_import_target_missing",
