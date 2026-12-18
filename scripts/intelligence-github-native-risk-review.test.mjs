@@ -20,7 +20,7 @@ test("builds stable human-review records with exact diagnostic SHA provenance", 
       { code: "unsafe", path: "../outside" }
     ]
   });
-  assert.equal(records.length, 1);
+  assert.equal(records.length, 2);
   assert.match(records[0].id, /^risk-[a-f0-9]{32}$/);
   assert.equal(records[0].status, "review_required");
   assert.equal(records[0].latest_base_sha, baseSha);
