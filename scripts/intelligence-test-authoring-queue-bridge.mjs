@@ -47,15 +47,18 @@ export function reconcileTestAuthoringMissionStatuses(missionState, queue, recon
     .map(item => [item.missionId, item]));
   let changed = 0;
   for (const mission of missionState.missions) {
-    if (!mission || typeof mission.id !== "string" || mission.status === "superseded") continue;
+    if (!mission || typeof mission.id !== "string") continue;
     const record = byId.get(mission.id);
     if (!record) continue;
     const nextStatus = ["queued", "awaiting_merge", "completed", "failed"].includes(record.status)
       ? record.status : null;
     if (!nextStatus || mission.status === nextStatus) continue;
-    mission.status = nextStatus;
+    mission.queueStatus = nextStatus;
+    if (mission.status !== "superseded") mission.status = nextStatus;
     mission.queueUpdatedAt = String(record.updatedAt || record.finishedAt || reconciledAt).slice(0, 40);
     if (typeof record.lastError === "string") mission.queueLastError = record.lastError.slice(0, 160);
+    if (typeof record.baseSha === "string") mission.queueBaseSha = record.baseSha;
+    if (Number.isSafeInteger(record.attempts)) mission.queueAttempts = record.attempts;
     if (typeof record.prUrl === "string") mission.prUrl = record.prUrl;
     if (Number.isSafeInteger(record.prNumber)) mission.prNumber = record.prNumber;
     if (typeof record.finishedAt === "string") mission.finishedAt = record.finishedAt;
