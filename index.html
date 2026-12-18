@@ -3199,7 +3199,7 @@ message.textContent="Company data could not be loaded: "+error.message+". Sign i
 message.className="notice warn";
 $("intelligenceProjectsList").textContent="Project information is unavailable until the protected session is restored.";
 $("intelProjects").textContent=$("intelUsers").textContent=$("intelActiveUsers").textContent=$("intelOpenReports").textContent="—";
-}finally{$("refreshIntelligenceBtn").disabled=false;loadIntelligenceTasks()}
+}finally{$("refreshIntelligenceBtn").disabled=false;loadIntelligenceTasks();loadIntelligenceRiskReviews()}
 }
 
 async function loadIntelligencePlanHistory(){
@@ -3536,7 +3536,6 @@ status.className="notice";
 try{
 const data=await api("/intelligence/tasks");
 renderIntelligenceTasks(data.tasks||[]);
-  await loadIntelligenceRiskReviews();
 status.textContent=(data.tasks||[]).length+" recent tasks loaded. Pre-authorized read-only reports and quality checks run automatically; sensitive actions require approval.";
 status.className="notice success";
 await loadIntelligenceSchedulerRuns();
