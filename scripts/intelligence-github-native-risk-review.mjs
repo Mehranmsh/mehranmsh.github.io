@@ -95,7 +95,7 @@ export function applyOperationalRiskDisposition({ root = "intelligence/github-na
   const next = { ...existing, status: decision, reviewed_at: reviewedAt, reviewed_by: reviewer, review_rationale: note,
     review_history: [...history, { from: existing.status, to: decision, reviewer, rationale: note, reviewed_at: reviewedAt }].slice(-30) };
   const temporary = path + "." + randomUUID() + ".tmp";
-  writeFileSync(temporary, JSON.stringify(next, null, 2) + "\\n", { flag: "wx" });
+  writeFileSync(temporary, JSON.stringify(next, null, 2) + "\n", { flag: "wx" });
   renameSync(temporary, path);
   return { success: true, id: riskId, status: decision, reviewed_by: reviewer, reviewed_at: reviewedAt };
 }
