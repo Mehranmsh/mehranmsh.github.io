@@ -1,6 +1,6 @@
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { extractCssAssetReferences } from "./intelligence-github-native-tick.mjs";
+import { extractCssAssetReferences, extractInlineHtmlStyles } from "./intelligence-github-native-tick.mjs";
 
 function fail(code) {
   process.stderr.write(code + "\n");
@@ -28,11 +28,16 @@ function safeRegularFile(root, filePath) {
 }
 
 try {
-  const [targetPath, ownerPath, referenceSource, rawIndex] = process.argv.slice(2);
+  const [targetPath, ownerPath, referenceSource, rawIndex, rawInlineStyleIndex] = process.argv.slice(2);
   const referenceIndex = Number(rawIndex);
+  const inlineStyleIndex = rawInlineStyleIndex === undefined || rawInlineStyleIndex === "" ? null : Number(rawInlineStyleIndex);
+  const htmlOwner = /\.html?$/i.test(String(ownerPath || ""));
   if (!targetPath || !ownerPath || !referenceSource ||
       !Number.isSafeInteger(referenceIndex) || referenceIndex < 1 ||
-      !/\.css$/i.test(targetPath) || !/\.css$/i.test(ownerPath) ||
+      (htmlOwner
+        ? !Number.isSafeInteger(inlineStyleIndex) || inlineStyleIndex < 1
+        : !/\.css$/i.test(ownerPath) || inlineStyleIndex !== null) ||
+      !/\.css$/i.test(targetPath) ||
       !/\.css$/i.test(referenceSource) || /[\u0000-\u0020?#%\\]/.test(referenceSource) ||
       referenceSource.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(referenceSource)) {
     throw new Error("css_import_validation_arguments_invalid");
@@ -41,12 +46,21 @@ try {
   const targetAbsolute = safeRegularFile(root, targetPath);
   const ownerAbsolute = safeRegularFile(root, ownerPath);
   const ownerSource = readFileSync(ownerAbsolute, "utf8");
-  const references = extractCssAssetReferences([ownerPath], () => ownerSource);
+  const references = htmlOwner
+    ? (() => {
+        const styles = extractInlineHtmlStyles([ownerPath], () => ownerSource);
+        const selected = styles.find(item => item.inlineStyleIndex === inlineStyleIndex);
+        return selected
+          ? extractCssAssetReferences([selected.path], () => selected.source)
+          : [];
+      })()
+    : extractCssAssetReferences([ownerPath], () => ownerSource);
   const exact = references.find(reference =>
     reference.referenceKind === "import" &&
     reference.index === referenceIndex &&
     reference.source === referenceSource &&
-    reference.targetPath === targetPath
+    reference.targetPath === targetPath &&
+    (htmlOwner ? reference.inlineStyleIndex === inlineStyleIndex : reference.inlineStyleIndex == null)
   );
   if (!exact) throw new Error("exact_css_import_not_found");
   const css = readFileSync(targetAbsolute, "utf8");
