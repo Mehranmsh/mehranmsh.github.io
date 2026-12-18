@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { enqueueGithubNativeMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding, listGithubNativeMissions, GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_COMPLETED_DIR } from "./intelligence-github-native-queue.mjs";
 import { readdirSync } from "node:fs";
+import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 
 test("diagnostic queue claimant skips bounded repair missions", () => {
   const previous = process.cwd();
@@ -589,6 +590,7 @@ test("canonicalizes batch target evidence to the exact patch target order", () =
   };
   const result = buildGithubNativeSelfRepairMission({ baseSha, findings, diagnosticVerification: verification });
   assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
   assert.deepEqual(result.mission.scope.patch_target_paths, ["scripts/Z-first.mjs", "scripts/a-last.mjs"]);
   assert.deepEqual(
     result.mission.diagnostic_verification.targets.map(target => target.target_path),
