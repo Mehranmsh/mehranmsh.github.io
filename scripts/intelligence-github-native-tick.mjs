@@ -32,6 +32,23 @@ export function resolveCachedGithubNativeDiagnostics(report, baseSha) {
       !Array.isArray(diagnostics.operationalRisks) || diagnostics.baseSha && diagnostics.baseSha !== baseSha) return null;
   return diagnostics;
 }
+export function resolveReadOnlyOperationalRiskInspection(taskResult, { baseSha } = {}) {
+  const evidence = taskResult?.result?.evidence;
+  const allowedRiskPaths = {
+    legacy_worker_automatic_ai_enabled_in_config: "wrangler.jsonc",
+    legacy_worker_d1_binding_configured: "wrangler.jsonc",
+    legacy_worker_scheduled_handler_d1_dependency: "worker.js"
+  };
+  if (taskResult?.executed !== true || taskResult?.status !== "completed" ||
+      taskResult?.result?.success !== true || evidence?.verified !== true ||
+      evidence?.inspectionOnly !== true ||
+      evidence?.observation !== "read_only_configuration_evidence" ||
+      evidence?.baseSha !== baseSha ||
+      allowedRiskPaths[evidence?.riskCode] !== evidence?.path ||
+      !/^[a-f0-9]{64}$/.test(String(evidence?.sourceSha256 || ""))) return null;
+  return { status: "inspected_read_only", inspectionOnly: true, baseSha,
+    riskCode: evidence.riskCode, evidence };
+}
 export const GITHUB_NATIVE_SOURCE_SCAN_LIMIT = Number.POSITIVE_INFINITY;
 
 export function buildRepositorySourceScanPlan(sourceFiles = [], embeddedScripts = []) {
@@ -2338,23 +2355,9 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     });
   }
   const healthy = observed.findings.length === 0 && observed.operationalRisks.length === 0;
-  const riskEvidence = options.diagnosticTaskResult?.result?.evidence;
-  const allowedRiskPaths = {
-    legacy_worker_automatic_ai_enabled_in_config: "wrangler.jsonc",
-    legacy_worker_d1_binding_configured: "wrangler.jsonc",
-    legacy_worker_scheduled_handler_d1_dependency: "worker.js"
-  };
-  const operationalRiskInspection =
-    options.diagnosticTaskResult?.executed === true &&
-    options.diagnosticTaskResult?.status === "completed" &&
-    options.diagnosticTaskResult?.result?.success === true &&
-    riskEvidence?.verified === true && riskEvidence?.inspectionOnly === true &&
-    riskEvidence?.observation === "read_only_configuration_evidence" &&
-    riskEvidence?.baseSha === baseSha &&
-    allowedRiskPaths[riskEvidence?.riskCode] === riskEvidence?.path
-      ? { status: "inspected_read_only", inspectionOnly: true, baseSha,
-          riskCode: riskEvidence.riskCode, evidence: riskEvidence }
-      : null;
+  const operationalRiskInspection = resolveReadOnlyOperationalRiskInspection(
+    options.diagnosticTaskResult, { baseSha }
+  );
   const result = {
     success: true, mode: "github_native", healthy, baseSha,
     startedAt, finishedAt: new Date().toISOString(),
