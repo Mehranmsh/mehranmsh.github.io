@@ -1892,14 +1892,14 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
         !isAllowedInspectionPath(targetPath) || !/\.html$/i.test(targetPath) ||
         !Number.isSafeInteger(controlIndex) || controlIndex < 1 ||
         typeof controlTag !== "string" || !/^(?:input|select|textarea)$/i.test(controlTag) ||
-        (controlId !== undefined && typeof controlId !== "string") ||
+        (controlId !== undefined && controlId !== null && typeof controlId !== "string") ||
         !/^[a-f0-9]{64}$/.test(String(controlSourceSha256 || ""))) return null;
     const finding = findings.find(item => item?.code === code &&
       item?.targetPath === targetPath && item?.severity === "medium" &&
       Array.isArray(item.controlEvidence) && item.controlEvidence.some(control =>
         control?.controlIndex === controlIndex && control?.tag === controlTag &&
         control?.sourceSha256 === controlSourceSha256 &&
-        (controlId === undefined || control?.id === controlId)));
+        (controlId === undefined || controlId === null || control?.id === controlId)));
     const inspected = Array.isArray(evidence.files)
       ? evidence.files.find(file => file?.path === targetPath) : null;
     const check = verification.checks.find(item =>
