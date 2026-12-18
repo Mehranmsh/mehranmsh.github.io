@@ -1223,6 +1223,49 @@ test("test-authoring still rejects unified-diff context and deletion lines", asy
 });
 
 
+test("create-file generation accepts only the exact indexed inline HTML CSS import", async () => {
+  const targetPath = "pages/theme.css";
+  const ownerPath = "pages/home.html";
+  const ownerSource = '<style>.first { color: black; }</style>\n<style>@import "./theme.css";</style>\n';
+  const ownerSha256 = createHash("sha256").update(ownerSource, "utf8").digest("hex");
+  let aiCalls = 0;
+  const result = await generateCreateFileArtifact({
+    env: { MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED: "true" },
+    baseSha, targetPath,
+    objective: "Create the exact missing stylesheet imported by the second inline style block.",
+    createFileEvidence: {
+      ownerPath, ownerSha256, referenceSource: "./theme.css",
+      referenceTag: "css", referenceAttribute: "import", referenceKind: "import",
+      referenceIndex: 1, inlineStyleIndex: 2
+    },
+    runAI: async () => {
+      aiCalls++;
+      return {
+        ok: true, text: JSON.stringify({
+          summary: "Create the missing inline stylesheet",
+          content: ".theme { color: blue; }"
+        }), model: "test-model", provider: "test"
+      };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.includes("pages/home.html")) return new Response(ownerSource, { status: 200 });
+      if (value.includes("pages/theme.css")) return new Response("", { status: 404 });
+      throw new Error("Unexpected URL " + value);
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.artifact.createFile.ownerPath, ownerPath);
+  assert.equal(result.artifact.createFile.inlineStyleIndex, 2);
+  assert.equal(aiCalls, 1);
+});
+
 test("create-file generation requires the exact parsed script src occurrence", async () => {
   const targetPath = "assets/js/missing-entry.js";
   const ownerPath = "index.html";
