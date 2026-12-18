@@ -17,7 +17,7 @@ import { buildDeterministicRepairBatch } from "./intelligence-deterministic-repa
 import { applyValidatedCreateFileInMemory, applyValidatedPatchInMemory, applyValidatedPatchesInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { validateInlineHtmlScriptPatch } from "./intelligence-html-inline-script-validator.mjs";
-import { extractExternalHtmlScripts } from "./intelligence-github-native-tick.mjs";
+import { extractExternalHtmlScripts, extractCssAssetReferences, extractInlineHtmlStyles } from "./intelligence-github-native-tick.mjs";
 import { generateGithubNativeAIProposal, safeWorkerDiagnostic } from "./intelligence-github-native-ai-transport.mjs";
 import {
   GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR,
@@ -216,26 +216,39 @@ export function isBoundedGithubNativeRepairMission(mission) {
   const verifiedTargets = Array.isArray(verification?.targets) ? verification.targets : [{
     target_path: verification?.target_path, finding_code: verification?.finding_code
   }];
+  const createEvidence = mission?.scope?.create_file_evidence;
+  const cssImportCreate = verification?.finding_code === "css_asset_target_missing" &&
+    verification?.reference_kind === "import" && createEvidence?.reference_kind === "import" &&
+    createEvidence?.reference_tag === "css" && createEvidence?.reference_attribute === "import" &&
+    /\.css$/i.test(String(targetPaths[0] || "")) &&
+    /\.css$/i.test(String(verification?.reference_source || "")) &&
+    /\.(?:css|html?)$/i.test(String(createEvidence?.owner_path || "")) &&
+    (/\.html?$/i.test(String(createEvidence?.owner_path || ""))
+      ? Number.isSafeInteger(createEvidence?.inline_style_index) && createEvidence.inline_style_index >= 1
+      : createEvidence?.inline_style_index === undefined);
+  const scriptCreate = verification?.finding_code === "html_script_target_missing" &&
+    createEvidence?.reference_tag === "script" && createEvidence?.reference_attribute === "src";
   const createFileEvidence = mission?.scope?.operation === "create_file" &&
-    verification?.finding_code === "html_script_target_missing" &&
-    targetPaths.length === 1 &&
-    mission?.scope?.create_file_evidence?.owner_path === verification?.target_path &&
-    mission?.scope?.create_file_evidence?.owner_sha256 === verification?.owner_sha256 &&
-    mission?.scope?.create_file_evidence?.reference_source === verification?.reference_source &&
-    mission?.scope?.create_file_evidence?.reference_tag === "script" &&
-    mission?.scope?.create_file_evidence?.reference_attribute === "src" &&
-    mission?.scope?.create_file_evidence?.reference_index === verification?.reference_index &&
+    targetPaths.length === 1 && (scriptCreate || cssImportCreate) &&
+    createEvidence?.owner_path === verification?.target_path &&
+    createEvidence?.owner_sha256 === verification?.owner_sha256 &&
+    createEvidence?.reference_source === verification?.reference_source &&
+    createEvidence?.reference_index === verification?.reference_index &&
+    createEvidence?.reference_kind === verification?.reference_kind &&
+    createEvidence?.inline_style_index === verification?.inline_style_index &&
     verification?.referenced_target_path === targetPaths[0] &&
     /^[a-f0-9]{64}$/.test(String(verification?.owner_sha256 || "")) &&
     typeof verification?.reference_source === "string" &&
     Number.isSafeInteger(verification?.reference_index) && verification.reference_index >= 1 &&
     mission?.findings?.some(finding =>
-      finding?.code === "html_script_target_missing" &&
-      finding?.targetPath === verification.target_path &&
+      finding?.code === verification.finding_code && finding?.targetPath === verification.target_path &&
       finding?.referencedTargetPath === targetPaths[0] &&
       finding?.referenceSource === verification.reference_source &&
-      finding?.referenceTag === "script" && finding?.referenceAttribute === "src" &&
-      finding?.referenceIndex === verification.reference_index
+      finding?.referenceIndex === verification.reference_index &&
+      (cssImportCreate
+        ? finding?.referenceKind === "import" &&
+          (finding?.inlineStyleIndex || undefined) === (verification?.inline_style_index || undefined)
+        : finding?.referenceTag === "script" && finding?.referenceAttribute === "src")
     );
   const accessibleNameEvidence = verification?.finding_code === "html_control_accessible_name_missing" &&
     Number.isSafeInteger(verification?.control_index) && verification.control_index >= 1 &&
@@ -809,11 +822,14 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     if (createFileOperation) {
       const evidence = mission.scope?.create_file_evidence;
       const ownerPath = evidence?.owner_path;
-      if (mission.diagnostic_verification?.finding_code !== "html_script_target_missing" ||
+      const cssImportCreate = mission.diagnostic_verification?.finding_code === "css_asset_target_missing";
+      if ((!cssImportCreate && mission.diagnostic_verification?.finding_code !== "html_script_target_missing") ||
           targetPaths.length !== 1 || typeof ownerPath !== "string" ||
           ownerPath !== mission.diagnostic_verification?.target_path ||
-          !isAllowedPatchPath(ownerPath) || !/\.html?$/i.test(ownerPath) ||
-          isTestSourcePath(ownerPath)) throw new Error("create_file_owner_scope_invalid");
+          !isAllowedPatchPath(ownerPath) ||
+          !(cssImportCreate ? /\.(?:css|html?)$/i.test(ownerPath) : /\.html?$/i.test(ownerPath)) ||
+          (cssImportCreate ? !/\.css$/i.test(targetPath) : !/\.(?:mjs|js)$/i.test(targetPath)) ||
+          isTestSourcePath(ownerPath) || isTestSourcePath(targetPath)) throw new Error("create_file_owner_scope_invalid");
       const ownerCheckoutPath = assertNoSymlinkPathComponents(checkoutRoot, ownerPath);
       const ownerRealPath = realpathSync(ownerCheckoutPath);
       const ownerSource = readFileSync(ownerRealPath, "utf8");
@@ -822,11 +838,27 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
           ownerSha256 !== mission.diagnostic_verification?.owner_sha256) {
         throw new Error("create_file_owner_hash_mismatch");
       }
-      const matchingReference = extractExternalHtmlScripts([ownerPath], () => ownerSource).find(script =>
-        script.index === evidence.reference_index &&
-        script.source === evidence.reference_source &&
-        script.targetPath === targetPath
-      );
+      const matchingReference = cssImportCreate
+        ? (() => {
+            if (/\.html?$/i.test(ownerPath)) {
+              const styles = extractInlineHtmlStyles([ownerPath], () => ownerSource);
+              return extractCssAssetReferences(styles.map(item => item.path),
+                path => styles.find(item => item.path === path)?.source || "")
+                .find(reference => reference.referenceKind === "import" &&
+                  reference.index === evidence.reference_index &&
+                  reference.source === evidence.reference_source &&
+                  reference.targetPath === targetPath &&
+                  (reference.inlineStyleIndex || undefined) === (evidence.inline_style_index || undefined));
+            }
+            return extractCssAssetReferences([ownerPath], () => ownerSource)
+              .find(reference => reference.referenceKind === "import" &&
+                reference.index === evidence.reference_index &&
+                reference.source === evidence.reference_source && reference.targetPath === targetPath);
+          })()
+        : extractExternalHtmlScripts([ownerPath], () => ownerSource).find(script =>
+            script.index === evidence.reference_index && script.source === evidence.reference_source &&
+            script.targetPath === targetPath
+          );
       if (!matchingReference) throw new Error("create_file_reference_evidence_mismatch");
       const targetCheckoutPath = inspectSafeCreateFileTargetPath(checkoutRoot, targetPath);
       if (existsSync(targetCheckoutPath)) throw new Error("create_target_already_exists");
@@ -867,7 +899,12 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
           referenceSource: createEvidence.reference_source,
           referenceTag: createEvidence.reference_tag,
           referenceAttribute: createEvidence.reference_attribute,
-          referenceIndex: createEvidence.reference_index
+          referenceIndex: createEvidence.reference_index,
+          ...(createEvidence.reference_kind === "import" ? {
+            referenceKind: "import",
+            ...(Number.isSafeInteger(createEvidence.inline_style_index)
+              ? { inlineStyleIndex: createEvidence.inline_style_index } : {})
+          } : {})
         } } : {}),
         attempt: Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0
       });
@@ -917,6 +954,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
             referenceTag: proposal.createFile?.referenceTag,
             referenceAttribute: proposal.createFile?.referenceAttribute,
             referenceIndex: proposal.createFile?.referenceIndex,
+            ...(proposal.createFile?.referenceKind ? { referenceKind: proposal.createFile.referenceKind } : {}),
+            ...(proposal.createFile?.inlineStyleIndex !== undefined ? { inlineStyleIndex: proposal.createFile.inlineStyleIndex } : {}),
             content: proposal.createFile?.content
           }
         })
