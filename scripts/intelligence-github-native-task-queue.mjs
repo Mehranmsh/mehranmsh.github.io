@@ -339,6 +339,10 @@ function finishGithubNativeTask(taskId, leaseToken, status, result = {}) {
   if (!existsSync(path)) return { updated: false, reason: "lease_not_found" };
   const task = readJson(path);
   if (task.lease_token !== leaseToken) return { updated: false, reason: "lease_token_mismatch" };
+  const leaseExpiry = Date.parse(task.lease_expires_at || "");
+  if (!Number.isFinite(leaseExpiry) || leaseExpiry <= Date.now()) {
+    return { updated: false, reason: "lease_expired" };
+  }
   const safeResult = JSON.parse(JSON.stringify(result));
   if (JSON.stringify(safeResult).length > 20_000) throw new TypeError("task_result_too_large");
   const completed = {
