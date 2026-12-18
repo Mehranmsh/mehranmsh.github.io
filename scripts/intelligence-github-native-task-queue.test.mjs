@@ -28,6 +28,11 @@ function isolated(run) {
 test("task envelope rejects D1, AI, and unallowlisted actions", () => {
   const valid = task();
   assert.equal(validateGithubNativeTask(valid).valid, true);
+  const unnamedControl = task({
+    action_type: "diagnostic_finding_inspection",
+    payload: { ...valid.payload, diagnostic: { ...valid.payload.diagnostic, controlId: null } }
+  });
+  assert.equal(validateGithubNativeTask(unnamedControl).valid, true);
   assert.equal(validateGithubNativeTask({ ...valid, requires_d1: true }).reason, "quota_policy_violation");
   assert.equal(validateGithubNativeTask({ ...valid, requires_ai: true }).reason, "quota_policy_violation");
   assert.equal(validateGithubNativeTask({ ...valid, action_type: "service_health_report" }).reason, "action_not_allowlisted");
