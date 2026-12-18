@@ -261,7 +261,11 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
           // Keep immutable evidence in the same canonical order as
           // scope.patch_target_paths; the repair runner validates by index.
           targets: [...diagnosticVerification.targets]
-            .sort((left, right) => String(left?.target_path || "").localeCompare(String(right?.target_path || "")))
+            .sort((left, right) => {
+              const leftPath = String(left?.target_path || "");
+              const rightPath = String(right?.target_path || "");
+              return leftPath < rightPath ? -1 : (leftPath > rightPath ? 1 : 0);
+            })
             .map(target => ({
               target_path: target.target_path,
               finding_code: target.finding_code,
