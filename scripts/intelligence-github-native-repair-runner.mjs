@@ -90,7 +90,7 @@ function validateHtmlControlAccessibleNamePatch(originalHtml, patchedHtml, evide
       }
       if (attrs.has("hidden") || attrs.get("aria-hidden") === "true" ||
           (match[2].toLowerCase() === "input" && attrs.get("type") === "hidden")) continue;
-      controls.push({ tag: match[2].toLowerCase(), attrs, opening: match[0] });
+      controls.push({ tag: match[2].toLowerCase(), attrs, opening: match[0], offset: match.index });
     }
     return controls;
   };
