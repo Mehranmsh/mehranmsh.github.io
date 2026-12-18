@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildTestContent, buildIsolatedTestDiagnostics, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions } from "./intelligence-test-authoring-executor.mjs";
+import { compactTestAuthoringQueue } from "./intelligence-test-authoring-queue-bridge.mjs";
 
 const SHA="b".repeat(40);
 const PATH="scripts/example.test.mjs";
@@ -160,4 +161,14 @@ test("backfills exact head SHA for legacy queue records only from their mission-
   assert.equal(mission.prHeadSha,head);
   assert.equal(mission.status,"completed");
   assert.ok(mission.prHeadShaBackfilledAt);
+});
+
+
+test("compacts completed and failed missions into bounded history while retaining active missions",()=>{
+  const completed={missionId:"evolution-aaaaaaaaaaaaaaaa",status:"completed"};
+  const failed={missionId:"evolution-bbbbbbbbbbbbbbbb",status:"failed"};
+  const active={missionId:"evolution-cccccccccccccccc",status:"awaiting_merge"};
+  const queue=compactTestAuthoringQueue({schemaVersion:1,missions:[completed,failed,active],history:[]});
+  assert.deepEqual(queue.missions,[active]);
+  assert.deepEqual(queue.history,[completed,failed]);
 });
