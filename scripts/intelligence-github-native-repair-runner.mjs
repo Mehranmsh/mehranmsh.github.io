@@ -567,7 +567,7 @@ export function parseVerifiedRepairPullRequestUrl(value) {
   return { url: "https://github.com/Mehranmsh/mehranmsh.github.io/pull/" + number, number };
 }
 
-export function selectVerifiedExistingRepairPullRequest(stdout, expectedHeadBranch) {
+export function selectVerifiedExistingRepairPullRequest(stdout, expectedHeadBranch, expectedHeadSha = "") {
   let listed;
   try { listed = JSON.parse(String(stdout || "[]")); }
   catch { throw new Error("pull_request_lookup_unverified"); }
@@ -581,6 +581,7 @@ export function selectVerifiedExistingRepairPullRequest(stdout, expectedHeadBran
   const candidate = listed[0];
   if (!candidate || typeof candidate !== "object" || Array.isArray(candidate) ||
       candidate.headRefName !== expectedHeadBranch || candidate.baseRefName !== "main" ||
+      (expectedHeadSha && (!/^[a-f0-9]{40}$/.test(expectedHeadSha) || candidate.headRefOid !== expectedHeadSha)) ||
       !["OPEN", "CLOSED", "MERGED"].includes(String(candidate.state || "").toUpperCase())) {
     throw new Error("pull_request_lookup_unverified");
   }
@@ -589,10 +590,10 @@ export function selectVerifiedExistingRepairPullRequest(stdout, expectedHeadBran
   return verified;
 }
 
-function createOrFindRepairPullRequest({ branch, missionId, baseSha, summary, targetPaths, aiRequired, testsPassed }) {
+function createOrFindRepairPullRequest({ branch, missionId, baseSha, summary, targetPaths, aiRequired, testsPassed, expectedHeadSha }) {
   const existing = run("gh", ["pr", "list", "--repo", REPOSITORY, "--head", branch,
-    "--state", "all", "--json", "url,number,headRefName,baseRefName,state"], { timeout: 60000 });
-  const found = selectVerifiedExistingRepairPullRequest(existing.stdout, branch);
+    "--state", "all", "--json", "url,number,headRefName,headRefOid,baseRefName,state"], { timeout: 60000 });
+  const found = selectVerifiedExistingRepairPullRequest(existing.stdout, branch, expectedHeadSha);
   let pr = found;
   if (!pr) {
     const body = [
@@ -696,7 +697,7 @@ function resumePushedRepairMission(entry) {
     branch: checkpoint.branch, missionId: entry.mission.id,
     baseSha: checkpoint.base_sha, summary: checkpoint.summary,
     targetPaths: checkpoint.target_paths, aiRequired: checkpoint.ai_required === true,
-    testsPassed: checkpoint.tests_passed
+    testsPassed: checkpoint.tests_passed, expectedHeadSha: checkpoint.branch_commit_sha
   });
   const outcome = {
     success: true, proposal_created: true, mission_id: entry.mission.id,
@@ -1193,7 +1194,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     persistQueuedMission(entry, mission);
     const prUrl = createOrFindRepairPullRequest({
       branch, missionId: mission.id, baseSha, summary: proposal.summary,
-      targetPaths, aiRequired, testsPassed: testEvidence.summary.passed
+      targetPaths, aiRequired, testsPassed: testEvidence.summary.passed,
+      expectedHeadSha: branchCommitSha
     });
 
     const outcome = {
