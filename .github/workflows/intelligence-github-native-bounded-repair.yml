@@ -300,7 +300,7 @@ jobs:
             const sha = String(result.branch_commit_sha || "").toLowerCase();
             const branch = String(result.branch || "");
             if (result.proposal_created !== true || !/^[a-f0-9]{40}$/.test(sha) ||
-                !/^intelligence\\/github-native-[a-z0-9-]{1,48}$/.test(branch)) {
+                !/^intelligence\/github-native-[a-z0-9-]{1,48}$/.test(branch)) {
               throw new Error("repair outcome lacks durable exact-commit provenance");
             }
             process.stdout.write(JSON.stringify({ number, sha, branch }));
@@ -312,6 +312,7 @@ jobs:
           PR_NUMBER="$(node -e 'process.stdout.write(String(JSON.parse(process.argv[1]).number))' "$REPAIR_IDENTITY")"
           EXPECTED_HEAD_SHA="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).sha)' "$REPAIR_IDENTITY")"
           EXPECTED_HEAD_BRANCH="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).branch)' "$REPAIR_IDENTITY")"
+          export EXPECTED_HEAD_SHA EXPECTED_HEAD_BRANCH
           PR_JSON="$(gh pr view "$PR_NUMBER" --repo "${GITHUB_REPOSITORY}" --json state,baseRefName,headRefName,headRefOid)"
           node -e '
             const p = JSON.parse(process.argv[1]);
