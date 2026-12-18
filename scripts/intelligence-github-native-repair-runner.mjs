@@ -855,7 +855,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         mission.ai_request_attempt = Math.min(10000, previousAttempt + 1);
         mission.ai_last_retry_reason = String(error?.code || "worker_request_failed").slice(0, 80);
         if (providerDiagnostic) mission.ai_last_provider_diagnostic = providerDiagnostic;
-        writeFileSync(entry.path, JSON.stringify({ ...mission, status: "queued" }, null, 2) + "\n");
+        persistQueuedMission(entry, mission);
       }
       return {
         success: false, skipped: true, deferred: true, queued: true,
