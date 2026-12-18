@@ -726,7 +726,7 @@ function resumePushedRepairMission(entry) {
 export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
   const lookup = lookupPullRequest || (number => {
     const result = run("gh", ["pr", "view", String(number), "--repo", REPOSITORY,
-      "--json", "state,mergedAt,url,headRefOid,headRefName,baseRefName,files"], { allowFailure: true, timeout: 60000 });
+      "--json", "state,mergedAt,url,headRefOid,headRefName,baseRefName,headRepository,files"], { allowFailure: true, timeout: 60000 });
     if (result.error || result.status !== 0) throw new Error("pull_request_state_unavailable");
     return JSON.parse(result.stdout || "{}");
   });
@@ -760,7 +760,7 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
     if (!/^[a-f0-9]{40}$/.test(expectedSha) ||
         !/^intelligence\/github-native-[a-z0-9-]{1,48}$/.test(expectedBranch) ||
         outcome.base_ref !== "main" || outcome.head_repository !== REPOSITORY ||
-        pr.headRefOid !== expectedSha || pr.headRefName !== expectedBranch ||
+        pr.headRepository?.nameWithOwner !== REPOSITORY || pr.headRefOid !== expectedSha || pr.headRefName !== expectedBranch ||
         pr.baseRefName !== "main" || expectedPaths.length < 1 ||
         actualPaths.length !== expectedPaths.length ||
         actualPaths.some((path, index) => path !== expectedPaths[index])) {
