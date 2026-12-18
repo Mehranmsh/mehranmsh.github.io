@@ -32,7 +32,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   for (const risk of operationalRisks) {
     const task = createGithubNativeTask({
       id: "risk-" + runId + "-" + risk.code.replaceAll("_", "-"),
-      idempotency_key: "operational-risk-inspection:" + baseSha + ":" + risk.code,
+      idempotency_key: "risk:" + baseSha + ":" + createHash("sha256").update(risk.code).digest("hex").slice(0, 16),
       title: "Inspect legacy operational risk " + risk.code,
       objective: "Read-only inspection of a fixed legacy configuration risk at the exact base SHA.",
       action_type: "inspect_legacy_operational_risk",
