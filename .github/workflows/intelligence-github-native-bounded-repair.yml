@@ -305,7 +305,7 @@ jobs:
                 !/^intelligence\/github-native-[a-z0-9-]{1,48}$/.test(branch) ||
                 paths.length < 1 || paths.length > 4 ||
                 !paths.every(path => typeof path === "string" &&
-                  isAllowedPatchPath(path).test(path) &&
+                  isAllowedPatchPath(path) &&
                   !path.split("/").some(part => !part || part === "." || part === ".."))) {
               throw new Error("repair outcome lacks bounded durable PR provenance");
             }
