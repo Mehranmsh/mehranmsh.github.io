@@ -895,7 +895,19 @@ test("resolver accepts exact same-SHA evidence for one unnamed HTML control only
     severity: "medium", code: findingCodes[0], targetPath,
     controlEvidence: [{ controlIndex: 2, tag: "input", id: "email", sourceSha256: controlEvidence.controlSourceSha256 }]
   }];
-  assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings })?.finding_code, findingCodes[0]);
+  const verification = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+  assert.equal(verification?.finding_code, findingCodes[0]);
+  const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
+  const planned = buildGithubNativeSelfRepairMission({
+    baseSha, findings, diagnosticVerification: verification
+  });
+  assert.equal(planned.skipped, false);
+  assert.equal(planned.mission.mode, "bounded_app_repair");
+  assert.equal(planned.mission.scope.patch_target_path, targetPath);
+  assert.equal(planned.mission.ai_required, true);
+  assert.equal(planned.mission.d1_required, false);
+  assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true);
   const forged = structuredClone(taskResult);
   forged.result.evidence.verification.checks[0].controlIndex = 3;
   assert.equal(resolveConfirmedGithubNativeDiagnostic(forged, { baseSha, findings }), null);
