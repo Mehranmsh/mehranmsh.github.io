@@ -840,3 +840,40 @@ test("durable mission inventory rejects symlinked directories and mission files"
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("confirmed local CSS @import becomes a runner-eligible create-file mission", async () => {
+  const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
+  const baseSha = "7".repeat(40);
+  const finding = {
+    severity: "high", code: "css_asset_target_missing",
+    targetPath: "assets/css/main.css",
+    referencedTargetPath: "assets/css/theme.css",
+    referenceSource: "./theme.css", referenceKind: "import",
+    referenceIndex: 2, inlineStyleIndex: null,
+    detail: "confirmed missing local CSS import"
+  };
+  const verification = {
+    status: "confirmed", base_sha: baseSha, target_path: finding.targetPath,
+    finding_code: finding.code, digest: "c".repeat(64),
+    referenced_target_path: finding.referencedTargetPath,
+    reference_source: finding.referenceSource, reference_kind: "import",
+    reference_index: finding.referenceIndex, owner_sha256: "d".repeat(64)
+  };
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [finding], diagnosticVerification: verification
+  });
+  assert.equal(classifyGithubNativeFinding(finding).lane, "create_file");
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.scope.operation, "create_file");
+  assert.equal(result.mission.scope.patch_target_path, finding.referencedTargetPath);
+  assert.equal(result.mission.scope.ai_patch_allowed, true);
+  assert.equal(result.mission.ai_required, true);
+  assert.equal(result.mission.scope.create_file_evidence.reference_kind, "import");
+  assert.equal(result.mission.scope.create_file_evidence.reference_attribute, "import");
+  assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
+  assert.equal(classifyGithubNativeFinding({
+    ...finding, referenceKind: "url", referenceSource: "./image.png",
+    referencedTargetPath: "assets/css/image.png"
+  }).lane, "manual_review");
+});
