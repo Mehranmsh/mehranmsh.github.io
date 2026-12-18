@@ -92,4 +92,7 @@ test("CSS create-file contract rejects url references, remote paths, and placeho
   assert.equal(validateCreateFileProposal({ ...cssBase, referenceSource: "https://example.com/theme.css" }).code, "reference_source_invalid");
   assert.equal(validateCreateFileProposal({ ...cssBase, content: "/* placeholder */" }).code, "css_content_not_implementable");
   assert.equal(validateCreateFileProposal({ ...cssBase, content: "@import './other.css';" }).code, "css_content_not_implementable");
+  assert.equal(validateCreateFileProposal({ ...cssBase, content: ".theme { background: url('./image.png'); }" }).code, "css_content_not_implementable");
+  assert.equal(validateCreateFileProposal({ ...cssBase, ownerPath: "pages/home.html", inlineStyleIndex: 0 }).code, "reference_identity_invalid");
+  assert.equal(validateCreateFileProposal({ ...cssBase, referenceKind: "url" }).code, "reference_identity_invalid");
 });
