@@ -1921,7 +1921,16 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     })).digest("hex");
     if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
     return { status: "confirmed", base_sha: baseSha,
-      target_path: targetPath, finding_code: code, digest: diagnostic.digest };
+      target_path: targetPath, finding_code: code, digest: diagnostic.digest,
+      control_index: controlIndex, control_tag: controlTag,
+      ...(controlId !== undefined ? { control_id: controlId } : {}),
+      control_source_sha256: controlSourceSha256,
+      ...(typeof finding.controlEvidence.find(control => control.controlIndex === controlIndex)?.type === "string"
+        ? { control_type: finding.controlEvidence.find(control => control.controlIndex === controlIndex).type } : {}),
+      ...(typeof finding.controlEvidence.find(control => control.controlIndex === controlIndex)?.name === "string"
+        ? { control_name: finding.controlEvidence.find(control => control.controlIndex === controlIndex).name } : {}),
+      ...(typeof finding.controlEvidence.find(control => control.controlIndex === controlIndex)?.placeholder === "string"
+        ? { control_placeholder: finding.controlEvidence.find(control => control.controlIndex === controlIndex).placeholder } : {}) };
   }
   if (code === "css_asset_target_missing") {
     const targetPath = targetPaths[0];
