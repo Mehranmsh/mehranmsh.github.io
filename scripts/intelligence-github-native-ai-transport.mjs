@@ -133,15 +133,25 @@ export async function generateGithubNativeAIProposal({
       typeof objective !== "string" || objective.trim().length < 12 || objective.length > 800 ||
       !Array.isArray(targetPaths) || targetPaths.length !== 1 ||
       !["repair", "test_authoring"].includes(lane) ||
-      (createFileEvidence !== undefined && findingCode !== "html_script_target_missing") ||
+      (createFileEvidence !== undefined && !["html_script_target_missing", "css_asset_target_missing"].includes(findingCode)) ||
       (createFileEvidence !== undefined && (!createFileEvidence || typeof createFileEvidence !== "object" ||
         Array.isArray(createFileEvidence) ||
-        Object.keys(createFileEvidence).sort().join(",") !== "ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceSource,referenceTag" ||
+        !["ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceSource,referenceTag",
+          "inlineStyleIndex,ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceKind,referenceSource,referenceTag",
+          "ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceKind,referenceSource,referenceTag"].includes(Object.keys(createFileEvidence).sort().join(",")) ||
         typeof createFileEvidence.ownerPath !== "string" ||
         !/^[a-f0-9]{64}$/.test(String(createFileEvidence.ownerSha256 || "")) ||
         typeof createFileEvidence.referenceSource !== "string" ||
-        createFileEvidence.referenceTag !== "script" || createFileEvidence.referenceAttribute !== "src" ||
-        !Number.isSafeInteger(createFileEvidence.referenceIndex) || createFileEvidence.referenceIndex < 1)) ||
+        !Number.isSafeInteger(createFileEvidence.referenceIndex) || createFileEvidence.referenceIndex < 1 ||
+        (findingCode === "html_script_target_missing"
+          ? (createFileEvidence.referenceTag !== "script" || createFileEvidence.referenceAttribute !== "src" ||
+             createFileEvidence.referenceKind !== undefined || createFileEvidence.inlineStyleIndex !== undefined)
+          : (createFileEvidence.referenceTag !== "css" || createFileEvidence.referenceAttribute !== "import" ||
+             createFileEvidence.referenceKind !== "import" || !/\.css$/i.test(createFileEvidence.referenceSource) ||
+             !/\.css$/i.test(targetPaths[0]) || !/\.(?:css|html?)$/i.test(createFileEvidence.ownerPath) ||
+             ( /\.html?$/i.test(createFileEvidence.ownerPath)
+               ? !(Number.isSafeInteger(createFileEvidence.inlineStyleIndex) && createFileEvidence.inlineStyleIndex >= 1)
+               : createFileEvidence.inlineStyleIndex !== undefined)))) ||
       !targetPaths.every(path => lane === "test_authoring"
         ? isAllowedTestAuthoringTarget(path)
         : (isAllowedAIPatchTarget(path) || (["embedded_html_script_syntax_invalid", "html_control_accessible_name_missing"].includes(findingCode) &&
@@ -239,7 +249,9 @@ export async function generateGithubNativeAIProposal({
           payload.artifact.createFile?.referenceSource !== createFileEvidence.referenceSource ||
           payload.artifact.createFile?.referenceTag !== createFileEvidence.referenceTag ||
           payload.artifact.createFile?.referenceAttribute !== createFileEvidence.referenceAttribute ||
-          payload.artifact.createFile?.referenceIndex !== createFileEvidence.referenceIndex)
+          payload.artifact.createFile?.referenceIndex !== createFileEvidence.referenceIndex ||
+          payload.artifact.createFile?.referenceKind !== createFileEvidence.referenceKind ||
+          payload.artifact.createFile?.inlineStyleIndex !== createFileEvidence.inlineStyleIndex)
         : (payload.artifact.schemaVersion !== 1 || payload.artifact.targetPath !== targetPaths[0])) ||
       verified.targetPaths.length !== 1 || verified.targetPaths[0] !== targetPaths[0]) {
     return fail("ai_patch_artifact_verification_failed");
