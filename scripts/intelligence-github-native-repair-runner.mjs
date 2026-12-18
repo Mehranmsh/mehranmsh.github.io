@@ -687,6 +687,11 @@ export function reconcilePendingRepairPush(entry, remoteSha) {
 function resumePushedRepairMission(entry) {
   const checkpoint = validateRepairCheckpoint(entry, entry.mission?.repair_checkpoint);
   if (checkpoint.status !== "branch_pushed") throw new Error("repair_checkpoint_not_pushed");
+  const remote = run("git", ["ls-remote", "origin", "refs/heads/" + checkpoint.branch], { timeout: 60000 });
+  const observedRemoteSha = extractRemoteBranchSha(remote.stdout);
+  if (observedRemoteSha !== checkpoint.branch_commit_sha) {
+    throw new Error("repair_branch_commit_sha_mismatch");
+  }
   const prUrl = createOrFindRepairPullRequest({
     branch: checkpoint.branch, missionId: entry.mission.id,
     baseSha: checkpoint.base_sha, summary: checkpoint.summary,
@@ -698,6 +703,8 @@ function resumePushedRepairMission(entry) {
     mode: checkpoint.ai_required ? "github_native_ai_repair" : "github_native_deterministic_repair",
     d1_required: false, ai_required: checkpoint.ai_required === true,
     target_path: checkpoint.target_paths[0], target_paths: checkpoint.target_paths,
+    branch: checkpoint.branch, branch_commit_sha: checkpoint.branch_commit_sha,
+    base_ref: "main", head_repository: REPOSITORY,
     base_sha: checkpoint.base_sha, pr_url: prUrl,
     pr_number: Number(prUrl.match(/\/pull\/(\d+)/)?.[1] || 0),
     isolated_tests: { passed: checkpoint.tests_passed, failed: 0 },
@@ -718,7 +725,7 @@ function resumePushedRepairMission(entry) {
 export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
   const lookup = lookupPullRequest || (number => {
     const result = run("gh", ["pr", "view", String(number), "--repo", REPOSITORY,
-      "--json", "state,mergedAt,url"], { allowFailure: true, timeout: 60000 });
+      "--json", "state,mergedAt,url,headRefOid,headRefName,baseRefName,files"], { allowFailure: true, timeout: 60000 });
     if (result.error || result.status !== 0) throw new Error("pull_request_state_unavailable");
     return JSON.parse(result.stdout || "{}");
   });
@@ -740,6 +747,22 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
       }
       pr = { ...pr, state: normalizedState };
     } catch {
+      summary.unavailable += 1;
+      continue;
+    }
+    const expectedSha = String(outcome.branch_commit_sha || "").toLowerCase();
+    const expectedBranch = String(outcome.branch || "");
+    const expectedPaths = Array.isArray(outcome.target_paths) ? [...outcome.target_paths].sort() : [];
+    const actualPaths = Array.isArray(pr.files)
+      ? pr.files.map(file => typeof file === "string" ? file : file?.path).filter(path => typeof path === "string").sort()
+      : [];
+    if (!/^[a-f0-9]{40}$/.test(expectedSha) ||
+        !/^intelligence\\/github-native-[a-z0-9-]{1,48}$/.test(expectedBranch) ||
+        outcome.base_ref !== "main" || outcome.head_repository !== REPOSITORY ||
+        pr.headRefOid !== expectedSha || pr.headRefName !== expectedBranch ||
+        pr.baseRefName !== "main" || expectedPaths.length < 1 ||
+        actualPaths.length !== expectedPaths.length ||
+        actualPaths.some((path, index) => path !== expectedPaths[index])) {
       summary.unavailable += 1;
       continue;
     }
@@ -1183,7 +1206,9 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         ai_artifact_sha256: proposal.artifact_sha256,
         ai_artifact_path: proposal.artifact_path
       } : {}),
-      target_path: targetPath, target_paths: targetPaths, base_sha: baseSha, pr_url: prUrl,
+      target_path: targetPath, target_paths: targetPaths,
+      branch, branch_commit_sha: branchCommitSha, base_ref: "main", head_repository: REPOSITORY,
+      base_sha: baseSha, pr_url: prUrl,
       pr_number: Number(prUrl.match(/\/pull\/(\d+)/)?.[1] || 0),
       isolated_tests: { passed: testEvidence.summary.passed, failed: testEvidence.summary.failed },
       auto_merge_queued: autoMergeQueued,
