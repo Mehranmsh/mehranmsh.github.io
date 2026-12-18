@@ -876,6 +876,8 @@ export async function generateCreateFileArtifact({
 } = {}) {
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) return fail("invalid_base_sha");
   const cssImportCreate = createFileEvidence?.referenceKind === "import";
+  if (cssImportCreate && (!/\.css$/i.test(String(createFileEvidence?.ownerPath || "")) ||
+      createFileEvidence?.inlineStyleIndex !== undefined)) return fail("create_file_owner_scope_invalid");
   if (typeof targetPath !== "string" ||
       (cssImportCreate
         ? (!isAllowedPatchPath(targetPath) || !/\.css$/i.test(targetPath))
