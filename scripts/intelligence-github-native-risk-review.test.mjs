@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildOperationalRiskReviewRecords, persistOperationalRiskReviewRecords } from "./intelligence-github-native-risk-review.mjs";
+import { applyOperationalRiskDisposition, buildOperationalRiskReviewRecords, persistOperationalRiskReviewRecords } from "./intelligence-github-native-risk-review.mjs";
 
 test("builds stable human-review records with exact diagnostic SHA provenance", () => {
   const baseSha = "a".repeat(40);
@@ -73,5 +73,42 @@ test("refuses a symlinked durable review-state directory", () => {
       () => persistOperationalRiskReviewRecords({ reportPath, root: linkedState }),
       /unsafe_review_state_directory/
     );
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("records human dispositions with an append-only audit trail", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-risk-disposition-"));
+  try {
+    const reportPath = join(root, "diagnostics.json");
+    const stateRoot = join(root, "review_required");
+    writeFileSync(reportPath, JSON.stringify({ baseSha: "e".repeat(40), diagnostics: { operationalRisks: [
+      { code: "legacy_worker_d1_binding_configured", path: "wrangler.jsonc" }
+    ] } }));
+    const created = persistOperationalRiskReviewRecords({ reportPath, root: stateRoot, now: "2026-12-18T11:00:00.000Z" });
+    const id = created.records[0].id;
+    const ack = applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "acknowledged", reviewer: "human-reviewer", rationale: "Reviewed the retained binding configuration.", reviewedAt: "2026-12-18T11:05:00.000Z" });
+    assert.equal(ack.status, "acknowledged");
+    const accepted = applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "accepted_risk", reviewer: "human-reviewer", rationale: "Keep it temporarily while migration is scheduled.", reviewedAt: "2026-12-18T11:10:00.000Z" });
+    assert.equal(accepted.status, "accepted_risk");
+    const saved = JSON.parse(readFileSync(join(stateRoot, id + ".json"), "utf8"));
+    assert.equal(saved.review_history.length, 2);
+    assert.equal(saved.review_history[0].from, "review_required");
+    assert.equal(saved.review_history[1].from, "acknowledged");
+    assert.equal(saved.status, "accepted_risk");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("rejects invalid disposition transitions and missing rationale", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-risk-transition-"));
+  try {
+    const reportPath = join(root, "diagnostics.json");
+    const stateRoot = join(root, "review_required");
+    writeFileSync(reportPath, JSON.stringify({ baseSha: "f".repeat(40), diagnostics: { operationalRisks: [
+      { code: "legacy_worker_d1_binding_configured", path: "wrangler.jsonc" }
+    ] } }));
+    const created = persistOperationalRiskReviewRecords({ reportPath, root: stateRoot });
+    const id = created.records[0].id;
+    assert.throws(() => applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "resolved", reviewer: "reviewer", rationale: "Resolved without review." }), /invalid_review_status_transition/);
+    assert.throws(() => applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "acknowledged", reviewer: "reviewer", rationale: "short" }), /review_rationale_required/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
