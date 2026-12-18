@@ -315,7 +315,7 @@ function persistQueuedMission(entry, mission) {
 
 export function parseVerifiedRepairPullRequestUrl(value) {
   const url = String(value || "").trim();
-  const match = url.match(/^https:\/\/github\\.com\/Mehranmsh\/mehranmsh\\.github\\.io\/pull\/([1-9][0-9]*)\/?$/);
+  const match = url.match(/^https:\/\/github\.com\/Mehranmsh\/mehranmsh\.github\.io\/pull\/([1-9][0-9]*)\/?$/);
   if (!match) throw new Error("pull_request_url_unverified");
   const number = Number(match[1]);
   if (!Number.isSafeInteger(number) || number < 1) throw new Error("pull_request_url_unverified");
@@ -352,7 +352,7 @@ function createOrFindRepairPullRequest({ branch, missionId, baseSha, summary, ta
       "- D1: not used; AI: " + (aiRequired ? "used for a complex bounded patch" : "not used"),
       "",
       "This PR was generated from a validated, allowlisted patch. Auto-merge is disabled; merge requires independent review and required GitHub checks."
-    ].join("\\n");
+    ].join("\n");
     const created = run("gh", ["pr", "create", "--repo", REPOSITORY, "--base", "main",
       "--head", branch, "--title", "[INTELLIGENCE] " + summary.slice(0, 110),
       "--body", body], { timeout: 60000 });
