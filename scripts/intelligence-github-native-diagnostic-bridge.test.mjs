@@ -232,6 +232,54 @@ test("does not let an unlinked JSON code shadow a valid exact import target in a
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
+test("prioritizes repairable findings over manual-review HTML/CSS codes in mixed groups", () => {
+  const cases = [
+    {
+      findingCodes: ["html_control_accessible_name_missing", "standalone_debugger_statement"],
+      findingTargets: [
+        { code: "html_control_accessible_name_missing", targetPath: "pages/index.html",
+          controlIndex: 1, controlTag: "input", controlSourceSha256: "a".repeat(64) },
+        { code: "standalone_debugger_statement", targetPath: "scripts/cleanup.mjs" }
+      ],
+      expectedCode: "standalone_debugger_statement",
+      expectedPath: "scripts/cleanup.mjs"
+    },
+    {
+      findingCodes: ["css_asset_target_missing", "relative_import_target_missing"],
+      findingTargets: [
+        { code: "css_asset_target_missing", targetPath: "pages/index.html",
+          referencedTargetPath: "assets/css/missing.css", referenceSource: "./missing.css", referenceIndex: 1 },
+        { code: "relative_import_target_missing", targetPath: "scripts/import-owner.mjs",
+          missingSpecifier: "./missing-module.mjs" }
+      ],
+      expectedCode: "relative_import_target_missing",
+      expectedPath: "scripts/import-owner.mjs"
+    }
+  ];
+  for (const item of cases) {
+    const previous = process.cwd();
+    const root = mkdtempSync(join(tmpdir(), "mehran-repair-priority-"));
+    try {
+      process.chdir(root);
+      const result = buildDiagnosticInspectionTask({ runId: "31415", diagnostics: {
+        baseSha: "e".repeat(40),
+        findingGroups: [{
+          rootCauseKey: "mixed_repair_and_review_findings",
+          maxSeverity: "high",
+          findingCodes: item.findingCodes,
+          affectedTargets: item.findingTargets.map(finding => finding.targetPath),
+          findingTargets: item.findingTargets
+        }]
+      }});
+      assert.equal(result.queued, true);
+      const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+      const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+      assert.deepEqual(task.payload.diagnostic.findingCodes, [item.expectedCode]);
+      assert.deepEqual(task.payload.paths, [item.expectedPath]);
+    } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+  }
+});
+
 test("bridges exact JSON and import findings into provenance-bound inspection tasks", () => {
   const cases = [
     { code: "repository_json_invalid", path: "scripts/broken.json" },
