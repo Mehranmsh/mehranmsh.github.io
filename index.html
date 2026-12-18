@@ -2005,7 +2005,7 @@ const AUTH_WORKER="https://mehran-msh-auth.mehran79mehran.workers.dev";
 const SOCIAL_API=AUTH_WORKER+"/social";
 const PI_CLIENT_ID="4BZbp3mqGZw_SL2lBu72C1AZi9FByyKa0TStJsmpl78";
 const SOCIAL_TOKEN_KEY="msh_social_token",SOCIAL_PROFILE_KEY="msh_social_local_profile",SOCIAL_POSTS_KEY="msh_social_local_posts",ADMIN_SESSION_KEY="msh_admin_session";
-let piUser=null,adminSessionRestoring=true,socialUser=null,socialSessionVerified=false,socialMePromise=null,localProfile=readJSON(SOCIAL_PROFILE_KEY,{}),posts=readJSON(SOCIAL_POSTS_KEY,[]),projects=[],currentLanguage="en",authMode="register",draftFiles=[];
+let piUser=null,adminSessionRestoring=true,socialUser=null,socialSessionVerified=false,socialMePromise=null,riskReviewCapability="",riskReviewCapabilityExpiresAt=0,localProfile=readJSON(SOCIAL_PROFILE_KEY,{}),posts=readJSON(SOCIAL_POSTS_KEY,[]),projects=[],currentLanguage="en",authMode="register",draftFiles=[];
 let profileTab="posts",profileData=null;
 function $(id){return document.getElementById(id)}
 function readJSON(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
@@ -3466,13 +3466,23 @@ finally{button.disabled=false}
 }
 $("intelMissionForm")?.addEventListener("submit",submitIntelligenceMission);
 
+async function getRiskReviewCapability(){
+ const now=Date.now();
+ if(riskReviewCapability && riskReviewCapabilityExpiresAt>now+15000)return riskReviewCapability;
+ const session=await api("/intelligence/risk-review/session",{method:"POST",body:"{}"});
+ if(typeof session.capability!=="string"||!session.capability)throw new Error("The risk-review access capability was not issued.");
+ riskReviewCapability=session.capability;
+ riskReviewCapabilityExpiresAt=now+Math.max(30,Number(session.expiresIn||300)-15)*1000;
+ return riskReviewCapability;
+}
 async function loadIntelligenceRiskReviews(){
  const status=$("intelRiskReviewStatus"),list=$("intelRiskReviewsList");
  if(!status||!list)return;
  status.textContent="Loading the private operational risk ledger...";
  status.className="notice";
  try{
-  const data=await api("/intelligence/risk-review");
+  const capability=await getRiskReviewCapability();
+  const data=await api("/intelligence/risk-review",{headers:{Authorization:"Bearer "+capability}});
   renderIntelligenceRiskReviews(data.records||[]);
   status.textContent=(data.records||[]).length+" risk records loaded from the private GitHub state branch.";
   status.className="notice success";
@@ -3514,8 +3524,9 @@ async function submitIntelligenceRiskReview(button){
  }
  button.disabled=true;status.textContent="Dispatching the SHA-guarded review request...";status.className="notice";
  try{
-  const result=await api("/intelligence/risk-review/disposition",{method:"POST",body:JSON.stringify({riskId,decision,expectedBaseSha:sha,rationale})});
-  status.textContent=(result.message||"Review request dispatched. Refresh after the workflow completes to verify the persisted decision.")+(result.auditLogged===false?" Audit-log write did not complete; the dispatch itself was accepted.":"");
+  const capability=await getRiskReviewCapability();
+  const result=await api("/intelligence/risk-review/disposition",{method:"POST",headers:{Authorization:"Bearer "+capability},body:JSON.stringify({riskId,decision,expectedBaseSha:sha,rationale})});
+  status.textContent=result.message||"Review request dispatched. Refresh after the workflow completes to verify the persisted decision.";
   status.className="notice success";
  }catch(error){
   status.textContent="Review request was not dispatched: "+error.message;
