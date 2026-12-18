@@ -304,6 +304,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     operational_risks_considered: operationalRisks.length,
     operational_risk_tasks_queued: riskResults.filter(result => result.created).length,
     operational_risk_task_ids: riskResults.map(result => result.taskId),
+    operational_risk_statuses: riskResults.map(result => result.status),
     queued: results.some(result => result.created) || riskResults.some(result => result.created),
     duplicate: results.every(result => result.duplicate),
     task_ids: results.map(result => result.taskId),
