@@ -311,6 +311,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         digest: diagnosticVerification.digest,
         ...(typeof diagnosticVerification.referenced_target_path === "string" ? { referenced_target_path: diagnosticVerification.referenced_target_path } : {}),
         ...(typeof diagnosticVerification.reference_source === "string" ? { reference_source: diagnosticVerification.reference_source } : {}),
+        ...(diagnosticVerification.reference_kind === "import" || diagnosticVerification.reference_kind === "url" ? { reference_kind: diagnosticVerification.reference_kind } : {}),
         ...(typeof diagnosticVerification.reference_tag === "string" ? { reference_tag: diagnosticVerification.reference_tag } : {}),
         ...(typeof diagnosticVerification.reference_attribute === "string" ? { reference_attribute: diagnosticVerification.reference_attribute } : {}),
         ...(Number.isSafeInteger(diagnosticVerification.reference_index) ? { reference_index: diagnosticVerification.reference_index } : {}),
