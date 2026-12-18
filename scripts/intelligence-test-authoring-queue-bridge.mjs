@@ -32,7 +32,7 @@ export function compactTestAuthoringQueue(queue) {
 function persistTestAuthoringQueue(queuePath, queue) {
   mkdirSync(dirname(queuePath), { recursive: true });
   const temporaryPath = queuePath + ".tmp";
-  writeFileSync(temporaryPath, JSON.stringify(queue, null, 2) + "\\n");
+  writeFileSync(temporaryPath, JSON.stringify(queue, null, 2) + "\n");
   renameSync(temporaryPath, queuePath);
 }
 
