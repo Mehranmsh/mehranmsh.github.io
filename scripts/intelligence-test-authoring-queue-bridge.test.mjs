@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { enqueueNextTestAuthoringMission } from "./intelligence-test-authoring-queue-bridge.mjs";
+import { enqueueNextTestAuthoringMission, reconcileTestAuthoringMissionStatuses } from "./intelligence-test-authoring-queue-bridge.mjs";
 
 const SHA = "b".repeat(40);
 function mission(overrides = {}) {
@@ -35,6 +35,7 @@ test("promotes exactly one eligible mission without making it executable", () =>
   assert.equal(queue.missions[0].status, "queued");
   assert.equal(queue.missions[0].attempts, 0);
   assert.equal(queue.missions[0].targetPath, "scripts/example.test.mjs");
+  assert.equal(state.missions[0].status, "queued");
 }));
 
 test("rejects stale base SHA and production targets", () => withQueue(path => {
@@ -91,3 +92,38 @@ test("terminal history prevents duplicate promotion while active capacity remain
   assert.equal(result.enqueued, false);
   assert.equal(result.reason, "no_current_eligible_test_authoring_mission");
 }));
+
+
+test("reconciles failed queue history into self-evolution state and prevents stale re-enqueue", () => withQueue(path => {
+  const prior = mission();
+  const state = {schemaVersion: 1, missions: [prior]};
+  writeFileSync(path, JSON.stringify({schemaVersion: 1, missions: [], history: [{
+    missionId: prior.id, backlogId: prior.backlogId, status: "failed",
+    lastError: "isolated_test_suite_not_verified_pass", finishedAt: "2026-12-18T01:00:00.000Z"
+  }]}));
+  const result = enqueueNextTestAuthoringMission({missionState: state, queuePath: path, currentBaseSha: SHA});
+  assert.equal(result.enqueued, false);
+  assert.equal(state.missions[0].status, "failed");
+  assert.equal(state.missions[0].queueLastError, "isolated_test_suite_not_verified_pass");
+  assert.equal(state.missions[0].finishedAt, "2026-12-18T01:00:00.000Z");
+}));
+
+test("maps active and terminal queue lifecycle states into the matching mission record", () => {
+  const statuses = ["queued", "awaiting_merge", "completed", "failed"];
+  for (const status of statuses) {
+    const state = {schemaVersion: 1, missions: [mission()]};
+    const queue = {missions: [{missionId: state.missions[0].id, status, updatedAt: "2026-12-18T01:00:00.000Z"}]};
+    const result = reconcileTestAuthoringMissionStatuses(state, queue, "2026-12-18T02:00:00.000Z");
+    assert.equal(result.changed, 1);
+    assert.equal(state.missions[0].status, status);
+    assert.equal(state.missions[0].reconciledAt, "2026-12-18T02:00:00.000Z");
+  }
+});
+
+test("does not overwrite a superseded mission when a stale queue record remains", () => {
+  const state = {schemaVersion: 1, missions: [mission({status: "superseded"})]};
+  const queue = {missions: [{missionId: state.missions[0].id, status: "failed"}]};
+  const result = reconcileTestAuthoringMissionStatuses(state, queue);
+  assert.equal(result.changed, 0);
+  assert.equal(state.missions[0].status, "superseded");
+});
