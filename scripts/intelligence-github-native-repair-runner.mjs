@@ -389,7 +389,7 @@ export function quarantineConflictingRepairPush(entry, remoteSha) {
 }
 
 export function extractRemoteBranchSha(output) {
-  return String(output || "").trim().split(/\\s+/)[0] || "";
+  return String(output || "").trim().split(/\s+/)[0] || "";
 }
 
 export function reconcilePendingRepairPush(entry, remoteSha) {
@@ -506,11 +506,11 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         validateRepairCheckpoint(checkpointEntry, checkpointEntry.mission.repair_checkpoint);
         const remote = run("git", ["ls-remote", "origin", "refs/heads/" + checkpointEntry.mission.repair_checkpoint.branch],
           { timeout: 60000 });
-        const remoteSha = String(remote.stdout || "").trim().split(/\s+/)[0] || "";
+        const remoteSha = extractRemoteBranchSha(remote.stdout);
         const recovery = reconcilePendingRepairPush(checkpointEntry, remoteSha);
         if (recovery === "remote_branch_sha_mismatch") {
           const conflict = quarantineConflictingRepairPush(checkpointEntry,
-            String(remote.stdout || "").trim().split(/\\s+/)[0] || "");
+            extractRemoteBranchSha(remote.stdout));
           return { ...conflict, mission_id: checkpointEntry.mission.id, skipped: true };
         }
         persistQueuedMission(checkpointEntry, checkpointEntry.mission);
