@@ -60,6 +60,7 @@ test("bounded repair dispatches the verifier from durable checkpoint SHA, not a 
   assert.match(dispatcher, /gh workflow run intelligence-github-native-pr-verifier\\.yml/);
   assert.match(dispatcher, /branch_commit_sha/);
   assert.match(dispatcher, /EXPECTED_TARGET_PATHS/);
+  assert.match(dispatcher, /isAllowedPatchPath/);
   assert.match(dispatcher, /headRefOid,files/);
   assert.match(dispatcher, /actualPaths\\.length !== expectedPaths\\.length/);
   assert.match(dispatcher, /repair PR differs from the durable mission checkpoint or target paths/);
