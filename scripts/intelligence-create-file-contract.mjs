@@ -9,8 +9,8 @@ function fail(code) {
 
 /**
  * Validate a proposed, deterministic text-file creation against the immutable
- * diagnostic reference. This contract deliberately excludes CSS, HTML, media,
- * binary assets, tests, and arbitrary files until dedicated validators exist.
+ * diagnostic reference. CSS is limited to evidence-backed local @import targets;
+ * HTML, media, binary assets, tests, and arbitrary files remain excluded.
  * Filesystem absence and symlink checks are enforced by the runner at apply time.
  */
 export function validateCreateFileProposal(input = {}) {
