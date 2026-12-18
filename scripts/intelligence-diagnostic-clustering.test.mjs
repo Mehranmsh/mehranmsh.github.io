@@ -54,6 +54,19 @@ test("separates recent mission failures by their allowlisted underlying failure 
   assert.equal(groups.find(group => group.rootCauseKey === "test_authoring").count, 1);
 });
 
+test("isolates terminal repair branch conflicts into a manual-review root cause", () => {
+  const groups = groupDiagnosticFindings([{
+    code: "recent_github_native_mission_failure",
+    failureCode: "repair_branch_integrity_conflict",
+    severity: "high"
+  }]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].rootCauseKey, "repair_branch_integrity");
+  assert.deepEqual(groups[0].failureCodes, ["repair_branch_integrity_conflict"]);
+  assert.equal(groups[0].maxSeverity, "high");
+  assert.deepEqual(groups[0].affectedTargets, []);
+});
+
 test("keeps test targets distinct from source targets in grouped findings", () => {
   const groups = groupDiagnosticFindings([{
     code: "recent_github_native_mission_failure", failureCode: "isolated_test_authoring_failed",
