@@ -926,7 +926,7 @@ test("awaiting-merge reconciliation completes only after GitHub confirms merge",
     const mission = { id: "merge-confirmed", status: "awaiting_merge", outcome: { ...identity, success: true, pr_number: 41, pr_url: "https://github.com/Mehranmsh/mehranmsh.github.io/pull/41", repair_status: "awaiting_merge", repair_merged: false } };
     writeFileSync("intelligence/github-native/awaiting_merge/mission.json", JSON.stringify(mission));
     const result = reconcileAwaitingMergeMissions({ lookupPullRequest: () => ({ state: "MERGED", merged: true, mergedAt: "2026-12-09T20:00:00Z",
-      headRefOid: identity.branch_commit_sha, headRefName: identity.branch, baseRefName: "main", files: [{ path: "scripts/fix.js" }] }) });
+      headRefOid: identity.branch_commit_sha, headRefName: identity.branch, baseRefName: "main", headRepository: { nameWithOwner: identity.head_repository }, files: [{ path: "scripts/fix.js" }] }) });
     assert.deepEqual(result, { checked: 1, completed: 1, failed: 0, still_open: 0, unavailable: 0 });
     const saved = JSON.parse(readFileSync("intelligence/github-native/completed/mission.json", "utf8"));
     assert.equal(saved.status, "completed");
@@ -947,7 +947,7 @@ test("open PRs and unavailable GitHub lookups remain awaiting merge", () => {
     writeFileSync("intelligence/github-native/awaiting_merge/unavailable.json", JSON.stringify({ id: "unavailable", status: "awaiting_merge", outcome: { pr_number: 43 } }));
     const result = reconcileAwaitingMergeMissions({ lookupPullRequest: number => {
       if (number === 42) return { state: "OPEN", merged: false, mergedAt: null,
-        headRefOid: identity.branch_commit_sha, headRefName: identity.branch, baseRefName: "main", files: [{ path: "scripts/open.js" }] };
+        headRefOid: identity.branch_commit_sha, headRefName: identity.branch, baseRefName: "main", headRepository: { nameWithOwner: identity.head_repository }, files: [{ path: "scripts/open.js" }] };
       throw new Error("temporary api failure");
     } });
     assert.deepEqual(result, { checked: 1, completed: 0, failed: 0, still_open: 1, unavailable: 1 });
@@ -965,7 +965,7 @@ test("closed unmerged PRs are failed, never marked completed", () => {
       base_ref: "main", head_repository: "Mehranmsh/mehranmsh.github.io", target_paths: ["scripts/closed.js"] };
     writeFileSync("intelligence/github-native/awaiting_merge/closed.json", JSON.stringify({ id: "closed", status: "awaiting_merge", outcome: { ...identity, pr_number: 44 } }));
     const result = reconcileAwaitingMergeMissions({ lookupPullRequest: () => ({ state: "CLOSED", merged: false, mergedAt: null,
-      headRefOid: identity.branch_commit_sha, headRefName: identity.branch, baseRefName: "main", files: [{ path: "scripts/closed.js" }] }) });
+      headRefOid: identity.branch_commit_sha, headRefName: identity.branch, baseRefName: "main", headRepository: { nameWithOwner: identity.head_repository }, files: [{ path: "scripts/closed.js" }] }) });
     assert.equal(result.failed, 1);
     assert.equal(readdirSync("intelligence/github-native/completed").length, 0);
     const saved = JSON.parse(readFileSync("intelligence/github-native/failed/closed.json", "utf8"));
