@@ -270,6 +270,24 @@ test("an expired worker lease cannot write a late completion and is safely recla
   }).updated, true);
 }));
 
+test("recovery retires a stale lease when an identical queued destination survived interruption", () => isolated(() => {
+  enqueueGithubNativeTask(task());
+  const claim = claimNextGithubNativeTask({ now: 1_800_000_000_000, leaseMs: 30_000 });
+  const leasedPath = "intelligence/github-native/tasks/leased/task-001.json";
+  const queuedPath = "intelligence/github-native/tasks/queued/task-001.json";
+  const leased = JSON.parse(readFileSync(leasedPath, "utf8"));
+  writeFileSync(queuedPath, JSON.stringify({
+    ...leased, status: "queued", lease_token: null, lease_expires_at: null,
+    last_error_code: "lease_expired"
+  }));
+  const recovered = recoverExpiredGithubNativeTaskLeases({ now: 1_800_000_100_000 });
+  assert.deepEqual(recovered, [{ taskId: "task-001", status: "queued" }]);
+  assert.deepEqual(readdirSync("intelligence/github-native/tasks/leased"), []);
+  const queued = JSON.parse(readFileSync(queuedPath, "utf8"));
+  assert.equal(queued.status, "queued");
+  assert.equal(queued.attempts, claim.task.attempts);
+}));
+
 test("a terminal record cannot be overwritten by a late conflicting lease outcome", () => isolated(() => {
   const valid = task();
   mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
