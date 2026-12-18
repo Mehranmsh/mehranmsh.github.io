@@ -175,7 +175,7 @@ jobs:
           node -e '
             const p = JSON.parse(process.argv[1]);
             if (p.state !== "OPEN" || p.baseRefName !== "main" ||
-                !/^intelligence\\/github-native-[a-z0-9-]{1,48}$/.test(p.headRefName || "") ||
+                !/^intelligence\/github-native-[a-z0-9-]{1,48}$/.test(p.headRefName || "") ||
                 p.headRefOid !== process.env.EXPECTED_HEAD_SHA) {
               throw new Error("PR changed after verification; verified status not recorded");
             }
