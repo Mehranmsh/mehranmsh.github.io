@@ -132,6 +132,7 @@ test("reopens a resolved risk when it is observed on a new base SHA", () => {
     assert.equal(reopened.status, "review_required");
     assert.equal(reopened.occurrences, 2);
     assert.equal(reopened.review_history.length, 2);
-    assert.equal(reopened.reopened_reason, "risk_observed_again_on_new_base_sha");\n    assert.throws(() => applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "acknowledged", reviewer: "reviewer", expectedBaseSha: "1".repeat(40), rationale: "This decision was based on an outdated diagnostic." }), /stale_review_record_base_sha/);
+    assert.equal(reopened.reopened_reason, "risk_observed_again_on_new_base_sha");
+    assert.throws(() => applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "acknowledged", reviewer: "reviewer", expectedBaseSha: "1".repeat(40), rationale: "This decision was based on an outdated diagnostic." }), /stale_review_record_base_sha/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
