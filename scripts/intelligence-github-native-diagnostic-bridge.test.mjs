@@ -239,7 +239,7 @@ test("prioritizes repairable findings over manual-review HTML/CSS codes in mixed
       findingTargets: [
         { code: "html_control_accessible_name_missing", targetPath: "pages/index.html",
           controlIndex: 1, controlTag: "input", controlSourceSha256: "a".repeat(64) },
-        { code: "standalone_debugger_statement", targetPath: "scripts/cleanup.mjs" }
+        { code: "standalone_debugger_statement", targetPath: "scripts/cleanup.mjs", severity: "medium" }
       ],
       expectedCode: "standalone_debugger_statement",
       expectedPath: "scripts/cleanup.mjs"
@@ -276,6 +276,9 @@ test("prioritizes repairable findings over manual-review HTML/CSS codes in mixed
       const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
       assert.deepEqual(task.payload.diagnostic.findingCodes, [item.expectedCode]);
       assert.deepEqual(task.payload.paths, [item.expectedPath]);
+      if (item.expectedCode === "standalone_debugger_statement") {
+        assert.equal(task.payload.diagnostic.severity, "medium");
+      }
     } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
   }
 });
