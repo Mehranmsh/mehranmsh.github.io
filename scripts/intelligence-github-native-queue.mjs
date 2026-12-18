@@ -345,7 +345,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
       ...(Array.isArray(item.controlEvidence) ? {
         controlEvidence: item.controlEvidence.slice(0, 40).map(control => ({
           controlIndex: control.controlIndex, tag: control.tag,
-          ...(typeof control.id === "string" ? { id: control.id } : {}),
+          ...(control.id === null || typeof control.id === "string" ? { id: control.id } : {}),
           ...(typeof control.type === "string" ? { type: control.type } : {}),
           ...(typeof control.name === "string" ? { name: control.name } : {}),
           ...(typeof control.placeholder === "string" ? { placeholder: control.placeholder } : {}),
