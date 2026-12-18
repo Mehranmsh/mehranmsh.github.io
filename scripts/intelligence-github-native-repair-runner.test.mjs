@@ -88,7 +88,13 @@ test("repair PR recovery fails closed on malformed lookup results and unverified
   );
   assert.equal(selectVerifiedExistingRepairPullRequest("[]", "intelligence/github-native-mission-1"), null);
   const valid = { url: "https://github.com/Mehranmsh/mehranmsh.github.io/pull/87654",
-    number: 87654, headRefName: "intelligence/github-native-mission-1", baseRefName: "main", state: "OPEN" };
+    number: 87654, headRefName: "intelligence/github-native-mission-1", headRefOid: "a".repeat(40),
+    baseRefName: "main", state: "OPEN" };
+  assert.deepEqual(selectVerifiedExistingRepairPullRequest(JSON.stringify([valid]),
+    "intelligence/github-native-mission-1", "a".repeat(40)),
+    { url: valid.url, number: valid.number });
+  assert.throws(() => selectVerifiedExistingRepairPullRequest(JSON.stringify([valid]),
+    "intelligence/github-native-mission-1", "b".repeat(40)), /pull_request_lookup_unverified/);
   assert.throws(() => selectVerifiedExistingRepairPullRequest(JSON.stringify([valid, valid]),
     "intelligence/github-native-mission-1"), /pull_request_lookup_ambiguous/);
   assert.throws(() => selectVerifiedExistingRepairPullRequest(JSON.stringify({
