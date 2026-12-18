@@ -194,6 +194,7 @@ jobs:
           node --check scripts/intelligence-github-native-tick.mjs &&
           node --check scripts/intelligence-github-native-queue.mjs &&
           node --check scripts/intelligence-github-native-repair-runner.mjs &&
+          node --check scripts/intelligence-css-create-file-validator.mjs &&
           node --check scripts/intelligence-github-native-ai-transport.mjs &&
           node --check scripts/intelligence-patch-apply.mjs &&
           node --check scripts/intelligence-patch-policy.mjs
