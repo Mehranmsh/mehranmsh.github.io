@@ -88,6 +88,39 @@ export function isBlockingGithubNativeRepairWorkPackage(entry = {}, { baseSha = 
   return false;
 }
 
+function repairFindingIdentity(mission = {}) {
+  const verification = mission?.diagnostic_verification;
+  if (!verification || typeof verification !== "object") return "";
+  const targets = Array.isArray(verification.targets) && verification.targets.length
+    ? verification.targets
+    : [{ target_path: verification.target_path, finding_code: verification.finding_code }];
+  const normalized = targets
+    .filter(item => typeof item?.target_path === "string" &&
+      typeof item?.finding_code === "string")
+    .map(item => ({ target_path: item.target_path, finding_code: item.finding_code }))
+    .sort((left, right) => {
+      const a = left.finding_code + "\\0" + left.target_path;
+      const b = right.finding_code + "\\0" + right.target_path;
+      return a < b ? -1 : (a > b ? 1 : 0);
+    });
+  return normalized.length ? JSON.stringify(normalized) : "";
+}
+
+/** Prevent identical permanently failed work from being re-enqueued on every tick. */
+export function hasFailedGithubNativeRepairForDiagnostic(failedEntries = [], {
+  baseSha = "", diagnosticVerification = null
+} = {}) {
+  if (!/^[a-f0-9]{40}$/.test(String(baseSha || ""))) return false;
+  const identity = repairFindingIdentity({ diagnostic_verification: diagnosticVerification });
+  if (!identity) return false;
+  return failedEntries.some(entry => {
+    const mission = entry?.mission && typeof entry.mission === "object" ? entry.mission : entry;
+    return mission?.status === "failed" &&
+      mission.base_sha === baseSha &&
+      repairFindingIdentity(mission) === identity;
+  });
+}
+
 export function buildGithubNativeNextActions(findings = [], operationalRisks = []) {
   const hasFindings = Array.isArray(findings) && findings.length > 0;
   const hasOperationalRisks = Array.isArray(operationalRisks) && operationalRisks.length > 0;
@@ -2168,9 +2201,11 @@ export function runGithubNativeIntelligenceTick(options = {}) {
   let queueReadError = null;
   let queued = [];
   let awaitingMerge = [];
+  let failedMissions = [];
   try {
     queued = listGithubNativeMissions("queued");
     awaitingMerge = listGithubNativeMissions("awaiting_merge");
+    failedMissions = listGithubNativeMissions("failed");
   } catch (error) {
     queueReadError = String(error?.message || error).slice(0, 240);
     observed.findings.push({ severity: "high", code: "queue_read_failed", detail: queueReadError });
@@ -2198,6 +2233,13 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     );
     if (!diagnosticVerification) {
       enqueueResult = { skipped: true, reason: "confirmed_same_sha_diagnostic_required" };
+    } else if (hasFailedGithubNativeRepairForDiagnostic(failedMissions, {
+      baseSha, diagnosticVerification
+    })) {
+      enqueueResult = {
+        skipped: true, reason: "same_finding_already_failed_on_current_base",
+        failedMission: true
+      };
     } else {
       const verifiedTargets = Array.isArray(diagnosticVerification.targets)
         ? diagnosticVerification.targets : [{ target_path: diagnosticVerification.target_path,
