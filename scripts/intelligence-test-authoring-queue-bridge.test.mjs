@@ -141,3 +141,14 @@ test("active queue state takes precedence over stale terminal history for the sa
   reconcileTestAuthoringMissionStatuses(state, queue);
   assert.equal(state.missions[0].status, "queued");
 });
+
+
+test("cross-store reconciliation is idempotent and does not rewrite unchanged mission records", () => {
+  const state = {schemaVersion: 1, missions: [mission()]};
+  const queue = {missions: [{missionId: state.missions[0].id, status: "failed", lastError: "invalid_hunk_header", finishedAt: "2026-12-18T01:00:00.000Z"}]};
+  const first = reconcileTestAuthoringMissionStatuses(state, queue, "2026-12-18T02:00:00.000Z");
+  const second = reconcileTestAuthoringMissionStatuses(state, queue, "2026-12-18T03:00:00.000Z");
+  assert.equal(first.changed, 1);
+  assert.equal(second.changed, 0);
+  assert.equal(state.missions[0].reconciledAt, "2026-12-18T02:00:00.000Z");
+});
