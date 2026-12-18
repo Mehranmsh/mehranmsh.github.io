@@ -125,8 +125,9 @@ test("does not overwrite a superseded mission when a stale queue record remains"
   const state = {schemaVersion: 1, missions: [mission({status: "superseded"})]};
   const queue = {missions: [{missionId: state.missions[0].id, status: "failed"}]};
   const result = reconcileTestAuthoringMissionStatuses(state, queue);
-  assert.equal(result.changed, 0);
+  assert.equal(result.changed, 1);
   assert.equal(state.missions[0].status, "superseded");
+  assert.equal(state.missions[0].queueStatus, "failed");
 });
 
 
