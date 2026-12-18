@@ -86,9 +86,9 @@ test("records human dispositions with an append-only audit trail", () => {
     ] } }));
     const created = persistOperationalRiskReviewRecords({ reportPath, root: stateRoot, now: "2026-12-18T11:00:00.000Z" });
     const id = created.records[0].id;
-    const ack = applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "acknowledged", reviewer: "human-reviewer", rationale: "Reviewed the retained binding configuration.", reviewedAt: "2026-12-18T11:05:00.000Z" });
+    const ack = applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "acknowledged", reviewer: "human-reviewer", expectedBaseSha: "e".repeat(40), rationale: "Reviewed the retained binding configuration.", reviewedAt: "2026-12-18T11:05:00.000Z" });
     assert.equal(ack.status, "acknowledged");
-    const accepted = applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "accepted_risk", reviewer: "human-reviewer", rationale: "Keep it temporarily while migration is scheduled.", reviewedAt: "2026-12-18T11:10:00.000Z" });
+    const accepted = applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "accepted_risk", reviewer: "human-reviewer", expectedBaseSha: "e".repeat(40), rationale: "Keep it temporarily while migration is scheduled.", reviewedAt: "2026-12-18T11:10:00.000Z" });
     assert.equal(accepted.status, "accepted_risk");
     const saved = JSON.parse(readFileSync(join(stateRoot, id + ".json"), "utf8"));
     assert.equal(saved.review_history.length, 2);
@@ -108,8 +108,8 @@ test("rejects invalid disposition transitions and missing rationale", () => {
     ] } }));
     const created = persistOperationalRiskReviewRecords({ reportPath, root: stateRoot });
     const id = created.records[0].id;
-    assert.throws(() => applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "resolved", reviewer: "reviewer", rationale: "Resolved without review." }), /invalid_review_status_transition/);
-    assert.throws(() => applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "acknowledged", reviewer: "reviewer", rationale: "short" }), /review_rationale_required/);
+    assert.throws(() => applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "resolved", reviewer: "reviewer", expectedBaseSha: "1".repeat(40), rationale: "Resolved without review." }), /invalid_review_status_transition/);
+    assert.throws(() => applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "acknowledged", reviewer: "reviewer", expectedBaseSha: "1".repeat(40), rationale: "short" }), /review_rationale_required/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -124,14 +124,14 @@ test("reopens a resolved risk when it is observed on a new base SHA", () => {
     writeReport("1".repeat(40));
     const created = persistOperationalRiskReviewRecords({ reportPath, root: stateRoot, now: "2026-12-18T12:00:00.000Z" });
     const id = created.records[0].id;
-    applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "acknowledged", reviewer: "reviewer", rationale: "Reviewed the configuration and its current use." });
-    applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "resolved", reviewer: "reviewer", rationale: "The legacy binding was removed from the deployment configuration." });
+    applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "acknowledged", reviewer: "reviewer", expectedBaseSha: "1".repeat(40), rationale: "Reviewed the configuration and its current use." });
+    applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "resolved", reviewer: "reviewer", expectedBaseSha: "1".repeat(40), rationale: "The legacy binding was removed from the deployment configuration." });
     writeReport("2".repeat(40));
     persistOperationalRiskReviewRecords({ reportPath, root: stateRoot, now: "2026-12-18T12:10:00.000Z" });
     const reopened = JSON.parse(readFileSync(join(stateRoot, id + ".json"), "utf8"));
     assert.equal(reopened.status, "review_required");
     assert.equal(reopened.occurrences, 2);
     assert.equal(reopened.review_history.length, 2);
-    assert.equal(reopened.reopened_reason, "risk_observed_again_on_new_base_sha");
+    assert.equal(reopened.reopened_reason, "risk_observed_again_on_new_base_sha");\n    assert.throws(() => applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "acknowledged", reviewer: "reviewer", expectedBaseSha: "1".repeat(40), rationale: "This decision was based on an outdated diagnostic." }), /stale_review_record_base_sha/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
