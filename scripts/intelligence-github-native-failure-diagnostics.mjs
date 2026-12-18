@@ -56,6 +56,8 @@ function safeFailedChecks(mission) {
     ["new_test_patch_rejected", "isolated_test_authoring_failed"],
     ["intelligence_ai_operation_not_complex", "ai_complexity_policy_blocked"],
     ["stale_mission_base_sha", "stale_repair_mission_base"],
+    ["repair_branch_commit_sha_conflict", "repair_branch_integrity_conflict"],
+    ["repair_push_conflict_not_confirmed", "repair_branch_integrity_conflict"],
     ["pull_request_closed_without_merge", "repair_pull_request_closed_unmerged"],
     ["pull_request_url_unverified", "repair_pull_request_unverified"],
     ["github_native_ai_patch_request_failed", "ai_patch_request_failed"],
@@ -253,7 +255,7 @@ export function analyzeRecentGithubNativeFailures(records, {
     const targetHint = safeTargetPath ? " @ " + safeTargetPath : "";
     for (const failureCode of codes) {
       findings.push({
-        severity: failureCode === "critical_path_missing" || failureCode === "wrangler_config_parse_failed" ? "high" : "medium",
+        severity: [ "critical_path_missing", "wrangler_config_parse_failed", "repair_branch_integrity_conflict" ].includes(failureCode) ? "high" : "medium",
         code: "recent_github_native_mission_failure",
         failureCode,
         ...(evidence.repairTargetPath ? { targetPath: evidence.repairTargetPath, targetKind: "source" } : {}),
