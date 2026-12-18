@@ -65,7 +65,7 @@ export function classifyGithubNativeFinding(finding = {}) {
       finding?.referenceTag === undefined && finding?.referenceAttribute === undefined &&
       Number.isSafeInteger(finding?.referenceIndex) && finding.referenceIndex >= 1 &&
       typeof finding?.referenceSource === "string" && /\.css$/i.test(finding.referenceSource) &&
-      !finding.referenceSource.startsWith("/") && !/[\\u0000-\\u0020?#%\\\\]/.test(finding.referenceSource) &&
+      !finding.referenceSource.startsWith("/") && !/[\u0000-\u0020?#%\\]/.test(finding.referenceSource) &&
       typeof finding?.referencedTargetPath === "string" && /\.css$/i.test(finding.referencedTargetPath) &&
       isAllowedPatchPath(finding.referencedTargetPath) && !isTestSourcePath(finding.referencedTargetPath) &&
       finding?.inlineStyleIndex == null) {
