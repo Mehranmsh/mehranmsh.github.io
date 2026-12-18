@@ -380,6 +380,51 @@ test("round-robins every actionable group instead of repeatedly choosing the fir
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
+
+test("bridges a missing CSS @import with its reference kind into the exact task envelope", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-css-import-bridge-"));
+  try {
+    process.chdir(root);
+    const baseSha = "e".repeat(40);
+    const finding = {
+      code: "css_asset_target_missing",
+      targetPath: "assets/css/main.css",
+      referencedTargetPath: "assets/css/theme.css",
+      referenceSource: "./theme.css",
+      referenceKind: "import",
+      referenceIndex: 2,
+      severity: "high"
+    };
+    const result = buildDiagnosticInspectionTask({ runId: "7654322", diagnostics: {
+      baseSha,
+      findingGroups: [{
+        rootCauseKey: "finding:css_asset_target_missing",
+        maxSeverity: "high",
+        findingCodes: ["css_asset_target_missing"],
+        affectedTargets: ["assets/css/main.css"],
+        findingTargets: [finding]
+      }]
+    }});
+    assert.equal(result.queued, true);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.deepEqual(task.payload.paths, ["assets/css/main.css"]);
+    assert.equal(task.payload.diagnostic.findingCodes[0], "css_asset_target_missing");
+    assert.equal(task.payload.diagnostic.targetPath, "assets/css/main.css");
+    assert.equal(task.payload.diagnostic.referencedTargetPath, "assets/css/theme.css");
+    assert.equal(task.payload.diagnostic.referenceSource, "./theme.css");
+    assert.equal(task.payload.diagnostic.referenceKind, "import");
+    assert.equal(task.payload.diagnostic.referenceIndex, 2);
+    assert.match(task.payload.diagnostic.digest, /^[a-f0-9]{64}$/);
+    assert.equal(task.requires_ai, false);
+    assert.equal(task.requires_d1, false);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("bridges a missing external HTML script with exact reference provenance for create-file verification", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-missing-script-bridge-"));
