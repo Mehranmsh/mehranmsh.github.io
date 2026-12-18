@@ -971,6 +971,27 @@ test("closed unmerged PRs are failed, never marked completed", () => {
 
 
 
+test("PR reconciliation refuses a changed head SHA or changed target paths", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-merge-identity-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const identity = { branch: "intelligence/github-native-identity", branch_commit_sha: "d".repeat(40),
+      base_ref: "main", head_repository: "Mehranmsh/mehranmsh.github.io", target_paths: ["scripts/expected.js"] };
+    writeFileSync("intelligence/github-native/awaiting_merge/mismatch.json",
+      JSON.stringify({ id: "mismatch", status: "awaiting_merge", outcome: { ...identity, pr_number: 45 } }));
+    const result = reconcileAwaitingMergeMissions({ lookupPullRequest: () => ({
+      state: "MERGED", merged: true, mergedAt: "2026-12-10T00:00:00Z",
+      headRefOid: "e".repeat(40), headRefName: identity.branch, baseRefName: "main",
+      files: [{ path: "scripts/other.js" }]
+    }) });
+    assert.deepEqual(result, { checked: 0, completed: 0, failed: 0, still_open: 0, unavailable: 1 });
+    assert.equal(existsSync("intelligence/github-native/awaiting_merge/mismatch.json"), true);
+    assert.equal(readdirSync("intelligence/github-native/completed").length, 0);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
 test("executes Python and JSON validators against valid and invalid files", t => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-native-validator-runtime-"));
