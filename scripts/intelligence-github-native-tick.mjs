@@ -1980,6 +1980,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       finding_code: code, digest: diagnostic.digest,
       reference_kind: referenceKind, referenced_target_path: referencedTargetPath,
       reference_source: referenceSource, reference_index: referenceIndex,
+      owner_sha256: check.sourceSha256,
       ...(Number.isSafeInteger(inlineStyleIndex) ? { inline_style_index: inlineStyleIndex } : {}) };
   }
   if (code === "html_media_target_missing" || code === "html_script_target_missing") {
