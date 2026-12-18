@@ -8424,10 +8424,7 @@ export default {
             (body?.createFileEvidence?.referenceKind === "import"
               ? (createEvidence.referenceTag === "css" && createEvidence.referenceAttribute === "import" &&
                  /\.css$/i.test(createEvidence.referenceSource) && /\.css$/i.test(body?.targetPath || "") &&
-                 /\.(?:css|html?)$/i.test(createEvidence.ownerPath) &&
-                 (/\.html?$/i.test(createEvidence.ownerPath)
-                   ? Number.isSafeInteger(createEvidence.inlineStyleIndex) && createEvidence.inlineStyleIndex >= 1
-                   : createEvidence.inlineStyleIndex === undefined))
+                 /\.css$/i.test(createEvidence.ownerPath) && createEvidence.inlineStyleIndex === undefined)
               : (createEvidence.referenceTag === "script" && createEvidence.referenceAttribute === "src" &&
                  createEvidence.referenceKind === undefined && createEvidence.inlineStyleIndex === undefined))
           );
