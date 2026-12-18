@@ -64,7 +64,13 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       Number.isSafeInteger(item.controlIndex) && item.controlIndex > 0 &&
       typeof item.controlTag === "string" && /^[a-f0-9]{64}$/.test(String(item.controlSourceSha256 || "")));
     const hasHtmlCss = codes.some(code => htmlCssRepairCodes.has(code) &&
-      hasExactTarget(group, code, /\.(?:html|css)$/i));
+      (code === "css_asset_target_missing"
+        ? targets.some(item => item?.code === code && item.referenceKind === "import" &&
+            typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
+            /\.(?:html|css)$/i.test(item.targetPath) &&
+            typeof item.referencedTargetPath === "string" && typeof item.referenceSource === "string" &&
+            Number.isSafeInteger(item.referenceIndex) && item.referenceIndex > 0)
+        : hasExactTarget(group, code, /\.(?:html|css)$/i)));
     const hasDeterministic = codes.some(code => deterministicCodes.has(code) && hasExactTarget(group, code));
     return hasSyntax || hasJson || hasImport || hasHtmlControl || hasHtmlCss || hasDeterministic;
   });
@@ -93,7 +99,13 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const jsonFinding = findingCodes.includes("repository_json_invalid") &&
     hasExactTarget(candidate, "repository_json_invalid", /\.json$/i);
   const htmlCssCode = findingCodes.find(code => htmlCssRepairCodes.has(code) &&
-    hasExactTarget(candidate, code, code === "css_asset_target_missing" ? /\.(?:html|css)$/i : /\.html$/i));
+    (code === "css_asset_target_missing"
+      ? (candidate.findingTargets || []).some(item => item?.code === code &&
+          item.referenceKind === "import" && typeof item.targetPath === "string" &&
+          isQueueInspectionPath(item.targetPath) && /\.(?:html|css)$/i.test(item.targetPath) &&
+          typeof item.referencedTargetPath === "string" && typeof item.referenceSource === "string" &&
+          Number.isSafeInteger(item.referenceIndex) && item.referenceIndex > 0)
+      : hasExactTarget(candidate, code, /\.html$/i)));
   const autoHtmlCode = ["html_script_target_missing", "embedded_html_script_syntax_invalid"]
     .find(code => findingCodes.includes(code) && hasExactTarget(candidate, code, /\.html$/i));
   const htmlControlCode = selectedControlFinding ? htmlControlRepairCode : null;
