@@ -37,7 +37,9 @@ export function readTestAuthoringQueue(queuePath) {
       (state.history !== undefined && (!Array.isArray(state.history) || state.history.length > MAX_HISTORY_ITEMS))) {
     throw new Error("test_authoring_queue_invalid");
   }
-  return compactTestAuthoringQueue(state);
+  compactTestAuthoringQueue(state);
+  if (state.missions.length > MAX_QUEUE_ITEMS) throw new Error("test_authoring_active_queue_full");
+  return state;
 }
 
 export function enqueueNextTestAuthoringMission({ missionState, queuePath, currentBaseSha, queuedAt = new Date().toISOString() } = {}) {
