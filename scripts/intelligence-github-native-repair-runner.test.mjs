@@ -34,10 +34,23 @@ test("deferred AI retry metadata uses atomic queue persistence", () => {
 
 test("repair PR recovery fails closed on malformed lookup results and unverified URLs", () => {
   assert.deepEqual(
-    selectVerifiedExistingRepairPullRequest('[{"url":"https://github.com/Mehranmsh/mehranmsh.github.io/pull/87654","number":87654}]'),
+    selectVerifiedExistingRepairPullRequest('[{"url":"https://github.com/Mehranmsh/mehranmsh.github.io/pull/87654","number":87654,"headRefName":"intelligence/github-native-mission-1","baseRefName":"main","state":"OPEN"}]', "intelligence/github-native-mission-1"),
     { url: "https://github.com/Mehranmsh/mehranmsh.github.io/pull/87654", number: 87654 }
   );
-  assert.equal(selectVerifiedExistingRepairPullRequest("[]"), null);
+  assert.equal(selectVerifiedExistingRepairPullRequest("[]", "intelligence/github-native-mission-1"), null);
+  const valid = { url: "https://github.com/Mehranmsh/mehranmsh.github.io/pull/87654",
+    number: 87654, headRefName: "intelligence/github-native-mission-1", baseRefName: "main", state: "OPEN" };
+  assert.throws(() => selectVerifiedExistingRepairPullRequest(JSON.stringify([valid, valid]),
+    "intelligence/github-native-mission-1"), /pull_request_lookup_ambiguous/);
+  assert.throws(() => selectVerifiedExistingRepairPullRequest(JSON.stringify({
+    ...valid, headRefName: "intelligence/github-native-other"
+  }), "intelligence/github-native-mission-1"), /pull_request_/);
+  assert.throws(() => selectVerifiedExistingRepairPullRequest(JSON.stringify({
+    ...valid, baseRefName: "develop"
+  }), "intelligence/github-native-mission-1"), /pull_request_/);
+  assert.throws(() => selectVerifiedExistingRepairPullRequest(JSON.stringify({
+    ...valid, number: 999
+  }), "intelligence/github-native-mission-1"), /pull_request_/);
   for (const output of ["not-json", "{}", '[{"url":"https://example.com/pull/12"}]', '[{"url":"https://github.com/Mehranmsh/mehranmsh.github.io/pull/0"}]']) {
     assert.throws(() => selectVerifiedExistingRepairPullRequest(output), /pull_request_/);
   }
