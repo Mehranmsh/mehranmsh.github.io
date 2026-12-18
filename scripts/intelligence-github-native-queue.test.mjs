@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { enqueueGithubNativeMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding, listGithubNativeMissions, GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_COMPLETED_DIR } from "./intelligence-github-native-queue.mjs";
@@ -834,7 +834,7 @@ test("durable mission inventory rejects symlinked directories and mission files"
     mkdirSync("intelligence", { recursive: true });
     mkdirSync("outside", { recursive: true });
     writeFileSync("outside/mission.json", JSON.stringify({ id: "outside", status: "queued" }));
-    // Symlinked queue directories must be rejected before any mission read.\n    const { symlinkSync } = require("node:fs");\n    symlinkSync(join(root, "outside"), join(root, "intelligence", "github-native"));\n    assert.throws(() => listGithubNativeMissions(), /queue_directory_symlink/);
+    // Symlinked queue directories must be rejected before any mission read.\n    symlinkSync(join(root, "outside"), join(root, "intelligence", "github-native"));\n    assert.throws(() => listGithubNativeMissions(), /queue_directory_symlink/);
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
