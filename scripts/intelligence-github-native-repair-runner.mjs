@@ -86,9 +86,13 @@ function validateHtmlControlAccessibleNamePatch(originalHtml, patchedHtml, evide
     const source = String(html)
       .replace(/<!--[\s\S]*?-->/g, whole => " ".repeat(whole.length))
       .replace(/<(script|style|textarea|title)\b(("[^"]*"|'[^']*'|[^'">])*)>[\s\S]*?(?:<\/\1\s*>|$)/gi,
-        (whole, tag, attributes) => tag.toLowerCase() === "textarea"
-          ? "<" + tag + attributes + "></" + tag + ">"
-          : " ".repeat(whole.length));
+        (whole, tag, attributes) => {
+          if (tag.toLowerCase() !== "textarea") return " ".repeat(whole.length);
+          const opening = "<" + tag + attributes + ">";
+          const closingAt = whole.toLowerCase().lastIndexOf("</" + tag.toLowerCase());
+          const closing = closingAt >= 0 ? whole.slice(closingAt) : "";
+          return opening + " ".repeat(Math.max(0, whole.length - opening.length - closing.length)) + closing;
+        });
     const pattern = /<(\/)?([a-z][a-z0-9:-]*)\b(("[^"]*"|'[^']*'|[^'">])*)>/gi;    for (const match of source.matchAll(pattern)) {
       const closing = Boolean(match[1]);
       const tag = match[2].toLowerCase();
