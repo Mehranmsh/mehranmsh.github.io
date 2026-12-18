@@ -27,6 +27,8 @@ test("verifier validates and revalidates complete PR identity and changed paths"
   assert.match(verifier, /pr\\.head\\?\\.sha.*expectedSha/);
   assert.match(verifier, /github\\.rest\\.pulls\\.listFiles/);
   assert.match(verifier, /expected_changed_paths/);
+  assert.match(verifier, /instrument-sampler\\.js.*worker\\.js/);
+  assert.match(verifier, /forbiddenPatchPath/);
   assert.match(verifier, /expected_head_repository/);
   assert.match(verifier, /PR identity or changed paths altered during verification/);
   assert.match(verifier, /ref: \\$\\{\\{ steps\\.create_check\\.outputs\\.expected_head_sha \\}\\}/);
