@@ -12,6 +12,7 @@ const RULES = [
   { key: "test_authoring", label: "Generated test authoring and isolated validation", match: code => /^(?:isolated_test_authoring_failed|test_authoring_)/i.test(code) },
   { key: "repair_test_verification", label: "Product repair test verification", match: code => /^(?:isolated_repair_tests_failed|repository_tests_failed)$/i.test(code) },
   { key: "stale_mission", label: "Stale mission base SHA and retry lifecycle", match: code => /(?:stale_.*base|base_sha_stale)/i.test(code) },
+  { key: "repair_branch_integrity", label: "Repair branch integrity conflicts requiring manual review", match: code => /^repair_branch_integrity_/i.test(code) },
   { key: "repair_pull_request", label: "Repair pull request lifecycle", match: code => /^repair_pull_request_/i.test(code) },
   { key: "queue_integrity", label: "GitHub-native repair queue integrity", match: code => /^(?:queue_|failed_mission_)/i.test(code) },
   { key: "repair_execution", label: "Repair execution or test verification", match: code => /(?:mission_execution|repair_isolation|repository_tests|isolated_repair)/i.test(code) },
