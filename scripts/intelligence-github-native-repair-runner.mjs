@@ -10,7 +10,7 @@ import {
   renameSync, rmSync, writeFileSync
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, sep } from "node:path";
+import { join, relative, sep } from "node:path";
 import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
 import { buildDeterministicRepairBatch } from "./intelligence-deterministic-repair-batch.mjs";
@@ -264,6 +264,48 @@ function safeTargetSource(workspace, targetPath) {
   return readFileSync(real, "utf8");
 }
 
+function ensureSafeMissionStateDirectory(targetDir) {
+  const root = realpathSync(process.cwd());
+  const relativeDir = relative(root, targetDir);
+  if (!relativeDir || relativeDir.startsWith("..") || relativeDir.includes("\\\\")) {
+    throw new Error("mission_state_directory_outside_workspace");
+  }
+  let current = root;
+  for (const segment of relativeDir.split(sep)) {
+    if (!segment || segment === "." || segment === "..") throw new Error("mission_state_directory_not_canonical");
+    current = join(current, segment);
+    let stat;
+    try { stat = lstatSync(current); }
+    catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+      try { mkdirSync(current, { mode: 0o755 }); }
+      catch (createError) { if (createError?.code !== "EEXIST") throw createError; }
+      stat = lstatSync(current);
+    }
+    if (stat.isSymbolicLink()) throw new Error("mission_state_symlink_component");
+    if (!stat.isDirectory()) throw new Error("mission_state_parent_not_directory");
+    const resolved = realpathSync(current);
+    if (resolved !== root && !resolved.startsWith(root + sep)) throw new Error("mission_state_path_escapes_workspace");
+  }
+  return current;
+}
+
+function missionTerminalOutcomeMatches(existing, outcome, status) {
+  const prior = existing?.outcome;
+  if (!prior || typeof prior !== "object" || Array.isArray(prior)) return false;
+  if (status === "awaiting_merge") {
+    return prior.proposal_created === true && outcome?.proposal_created === true &&
+      prior.pr_number === outcome.pr_number && prior.pr_url === outcome.pr_url;
+  }
+  if (status === "completed" && outcome?.repair_merged === true) {
+    return prior.success === true && prior.repair_merged === true &&
+      prior.pr_number === outcome.pr_number;
+  }
+  return prior.success === (status === "completed") &&
+    String(prior.error || "") === String(outcome?.error || "") &&
+    (status !== "completed" || prior.repair_merged !== true);
+}
+
 function moveMissionState(entry, status, outcome) {
   const directories = {
     awaiting_merge: GITHUB_NATIVE_AWAITING_MERGE_DIR,
@@ -272,21 +314,34 @@ function moveMissionState(entry, status, outcome) {
   };
   const targetDir = directories[status];
   if (!targetDir) throw new Error("invalid_repair_mission_state");
-  mkdirSync(targetDir, { recursive: true });
-  const destination = join(targetDir, entry.name);
-  // A terminal destination may already exist if a prior attempt committed the
-  // state transition but stopped before retiring the queued source. Treat an
-  // identical transition as idempotent; never overwrite a conflicting terminal
-  // record with potentially stale in-memory mission data.
-  if (existsSync(destination)) {
+  const safeTargetDir = ensureSafeMissionStateDirectory(targetDir);
+  const destination = join(safeTargetDir, entry.name);
+  let destinationStat;
+  try { destinationStat = lstatSync(destination); }
+  catch (error) { if (error?.code !== "ENOENT") throw error; }
+  // Never follow or replace a symlink/non-regular destination. A pre-existing
+  // record is idempotent only when its outcome proves the same transition.
+  if (destinationStat) {
+    if (destinationStat.isSymbolicLink() || !destinationStat.isFile()) {
+      throw new Error("mission_terminal_destination_not_regular");
+    }
     let existing;
     try { existing = JSON.parse(readFileSync(destination, "utf8")); }
     catch { throw new Error("mission_terminal_destination_unreadable"); }
     if (!existing || typeof existing !== "object" || Array.isArray(existing) ||
-        existing.id !== entry.mission?.id || existing.status !== status) {
+        existing.id !== entry.mission?.id || existing.status !== status ||
+        existing.base_sha !== entry.mission?.base_sha ||
+        !missionTerminalOutcomeMatches(existing, outcome, status)) {
       throw new Error("mission_terminal_destination_conflict");
     }
-    if (entry.path !== destination && existsSync(entry.path)) rmSync(entry.path, { force: true });
+    if (entry.path !== destination) {
+      let sourceStat;
+      try { sourceStat = lstatSync(entry.path); } catch (error) { if (error?.code !== "ENOENT") throw error; }
+      if (sourceStat) {
+        if (sourceStat.isSymbolicLink() || !sourceStat.isFile()) throw new Error("mission_source_not_regular");
+        rmSync(entry.path);
+      }
+    }
     return;
   }
   const temporaryPath = destination + "." + randomUUID() + ".tmp";
@@ -298,9 +353,15 @@ function moveMissionState(entry, status, outcome) {
   } finally {
     if (existsSync(temporaryPath)) rmSync(temporaryPath, { force: true });
   }
-  // The terminal record is durable before the queued copy is retired. Queue
-  // readers suppress that duplicate if the process stops between these steps.
-  if (entry.path !== destination && existsSync(entry.path)) rmSync(entry.path, { force: true });
+  // The terminal record is durable before the queued copy is retired.
+  if (entry.path !== destination) {
+    let sourceStat;
+    try { sourceStat = lstatSync(entry.path); } catch (error) { if (error?.code !== "ENOENT") throw error; }
+    if (sourceStat) {
+      if (sourceStat.isSymbolicLink() || !sourceStat.isFile()) throw new Error("mission_source_not_regular");
+      rmSync(entry.path);
+    }
+  }
 }
 
 function finishMission(entry, outcome) {
