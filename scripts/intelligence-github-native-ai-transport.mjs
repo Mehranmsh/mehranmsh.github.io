@@ -145,7 +145,7 @@ export async function generateGithubNativeAIProposal({
       !targetPaths.every(path => lane === "test_authoring"
         ? isAllowedTestAuthoringTarget(path)
         : (isAllowedAIPatchTarget(path) || (["embedded_html_script_syntax_invalid", "html_control_accessible_name_missing"].includes(findingCode) &&
-          /\.html?$/i.test(path) && isAllowedUIAIPatchTarget(path)))))
+          /\.html?$/i.test(path) && isAllowedUIAIPatchTarget(path))))) {
     return fail("ai_patch_request_out_of_scope");
   }
   const rawBase = typeof env?.MEHRAN_WORKER_BASE_URL === "string" ? env.MEHRAN_WORKER_BASE_URL.trim() : "";
