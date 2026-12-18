@@ -518,6 +518,65 @@ test("inline HTML script repair requires exact finding, index, hash, and module 
   }
 });
 
+
+test("CSS create-file missions require an exact confirmed local @import chain", () => {
+  const baseSha = "c".repeat(40);
+  const ownerPath = "assets/css/main.css";
+  const targetPath = "assets/css/theme.css";
+  const ownerSha = "d".repeat(64);
+  const verification = {
+    status: "confirmed",
+    base_sha: baseSha,
+    target_path: ownerPath,
+    finding_code: "css_asset_target_missing",
+    digest: "e".repeat(64),
+    reference_kind: "import",
+    referenced_target_path: targetPath,
+    reference_source: "./theme.css",
+    reference_index: 1,
+    owner_sha256: ownerSha
+  };
+  const mission = {
+    mode: "bounded_app_repair",
+    base_sha: baseSha,
+    diagnostic_verification: verification,
+    findings: [{
+      code: "css_asset_target_missing",
+      targetPath: ownerPath,
+      referencedTargetPath: targetPath,
+      referenceSource: "./theme.css",
+      referenceIndex: 1,
+      referenceKind: "import"
+    }],
+    scope: {
+      operation: "create_file",
+      patch_target_path: targetPath,
+      create_file_evidence: {
+        owner_path: ownerPath,
+        owner_sha256: ownerSha,
+        reference_source: "./theme.css",
+        reference_tag: "css",
+        reference_attribute: "import",
+        reference_index: 1,
+        reference_kind: "import"
+      },
+      allowed_actions: ["inspect_repository", "propose_code_patch"],
+      ai_patch_allowed: true
+    }
+  };
+  assert.equal(isBoundedGithubNativeRepairMission(mission), true);
+  for (const mutate of [
+    value => { value.scope.create_file_evidence.reference_kind = "url"; },
+    value => { value.diagnostic_verification.reference_source = "https://example.com/theme.css"; },
+    value => { value.scope.create_file_evidence.owner_sha256 = "f".repeat(64); },
+    value => { value.findings[0].referenceKind = "url"; },
+    value => { value.scope.create_file_evidence.inline_style_index = 1; }
+  ]) {
+    const invalid = structuredClone(mission);
+    mutate(invalid);
+    assert.equal(isBoundedGithubNativeRepairMission(invalid), false);
+  }
+});
 test("repair missions require exact confirmed diagnostic provenance", () => {
   const baseSha = "a".repeat(40);
   const evidence = {
