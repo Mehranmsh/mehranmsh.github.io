@@ -366,6 +366,28 @@ export function isStaleQueuedRepairMission(mission, baseSha) {
     mission.base_sha !== baseSha;
 }
 
+export function quarantineConflictingRepairPush(entry, remoteSha) {
+  const checkpoint = validateRepairCheckpoint(entry, entry.mission?.repair_checkpoint);
+  const observedSha = String(remoteSha || "").trim().toLowerCase();
+  if (checkpoint.status !== "branch_push_pending" || !/^[a-f0-9]{40}$/.test(observedSha) ||
+      observedSha === checkpoint.branch_commit_sha) {
+    throw new Error("repair_push_conflict_not_confirmed");
+  }
+  const outcome = {
+    success: false,
+    repair_status: "manual_review_required",
+    repair_merged: false,
+    error: "repair_branch_commit_sha_conflict",
+    expected_branch_commit_sha: checkpoint.branch_commit_sha,
+    observed_remote_sha: observedSha,
+    branch: checkpoint.branch,
+    target_paths: checkpoint.target_paths,
+    failed_at: new Date().toISOString()
+  };
+  moveMissionState(entry, "failed", outcome);
+  return outcome;
+}
+
 export function reconcilePendingRepairPush(entry, remoteSha) {
   const checkpoint = validateRepairCheckpoint(entry, entry.mission?.repair_checkpoint);
   if (checkpoint.status !== "branch_push_pending") return "not_pending";
@@ -483,8 +505,9 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         const remoteSha = String(remote.stdout || "").trim().split(/\s+/)[0] || "";
         const recovery = reconcilePendingRepairPush(checkpointEntry, remoteSha);
         if (recovery === "remote_branch_sha_mismatch") {
-          return { success: false, skipped: true, deferred: true, queued: true,
-            mission_id: checkpointEntry.mission.id, reason: recovery, retry: "next_bounded_repair_run" };
+          const conflict = quarantineConflictingRepairPush(checkpointEntry,
+            String(remote.stdout || "").trim().split(/\\s+/)[0] || "");
+          return { ...conflict, mission_id: checkpointEntry.mission.id, skipped: true };
         }
         persistQueuedMission(checkpointEntry, checkpointEntry.mission);
         if (recovery === "remote_branch_absent") {
