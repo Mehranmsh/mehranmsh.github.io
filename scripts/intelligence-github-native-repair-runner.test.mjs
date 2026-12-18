@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, chmodSync, symlinkSync, lstatSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, chmodSync, existsSync, symlinkSync, lstatSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { delimiter } from "node:path";
 import { tmpdir } from "node:os";
@@ -10,6 +10,7 @@ import {
   isBoundedGithubNativeRepairMission,
   isRetryableRepairInfrastructureFailure,
   reconcilePendingRepairPush,
+  quarantineConflictingRepairPush,
   isStaleQueuedRepairMission,
   assertNoSymlinkPathComponents,
   ensureSafeCreateFileParentDirectories,
@@ -169,6 +170,45 @@ test("reconciles ambiguous push outcomes by exact remote commit SHA", () => {
   const conflicting = makeEntry();
   assert.equal(reconcilePendingRepairPush(conflicting, "c".repeat(40)), "remote_branch_sha_mismatch");
   assert.equal(conflicting.mission.repair_checkpoint.status, "branch_push_pending");
+});
+
+test("quarantines an ambiguous push when the remote branch points to a different commit", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-push-conflict-"));
+  try {
+    process.chdir(root);
+    const queue = "intelligence/github-native/queue";
+    mkdirSync(queue, { recursive: true });
+    mkdirSync("intelligence/github-native/failed", { recursive: true });
+    const mission = {
+      id: "conflicting-push",
+      diagnostic_verification: { finding_code: "standalone_debugger_statement" },
+      repair_checkpoint: {
+        status: "branch_push_pending",
+        branch: "intelligence/github-native-conflicting-push",
+        base_sha: "a".repeat(40),
+        branch_commit_sha: "b".repeat(40),
+        target_paths: ["scripts/repaired.js"],
+        summary: "Repair source",
+        tests_passed: 1
+      }
+    };
+    const path = join(queue, "conflicting-push.json");
+    writeFileSync(path, JSON.stringify(mission));
+    const entry = { name: "conflicting-push.json", path, mission };
+    const outcome = quarantineConflictingRepairPush(entry, "c".repeat(40));
+    assert.equal(outcome.repair_status, "manual_review_required");
+    assert.equal(outcome.error, "repair_branch_commit_sha_conflict");
+    assert.equal(outcome.expected_branch_commit_sha, "b".repeat(40));
+    assert.equal(outcome.observed_remote_sha, "c".repeat(40));
+    assert.equal(existsSync(path), false);
+    const failed = JSON.parse(readFileSync("intelligence/github-native/failed/conflicting-push.json", "utf8"));
+    assert.equal(failed.outcome.repair_status, "manual_review_required");
+    assert.equal(failed.repair_checkpoint.branch_commit_sha, "b".repeat(40));
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("transient infrastructure failures defer a repair mission without retrying after a branch push", () => {
