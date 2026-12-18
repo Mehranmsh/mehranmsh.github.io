@@ -192,16 +192,21 @@ export function isBoundedGithubNativeRepairMission(mission) {
     );
   const accessibleNameEvidence = verification?.finding_code === "html_control_accessible_name_missing" &&
     Number.isSafeInteger(verification?.control_index) && verification.control_index >= 1 &&
-    ["button", "input", "select", "textarea"].includes(verification?.control_tag) &&
+    ["input", "select", "textarea"].includes(verification?.control_tag) &&
     /^[a-f0-9]{64}$/.test(String(verification?.control_source_sha256 || "")) &&
-    mission?.findings?.some(finding =>
-      finding?.code === "html_control_accessible_name_missing" &&
-      finding?.targetPath === verification?.target_path &&
-      finding?.controlEvidence?.controlIndex === verification.control_index &&
-      finding?.controlEvidence?.tag === verification.control_tag &&
-      finding?.controlEvidence?.sourceSha256 === verification.control_source_sha256 &&
-      (finding?.controlEvidence?.id || null) === (verification.control_id || null)
-    );
+    mission?.findings?.some(finding => {
+      const control = Array.isArray(finding?.controlEvidence)
+        ? finding.controlEvidence.find(item => item?.controlIndex === verification.control_index)
+        : null;
+      return finding?.code === "html_control_accessible_name_missing" &&
+        finding?.targetPath === verification?.target_path &&
+        control?.tag === verification.control_tag &&
+        control?.sourceSha256 === verification.control_source_sha256 &&
+        (control?.id || null) === (verification.control_id || null) &&
+        (control?.type || null) === (verification.control_type || null) &&
+        (control?.name || null) === (verification.control_name || null) &&
+        (control?.placeholder || null) === (verification.control_placeholder || null);
+    });
   const legacySingleEvidence = !Array.isArray(verification?.targets) && !createFileEvidence && targetPaths.length === 1 &&
     verification?.target_path === targetPaths[0] &&
     mission?.findings?.some(finding =>
