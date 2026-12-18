@@ -11074,6 +11074,26 @@ export default {
         }
         const token = typeof env.MEHRAN_RUNNER_GITHUB_TOKEN === "string" ? env.MEHRAN_RUNNER_GITHUB_TOKEN.trim() : "";
         if (token.length < 20) return error("GitHub workflow dispatch is not configured.", 503);
+        const attestationSecret = typeof env.MEHRAN_RISK_REVIEW_AUTH_SECRET === "string"
+          ? env.MEHRAN_RISK_REVIEW_AUTH_SECRET : "";
+        if (attestationSecret.length < 32) return error("Risk-review attestation signing is not configured.", 503);
+        if (typeof admin.uid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(admin.uid)) {
+          return error("Authenticated administrator identity is invalid.", 403);
+        }
+        const attestationIssuedAt = String(Math.floor(Date.now() / 1000));
+        const attestationNonce = crypto.randomUUID();
+        const attestationPayload = JSON.stringify([
+          "mehran-risk-review-disposition-v1", admin.uid, riskId, decision,
+          expectedBaseSha, rationale, attestationIssuedAt, attestationNonce
+        ]);
+        const attestationKey = await crypto.subtle.importKey(
+          "raw", new TextEncoder().encode(attestationSecret),
+          { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+        );
+        const attestationBytes = await crypto.subtle.sign(
+          "HMAC", attestationKey, new TextEncoder().encode(attestationPayload)
+        );
+        const attestationSignature = toBase64Url(new Uint8Array(attestationBytes));
         let response;
         try {
           response = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/actions/workflows/intelligence-risk-review-disposition.yml/dispatches", {
@@ -11087,7 +11107,11 @@ export default {
             },
             body: JSON.stringify({
               ref: "main",
-              inputs: { risk_id: riskId, decision, expected_base_sha: expectedBaseSha, rationale }
+              inputs: {
+                risk_id: riskId, decision, expected_base_sha: expectedBaseSha, rationale,
+                reviewer_uid: admin.uid, attestation_issued_at: attestationIssuedAt,
+                attestation_nonce: attestationNonce, attestation_signature: attestationSignature
+              }
             }),
             signal: AbortSignal.timeout(10000)
           });
