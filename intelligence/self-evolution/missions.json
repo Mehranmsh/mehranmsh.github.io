@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-18T01:01:34.879Z",
+  "updatedAt": "2026-12-18T07:16:07.635Z",
   "missions": [
     {
       "id": "evolution-5f3046c55d1ecb4c",
@@ -808,6 +808,22 @@
       "baseSha": "541236d3cd41447bc62be60e20d45b79f9940b09",
       "assessmentDigest": "c29724c1611d92fe36d74514ff7923aef7dce78c60503bbeccb1a032daac3380",
       "recordedAt": "2026-12-18T01:01:34.879Z"
+    },
+    {
+      "id": "evolution-85697dce03d5a8b0",
+      "backlogId": "test_coverage_c72f4fc068c7",
+      "priority": "medium",
+      "capability": "general",
+      "objective": "Add focused tests for the observed public contracts of scripts/quality-check.py.",
+      "evidence": "No conventionally paired test file was found for scripts/quality-check.py",
+      "lane": "manual_review",
+      "requiresAI": false,
+      "executable": false,
+      "status": "manual_review",
+      "reason": "test_authoring_target_missing_or_disallowed",
+      "baseSha": "541236d3cd41447bc62be60e20d45b79f9940b09",
+      "assessmentDigest": "c29724c1611d92fe36d74514ff7923aef7dce78c60503bbeccb1a032daac3380",
+      "recordedAt": "2026-12-18T07:16:07.635Z"
     }
   ]
 }
