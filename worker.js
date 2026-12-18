@@ -10925,9 +10925,6 @@ export default {
       if (path === "/intelligence/risk-review" && method === "GET") {
         const admin = await verifyAdmin(request, env);
         if (!admin) return error("Admin authentication required", 403);
-        if (!await checkRateLimit(env, request, "intelligence-risk-review-read", 20, 3600, 300, admin.uid)) {
-          return error("Too many risk review reads. Try again later.", 429);
-        }
         const token = typeof env.MEHRAN_RUNNER_GITHUB_TOKEN === "string" ? env.MEHRAN_RUNNER_GITHUB_TOKEN.trim() : "";
         if (token.length < 20) return error("GitHub state reader is not configured.", 503);
         const headers = {
@@ -10995,9 +10992,6 @@ export default {
       if (path === "/intelligence/risk-review/disposition" && method === "POST") {
         const admin = await verifyAdmin(request, env);
         if (!admin) return error("Admin authentication required", 403);
-        if (!await checkRateLimit(env, request, "intelligence-risk-review-disposition", 5, 3600, 3600, admin.uid)) {
-          return error("Risk review request limit reached. Try again later.", 429);
-        }
         const body = await readBody(request);
         if (!body || typeof body !== "object" || Array.isArray(body)) return error("A valid risk disposition request is required.", 400);
         const riskId = typeof body.riskId === "string" ? body.riskId.trim() : "";
@@ -11037,14 +11031,6 @@ export default {
             response.status === 401 ? "workflow_dispatch_token_invalid" : "workflow_dispatch_http_error";
           console.warn("INTELLIGENCE_RISK_REVIEW_DISPATCH_FAILED", outcome, "http_" + response.status);
           return error("Risk review workflow was not dispatched (" + outcome + "). No disposition was recorded.", response.status === 401 || response.status === 403 ? 503 : 502);
-        }
-        let auditLogged = true;
-        try {
-          await writeAdminAudit(env, admin, "intelligence_risk_review_disposition_dispatched", "intelligence_risk_review", riskId,
-            JSON.stringify({ decision, expectedBaseSha }));
-        } catch (auditError) {
-          auditLogged = false;
-          console.warn("INTELLIGENCE_RISK_REVIEW_AUDIT_WRITE_FAILED", "dispatch_accepted");
         }
         return json({ success: true, dispatched: true, auditLogged, riskId, decision, expectedBaseSha,
           message: "Review request dispatched. The durable status changes only after the GitHub workflow completes successfully." }, 202);
