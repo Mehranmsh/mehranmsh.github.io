@@ -10952,20 +10952,22 @@ export default {
         }
         if (!Array.isArray(listing)) return error("The private risk ledger response is invalid.", 502);
         const files = listing.filter(item => item && item.type === "file" && typeof item.name === "string" &&
-          /^risk-[a-f0-9]{32}\.json$/.test(item.name) && typeof item.url === "string").slice(0, 100);
-        const records = [];
-        for (const file of files) {
+          /^risk-[a-f0-9]{32}\\.json$/.test(item.name) &&
+          item.path === "intelligence/github-native/review_required/" + item.name).slice(0, 100);
+        const decoded = await Promise.all(files.map(async file => {
           try {
-            const response = await fetch(file.url, { headers, signal: AbortSignal.timeout(8000) });
-            if (!response.ok) continue;
+            const fileUrl = "https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/contents/" +
+              file.path.split("/").map(encodeURIComponent).join("/") + "?ref=intelligence-state";
+            const response = await fetch(fileUrl, { headers, signal: AbortSignal.timeout(8000) });
+            if (!response.ok) return null;
             const payload = await response.json();
-            if (typeof payload?.content !== "string" || payload.content.length > 1400000) continue;
-            const bytes = Uint8Array.from(atob(payload.content.replace(/\s/g, "")), character => character.charCodeAt(0));
+            if (typeof payload?.content !== "string" || payload.content.length > 1400000) return null;
+            const bytes = Uint8Array.from(atob(payload.content.replace(/\\s/g, "")), character => character.charCodeAt(0));
             const record = JSON.parse(new TextDecoder().decode(bytes));
             if (!record || record.id !== file.name.slice(0, -5) ||
                 !["review_required","acknowledged","accepted_risk","mitigated","dismissed","resolved"].includes(record.status) ||
-                !/^[a-f0-9]{40}$/.test(record.latest_base_sha || "")) continue;
-            records.push({
+                !/^[a-f0-9]{40}$/.test(record.latest_base_sha || "")) return null;
+            return {
               id: record.id, status: record.status, riskCode: String(record.risk_code || "").slice(0, 120),
               sourcePath: String(record.source_path || "").slice(0, 300), latestBaseSha: record.latest_base_sha,
               occurrences: Number.isSafeInteger(record.occurrences) ? record.occurrences : 0,
@@ -10973,11 +10975,13 @@ export default {
               reviewedAt: record.reviewed_at || null, reviewedBy: record.reviewed_by || null,
               reviewRationale: String(record.review_rationale || "").slice(0, 1000),
               reviewHistory: Array.isArray(record.review_history) ? record.review_history.slice(-10) : []
-            });
+            };
           } catch (recordError) {
             console.warn("INTELLIGENCE_RISK_REVIEW_RECORD_SKIPPED", file.name);
+            return null;
           }
-        }
+        }));
+        const records = decoded.filter(Boolean);
         records.sort((a, b) => a.status.localeCompare(b.status) || a.id.localeCompare(b.id));
         return json({ success: true, count: records.length, records, source: "intelligence-state" });
       }
