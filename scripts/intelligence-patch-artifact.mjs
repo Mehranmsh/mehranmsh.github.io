@@ -189,8 +189,8 @@ export async function verifyPatchArtifactRecord(record, expectedArtifactSha256) 
     if (JSON.stringify(keys) !== JSON.stringify(expectedKeys)) return { ok: false, code: "artifact_schema_mismatch" };
     const file = record.createFile;
     const legacyFileKeys = "content,contentSha256,ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceSource,referenceTag";
-    const cssFileKeys = legacyFileKeys + ",referenceKind";
-    const inlineCssFileKeys = cssFileKeys + ",inlineStyleIndex";
+    const cssFileKeys = "content,contentSha256,ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceKind,referenceSource,referenceTag";
+    const inlineCssFileKeys = "content,contentSha256,inlineStyleIndex,ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceKind,referenceSource,referenceTag";
     const fileKeys = file && typeof file === "object" && !Array.isArray(file)
       ? Object.keys(file).sort().join(",") : "";
     if (!file || typeof file !== "object" || Array.isArray(file) ||
