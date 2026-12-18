@@ -88,6 +88,7 @@ jobs:
         env:
           MEHRAN_WORKER_BASE_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
+          MEHRAN_TEST_AUTHORING_RECONCILE_ONLY: ${{ github.event_name == 'pull_request' && 'true' || 'false' }}
         run: |
           set -euo pipefail
           node scripts/intelligence-test-authoring-executor.mjs | tee "$RUNNER_TEMP/test-authoring-execution.json"
