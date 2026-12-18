@@ -322,23 +322,32 @@ export function parseVerifiedRepairPullRequestUrl(value) {
   return { url: "https://github.com/Mehranmsh/mehranmsh.github.io/pull/" + number, number };
 }
 
-export function selectVerifiedExistingRepairPullRequest(stdout) {
+export function selectVerifiedExistingRepairPullRequest(stdout, expectedHeadBranch) {
   let listed;
   try { listed = JSON.parse(String(stdout || "[]")); }
   catch { throw new Error("pull_request_lookup_unverified"); }
   if (!Array.isArray(listed)) throw new Error("pull_request_lookup_unverified");
   if (listed.length === 0) return null;
-  const first = listed[0];
-  if (!first || typeof first !== "object" || Array.isArray(first)) {
+  // More than one result is ambiguous: never choose an arbitrary PR and risk
+  // treating another repair's proposal as this mission's durable checkpoint.
+  if (listed.length !== 1 || typeof expectedHeadBranch !== "string" || !expectedHeadBranch) {
+    throw new Error("pull_request_lookup_ambiguous");
+  }
+  const candidate = listed[0];
+  if (!candidate || typeof candidate !== "object" || Array.isArray(candidate) ||
+      candidate.headRefName !== expectedHeadBranch || candidate.baseRefName !== "main" ||
+      !["OPEN", "CLOSED", "MERGED"].includes(String(candidate.state || "").toUpperCase())) {
     throw new Error("pull_request_lookup_unverified");
   }
-  return parseVerifiedRepairPullRequestUrl(first.url);
+  const verified = parseVerifiedRepairPullRequestUrl(candidate.url);
+  if (candidate.number !== verified.number) throw new Error("pull_request_lookup_unverified");
+  return verified;
 }
 
 function createOrFindRepairPullRequest({ branch, missionId, baseSha, summary, targetPaths, aiRequired, testsPassed }) {
   const existing = run("gh", ["pr", "list", "--repo", REPOSITORY, "--head", branch,
-    "--state", "all", "--json", "url,number"], { timeout: 60000 });
-  const found = selectVerifiedExistingRepairPullRequest(existing.stdout);
+    "--state", "all", "--json", "url,number,headRefName,baseRefName,state"], { timeout: 60000 });
+  const found = selectVerifiedExistingRepairPullRequest(existing.stdout, branch);
   let pr = found;
   if (!pr) {
     const body = [
