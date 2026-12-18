@@ -180,7 +180,7 @@ export function selectNextTestAuthoringMission(queue, baseSha) {
   if (staleMissionIds.length) queue.updatedAt = now;
   return { item, staleMissionIds };
 }
-export async function executeNextTestAuthoringMission({queuePath="intelligence/github-native/test-authoring/queue.json",baseSha,runId=""}={}) {
+export async function executeNextTestAuthoringMission({queuePath="intelligence/github-native/test-authoring/queue.json",baseSha,runId="",reconcileOnly=false}={}) {
   const queue=readQueue(queuePath);
   const reconciled = reconcileAwaitingMergeMissions(queue, {
     getPullRequest: number => {
@@ -190,6 +190,12 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       return JSON.parse(result.stdout || "{}");
     }
   });
+  if (reconcileOnly === true) {
+    if (reconciled.length || queue.missions.some(x=>x?.lastReconcileError || x?.prHeadShaBackfilledAt)) {
+      writeFileSync(queuePath,JSON.stringify(queue,null,2)+"\\n");
+    }
+    return {success:true,skipped:true,reason:"pr_lifecycle_reconciliation_only",reconciled};
+  }
   const {item,staleMissionIds}=selectNextTestAuthoringMission(queue,baseSha);
   if(!item) {
     if(staleMissionIds.length || reconciled.length || queue.missions.some(x=>x?.lastReconcileError)) writeFileSync(queuePath,JSON.stringify(queue,null,2)+"\\n");
@@ -287,6 +293,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
 }
 if(process.argv[1]?.endsWith("intelligence-test-authoring-executor.mjs")) {
   const baseSha=run("git",["rev-parse","HEAD"]).stdout.trim().toLowerCase();
-  const result=await executeNextTestAuthoringMission({baseSha,runId:process.env.GITHUB_RUN_ID||""});
+  const result=await executeNextTestAuthoringMission({baseSha,runId:process.env.GITHUB_RUN_ID||"",
+    reconcileOnly:process.env.MEHRAN_TEST_AUTHORING_RECONCILE_ONLY==="true"});
   console.log(JSON.stringify(result,null,2));
 }
