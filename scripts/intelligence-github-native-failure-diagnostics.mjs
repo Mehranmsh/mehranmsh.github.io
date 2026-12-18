@@ -180,6 +180,22 @@ function safeFailureEvidence(mission) {
   };
 }
 
+function failureTimestamp(mission = {}) {
+  const candidates = [
+    mission?.outcome?.failed_at,
+    mission?.outcome?.finished_at,
+    mission?.failed_at,
+    mission?.finished_at,
+    mission?.updated_at,
+    mission?.created_at
+  ];
+  for (const value of candidates) {
+    const timestamp = Date.parse(typeof value === "string" ? value : "");
+    if (Number.isFinite(timestamp)) return timestamp;
+  }
+  return Number.NaN;
+}
+
 export function analyzeRecentGithubNativeFailures(records, {
   nowMs = Date.now(),
   windowMs = WINDOW_MS
@@ -196,7 +212,9 @@ export function analyzeRecentGithubNativeFailures(records, {
   let historicalRecordsWithoutRecognizedFailure = 0;
   for (const record of (Array.isArray(records) ? records : []).slice(0, MAX_RECORDS)) {
     const mission = record?.mission;
-    const timestamp = Date.parse(mission?.created_at || "");
+    // Failed missions are aged by when the failure completed, not when the
+    // mission was originally enqueued. Fall back to creation only for legacy records.
+    const timestamp = failureTimestamp(mission);
     if (!Number.isFinite(timestamp)) {
       recordsInvalidTimestamp += 1;
       continue;
