@@ -117,7 +117,7 @@ function validatePayload(actionType, payload) {
         !Number.isSafeInteger(payload.diagnostic.controlIndex) || payload.diagnostic.controlIndex < 1 ||
         typeof payload.diagnostic.controlTag !== "string" ||
         !/^(?:input|select|textarea)$/i.test(payload.diagnostic.controlTag) ||
-        (payload.diagnostic.controlId !== undefined && typeof payload.diagnostic.controlId !== "string") ||
+        (payload.diagnostic.controlId !== undefined && payload.diagnostic.controlId !== null && typeof payload.diagnostic.controlId !== "string") ||
         !/^[a-f0-9]{64}$/.test(String(payload.diagnostic.controlSourceSha256 || "")))) return "incomplete_html_control_evidence";
     if (htmlCssFinding && (typeof payload.diagnostic.targetPath !== "string" ||
         payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.targetPath ||
