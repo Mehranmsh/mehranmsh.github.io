@@ -354,6 +354,34 @@ test("selects offline syntax validators for each enabled target language", () =>
   assert.equal(isAllowedGithubNativeRepairTarget("assets/css/app.css", inlineHtmlCode), false);
 });
 
+test("CSS import create-file missions receive an exact isolated post-create validator", () => {
+  const findingCode = "css_asset_target_missing";
+  assert.equal(isAllowedGithubNativeRepairTarget("assets/css/theme.css", findingCode), true);
+  assert.match(buildRepairTargetValidationCommand("assets/css/theme.css", {
+    findingCode,
+    createFileOwnerPath: "assets/css/main.css",
+    createFileReferenceSource: "./theme.css",
+    createFileReferenceIndex: 2
+  }), /^node scripts\\/intelligence-css-create-file-validator\\.mjs /);
+  assert.equal(buildRepairTargetValidationCommand("assets/css/theme.css", {
+    findingCode,
+    createFileOwnerPath: "pages/home.html",
+    createFileReferenceSource: "./theme.css",
+    createFileReferenceIndex: 2
+  }), null);
+  assert.equal(buildRepairTargetValidationCommand("assets/css/theme.css", {
+    findingCode,
+    createFileOwnerPath: "assets/css/main.css",
+    createFileReferenceSource: "./theme.css"
+  }), null);
+  assert.equal(buildRepairTargetValidationCommand("assets/css/theme.css", {
+    findingCode: "html_script_target_missing",
+    createFileOwnerPath: "assets/css/main.css",
+    createFileReferenceSource: "./theme.css",
+    createFileReferenceIndex: 2
+  }), null);
+});
+
 test("AI-assisted repair missions accept exact source-hash evidence without a deterministic rule id", () => {
   const baseSha = "c".repeat(40);
   const cases = [
