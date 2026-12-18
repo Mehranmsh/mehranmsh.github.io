@@ -601,12 +601,26 @@ export function runOneGithubNativeTask({ taskId = process.env.GITHUB_NATIVE_TASK
     requestedTaskId: taskId || null, summary: githubNativeTaskQueueSummary() };
   try {
     const result = executeGithubNativeTask(claim.task);
-    if (result.success) completeGithubNativeTask(claim.task.id, claim.lease_token, result);
-    else failGithubNativeTask(claim.task.id, claim.lease_token, "task_checks_failed", JSON.stringify(result.evidence).slice(0, 500));
+    const persisted = result.success
+      ? completeGithubNativeTask(claim.task.id, claim.lease_token, result)
+      : failGithubNativeTask(claim.task.id, claim.lease_token, "task_checks_failed", JSON.stringify(result.evidence).slice(0, 500));
+    if (!persisted.updated) {
+      return { executed: true, taskId: claim.task.id, status: "lease_lost",
+        reason: persisted.reason || "task_result_not_persisted", result };
+    }
     return { executed: true, taskId: claim.task.id, status: result.success ? "completed" : "failed", result };
   } catch (error) {
-    failGithubNativeTask(claim.task.id, claim.lease_token, "executor_error", String(error?.message || error));
-    return { executed: true, taskId: claim.task.id, status: "failed", error_code: "executor_error" };
+    try {
+      const persisted = failGithubNativeTask(claim.task.id, claim.lease_token, "executor_error", String(error?.message || error));
+      if (persisted.updated) {
+        return { executed: true, taskId: claim.task.id, status: "failed", error_code: "executor_error" };
+      }
+      return { executed: true, taskId: claim.task.id, status: "lease_lost",
+        reason: persisted.reason || "failure_record_not_persisted", error_code: "executor_error" };
+    } catch (persistenceError) {
+      return { executed: true, taskId: claim.task.id, status: "failure_persistence_failed",
+        error_code: "executor_error", persistence_error: String(persistenceError?.message || persistenceError).slice(0, 240) };
+    }
   }
 }
 if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {
