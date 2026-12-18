@@ -28,7 +28,8 @@ function withQueue(run) {
 }
 
 test("promotes exactly one eligible mission without making it executable", () => withQueue(path => {
-  const result = enqueueNextTestAuthoringMission({ missionState: { schemaVersion: 1, missions: [mission()] }, queuePath: path, currentBaseSha: SHA, queuedAt: "2026-12-12T00:00:00.000Z" });
+  const state = { schemaVersion: 1, missions: [mission()] };
+  const result = enqueueNextTestAuthoringMission({ missionState: state, queuePath: path, currentBaseSha: SHA, queuedAt: "2026-12-12T00:00:00.000Z" });
   const queue = JSON.parse(readFileSync(path, "utf8"));
   assert.equal(result.enqueued, true);
   assert.equal(queue.missions.length, 1);
