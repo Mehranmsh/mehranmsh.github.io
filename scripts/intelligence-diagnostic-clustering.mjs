@@ -43,7 +43,7 @@ export function groupDiagnosticFindings(findings = []) {
       group.findingTargets.push({ code, targetPath: finding.targetPath,
         targetKind: finding.targetKind === "test" ? "test" : "source", severity,
         ...(typeof finding.missingSpecifier === "string" ? { missingSpecifier: finding.missingSpecifier.slice(0, 180) } : {}),
-        ...(["referencedTargetPath", "referenceSource", "referenceTag", "referenceAttribute"].reduce((out, key) => {
+        ...(["referencedTargetPath", "referenceSource", "referenceKind", "referenceTag", "referenceAttribute"].reduce((out, key) => {
           if (typeof finding[key] === "string" && finding[key].length <= 240) out[key] = finding[key];
           return out;
         }, {})),
