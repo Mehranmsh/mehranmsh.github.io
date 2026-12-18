@@ -162,6 +162,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const referenceEvidence = referenceFinding ? {
     ...(typeof referenceFinding.referencedTargetPath === "string" ? { referencedTargetPath: referenceFinding.referencedTargetPath } : {}),
     ...(typeof referenceFinding.referenceSource === "string" ? { referenceSource: referenceFinding.referenceSource } : {}),
+    ...(referenceFinding.referenceKind === "import" || referenceFinding.referenceKind === "url" ? { referenceKind: referenceFinding.referenceKind } : {}),
     ...(typeof referenceFinding.referenceTag === "string" ? { referenceTag: referenceFinding.referenceTag } : {}),
     ...(typeof referenceFinding.referenceAttribute === "string" ? { referenceAttribute: referenceFinding.referenceAttribute } : {}),
     ...(Number.isSafeInteger(referenceFinding.referenceIndex) ? { referenceIndex: referenceFinding.referenceIndex } : {}),
