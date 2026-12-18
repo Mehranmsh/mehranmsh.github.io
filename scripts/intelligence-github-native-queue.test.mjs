@@ -872,7 +872,12 @@ test("confirmed local CSS @import becomes a runner-eligible create-file mission"
   assert.equal(result.mission.scope.create_file_evidence.reference_kind, "import");
   assert.equal(result.mission.scope.create_file_evidence.reference_tag, "css");
   assert.equal(result.mission.scope.create_file_evidence.reference_attribute, "import");
+  assert.equal(result.mission.findings[0].referenceKind, "import");
   assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
+  assert.equal(isBoundedGithubNativeRepairMission({
+    ...result.mission,
+    findings: result.mission.findings.map(item => ({ ...item, referenceKind: "url" }))
+  }), false);
   assert.equal(classifyGithubNativeFinding({
     ...finding, referenceKind: "url", referenceSource: "./image.png",
     referencedTargetPath: "assets/css/image.png"
