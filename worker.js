@@ -7250,6 +7250,62 @@ async function verifyAdmin(request, env) {
   return { uid: session.uid, username: session.username, expiresAt: session.expires_at };
 }
 
+async function issueRiskReviewCapability(env, admin) {
+  const secret = typeof env.MEHRAN_RISK_REVIEW_AUTH_SECRET === "string"
+    ? env.MEHRAN_RISK_REVIEW_AUTH_SECRET : "";
+  if (secret.length < 32) return null;
+  const now = Math.floor(Date.now() / 1000);
+  const payload = {
+    iss: "mehran-msh-worker",
+    aud: "mehran-intelligence-risk-review",
+    sub: String(admin.uid),
+    username: "mehranmsh",
+    scope: ["risk-review:read", "risk-review:dispatch"],
+    iat: now,
+    exp: now + 300,
+    jti: crypto.randomUUID()
+  };
+  const encoded = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(encoded));
+  return encoded + "." + toBase64Url(new Uint8Array(signature));
+}
+
+async function verifyRiskReviewCapability(request, env, requiredScope) {
+  const token = getBearer(request);
+  if (!token || token.length > 4096) return null;
+  const secret = typeof env.MEHRAN_RISK_REVIEW_AUTH_SECRET === "string"
+    ? env.MEHRAN_RISK_REVIEW_AUTH_SECRET : "";
+  if (secret.length < 32) return null;
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 2) return null;
+    const key = await crypto.subtle.importKey(
+      "raw", new TextEncoder().encode(secret),
+      { name: "HMAC", hash: "SHA-256" }, false, ["verify"]
+    );
+    const valid = await crypto.subtle.verify(
+      "HMAC", key, fromBase64Url(parts[1]), new TextEncoder().encode(parts[0])
+    );
+    if (!valid) return null;
+    const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(parts[0])));
+    const now = Math.floor(Date.now() / 1000);
+    if (payload?.iss !== "mehran-msh-worker" ||
+        payload?.aud !== "mehran-intelligence-risk-review" ||
+        payload?.username !== "mehranmsh" ||
+        typeof payload?.sub !== "string" || !payload.sub ||
+        !Number.isSafeInteger(payload?.iat) || !Number.isSafeInteger(payload?.exp) ||
+        payload.iat > now + 30 || payload.exp <= now || payload.exp - payload.iat > 300 ||
+        !Array.isArray(payload.scope) || !payload.scope.includes(requiredScope)) return null;
+    return { uid: payload.sub, username: "mehranmsh", expiresAt: payload.exp };
+  } catch {
+    return null;
+  }
+}
+
 function normalizeStatus(status) {
   const value = String(status || "Planned").trim().toLowerCase();
   if (value === "active") return "Active";
@@ -8364,12 +8420,15 @@ export default {
     try {
       const githubNativePatchGenerationRoute =
         path === "/agent/v1/github-native/patch-proposals/generate" && method === "POST";
+      const statelessRiskReviewRoute =
+        (path === "/intelligence/risk-review" && method === "GET") ||
+        (path === "/intelligence/risk-review/disposition" && method === "POST");
       const needsDB =
         path.startsWith("/projects") ||
         path.startsWith("/social") ||
         path.startsWith("/music/") ||
         path.startsWith("/admin/") ||
-        path.startsWith("/intelligence/") ||
+        (path.startsWith("/intelligence/") && !statelessRiskReviewRoute) ||
         (path.startsWith("/agent/v1/") && !githubNativePatchGenerationRoute) ||
         path === "/mcp" ||
         path === "/auth";
@@ -10620,7 +10679,9 @@ export default {
         }
       }
 
-      if (path.startsWith("/admin/") || path.startsWith("/intelligence/") || path === "/mcp") {
+      if (path.startsWith("/admin/") ||
+          (path.startsWith("/intelligence/") && !statelessRiskReviewRoute) ||
+          path === "/mcp") {
         await ensureSocialTables(env);
         await ensureAdminSessionTable(env);
       }
@@ -10922,8 +10983,16 @@ export default {
         }))});
       }
 
-      if (path === "/intelligence/risk-review" && method === "GET") {
+      if (path === "/intelligence/risk-review/session" && method === "POST") {
         const admin = await verifyAdmin(request, env);
+        if (!admin) return error("Admin authentication required", 403);
+        const capability = await issueRiskReviewCapability(env, admin);
+        if (!capability) return error("Risk-review signing secret is not configured. Set MEHRAN_RISK_REVIEW_AUTH_SECRET (minimum 32 characters).", 503);
+        return json({ success: true, capability, expiresIn: 300 }, 200, { "Cache-Control": "no-store" });
+      }
+
+      if (path === "/intelligence/risk-review" && method === "GET") {
+        const admin = await verifyRiskReviewCapability(request, env, "risk-review:read");
         if (!admin) return error("Admin authentication required", 403);
         const token = typeof env.MEHRAN_RUNNER_GITHUB_TOKEN === "string" ? env.MEHRAN_RUNNER_GITHUB_TOKEN.trim() : "";
         if (token.length < 20) return error("GitHub state reader is not configured.", 503);
@@ -10990,7 +11059,7 @@ export default {
       }
 
       if (path === "/intelligence/risk-review/disposition" && method === "POST") {
-        const admin = await verifyAdmin(request, env);
+        const admin = await verifyRiskReviewCapability(request, env, "risk-review:dispatch");
         if (!admin) return error("Admin authentication required", 403);
         const body = await readBody(request);
         if (!body || typeof body !== "object" || Array.isArray(body)) return error("A valid risk disposition request is required.", 400);
@@ -11032,7 +11101,7 @@ export default {
           console.warn("INTELLIGENCE_RISK_REVIEW_DISPATCH_FAILED", outcome, "http_" + response.status);
           return error("Risk review workflow was not dispatched (" + outcome + "). No disposition was recorded.", response.status === 401 || response.status === 403 ? 503 : 502);
         }
-        return json({ success: true, dispatched: true, auditLogged, riskId, decision, expectedBaseSha,
+        return json({ success: true, dispatched: true, riskId, decision, expectedBaseSha,
           message: "Review request dispatched. The durable status changes only after the GitHub workflow completes successfully." }, 202);
       }
 
