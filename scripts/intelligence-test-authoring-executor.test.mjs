@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTestContent, buildIsolatedTestDiagnostics, selectNextTestAuthoringMission } from "./intelligence-test-authoring-executor.mjs";
+import { buildTestContent, buildIsolatedTestDiagnostics, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions } from "./intelligence-test-authoring-executor.mjs";
 
 const SHA="b".repeat(40);
 const PATH="scripts/example.test.mjs";
@@ -100,4 +100,50 @@ test("normalizes standard /dev/null headers and unprefixed additions for a new t
   ].join("\n");
   const content=buildTestContent({baseSha:SHA,targetPath:PATH,summary:SUMMARY,diff,source:null});
   assert.equal(content,'import test from "node:test";\nimport assert from "node:assert/strict";\ntest("regression",()=>assert.ok(true));\n');
+});
+test("reconciles a mission only when the exact recorded PR head is merged",()=>{
+  const mission={missionId:"evolution-0123456789abcdef",status:"awaiting_merge",prNumber:42,
+    prUrl:"https://github.com/Mehranmsh/mehranmsh.github.io/pull/42",prHeadSha:"d".repeat(40)};
+  const queue={schemaVersion:1,missions:[mission]};
+  const result=reconcileAwaitingMergeMissions(queue,{getPullRequest:()=>({
+    url:mission.prUrl,state:"MERGED",mergedAt:"2026-12-18T00:00:00Z",baseRefName:"main",
+    headRefName:"intelligence/github-native-evolution-0123456789abcdef",headRefOid:mission.prHeadSha
+  })});
+  assert.deepEqual(result,[{missionId:mission.missionId,status:"completed"}]);
+  assert.equal(mission.status,"completed");
+  assert.equal(mission.mergedHeadSha,mission.prHeadSha);
+});
+
+test("marks an exactly identified closed unmerged PR failed, but never reconciles a changed head",()=>{
+  const closed={missionId:"evolution-1111111111111111",status:"awaiting_merge",prNumber:7,
+    prUrl:"https://github.com/Mehranmsh/mehranmsh.github.io/pull/7",prHeadSha:"a".repeat(40)};
+  const changed={missionId:"evolution-2222222222222222",status:"awaiting_merge",prNumber:8,
+    prUrl:"https://github.com/Mehranmsh/mehranmsh.github.io/pull/8",prHeadSha:"b".repeat(40)};
+  const queue={schemaVersion:1,missions:[closed,changed]};
+  reconcileAwaitingMergeMissions(queue,{getPullRequest:number=>number===7?({
+    url:closed.prUrl,state:"CLOSED",mergedAt:null,baseRefName:"main",
+    headRefName:"intelligence/github-native-evolution-1111111111111111",headRefOid:closed.prHeadSha
+  }):({
+    url:changed.prUrl,state:"MERGED",mergedAt:"2026-12-18T00:00:00Z",baseRefName:"main",
+    headRefName:"intelligence/github-native-evolution-2222222222222222",headRefOid:"c".repeat(40)
+  })});
+  assert.equal(closed.status,"failed");
+  assert.equal(closed.lastError,"pull_request_closed_without_merge");
+  assert.equal(changed.status,"awaiting_merge");
+  assert.equal(changed.reconciliationRequired,true);
+  assert.equal(changed.lastReconcileError,"pr_identity_or_head_sha_mismatch");
+});
+
+test("keeps open PRs awaiting merge and records lookup failures without losing the mission",()=>{
+  const mission={missionId:"evolution-3333333333333333",status:"awaiting_merge",prNumber:9,
+    prUrl:"https://github.com/Mehranmsh/mehranmsh.github.io/pull/9",prHeadSha:"e".repeat(40)};
+  const queue={schemaVersion:1,missions:[mission]};
+  reconcileAwaitingMergeMissions(queue,{getPullRequest:()=>({
+    url:mission.prUrl,state:"OPEN",mergedAt:null,baseRefName:"main",
+    headRefName:"intelligence/github-native-evolution-3333333333333333",headRefOid:mission.prHeadSha
+  })});
+  assert.equal(mission.status,"awaiting_merge");
+  reconcileAwaitingMergeMissions(queue,{getPullRequest:()=>{throw new Error("temporary API failure");}});
+  assert.equal(mission.status,"awaiting_merge");
+  assert.equal(mission.lastReconcileError,"temporary API failure");
 });
