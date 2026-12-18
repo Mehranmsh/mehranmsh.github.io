@@ -69,6 +69,7 @@ permissions:
 
 concurrency:
   group: mehran-intelligence-state-writer
+  queue: max
   cancel-in-progress: false
 
 jobs:
