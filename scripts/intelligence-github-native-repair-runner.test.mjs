@@ -11,6 +11,8 @@ import {
   isRetryableRepairInfrastructureFailure,
   reconcilePendingRepairPush,
   extractRemoteBranchSha,
+  parseVerifiedRepairPullRequestUrl,
+  selectVerifiedExistingRepairPullRequest,
   quarantineConflictingRepairPush,
   isStaleQueuedRepairMission,
   assertNoSymlinkPathComponents,
@@ -28,6 +30,22 @@ test("deferred AI retry metadata uses atomic queue persistence", () => {
   const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
   assert.match(source, /if \(error\?\.advanceRequestId === true\)[\s\S]{0,500}persistQueuedMission\(entry, mission\);/);
   assert.doesNotMatch(source, /writeFileSync\(entry\.path, JSON\.stringify\(\{ \.\.\.mission, status: "queued" \}/);
+});
+
+test("repair PR recovery fails closed on malformed lookup results and unverified URLs", () => {
+  assert.deepEqual(
+    selectVerifiedExistingRepairPullRequest('[{"url":"https://github.com/Mehranmsh/mehranmsh.github.io/pull/87654","number":87654}]'),
+    { url: "https://github.com/Mehranmsh/mehranmsh.github.io/pull/87654", number: 87654 }
+  );
+  assert.equal(selectVerifiedExistingRepairPullRequest("[]"), null);
+  for (const output of ["not-json", "{}", '[{"url":"https://example.com/pull/12"}]', '[{"url":"https://github.com/Mehranmsh/mehranmsh.github.io/pull/0"}]']) {
+    assert.throws(() => selectVerifiedExistingRepairPullRequest(output), /pull_request_/);
+  }
+  for (const url of [
+    "https://github.com/Other/repo/pull/12",
+    "https://github.com/Mehranmsh/mehranmsh.github.io/pull/not-a-number",
+    "https://github.com/Mehranmsh/mehranmsh.github.io/pull/12?tab=files"
+  ]) assert.throws(() => parseVerifiedRepairPullRequestUrl(url), /pull_request_url_unverified/);
 });
 
 test("repair runner combines reconciliation and mission outcome into one parseable JSON document", () => {
