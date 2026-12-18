@@ -3515,7 +3515,7 @@ async function submitIntelligenceRiskReview(button){
  button.disabled=true;status.textContent="Dispatching the SHA-guarded review request...";status.className="notice";
  try{
   const result=await api("/intelligence/risk-review/disposition",{method:"POST",body:JSON.stringify({riskId,decision,expectedBaseSha:sha,rationale})});
-  status.textContent=result.message||"Review request dispatched. Refresh after the workflow completes to verify the persisted decision.";
+  status.textContent=(result.message||"Review request dispatched. Refresh after the workflow completes to verify the persisted decision.")+(result.auditLogged===false?" Audit-log write did not complete; the dispatch itself was accepted.":"");
   status.className="notice success";
  }catch(error){
   status.textContent="Review request was not dispatched: "+error.message;
