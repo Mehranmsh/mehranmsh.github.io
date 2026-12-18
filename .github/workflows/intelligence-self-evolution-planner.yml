@@ -46,7 +46,8 @@ jobs:
           set -euo pipefail
           node --check scripts/intelligence-self-evolution-mission-planner.mjs
           node --check scripts/intelligence-self-evolution-mission-store.mjs
-          node --test scripts/intelligence-self-evolution-mission-planner.test.mjs scripts/intelligence-self-evolution-mission-store.test.mjs
+          node --check scripts/intelligence-test-authoring-queue-bridge.mjs
+          node --test scripts/intelligence-self-evolution-mission-planner.test.mjs scripts/intelligence-self-evolution-mission-store.test.mjs scripts/intelligence-test-authoring-queue-bridge.test.mjs
 
       - name: Restore durable self-evolution state
         env:
