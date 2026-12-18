@@ -395,6 +395,7 @@ export function executeGithubNativeTask(task) {
             !targetRelative.startsWith(".." + "/") && !targetRelative.startsWith("/"));
           const exact = reference && reference.targetPath === referencedTargetPath &&
             reference.source === referenceSource &&
+            reference.referenceKind === task.payload.diagnostic?.referenceKind &&
             (inlineStyleIndex === undefined || reference.inlineStyleIndex === inlineStyleIndex);
           const missing = contained && exact && !existsSync(targetAbsolute);
           const sourceSha256 = createHash("sha256").update(source).digest("hex");
