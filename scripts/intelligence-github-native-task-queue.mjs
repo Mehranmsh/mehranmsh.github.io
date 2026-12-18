@@ -322,10 +322,11 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
       recovered.push({ taskId: task.id, status: existing.status || nextStatus });
       continue;
     }
-    // Move the sole durable record first. Unlike write-then-unlink, this avoids
-    // a crash window that leaves both queued and leased copies of one task.
-    renameSync(path, destination);
+    // Publish a complete, valid destination atomically before retiring the
+    // lease. If interrupted between these operations, the next recovery pass
+    // recognizes the matching destination and removes the stale lease copy.
     writeAtomic(destination, next);
+    unlinkSync(path);
     recovered.push({ taskId: task.id, status: nextStatus });
   }
   return recovered;
