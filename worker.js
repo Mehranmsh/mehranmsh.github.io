@@ -7262,7 +7262,7 @@ async function issueRiskReviewCapability(env, admin) {
     username: "mehranmsh",
     scope: ["risk-review:read", "risk-review:dispatch"],
     iat: now,
-    exp: now + 300,
+    exp: now + 120,
     jti: crypto.randomUUID()
   };
   const encoded = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
@@ -7298,7 +7298,7 @@ async function verifyRiskReviewCapability(request, env, requiredScope) {
         payload?.username !== "mehranmsh" ||
         typeof payload?.sub !== "string" || !payload.sub ||
         !Number.isSafeInteger(payload?.iat) || !Number.isSafeInteger(payload?.exp) ||
-        payload.iat > now + 30 || payload.exp <= now || payload.exp - payload.iat > 300 ||
+        payload.iat > now + 30 || payload.exp <= now || payload.exp - payload.iat > 120 ||
         !Array.isArray(payload.scope) || !payload.scope.includes(requiredScope)) return null;
     return { uid: payload.sub, username: "mehranmsh", expiresAt: payload.exp };
   } catch {
@@ -10988,7 +10988,7 @@ export default {
         if (!admin) return error("Admin authentication required", 403);
         const capability = await issueRiskReviewCapability(env, admin);
         if (!capability) return error("Risk-review signing secret is not configured. Set MEHRAN_RISK_REVIEW_AUTH_SECRET (minimum 32 characters).", 503);
-        return json({ success: true, capability, expiresIn: 300 });
+        return json({ success: true, capability, expiresIn: 120 });
       }
 
       if (path === "/intelligence/risk-review" && method === "GET") {
