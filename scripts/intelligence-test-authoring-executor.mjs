@@ -10,6 +10,7 @@ import { join, sep } from "node:path";
 import { generateGithubNativeAIProposal } from "./intelligence-github-native-ai-transport.mjs";
 import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
+import { compactTestAuthoringQueue } from "./intelligence-test-authoring-queue-bridge.mjs";
 import { validateNewTestFileDiff } from "./intelligence-patch-generation-service.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 
@@ -24,8 +25,14 @@ function run(cmd,args,{cwd,timeout=120000,allowFailure=false}={}) {
 }
 function readQueue(path) {
   const value=JSON.parse(readFileSync(path,"utf8"));
-  if(!value||value.schemaVersion!==1||!Array.isArray(value.missions)||value.missions.length>100) throw new Error("test_authoring_queue_invalid");
-  return value;
+  if(!value||value.schemaVersion!==1||!Array.isArray(value.missions)||value.missions.length>350||
+    (value.history!==undefined&&(!Array.isArray(value.history)||value.history.length>250))) throw new Error("test_authoring_queue_invalid");
+  return compactTestAuthoringQueue(value);
+}
+function persistQueue(path, queue) {
+  compactTestAuthoringQueue(queue);
+  queue.updatedAt = new Date().toISOString();
+  writeFileSync(path,JSON.stringify(queue,null,2)+"\\n");
 }
 function additiveOnly(diff) {
   const lines=String(diff||"").split("\n");
@@ -192,7 +199,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
   });
   if (reconcileOnly === true) {
     if (reconciled.length || queue.missions.some(x=>x?.lastReconcileError || x?.prHeadShaBackfilledAt)) {
-      writeFileSync(queuePath,JSON.stringify(queue,null,2)+"\\n");
+      persistQueue(queuePath,queue);
     }
     return {success:true,skipped:true,reason:"pr_lifecycle_reconciliation_only",reconciled};
   }
