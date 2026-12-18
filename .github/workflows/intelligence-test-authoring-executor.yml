@@ -4,9 +4,14 @@ on:
   workflow_dispatch:
   # Run after the bridge persists the queue; the job below accepts successful completions only.
   workflow_run:
-    workflows: ["MEHRAN INTELLIGENCE durable test-authoring queue bridge"]
+    workflows:
+      - "MEHRAN INTELLIGENCE durable test-authoring queue bridge"
+      - "MEHRAN INTELLIGENCE bounded repair PR verifier"
     types: [completed]
     branches: [main]
+  # Reconcile terminal PR state after GitHub actually closes/merges the proposal.
+  pull_request:
+    types: [closed]
 
 permissions:
   contents: read
@@ -17,7 +22,16 @@ concurrency:
 
 jobs:
   execute-one-test-mission:
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    if: >-
+      (github.event_name == 'pull_request' &&
+       github.event.action == 'closed' &&
+       github.event.pull_request.base.ref == 'main' &&
+       startsWith(github.event.pull_request.head.ref, 'intelligence/github-native-')) ||
+      (github.ref == 'refs/heads/main' &&
+       (github.event_name != 'workflow_run' ||
+        (github.event.workflow.name == 'MEHRAN INTELLIGENCE durable test-authoring queue bridge' &&
+         github.event.workflow_run.conclusion == 'success') ||
+        github.event.workflow.name == 'MEHRAN INTELLIGENCE bounded repair PR verifier'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
