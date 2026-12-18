@@ -73,7 +73,7 @@ export function isAllowedGithubNativeRepairTarget(path, findingCode) {
     !isTestSourcePath(path);
 }
 
-function validateHtmlControlAccessibleNamePatch(originalHtml, patchedHtml, evidence = {}) {
+export function validateHtmlControlAccessibleNamePatch(originalHtml, patchedHtml, evidence = {}) {
   if (typeof originalHtml !== "string" || typeof patchedHtml !== "string" ||
       !originalHtml.trim() || !patchedHtml.trim()) return { ok: false, code: "html_source_unreadable" };
   const index = evidence.control_index;
@@ -172,14 +172,14 @@ function validateHtmlControlAccessibleNamePatch(originalHtml, patchedHtml, evide
   }
   if (!named) {
     const before = String(patchedHtml).slice(0, repaired.offset);
-    const openLabels = [...before.matchAll(/<label\\b[^>]*>/gi)].length;
-    const closedLabels = [...before.matchAll(/<\\/label\\s*>/gi)].length;
+    const openLabels = [...before.matchAll(/<label\b[^>]*>/gi)].length;
+    const closedLabels = [...before.matchAll(/<\/label\s*>/gi)].length;
     if (openLabels > closedLabels) {
       const openAt = before.toLowerCase().lastIndexOf("<label");
       const closeAt = String(patchedHtml).toLowerCase().indexOf("</label", repaired.offset);
       if (openAt >= 0 && closeAt > repaired.offset) {
         const labelText = String(patchedHtml).slice(openAt, closeAt)
-          .replace(/^<label\\b[^>]*>/i, "")
+          .replace(/^<label\b[^>]*>/i, "")
           .replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;/gi, " ").trim();
         if (nonempty(labelText)) named = true;
       }
