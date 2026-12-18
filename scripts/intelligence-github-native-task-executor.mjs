@@ -402,7 +402,7 @@ export function executeGithubNativeTask(task) {
             status: missing ? "confirmed" : "not_reproduced",
             checks: [{
               path: candidate.path, findingCode: codes[0], referencedTargetPath,
-              referenceSource, referenceIndex,
+              referenceSource, referenceKind: reference.referenceKind, referenceIndex,
               ...(inlineStyleIndex !== undefined ? { inlineStyleIndex } : {}),
               sourceSha256, missing, passed: missing
             }]
