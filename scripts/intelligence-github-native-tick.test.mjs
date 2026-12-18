@@ -24,6 +24,62 @@ test("confirms exact-path deterministic findings only with same-SHA rule evidenc
   assert.equal(resolveConfirmedGithubNativeDiagnostic(bad, { baseSha, findings }), null);
 });
 
+
+test("resolves exact same-SHA CSS @import evidence into a runner-eligible create-file mission", async () => {
+  const { createHash } = await import("node:crypto");
+  const { resolveConfirmedGithubNativeDiagnostic } = await import("./intelligence-github-native-tick.mjs");
+  const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
+  const baseSha = "f".repeat(40);
+  const targetPath = "assets/css/main.css";
+  const referencedTargetPath = "assets/css/theme.css";
+  const referenceSource = "./theme.css";
+  const rootCauseKey = "finding:css_asset_target_missing";
+  const findingCodes = ["css_asset_target_missing"];
+  const referenceEvidence = {
+    referencedTargetPath, referenceSource, referenceKind: "import", referenceIndex: 2
+  };
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath, ...referenceEvidence
+  })).digest("hex");
+  const sourceSha256 = "a".repeat(64);
+  const taskResult = {
+    executed: true, status: "completed",
+    result: { success: true, evidence: {
+      baseSha,
+      files: [{ path: targetPath, sha256: sourceSha256 }],
+      diagnostic: {
+        rootCauseKey, findingCodes, targetPath, ...referenceEvidence, digest
+      },
+      verification: { status: "confirmed", checks: [{
+        path: targetPath, findingCode: "css_asset_target_missing",
+        referencedTargetPath, referenceSource, referenceKind: "import",
+        referenceIndex: 2, missing: true, passed: true, sourceSha256
+      }] }
+    } }
+  };
+  const findings = [{
+    severity: "high", code: "css_asset_target_missing", targetPath,
+    referencedTargetPath, referenceSource, referenceKind: "import",
+    referenceIndex: 2, detail: "missing exact local CSS import"
+  }];
+  const verification = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+  assert.equal(verification?.status, "confirmed");
+  assert.equal(verification?.reference_kind, "import");
+  assert.equal(verification?.owner_sha256, sourceSha256);
+  const planned = buildGithubNativeSelfRepairMission({
+    baseSha, findings, diagnosticVerification: verification
+  });
+  assert.equal(planned.skipped, false);
+  assert.equal(planned.mission.scope.operation, "create_file");
+  assert.equal(planned.mission.scope.patch_target_path, referencedTargetPath);
+  assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true);
+
+  const stale = structuredClone(taskResult);
+  stale.result.evidence.files[0].sha256 = "b".repeat(64);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(stale, { baseSha, findings }), null);
+});
+
 test("bounded repair Worker transport is recognized only behind the explicit quota-gated AI mission guard", () => {
   const workflow = [
     "MEHRAN_WORKER_BASE_URL: https://example.workers.dev",
