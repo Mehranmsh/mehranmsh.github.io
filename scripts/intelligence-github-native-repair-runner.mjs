@@ -225,10 +225,8 @@ export function isBoundedGithubNativeRepairMission(mission) {
     createEvidence?.reference_tag === "css" && createEvidence?.reference_attribute === "import" &&
     /\.css$/i.test(String(targetPaths[0] || "")) &&
     /\.css$/i.test(String(verification?.reference_source || "")) &&
-    /\.(?:css|html?)$/i.test(String(createEvidence?.owner_path || "")) &&
-    (/\.html?$/i.test(String(createEvidence?.owner_path || ""))
-      ? Number.isSafeInteger(createEvidence?.inline_style_index) && createEvidence.inline_style_index >= 1
-      : createEvidence?.inline_style_index === undefined);
+    /\.css$/i.test(String(createEvidence?.owner_path || "")) &&
+    createEvidence?.inline_style_index === undefined;
   const scriptCreate = verification?.finding_code === "html_script_target_missing" &&
     createEvidence?.reference_tag === "script" && createEvidence?.reference_attribute === "src";
   const createFileEvidence = mission?.scope?.operation === "create_file" &&
@@ -830,7 +828,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
           targetPaths.length !== 1 || typeof ownerPath !== "string" ||
           ownerPath !== mission.diagnostic_verification?.target_path ||
           !isAllowedPatchPath(ownerPath) ||
-          !(cssImportCreate ? /\.(?:css|html?)$/i.test(ownerPath) : /\.html?$/i.test(ownerPath)) ||
+          !(cssImportCreate ? /\.css$/i.test(ownerPath) : /\.html?$/i.test(ownerPath)) ||
           (cssImportCreate ? !/\.css$/i.test(targetPath) : !/\.(?:mjs|js)$/i.test(targetPath)) ||
           isTestSourcePath(ownerPath) || isTestSourcePath(targetPath)) throw new Error("create_file_owner_scope_invalid");
       const ownerCheckoutPath = assertNoSymlinkPathComponents(checkoutRoot, ownerPath);
