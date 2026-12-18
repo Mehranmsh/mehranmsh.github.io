@@ -342,12 +342,12 @@ export function extractCssAssetReferences(stylesheetFiles, readSource = path => 
     try { css = readSource(stylesheetPath); } catch (error) { noteScanReadError(onReadError, stylesheetPath, "read_stylesheet", error); continue; }
     let index = 0;
     const patterns = [
-      /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi,
-      /@import\s+(?:"([^"]+)"|'([^']+)')/gi
+      { kind: "url", expression: /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi },
+      { kind: "import", expression: /@import\s+(?:"([^"]+)"|'([^']+)')/gi }
     ];
     const scanSource = stripCssComments(css);
     for (const pattern of patterns) {
-      for (const match of scanSource.matchAll(pattern)) {
+      for (const match of scanSource.matchAll(pattern.expression)) {
         if (isCssOffsetInsideString(scanSource, match.index)) continue;
         const raw = String(match[1] ?? match[2] ?? match[3] ?? "").trim();
         if (!raw || /^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith("//") || raw.startsWith("#") || /^(?:var|none)\(/i.test(raw)) continue;
@@ -359,6 +359,7 @@ export function extractCssAssetReferences(stylesheetFiles, readSource = path => 
           sourceFilePath: stylesheetPath.split("#inline-style", 1)[0],
           inlineStyleIndex: Number(/#inline-style(?:-attribute)?-(\d+)$/.exec(stylesheetPath)?.[1] || 0) || null,
           source: raw,
+          referenceKind: pattern.kind,
           targetPath: localPath.startsWith("/")
             ? localPath.slice(1)
             : join(dirname(stylesheetPath.split("#inline-style", 1)[0]), localPath),
@@ -1458,6 +1459,7 @@ export function observeGithubNativeFindings() {
         targetPath: asset.sourceFilePath || asset.stylesheetPath,
         referencedTargetPath: asset.targetPath,
         referenceSource: asset.source,
+        referenceKind: asset.referenceKind,
         referenceIndex: asset.index,
         inlineStyleIndex: asset.inlineStyleIndex || null
       });
