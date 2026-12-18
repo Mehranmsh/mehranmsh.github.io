@@ -29,6 +29,13 @@ export function compactTestAuthoringQueue(queue) {
   return queue;
 }
 
+function persistTestAuthoringQueue(queuePath, queue) {
+  mkdirSync(dirname(queuePath), { recursive: true });
+  const temporaryPath = queuePath + ".tmp";
+  writeFileSync(temporaryPath, JSON.stringify(queue, null, 2) + "\\n");
+  renameSync(temporaryPath, queuePath);
+}
+
 export function readTestAuthoringQueue(queuePath) {
   if (!existsSync(queuePath)) return { schemaVersion: TEST_AUTHORING_QUEUE_SCHEMA, missions: [] };
   const state = JSON.parse(readFileSync(queuePath, "utf8"));
@@ -62,8 +69,14 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
     !queuedIds.has(mission.id)
   );
 
-  if (!candidate) return { enqueued: false, reason: "no_current_eligible_test_authoring_mission", queued: queue.missions.length };
-  if (queue.missions.length >= MAX_QUEUE_ITEMS) return { enqueued: false, reason: "test_authoring_queue_full", queued: queue.missions.length };
+  if (!candidate) {
+    persistTestAuthoringQueue(queuePath, queue);
+    return { enqueued: false, reason: "no_current_eligible_test_authoring_mission", queued: queue.missions.length };
+  }
+  if (queue.missions.length >= MAX_QUEUE_ITEMS) {
+    persistTestAuthoringQueue(queuePath, queue);
+    return { enqueued: false, reason: "test_authoring_queue_full", queued: queue.missions.length };
+  }
 
   const item = {
     missionId: candidate.id,
