@@ -825,3 +825,18 @@ test("confirmed missing local script produces a runner-eligible create-file miss
   assert.equal(isBoundedGithubNativeRepairMission(malformedDigest.mission), false);
 });
 
+
+test("durable mission inventory rejects symlinked directories and mission files", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-queue-symlink-"));
+  try {
+    process.chdir(root);
+    mkdirSync("intelligence", { recursive: true });
+    mkdirSync("outside", { recursive: true });
+    writeFileSync("outside/mission.json", JSON.stringify({ id: "outside", status: "queued" }));
+    // Symlinked queue directories must be rejected before any mission read.\n    const { symlinkSync } = require("node:fs");\n    symlinkSync(join(root, "outside"), join(root, "intelligence", "github-native"));\n    assert.throws(() => listGithubNativeMissions(), /queue_directory_symlink/);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
