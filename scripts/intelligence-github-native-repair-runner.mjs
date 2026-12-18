@@ -1028,6 +1028,27 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       } finally {
         if (descriptor !== undefined) closeSync(descriptor);
       }
+      if (cssImportCreate) {
+        const createdCssReference = /\.html?$/i.test(evidence.owner_path)
+          ? (() => {
+              const styles = extractInlineHtmlStyles([evidence.owner_path], () => ownerSource);
+              return extractCssAssetReferences(styles.map(item => item.path),
+                path => styles.find(item => item.path === path)?.source || "")
+                .find(reference => reference.referenceKind === "import" &&
+                  reference.index === evidence.reference_index &&
+                  reference.source === evidence.reference_source &&
+                  reference.targetPath === targetPath &&
+                  (reference.inlineStyleIndex || undefined) === (evidence.inline_style_index || undefined) &&
+                  existsSync(join(workspace, reference.targetPath)));
+            })()
+          : extractCssAssetReferences([evidence.owner_path], () => ownerSource)
+              .find(reference => reference.referenceKind === "import" &&
+                reference.index === evidence.reference_index &&
+                reference.source === evidence.reference_source &&
+                reference.targetPath === targetPath &&
+                existsSync(join(workspace, reference.targetPath)));
+        if (!createdCssReference) throw new Error("create_file_post_creation_import_validation_failed");
+      }
     } else {
       for (const file of appliedFiles) {
         const original = safeTargetSource(workspace, file.targetPath);
