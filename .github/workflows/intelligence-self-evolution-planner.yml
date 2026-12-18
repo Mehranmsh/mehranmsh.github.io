@@ -87,7 +87,7 @@ jobs:
           const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
           if (!/^[a-f0-9]{40}$/.test(baseSha)) throw new Error("self_evolution_base_sha_invalid");
           const excludedBacklogIds = state.missions
-            .filter(mission => mission.baseSha === baseSha && ["awaiting_ai_quota", "manual_review"].includes(mission.status))
+            .filter(mission => mission.baseSha === baseSha && mission.status !== "superseded")
             .map(mission => mission.backlogId);
           report.missionPlan = planNextSelfEvolutionMission(report.backlog, {
             assessmentDigest: report.digest,
