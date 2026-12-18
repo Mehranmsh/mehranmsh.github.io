@@ -66,8 +66,10 @@ jobs:
           DECISION: ${{ inputs.decision }}
           EXPECTED_BASE_SHA: ${{ inputs.expected_base_sha }}
           RATIONALE: ${{ inputs.rationale }}
+          REVIEWER: ${{ github.actor }}
         run: |
           set -euo pipefail
+          [[ "$REVIEWER" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$ ]] || { echo "Invalid GitHub actor identity." >&2; exit 1; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           STATE_WORKTREE="$RUNNER_TEMP/mehran-risk-review-state"
@@ -88,7 +90,7 @@ jobs:
 
             MEHRAN_RISK_REVIEW_ROOT="$STATE_WORKTREE/intelligence/github-native/review_required" \
               node scripts/intelligence-github-native-risk-review.mjs disposition \
-              "$RISK_ID" "$DECISION" "mehranmsh" "$EXPECTED_BASE_SHA" "$RATIONALE"
+              "$RISK_ID" "$DECISION" "$REVIEWER" "$EXPECTED_BASE_SHA" "$RATIONALE"
 
             git -C "$STATE_WORKTREE" add -- "$RELATIVE_PATH"
             CHANGED="$(git -C "$STATE_WORKTREE" diff --cached --name-only)"
