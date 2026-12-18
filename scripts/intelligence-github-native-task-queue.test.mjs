@@ -264,6 +264,24 @@ test("an expired worker lease cannot write a late completion and is safely recla
   }).updated, true);
 }));
 
+test("a terminal record cannot be overwritten by a late conflicting lease outcome", () => isolated(() => {
+  const valid = task();
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  mkdirSync("intelligence/github-native/tasks/completed", { recursive: true });
+  writeFileSync("intelligence/github-native/tasks/leased/task-001.json", JSON.stringify({
+    ...valid, status: "leased", lease_token: "late-worker",
+    lease_expires_at: new Date(Date.now() + 60_000).toISOString()
+  }));
+  writeFileSync("intelligence/github-native/tasks/completed/task-001.json", JSON.stringify({
+    ...valid, status: "completed", result: { success: true }
+  }));
+  const lateFailure = failGithubNativeTask("task-001", "late-worker", "late_error");
+  assert.deepEqual(lateFailure, {
+    updated: false, reason: "terminal_record_exists", terminalStatus: "completed"
+  });
+  assert.equal(existsSync("intelligence/github-native/tasks/failed/task-001.json"), false);
+}));
+
 test("queue refuses oversized results and malformed task identity", () => isolated(() => {
   const valid = task();
   assert.equal(validateGithubNativeTask({ ...valid, id: "../escape" }).reason, "invalid_task_identity");
