@@ -153,3 +153,25 @@ test("lists only validated risk review records", () => {
     assert.equal(listed.records[0].source_path, "wrangler.jsonc");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test("persists the attested administrator UID in the durable review audit", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-risk-review-admin-uid-"));
+  try {
+    const reportPath = join(root, "diagnostics.json");
+    const stateRoot = join(root, "review_required");
+    writeFileSync(reportPath, JSON.stringify({ baseSha: "a".repeat(40), diagnostics: { operationalRisks: [
+      { code: "legacy_worker_d1_binding_configured", path: "wrangler.jsonc" }
+    ] } }));
+    const created = persistOperationalRiskReviewRecords({ reportPath, root: stateRoot });
+    const reviewer = "admin-" + "u".repeat(128);
+    const result = applyOperationalRiskDisposition({
+      root: stateRoot, riskId: created.records[0].id, decision: "acknowledged",
+      reviewer, expectedBaseSha: "a".repeat(40),
+      rationale: "Reviewed by the authenticated administrator identity."
+    });
+    const saved = JSON.parse(readFileSync(join(stateRoot, created.records[0].id + ".json"), "utf8"));
+    assert.equal(result.reviewed_by, reviewer);
+    assert.equal(saved.reviewed_by, reviewer);
+    assert.equal(saved.review_history.at(-1).reviewer, reviewer);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
