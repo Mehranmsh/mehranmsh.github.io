@@ -153,24 +153,47 @@ jobs:
           node scripts/intelligence-github-native-diagnostic-bridge.mjs | tee "$RUNNER_TEMP/github-native-diagnostic-bridge.json"
           echo "## Diagnostic-to-task bridge" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/github-native-diagnostic-bridge.json" >> "$GITHUB_STEP_SUMMARY"
-          TASK_ID="$(node --input-type=module - "$RUNNER_TEMP/github-native-diagnostic-bridge.json" <<'NODE'
+          TASK_METADATA="$(node --input-type=module - "$RUNNER_TEMP/github-native-diagnostic-bridge.json" <<'NODE'
           import { readFileSync } from "node:fs";
           const result = JSON.parse(readFileSync(process.argv[2], "utf8"));
           const id = result.task_ids?.[0];
           const status = result.statuses?.[0];
-          if (typeof id === "string" && status === "queued") process.stdout.write(id);
+          if (typeof id === "string" && ["queued", "completed"].includes(status)) {
+            process.stdout.write(JSON.stringify({ id, status }));
+          }
           NODE
           )"
+          TASK_ID="$(node -e 'const v=JSON.parse(process.argv[1]||"{}"); process.stdout.write(v.id||"")' "$TASK_METADATA")"
+          TASK_STATUS="$(node -e 'const v=JSON.parse(process.argv[1]||"{}"); process.stdout.write(v.status||"")' "$TASK_METADATA")"
           echo "task_id=$TASK_ID" >> "$GITHUB_OUTPUT"
+          echo "task_status=$TASK_STATUS" >> "$GITHUB_OUTPUT"
 
-      - name: Execute the exact diagnostic task created or retained for this run
+      - name: Execute or recover the exact diagnostic task result
         if: steps.restore_queue_state.outcome == 'success' && steps.enqueue_diagnostic_task.outcome == 'success' && steps.enqueue_diagnostic_task.outputs.task_id != ''
         env:
           GITHUB_NATIVE_TASK_ID: ${{ steps.enqueue_diagnostic_task.outputs.task_id }}
+          GITHUB_NATIVE_TASK_STATUS: ${{ steps.enqueue_diagnostic_task.outputs.task_status }}
         run: |
           set -euo pipefail
-          node scripts/intelligence-github-native-task-executor.mjs | tee "$RUNNER_TEMP/github-native-task-executor.json"
-          echo "## GitHub-native task execution" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$GITHUB_NATIVE_TASK_STATUS" = "completed" ]; then
+            node --input-type=module <<'NODE' > "$RUNNER_TEMP/github-native-task-executor.json"
+            import { readFileSync } from "node:fs";
+            const id = process.env.GITHUB_NATIVE_TASK_ID;
+            if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/.test(id || "")) throw new Error("invalid_completed_task_id");
+            const path = "intelligence/github-native/tasks/completed/" + id + ".json";
+            const task = JSON.parse(readFileSync(path, "utf8"));
+            if (task.id !== id || task.status !== "completed" ||
+                task.result?.success !== true || task.result?.evidence?.verified !== true) {
+              throw new Error("completed_diagnostic_result_unverified");
+            }
+            process.stdout.write(JSON.stringify({
+              executed: true, taskId: id, status: "completed", result: task.result
+            }) + "\n");
+            NODE
+          else
+            node scripts/intelligence-github-native-task-executor.mjs | tee "$RUNNER_TEMP/github-native-task-executor.json"
+          fi
+          echo "## GitHub-native task execution / result recovery" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/github-native-task-executor.json" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Diagnose current main and enqueue one eligible repair mission
