@@ -104,6 +104,55 @@ function updateItem(queue,item,status,extra={}) {
   item.status=status; item.updatedAt=new Date().toISOString(); Object.assign(item,extra);
   queue.updatedAt=item.updatedAt;
 }
+export function reconcileAwaitingMergeMissions(queue, { getPullRequest } = {}) {
+  if (!queue || !Array.isArray(queue.missions) || typeof getPullRequest !== "function") {
+    throw new Error("test_authoring_reconciliation_input_invalid");
+  }
+  const reconciled = [];
+  for (const item of queue.missions) {
+    if (!item || item.status !== "awaiting_merge") continue;
+    const number = Number(item.prNumber);
+    const expectedHead = String(item.prHeadSha || "").toLowerCase();
+    const expectedUrl = "https://github.com/" + REPO + "/pull/" + number;
+    const expectedBranch = "intelligence/github-native-" +
+      String(item.missionId || "").toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 48);
+    if (!Number.isSafeInteger(number) || number < 1 || item.prUrl !== expectedUrl ||
+        !/^evolution-[a-f0-9]{16}$/.test(String(item.missionId || "")) ||
+        !/^[a-f0-9]{40}$/.test(expectedHead)) {
+      item.reconciliationRequired = true;
+      item.lastReconcileError = "pr_identity_evidence_incomplete";
+      continue;
+    }
+    let pr;
+    try { pr = getPullRequest(number); }
+    catch (error) {
+      item.lastReconcileError = String(error?.message || "pr_lookup_failed").slice(0, 160);
+      continue;
+    }
+    if (!pr || pr.url !== expectedUrl || pr.baseRefName !== "main" ||
+        pr.headRefName !== expectedBranch || String(pr.headRefOid || "").toLowerCase() !== expectedHead) {
+      item.reconciliationRequired = true;
+      item.lastReconcileError = "pr_identity_or_head_sha_mismatch";
+      continue;
+    }
+    if (pr.mergedAt) {
+      updateItem(queue, item, "completed", {
+        mergedAt: pr.mergedAt, mergedHeadSha: expectedHead,
+        reconciliationRequired: false, lastReconcileError: null,
+        finishedAt: pr.mergedAt
+      });
+      reconciled.push({ missionId: item.missionId, status: "completed" });
+    } else if (pr.state === "CLOSED") {
+      updateItem(queue, item, "failed", {
+        lastError: "pull_request_closed_without_merge",
+        reconciliationRequired: false, lastReconcileError: null,
+        finishedAt: new Date().toISOString()
+      });
+      reconciled.push({ missionId: item.missionId, status: "failed" });
+    }
+  }
+  return reconciled;
+}
 export function selectNextTestAuthoringMission(queue, baseSha) {
   if (!queue || !Array.isArray(queue.missions) || !/^[a-f0-9]{40}$/.test(String(baseSha || ""))) {
     throw new Error("test_authoring_selection_input_invalid");
@@ -126,9 +175,17 @@ export function selectNextTestAuthoringMission(queue, baseSha) {
 }
 export async function executeNextTestAuthoringMission({queuePath="intelligence/github-native/test-authoring/queue.json",baseSha,runId=""}={}) {
   const queue=readQueue(queuePath);
+  const reconciled = reconcileAwaitingMergeMissions(queue, {
+    getPullRequest: number => {
+      const result = run("gh", ["pr", "view", String(number), "--repo", REPO, "--json",
+        "url,state,mergedAt,baseRefName,headRefName,headRefOid"], { allowFailure: true });
+      if (result.status !== 0) throw new Error("pr_lookup_unavailable");
+      return JSON.parse(result.stdout || "{}");
+    }
+  });
   const {item,staleMissionIds}=selectNextTestAuthoringMission(queue,baseSha);
   if(!item) {
-    if(staleMissionIds.length) writeFileSync(queuePath,JSON.stringify(queue,null,2)+"\\n");
+    if(staleMissionIds.length || reconciled.length || queue.missions.some(x=>x?.lastReconcileError)) writeFileSync(queuePath,JSON.stringify(queue,null,2)+"\\n");
     return {success:true,skipped:true,reason:staleMissionIds.length?"stale_queued_missions_rejected":"no_queued_test_authoring_mission",staleMissionIds};
   }
   const startedAt=new Date().toISOString();
@@ -185,6 +242,8 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     run("git",["add","--",item.targetPath],{cwd:workspace});
     run("git",["-c","user.name=github-actions[bot]","-c","user.email=41898282+github-actions[bot]@users.noreply.github.com","commit","-m","INTELLIGENCE: add regression tests"],{cwd:workspace});
     run("git",["push","origin","HEAD:refs/heads/"+branch],{cwd:workspace,timeout:120000});
+    const prHeadSha=run("git",["rev-parse","HEAD"],{cwd:workspace}).stdout.trim().toLowerCase();
+    if(!/^[a-f0-9]{40}$/.test(prHeadSha)) throw new Error("test_authoring_pr_head_sha_invalid");
     const pr=run("gh",["pr","create","--repo",REPO,"--base","main","--head",branch,
       "--title","[INTELLIGENCE] Add regression coverage",
       "--body",[
