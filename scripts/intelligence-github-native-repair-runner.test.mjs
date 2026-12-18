@@ -189,6 +189,12 @@ test("extracts the exact remote branch SHA from git ls-remote output", () => {
   assert.equal(extractRemoteBranchSha(sha + "\trefs/heads/intelligence/github-native-example\n"), sha);
   assert.equal(extractRemoteBranchSha(""), "");
   assert.equal(extractRemoteBranchSha("  " + sha + "  refs/heads/example  "), sha);
+  for (const malformed of [
+    "not-a-sha refs/heads/example",
+    sha + " refs/tags/example",
+    sha + " refs/heads/example\\n" + sha + " refs/heads/other",
+    sha + " refs/heads/"
+  ]) assert.throws(() => extractRemoteBranchSha(malformed), /remote_branch_lookup_unverified/);
 });
 
 test("reconciles ambiguous push outcomes by exact remote commit SHA", () => {
