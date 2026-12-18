@@ -121,6 +121,12 @@ jobs:
           else
             echo "No durable state branch yet; starting with an empty queue."
           fi
+          mkdir -p "$RUNNER_TEMP/mehran-state-baseline"
+          if [ -d intelligence/github-native ]; then
+            cp -a intelligence/github-native "$RUNNER_TEMP/mehran-state-baseline/"
+          else
+            mkdir -p "$RUNNER_TEMP/mehran-state-baseline/github-native"
+          fi
 
       - name: Enqueue one eligible self-evolution test mission
         id: enqueue_self_evolution
@@ -317,34 +323,107 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           STATE_WORKTREE="$RUNNER_TEMP/mehran-intelligence-state-worktree"
-          mkdir -p intelligence/github-native/queue intelligence/github-native/awaiting_merge intelligence/github-native/completed intelligence/github-native/failed
-          if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
-            git fetch origin "refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
-            git worktree add -B "$STATE_BRANCH" "$STATE_WORKTREE" "origin/$STATE_BRANCH"
-          else
-            git worktree add -b "$STATE_BRANCH" "$STATE_WORKTREE" HEAD
-          fi
-          mkdir -p "$STATE_WORKTREE/intelligence"
-          rm -rf "$STATE_WORKTREE/intelligence/github-native"
-          cp -a intelligence/github-native "$STATE_WORKTREE/intelligence/"
-          git -C "$STATE_WORKTREE" add -A -- intelligence/github-native
-          if ! git -C "$STATE_WORKTREE" diff --cached --quiet; then
+          BASELINE="$RUNNER_TEMP/mehran-state-baseline/github-native"
+          WORKING="$GITHUB_WORKSPACE/intelligence/github-native"
+          mkdir -p "$WORKING/queue" "$WORKING/awaiting_merge" "$WORKING/completed" "$WORKING/failed"
+          python3 - <<'PY'
+          import hashlib, json, os, re
+          from pathlib import Path
+          baseline = Path(os.environ["RUNNER_TEMP"]) / "mehran-state-baseline" / "github-native"
+          working = Path(os.environ["GITHUB_WORKSPACE"]) / "intelligence" / "github-native"
+          allowed = re.compile(r"^(queue|awaiting_merge|completed|failed)/[^/]+\\.json$|^tasks/(queued|leased|completed|failed)/[^/]+\\.json(?:\\.finished)?$")
+          def snapshot(root):
+              out = {}
+              if not root.exists(): return out
+              for base, dirs, files in os.walk(root, followlinks=False):
+                  for name in list(dirs):
+                      p = Path(base) / name
+                      if p.is_symlink(): raise SystemExit(f"Refusing symlink directory: {p}")
+                  for name in files:
+                      p = Path(base) / name
+                      if p.is_symlink() or not p.is_file(): raise SystemExit(f"Refusing non-regular state file: {p}")
+                      rel = p.relative_to(root).as_posix()
+                      if not allowed.fullmatch(rel): raise SystemExit(f"Refusing unexpected state path: {rel}")
+                      data = p.read_bytes()
+                      if len(data) > 1048576: raise SystemExit(f"State file too large: {rel}")
+                      if rel.endswith(".json") and not isinstance(json.loads(data.decode("utf-8")), dict):
+                          raise SystemExit(f"State JSON must be an object: {rel}")
+                      out[rel] = hashlib.sha256(data).hexdigest()
+              return out
+          before, after = snapshot(baseline), snapshot(working)
+          changed = sorted(p for p,d in after.items() if before.get(p) != d)
+          deleted = sorted(set(before) - set(after))
+          Path(os.environ["RUNNER_TEMP"], "mehran-state-delta.json").write_text(
+              json.dumps({"changed":changed,"deleted":deleted,"before":before,"after":after}), encoding="utf-8")
+          print(f"State delta: {len(changed)} changed, {len(deleted)} deleted")
+          PY
+          DELTA="$RUNNER_TEMP/mehran-state-delta.json"
+          for attempt in 1 2 3; do
+            git worktree remove --force "$STATE_WORKTREE" >/dev/null 2>&1 || true
+            git worktree prune
+            rm -rf "$STATE_WORKTREE"
+            if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
+              git fetch origin "+refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
+              git worktree add --detach "$STATE_WORKTREE" "origin/$STATE_BRANCH"
+            else
+              git worktree add --detach "$STATE_WORKTREE" HEAD
+            fi
+            python3 - "$STATE_WORKTREE" "$WORKING" "$DELTA" <<'PY'
+          import hashlib, json, shutil, sys
+          from pathlib import Path
+          target, working, delta_file = map(Path, sys.argv[1:])
+          delta = json.loads(delta_file.read_text(encoding="utf-8"))
+          root = target / "intelligence" / "github-native"
+          root.mkdir(parents=True, exist_ok=True)
+          def checked_destination(rel):
+              dest = root
+              if dest.is_symlink(): raise SystemExit("Refusing symlink state root")
+              for part in rel.split("/"):
+                  dest = dest / part
+                  if dest.is_symlink(): raise SystemExit(f"Refusing symlink path component: {rel}")
+              if dest.exists() and not dest.is_file(): raise SystemExit(f"Refusing non-regular destination: {rel}")
+              return dest
+          def digest(path):
+              return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+          for rel in delta["deleted"]:
+              dest = checked_destination(rel)
+              current, expected = digest(dest), delta["before"].get(rel)
+              if current not in (None, expected): raise SystemExit(f"State file conflict; refusing to delete newer data: {rel}")
+              if current is not None: dest.unlink()
+          for rel in delta["changed"]:
+              src, dest = working / rel, checked_destination(rel)
+              if src.is_symlink() or not src.is_file(): raise SystemExit(f"Refusing non-regular source: {rel}")
+              desired, current, expected = delta["after"][rel], digest(dest), delta["before"].get(rel)
+              if current not in (expected, desired): raise SystemExit(f"State file conflict; refusing to overwrite newer data: {rel}")
+              if current == desired: continue
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              dest = checked_destination(rel)
+              shutil.copy2(src, dest)
+          PY
+            git -C "$STATE_WORKTREE" add -A -- intelligence/github-native
+            if git -C "$STATE_WORKTREE" diff --cached --quiet; then
+              echo "No queue-state changes to persist."
+              exit 0
+            fi
             while IFS= read -r -d '' state_path; do
               case "$state_path" in
                 intelligence/github-native/queue/*.json|intelligence/github-native/awaiting_merge/*.json|intelligence/github-native/completed/*.json|intelligence/github-native/failed/*.json|intelligence/github-native/tasks/queued/*.json|intelligence/github-native/tasks/leased/*.json|intelligence/github-native/tasks/leased/*.json.finished|intelligence/github-native/tasks/completed/*.json|intelligence/github-native/tasks/failed/*.json) ;;
                 *) echo "Refusing unexpected state path: $state_path" >&2; exit 1 ;;
               esac
               if [ -L "$STATE_WORKTREE/$state_path" ] || [ ! -f "$STATE_WORKTREE/$state_path" ]; then
-                echo "Refusing non-regular state file: $state_path" >&2
-                exit 1
+                echo "Refusing non-regular state file: $state_path" >&2; exit 1
               fi
               node -e 'const fs=require("node:fs"); const p=process.argv[1]; const s=fs.statSync(p); if(s.size>1048576) throw Error("state_file_too_large"); const v=JSON.parse(fs.readFileSync(p,"utf8")); if(!v || typeof v!=="object" || Array.isArray(v)) throw Error("state_json_must_be_object");' "$STATE_WORKTREE/$state_path"
-            done < <(git -C "$STATE_WORKTREE" diff --cached --name-only -z)
-            git -C "$STATE_WORKTREE" commit -m "chore(intelligence): persist bounded repair state"
-            git -C "$STATE_WORKTREE" push origin "HEAD:refs/heads/$STATE_BRANCH"
-          else
-            echo "No queue-state changes to persist."
-          fi
+            done < <(git -C "$STATE_WORKTREE" diff --cached --diff-filter=ACMRT --name-only -z)
+            git -C "$STATE_WORKTREE" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "chore(intelligence): persist bounded repair state delta"
+            if git -C "$STATE_WORKTREE" push origin "HEAD:refs/heads/$STATE_BRANCH"; then
+              echo "Mission state delta persisted on attempt $attempt."
+              exit 0
+            fi
+            echo "State branch changed during push; retrying delta against latest state (attempt $attempt)." >&2
+          done
+          echo "Unable to persist mission state after 3 optimistic retries." >&2
+          exit 1
 
       - name: Upload bounded repair evidence
         if: always()
