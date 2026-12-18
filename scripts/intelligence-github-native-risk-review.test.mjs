@@ -61,7 +61,6 @@ test("refuses a symlinked durable review-state directory", () => {
   const root = mkdtempSync(join(tmpdir(), "mehran-risk-review-symlink-"));
   try {
     const reportPath = join(root, "diagnostics.json");
-    const target = join(root, "target");
     const linkedState = join(root, "review_required");
     writeFileSync(reportPath, JSON.stringify({
       baseSha: "d".repeat(40),
@@ -69,8 +68,7 @@ test("refuses a symlinked durable review-state directory", () => {
         { code: "legacy_worker_d1_binding_configured", path: "wrangler.jsonc" }
       ] }
     }));
-    import("node:fs").then(({ mkdirSync }) => mkdirSync(target));
-    symlinkSync(target, linkedState, "dir");
+    symlinkSync(join(root, "missing-target"), linkedState, "dir");
     assert.throws(
       () => persistOperationalRiskReviewRecords({ reportPath, root: linkedState }),
       /unsafe_review_state_directory/
