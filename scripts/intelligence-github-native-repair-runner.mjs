@@ -459,15 +459,29 @@ function ensureSafeMissionStateDirectory(targetDir) {
   return current;
 }
 
+function sameRepairProvenance(prior, outcome) {
+  const priorPaths = Array.isArray(prior?.target_paths) ? [...prior.target_paths].sort() : [];
+  const nextPaths = Array.isArray(outcome?.target_paths) ? [...outcome.target_paths].sort() : [];
+  return Boolean(prior && outcome &&
+    prior.branch === outcome.branch &&
+    prior.branch_commit_sha === outcome.branch_commit_sha &&
+    prior.base_ref === outcome.base_ref &&
+    prior.head_repository === outcome.head_repository &&
+    priorPaths.length > 0 && priorPaths.length === nextPaths.length &&
+    priorPaths.every((path, index) => path === nextPaths[index]));
+}
+
 function missionTerminalOutcomeMatches(existing, outcome, status) {
   const prior = existing?.outcome;
   if (!prior || typeof prior !== "object" || Array.isArray(prior)) return false;
   if (status === "awaiting_merge") {
     return prior.proposal_created === true && outcome?.proposal_created === true &&
+      sameRepairProvenance(prior, outcome) &&
       prior.pr_number === outcome.pr_number && prior.pr_url === outcome.pr_url;
   }
   if (status === "completed" && outcome?.repair_merged === true) {
     return prior.success === true && prior.repair_merged === true &&
+      sameRepairProvenance(prior, outcome) &&
       prior.pr_number === outcome.pr_number;
   }
   return prior.success === (status === "completed") &&
