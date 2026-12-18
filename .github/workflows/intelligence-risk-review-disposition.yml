@@ -116,6 +116,7 @@ jobs:
           EXPECTED_BASE_SHA: ${{ inputs.expected_base_sha }}
           RATIONALE: ${{ inputs.rationale }}
           REVIEWER_UID: ${{ inputs.reviewer_uid }}
+          ATTESTATION_NONCE: ${{ inputs.attestation_nonce }}
         run: |
           set -euo pipefail
           REVIEWER="admin-$REVIEWER_UID"
@@ -140,7 +141,7 @@ jobs:
 
             MEHRAN_RISK_REVIEW_ROOT="$STATE_WORKTREE/intelligence/github-native/review_required" \
               node scripts/intelligence-github-native-risk-review.mjs disposition \
-              "$RISK_ID" "$DECISION" "$REVIEWER" "$EXPECTED_BASE_SHA" "$RATIONALE"
+              "$RISK_ID" "$DECISION" "$REVIEWER" "$EXPECTED_BASE_SHA" "$ATTESTATION_NONCE" "$RATIONALE"
 
             git -C "$STATE_WORKTREE" add -- "$RELATIVE_PATH"
             CHANGED="$(git -C "$STATE_WORKTREE" diff --cached --name-only)"
