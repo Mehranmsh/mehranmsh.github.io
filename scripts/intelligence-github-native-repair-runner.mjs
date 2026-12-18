@@ -58,14 +58,78 @@ export function isRetryableRepairInfrastructureFailure(error, { branchPushed = f
 export function isAllowedGithubNativeRepairTarget(path, findingCode) {
   // HTML is admitted only for the exact embedded-script syntax finding. A
   // missing external script may target only an allowlisted JS/MJS create path.
-  const verifiedInlineHtmlTarget = findingCode === "embedded_html_script_syntax_invalid" &&
+  const verifiedAccessibleNameHtmlTarget = findingCode === "html_control_accessible_name_missing" &&\n    typeof path === "string" && /\\.html?$/i.test(path) && isAllowedUIAIPatchTarget(path);\n  const verifiedInlineHtmlTarget = findingCode === "embedded_html_script_syntax_invalid" &&
     typeof path === "string" && /\.html$/i.test(path) && isAllowedUIAIPatchTarget(path);
   const verifiedMissingScriptTarget = findingCode === "html_script_target_missing" &&
     typeof path === "string" && /\.(?:mjs|js)$/i.test(path) && isAllowedAIPatchTarget(path);
   return typeof path === "string" &&
-    (isAllowedAIPatchTarget(path) || verifiedInlineHtmlTarget || verifiedMissingScriptTarget) &&
+    (isAllowedAIPatchTarget(path) || verifiedInlineHtmlTarget || verifiedMissingScriptTarget || verifiedAccessibleNameHtmlTarget) &&
     isAllowedPatchPath(path) &&
     !isTestSourcePath(path);
+}
+
+function validateHtmlControlAccessibleNamePatch(originalHtml, patchedHtml, evidence = {}) {
+  if (typeof originalHtml !== "string" || typeof patchedHtml !== "string" ||
+      !originalHtml.trim() || !patchedHtml.trim()) return { ok: false, code: "html_source_unreadable" };
+  const index = evidence.control_index;
+  if (!Number.isSafeInteger(index) || index < 1 ||
+      !["button", "input", "select", "textarea"].includes(evidence.control_tag) ||
+      !/^[a-f0-9]{64}$/.test(String(evidence.control_source_sha256 || ""))) {
+    return { ok: false, code: "html_control_evidence_invalid" };
+  }
+  const parse = html => {
+    const controls = [];
+    const pattern = /<(\\/?)(button|input|select|textarea)\\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi;
+    for (const match of String(html).matchAll(pattern)) {
+      if (match[1]) continue;
+      const attrs = new Map();
+      for (const attr of (match[3] || "").matchAll(/([^\\s=/>]+)(?:\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'\\x60=<>]+)))?/g)) {
+        attrs.set(attr[1].toLowerCase(), String(attr[2] ?? attr[3] ?? attr[4] ?? "").trim());
+      }
+      if (attrs.has("hidden") || attrs.get("aria-hidden") === "true" ||
+          (match[2].toLowerCase() === "input" && attrs.get("type") === "hidden")) continue;
+      controls.push({ tag: match[2].toLowerCase(), attrs, opening: match[0] });
+    }
+    return controls;
+  };
+  const before = parse(originalHtml);
+  const target = before[index - 1];
+  const fingerprint = target ? createHash("sha256").update(target.opening).digest("hex") : "";
+  if (!target || target.tag !== evidence.control_tag ||
+      fingerprint !== evidence.control_source_sha256 ||
+      (evidence.control_id || null) !== (target.attrs.get("id") || null) ||
+      (evidence.control_type || null) !== (target.attrs.get("type") || null) ||
+      (evidence.control_name || null) !== (target.attrs.get("name") || null) ||
+      (evidence.control_placeholder || null) !== (target.attrs.get("placeholder") || null)) {
+    return { ok: false, code: "html_control_original_identity_mismatch" };
+  }
+  const after = parse(patchedHtml);
+  const repaired = after[index - 1];
+  if (!repaired || repaired.tag !== target.tag ||
+      (target.attrs.get("id") || null) !== (repaired.attrs.get("id") || null) ||
+      (target.attrs.get("type") || null) !== (repaired.attrs.get("type") || null) ||
+      (target.attrs.get("name") || null) !== (repaired.attrs.get("name") || null) ||
+      (target.attrs.get("placeholder") || null) !== (repaired.attrs.get("placeholder") || null)) {
+    return { ok: false, code: "html_control_target_changed_or_missing" };
+  }
+  const nonempty = value => typeof value === "string" && value.trim().length > 0;
+  let named = nonempty(repaired.attrs.get("aria-label")) || nonempty(repaired.attrs.get("title"));
+  const textForId = id => {
+    if (!id) return false;
+    const escaped = id.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\export function buildRepairTargetValidationCommand(targetPath, {");
+    const re = new RegExp("<[a-z][a-z0-9:-]*\\b(?=[^>]*\\bid\\s*=\\s*(?:\"" + escaped + "\"|'" + escaped + "'|"+ escaped + "(?:\\s|>)))[^>]*>([\\s\\S]*?)<\\/[^>]+>", "i");
+    const match = re.exec(patchedHtml);
+    return Boolean(match && nonempty(match[1].replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;/gi, " ")));
+  };
+  named = named || (repaired.attrs.get("aria-labelledby") || "").split(/\\s+/).some(textForId);
+  const id = repaired.attrs.get("id");
+  if (!named && id) {
+    const escaped = id.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\export function buildRepairTargetValidationCommand(targetPath, {");
+    const labels = new RegExp("<label\\b(?=[^>]*\\bfor\\s*=\\s*(?:\"" + escaped + "\"|'" + escaped + "'|"+ escaped + "(?:\\s|>)))[^>]*>([\\s\\S]*?)<\\/label\\s*>", "gi");
+    named = [...patchedHtml.matchAll(labels)].some(match => nonempty(match[1].replace(/<[^>]*>/g, " ")));
+  }
+  if (!named) return { ok: false, code: "html_control_accessible_name_still_missing" };
+  return { ok: true, code: "html_control_accessible_name_verified" };
 }
 
 export function buildRepairTargetValidationCommand(targetPath, {
@@ -126,7 +190,7 @@ export function isBoundedGithubNativeRepairMission(mission) {
   const aiVerifiedFindingCodes = new Set([
     "critical_source_syntax_invalid", "repository_json_invalid",
     "relative_import_target_missing", "python_relative_import_target_missing",
-    "python_absolute_import_target_missing", "embedded_html_script_syntax_invalid"
+    "python_absolute_import_target_missing", "embedded_html_script_syntax_invalid", "html_control_accessible_name_missing"
   ]);
   const batchEvidenceValid = createFileEvidence || legacySingleEvidence || (
     verifiedTargets.length === targetPaths.length &&
@@ -800,6 +864,12 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         ? typeof applied.content !== "string"
         : !Array.isArray(applied.files) || applied.files.length !== targetPaths.length)) {
       throw new Error("validated_patch_application_rejected:" + String(applied.code || "unknown"));
+    }
+    if (mission.diagnostic_verification?.finding_code === "html_control_accessible_name_missing") {
+      const semantic = validateHtmlControlAccessibleNamePatch(
+        currentSources.get(targetPath), applied.content, mission.diagnostic_verification
+      );
+      if (!semantic.ok) throw new Error("html_control_repair_validation_rejected:" + semantic.code);
     }
     if (mission.diagnostic_verification?.finding_code === "embedded_html_script_syntax_invalid") {
       const scoped = validateInlineHtmlScriptPatch(
