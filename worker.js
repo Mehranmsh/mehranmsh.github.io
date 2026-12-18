@@ -8414,15 +8414,26 @@ export default {
           const createEvidence = body?.createFileEvidence;
           const createEvidenceValid = !createFileRequest || (
             createEvidence && typeof createEvidence === "object" && !Array.isArray(createEvidence) &&
-            Object.keys(createEvidence).sort().join(",") === "ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceSource,referenceTag" &&
+            ["ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceSource,referenceTag",
+              "inlineStyleIndex,ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceKind,referenceSource,referenceTag",
+              "ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceKind,referenceSource,referenceTag"].includes(Object.keys(createEvidence).sort().join(",")) &&
             typeof createEvidence.ownerPath === "string" && typeof createEvidence.ownerSha256 === "string" &&
             /^[a-f0-9]{64}$/.test(createEvidence.ownerSha256) &&
             typeof createEvidence.referenceSource === "string" &&
-            createEvidence.referenceTag === "script" && createEvidence.referenceAttribute === "src" &&
-            Number.isSafeInteger(createEvidence.referenceIndex) && createEvidence.referenceIndex >= 1
+            Number.isSafeInteger(createEvidence.referenceIndex) && createEvidence.referenceIndex >= 1 &&
+            (body?.createFileEvidence?.referenceKind === "import"
+              ? (createEvidence.referenceTag === "css" && createEvidence.referenceAttribute === "import" &&
+                 /\.css$/i.test(createEvidence.referenceSource) && /\.css$/i.test(body?.targetPath || "") &&
+                 /\.(?:css|html?)$/i.test(createEvidence.ownerPath) &&
+                 (/\.html?$/i.test(createEvidence.ownerPath)
+                   ? Number.isSafeInteger(createEvidence.inlineStyleIndex) && createEvidence.inlineStyleIndex >= 1
+                   : createEvidence.inlineStyleIndex === undefined))
+              : (createEvidence.referenceTag === "script" && createEvidence.referenceAttribute === "src" &&
+                 createEvidence.referenceKind === undefined && createEvidence.inlineStyleIndex === undefined))
           );
           const targetPolicyValid = createFileRequest
-            ? targetPaths.length === 1 && targetPaths.every(target => isAllowedPatchPath(target) && /\.(?:mjs|js)$/i.test(target))
+            ? targetPaths.length === 1 && targetPaths.every(target => isAllowedPatchPath(target) &&
+                (createEvidence?.referenceKind === "import" ? /\.css$/i.test(target) : /\.(?:mjs|js)$/i.test(target)))
             : (testAuthoringRequest
               ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
               : targetPaths.every(isAllowedPatchPath));
