@@ -427,11 +427,25 @@ test("CSS import create-file missions receive an exact isolated post-create vali
     createFileReferenceSource: "./theme.css",
     createFileReferenceIndex: 2
   }).startsWith("node scripts/intelligence-css-create-file-validator.mjs "));
+  assert.ok(buildRepairTargetValidationCommand("assets/css/theme.css", {
+    findingCode,
+    createFileOwnerPath: "pages/home.html",
+    createFileReferenceSource: "./theme.css",
+    createFileReferenceIndex: 2,
+    createFileInlineStyleIndex: 3
+  }).endsWith("'3'"));
   assert.equal(buildRepairTargetValidationCommand("assets/css/theme.css", {
     findingCode,
     createFileOwnerPath: "pages/home.html",
     createFileReferenceSource: "./theme.css",
     createFileReferenceIndex: 2
+  }), null);
+  assert.equal(buildRepairTargetValidationCommand("assets/css/theme.css", {
+    findingCode,
+    createFileOwnerPath: "pages/home.html",
+    createFileReferenceSource: "./theme.css",
+    createFileReferenceIndex: 2,
+    createFileInlineStyleIndex: 0
   }), null);
   assert.equal(buildRepairTargetValidationCommand("assets/css/theme.css", {
     findingCode,
@@ -577,6 +591,51 @@ test("CSS create-file missions require an exact confirmed local @import chain", 
     assert.equal(isBoundedGithubNativeRepairMission(invalid), false);
   }
 });
+test("inline HTML CSS create-file missions require exact style-block and owner evidence", () => {
+  const baseSha = "c".repeat(40);
+  const ownerPath = "pages/home.html";
+  const targetPath = "pages/theme.css";
+  const ownerSha = "d".repeat(64);
+  const verification = {
+    status: "confirmed", base_sha: baseSha, target_path: ownerPath,
+    finding_code: "css_asset_target_missing", digest: "e".repeat(64),
+    reference_kind: "import", referenced_target_path: targetPath,
+    reference_source: "./theme.css", reference_index: 1,
+    inline_style_index: 2, owner_sha256: ownerSha
+  };
+  const mission = {
+    mode: "bounded_app_repair", base_sha: baseSha,
+    diagnostic_verification: verification,
+    findings: [{
+      code: "css_asset_target_missing", targetPath: ownerPath,
+      referencedTargetPath: targetPath, referenceSource: "./theme.css",
+      referenceIndex: 1, referenceKind: "import", inlineStyleIndex: 2
+    }],
+    scope: {
+      operation: "create_file", patch_target_path: targetPath,
+      create_file_evidence: {
+        owner_path: ownerPath, owner_sha256: ownerSha,
+        reference_source: "./theme.css", reference_tag: "css",
+        reference_attribute: "import", reference_index: 1,
+        reference_kind: "import", inline_style_index: 2
+      },
+      allowed_actions: ["inspect_repository", "propose_code_patch"],
+      ai_patch_allowed: true
+    }
+  };
+  assert.equal(isBoundedGithubNativeRepairMission(mission), true);
+  for (const mutate of [
+    value => { value.scope.create_file_evidence.inline_style_index = 1; },
+    value => { value.diagnostic_verification.inline_style_index = 3; },
+    value => { value.findings[0].inlineStyleIndex = 1; },
+    value => { value.scope.create_file_evidence.owner_sha256 = "f".repeat(64); }
+  ]) {
+    const invalid = structuredClone(mission);
+    mutate(invalid);
+    assert.equal(isBoundedGithubNativeRepairMission(invalid), false);
+  }
+});
+
 test("repair missions require exact confirmed diagnostic provenance", () => {
   const baseSha = "a".repeat(40);
   const evidence = {
