@@ -50,7 +50,7 @@ test("bounded repair Worker transport is recognized only behind the explicit quo
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runGithubNativeIntelligenceTick, resolveConfirmedGithubNativeDiagnostic, resolveCachedGithubNativeDiagnostics, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage } from "./intelligence-github-native-tick.mjs";
+import { runGithubNativeIntelligenceTick, resolveConfirmedGithubNativeDiagnostic, resolveCachedGithubNativeDiagnostics, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage, hasFailedGithubNativeRepairForDiagnostic } from "./intelligence-github-native-tick.mjs";
 
 test("queued test-authoring missions do not block bounded repair intake", () => {
   const testMission = {
@@ -944,4 +944,41 @@ test("confirmed missing-script diagnostics return the owner hash and exact refer
   assert.equal(confirmed?.reference_attribute, "src");
   assert.equal(confirmed?.reference_index, 2);
   assert.equal(confirmed?.owner_sha256, ownerSha256);
+});
+
+
+test("same-base failed repair identity blocks duplicate intake but a new base can retry", () => {
+  const baseSha = "a".repeat(40);
+  const verification = {
+    status: "confirmed", base_sha: baseSha,
+    target_path: "scripts/example.js",
+    finding_code: "standalone_debugger_statement"
+  };
+  const failed = [{
+    mission: {
+      status: "failed", base_sha: baseSha,
+      diagnostic_verification: verification
+    }
+  }];
+  assert.equal(hasFailedGithubNativeRepairForDiagnostic(failed, {
+    baseSha, diagnosticVerification: verification
+  }), true);
+  assert.equal(hasFailedGithubNativeRepairForDiagnostic(failed, {
+    baseSha: "b".repeat(40),
+    diagnosticVerification: { ...verification, base_sha: "b".repeat(40) }
+  }), false);
+  assert.equal(hasFailedGithubNativeRepairForDiagnostic(failed, {
+    baseSha,
+    diagnosticVerification: { ...verification, finding_code: "repository_json_invalid" }
+  }), false);
+  assert.equal(hasFailedGithubNativeRepairForDiagnostic(failed, {
+    baseSha,
+    diagnosticVerification: {
+      ...verification,
+      targets: [
+        { target_path: "scripts/other.js", finding_code: "standalone_debugger_statement" },
+        { target_path: "scripts/example.js", finding_code: "standalone_debugger_statement" }
+      ]
+    }
+  }), false);
 });
