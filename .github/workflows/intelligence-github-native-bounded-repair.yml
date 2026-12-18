@@ -166,12 +166,15 @@ jobs:
           const riskStatuses = result.operational_risk_statuses || [];
           const queuedRiskIndex = riskStatuses.findIndex(status => status === "queued");
           const completedRiskIndex = riskStatuses.findIndex(status => status === "completed");
-          const selectedRiskIndex = queuedRiskIndex >= 0 ? queuedRiskIndex : completedRiskIndex;
-          const riskId = selectedRiskIndex >= 0 ? riskIds[selectedRiskIndex] : undefined;
-          const riskStatus = selectedRiskIndex >= 0 ? riskStatuses[selectedRiskIndex] : undefined;
-          // Drain each queued read-only legacy-risk task before generic findings.
-          const id = typeof riskId === "string" ? riskId : genericId;
-          const status = typeof riskId === "string" ? riskStatus : genericStatus;
+          const riskId = queuedRiskIndex >= 0 ? riskIds[queuedRiskIndex]
+            : completedRiskIndex >= 0 ? riskIds[completedRiskIndex] : undefined;
+          const riskStatus = queuedRiskIndex >= 0 ? "queued"
+            : completedRiskIndex >= 0 ? "completed" : undefined;
+          // Prefer pending risk inspections; once drained, allow generic tasks to proceed.
+          const useRiskTask = queuedRiskIndex >= 0 ||
+            (typeof genericId !== "string" && completedRiskIndex >= 0);
+          const id = useRiskTask ? riskId : genericId;
+          const status = useRiskTask ? riskStatus : genericStatus;
           if (typeof id === "string" && ["queued", "completed"].includes(status)) {
             process.stdout.write(JSON.stringify({ id, status }));
           }
