@@ -9,13 +9,15 @@ import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
+  lstatSync,
+  realpathSync,
   readdirSync,
   readFileSync,
   renameSync,
   unlinkSync,
   writeFileSync
 } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 
 export const GITHUB_NATIVE_ROOT = "intelligence/github-native";
@@ -66,12 +68,35 @@ const ALLOWED_ACTIONS = Object.freeze([
 ]);
 
 function ensureDirs() {
+  const root = realpathSync(process.cwd());
   for (const dir of [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR]) {
-    mkdirSync(dir, { recursive: true });
+    const relativeDir = relative(root, dir);
+    if (!relativeDir || relativeDir.startsWith("..") || relativeDir.includes("\\\\")) {
+      throw new Error("queue_directory_outside_workspace");
+    }
+    let current = root;
+    for (const segment of relativeDir.split(sep)) {
+      if (!segment || segment === "." || segment === "..") throw new Error("queue_directory_not_canonical");
+      current = join(current, segment);
+      let stat;
+      try { stat = lstatSync(current); }
+      catch (error) {
+        if (error?.code !== "ENOENT") throw error;
+        try { mkdirSync(current, { mode: 0o755 }); }
+        catch (createError) { if (createError?.code !== "EEXIST") throw createError; }
+        stat = lstatSync(current);
+      }
+      if (stat.isSymbolicLink()) throw new Error("queue_directory_symlink");
+      if (!stat.isDirectory()) throw new Error("queue_parent_not_directory");
+      const resolved = realpathSync(current);
+      if (resolved !== root && !resolved.startsWith(root + sep)) throw new Error("queue_directory_escapes_workspace");
+    }
   }
 }
 
 function readJson(path) {
+  const stat = lstatSync(path);
+  if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("queue_mission_not_regular_file");
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
@@ -98,7 +123,17 @@ export function listGithubNativeMissions(status = "queued") {
     // retiring the original queued file.
     .filter(name => status !== "queued" || ![
       GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR
-    ].some(terminalDir => existsSync(join(terminalDir, name))))
+    ].some(terminalDir => {
+      const terminalPath = join(terminalDir, name);
+      try {
+        const stat = lstatSync(terminalPath);
+        if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("queue_terminal_not_regular_file");
+        return true;
+      } catch (error) {
+        if (error?.code === "ENOENT") return false;
+        throw error;
+      }
+    }))
     .sort()
     .map(name => {
       const path = join(dir, name);
