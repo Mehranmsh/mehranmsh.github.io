@@ -18,17 +18,21 @@ export function validateCreateFileProposal(input = {}) {
   const {
     baseSha, expectedBaseSha, targetPath, content,
     ownerPath, ownerSha256, referenceSource, referenceTag,
-    referenceAttribute, referenceIndex
+    referenceAttribute, referenceIndex, referenceKind, inlineStyleIndex
   } = input;
 
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha) ||
       typeof expectedBaseSha !== "string" || baseSha !== expectedBaseSha) {
     return fail("stale_base_sha");
   }
+  const cssImport = referenceKind === "import";
   if (!isAllowedPatchPath(targetPath) || isTestSourcePath(targetPath) ||
-      !/\.(?:mjs|js)$/i.test(targetPath)) return fail("create_path_not_allowed");
+      !(cssImport ? /\.css$/i.test(targetPath) : /\.(?:mjs|js)$/i.test(targetPath))) {
+    return fail("create_path_not_allowed");
+  }
   if (typeof ownerPath !== "string" || !isAllowedPatchPath(ownerPath) ||
-      isTestSourcePath(ownerPath) || !/\.html?$/i.test(ownerPath)) {
+      isTestSourcePath(ownerPath) ||
+      !(cssImport ? /\.(?:css|html?)$/i.test(ownerPath) : /\.html?$/i.test(ownerPath))) {
     return fail("reference_owner_path_invalid");
   }
   if (typeof ownerSha256 !== "string" || !HASH.test(ownerSha256)) return fail("reference_owner_hash_invalid");
@@ -37,8 +41,15 @@ export function validateCreateFileProposal(input = {}) {
       /^[a-z][a-z0-9+.-]*:/i.test(referenceSource) || referenceSource.startsWith("/")) {
     return fail("reference_source_invalid");
   }
-  if (referenceTag !== "script" || referenceAttribute !== "src" ||
-      !Number.isSafeInteger(referenceIndex) || referenceIndex < 1 || referenceIndex > 10000) {
+  if (cssImport
+      ? (referenceTag !== "css" || referenceAttribute !== "import" ||
+          !Number.isSafeInteger(referenceIndex) || referenceIndex < 1 || referenceIndex > 10000 ||
+          (inlineStyleIndex !== undefined &&
+            (!Number.isSafeInteger(inlineStyleIndex) || inlineStyleIndex < 1 || inlineStyleIndex > 10000)) ||
+          (/\.html?$/i.test(ownerPath) !== Number.isSafeInteger(inlineStyleIndex)))
+      : (referenceTag !== "script" || referenceAttribute !== "src" ||
+          !Number.isSafeInteger(referenceIndex) || referenceIndex < 1 || referenceIndex > 10000 ||
+          referenceKind !== undefined || inlineStyleIndex !== undefined)) {
     return fail("reference_identity_invalid");
   }
   const resolvedSegments = ownerPath.split("/").slice(0, -1);
@@ -53,14 +64,26 @@ export function validateCreateFileProposal(input = {}) {
     }
   }
   if (resolvedSegments.join("/") !== targetPath) return fail("reference_target_mismatch");
+  if (cssImport && (referenceSource.includes("%") ||
+      !/\.css$/i.test(referenceSource) || /[?#]/.test(referenceSource))) {
+    return fail("css_import_source_invalid");
+  }
   if (typeof content !== "string" || !content.trim() ||
       new TextEncoder().encode(content).byteLength > MAX_CREATE_FILE_BYTES ||
       content.includes("\u0000") || content.includes("\r")) {
     return fail("create_content_invalid");
   }
+  if (cssImport) {
+    const css = content.replace(/\/\*[\s\S]*?\*\//g, "").trim();
+    if (!css || !/[{}]/.test(css) || !/[A-Za-z_-][\w-]*\s*:[^;{}]+/.test(css) ||
+        /^\s*(?:\/\*[\s\S]*?\*\/\s*)*$/.test(content)) {
+      return fail("css_content_not_implementable");
+    }
+  }
   return {
     ok: true, mode: "create_file_validate_only", baseSha, targetPath, ownerPath,
     ownerSha256, referenceSource, referenceTag, referenceAttribute,
-    referenceIndex, content, contentBytes: new TextEncoder().encode(content).byteLength
+    referenceIndex, ...(cssImport ? { referenceKind, ...(inlineStyleIndex !== undefined ? { inlineStyleIndex } : {}) } : {}),
+    content, contentBytes: new TextEncoder().encode(content).byteLength
   };
 }
