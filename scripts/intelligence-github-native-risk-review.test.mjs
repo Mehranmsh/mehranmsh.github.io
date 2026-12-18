@@ -112,3 +112,26 @@ test("rejects invalid disposition transitions and missing rationale", () => {
     assert.throws(() => applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "acknowledged", reviewer: "reviewer", rationale: "short" }), /review_rationale_required/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test("reopens a resolved risk when it is observed on a new base SHA", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-risk-reopen-"));
+  try {
+    const reportPath = join(root, "diagnostics.json");
+    const stateRoot = join(root, "review_required");
+    const writeReport = (baseSha) => writeFileSync(reportPath, JSON.stringify({ baseSha, diagnostics: { operationalRisks: [
+      { code: "legacy_worker_d1_binding_configured", path: "wrangler.jsonc" }
+    ] } }));
+    writeReport("1".repeat(40));
+    const created = persistOperationalRiskReviewRecords({ reportPath, root: stateRoot, now: "2026-12-18T12:00:00.000Z" });
+    const id = created.records[0].id;
+    applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "acknowledged", reviewer: "reviewer", rationale: "Reviewed the configuration and its current use." });
+    applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "resolved", reviewer: "reviewer", rationale: "The legacy binding was removed from the deployment configuration." });
+    writeReport("2".repeat(40));
+    persistOperationalRiskReviewRecords({ reportPath, root: stateRoot, now: "2026-12-18T12:10:00.000Z" });
+    const reopened = JSON.parse(readFileSync(join(stateRoot, id + ".json"), "utf8"));
+    assert.equal(reopened.status, "review_required");
+    assert.equal(reopened.occurrences, 2);
+    assert.equal(reopened.review_history.length, 2);
+    assert.equal(reopened.reopened_reason, "risk_observed_again_on_new_base_sha");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
