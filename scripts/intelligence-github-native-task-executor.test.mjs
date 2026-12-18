@@ -441,3 +441,25 @@ test("HTML missing-script inspection requires and returns exact script src evide
   assert.equal(forged.evidence.verification.status, "inconclusive");
   assert.equal(forged.evidence.verification.reason, "exact_html_reference_target_missing_or_unsafe");
 }));
+
+test("legacy operational risk inspection reads only fixed files and returns hash-bound evidence", () => isolated(() => {
+  writeFileSync("wrangler.jsonc", JSON.stringify({
+    vars: { MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" },
+    d1_databases: [{ binding: "DB", database_name: "legacy" }]
+  }));
+  const task = makeTask({
+    action_type: "inspect_legacy_operational_risk",
+    payload: { riskCode: "legacy_worker_d1_binding_configured", path: "wrangler.jsonc" }
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verified, true);
+  assert.equal(result.evidence.inspectionOnly, true);
+  assert.equal(result.evidence.automaticAiEnabled, true);
+  assert.equal(result.evidence.d1BindingConfigured, true);
+  assert.match(result.evidence.sourceSha256, /^[a-f0-9]{64}$/);
+  assert.throws(() => executeGithubNativeTask(makeTask({
+    action_type: "inspect_legacy_operational_risk",
+    payload: { riskCode: "legacy_worker_d1_binding_configured", path: "scripts/sample.mjs" }
+  })), /legacy_risk_scope_violation/);
+}));
