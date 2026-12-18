@@ -413,6 +413,17 @@ test("isolated CSS create-file validator verifies exact local imports and styles
     assert.throws(() => execFileSync(process.execPath, [
       validator, "assets/css/theme.css", "assets/css/main.css", "./missing.css", "1"
     ], { cwd: root, stdio: "pipe" }));
+
+    mkdirSync(join(root, "pages"), { recursive: true });
+    writeFileSync(join(root, "pages", "home.html"),
+      '<style>.first { color: black; }</style>\n<style>@import "./theme.css";</style>\n', "utf8");
+    writeFileSync(join(root, "pages", "theme.css"), ".theme { color: blue; }\n", "utf8");
+    assert.doesNotThrow(() => execFileSync(process.execPath, [
+      validator, "pages/theme.css", "pages/home.html", "./theme.css", "1", "2"
+    ], { cwd: root, stdio: "pipe" }));
+    assert.throws(() => execFileSync(process.execPath, [
+      validator, "pages/theme.css", "pages/home.html", "./theme.css", "1", "1"
+    ], { cwd: root, stdio: "pipe" }));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
