@@ -384,6 +384,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
       ...(typeof item.missingSpecifier === "string" ? { missingSpecifier: item.missingSpecifier.slice(0, 180) } : {}),
       ...(typeof item.referencedTargetPath === "string" ? { referencedTargetPath: item.referencedTargetPath.slice(0, 240) } : {}),
       ...(typeof item.referenceSource === "string" ? { referenceSource: item.referenceSource.slice(0, 240) } : {}),
+      ...(item.referenceKind === "import" || item.referenceKind === "url" ? { referenceKind: item.referenceKind } : {}),
       ...(typeof item.referenceTag === "string" ? { referenceTag: item.referenceTag.slice(0, 32) } : {}),
       ...(typeof item.referenceAttribute === "string" ? { referenceAttribute: item.referenceAttribute.slice(0, 32) } : {}),
       ...(Number.isSafeInteger(item.referenceIndex) && item.referenceIndex >= 0 ? { referenceIndex: item.referenceIndex } : {}),
