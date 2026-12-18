@@ -133,3 +133,19 @@ test("does not truncate exact diagnostic targets or control evidence", () => {
   }]);
   assert.equal(groups[0].findingTargets.filter(item => Number.isSafeInteger(item.controlIndex)).length, 45);
 });
+
+test("preserves CSS reference kind for provenance-bound inline-style repair tasks", () => {
+  const groups = groupDiagnosticFindings([{
+    code: "css_asset_target_missing", severity: "high",
+    targetPath: "pages/home.html", referencedTargetPath: "pages/theme.css",
+    referenceSource: "./theme.css", referenceKind: "import",
+    referenceIndex: 1, inlineStyleIndex: 2
+  }]);
+  assert.equal(groups.length, 1);
+  assert.deepEqual(groups[0].findingTargets, [{
+    code: "css_asset_target_missing", targetPath: "pages/home.html",
+    targetKind: "source", severity: "high",
+    referencedTargetPath: "pages/theme.css", referenceSource: "./theme.css",
+    referenceKind: "import", referenceIndex: 1, inlineStyleIndex: 2
+  }]);
+});
