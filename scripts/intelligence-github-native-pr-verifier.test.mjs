@@ -55,13 +55,14 @@ test("bounded repair is scheduled on main and remains single-run, allowlisted, a
   assert.match(dispatcher, /MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED: "false"/);
 });
 
-test("bounded repair dispatches the verifier but keeps direct auto-merge disabled", () => {
+test("bounded repair dispatches the verifier from durable checkpoint SHA, not a mutable PR head", () => {
   assert.match(dispatcher, /actions: write/);
-  assert.match(dispatcher, /gh workflow run intelligence-github-native-pr-verifier\.yml/);
-  assert.match(dispatcher, /expected_head_sha=/);
+  assert.match(dispatcher, /gh workflow run intelligence-github-native-pr-verifier\\.yml/);
+  assert.match(dispatcher, /branch_commit_sha/);
+  assert.match(dispatcher, /repair PR differs from the durable mission checkpoint/);
+  assert.match(dispatcher, /p\\.headRefOid !== process\\.env\\.EXPECTED_HEAD_SHA/);
   assert.match(dispatcher, /MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED: "false"/);
 });
-
 test("quality workflow tests the verifier and includes verifier workflow changes", () => {
   assert.match(rules, /intelligence-github-native-pr-verifier\.yml/);
   assert.match(rules, /intelligence-github-native-pr-verifier\.test\.mjs/);
