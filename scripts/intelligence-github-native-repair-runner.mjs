@@ -313,33 +313,52 @@ function persistQueuedMission(entry, mission) {
   }
 }
 
+export function parseVerifiedRepairPullRequestUrl(value) {
+  const url = String(value || "").trim();
+  const match = url.match(/^https:\/\/github\\.com\/Mehranmsh\/mehranmsh\\.github\\.io\/pull\/([1-9][0-9]*)\/?$/);
+  if (!match) throw new Error("pull_request_url_unverified");
+  const number = Number(match[1]);
+  if (!Number.isSafeInteger(number) || number < 1) throw new Error("pull_request_url_unverified");
+  return { url: "https://github.com/Mehranmsh/mehranmsh.github.io/pull/" + number, number };
+}
+
+export function selectVerifiedExistingRepairPullRequest(stdout) {
+  let listed;
+  try { listed = JSON.parse(String(stdout || "[]")); }
+  catch { throw new Error("pull_request_lookup_unverified"); }
+  if (!Array.isArray(listed)) throw new Error("pull_request_lookup_unverified");
+  if (listed.length === 0) return null;
+  const first = listed[0];
+  if (!first || typeof first !== "object" || Array.isArray(first)) {
+    throw new Error("pull_request_lookup_unverified");
+  }
+  return parseVerifiedRepairPullRequestUrl(first.url);
+}
+
 function createOrFindRepairPullRequest({ branch, missionId, baseSha, summary, targetPaths, aiRequired, testsPassed }) {
   const existing = run("gh", ["pr", "list", "--repo", REPOSITORY, "--head", branch,
     "--state", "all", "--json", "url,number"], { timeout: 60000 });
-  let prUrl = "";
-  try { prUrl = JSON.parse(existing.stdout || "[]")[0]?.url || ""; } catch {}
-  if (!prUrl) {
+  const found = selectVerifiedExistingRepairPullRequest(existing.stdout);
+  let pr = found;
+  if (!pr) {
     const body = [
       "## GitHub-native " + (aiRequired ? "AI-assisted bounded repair" : "deterministic repair"),
       "", summary, "",
-      "- Mission: `" + missionId + "`",
-      "- Immutable base: `" + baseSha + "`",
-      "- Targets: " + targetPaths.map(path => "`" + path + "`").join(", "),
-      "- Repair route: `" + (aiRequired ? "worker_ai_assisted_quota_gated" : "deterministic_no_ai") + "`",
+      "- Mission: \`" + missionId + "\`",
+      "- Immutable base: \`" + baseSha + "\`",
+      "- Targets: " + targetPaths.map(path => "\`" + path + "\`").join(", "),
+      "- Repair route: \`" + (aiRequired ? "worker_ai_assisted_quota_gated" : "deterministic_no_ai") + "\`",
       "- Isolated validation: " + testsPassed + " passed, 0 failed",
       "- D1: not used; AI: " + (aiRequired ? "used for a complex bounded patch" : "not used"),
       "",
       "This PR was generated from a validated, allowlisted patch. Auto-merge is disabled; merge requires independent review and required GitHub checks."
-    ].join("\n");
+    ].join("\\n");
     const created = run("gh", ["pr", "create", "--repo", REPOSITORY, "--base", "main",
       "--head", branch, "--title", "[INTELLIGENCE] " + summary.slice(0, 110),
       "--body", body], { timeout: 60000 });
-    prUrl = String(created.stdout || "").trim();
+    pr = parseVerifiedRepairPullRequestUrl(created.stdout);
   }
-  if (!/^https:\/\/github\.com\/Mehranmsh\/mehranmsh\.github\.io\/pull\//.test(prUrl)) {
-    throw new Error("pull_request_url_unverified");
-  }
-  return prUrl;
+  return pr.url;
 }
 
 function validateRepairCheckpoint(entry, checkpoint) {
