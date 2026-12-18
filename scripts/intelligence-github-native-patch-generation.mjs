@@ -33,10 +33,21 @@ function validBody(body) {
   const evidence = body.createFileEvidence;
   const evidenceValid = !createFile || (
     evidence && typeof evidence === "object" && !Array.isArray(evidence) &&
-    Object.keys(evidence).sort().join(",") === "ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceSource,referenceTag" &&
-    typeof evidence.ownerPath === "string" && typeof evidence.ownerSha256 === "string" &&
+    ["ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceSource,referenceTag",
+      "inlineStyleIndex,ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceKind,referenceSource,referenceTag",
+      "ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceKind,referenceSource,referenceTag"].includes(Object.keys(evidence).sort().join(",")) &&
+    typeof evidence.ownerPath === "string" && /^[a-f0-9]{64}$/.test(String(evidence.ownerSha256 || "")) &&
     typeof evidence.referenceSource === "string" && typeof evidence.referenceTag === "string" &&
-    typeof evidence.referenceAttribute === "string" && Number.isSafeInteger(evidence.referenceIndex)
+    typeof evidence.referenceAttribute === "string" && Number.isSafeInteger(evidence.referenceIndex) &&
+    (evidence.referenceKind === "import"
+      ? evidence.referenceTag === "css" && evidence.referenceAttribute === "import" &&
+        /\.css$/i.test(evidence.referenceSource) && /\.css$/i.test(body.targetPath || "") &&
+        /\.(?:css|html?)$/i.test(evidence.ownerPath) &&
+        (/\.html?$/i.test(evidence.ownerPath)
+          ? Number.isSafeInteger(evidence.inlineStyleIndex) && evidence.inlineStyleIndex >= 1
+          : evidence.inlineStyleIndex === undefined)
+      : evidence.referenceTag === "script" && evidence.referenceAttribute === "src" &&
+        evidence.referenceKind === undefined && evidence.inlineStyleIndex === undefined)
   );
   return evidenceValid && laneValid && SHA.test(String(body.baseSha || "")) &&
     REQUEST_ID.test(String(body.requestId || "")) &&
@@ -70,7 +81,10 @@ export async function generateGithubNativePatchProposal({
   const testAuthoring = body.lane === "test_authoring";
   const createFileRequest = body.createFileEvidence !== undefined;
   const targetAllowed = createFileRequest
-    ? targetPaths.length === 1 && targetPaths.every(isAllowedAIPatchTarget)
+    ? targetPaths.length === 1 && targetPaths.every(path =>
+        body.createFileEvidence?.referenceKind === "import"
+          ? isAllowedPatchPath(path) && /\.css$/i.test(path)
+          : isAllowedAIPatchTarget(path))
     : (testAuthoring
       ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
       : targetPaths.every(isAllowedAIPatchTarget));
@@ -103,7 +117,10 @@ export async function generateGithubNativePatchProposal({
     env?.MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED === "true";
   const guardedRunAI = async input => {
     const stillAllowed = createFileRequest
-      ? targetPaths.length === 1 && targetPaths.every(isAllowedAIPatchTarget)
+      ? targetPaths.length === 1 && targetPaths.every(path =>
+          body.createFileEvidence?.referenceKind === "import"
+            ? isAllowedPatchPath(path) && /\.css$/i.test(path)
+            : isAllowedAIPatchTarget(path))
       : (testAuthoring
         ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
         : targetPaths.every(isAllowedAIPatchTarget));
