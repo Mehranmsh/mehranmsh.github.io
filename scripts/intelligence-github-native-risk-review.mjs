@@ -124,9 +124,11 @@ export function persistOperationalRiskReviewRecords({ reportPath, root = "intell
       }
       const evidence = Array.isArray(existing.evidence) ? existing.evidence : [];
       const alreadyObserved = evidence.some(item => item?.base_sha === incoming.latest_base_sha);
+      const reopensResolvedRisk = !alreadyObserved && ["resolved", "dismissed"].includes(existing.status);
       next = {
         ...existing,
-        status: existing.status,
+        status: reopensResolvedRisk ? "review_required" : existing.status,
+        ...(reopensResolvedRisk ? { reopened_at: now, reopened_reason: "risk_observed_again_on_new_base_sha" } : {}),
         first_seen_at: existing.first_seen_at || incoming.first_seen_at,
         last_seen_at: now,
         occurrences: (Number.isSafeInteger(existing.occurrences) ? existing.occurrences : 0) + (alreadyObserved ? 0 : 1),
