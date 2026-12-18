@@ -197,5 +197,6 @@ test("rejects a replayed signed attestation nonce", () => {
     const saved = JSON.parse(readFileSync(join(stateRoot, created.records[0].id + ".json"), "utf8"));
     assert.equal(saved.review_history.length, 1);
     assert.equal(saved.review_history[0].attestation_nonce, args.attestationNonce);
+    assert.deepEqual(saved.used_attestation_nonces, [args.attestationNonce]);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
