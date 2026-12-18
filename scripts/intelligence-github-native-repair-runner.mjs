@@ -190,10 +190,20 @@ function validateHtmlControlAccessibleNamePatch(originalHtml, patchedHtml, evide
 }
 
 export function buildRepairTargetValidationCommand(targetPath, {
-  findingCode, inlineScriptIndex, scriptModule
+  findingCode, inlineScriptIndex, scriptModule, createFileOwnerPath,
+  createFileReferenceSource, createFileReferenceIndex
 } = {}) {
   if (!isAllowedGithubNativeRepairTarget(targetPath, findingCode)) return null;
   const extension = targetPath.slice(targetPath.lastIndexOf(".")).toLowerCase();
+  if (extension === ".css") {
+    if (findingCode !== "css_asset_target_missing" ||
+        typeof createFileOwnerPath !== "string" || !/\\.css$/i.test(createFileOwnerPath) ||
+        typeof createFileReferenceSource !== "string" || !/\\.css$/i.test(createFileReferenceSource) ||
+        !Number.isSafeInteger(createFileReferenceIndex) || createFileReferenceIndex < 1) return null;
+    const quote = value => "'" + String(value).replace(/'/g, "'\\''") + "'";
+    return "node scripts/intelligence-css-create-file-validator.mjs " +
+      [targetPath, createFileOwnerPath, createFileReferenceSource, createFileReferenceIndex].map(quote).join(" ");
+  }
   if (extension === ".html") {
     if (findingCode === "html_control_accessible_name_missing") return "node -e 'process.exit(0)'";
     if (findingCode !== "embedded_html_script_syntax_invalid" ||
@@ -1068,7 +1078,10 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     const targetValidationCommands = targetPaths.map(path => buildRepairTargetValidationCommand(path, {
       findingCode: mission.diagnostic_verification?.finding_code,
       inlineScriptIndex: mission.diagnostic_verification?.inline_script_index,
-      scriptModule: mission.diagnostic_verification?.script_module
+      scriptModule: mission.diagnostic_verification?.script_module,
+      createFileOwnerPath: mission.scope?.create_file_evidence?.owner_path,
+      createFileReferenceSource: mission.scope?.create_file_evidence?.reference_source,
+      createFileReferenceIndex: mission.scope?.create_file_evidence?.reference_index
     }));
     if (targetValidationCommands.some(command => typeof command !== "string")) {
       throw new Error("repair_target_validator_unavailable");
