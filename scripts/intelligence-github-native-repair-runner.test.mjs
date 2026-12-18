@@ -147,6 +147,12 @@ test("does not stale-retire a repair mission while a pushed branch checkpoint is
   assert.equal(isStaleQueuedRepairMission(mission, "b".repeat(40)), true);
 });
 
+test("push recovery uses the shared remote SHA parser for mismatch quarantine", () => {
+  const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
+  assert.match(source, /const remoteSha = extractRemoteBranchSha\\(remote\\.stdout\\);/);
+  assert.match(source, /quarantineConflictingRepairPush\\(checkpointEntry,\\s*extractRemoteBranchSha\\(remote\\.stdout\\)\\)/);
+});
+
 test("extracts the exact remote branch SHA from git ls-remote output", () => {
   const sha = "c".repeat(40);
   assert.equal(extractRemoteBranchSha(sha + "\\trefs/heads/intelligence/github-native-example\\n"), sha);
