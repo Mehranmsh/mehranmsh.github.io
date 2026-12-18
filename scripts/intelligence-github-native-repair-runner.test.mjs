@@ -155,7 +155,7 @@ test("push recovery uses the shared remote SHA parser for mismatch quarantine", 
 
 test("extracts the exact remote branch SHA from git ls-remote output", () => {
   const sha = "c".repeat(40);
-  assert.equal(extractRemoteBranchSha(sha + "\\trefs/heads/intelligence/github-native-example\\n"), sha);
+  assert.equal(extractRemoteBranchSha(sha + "\trefs/heads/intelligence/github-native-example\n"), sha);
   assert.equal(extractRemoteBranchSha(""), "");
   assert.equal(extractRemoteBranchSha("  " + sha + "  refs/heads/example  "), sha);
 });
