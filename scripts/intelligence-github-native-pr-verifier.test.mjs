@@ -17,18 +17,21 @@ test("verifier is manually dispatched with narrow write permissions", () => {
   assert.match(verifier, /jobs:[\s\S]*permissions:[\s\S]*contents: write/);
 });
 
-test("verifier validates repository, PR state, base, branch, and immutable head SHA", () => {
-  assert.match(verifier, /pr\.state !== "open"/);
+test("verifier validates and revalidates complete PR identity and changed paths", () => {
+  assert.match(verifier, /pr\\.state !== "open"/);
   assert.ok(verifier.includes('pr.user?.login !== "github-actions[bot]" && pr.user?.login !== owner'));
   assert.match(verifier, /repair_pr_author_not_trusted/);
-  assert.match(verifier, /pr\.base\?\.ref !== "main"/);
-  assert.match(verifier, /pr\.head\?\.repo\?\.full_name/);
+  assert.match(verifier, /pr\\.base\\?\\.ref !== "main"/);
+  assert.match(verifier, /pr\\.head\\?\\.repo\\?\\.full_name/);
   assert.match(verifier, /github-native-/);
-  assert.match(verifier, /pr\.head\?\.sha.*expectedSha/);
-  assert.match(verifier, /ref: \$\{\{ steps\.create_check\.outputs\.expected_head_sha \}\}/);
+  assert.match(verifier, /pr\\.head\\?\\.sha.*expectedSha/);
+  assert.match(verifier, /github\\.rest\\.pulls\\.listFiles/);
+  assert.match(verifier, /expected_changed_paths/);
+  assert.match(verifier, /expected_head_repository/);
+  assert.match(verifier, /PR identity or changed paths altered during verification/);
+  assert.match(verifier, /ref: \\$\\{\\{ steps\\.create_check\\.outputs\\.expected_head_sha \\}\\}/);
   assert.match(verifier, /persist-credentials: false/);
 });
-
 test("verifier emits the required check from the configured GitHub Actions integration", () => {
   assert.match(verifier, /name: "JavaScript, HTML, and Worker smoke tests"/);
   assert.match(verifier, /checks\.create/);
