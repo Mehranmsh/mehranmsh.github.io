@@ -75,6 +75,8 @@ async function createFile(input) {
     referenceTag: validated.referenceTag,
     referenceAttribute: validated.referenceAttribute,
     referenceIndex: validated.referenceIndex,
+    ...(validated.referenceKind ? { referenceKind: validated.referenceKind } : {}),
+    ...(validated.inlineStyleIndex !== undefined ? { inlineStyleIndex: validated.inlineStyleIndex } : {}),
     contentSha256: await digestText(validated.content),
     content: validated.content
   };
@@ -186,8 +188,13 @@ export async function verifyPatchArtifactRecord(record, expectedArtifactSha256) 
     const expectedKeys = ["baseSha", "createFile", "createdAt", "operation", "proposalId", "schemaVersion", "summary", "targetPath"].sort();
     if (JSON.stringify(keys) !== JSON.stringify(expectedKeys)) return { ok: false, code: "artifact_schema_mismatch" };
     const file = record.createFile;
+    const legacyFileKeys = "content,contentSha256,ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceSource,referenceTag";
+    const cssFileKeys = legacyFileKeys + ",referenceKind";
+    const inlineCssFileKeys = cssFileKeys + ",inlineStyleIndex";
+    const fileKeys = file && typeof file === "object" && !Array.isArray(file)
+      ? Object.keys(file).sort().join(",") : "";
     if (!file || typeof file !== "object" || Array.isArray(file) ||
-        Object.keys(file).sort().join(",") !== "content,contentSha256,ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceSource,referenceTag" ||
+        ![legacyFileKeys, cssFileKeys, inlineCssFileKeys].includes(fileKeys) ||
         typeof file.content !== "string" || await digestText(file.content) !== file.contentSha256) {
       return { ok: false, code: "create_file_content_digest_mismatch" };
     }
@@ -204,7 +211,9 @@ export async function verifyPatchArtifactRecord(record, expectedArtifactSha256) 
       referenceSource: file.referenceSource,
       referenceTag: file.referenceTag,
       referenceAttribute: file.referenceAttribute,
-      referenceIndex: file.referenceIndex
+      referenceIndex: file.referenceIndex,
+      ...(file.referenceKind ? { referenceKind: file.referenceKind } : {}),
+      ...(file.inlineStyleIndex !== undefined ? { inlineStyleIndex: file.inlineStyleIndex } : {})
     });
     if (!validated.ok) return validated;
   } else if (record.schemaVersion === 1) {
