@@ -197,8 +197,8 @@ export function buildRepairTargetValidationCommand(targetPath, {
   const extension = targetPath.slice(targetPath.lastIndexOf(".")).toLowerCase();
   if (extension === ".css") {
     if (findingCode !== "css_asset_target_missing" ||
-        typeof createFileOwnerPath !== "string" || !/\\.css$/i.test(createFileOwnerPath) ||
-        typeof createFileReferenceSource !== "string" || !/\\.css$/i.test(createFileReferenceSource) ||
+        typeof createFileOwnerPath !== "string" || !/\.css$/i.test(createFileOwnerPath) ||
+        typeof createFileReferenceSource !== "string" || !/\.css$/i.test(createFileReferenceSource) ||
         !Number.isSafeInteger(createFileReferenceIndex) || createFileReferenceIndex < 1) return null;
     const quote = value => "'" + String(value).replace(/'/g, "'\\''") + "'";
     return "node scripts/intelligence-css-create-file-validator.mjs " +
