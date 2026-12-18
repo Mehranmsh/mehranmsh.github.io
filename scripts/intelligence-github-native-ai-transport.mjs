@@ -148,7 +148,10 @@ export async function generateGithubNativeAIProposal({
              createFileEvidence.referenceKind !== undefined || createFileEvidence.inlineStyleIndex !== undefined)
           : (createFileEvidence.referenceTag !== "css" || createFileEvidence.referenceAttribute !== "import" ||
              createFileEvidence.referenceKind !== "import" || !/\.css$/i.test(createFileEvidence.referenceSource) ||
-             !/\.css$/i.test(targetPaths[0]) || !/\.css$/i.test(createFileEvidence.ownerPath) || createFileEvidence.inlineStyleIndex !== undefined))) ||
+             !/\.css$/i.test(targetPaths[0]) ||
+             (/\.html?$/i.test(createFileEvidence.ownerPath)
+               ? !Number.isSafeInteger(createFileEvidence.inlineStyleIndex) || createFileEvidence.inlineStyleIndex < 1
+               : !/\.css$/i.test(createFileEvidence.ownerPath) || createFileEvidence.inlineStyleIndex !== undefined)))) ||
       !targetPaths.every(path => lane === "test_authoring"
         ? isAllowedTestAuthoringTarget(path)
         : (isAllowedAIPatchTarget(path) || (createFileEvidence?.referenceKind === "import" &&
