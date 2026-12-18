@@ -27,12 +27,15 @@ function readQueue(path) {
   const value=JSON.parse(readFileSync(path,"utf8"));
   if(!value||value.schemaVersion!==1||!Array.isArray(value.missions)||value.missions.length>350||
     (value.history!==undefined&&(!Array.isArray(value.history)||value.history.length>250))) throw new Error("test_authoring_queue_invalid");
-  return compactTestAuthoringQueue(value);
+  compactTestAuthoringQueue(value);
+  if(value.missions.length>100) throw new Error("test_authoring_active_queue_full");
+  return value;
 }
 function persistQueue(path, queue) {
   compactTestAuthoringQueue(queue);
+  if(queue.missions.length>100) throw new Error("test_authoring_active_queue_full");
   queue.updatedAt = new Date().toISOString();
-  writeFileSync(path,JSON.stringify(queue,null,2)+"\\n");
+  writeFileSync(path,JSON.stringify(queue,null,2)+"\n");
 }
 function additiveOnly(diff) {
   const lines=String(diff||"").split("\n");
@@ -205,7 +208,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
   }
   const {item,staleMissionIds}=selectNextTestAuthoringMission(queue,baseSha);
   if(!item) {
-    if(staleMissionIds.length || reconciled.length || queue.missions.some(x=>x?.lastReconcileError)) writeFileSync(queuePath,JSON.stringify(queue,null,2)+"\\n");
+    persistQueue(queuePath,queue);
     return {success:true,skipped:true,reason:staleMissionIds.length?"stale_queued_missions_rejected":"no_queued_test_authoring_mission",staleMissionIds};
   }
   const startedAt=new Date().toISOString();
@@ -281,7 +284,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       isolatedTests:{passed:evidence.summary.passed,failed:evidence.summary.failed},
       proposalSha256:generated.artifactSha256,finishedAt:new Date().toISOString()
     });
-    writeFileSync(queuePath,JSON.stringify(queue,null,2)+"\n");
+    persistQueue(queuePath,queue);
     return {success:true,missionId:item.missionId,prUrl:url,prNumber:item.prNumber,isolatedTests:item.isolatedTests,runId:String(runId).slice(0,40)};
   } catch(error) {
     const deferred=error?.deferred===true;
