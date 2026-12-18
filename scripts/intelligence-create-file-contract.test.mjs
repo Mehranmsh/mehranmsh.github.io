@@ -44,3 +44,52 @@ test("create-file contract rejects empty, binary-like, and oversized content", (
   assert.equal(validateCreateFileProposal({ ...base, content: "x\u0000y" }).code, "create_content_invalid");
   assert.equal(validateCreateFileProposal({ ...base, content: "x".repeat(32 * 1024 + 1) }).code, "create_content_invalid");
 });
+
+test("create-file contract accepts a local CSS @import with external stylesheet ownership", () => {
+  const result = validateCreateFileProposal({
+    ...base,
+    targetPath: "assets/css/theme.css",
+    ownerPath: "assets/css/main.css",
+    referenceSource: "./theme.css",
+    referenceTag: "css",
+    referenceAttribute: "import",
+    referenceKind: "import",
+    content: ".theme { color: #123; }\\n"
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.referenceKind, "import");
+  assert.equal(result.targetPath, "assets/css/theme.css");
+});
+
+test("create-file contract accepts a CSS @import inside an indexed HTML style block", () => {
+  const result = validateCreateFileProposal({
+    ...base,
+    targetPath: "assets/css/inline-theme.css",
+    ownerPath: "pages/home.html",
+    referenceSource: "../assets/css/inline-theme.css",
+    referenceTag: "css",
+    referenceAttribute: "import",
+    referenceKind: "import",
+    inlineStyleIndex: 2,
+    content: ".inline-theme { color: navy; }\\n"
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.inlineStyleIndex, 2);
+});
+
+test("CSS create-file contract rejects url references, remote paths, and placeholder-only stylesheets", () => {
+  const cssBase = {
+    ...base,
+    targetPath: "assets/css/theme.css",
+    ownerPath: "assets/css/main.css",
+    referenceSource: "./theme.css",
+    referenceTag: "css",
+    referenceAttribute: "import",
+    referenceKind: "import",
+    content: ".theme { color: #123; }\\n"
+  };
+  assert.equal(validateCreateFileProposal({ ...cssBase, referenceAttribute: "url" }).code, "reference_identity_invalid");
+  assert.equal(validateCreateFileProposal({ ...cssBase, referenceSource: "https://example.com/theme.css" }).code, "reference_source_invalid");
+  assert.equal(validateCreateFileProposal({ ...cssBase, content: "/* placeholder */" }).code, "css_content_not_implementable");
+  assert.equal(validateCreateFileProposal({ ...cssBase, content: "@import './other.css';" }).code, "css_content_not_implementable");
+});
