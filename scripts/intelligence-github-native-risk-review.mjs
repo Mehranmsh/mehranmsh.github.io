@@ -102,7 +102,24 @@ export function applyOperationalRiskDisposition({ root = "intelligence/github-na
   return { success: true, id: riskId, status: decision, reviewed_by: reviewer, reviewed_at: reviewedAt };
 }
 
-export function listOperationalRiskReviews({ root = "intelligence/github-native/review_required" } = {}) {\n  ensureSafeDirectory(root);\n  const entries = readdirSync(root, { withFileTypes: true });\n  const records = [];\n  for (const entry of entries) {\n    if (!entry.name.endsWith(".json")) continue;\n    if (entry.isSymbolicLink() || !entry.isFile()) throw new Error("unsafe_review_state_record:" + entry.name);\n    const record = JSON.parse(readFileSync(join(root, entry.name), "utf8"));\n    if (!record || typeof record.id !== "string" || !REVIEW_STATUSES.has(record.status) || entry.name !== record.id + ".json") {\n      throw new Error("invalid_review_record:" + entry.name);\n    }\n    records.push({ id: record.id, status: record.status, risk_code: record.risk_code, source_path: record.source_path, latest_base_sha: record.latest_base_sha, occurrences: record.occurrences, last_seen_at: record.last_seen_at });\n  }\n  records.sort((a, b) => a.status.localeCompare(b.status) || a.id.localeCompare(b.id));\n  return { success: true, count: records.length, records };\n}\n\nexport function persistOperationalRiskReviewRecords({ reportPath, root = "intelligence/github-native/review_required", now = new Date().toISOString() } = {}) {
+export function listOperationalRiskReviews({ root = "intelligence/github-native/review_required" } = {}) {
+  ensureSafeDirectory(root);
+  const entries = readdirSync(root, { withFileTypes: true });
+  const records = [];
+  for (const entry of entries) {
+    if (!entry.name.endsWith(".json")) continue;
+    if (entry.isSymbolicLink() || !entry.isFile()) throw new Error("unsafe_review_state_record:" + entry.name);
+    const record = JSON.parse(readFileSync(join(root, entry.name), "utf8"));
+    if (!record || typeof record.id !== "string" || !REVIEW_STATUSES.has(record.status) || entry.name !== record.id + ".json") {
+      throw new Error("invalid_review_record:" + entry.name);
+    }
+    records.push({ id: record.id, status: record.status, risk_code: record.risk_code, source_path: record.source_path, latest_base_sha: record.latest_base_sha, occurrences: record.occurrences, last_seen_at: record.last_seen_at });
+  }
+  records.sort((a, b) => a.status.localeCompare(b.status) || a.id.localeCompare(b.id));
+  return { success: true, count: records.length, records };
+}
+
+export function persistOperationalRiskReviewRecords({ reportPath, root = "intelligence/github-native/review_required", now = new Date().toISOString() } = {}) {
   if (typeof reportPath !== "string" || !reportPath) throw new TypeError("diagnostic_report_path_required");
   const report = JSON.parse(readFileSync(reportPath, "utf8"));
   const diagnostics = report?.diagnostics && typeof report.diagnostics === "object" ? report.diagnostics : report;
