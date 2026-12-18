@@ -72,8 +72,8 @@ export function classifyGithubNativeFinding(finding = {}) {
         : finding?.inlineStyleIndex == null)) {
     return { code, lane: "create_file", automated: true, reason: "confirmed_local_css_import_create_only" };
   }
-  // Other HTML/CSS findings remain manual-review: missing assets need file creation,
-  // CSS lacks a strict validator, and accessibility findings need semantic review.
+  // Unsupported HTML/CSS references and media remain manual-review. CSS auto-create
+  // is limited to local @import with owner hash, exact index, and dedicated validation.
   if (["critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid"].includes(code) && allowed) return { code, lane: "manual_review", automated: false, reason: "complex_patch_target_not_approved_for_worker_ai" };
   if (["standalone_debugger_statement", "critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid", "protected_source_syntax_invalid"].includes(code)) return { code, lane: "manual_review", automated: false, reason: "target_missing_or_disallowed" };
   return { code, lane: "manual_review", automated: false, reason: "no_approved_repair_rule" };
