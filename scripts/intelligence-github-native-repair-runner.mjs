@@ -274,6 +274,21 @@ function moveMissionState(entry, status, outcome) {
   if (!targetDir) throw new Error("invalid_repair_mission_state");
   mkdirSync(targetDir, { recursive: true });
   const destination = join(targetDir, entry.name);
+  // A terminal destination may already exist if a prior attempt committed the
+  // state transition but stopped before retiring the queued source. Treat an
+  // identical transition as idempotent; never overwrite a conflicting terminal
+  // record with potentially stale in-memory mission data.
+  if (existsSync(destination)) {
+    let existing;
+    try { existing = JSON.parse(readFileSync(destination, "utf8")); }
+    catch { throw new Error("mission_terminal_destination_unreadable"); }
+    if (!existing || typeof existing !== "object" || Array.isArray(existing) ||
+        existing.id !== entry.mission?.id || existing.status !== status) {
+      throw new Error("mission_terminal_destination_conflict");
+    }
+    if (entry.path !== destination && existsSync(entry.path)) rmSync(entry.path, { force: true });
+    return;
+  }
   const temporaryPath = destination + "." + randomUUID() + ".tmp";
   try {
     writeFileSync(temporaryPath, JSON.stringify({
