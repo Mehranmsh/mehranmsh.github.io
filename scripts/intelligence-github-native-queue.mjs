@@ -59,6 +59,19 @@ export function classifyGithubNativeFinding(finding = {}) {
       !isTestSourcePath(finding.referencedTargetPath)) {
     return { code, lane: "create_file", automated: true, reason: "confirmed_local_script_reference_create_only" };
   }
+  if (code === "css_asset_target_missing" && allowed &&
+      /\.(?:css|html?)$/i.test(targetPath) &&
+      finding?.referenceKind === "import" &&
+      finding?.referenceTag === undefined && finding?.referenceAttribute === undefined &&
+      Number.isSafeInteger(finding?.referenceIndex) && finding.referenceIndex >= 1 &&
+      typeof finding?.referenceSource === "string" && /\.css$/i.test(finding.referenceSource) &&
+      typeof finding?.referencedTargetPath === "string" && /\.css$/i.test(finding.referencedTargetPath) &&
+      isAllowedPatchPath(finding.referencedTargetPath) && !isTestSourcePath(finding.referencedTargetPath) &&
+      ( /\.html?$/i.test(targetPath)
+        ? Number.isSafeInteger(finding?.inlineStyleIndex) && finding.inlineStyleIndex >= 1
+        : finding?.inlineStyleIndex == null)) {
+    return { code, lane: "create_file", automated: true, reason: "confirmed_local_css_import_create_only" };
+  }
   // Other HTML/CSS findings remain manual-review: missing assets need file creation,
   // CSS lacks a strict validator, and accessibility findings need semantic review.
   if (["critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid"].includes(code) && allowed) return { code, lane: "manual_review", automated: false, reason: "complex_patch_target_not_approved_for_worker_ai" };
@@ -191,14 +204,21 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     diagnosticVerification?.status === "confirmed" &&
     diagnosticVerification?.base_sha === String(baseSha || "").toLowerCase() &&
     /^[a-f0-9]{64}$/.test(String(diagnosticVerification?.digest || "")) &&
-    diagnosticVerification?.finding_code === "html_script_target_missing" &&
+    diagnosticVerification?.finding_code === selected?.code &&
     diagnosticVerification?.target_path === selected?.targetPath &&
     diagnosticVerification?.referenced_target_path === selected?.referencedTargetPath &&
     diagnosticVerification?.reference_source === selected?.referenceSource &&
-    diagnosticVerification?.reference_tag === "script" &&
-    diagnosticVerification?.reference_attribute === "src" &&
     diagnosticVerification?.reference_index === selected?.referenceIndex &&
-    /^[a-f0-9]{64}$/.test(String(diagnosticVerification?.owner_sha256 || ""));
+    /^[a-f0-9]{64}$/.test(String(diagnosticVerification?.owner_sha256 || "")) &&
+    (selected?.code === "html_script_target_missing"
+      ? diagnosticVerification?.reference_tag === "script" &&
+        diagnosticVerification?.reference_attribute === "src" &&
+        diagnosticVerification?.reference_kind === undefined
+      : selected?.code === "css_asset_target_missing" &&
+        diagnosticVerification?.reference_kind === "import" &&
+        selected?.referenceKind === "import" &&
+        diagnosticVerification?.inline_style_index === (selected?.inlineStyleIndex || undefined) &&
+        /\.css$/i.test(String(selected?.referencedTargetPath || "")));
   const createFileTarget = createFileEvidenceValid ? selected.referencedTargetPath : null;
   const repairTargetPaths = batchRuleId ? actionable.map(item => item.targetPath).sort() :
     (deterministicTarget ? [deterministicTarget] : (aiTarget ? [aiTarget] : (createFileTarget ? [createFileTarget] : [])));
@@ -210,10 +230,15 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
 
   let repairObjective = "";
   if (createFileTarget) {
-    repairObjective = ("Create the missing local JavaScript entry file " + createFileTarget +
-      " referenced by " + selected.targetPath + " using the exact script src " +
-      selected.referenceSource + " at script tag index " + selected.referenceIndex +
-      ". Preserve the owner HTML unchanged and implement the required entry point; do not create a placeholder.").slice(0, 780);
+    repairObjective = selected.code === "css_asset_target_missing"
+      ? ("Create the missing local CSS stylesheet " + createFileTarget +
+        " referenced by " + selected.targetPath + " through the exact local @import at reference index " +
+        selected.referenceIndex + (selected.inlineStyleIndex ? " in inline style block " + selected.inlineStyleIndex : "") +
+        ". Preserve the owner file unchanged. Add real CSS rules, not a placeholder; do not add url(), remote imports, or binary assets.").slice(0, 780)
+      : ("Create the missing local JavaScript entry file " + createFileTarget +
+        " referenced by " + selected.targetPath + " using the exact script src " +
+        selected.referenceSource + " at script tag index " + selected.referenceIndex +
+        ". Preserve the owner HTML unchanged and implement the required entry point; do not create a placeholder.").slice(0, 780);
   } else if (aiTarget) {
     const specifier = String(selected.missingSpecifier || "").replace(/[^a-zA-Z0-9._/@+-]/g, "").slice(0, 120);
     if (selected.code === "html_control_accessible_name_missing") {
@@ -289,8 +314,12 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
           owner_sha256: diagnosticVerification.owner_sha256,
           reference_source: selected.referenceSource,
           reference_tag: "script",
-          reference_attribute: "src",
-          reference_index: selected.referenceIndex
+          reference_attribute: selected.code === "css_asset_target_missing" ? "import" : "src",
+          reference_index: selected.referenceIndex,
+          ...(selected.code === "css_asset_target_missing" ? {
+            reference_kind: "import",
+            ...(Number.isSafeInteger(selected.inlineStyleIndex) ? { inline_style_index: selected.inlineStyleIndex } : {})
+          } : {})
         }
       } : {}),
       ...(aiRequired ? { ai_patch_allowed: true } : {}),
@@ -315,6 +344,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         ...(typeof diagnosticVerification.reference_tag === "string" ? { reference_tag: diagnosticVerification.reference_tag } : {}),
         ...(typeof diagnosticVerification.reference_attribute === "string" ? { reference_attribute: diagnosticVerification.reference_attribute } : {}),
         ...(Number.isSafeInteger(diagnosticVerification.reference_index) ? { reference_index: diagnosticVerification.reference_index } : {}),
+        ...(Number.isSafeInteger(diagnosticVerification.inline_style_index) ? { inline_style_index: diagnosticVerification.inline_style_index } : {}),
         ...(typeof diagnosticVerification.owner_sha256 === "string" ? { owner_sha256: diagnosticVerification.owner_sha256 } : {}),
         ...(Number.isSafeInteger(diagnosticVerification.control_index) ? { control_index: diagnosticVerification.control_index } : {}),
         ...(typeof diagnosticVerification.control_tag === "string" ? { control_tag: diagnosticVerification.control_tag } : {}),
