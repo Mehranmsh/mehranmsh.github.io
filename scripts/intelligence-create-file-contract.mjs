@@ -76,6 +76,7 @@ export function validateCreateFileProposal(input = {}) {
   if (cssImport) {
     const css = content.replace(/\/\*[\s\S]*?\*\//g, "").trim();
     if (!css || !/[{}]/.test(css) || !/[A-Za-z_-][\w-]*\s*:[^;{}]+/.test(css) ||
+        /@import\b|url\s*\(/i.test(css) ||
         /^\s*(?:\/\*[\s\S]*?\*\/\s*)*$/.test(content)) {
       return fail("css_content_not_implementable");
     }
