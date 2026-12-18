@@ -5,7 +5,7 @@
  * provenance on the GitHub-native state branch for later human disposition.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 
 const SHA = /^[a-f0-9]{40}$/;
@@ -102,7 +102,7 @@ export function applyOperationalRiskDisposition({ root = "intelligence/github-na
   return { success: true, id: riskId, status: decision, reviewed_by: reviewer, reviewed_at: reviewedAt };
 }
 
-export function persistOperationalRiskReviewRecords({ reportPath, root = "intelligence/github-native/review_required", now = new Date().toISOString() } = {}) {
+export function listOperationalRiskReviews({ root = "intelligence/github-native/review_required" } = {}) {\n  ensureSafeDirectory(root);\n  const entries = readdirSync(root, { withFileTypes: true });\n  const records = [];\n  for (const entry of entries) {\n    if (!entry.name.endsWith(".json")) continue;\n    if (entry.isSymbolicLink() || !entry.isFile()) throw new Error("unsafe_review_state_record:" + entry.name);\n    const record = JSON.parse(readFileSync(join(root, entry.name), "utf8"));\n    if (!record || typeof record.id !== "string" || !REVIEW_STATUSES.has(record.status) || entry.name !== record.id + ".json") {\n      throw new Error("invalid_review_record:" + entry.name);\n    }\n    records.push({ id: record.id, status: record.status, risk_code: record.risk_code, source_path: record.source_path, latest_base_sha: record.latest_base_sha, occurrences: record.occurrences, last_seen_at: record.last_seen_at });\n  }\n  records.sort((a, b) => a.status.localeCompare(b.status) || a.id.localeCompare(b.id));\n  return { success: true, count: records.length, records };\n}\n\nexport function persistOperationalRiskReviewRecords({ reportPath, root = "intelligence/github-native/review_required", now = new Date().toISOString() } = {}) {
   if (typeof reportPath !== "string" || !reportPath) throw new TypeError("diagnostic_report_path_required");
   const report = JSON.parse(readFileSync(reportPath, "utf8"));
   const diagnostics = report?.diagnostics && typeof report.diagnostics === "object" ? report.diagnostics : report;
@@ -126,7 +126,7 @@ export function persistOperationalRiskReviewRecords({ reportPath, root = "intell
       }
       const evidence = Array.isArray(existing.evidence) ? existing.evidence : [];
       const alreadyObserved = evidence.some(item => item?.base_sha === incoming.latest_base_sha);
-      const reopensResolvedRisk = !alreadyObserved && ["resolved", "dismissed"].includes(existing.status);
+      const reopensResolvedRisk = !alreadyObserved && ["resolved", "dismissed", "mitigated"].includes(existing.status);
       next = {
         ...existing,
         status: reopensResolvedRisk ? "review_required" : existing.status,
@@ -147,14 +147,14 @@ export function persistOperationalRiskReviewRecords({ reportPath, root = "intell
 }
 
 if (process.argv[1]?.endsWith("intelligence-github-native-risk-review.mjs")) {
-  const [command, ...args] = process.argv.slice(2);
+  const [command, ...args] = process.argv.slice(2);\n  const root = process.env.MEHRAN_RISK_REVIEW_ROOT || "intelligence/github-native/review_required";
   let result;
   if (command === "record") {
-    result = persistOperationalRiskReviewRecords({ reportPath: args[0] });
+    result = persistOperationalRiskReviewRecords({ reportPath: args[0], root });
   } else if (command === "disposition") {
-    result = applyOperationalRiskDisposition({ riskId: args[0], decision: args[1], reviewer: args[2], expectedBaseSha: args[3], rationale: args.slice(4).join(" ") });
+    result = applyOperationalRiskDisposition({ root, riskId: args[0], decision: args[1], reviewer: args[2], expectedBaseSha: args[3], rationale: args.slice(4).join(" ") });\n  } else if (command === "list") {\n    result = listOperationalRiskReviews({ root });
   } else {
-    throw new Error("usage: risk-review.mjs record <diagnostics.json> | disposition <risk-id> <decision> <reviewer> <expected-base-sha> <rationale>");
+    throw new Error("usage: risk-review.mjs list | record <diagnostics.json> | disposition <risk-id> <decision> <reviewer> <expected-base-sha> <rationale>");
   }
   process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 }
