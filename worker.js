@@ -10922,6 +10922,58 @@ export default {
         }))});
       }
 
+      if (path === "/intelligence/risk-review/disposition" && method === "POST") {
+        const admin = await verifyAdmin(request, env);
+        if (!admin) return error("Admin authentication required", 403);
+        if (!await checkRateLimit(env, request, "intelligence-risk-review-disposition", 5, 3600, 3600, admin.uid)) {
+          return error("Risk review request limit reached. Try again later.", 429);
+        }
+        const body = await readBody(request);
+        if (!body || typeof body !== "object" || Array.isArray(body)) return error("A valid risk disposition request is required.", 400);
+        const riskId = typeof body.riskId === "string" ? body.riskId.trim() : "";
+        const decision = typeof body.decision === "string" ? body.decision.trim() : "";
+        const expectedBaseSha = typeof body.expectedBaseSha === "string" ? body.expectedBaseSha.trim() : "";
+        const rationale = typeof body.rationale === "string" ? body.rationale.trim() : "";
+        if (!/^risk-[a-f0-9]{32}$/.test(riskId) || !/^[a-f0-9]{40}$/.test(expectedBaseSha) ||
+            !["acknowledged","accepted_risk","mitigated","dismissed","resolved"].includes(decision) ||
+            rationale.length < 8 || rationale.length > 1000) {
+          return error("Invalid risk ID, disposition, expected base SHA, or rationale.", 400);
+        }
+        const token = typeof env.MEHRAN_RUNNER_GITHUB_TOKEN === "string" ? env.MEHRAN_RUNNER_GITHUB_TOKEN.trim() : "";
+        if (token.length < 20) return error("GitHub workflow dispatch is not configured.", 503);
+        let response;
+        try {
+          response = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/actions/workflows/intelligence-risk-review-disposition.yml/dispatches", {
+            method: "POST",
+            headers: {
+              "Accept": "application/vnd.github+json",
+              "Authorization": "Bearer " + token,
+              "X-GitHub-Api-Version": "2022-11-28",
+              "User-Agent": "MEHRAN-INTELLIGENCE-Risk-Review",
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              ref: "main",
+              inputs: { risk_id: riskId, decision, expected_base_sha: expectedBaseSha, rationale }
+            }),
+            signal: AbortSignal.timeout(10000)
+          });
+        } catch (dispatchError) {
+          console.warn("INTELLIGENCE_RISK_REVIEW_DISPATCH_FAILED", "network_error");
+          return error("GitHub workflow dispatch could not be reached. No disposition was recorded.", 502);
+        }
+        if (response.status !== 204) {
+          const outcome = response.status === 403 || response.status === 404 ? "workflow_dispatch_permission_or_workflow_unavailable" :
+            response.status === 401 ? "workflow_dispatch_token_invalid" : "workflow_dispatch_http_error";
+          console.warn("INTELLIGENCE_RISK_REVIEW_DISPATCH_FAILED", outcome, "http_" + response.status);
+          return error("Risk review workflow was not dispatched (" + outcome + "). No disposition was recorded.", response.status === 401 || response.status === 403 ? 503 : 502);
+        }
+        await writeAdminAudit(env, admin, "intelligence_risk_review_disposition_dispatched", "intelligence_risk_review", riskId,
+          JSON.stringify({ decision, expectedBaseSha }));
+        return json({ success: true, dispatched: true, riskId, decision, expectedBaseSha,
+          message: "Review request dispatched. The durable status changes only after the GitHub workflow completes successfully." }, 202);
+      }
+
       if (path === "/intelligence/missions" && method === "POST") {
         const admin = await verifyAdmin(request, env);
         if (!admin) return error("Admin authentication required", 403);
