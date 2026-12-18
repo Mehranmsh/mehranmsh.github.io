@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyOperationalRiskDisposition, buildOperationalRiskReviewRecords, persistOperationalRiskReviewRecords } from "./intelligence-github-native-risk-review.mjs";
+import { applyOperationalRiskDisposition, buildOperationalRiskReviewRecords, listOperationalRiskReviews, persistOperationalRiskReviewRecords } from "./intelligence-github-native-risk-review.mjs";
 
 test("builds stable human-review records with exact diagnostic SHA provenance", () => {
   const baseSha = "a".repeat(40);
@@ -134,5 +134,22 @@ test("reopens a resolved risk when it is observed on a new base SHA", () => {
     assert.equal(reopened.review_history.length, 2);
     assert.equal(reopened.reopened_reason, "risk_observed_again_on_new_base_sha");
     assert.throws(() => applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "acknowledged", reviewer: "reviewer", expectedBaseSha: "1".repeat(40), rationale: "This decision was based on an outdated diagnostic." }), /stale_review_record_base_sha/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("lists only validated risk review records", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-risk-list-"));
+  try {
+    const reportPath = join(root, "diagnostics.json");
+    const stateRoot = join(root, "review_required");
+    writeFileSync(reportPath, JSON.stringify({ baseSha: "a".repeat(40), diagnostics: { operationalRisks: [
+      { code: "legacy_worker_d1_binding_configured", path: "wrangler.jsonc" }
+    ] } }));
+    persistOperationalRiskReviewRecords({ reportPath, root: stateRoot });
+    const listed = listOperationalRiskReviews({ root: stateRoot });
+    assert.equal(listed.success, true);
+    assert.equal(listed.count, 1);
+    assert.equal(listed.records[0].status, "review_required");
+    assert.equal(listed.records[0].source_path, "wrangler.jsonc");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
