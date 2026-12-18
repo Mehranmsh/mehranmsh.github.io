@@ -1,0 +1,105 @@
+name: Intelligence Risk Review Disposition
+
+on:
+  workflow_dispatch:
+    inputs:
+      risk_id:
+        description: Exact risk record ID
+        required: true
+        type: string
+      decision:
+        description: Human review disposition
+        required: true
+        type: choice
+        options:
+          - acknowledged
+          - accepted_risk
+          - mitigated
+          - dismissed
+          - resolved
+      expected_base_sha:
+        description: Exact latest diagnostic base SHA shown in the risk record
+        required: true
+        type: string
+      rationale:
+        description: Review rationale (8–1000 characters)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mehran-intelligence-state-writer
+  cancel-in-progress: false
+
+jobs:
+  disposition:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate request
+        env:
+          RISK_ID: ${{ inputs.risk_id }}
+          DECISION: ${{ inputs.decision }}
+          EXPECTED_BASE_SHA: ${{ inputs.expected_base_sha }}
+          RATIONALE: ${{ inputs.rationale }}
+        run: |
+          set -euo pipefail
+          [[ "$RISK_ID" =~ ^risk-[a-f0-9]{32}$ ]] || { echo "Invalid risk ID." >&2; exit 1; }
+          [[ "$EXPECTED_BASE_SHA" =~ ^[a-f0-9]{40}$ ]] || { echo "Invalid expected base SHA." >&2; exit 1; }
+          case "$DECISION" in acknowledged|accepted_risk|mitigated|dismissed|resolved) ;; *) echo "Invalid disposition." >&2; exit 1 ;; esac
+          [[ "${#RATIONALE}" -ge 8 && "${#RATIONALE}" -le 1000 ]] || { echo "Rationale must contain 8–1000 characters." >&2; exit 1; }
+
+      - name: Checkout trusted workflow code
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Apply SHA-guarded disposition to the exact state record
+        env:
+          STATE_BRANCH: intelligence-state
+          RISK_ID: ${{ inputs.risk_id }}
+          DECISION: ${{ inputs.decision }}
+          EXPECTED_BASE_SHA: ${{ inputs.expected_base_sha }}
+          RATIONALE: ${{ inputs.rationale }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          STATE_WORKTREE="$RUNNER_TEMP/mehran-risk-review-state"
+          RELATIVE_PATH="intelligence/github-native/review_required/$RISK_ID.json"
+
+          for attempt in 1 2 3; do
+            git worktree remove --force "$STATE_WORKTREE" >/dev/null 2>&1 || true
+            git worktree prune
+            git fetch origin "+refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
+            git worktree add --detach "$STATE_WORKTREE" "origin/$STATE_BRANCH"
+
+            RECORD="$STATE_WORKTREE/$RELATIVE_PATH"
+            if [ -L "$RECORD" ] || [ ! -f "$RECORD" ]; then
+              echo "Exact risk record is missing or unsafe: $RISK_ID" >&2
+              exit 1
+            fi
+            node -e 'const fs=require("node:fs");const p=process.argv[1];const v=JSON.parse(fs.readFileSync(p,"utf8"));if(!v||v.id!==process.env.RISK_ID||v.latest_base_sha!==process.env.EXPECTED_BASE_SHA)throw Error("stale_or_mismatched_risk_record");' "$RECORD"
+
+            MEHRAN_RISK_REVIEW_ROOT="$STATE_WORKTREE/intelligence/github-native/review_required" \
+              node scripts/intelligence-github-native-risk-review.mjs disposition \
+              "$RISK_ID" "$DECISION" "mehranmsh" "$EXPECTED_BASE_SHA" "$RATIONALE"
+
+            git -C "$STATE_WORKTREE" add -- "$RELATIVE_PATH"
+            CHANGED="$(git -C "$STATE_WORKTREE" diff --cached --name-only)"
+            [ "$CHANGED" = "$RELATIVE_PATH" ] || { echo "Unexpected state delta; refusing commit." >&2; exit 1; }
+            git -C "$STATE_WORKTREE" diff --cached --check
+            git -C "$STATE_WORKTREE" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "chore(intelligence): record risk review disposition"
+            if git -C "$STATE_WORKTREE" push origin "HEAD:refs/heads/$STATE_BRANCH"; then
+              echo "Disposition persisted for $RISK_ID as $DECISION."
+              exit 0
+            fi
+            echo "State branch changed during push; retrying against latest state (attempt $attempt)." >&2
+          done
+          echo "Unable to persist risk disposition after 3 attempts." >&2
+          exit 1
