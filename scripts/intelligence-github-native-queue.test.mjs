@@ -842,6 +842,39 @@ test("durable mission inventory rejects symlinked directories and mission files"
 });
 
 
+test("confirmed inline HTML CSS @import becomes a runner-eligible create-file mission", async () => {
+  const { classifyGithubNativeFinding, buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
+  const baseSha = "8".repeat(40);
+  const finding = {
+    severity: "high", code: "css_asset_target_missing",
+    targetPath: "pages/home.html",
+    referencedTargetPath: "pages/theme.css",
+    referenceSource: "./theme.css", referenceKind: "import",
+    referenceIndex: 1, inlineStyleIndex: 2,
+    detail: "confirmed missing local CSS import in inline style block 2"
+  };
+  const verification = {
+    status: "confirmed", base_sha: baseSha, target_path: finding.targetPath,
+    finding_code: finding.code, digest: "a".repeat(64),
+    referenced_target_path: finding.referencedTargetPath,
+    reference_source: finding.referenceSource, reference_kind: "import",
+    reference_index: finding.referenceIndex, inline_style_index: 2,
+    owner_sha256: "b".repeat(64)
+  };
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [finding], diagnosticVerification: verification
+  });
+  assert.equal(classifyGithubNativeFinding(finding).lane, "create_file");
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.scope.operation, "create_file");
+  assert.equal(result.mission.scope.patch_target_path, finding.referencedTargetPath);
+  assert.equal(result.mission.scope.create_file_evidence.owner_path, finding.targetPath);
+  assert.equal(result.mission.scope.create_file_evidence.inline_style_index, 2);
+  assert.equal(result.mission.diagnostic_verification.inline_style_index, 2);
+  assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
+});
+
 test("confirmed local CSS @import becomes a runner-eligible create-file mission", async () => {
   const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
   const baseSha = "7".repeat(40);
