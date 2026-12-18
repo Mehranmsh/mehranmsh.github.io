@@ -10922,6 +10922,66 @@ export default {
         }))});
       }
 
+      if (path === "/intelligence/risk-review" && method === "GET") {
+        const admin = await verifyAdmin(request, env);
+        if (!admin) return error("Admin authentication required", 403);
+        if (!await checkRateLimit(env, request, "intelligence-risk-review-read", 20, 3600, 300, admin.uid)) {
+          return error("Too many risk review reads. Try again later.", 429);
+        }
+        const token = typeof env.MEHRAN_RUNNER_GITHUB_TOKEN === "string" ? env.MEHRAN_RUNNER_GITHUB_TOKEN.trim() : "";
+        if (token.length < 20) return error("GitHub state reader is not configured.", 503);
+        const headers = {
+          "Accept": "application/vnd.github+json",
+          "Authorization": "Bearer " + token,
+          "X-GitHub-Api-Version": "2022-11-28",
+          "User-Agent": "MEHRAN-INTELLIGENCE-Risk-Review"
+        };
+        let listing;
+        try {
+          const response = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/contents/intelligence/github-native/review_required?ref=intelligence-state&per_page=100", {
+            headers, signal: AbortSignal.timeout(10000)
+          });
+          if (!response.ok) {
+            console.warn("INTELLIGENCE_RISK_REVIEW_READ_FAILED", "http_" + response.status);
+            return error("The private risk ledger is unavailable (" + response.status + ").", 503);
+          }
+          listing = await response.json();
+        } catch (readError) {
+          console.warn("INTELLIGENCE_RISK_REVIEW_READ_FAILED", "network_or_parse_error");
+          return error("The private risk ledger could not be read.", 502);
+        }
+        if (!Array.isArray(listing)) return error("The private risk ledger response is invalid.", 502);
+        const files = listing.filter(item => item && item.type === "file" && typeof item.name === "string" &&
+          /^risk-[a-f0-9]{32}\.json$/.test(item.name) && typeof item.url === "string").slice(0, 100);
+        const records = [];
+        for (const file of files) {
+          try {
+            const response = await fetch(file.url, { headers, signal: AbortSignal.timeout(8000) });
+            if (!response.ok) continue;
+            const payload = await response.json();
+            if (typeof payload?.content !== "string" || payload.content.length > 1400000) continue;
+            const bytes = Uint8Array.from(atob(payload.content.replace(/\s/g, "")), character => character.charCodeAt(0));
+            const record = JSON.parse(new TextDecoder().decode(bytes));
+            if (!record || record.id !== file.name.slice(0, -5) ||
+                !["review_required","acknowledged","accepted_risk","mitigated","dismissed","resolved"].includes(record.status) ||
+                !/^[a-f0-9]{40}$/.test(record.latest_base_sha || "")) continue;
+            records.push({
+              id: record.id, status: record.status, riskCode: String(record.risk_code || "").slice(0, 120),
+              sourcePath: String(record.source_path || "").slice(0, 300), latestBaseSha: record.latest_base_sha,
+              occurrences: Number.isSafeInteger(record.occurrences) ? record.occurrences : 0,
+              firstSeenAt: record.first_seen_at || null, lastSeenAt: record.last_seen_at || null,
+              reviewedAt: record.reviewed_at || null, reviewedBy: record.reviewed_by || null,
+              reviewRationale: String(record.review_rationale || "").slice(0, 1000),
+              reviewHistory: Array.isArray(record.review_history) ? record.review_history.slice(-10) : []
+            });
+          } catch (recordError) {
+            console.warn("INTELLIGENCE_RISK_REVIEW_RECORD_SKIPPED", file.name);
+          }
+        }
+        records.sort((a, b) => a.status.localeCompare(b.status) || a.id.localeCompare(b.id));
+        return json({ success: true, count: records.length, records, source: "intelligence-state" });
+      }
+
       if (path === "/intelligence/risk-review/disposition" && method === "POST") {
         const admin = await verifyAdmin(request, env);
         if (!admin) return error("Admin authentication required", 403);
