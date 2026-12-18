@@ -357,6 +357,50 @@ test("diagnostic inspection confirms one exact unnamed HTML control at the check
 }));
 
 
+
+test("CSS missing-asset inspection confirms only the exact local @import kind and source", () => isolated(() => {
+  mkdirSync("assets/css", { recursive: true });
+  const ownerPath = "assets/css/main.css";
+  const source = '@import "./theme.css";\n.page { color: inherit; }\n';
+  writeFileSync(ownerPath, source);
+  const diagnostic = {
+    rootCauseKey: "css_asset_target_missing",
+    findingCodes: ["css_asset_target_missing"],
+    severity: "high",
+    targetPath: ownerPath,
+    referencedTargetPath: "assets/css/theme.css",
+    referenceSource: "./theme.css",
+    referenceKind: "import",
+    referenceIndex: 1,
+    digest: "a".repeat(64)
+  };
+  const task = makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: [ownerPath], diagnostic }
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.deepEqual(result.evidence.verification.checks[0], {
+    path: ownerPath,
+    findingCode: "css_asset_target_missing",
+    referencedTargetPath: "assets/css/theme.css",
+    referenceSource: "./theme.css",
+    referenceKind: "import",
+    referenceIndex: 1,
+    sourceSha256: createHash("sha256").update(source).digest("hex"),
+    missing: true,
+    passed: true
+  });
+
+  const forged = executeGithubNativeTask(makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: [ownerPath], diagnostic: { ...diagnostic, referenceKind: "url" } }
+  }));
+  assert.equal(forged.success, false);
+  assert.equal(forged.evidence.verification.status, "inconclusive");
+  assert.equal(forged.evidence.verification.reason, "css_reference_evidence_mismatch_or_outside_repository");
+}));
 test("HTML missing-script inspection requires and returns exact script src evidence", () => isolated(() => {
   writeFileSync("index.html", '<script src="./assets/js/missing-entry.js"></script>\\n');
   const diagnostic = {
