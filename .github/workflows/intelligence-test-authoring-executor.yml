@@ -152,7 +152,7 @@ jobs:
             -f "pr_number=$PR_NUMBER" -f "expected_head_sha=$EXPECTED_SHA"
           echo "Dispatched exact-SHA verifier for PR #$PR_NUMBER."
 
-      - name: Persist durable test-authoring queue
+      - name: Persist reconciled test-authoring and self-evolution state
         if: always()
         env:
           STATE_BRANCH: intelligence-state
