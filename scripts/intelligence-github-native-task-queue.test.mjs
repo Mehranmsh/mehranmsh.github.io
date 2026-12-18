@@ -243,6 +243,27 @@ test("expired leases are retried then terminally failed at the attempt limit", (
   assert.equal(failGithubNativeTask("task-001", claim.lease_token, "late_failure").reason, "lease_not_found");
 }));
 
+test("an expired worker lease cannot write a late completion and is safely reclaimed", () => isolated(() => {
+  enqueueGithubNativeTask(task());
+  const claimedAt = Date.now() - 60_000;
+  const firstClaim = claimNextGithubNativeTask({ now: claimedAt, leaseMs: 30_000 });
+  assert.equal(firstClaim.task.status, "leased");
+  const late = completeGithubNativeTask("task-001", firstClaim.lease_token, {
+    success: true, evidence: { verified: true, baseSha: sha }
+  });
+  assert.deepEqual(late, { updated: false, reason: "lease_expired" });
+  const recovered = recoverExpiredGithubNativeTaskLeases({ now: Date.now() });
+  assert.deepEqual(recovered, [{ taskId: "task-001", status: "queued" }]);
+  const secondClaim = claimNextGithubNativeTask({ now: Date.now(), leaseMs: 60_000 });
+  assert.notEqual(secondClaim.lease_token, firstClaim.lease_token);
+  assert.equal(completeGithubNativeTask("task-001", firstClaim.lease_token, {
+    success: true, evidence: { verified: true, baseSha: sha }
+  }).reason, "lease_token_mismatch");
+  assert.equal(completeGithubNativeTask("task-001", secondClaim.lease_token, {
+    success: true, evidence: { verified: true, baseSha: sha }
+  }).updated, true);
+}));
+
 test("queue refuses oversized results and malformed task identity", () => isolated(() => {
   const valid = task();
   assert.equal(validateGithubNativeTask({ ...valid, id: "../escape" }).reason, "invalid_task_identity");
