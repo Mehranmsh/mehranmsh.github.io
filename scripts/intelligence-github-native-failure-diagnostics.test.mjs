@@ -40,6 +40,37 @@ test("stale and future records are excluded while recent unrecognized checks are
 });
 
 
+test("ages failed missions by failure completion rather than original queue creation", () => {
+  const result = analyzeRecentGithubNativeFailures([
+    { mission: {
+      id: "queuedold1",
+      created_at: "2026-12-01T08:00:00.000Z",
+      outcome: {
+        success: false,
+        error: "isolated_repository_tests_not_verified_pass",
+        finished_at: "2026-12-10T11:30:00.000Z"
+      }
+    } },
+    { mission: {
+      id: "queuedold2",
+      created_at: "2026-12-02T08:00:00.000Z",
+      outcome: {
+        success: false,
+        error: "isolated_repository_tests_not_verified_pass",
+        failed_at: "2026-12-10T11:40:00.000Z"
+      }
+    } }
+  ], { nowMs: Date.parse("2026-12-10T12:00:00.000Z") });
+
+  assert.equal(result.recordsOutsideWindow, 0);
+  assert.equal(result.recordsWithRecognizedFailure, 2);
+  assert.equal(result.historicalRecordsWithRecognizedFailure, 0);
+  assert.deepEqual(result.findings.map(finding => finding.failureCode), [
+    "isolated_repair_tests_failed",
+    "isolated_repair_tests_failed"
+  ]);
+});
+
 test("failure inventory explicitly counts records with missing or invalid timestamps", () => {
   const result = analyzeRecentGithubNativeFailures([
     { mission: { id: "missing1", outcome: { failed_checks: ["wrangler_parse"] } } },
