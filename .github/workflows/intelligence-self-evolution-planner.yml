@@ -80,15 +80,13 @@ jobs:
           node --input-type=module <<'NODE'
           import { execFileSync } from "node:child_process";
           import { readFileSync, writeFileSync } from "node:fs";
-          import { planNextSelfEvolutionMission } from "./scripts/intelligence-self-evolution-mission-planner.mjs";
+          import { buildExcludedSelfEvolutionBacklogIds, planNextSelfEvolutionMission } from "./scripts/intelligence-self-evolution-mission-planner.mjs";
           import { readSelfEvolutionMissionState } from "./scripts/intelligence-self-evolution-mission-store.mjs";
           const report = JSON.parse(readFileSync(process.env.ASSESSMENT_PATH, "utf8"));
           const state = readSelfEvolutionMissionState(process.env.STATE_PATH);
           const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
           if (!/^[a-f0-9]{40}$/.test(baseSha)) throw new Error("self_evolution_base_sha_invalid");
-          const excludedBacklogIds = state.missions
-            .filter(mission => mission.baseSha === baseSha && mission.status !== "superseded")
-            .map(mission => mission.backlogId);
+          const excludedBacklogIds = buildExcludedSelfEvolutionBacklogIds(state.missions, baseSha);
           report.missionPlan = planNextSelfEvolutionMission(report.backlog, {
             assessmentDigest: report.digest,
             baseSha,
