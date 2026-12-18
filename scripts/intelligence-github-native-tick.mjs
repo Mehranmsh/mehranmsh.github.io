@@ -2399,8 +2399,18 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
     } catch (error) { console.warn("[github-native-tick] cached diagnostics unavailable: " + String(error?.message || error)); }
   }
   const taskResultPath = process.env.GITHUB_NATIVE_TASK_RESULT_PATH;
-  if (taskResultPath && existsSync(taskResultPath)) {
-    try { diagnosticTaskResult = JSON.parse(readFileSync(taskResultPath, "utf8")); } catch {}
+  if (taskResultPath) {
+    if (!existsSync(taskResultPath)) {
+      console.warn("[github-native-tick] task result file is missing; same-SHA repair evidence will not be accepted.");
+    } else {
+      try {
+        const rawTaskResult = readFileSync(taskResultPath, "utf8");
+        if (!rawTaskResult.trim()) throw new Error("task_result_file_empty");
+        diagnosticTaskResult = JSON.parse(rawTaskResult);
+      } catch (error) {
+        console.warn("[github-native-tick] task result file rejected: " + String(error?.message || error));
+      }
+    }
   }
   const result = runGithubNativeIntelligenceTick({
     outputPath: process.env.GITHUB_NATIVE_TICK_OUT || undefined,
