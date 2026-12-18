@@ -115,8 +115,8 @@ test("resumes PR creation from a durable checkpoint after the repair branch was 
 
     writeFileSync(join(bin, "gh"), [
       "#!/bin/sh", "set -eu",
-      "if [ \"$1\" = pr ] && [ \"$2\" = list ]; then printf '[]\\n'; exit 0; fi",
-      "if [ \"$1\" = pr ] && [ \"$2\" = create ]; then printf 'https://github.com/Mehranmsh/mehranmsh.github.io/pull/87654\\n'; exit 0; fi",
+      "if [ \"$1\" = pr ] && [ \"$2\" = list ]; then printf '[]\n'; exit 0; fi",
+      "if [ \"$1\" = pr ] && [ \"$2\" = create ]; then printf 'https://github.com/Mehranmsh/mehranmsh.github.io/pull/87654\n'; exit 0; fi",
       "exit 92"
     ].join("\n") + "\n");
     chmodSync(join(bin, "gh"), 0o755);
@@ -204,7 +204,7 @@ test("extracts the exact remote branch SHA from git ls-remote output", () => {
   for (const malformed of [
     "not-a-sha refs/heads/example",
     sha + " refs/tags/example",
-    sha + " refs/heads/example\\n" + sha + " refs/heads/other",
+    sha + " refs/heads/example\n" + sha + " refs/heads/other",
     sha + " refs/heads/"
   ]) assert.throws(() => extractRemoteBranchSha(malformed), /remote_branch_lookup_unverified/);
 });
@@ -363,16 +363,16 @@ test("isolated CSS create-file validator verifies exact local imports and styles
   const target = join(cssDir, "theme.css");
   const validator = fileURLToPath(new URL("./intelligence-css-create-file-validator.mjs", import.meta.url));
   try {
-    writeFileSync(owner, '@import "./theme.css";\\n', "utf8");
-    writeFileSync(target, ".theme { color: red; }\\n", "utf8");
+    writeFileSync(owner, '@import "./theme.css";\n', "utf8");
+    writeFileSync(target, ".theme { color: red; }\n", "utf8");
     assert.doesNotThrow(() => execFileSync(process.execPath, [
       validator, "assets/css/theme.css", "assets/css/main.css", "./theme.css", "1"
     ], { cwd: root, stdio: "pipe" }));
-    writeFileSync(target, ".theme { background: url('./pixel.png'); }\\n", "utf8");
+    writeFileSync(target, ".theme { background: url('./pixel.png'); }\n", "utf8");
     assert.throws(() => execFileSync(process.execPath, [
       validator, "assets/css/theme.css", "assets/css/main.css", "./theme.css", "1"
     ], { cwd: root, stdio: "pipe" }));
-    writeFileSync(target, ".theme { color: red; }\\n", "utf8");
+    writeFileSync(target, ".theme { color: red; }\n", "utf8");
     assert.throws(() => execFileSync(process.execPath, [
       validator, "assets/css/theme.css", "assets/css/main.css", "./missing.css", "1"
     ], { cwd: root, stdio: "pipe" }));
@@ -384,12 +384,12 @@ test("isolated CSS create-file validator verifies exact local imports and styles
 test("CSS import create-file missions receive an exact isolated post-create validator", () => {
   const findingCode = "css_asset_target_missing";
   assert.equal(isAllowedGithubNativeRepairTarget("assets/css/theme.css", findingCode), true);
-  assert.match(buildRepairTargetValidationCommand("assets/css/theme.css", {
+  assert.ok(buildRepairTargetValidationCommand("assets/css/theme.css", {
     findingCode,
     createFileOwnerPath: "assets/css/main.css",
     createFileReferenceSource: "./theme.css",
     createFileReferenceIndex: 2
-  }), /^node scripts\\/intelligence-css-create-file-validator\\.mjs /);
+  }).startsWith("node scripts/intelligence-css-create-file-validator.mjs "));
   assert.equal(buildRepairTargetValidationCommand("assets/css/theme.css", {
     findingCode,
     createFileOwnerPath: "pages/home.html",
@@ -550,7 +550,7 @@ test("keeps AI-dependent missions queued when Worker credentials are not configu
     process.chdir(root);
     for (const dir of ["queue", "completed", "awaiting_merge", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
     mkdirSync("scripts", { recursive: true });
-    writeFileSync("scripts/example.js", "export const value = 1;\\n");
+    writeFileSync("scripts/example.js", "export const value = 1;\n");
     const baseSha = "a".repeat(40);
     writeFileSync("intelligence/github-native/queue/mission.json", JSON.stringify({
       id: "legacy-ai-mission",
@@ -643,7 +643,7 @@ test("executes a deterministic four-file repair through isolated tests and manua
         "node --check worker.js",
         "if grep -q 'debugger;' scripts/example.js scripts/second.js scripts/third.js scripts/fourth.js; then exit 93; fi",
         "test -f scripts/second.js && test -f scripts/third.js && test -f scripts/fourth.js",
-        "printf '%s\\n' 'TAP version 13' '1..4' 'ok 1 - example.js repaired' 'ok 2 - second.js repaired' 'ok 3 - third.js repaired' 'ok 4 - fourth.js repaired' '# tests 4' '# suites 0' '# pass 4' '# fail 0' '# cancelled 0' '# skipped 0' '# todo 0' '# duration_ms 1'"
+        "printf '%s\n' 'TAP version 13' '1..4' 'ok 1 - example.js repaired' 'ok 2 - second.js repaired' 'ok 3 - third.js repaired' 'ok 4 - fourth.js repaired' '# tests 4' '# suites 0' '# pass 4' '# fail 0' '# cancelled 0' '# skipped 0' '# todo 0' '# duration_ms 1'"
       ].join("\n") + "\n");
       chmodSync(dockerPath, 0o755);
     }
@@ -653,7 +653,7 @@ test("executes a deterministic four-file repair through isolated tests and manua
       "#!/bin/sh",
       "set -eu",
       "if [ \"$1\" = pr ] && [ \"$2\" = list ]; then printf '[]\n'; exit 0; fi",
-      "if [ \"$1\" = pr ] && [ \"$2\" = create ]; then printf '%s\\n' \"$@\" > \"$GH_CAPTURE\"; printf 'https://github.com/Mehranmsh/mehranmsh.github.io/pull/99999\n'; exit 0; fi",
+      "if [ \"$1\" = pr ] && [ \"$2\" = create ]; then printf '%s\n' \"$@\" > \"$GH_CAPTURE\"; printf 'https://github.com/Mehranmsh/mehranmsh.github.io/pull/99999\n'; exit 0; fi",
       "if [ \"$1\" = pr ] && [ \"$2\" = merge ]; then printf 'auto-merge queued\n'; exit 0; fi",
       "exit 92"
     ].join("\n") + "\n");
