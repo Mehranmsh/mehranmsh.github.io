@@ -523,6 +523,8 @@ test("queues fixed-scope operational risk inspections even when no finding group
     assert.equal(result.queued, true);
     assert.equal(result.operational_risks_considered, 3);
     assert.equal(result.operational_risk_tasks_queued, 3);
+    assert.deepEqual(result.operational_risk_statuses, ["queued", "queued", "queued"]);
+    assert.equal(result.operational_risk_task_ids.length, 3);
     const files = readdirSync("intelligence/github-native/tasks/queued");
     assert.equal(files.length, 3);
     const tasks = files.map(file => JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8")));
