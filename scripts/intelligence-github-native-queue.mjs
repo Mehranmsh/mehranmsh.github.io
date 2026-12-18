@@ -39,12 +39,14 @@ export function classifyGithubNativeFinding(finding = {}) {
   if (["standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error"].includes(code) && allowed) return { code, lane: "deterministic", automated: true, reason: "allowlisted_single_source_cleanup" };
   if (["critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid"].includes(code) && isAllowedAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "bounded_worker_ai_patch_with_cloudflare_quota_gate" };
   if (code === "embedded_html_script_syntax_invalid" && /\.html$/i.test(targetPath) && isAllowedUIAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "verified_embedded_script_syntax_repair_with_quota_gate" };
-  if (code === "html_control_accessible_name_missing" && /\\.html?$/i.test(targetPath) &&
+  if (code === "html_control_accessible_name_missing" && /\.html?$/i.test(targetPath) &&
       isAllowedUIAIPatchTarget(targetPath) &&
-      Number.isSafeInteger(finding?.controlEvidence?.controlIndex) && finding.controlEvidence.controlIndex >= 1 &&
-      ["button", "input", "select", "textarea"].includes(finding.controlEvidence.tag) &&
-      /^[a-f0-9]{64}$/.test(String(finding.controlEvidence.sourceSha256 || "")) &&
-      (finding.controlEvidence.id === null || typeof finding.controlEvidence.id === "string")) {
+      Array.isArray(finding?.controlEvidence) &&
+      finding.controlEvidence.some(control =>
+        Number.isSafeInteger(control?.controlIndex) && control.controlIndex >= 1 &&
+        ["input", "select", "textarea"].includes(control?.tag) &&
+        /^[a-f0-9]{64}$/.test(String(control?.sourceSha256 || "")) &&
+        (control?.id === null || typeof control?.id === "string"))) {
     return { code, lane: "ai_assisted", automated: true, reason: "exact_control_identity_and_post_patch_semantic_validation_with_quota_gate" };
   }
   if (code === "html_script_target_missing" && allowed && /\.html?$/i.test(targetPath) &&
@@ -339,7 +341,17 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
       ...(typeof item.referenceTag === "string" ? { referenceTag: item.referenceTag.slice(0, 32) } : {}),
       ...(typeof item.referenceAttribute === "string" ? { referenceAttribute: item.referenceAttribute.slice(0, 32) } : {}),
       ...(Number.isSafeInteger(item.referenceIndex) && item.referenceIndex >= 0 ? { referenceIndex: item.referenceIndex } : {}),
-      ...(Number.isSafeInteger(item.inlineStyleIndex) && item.inlineStyleIndex >= 0 ? { inlineStyleIndex: item.inlineStyleIndex } : {})
+      ...(Number.isSafeInteger(item.inlineStyleIndex) && item.inlineStyleIndex >= 0 ? { inlineStyleIndex: item.inlineStyleIndex } : {}),
+      ...(Array.isArray(item.controlEvidence) ? {
+        controlEvidence: item.controlEvidence.slice(0, 40).map(control => ({
+          controlIndex: control.controlIndex, tag: control.tag,
+          ...(typeof control.id === "string" ? { id: control.id } : {}),
+          ...(typeof control.type === "string" ? { type: control.type } : {}),
+          ...(typeof control.name === "string" ? { name: control.name } : {}),
+          ...(typeof control.placeholder === "string" ? { placeholder: control.placeholder } : {}),
+          sourceSha256: control.sourceSha256
+        }))
+      } : {})
     })),
     status: "queued",
     d1_required: false,
