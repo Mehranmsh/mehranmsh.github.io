@@ -73,13 +73,13 @@ function validateHtmlControlAccessibleNamePatch(originalHtml, patchedHtml, evide
       !originalHtml.trim() || !patchedHtml.trim()) return { ok: false, code: "html_source_unreadable" };
   const index = evidence.control_index;
   if (!Number.isSafeInteger(index) || index < 1 ||
-      !["button", "input", "select", "textarea"].includes(evidence.control_tag) ||
+      !["input", "select", "textarea"].includes(evidence.control_tag) ||
       !/^[a-f0-9]{64}$/.test(String(evidence.control_source_sha256 || ""))) {
     return { ok: false, code: "html_control_evidence_invalid" };
   }
   const parse = html => {
     const controls = [];
-    const pattern = /<(\\/?)(button|input|select|textarea)\\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi;
+    const pattern = /<(\\/?)(input|select|textarea)\\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi;
     for (const match of String(html).matchAll(pattern)) {
       if (match[1]) continue;
       const attrs = new Map();
@@ -94,9 +94,8 @@ function validateHtmlControlAccessibleNamePatch(originalHtml, patchedHtml, evide
   };
   const before = parse(originalHtml);
   const target = before[index - 1];
-  const fingerprint = target ? createHash("sha256").update(target.opening).digest("hex") : "";
   if (!target || target.tag !== evidence.control_tag ||
-      fingerprint !== evidence.control_source_sha256 ||
+      createHash("sha256").update(target.opening).digest("hex") !== evidence.control_source_sha256 ||
       (evidence.control_id || null) !== (target.attrs.get("id") || null) ||
       (evidence.control_type || null) !== (target.attrs.get("type") || null) ||
       (evidence.control_name || null) !== (target.attrs.get("name") || null) ||
@@ -114,9 +113,31 @@ function validateHtmlControlAccessibleNamePatch(originalHtml, patchedHtml, evide
   }
   const nonempty = value => typeof value === "string" && value.trim().length > 0;
   let named = nonempty(repaired.attrs.get("aria-label")) || nonempty(repaired.attrs.get("title"));
-  const textForId = id => {
-    if (!id) return false;
-    const escaped = id.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\export function buildRepairTargetValidationCommand(targetPath, {");
+  const ids = (repaired.attrs.get("aria-labelledby") || "").split(/\\s+/).filter(Boolean);
+  if (!named && ids.length) {
+    for (const match of String(patchedHtml).matchAll(/<([a-z][a-z0-9:-]*)\\b((?:"[^"]*"|'[^']*'|[^'">])*)>([\\s\\S]*?)<\\/\\1\\s*>/gi)) {
+      const attrs = new Map();
+      for (const attr of (match[2] || "").matchAll(/([^\\s=/>]+)(?:\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'\\x60=<>]+)))?/g)) {
+        attrs.set(attr[1].toLowerCase(), String(attr[2] ?? attr[3] ?? attr[4] ?? "").trim());
+      }
+      if (ids.includes(attrs.get("id")) && nonempty(match[3].replace(/<[^>]*>/g, " ").trim())) named = true;
+    }
+  }
+  const id = repaired.attrs.get("id");
+  if (!named && id) {
+    for (const match of String(patchedHtml).matchAll(/<label\\b((?:"[^"]*"|'[^']*'|[^'">])*)>([\\s\\S]*?)<\\/label\\s*>/gi)) {
+      const attrs = new Map();
+      for (const attr of (match[1] || "").matchAll(/([^\\s=/>]+)(?:\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'\\x60=<>]+)))?/g)) {
+        attrs.set(attr[1].toLowerCase(), String(attr[2] ?? attr[3] ?? attr[4] ?? "").trim());
+      }
+      if (attrs.get("for") === id && nonempty(match[2].replace(/<[^>]*>/g, " ").trim())) named = true;
+    }
+  }
+  if (!named) return { ok: false, code: "html_control_accessible_name_still_missing" };
+  return { ok: true, code: "html_control_accessible_name_verified" };
+}
+
+export function buildRepairTargetValidationCommand(targetPath, {");
     const re = new RegExp("<[a-z][a-z0-9:-]*\\b(?=[^>]*\\bid\\s*=\\s*(?:\"" + escaped + "\"|'" + escaped + "'|"+ escaped + "(?:\\s|>)))[^>]*>([\\s\\S]*?)<\\/[^>]+>", "i");
     const match = re.exec(patchedHtml);
     return Boolean(match && nonempty(match[1].replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;/gi, " ")));
