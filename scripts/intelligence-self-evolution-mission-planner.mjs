@@ -59,6 +59,44 @@ function classifyCandidate(item) {
   };
 }
 
+const TRANSIENT_TEST_AUTHORING_FAILURES = new Set([
+  "ai_model_request_failed", "model_request_failed", "model_output_not_json",
+  "ai_provider_error", "ai_worker_unreachable",
+  "isolated_new_test_not_verified_pass", "isolated_test_suite_not_verified_pass"
+]);
+const STALE_BASE_FAILURES = new Set([
+  "stale_mission_base_sha", "stale_base_sha", "invalid_checked_out_base_sha"
+]);
+
+export function buildExcludedSelfEvolutionBacklogIds(missions = [], currentBaseSha = "") {
+  if (!Array.isArray(missions)) throw new TypeError("mission_state_must_be_an_array");
+  const excluded = new Set();
+  const transientFailures = new Map();
+  for (const mission of missions) {
+    if (!mission || typeof mission.backlogId !== "string" || !mission.backlogId) continue;
+    if (mission.baseSha === currentBaseSha && mission.status !== "superseded") {
+      excluded.add(mission.backlogId);
+    }
+    const queueStatus = mission.queueStatus || mission.status;
+    if (queueStatus === "completed" || mission.status === "completed") {
+      excluded.add(mission.backlogId);
+      continue;
+    }
+    if (queueStatus !== "failed" && mission.status !== "failed") continue;
+    const error = String(mission.queueLastError || mission.lastError || "").split(":", 1)[0];
+    if (STALE_BASE_FAILURES.has(error)) continue;
+    if (!TRANSIENT_TEST_AUTHORING_FAILURES.has(error)) {
+      excluded.add(mission.backlogId);
+      continue;
+    }
+    transientFailures.set(mission.backlogId, (transientFailures.get(mission.backlogId) || 0) + 1);
+  }
+  for (const [backlogId, failures] of transientFailures) {
+    if (failures >= 2) excluded.add(backlogId);
+  }
+  return [...excluded].sort();
+}
+
 export function planNextSelfEvolutionMission(backlog = [], { assessmentDigest = "", baseSha = "", excludedBacklogIds = [] } = {}) {
   if (!Array.isArray(backlog)) throw new TypeError("backlog_must_be_an_array");
   if (!Array.isArray(excludedBacklogIds)) throw new TypeError("excluded_backlog_ids_must_be_an_array");
