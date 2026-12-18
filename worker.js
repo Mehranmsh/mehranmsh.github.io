@@ -10952,7 +10952,7 @@ export default {
         }
         if (!Array.isArray(listing)) return error("The private risk ledger response is invalid.", 502);
         const files = listing.filter(item => item && item.type === "file" && typeof item.name === "string" &&
-          /^risk-[a-f0-9]{32}\\.json$/.test(item.name) &&
+          /^risk-[a-f0-9]{32}\.json$/.test(item.name) &&
           item.path === "intelligence/github-native/review_required/" + item.name).slice(0, 100);
         const decoded = await Promise.all(files.map(async file => {
           try {
@@ -10962,7 +10962,7 @@ export default {
             if (!response.ok) return null;
             const payload = await response.json();
             if (typeof payload?.content !== "string" || payload.content.length > 1400000) return null;
-            const bytes = Uint8Array.from(atob(payload.content.replace(/\\s/g, "")), character => character.charCodeAt(0));
+            const bytes = Uint8Array.from(atob(payload.content.replace(/\s/g, "")), character => character.charCodeAt(0));
             const record = JSON.parse(new TextDecoder().decode(bytes));
             if (!record || record.id !== file.name.slice(0, -5) ||
                 !["review_required","acknowledged","accepted_risk","mitigated","dismissed","resolved"].includes(record.status) ||
