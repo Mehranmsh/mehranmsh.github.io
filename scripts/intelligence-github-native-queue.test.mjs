@@ -569,6 +569,37 @@ test("same-code deterministic findings in two to four distinct files become one 
   assert.equal(result.mission.ai_required, false);
   assert.equal(result.mission.d1_required, false);
 });
+test("canonicalizes batch target evidence to the exact patch target order", () => {
+  const baseSha = "e".repeat(40);
+  const findings = [
+    { severity: "medium", code: "standalone_debugger_statement", targetPath: "scripts/z-last.mjs" },
+    { severity: "medium", code: "standalone_debugger_statement", targetPath: "scripts/a-first.mjs" }
+  ];
+  const verification = {
+    status: "confirmed", base_sha: baseSha,
+    target_path: "scripts/z-last.mjs",
+    finding_code: "standalone_debugger_statement",
+    digest: "d".repeat(64),
+    targets: [
+      { target_path: "scripts/z-last.mjs", finding_code: "standalone_debugger_statement",
+        rule_id: "remove-standalone-debugger-v1", source_sha256: "f".repeat(64) },
+      { target_path: "scripts/a-first.mjs", finding_code: "standalone_debugger_statement",
+        rule_id: "remove-standalone-debugger-v1", source_sha256: "a".repeat(64) }
+    ]
+  };
+  const result = buildGithubNativeSelfRepairMission({ baseSha, findings, diagnosticVerification: verification });
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.deepEqual(result.mission.scope.patch_target_paths, ["scripts/a-first.mjs", "scripts/z-last.mjs"]);
+  assert.deepEqual(
+    result.mission.diagnostic_verification.targets.map(target => target.target_path),
+    result.mission.scope.patch_target_paths
+  );
+  assert.deepEqual(
+    result.mission.diagnostic_verification.targets.map(target => target.source_sha256),
+    ["a".repeat(64), "f".repeat(64)]
+  );
+});
+
 test("mixed deterministic findings and duplicate targets select one bounded target, never a batch", () => {
   const baseSha = "f".repeat(40);
   const mixed = buildGithubNativeSelfRepairMission({ baseSha, findings: [
