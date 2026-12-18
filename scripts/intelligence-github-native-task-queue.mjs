@@ -247,6 +247,36 @@ export function enqueueGithubNativeTask(input) {
     for (const path of taskFiles(status)) {
       const existing = readJson(path);
       if (existing.idempotency_key === task.idempotency_key) {
+        // Only infrastructure-level executor failures are retryable. A failed
+        // check or stale-base rejection is terminal and must not be replayed.
+        const retryable = status === "failed" &&
+          existing.result?.error_code === "executor_error" &&
+          Number.isInteger(existing.attempts) && existing.attempts < existing.max_attempts;
+        if (retryable) {
+          const queuedPath = join(dir("queued"), existing.id + ".json");
+          if (existsSync(queuedPath)) {
+            return { created: false, duplicate: true, taskId: existing.id, status: "queued", path: queuedPath };
+          }
+          const history = Array.isArray(existing.retry_history) ? existing.retry_history.slice(-2) : [];
+          history.push({
+            attempt: existing.attempts,
+            error_code: existing.result.error_code,
+            finished_at: existing.finished_at || null
+          });
+          const retry = {
+            ...existing,
+            status: "queued",
+            retry_history: history,
+            last_retry_reason: "executor_error",
+            lease_token: null,
+            lease_expires_at: null
+          };
+          delete retry.result;
+          delete retry.finished_at;
+          writeAtomic(queuedPath, retry);
+          unlinkSync(path);
+          return { created: true, duplicate: false, retried: true, taskId: existing.id, status: "queued", path: queuedPath };
+        }
         return { created: false, duplicate: true, taskId: existing.id, status: existing.status, path };
       }
     }
