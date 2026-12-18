@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mehran-intelligence-bounded-repair
+  group: mehran-intelligence-state-writer
   cancel-in-progress: false
 
 jobs:
