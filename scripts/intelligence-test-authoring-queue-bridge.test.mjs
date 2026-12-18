@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { enqueueNextTestAuthoringMission, reconcileTestAuthoringMissionStatuses } from "./intelligence-test-authoring-queue-bridge.mjs";
+import { compactTestAuthoringQueue, enqueueNextTestAuthoringMission, reconcileTestAuthoringMissionStatuses } from "./intelligence-test-authoring-queue-bridge.mjs";
 
 const SHA = "b".repeat(40);
 function mission(overrides = {}) {
@@ -127,4 +127,16 @@ test("does not overwrite a superseded mission when a stale queue record remains"
   const result = reconcileTestAuthoringMissionStatuses(state, queue);
   assert.equal(result.changed, 0);
   assert.equal(state.missions[0].status, "superseded");
+});
+
+
+test("active queue state takes precedence over stale terminal history for the same mission", () => {
+  const active = {missionId: "evolution-0123456789abcdef", status: "queued"};
+  const stale = {missionId: active.missionId, status: "failed"};
+  const queue = compactTestAuthoringQueue({schemaVersion: 1, missions: [active], history: [stale]});
+  assert.deepEqual(queue.missions, [active]);
+  assert.deepEqual(queue.history, []);
+  const state = {schemaVersion: 1, missions: [mission()]};
+  reconcileTestAuthoringMissionStatuses(state, queue);
+  assert.equal(state.missions[0].status, "queued");
 });
