@@ -42,7 +42,9 @@ function validBody(body) {
     (evidence.referenceKind === "import"
       ? evidence.referenceTag === "css" && evidence.referenceAttribute === "import" &&
         /\.css$/i.test(evidence.referenceSource) && /\.css$/i.test(body.targetPath || "") &&
-        /\.css$/i.test(evidence.ownerPath) && evidence.inlineStyleIndex === undefined
+        (/\.html?$/i.test(evidence.ownerPath)
+          ? Number.isSafeInteger(evidence.inlineStyleIndex) && evidence.inlineStyleIndex >= 1
+          : /\.css$/i.test(evidence.ownerPath) && evidence.inlineStyleIndex === undefined)
       : evidence.referenceTag === "script" && evidence.referenceAttribute === "src" &&
         evidence.referenceKind === undefined && evidence.inlineStyleIndex === undefined)
   );
