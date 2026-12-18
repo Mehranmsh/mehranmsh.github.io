@@ -338,7 +338,7 @@ test("queues an exact per-control HTML diagnostic inspection task", () => {
         findingTargets: [{
           code: "html_control_accessible_name_missing",
           targetPath: "pages/form.html", severity: "medium",
-          controlIndex: 2, controlTag: "input", controlId: "email",
+          controlIndex: 2, controlTag: "input", controlId: null,
           controlSourceSha256: "c".repeat(64)
         }]
       }]
@@ -350,6 +350,7 @@ test("queues an exact per-control HTML diagnostic inspection task", () => {
     assert.equal(task.payload.diagnostic.findingCodes[0], "html_control_accessible_name_missing");
     assert.equal(task.payload.diagnostic.controlIndex, 2);
     assert.equal(task.payload.diagnostic.controlTag, "input");
+    assert.equal(task.payload.diagnostic.controlId, null);
     assert.equal(task.payload.diagnostic.controlSourceSha256, "c".repeat(64));
     assert.equal(task.requires_ai, false);
     assert.equal(task.requires_d1, false);
