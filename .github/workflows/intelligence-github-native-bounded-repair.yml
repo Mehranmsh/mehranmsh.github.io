@@ -323,7 +323,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           STATE_WORKTREE="$RUNNER_TEMP/mehran-intelligence-state-worktree"
-          BASELINE="$RUNNER_TEMP/mehran-state-baseline/github-native"
           WORKING="$GITHUB_WORKSPACE/intelligence/github-native"
           mkdir -p "$WORKING/queue" "$WORKING/awaiting_merge" "$WORKING/completed" "$WORKING/failed"
           python3 - <<'PY'
@@ -331,7 +330,7 @@ jobs:
           from pathlib import Path
           baseline = Path(os.environ["RUNNER_TEMP"]) / "mehran-state-baseline" / "github-native"
           working = Path(os.environ["GITHUB_WORKSPACE"]) / "intelligence" / "github-native"
-          allowed = re.compile(r"^(queue|awaiting_merge|completed|failed)/[^/]+\\.json$|^tasks/(queued|leased|completed|failed)/[^/]+\\.json(?:\\.finished)?$")
+          allowed = re.compile(r"^(queue|awaiting_merge|completed|failed)/[^/]+\.json$|^tasks/(queued|leased|completed|failed)/[^/]+\.json(?:\.finished)?$")
           def snapshot(root):
               out = {}
               if not root.exists(): return out
