@@ -9,13 +9,35 @@ import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
 
 export const TEST_AUTHORING_QUEUE_SCHEMA = 1;
 const MAX_QUEUE_ITEMS = 100;
+const MAX_HISTORY_ITEMS = 250;
+const TERMINAL_STATUSES = new Set(["completed", "failed"]);
+
+export function compactTestAuthoringQueue(queue) {
+  if (!queue || !Array.isArray(queue.missions)) throw new Error("test_authoring_queue_invalid");
+  const history = Array.isArray(queue.history) ? queue.history : [];
+  const active = [];
+  const terminal = [];
+  for (const item of queue.missions) (TERMINAL_STATUSES.has(item?.status) ? terminal : active).push(item);
+  const combined = [...history, ...terminal];
+  const byId = new Map();
+  for (const item of combined) {
+    const id = item?.missionId;
+    if (typeof id === "string" && id) byId.set(id, item);
+  }
+  queue.missions = active;
+  queue.history = [...byId.values()].slice(-MAX_HISTORY_ITEMS);
+  return queue;
+}
 
 export function readTestAuthoringQueue(queuePath) {
   if (!existsSync(queuePath)) return { schemaVersion: TEST_AUTHORING_QUEUE_SCHEMA, missions: [] };
   const state = JSON.parse(readFileSync(queuePath, "utf8"));
   if (!state || state.schemaVersion !== TEST_AUTHORING_QUEUE_SCHEMA || !Array.isArray(state.missions) ||
-      state.missions.length > MAX_QUEUE_ITEMS) throw new Error("test_authoring_queue_invalid");
-  return state;
+      state.missions.length > MAX_QUEUE_ITEMS + MAX_HISTORY_ITEMS ||
+      (state.history !== undefined && (!Array.isArray(state.history) || state.history.length > MAX_HISTORY_ITEMS))) {
+    throw new Error("test_authoring_queue_invalid");
+  }
+  return compactTestAuthoringQueue(state);
 }
 
 export function enqueueNextTestAuthoringMission({ missionState, queuePath, currentBaseSha, queuedAt = new Date().toISOString() } = {}) {
@@ -26,7 +48,7 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
   if (!/^[a-f0-9]{40}$/.test(String(currentBaseSha || ""))) throw new Error("current_base_sha_invalid");
 
   const queue = readTestAuthoringQueue(queuePath);
-  const queuedIds = new Set(queue.missions.map(item => item?.missionId).filter(Boolean));
+  const queuedIds = new Set([...queue.missions, ...(queue.history || [])].map(item => item?.missionId).filter(Boolean));
   const candidate = missionState.missions.find(mission =>
     mission && mission.status === "awaiting_ai_quota" &&
     mission.lane === "ai_assisted" && mission.requiresAI === true &&
@@ -53,7 +75,7 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
     attempts: 0,
     queuedAt
   };
-  const next = { schemaVersion: TEST_AUTHORING_QUEUE_SCHEMA, updatedAt: queuedAt, missions: [...queue.missions, item] };
+  const next = { schemaVersion: TEST_AUTHORING_QUEUE_SCHEMA, updatedAt: queuedAt, missions: [...queue.missions, item], history: queue.history || [] };
   mkdirSync(dirname(queuePath), { recursive: true });
   const temporaryPath = queuePath + ".tmp";
   writeFileSync(temporaryPath, JSON.stringify(next, null, 2) + "\n");
