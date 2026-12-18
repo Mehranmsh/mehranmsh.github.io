@@ -949,13 +949,21 @@ export async function generateCreateFileArtifact({
   }
 
   const prompt = [
-    "Create the missing local JavaScript file required by an existing HTML script reference.",
+    cssImportCreate
+      ? "Create a real local CSS stylesheet required by the exact existing local CSS @import."
+      : "Create the missing local JavaScript file required by an existing HTML script reference.",
     "Repair classification: evidence-backed bounded code repair.",
     "Return JSON only with exactly two string fields: summary and content.",
-    "Do not return a unified diff, markdown fences, placeholders, TODO-only files, or empty content.",
-    "Write a complete, minimal, production-appropriate module that satisfies the page's referenced entry point.",
-    "Do not change the HTML page or invent remote dependencies.",
-    "The output will be syntax-checked and independently verified against the exact repository reference before it can be applied.",
+    cssImportCreate
+      ? "Return real CSS rules; no placeholder, TODO-only content, @import, url(), remote references, fonts, images, or binary assets."
+      : "Do not return a unified diff, markdown fences, placeholders, TODO-only files, or empty content.",
+    cssImportCreate
+      ? "Preserve the owner file unchanged and implement only the missing stylesheet."
+      : "Write a complete, minimal, production-appropriate module that satisfies the page's referenced entry point.",
+    cssImportCreate
+      ? "The stylesheet will be checked against the exact local @import and a strict CSS content contract."
+      : "Do not change the HTML page or invent remote dependencies.",
+    "The output will be independently verified against the exact repository reference before it can be applied.",
     "Target file: " + targetPath,
     "Owner HTML: " + evidence.ownerPath,
     "Exact script src: " + evidence.referenceSource,
