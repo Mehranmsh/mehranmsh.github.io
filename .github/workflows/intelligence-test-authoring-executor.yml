@@ -193,7 +193,19 @@ jobs:
           git -C "$STATE_WORKTREE" add -- intelligence/github-native/test-authoring/queue.json intelligence/self-evolution/missions.json
           if ! git -C "$STATE_WORKTREE" diff --cached --quiet; then
             git -C "$STATE_WORKTREE" commit -m "chore(intelligence): persist reconciled test-authoring mission state"
-            git -C "$STATE_WORKTREE" push origin "HEAD:refs/heads/$STATE_BRANCH"
+            for attempt in 1 2 3; do
+              if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
+                git fetch origin "+refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
+                git -C "$STATE_WORKTREE" rebase "origin/$STATE_BRANCH"
+              fi
+              if git -C "$STATE_WORKTREE" push origin "HEAD:refs/heads/$STATE_BRANCH"; then
+                echo "Durable state persisted on attempt $attempt."
+                exit 0
+              fi
+              echo "State branch moved during push; retrying with latest state (attempt $attempt)." >&2
+            done
+            echo "Unable to persist durable state after 3 attempts." >&2
+            exit 1
           else
             echo "No queue state changes to persist."
           fi
