@@ -112,13 +112,13 @@ export function reconcileAwaitingMergeMissions(queue, { getPullRequest } = {}) {
   for (const item of queue.missions) {
     if (!item || item.status !== "awaiting_merge") continue;
     const number = Number(item.prNumber);
-    const expectedHead = String(item.prHeadSha || "").toLowerCase();
+    let expectedHead = String(item.prHeadSha || "").toLowerCase();
     const expectedUrl = "https://github.com/" + REPO + "/pull/" + number;
     const expectedBranch = "intelligence/github-native-" +
       String(item.missionId || "").toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 48);
     if (!Number.isSafeInteger(number) || number < 1 || item.prUrl !== expectedUrl ||
         !/^evolution-[a-f0-9]{16}$/.test(String(item.missionId || "")) ||
-        !/^[a-f0-9]{40}$/.test(expectedHead)) {
+        (expectedHead && !/^[a-f0-9]{40}$/.test(expectedHead))) {
       item.reconciliationRequired = true;
       item.lastReconcileError = "pr_identity_evidence_incomplete";
       continue;
@@ -129,11 +129,18 @@ export function reconcileAwaitingMergeMissions(queue, { getPullRequest } = {}) {
       item.lastReconcileError = String(error?.message || "pr_lookup_failed").slice(0, 160);
       continue;
     }
+    const observedHead = String(pr?.headRefOid || "").toLowerCase();
     if (!pr || pr.url !== expectedUrl || pr.baseRefName !== "main" ||
-        pr.headRefName !== expectedBranch || String(pr.headRefOid || "").toLowerCase() !== expectedHead) {
+        pr.headRefName !== expectedBranch || !/^[a-f0-9]{40}$/.test(observedHead) ||
+        (expectedHead && observedHead !== expectedHead)) {
       item.reconciliationRequired = true;
       item.lastReconcileError = "pr_identity_or_head_sha_mismatch";
       continue;
+    }
+    if (!expectedHead) {
+      expectedHead = observedHead;
+      item.prHeadSha = observedHead;
+      item.prHeadShaBackfilledAt = new Date().toISOString();
     }
     if (pr.mergedAt) {
       updateItem(queue, item, "completed", {
@@ -257,7 +264,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     const url=String(pr.stdout||"").trim();
     if(!/^https:\/\/github\.com\/Mehranmsh\/mehranmsh\.github\.io\/pull\/\d+$/.test(url)) throw new Error("test_authoring_pr_url_invalid");
     updateItem(queue,item,"awaiting_merge",{
-      prUrl:url,prNumber:Number(url.match(/\/(\d+)$/)?.[1]||0),baseSha,
+      prUrl:url,prNumber:Number(url.match(/\/(\d+)$/)?.[1]||0),prHeadSha,baseSha,
       isolatedTests:{passed:evidence.summary.passed,failed:evidence.summary.failed},
       proposalSha256:generated.artifactSha256,finishedAt:new Date().toISOString()
     });
