@@ -258,12 +258,16 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         ...(typeof diagnosticVerification.inline_script_sha256 === "string" ? { inline_script_sha256: diagnosticVerification.inline_script_sha256 } : {}),
         ...(typeof diagnosticVerification.script_module === "boolean" ? { script_module: diagnosticVerification.script_module } : {}),
         ...(Array.isArray(diagnosticVerification.targets) ? {
-          targets: diagnosticVerification.targets.map(target => ({
-            target_path: target.target_path,
-            finding_code: target.finding_code,
-            rule_id: target.rule_id,
-            source_sha256: target.source_sha256
-          }))
+          // Keep immutable evidence in the same canonical order as
+          // scope.patch_target_paths; the repair runner validates by index.
+          targets: [...diagnosticVerification.targets]
+            .sort((left, right) => String(left?.target_path || "").localeCompare(String(right?.target_path || "")))
+            .map(target => ({
+              target_path: target.target_path,
+              finding_code: target.finding_code,
+              rule_id: target.rule_id,
+              source_sha256: target.source_sha256
+            }))
         } : {})
       }
     } : {}),
