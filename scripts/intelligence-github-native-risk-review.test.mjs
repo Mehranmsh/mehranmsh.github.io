@@ -175,3 +175,27 @@ test("persists the attested administrator UID in the durable review audit", () =
     assert.equal(saved.review_history.at(-1).reviewer, reviewer);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("rejects a replayed signed attestation nonce", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-risk-replay-"));
+  try {
+    const reportPath = join(root, "diagnostics.json");
+    const stateRoot = join(root, "review_required");
+    writeFileSync(reportPath, JSON.stringify({ baseSha: "b".repeat(40), diagnostics: { operationalRisks: [
+      { code: "legacy_worker_d1_binding_configured", path: "wrangler.jsonc" }
+    ] } }));
+    const created = persistOperationalRiskReviewRecords({ reportPath, root: stateRoot });
+    const args = {
+      root: stateRoot, riskId: created.records[0].id, decision: "acknowledged",
+      reviewer: "admin-authenticated-uid", expectedBaseSha: "b".repeat(40),
+      rationale: "Reviewed the retained binding configuration.",
+      attestationNonce: "123e4567-e89b-12d3-a456-426614174000"
+    };
+    applyOperationalRiskDisposition(args);
+    assert.throws(() => applyOperationalRiskDisposition(args), /risk_review_attestation_replayed/);
+    const saved = JSON.parse(readFileSync(join(stateRoot, created.records[0].id + ".json"), "utf8"));
+    assert.equal(saved.review_history.length, 1);
+    assert.equal(saved.review_history[0].attestation_nonce, args.attestationNonce);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
