@@ -158,7 +158,7 @@ jobs:
           STATE_BRANCH: intelligence-state
         run: |
           set -euo pipefail
-          node -e 'const fs=require("node:fs");const p="intelligence/github-native/test-authoring/queue.json";const s=fs.statSync(p);if(s.size>1048576)throw Error("queue_too_large");const v=JSON.parse(fs.readFileSync(p,"utf8"));if(!v||v.schemaVersion!==1||!Array.isArray(v.missions)||v.missions.length>350||(v.history!==undefined&&(!Array.isArray(v.history)||v.history.length>250)))throw Error("queue_invalid");'
+          node -e 'const fs=require("node:fs");const q="intelligence/github-native/test-authoring/queue.json";const qs=fs.statSync(q);if(qs.size>1048576)throw Error("queue_too_large");const v=JSON.parse(fs.readFileSync(q,"utf8"));if(!v||v.schemaVersion!==1||!Array.isArray(v.missions)||v.missions.length>350||(v.history!==undefined&&(!Array.isArray(v.history)||v.history.length>250)))throw Error("queue_invalid");const p="intelligence/self-evolution/missions.json";const ps=fs.statSync(p);if(ps.size>1048576)throw Error("missions_too_large");const m=JSON.parse(fs.readFileSync(p,"utf8"));if(!m||m.schemaVersion!==1||!Array.isArray(m.missions)||m.missions.length>250)throw Error("missions_invalid");'
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           STATE_WORKTREE="$RUNNER_TEMP/mehran-intelligence-state-worktree"
