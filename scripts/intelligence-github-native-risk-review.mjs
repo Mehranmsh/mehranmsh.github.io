@@ -147,12 +147,15 @@ export function listOperationalRiskReviews({ root = "intelligence/github-native/
 }
 
 if (process.argv[1]?.endsWith("intelligence-github-native-risk-review.mjs")) {
-  const [command, ...args] = process.argv.slice(2);\n  const root = process.env.MEHRAN_RISK_REVIEW_ROOT || "intelligence/github-native/review_required";
+  const [command, ...args] = process.argv.slice(2);
+  const root = process.env.MEHRAN_RISK_REVIEW_ROOT || "intelligence/github-native/review_required";
   let result;
   if (command === "record") {
     result = persistOperationalRiskReviewRecords({ reportPath: args[0], root });
   } else if (command === "disposition") {
-    result = applyOperationalRiskDisposition({ root, riskId: args[0], decision: args[1], reviewer: args[2], expectedBaseSha: args[3], rationale: args.slice(4).join(" ") });\n  } else if (command === "list") {\n    result = listOperationalRiskReviews({ root });
+    result = applyOperationalRiskDisposition({ root, riskId: args[0], decision: args[1], reviewer: args[2], expectedBaseSha: args[3], rationale: args.slice(4).join(" ") });
+  } else if (command === "list") {
+    result = listOperationalRiskReviews({ root });
   } else {
     throw new Error("usage: risk-review.mjs list | record <diagnostics.json> | disposition <risk-id> <decision> <reviewer> <expected-base-sha> <rationale>");
   }
