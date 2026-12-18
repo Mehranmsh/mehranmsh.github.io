@@ -94,6 +94,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     hasExactTarget(candidate, "repository_json_invalid", /\.json$/i);
   const htmlCssCode = findingCodes.find(code => htmlCssRepairCodes.has(code) &&
     hasExactTarget(candidate, code, code === "css_asset_target_missing" ? /\.(?:html|css)$/i : /\.html$/i));
+  const autoHtmlCode = ["html_script_target_missing", "embedded_html_script_syntax_invalid"]
+    .find(code => findingCodes.includes(code) && hasExactTarget(candidate, code, /\.html$/i));
   const htmlControlCode = selectedControlFinding ? htmlControlRepairCode : null;
   const deterministicCode = findingCodes.find(code => [
     "standalone_debugger_statement", "single_trailing_whitespace_line",
@@ -108,7 +110,12 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     (item.code.startsWith("python_") ? /\.py$/i.test(item.targetPath) : /\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
     typeof item?.missingSpecifier === "string");
   const importCode = importFinding?.code;
-  const exactCode = syntaxFinding ? "critical_source_syntax_invalid" : (jsonFinding ? "repository_json_invalid" : (htmlControlCode || htmlCssCode || deterministicCode || importCode));
+  // Repairable lanes must win over inspection-only HTML/CSS findings in a
+  // mixed root-cause group; otherwise a manual-review code can shadow a
+  // deterministic, AI-assisted, or create-file mission indefinitely.
+  const exactCode = syntaxFinding ? "critical_source_syntax_invalid" :
+    (jsonFinding ? "repository_json_invalid" :
+      (autoHtmlCode || deterministicCode || importCode || htmlControlCode || htmlCssCode));
   // A diagnostic cluster can contain several finding classes. Once one exact
   // code is selected, apply only that class's target validator; intersecting
   // syntax and JSON suffix rules would otherwise make every target impossible.
