@@ -10988,7 +10988,7 @@ export default {
         if (!admin) return error("Admin authentication required", 403);
         const capability = await issueRiskReviewCapability(env, admin);
         if (!capability) return error("Risk-review signing secret is not configured. Set MEHRAN_RISK_REVIEW_AUTH_SECRET (minimum 32 characters).", 503);
-        return json({ success: true, capability, expiresIn: 300 }, 200, { "Cache-Control": "no-store" });
+        return json({ success: true, capability, expiresIn: 300 });
       }
 
       if (path === "/intelligence/risk-review" && method === "GET") {
