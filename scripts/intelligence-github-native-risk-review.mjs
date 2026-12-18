@@ -43,6 +43,17 @@ export function buildOperationalRiskReviewRecords({ baseSha, operationalRisks = 
         base_sha: baseSha,
         observed_at: observedAt,
         confirmed_d1_use: risk.confirmedD1Use === true,
+        scheduling_disabled: risk.schedulingDisabled === true,
+        trigger_activation_unknown: risk.triggerActivationUnknown === true,
+        schedule: Array.isArray(risk.schedule)
+          ? risk.schedule.filter(value => typeof value === "string").slice(0, 16).map(value => value.slice(0, 80))
+          : [],
+        handler_modes: Array.isArray(risk.handlerModes)
+          ? risk.handlerModes.filter(value => value && typeof value === "object" && !Array.isArray(value)).slice(0, 16).map(value => ({
+              cron: String(value.cron || "").slice(0, 80),
+              handler_mode: String(value.handlerMode || "").slice(0, 80)
+            }))
+          : [],
         detail: String(risk.detail || "").slice(0, 500)
       }]
     });
