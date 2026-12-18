@@ -1938,11 +1938,13 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     const targetPath = targetPaths[0];
     const referencedTargetPath = diagnostic.referencedTargetPath;
     const referenceSource = diagnostic.referenceSource;
+    const referenceKind = diagnostic.referenceKind;
     const referenceIndex = diagnostic.referenceIndex;
     const inlineStyleIndex = diagnostic.inlineStyleIndex;
     if (targetPaths.length !== 1 || typeof targetPath !== "string" ||
         !isAllowedInspectionPath(targetPath) || !/\.(?:html|css)$/i.test(targetPath) ||
         typeof referencedTargetPath !== "string" || typeof referenceSource !== "string" ||
+        !["import", "url"].includes(referenceKind) ||
         !Number.isSafeInteger(referenceIndex) || referenceIndex < 1 ||
         (inlineStyleIndex !== undefined &&
           (!Number.isSafeInteger(inlineStyleIndex) || inlineStyleIndex < 1))) return null;
@@ -1950,6 +1952,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       item?.targetPath === targetPath && item?.severity === "high" &&
       item?.referencedTargetPath === referencedTargetPath &&
       item?.referenceSource === referenceSource &&
+      item?.referenceKind === referenceKind &&
       item?.referenceIndex === referenceIndex &&
       (inlineStyleIndex === undefined || item?.inlineStyleIndex === inlineStyleIndex));
     const inspected = Array.isArray(evidence.files)
@@ -1958,13 +1961,14 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       item?.path === targetPath && item.findingCode === code &&
       item.referencedTargetPath === referencedTargetPath &&
       item.referenceSource === referenceSource &&
+      item.referenceKind === referenceKind &&
       item.referenceIndex === referenceIndex &&
       (inlineStyleIndex === undefined || item.inlineStyleIndex === inlineStyleIndex) &&
       item.missing === true && item.passed === true &&
       /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
       inspected?.sha256 === item.sourceSha256);
     const referenceEvidence = {
-      referencedTargetPath, referenceSource, referenceIndex,
+      referencedTargetPath, referenceSource, referenceKind, referenceIndex,
       ...(Number.isSafeInteger(inlineStyleIndex) ? { inlineStyleIndex } : {})
     };
     const expectedDigest = createHash("sha256").update(JSON.stringify({
@@ -1973,7 +1977,10 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     })).digest("hex");
     if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
     return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
-      finding_code: code, digest: diagnostic.digest };
+      finding_code: code, digest: diagnostic.digest,
+      reference_kind: referenceKind, referenced_target_path: referencedTargetPath,
+      reference_source: referenceSource, reference_index: referenceIndex,
+      ...(Number.isSafeInteger(inlineStyleIndex) ? { inline_style_index: inlineStyleIndex } : {}) };
   }
   if (code === "html_media_target_missing" || code === "html_script_target_missing") {
     const targetPath = targetPaths[0];
