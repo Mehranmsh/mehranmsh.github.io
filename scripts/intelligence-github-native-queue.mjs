@@ -60,7 +60,7 @@ export function classifyGithubNativeFinding(finding = {}) {
     return { code, lane: "create_file", automated: true, reason: "confirmed_local_script_reference_create_only" };
   }
   if (code === "css_asset_target_missing" && allowed &&
-      /\.css$/i.test(targetPath) &&
+      /\.(?:css|html?)$/i.test(targetPath) &&
       finding?.referenceKind === "import" &&
       finding?.referenceTag === undefined && finding?.referenceAttribute === undefined &&
       Number.isSafeInteger(finding?.referenceIndex) && finding.referenceIndex >= 1 &&
@@ -68,7 +68,9 @@ export function classifyGithubNativeFinding(finding = {}) {
       !finding.referenceSource.startsWith("/") && !/[\u0000-\u0020?#%\\]/.test(finding.referenceSource) &&
       typeof finding?.referencedTargetPath === "string" && /\.css$/i.test(finding.referencedTargetPath) &&
       isAllowedPatchPath(finding.referencedTargetPath) && !isTestSourcePath(finding.referencedTargetPath) &&
-      finding?.inlineStyleIndex == null) {
+      (/\.css$/i.test(targetPath)
+        ? finding?.inlineStyleIndex == null
+        : Number.isSafeInteger(finding?.inlineStyleIndex) && finding.inlineStyleIndex >= 1)) {
     return { code, lane: "create_file", automated: true, reason: "confirmed_local_css_import_create_only" };
   }
   // Unsupported HTML/CSS references and media remain manual-review. CSS auto-create
