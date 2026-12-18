@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildOperationalRiskReviewRecords, persistOperationalRiskReviewRecords } from "./intelligence-github-native-risk-review.mjs";
@@ -55,4 +55,25 @@ test("persists review records idempotently and preserves human disposition", () 
 test("rejects malformed SHA and malformed risk collections", () => {
   assert.throws(() => buildOperationalRiskReviewRecords({ baseSha: "bad", operationalRisks: [] }), /invalid_diagnostic_base_sha/);
   assert.throws(() => buildOperationalRiskReviewRecords({ baseSha: "c".repeat(40), operationalRisks: {} }), /operational_risks_must_be_array/);
+});
+
+test("refuses a symlinked durable review-state directory", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-risk-review-symlink-"));
+  try {
+    const reportPath = join(root, "diagnostics.json");
+    const target = join(root, "target");
+    const linkedState = join(root, "review_required");
+    writeFileSync(reportPath, JSON.stringify({
+      baseSha: "d".repeat(40),
+      diagnostics: { operationalRisks: [
+        { code: "legacy_worker_d1_binding_configured", path: "wrangler.jsonc" }
+      ] }
+    }));
+    import("node:fs").then(({ mkdirSync }) => mkdirSync(target));
+    symlinkSync(target, linkedState, "dir");
+    assert.throws(
+      () => persistOperationalRiskReviewRecords({ reportPath, root: linkedState }),
+      /unsafe_review_state_directory/
+    );
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
