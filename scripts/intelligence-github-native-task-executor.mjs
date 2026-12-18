@@ -191,11 +191,11 @@ export function executeGithubNativeTask(task) {
     const evidence = { path, bytes: Buffer.byteLength(source),
       sourceSha256: createHash("sha256").update(source).digest("hex") };
     if (path === "wrangler.jsonc") {
-      evidence.automaticAiEnabled = /"MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED"\\s*:\\s*"true"/.test(source);
-      evidence.d1BindingConfigured = /"d1_databases"\\s*:\\s*\\[\\s*\\{/.test(source);
+      evidence.automaticAiEnabled = /"MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED"\s*:\s*"true"/.test(source);
+      evidence.d1BindingConfigured = /"d1_databases"\s*:\s*\[\s*\\{/.test(source);
     } else {
-      evidence.d1ReferenceCount = (source.match(/\\b(?:env\\.)?DB\\.(?:prepare|batch|exec)\\s*\\(/g) || []).length;
-      evidence.scheduledHandlerPresent = /async\\s+scheduled\\s*\\(/.test(source);
+      evidence.d1ReferenceCount = (source.match(/\b(?:env\\.)?DB\\.(?:prepare|batch|exec)\s*\(/g) || []).length;
+      evidence.scheduledHandlerPresent = /async\s+scheduled\s*\(/.test(source);
       evidence.schedulingGuardPresent = /schedulingDisabled|SCHEDULING_DISABLED|scheduledExecutionDisabled/.test(source);
     }
     return { success: true, evidence: { verified: true, inspectionOnly: true,
