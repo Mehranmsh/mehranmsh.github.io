@@ -136,7 +136,22 @@ function validateHtmlControlAccessibleNamePatch(originalHtml, patchedHtml, evide
       for (const attr of (match[1] || "").matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'\x60=<>]+)))?/g)) {
         attrs.set(attr[1].toLowerCase(), String(attr[2] ?? attr[3] ?? attr[4] ?? "").trim());
       }
-      if (attrs.get("for") === id && nonempty(match[3].replace(/<[^>]*>/g, " ").trim())) named = true;
+      if (attrs.get("for") === id && nonempty(match[5].replace(/<[^>]*>/g, " ").trim())) named = true;
+    }
+  }
+  if (!named) {
+    const before = String(patchedHtml).slice(0, repaired.offset);
+    const openLabels = [...before.matchAll(/<label\\b[^>]*>/gi)].length;
+    const closedLabels = [...before.matchAll(/<\\/label\\s*>/gi)].length;
+    if (openLabels > closedLabels) {
+      const openAt = before.toLowerCase().lastIndexOf("<label");
+      const closeAt = String(patchedHtml).toLowerCase().indexOf("</label", repaired.offset);
+      if (openAt >= 0 && closeAt > repaired.offset) {
+        const labelText = String(patchedHtml).slice(openAt, closeAt)
+          .replace(/^<label\\b[^>]*>/i, "")
+          .replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;/gi, " ").trim();
+        if (nonempty(labelText)) named = true;
+      }
     }
   }
   if (!named) return { ok: false, code: "html_control_accessible_name_still_missing" };
