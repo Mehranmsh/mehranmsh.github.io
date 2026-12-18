@@ -22,10 +22,47 @@ import {
   isAllowedGithubNativeRepairTarget,
   executeNextGithubNativeRepair,
   buildRepairTargetValidationCommand,
+  validateHtmlControlAccessibleNamePatch,
   reconcileAwaitingMergeMissions,
   buildGithubNativeRepairRunnerResult
 } from "./intelligence-github-native-repair-runner.mjs";
 
+
+test("HTML accessible-name validation accepts explicit, ARIA, and wrapping labels and rejects unnamed controls", () => {
+  const original = '<form><input type="text"></form>';
+  const evidence = {
+    control_index: 1,
+    control_tag: "input",
+    control_source_sha256: createHash("sha256").update('<input type="text">').digest("hex"),
+    control_id: null,
+    control_type: "text",
+    control_name: null,
+    control_placeholder: null
+  };
+  assert.equal(validateHtmlControlAccessibleNamePatch(
+    original, '<form><label>Search <input type="text"></label></form>', evidence
+  ).ok, true);
+  assert.equal(validateHtmlControlAccessibleNamePatch(
+    original, '<form><label for="q">Search</label><input id="q" type="text"></form>',
+    { ...evidence, control_id: null }
+  ).ok, false);
+  const identifiedOriginal = '<form><input id="q" type="text"></form>';
+  const identifiedEvidence = {
+    ...evidence,
+    control_source_sha256: createHash("sha256").update('<input id="q" type="text">').digest("hex"),
+    control_id: "q"
+  };
+  assert.equal(validateHtmlControlAccessibleNamePatch(
+    identifiedOriginal, '<form><label for="q">Search</label><input id="q" type="text"></form>',
+    identifiedEvidence
+  ).ok, true);
+  assert.equal(validateHtmlControlAccessibleNamePatch(
+    original, '<form><input type="text"></form>', evidence
+  ).code, "html_control_accessible_name_still_missing");
+  assert.equal(validateHtmlControlAccessibleNamePatch(
+    original, '<form><input aria-label="Search" type="text"></form>', evidence
+  ).ok, true);
+});
 
 test("terminal mission persistence validates matching outcomes and rejects symlink paths", () => {
   const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
