@@ -1,3 +1,31 @@
+test("preserves legacy risk inspection as read-only evidence, never confirmed repair evidence", async () => {
+  const { resolveReadOnlyOperationalRiskInspection, resolveConfirmedGithubNativeDiagnostic } =
+    await import("./intelligence-github-native-tick.mjs");
+  const baseSha = "9".repeat(40);
+  const taskResult = {
+    executed: true, status: "completed", result: { success: true, evidence: {
+      verified: true, inspectionOnly: true,
+      observation: "read_only_configuration_evidence",
+      baseSha, riskCode: "legacy_worker_d1_binding_configured",
+      path: "wrangler.jsonc", sourceSha256: "a".repeat(64),
+      d1BindingConfigured: true
+    } }
+  };
+  const inspection = resolveReadOnlyOperationalRiskInspection(taskResult, { baseSha });
+  assert.equal(inspection?.status, "inspected_read_only");
+  assert.equal(inspection?.inspectionOnly, true);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings: [] }), null);
+  const wrongSha = structuredClone(taskResult);
+  wrongSha.result.evidence.baseSha = "8".repeat(40);
+  assert.equal(resolveReadOnlyOperationalRiskInspection(wrongSha, { baseSha }), null);
+  const wrongPath = structuredClone(taskResult);
+  wrongPath.result.evidence.path = "scripts/anything.mjs";
+  assert.equal(resolveReadOnlyOperationalRiskInspection(wrongPath, { baseSha }), null);
+  const missingHash = structuredClone(taskResult);
+  delete missingHash.result.evidence.sourceSha256;
+  assert.equal(resolveReadOnlyOperationalRiskInspection(missingHash, { baseSha }), null);
+});
+
 test("confirms exact-path deterministic findings only with same-SHA rule evidence", async () => {
   const { createHash } = await import("node:crypto");
   const baseSha = "b".repeat(40);
