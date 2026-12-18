@@ -190,7 +190,6 @@ jobs:
           if [ "$GITHUB_NATIVE_TASK_STATUS" = "completed" ]; then
             node --input-type=module <<'NODE' > "$RUNNER_TEMP/github-native-task-executor.json"
             import { readFileSync } from "node:fs";
-            import { isAllowedPatchPath } from "./scripts/intelligence-patch-policy.mjs";
             const id = process.env.GITHUB_NATIVE_TASK_ID;
             if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/.test(id || "")) throw new Error("invalid_completed_task_id");
             const path = "intelligence/github-native/tasks/completed/" + id + ".json";
@@ -295,6 +294,7 @@ jobs:
           fi
           REPAIR_IDENTITY="$(node --input-type=module -e '
             import { readFileSync } from "node:fs";
+            import { isAllowedPatchPath } from "./scripts/intelligence-patch-policy.mjs";
             const result = JSON.parse(readFileSync(process.env.REPAIR_RESULT_PATH, "utf8"));
             const number = Number(result.pr_number || 0);
             if (!Number.isSafeInteger(number) || number < 1) process.exit(0);
