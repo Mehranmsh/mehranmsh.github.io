@@ -56,10 +56,15 @@ function ensureSafeDirectory(directory) {
   let current = resolve(sep);
   for (const part of parts) {
     current = join(current, part);
-    if (existsSync(current)) {
-      const stat = lstatSync(current);
-      if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error("unsafe_review_state_directory");
-    } else mkdirSync(current);
+    let stat = null;
+    try { stat = lstatSync(current); }
+    catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+      mkdirSync(current);
+    }
+    if (stat && (stat.isSymbolicLink() || !stat.isDirectory())) {
+      throw new Error("unsafe_review_state_directory");
+    }
   }
 }
 
