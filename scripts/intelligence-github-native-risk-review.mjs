@@ -5,12 +5,12 @@
  * provenance on the GitHub-native state branch for later human disposition.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
 
 const SHA = /^[a-f0-9]{40}$/;
 const CODE = /^[a-z0-9_:-]{1,100}$/;
-const REVIEW_STATUSES = new Set(["review_required", "acknowledged", "accepted_risk", "mitigated"]);
+const REVIEW_STATUSES = new Set(["review_required", "acknowledged", "accepted_risk", "mitigated", "dismissed", "resolved"]);
 
 function stableRiskId(code, path) {
   return "risk-" + createHash("sha256").update(code + "\n" + path).digest("hex").slice(0, 32);
@@ -50,6 +50,19 @@ export function buildOperationalRiskReviewRecords({ baseSha, operationalRisks = 
   return records;
 }
 
+function ensureSafeDirectory(directory) {
+  const absolute = resolve(directory);
+  const parts = relative(resolve(sep), absolute).split(sep).filter(Boolean);
+  let current = resolve(sep);
+  for (const part of parts) {
+    current = join(current, part);
+    if (existsSync(current)) {
+      const stat = lstatSync(current);
+      if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error("unsafe_review_state_directory");
+    } else mkdirSync(current);
+  }
+}
+
 export function persistOperationalRiskReviewRecords({ reportPath, root = "intelligence/github-native/review_required", now = new Date().toISOString() } = {}) {
   if (typeof reportPath !== "string" || !reportPath) throw new TypeError("diagnostic_report_path_required");
   const report = JSON.parse(readFileSync(reportPath, "utf8"));
@@ -60,12 +73,14 @@ export function persistOperationalRiskReviewRecords({ reportPath, root = "intell
     operationalRisks: diagnostics?.operationalRisks || [],
     observedAt: now
   });
-  mkdirSync(root, { recursive: true });
+  ensureSafeDirectory(root);
   const results = [];
   for (const incoming of records) {
     const path = join(root, incoming.id + ".json");
     let next = incoming;
     if (existsSync(path)) {
+      const fileStat = lstatSync(path);
+      if (fileStat.isSymbolicLink() || !fileStat.isFile()) throw new Error("unsafe_review_state_record");
       const existing = JSON.parse(readFileSync(path, "utf8"));
       if (!existing || existing.id !== incoming.id || !REVIEW_STATUSES.has(existing.status)) {
         throw new Error("existing_review_record_invalid:" + incoming.id);
