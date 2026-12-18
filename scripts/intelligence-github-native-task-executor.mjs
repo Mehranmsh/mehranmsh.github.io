@@ -174,6 +174,33 @@ export function executeGithubNativeTask(task) {
   if (!task || task.requires_ai !== false || task.requires_d1 !== false) throw new Error("task_quota_policy_violation");
   const actualSha = checkedOutSha();
   if (actualSha && task.base_sha !== actualSha) throw new Error("task_base_sha_mismatch");
+  if (task.action_type === "inspect_legacy_operational_risk") {
+    const expectedPaths = {
+      legacy_worker_automatic_ai_enabled_in_config: "wrangler.jsonc",
+      legacy_worker_d1_binding_configured: "wrangler.jsonc",
+      legacy_worker_scheduled_handler_d1_dependency: "worker.js"
+    };
+    const { riskCode, path } = task.payload || {};
+    if (expectedPaths[riskCode] !== path) throw new Error("legacy_risk_scope_violation");
+    const fullPath = resolve(ROOT(), path);
+    const root = realpathSync(ROOT());
+    const info = lstatSync(fullPath);
+    if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_FILE_BYTES ||
+        !realpathSync(fullPath).startsWith(root + "/")) throw new Error("legacy_risk_file_not_regular_or_too_large");
+    const source = readFileSync(fullPath, "utf8");
+    const evidence = { path, bytes: Buffer.byteLength(source),
+      sourceSha256: createHash("sha256").update(source).digest("hex") };
+    if (path === "wrangler.jsonc") {
+      evidence.automaticAiEnabled = /"MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED"\\s*:\\s*"true"/.test(source);
+      evidence.d1BindingConfigured = /"d1_databases"\\s*:\\s*\\[\\s*\\{/.test(source);
+    } else {
+      evidence.d1ReferenceCount = (source.match(/\\b(?:env\\.)?DB\\.(?:prepare|batch|exec)\\s*\\(/g) || []).length;
+      evidence.scheduledHandlerPresent = /async\\s+scheduled\\s*\\(/.test(source);
+      evidence.schedulingGuardPresent = /schedulingDisabled|SCHEDULING_DISABLED|scheduledExecutionDisabled/.test(source);
+    }
+    return { success: true, evidence: { verified: true, inspectionOnly: true,
+      baseSha: task.base_sha, riskCode, observation: "read_only_configuration_evidence", ...evidence } };
+  }
   switch (task.action_type) {
     case "inspect_repository":
       return { success: true, evidence: { verified: true, baseSha: task.base_sha, ...inspect(task.payload.paths) } };
