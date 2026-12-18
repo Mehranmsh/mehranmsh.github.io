@@ -160,8 +160,12 @@ jobs:
           TASK_METADATA="$(node --input-type=module - "$RUNNER_TEMP/github-native-diagnostic-bridge.json" <<'NODE'
           import { readFileSync } from "node:fs";
           const result = JSON.parse(readFileSync(process.argv[2], "utf8"));
-          const id = result.task_ids?.[0];
-          const status = result.statuses?.[0];
+          const genericId = result.task_ids?.[0];
+          const genericStatus = result.statuses?.[0];
+          const riskId = result.operational_risk_task_ids?.[0];
+          const riskStatus = result.operational_risk_statuses?.[0];
+          const id = typeof genericId === "string" ? genericId : riskId;
+          const status = typeof genericId === "string" ? genericStatus : riskStatus;
           if (typeof id === "string" && ["queued", "completed"].includes(status)) {
             process.stdout.write(JSON.stringify({ id, status }));
           }
