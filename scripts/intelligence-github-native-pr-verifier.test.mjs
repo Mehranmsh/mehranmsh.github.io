@@ -38,14 +38,13 @@ test("verifier emits the required check from the configured GitHub Actions integ
   assert.match(verifier, /status: "completed", conclusion/);
 });
 
-test("verifier runs isolated full-SHA tests and queues auto-merge only after success", () => {
+test("verifier runs isolated full-SHA tests and never merges automatically", () => {
   assert.match(verifier, /--network none --read-only --cap-drop ALL/);
   assert.match(verifier, /node --test --test-reporter=tap/);
-  assert.match(verifier, /if: success\(\)[\s\S]*gh pr merge/);
-  assert.match(verifier, /--auto --squash --delete-branch/);
-  assert.match(verifier, /p\.headRefOid !== process\.env\.EXPECTED_HEAD_SHA/);
+  assert.match(verifier, /Record successful exact-SHA verification without merging/);
+  assert.match(verifier, /p\\.headRefOid !== process\\.env\\.EXPECTED_HEAD_SHA/);
+  assert.doesNotMatch(verifier, /gh pr merge|--auto --squash/);
 });
-
 test("bounded repair is scheduled on main and remains single-run, allowlisted, and verifier-gated", () => {
   assert.match(dispatcher, /schedule:\s*[\s\S]*cron: "40 \* \* \* \*"/);
   assert.ok(dispatcher.includes("if: (github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_bounded_repair == true)"));
