@@ -22,6 +22,8 @@ on:
       - "scripts/intelligence-github-native-task-executor.test.mjs"
       - "scripts/intelligence-github-native-diagnostic-bridge.mjs"
       - "scripts/intelligence-github-native-diagnostic-bridge.test.mjs"
+      - "scripts/intelligence-github-native-risk-review.mjs"
+      - "scripts/intelligence-github-native-risk-review.test.mjs"
       - "scripts/intelligence-github-native-queue.test.mjs"
       - "scripts/intelligence-github-native-failure-diagnostics.mjs"
       - "scripts/intelligence-github-native-failure-diagnostics.test.mjs"
@@ -169,6 +171,14 @@ jobs:
           echo "task_id=$TASK_ID" >> "$GITHUB_OUTPUT"
           echo "task_status=$TASK_STATUS" >> "$GITHUB_OUTPUT"
 
+      - name: Persist operational risks for human review
+        if: steps.enqueue_diagnostic_task.outcome == 'success'
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-github-native-risk-review.mjs "$RUNNER_TEMP/github-native-diagnostics.json" | tee "$RUNNER_TEMP/github-native-risk-review.json"
+          echo "## Operational risks awaiting human review" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/github-native-risk-review.json" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Execute or recover the exact diagnostic task result
         if: steps.restore_queue_state.outcome == 'success' && steps.enqueue_diagnostic_task.outcome == 'success' && steps.enqueue_diagnostic_task.outputs.task_id != ''
         env:
@@ -221,6 +231,7 @@ jobs:
         run: >-
           node --check scripts/intelligence-github-native-task-executor.mjs &&
           node --check scripts/intelligence-github-native-diagnostic-bridge.mjs &&
+          node --check scripts/intelligence-github-native-risk-review.mjs &&
           node --check scripts/intelligence-github-native-tick.mjs &&
           node --check scripts/intelligence-github-native-queue.mjs &&
           node --check scripts/intelligence-github-native-repair-runner.mjs &&
@@ -355,13 +366,13 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           STATE_WORKTREE="$RUNNER_TEMP/mehran-intelligence-state-worktree"
           WORKING="$GITHUB_WORKSPACE/intelligence/github-native"
-          mkdir -p "$WORKING/queue" "$WORKING/awaiting_merge" "$WORKING/completed" "$WORKING/failed"
+          mkdir -p "$WORKING/queue" "$WORKING/awaiting_merge" "$WORKING/completed" "$WORKING/failed" "$WORKING/review_required"
           python3 - <<'PY'
           import hashlib, json, os, re
           from pathlib import Path
           baseline = Path(os.environ["RUNNER_TEMP"]) / "mehran-state-baseline" / "github-native"
           working = Path(os.environ["GITHUB_WORKSPACE"]) / "intelligence" / "github-native"
-          allowed = re.compile(r"^(queue|awaiting_merge|completed|failed)/[^/]+\.json$|^tasks/(queued|leased|completed|failed)/[^/]+\.json(?:\.finished)?$")
+          allowed = re.compile(r"^(queue|awaiting_merge|completed|failed|review_required)/[^/]+\.json$|^tasks/(queued|leased|completed|failed)/[^/]+\.json(?:\.finished)?$")
           def snapshot(root):
               out = {}
               if not root.exists(): return out
@@ -437,7 +448,7 @@ jobs:
             fi
             while IFS= read -r -d '' state_path; do
               case "$state_path" in
-                intelligence/github-native/queue/*.json|intelligence/github-native/awaiting_merge/*.json|intelligence/github-native/completed/*.json|intelligence/github-native/failed/*.json|intelligence/github-native/tasks/queued/*.json|intelligence/github-native/tasks/leased/*.json|intelligence/github-native/tasks/leased/*.json.finished|intelligence/github-native/tasks/completed/*.json|intelligence/github-native/tasks/failed/*.json) ;;
+                intelligence/github-native/queue/*.json|intelligence/github-native/awaiting_merge/*.json|intelligence/github-native/completed/*.json|intelligence/github-native/failed/*.json|intelligence/github-native/review_required/*.json|intelligence/github-native/tasks/queued/*.json|intelligence/github-native/tasks/leased/*.json|intelligence/github-native/tasks/leased/*.json.finished|intelligence/github-native/tasks/completed/*.json|intelligence/github-native/tasks/failed/*.json) ;;
                 *) echo "Refusing unexpected state path: $state_path" >&2; exit 1 ;;
               esac
               if [ -L "$STATE_WORKTREE/$state_path" ] || [ ! -f "$STATE_WORKTREE/$state_path" ]; then
@@ -463,6 +474,7 @@ jobs:
           path: |
             ${{ runner.temp }}/github-native-task-executor.json
             ${{ runner.temp }}/github-native-diagnostics.json
+            ${{ runner.temp }}/github-native-risk-review.json
             ${{ runner.temp }}/github-native-task-producer.json
             ${{ runner.temp }}/github-native-tick.json
             ${{ runner.temp }}/github-native-repair.json
