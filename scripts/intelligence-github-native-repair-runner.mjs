@@ -95,24 +95,28 @@ function validateHtmlControlAccessibleNamePatch(originalHtml, patchedHtml, evide
     return controls;
   };
   const before = parse(originalHtml);
-  const target = before[index - 1];
-  if (!target || target.tag !== evidence.control_tag ||
-      createHash("sha256").update(target.opening).digest("hex") !== evidence.control_source_sha256 ||
-      (evidence.control_id || null) !== (target.attrs.get("id") || null) ||
-      (evidence.control_type || null) !== (target.attrs.get("type") || null) ||
-      (evidence.control_name || null) !== (target.attrs.get("name") || null) ||
-      (evidence.control_placeholder || null) !== (target.attrs.get("placeholder") || null)) {
-    return { ok: false, code: "html_control_original_identity_mismatch" };
+  const originalMatches = before.filter(control =>
+    control.tag === evidence.control_tag &&
+    createHash("sha256").update(control.opening).digest("hex") === evidence.control_source_sha256 &&
+    (evidence.control_id || null) === (control.attrs.get("id") || null) &&
+    (evidence.control_type || null) === (control.attrs.get("type") || null) &&
+    (evidence.control_name || null) === (control.attrs.get("name") || null) &&
+    (evidence.control_placeholder || null) === (control.attrs.get("placeholder") || null));
+  if (originalMatches.length !== 1) {
+    return { ok: false, code: "html_control_original_identity_ambiguous_or_missing" };
   }
+  const target = originalMatches[0];
   const after = parse(patchedHtml);
-  const repaired = after[index - 1];
-  if (!repaired || repaired.tag !== target.tag ||
-      (target.attrs.get("id") || null) !== (repaired.attrs.get("id") || null) ||
-      (target.attrs.get("type") || null) !== (repaired.attrs.get("type") || null) ||
-      (target.attrs.get("name") || null) !== (repaired.attrs.get("name") || null) ||
-      (target.attrs.get("placeholder") || null) !== (repaired.attrs.get("placeholder") || null)) {
-    return { ok: false, code: "html_control_target_changed_or_missing" };
+  const repairedMatches = after.filter(control =>
+    control.tag === target.tag &&
+    (target.attrs.get("id") || null) === (control.attrs.get("id") || null) &&
+    (target.attrs.get("type") || null) === (control.attrs.get("type") || null) &&
+    (target.attrs.get("name") || null) === (control.attrs.get("name") || null) &&
+    (target.attrs.get("placeholder") || null) === (control.attrs.get("placeholder") || null));
+  if (repairedMatches.length !== 1) {
+    return { ok: false, code: "html_control_target_changed_or_ambiguous" };
   }
+  const repaired = repairedMatches[0];
   const nonempty = value => typeof value === "string" && value.trim().length > 0;
   let named = nonempty(repaired.attrs.get("aria-label")) || nonempty(repaired.attrs.get("title"));
   const ids = (repaired.attrs.get("aria-labelledby") || "").split(/\s+/).filter(Boolean);
