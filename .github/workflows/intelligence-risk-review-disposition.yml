@@ -25,6 +25,22 @@ on:
         description: Review rationale (8–1000 characters)
         required: true
         type: string
+      reviewer_uid:
+        description: Authenticated administrator UID attested by the Worker
+        required: true
+        type: string
+      attestation_issued_at:
+        description: Worker attestation timestamp (Unix seconds)
+        required: true
+        type: string
+      attestation_nonce:
+        description: Unique Worker attestation nonce
+        required: true
+        type: string
+      attestation_signature:
+        description: HMAC-SHA256 Worker attestation
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -45,12 +61,45 @@ jobs:
           DECISION: ${{ inputs.decision }}
           EXPECTED_BASE_SHA: ${{ inputs.expected_base_sha }}
           RATIONALE: ${{ inputs.rationale }}
+          REVIEWER_UID: ${{ inputs.reviewer_uid }}
+          ATTESTATION_ISSUED_AT: ${{ inputs.attestation_issued_at }}
+          ATTESTATION_NONCE: ${{ inputs.attestation_nonce }}
+          ATTESTATION_SIGNATURE: ${{ inputs.attestation_signature }}
+          ATTESTATION_SECRET: ${{ secrets.MEHRAN_RISK_REVIEW_AUTH_SECRET }}
         run: |
           set -euo pipefail
           [[ "$RISK_ID" =~ ^risk-[a-f0-9]{32}$ ]] || { echo "Invalid risk ID." >&2; exit 1; }
           [[ "$EXPECTED_BASE_SHA" =~ ^[a-f0-9]{40}$ ]] || { echo "Invalid expected base SHA." >&2; exit 1; }
-          case "$DECISION" in acknowledged|accepted_risk|mitigated|dismissed|resolved) ;; *) echo "Invalid disposition." >&2; exit 1 ;; esac
+          [[ "$REVIEWER_UID" =~ ^[A-Za-z0-9_-]{1,128}$ ]] || { echo "Invalid administrator UID." >&2; exit 1; }
+          [[ "$ATTESTATION_ISSUED_AT" =~ ^[0-9]{10}$ ]] || { echo "Invalid attestation timestamp." >&2; exit 1; }
+          [[ "$ATTESTATION_NONCE" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "Invalid attestation nonce." >&2; exit 1; }
+          [[ "$ATTESTATION_SIGNATURE" =~ ^[A-Za-z0-9_-]{43}$ ]] || { echo "Invalid attestation signature." >&2; exit 1; }
           [[ "${#RATIONALE}" -ge 8 && "${#RATIONALE}" -le 1000 ]] || { echo "Rationale must contain 8–1000 characters." >&2; exit 1; }
+          [[ "${#ATTESTATION_SECRET}" -ge 32 ]] || { echo "Required GitHub secret MEHRAN_RISK_REVIEW_AUTH_SECRET is missing or too short." >&2; exit 1; }
+          node <<'NODE'
+          const crypto = require("node:crypto");
+          const now = Math.floor(Date.now() / 1000);
+          const issuedAt = Number(process.env.ATTESTATION_ISSUED_AT);
+          if (!Number.isSafeInteger(issuedAt) || Math.abs(now - issuedAt) > 600) {
+            throw new Error("risk_review_attestation_expired_or_future");
+          }
+          const payload = JSON.stringify([
+            "mehran-risk-review-disposition-v1",
+            process.env.REVIEWER_UID,
+            process.env.RISK_ID,
+            process.env.DECISION,
+            process.env.EXPECTED_BASE_SHA,
+            process.env.RATIONALE,
+            process.env.ATTESTATION_ISSUED_AT,
+            process.env.ATTESTATION_NONCE
+          ]);
+          const expected = crypto.createHmac("sha256", process.env.ATTESTATION_SECRET).update(payload).digest();
+          const supplied = Buffer.from(process.env.ATTESTATION_SIGNATURE.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+          if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
+            throw new Error("risk_review_admin_attestation_invalid");
+          }
+          console.log("Authenticated administrator attestation verified.");
+          NODE
 
       - name: Checkout trusted workflow code
         uses: actions/checkout@v4
@@ -66,10 +115,11 @@ jobs:
           DECISION: ${{ inputs.decision }}
           EXPECTED_BASE_SHA: ${{ inputs.expected_base_sha }}
           RATIONALE: ${{ inputs.rationale }}
-          REVIEWER: ${{ github.actor }}
+          REVIEWER_UID: ${{ inputs.reviewer_uid }}
         run: |
           set -euo pipefail
-          [[ "$REVIEWER" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$ ]] || { echo "Invalid GitHub actor identity." >&2; exit 1; }
+          REVIEWER="admin-$REVIEWER_UID"
+          [[ "$REVIEWER" =~ ^admin-[A-Za-z0-9_-]{1,128}$ ]] || { echo "Invalid attested administrator identity." >&2; exit 1; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           STATE_WORKTREE="$RUNNER_TEMP/mehran-risk-review-state"
