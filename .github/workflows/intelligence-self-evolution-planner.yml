@@ -11,6 +11,8 @@ on:
       - ".github/workflows/intelligence-test-authoring-queue-bridge.yml"
       - ".github/workflows/intelligence-test-authoring-executor.yml"
       - "scripts/intelligence-test-authoring-executor.mjs"
+      - "scripts/intelligence-test-authoring-queue-bridge.mjs"
+      - "scripts/intelligence-test-authoring-queue-bridge.test.mjs"
       - "scripts/intelligence-self-evolution-engine.mjs"
       - "scripts/intelligence-self-evolution-mission-planner.mjs"
       - "scripts/intelligence-self-evolution-mission-store.mjs"
@@ -73,12 +75,12 @@ jobs:
           if [ -f "$REMOTE_STATE_FILE" ]; then
             cp "$REMOTE_STATE_FILE" intelligence/self-evolution/missions.json
           else
-            printf '%s\\n' '{"schemaVersion":1,"missions":[]}' > intelligence/self-evolution/missions.json
+            printf '%s\n' '{"schemaVersion":1,"missions":[]}' > intelligence/self-evolution/missions.json
           fi
           if [ -f "$REMOTE_QUEUE_FILE" ]; then
             cp "$REMOTE_QUEUE_FILE" intelligence/github-native/test-authoring/queue.json
           else
-            printf '%s\\n' '{"schemaVersion":1,"missions":[]}' > intelligence/github-native/test-authoring/queue.json
+            printf '%s\n' '{"schemaVersion":1,"missions":[]}' > intelligence/github-native/test-authoring/queue.json
           fi
           mkdir -p "$RUNNER_TEMP/self-evolution-baseline"
           if [ -f "$REMOTE_STATE_FILE" ]; then
