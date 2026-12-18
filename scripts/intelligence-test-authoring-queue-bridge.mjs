@@ -18,7 +18,8 @@ export function compactTestAuthoringQueue(queue) {
   const active = [];
   const terminal = [];
   for (const item of queue.missions) (TERMINAL_STATUSES.has(item?.status) ? terminal : active).push(item);
-  const combined = [...history, ...terminal];
+  const activeIds = new Set(active.map(item => item?.missionId).filter(id => typeof id === "string" && id));
+  const combined = [...history.filter(item => !activeIds.has(item?.missionId)), ...terminal];
   const byId = new Map();
   for (const item of combined) {
     const id = item?.missionId;
@@ -40,7 +41,7 @@ export function reconcileTestAuthoringMissionStatuses(missionState, queue, recon
   if (!missionState || !Array.isArray(missionState.missions) || !queue || !Array.isArray(queue.missions)) {
     throw new Error("test_authoring_cross_store_state_invalid");
   }
-  const queueRecords = [...queue.missions, ...(Array.isArray(queue.history) ? queue.history : [])];
+  const queueRecords = [...(Array.isArray(queue.history) ? queue.history : []), ...queue.missions];
   const byId = new Map(queueRecords
     .filter(item => item && typeof item.missionId === "string")
     .map(item => [item.missionId, item]));
