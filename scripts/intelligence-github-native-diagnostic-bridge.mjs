@@ -196,7 +196,11 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     rootCauseKey: candidate.rootCauseKey,
     findingCodes: provenanceFindingCodes,
     ...(provenanceFailureCodes.length ? { failureCodes: provenanceFailureCodes } : {}),
-    severity: candidate.maxSeverity,
+    // A mixed group inherits its maximum severity, but the selected
+    // deterministic finding must retain its own medium severity for the
+    // task-queue validator.
+    severity: exactCode && referenceFinding?.severity
+      ? referenceFinding.severity : candidate.maxSeverity,
     ...(targetPath ? { targetPath } : {}),
     ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}),
     ...(testTargetPath ? { testTargetPath } : {}),
