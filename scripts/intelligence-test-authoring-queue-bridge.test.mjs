@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { enqueueNextTestAuthoringMission } from "./intelligence-test-authoring-queue-bridge.mjs";
@@ -69,4 +69,25 @@ test("selects only the first eligible mission per invocation", () => withQueue(p
   const result = enqueueNextTestAuthoringMission({ missionState: state, queuePath: path, currentBaseSha: SHA });
   assert.equal(result.enqueued, true);
   assert.equal(JSON.parse(readFileSync(path, "utf8")).missions.length, 1);
+}));
+
+
+test("terminal missions are compacted into bounded history without consuming active queue capacity", () => withQueue(path => {
+  const terminal = Array.from({length: 100}, (_, i) => ({missionId: "evolution-" + String(i).padStart(16, "0"), status: i % 2 ? "failed" : "completed"}));
+  const state = {schemaVersion: 1, missions: [mission()]};
+  writeFileSync(path, JSON.stringify({schemaVersion: 1, missions: [...terminal], history: []}));
+  const result = enqueueNextTestAuthoringMission({missionState: state, queuePath: path, currentBaseSha: SHA});
+  const queue = JSON.parse(readFileSync(path, "utf8"));
+  assert.equal(result.enqueued, true);
+  assert.equal(queue.missions.length, 1);
+  assert.equal(queue.history.length, 100);
+}));
+
+test("terminal history prevents duplicate promotion while active capacity remains available", () => withQueue(path => {
+  const prior = mission();
+  const id = prior.id;
+  writeFileSync(path, JSON.stringify({schemaVersion: 1, missions: [], history: [{missionId: id, status: "failed"}]}));
+  const result = enqueueNextTestAuthoringMission({missionState: {schemaVersion: 1, missions: [prior]}, queuePath: path, currentBaseSha: SHA});
+  assert.equal(result.enqueued, false);
+  assert.equal(result.reason, "no_current_eligible_test_authoring_mission");
 }));
