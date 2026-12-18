@@ -68,6 +68,38 @@ function ensureSafeDirectory(directory) {
   }
 }
 
+const DISPOSITION_RULES = Object.freeze({
+  acknowledged: { from: ["review_required"] },
+  accepted_risk: { from: ["review_required", "acknowledged"] },
+  mitigated: { from: ["review_required", "acknowledged"] },
+  dismissed: { from: ["review_required", "acknowledged"] },
+  resolved: { from: ["review_required", "acknowledged", "accepted_risk", "mitigated"] }
+});
+
+export function applyOperationalRiskDisposition({ root = "intelligence/github-native/review_required", riskId, decision, reviewer, rationale, reviewedAt = new Date().toISOString() } = {}) {
+  if (typeof riskId !== "string" || !/^risk-[a-f0-9]{32}$/.test(riskId)) throw new TypeError("invalid_risk_id");
+  if (typeof reviewer !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(reviewer)) throw new TypeError("invalid_reviewer");
+  if (!Number.isFinite(Date.parse(reviewedAt))) throw new TypeError("invalid_reviewed_at");
+  const rule = DISPOSITION_RULES[decision];
+  if (!rule) throw new TypeError("invalid_review_decision");
+  if (typeof rationale !== "string" || rationale.trim().length < 8 || rationale.length > 1000) throw new TypeError("review_rationale_required");
+  ensureSafeDirectory(root);
+  const path = join(root, riskId + ".json");
+  const stat = lstatSync(path);
+  if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("unsafe_review_state_record");
+  const existing = JSON.parse(readFileSync(path, "utf8"));
+  if (!existing || existing.id !== riskId || !REVIEW_STATUSES.has(existing.status)) throw new Error("review_record_identity_mismatch");
+  if (!rule.from.includes(existing.status)) throw new Error("invalid_review_status_transition:" + existing.status + "->" + decision);
+  const history = Array.isArray(existing.review_history) ? existing.review_history : [];
+  const note = rationale.trim();
+  const next = { ...existing, status: decision, reviewed_at: reviewedAt, reviewed_by: reviewer, review_rationale: note,
+    review_history: [...history, { from: existing.status, to: decision, reviewer, rationale: note, reviewed_at: reviewedAt }].slice(-30) };
+  const temporary = path + "." + randomUUID() + ".tmp";
+  writeFileSync(temporary, JSON.stringify(next, null, 2) + "\\n", { flag: "wx" });
+  renameSync(temporary, path);
+  return { success: true, id: riskId, status: decision, reviewed_by: reviewer, reviewed_at: reviewedAt };
+}
+
 export function persistOperationalRiskReviewRecords({ reportPath, root = "intelligence/github-native/review_required", now = new Date().toISOString() } = {}) {
   if (typeof reportPath !== "string" || !reportPath) throw new TypeError("diagnostic_report_path_required");
   const report = JSON.parse(readFileSync(reportPath, "utf8"));
@@ -111,7 +143,14 @@ export function persistOperationalRiskReviewRecords({ reportPath, root = "intell
 }
 
 if (process.argv[1]?.endsWith("intelligence-github-native-risk-review.mjs")) {
-  const reportPath = process.argv[2];
-  const result = persistOperationalRiskReviewRecords({ reportPath });
+  const [command, ...args] = process.argv.slice(2);
+  let result;
+  if (command === "record") {
+    result = persistOperationalRiskReviewRecords({ reportPath: args[0] });
+  } else if (command === "disposition") {
+    result = applyOperationalRiskDisposition({ riskId: args[0], decision: args[1], reviewer: args[2], rationale: args.slice(3).join(" ") });
+  } else {
+    throw new Error("usage: risk-review.mjs record <diagnostics.json> | disposition <risk-id> <decision> <reviewer> <rationale>");
+  }
   process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 }
