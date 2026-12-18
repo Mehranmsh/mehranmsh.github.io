@@ -78,7 +78,7 @@ const DISPOSITION_RULES = Object.freeze({
 
 export function applyOperationalRiskDisposition({ root = "intelligence/github-native/review_required", riskId, decision, reviewer, expectedBaseSha, rationale, reviewedAt = new Date().toISOString() } = {}) {
   if (typeof riskId !== "string" || !/^risk-[a-f0-9]{32}$/.test(riskId)) throw new TypeError("invalid_risk_id");
-  if (typeof reviewer !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(reviewer)) throw new TypeError("invalid_reviewer");
+  if (typeof reviewer !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,133}$/.test(reviewer)) throw new TypeError("invalid_reviewer");
   if (!SHA.test(String(expectedBaseSha || ""))) throw new TypeError("expected_base_sha_required");
   if (!Number.isFinite(Date.parse(reviewedAt))) throw new TypeError("invalid_reviewed_at");
   const rule = DISPOSITION_RULES[decision];
