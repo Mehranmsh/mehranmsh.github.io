@@ -312,7 +312,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
           owner_path: selected.targetPath,
           owner_sha256: diagnosticVerification.owner_sha256,
           reference_source: selected.referenceSource,
-          reference_tag: "script",
+          reference_tag: selected.code === "css_asset_target_missing" ? "css" : "script",
           reference_attribute: selected.code === "css_asset_target_missing" ? "import" : "src",
           reference_index: selected.referenceIndex,
           ...(selected.code === "css_asset_target_missing" ? {
