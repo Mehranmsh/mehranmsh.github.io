@@ -138,6 +138,29 @@ test("bounded repair runner error codes create safe recent-failure findings", ()
 });
 
 
+test("terminal repair branch SHA conflicts remain visible as high-severity manual-review findings", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "branchconflict1",
+      created_at: "2026-12-10T11:00:00.000Z",
+      outcome: {
+        success: false,
+        error: "repair_branch_commit_sha_conflict",
+        failed_at: "2026-12-10T11:30:00.000Z"
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-10T12:00:00.000Z") });
+
+  assert.deepEqual(result.failures, [{
+    missionId: "branchco",
+    failedChecks: ["repair_branch_integrity_conflict"]
+  }]);
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.findings[0].failureCode, "repair_branch_integrity_conflict");
+  assert.equal(result.findings[0].severity, "high");
+  assert.equal(JSON.stringify(result).includes("expected_branch_commit_sha"), false);
+});
+
 test("failed-mission reader reports unreadable and malformed records without dropping readable failures", () => {
   const errors = [];
   const result = readRecentGithubNativeFailures("failed", {
