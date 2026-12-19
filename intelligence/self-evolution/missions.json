@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-18T07:16:07.635Z",
+  "updatedAt": "2026-12-19T16:26:58.119Z",
   "missions": [
     {
       "id": "evolution-5f3046c55d1ecb4c",
@@ -155,7 +155,14 @@
       "baseSha": "5cef22db07dc8d889e88779d5e63e47a36b16e55",
       "assessmentDigest": "1960534759490434f203ed53ecfc34b8fb3cf3961ad9089fdc9c9b67da702aa0",
       "recordedAt": "2026-12-13T06:08:47.860Z",
-      "supersededAt": "2026-12-13T06:52:54.661Z"
+      "supersededAt": "2026-12-13T06:52:54.661Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "stale_mission_base_sha",
+      "queueBaseSha": "5cef22db07dc8d889e88779d5e63e47a36b16e55",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-13T06:52:54.661Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-c463e26ae890da15",
@@ -173,7 +180,14 @@
       "baseSha": "7137ce5748d4863cee6f9776cfadf321f63d687d",
       "assessmentDigest": "1960534759490434f203ed53ecfc34b8fb3cf3961ad9089fdc9c9b67da702aa0",
       "recordedAt": "2026-12-13T06:52:54.661Z",
-      "supersededAt": "2026-12-13T09:49:46.661Z"
+      "supersededAt": "2026-12-13T09:49:46.661Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "source_fetch_failed",
+      "queueBaseSha": "7137ce5748d4863cee6f9776cfadf321f63d687d",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-13T09:49:46.661Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-b0d17d719a837ecf",
@@ -191,7 +205,14 @@
       "baseSha": "8dad5c987c0c4ed04d157d6ddcc70d8f4a4cb2bd",
       "assessmentDigest": "1960534759490434f203ed53ecfc34b8fb3cf3961ad9089fdc9c9b67da702aa0",
       "recordedAt": "2026-12-13T09:49:46.661Z",
-      "supersededAt": "2026-12-13T10:40:33.553Z"
+      "supersededAt": "2026-12-13T10:40:33.553Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "truncated_hunk",
+      "queueBaseSha": "8dad5c987c0c4ed04d157d6ddcc70d8f4a4cb2bd",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-13T10:40:33.553Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-6ff67b93dc704d01",
@@ -209,7 +230,14 @@
       "baseSha": "e9fc91afee7d1fc2cf66f3f807fc70485ead5e66",
       "assessmentDigest": "1960534759490434f203ed53ecfc34b8fb3cf3961ad9089fdc9c9b67da702aa0",
       "recordedAt": "2026-12-13T10:40:33.553Z",
-      "supersededAt": "2026-12-13T10:52:02.454Z"
+      "supersededAt": "2026-12-13T10:52:02.454Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "truncated_hunk",
+      "queueBaseSha": "e9fc91afee7d1fc2cf66f3f807fc70485ead5e66",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-13T10:52:02.454Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-393e4125efaa2a53",
@@ -227,7 +255,14 @@
       "baseSha": "f68440ebc817bd7bf4305fb6eb35e0d2533e3058",
       "assessmentDigest": "1960534759490434f203ed53ecfc34b8fb3cf3961ad9089fdc9c9b67da702aa0",
       "recordedAt": "2026-12-13T10:52:02.454Z",
-      "supersededAt": "2026-12-13T11:22:33.658Z"
+      "supersededAt": "2026-12-13T11:22:33.658Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "invalid_hunk_header",
+      "queueBaseSha": "f68440ebc817bd7bf4305fb6eb35e0d2533e3058",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-13T11:22:33.658Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-68869bdc65c98c9c",
@@ -245,7 +280,14 @@
       "baseSha": "aa61727c9ce4f9a4d6b0ac76a810558fbdbd8410",
       "assessmentDigest": "1960534759490434f203ed53ecfc34b8fb3cf3961ad9089fdc9c9b67da702aa0",
       "recordedAt": "2026-12-13T11:22:33.658Z",
-      "supersededAt": "2026-12-13T11:58:29.826Z"
+      "supersededAt": "2026-12-13T11:58:29.826Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "isolated_test_suite_not_verified_pass",
+      "queueBaseSha": "aa61727c9ce4f9a4d6b0ac76a810558fbdbd8410",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-13T11:58:29.826Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-ac03e6bde4d06feb",
@@ -263,7 +305,38 @@
       "baseSha": "7f1d597898f97e5b5a0b6a8161d871820bfeb923",
       "assessmentDigest": "1960534759490434f203ed53ecfc34b8fb3cf3961ad9089fdc9c9b67da702aa0",
       "recordedAt": "2026-12-13T11:58:29.826Z",
-      "supersededAt": "2026-12-13T12:11:03.833Z"
+      "supersededAt": "2026-12-13T12:11:03.833Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "isolated_test_suite_not_verified_pass",
+      "queueLastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "evidence": {
+          "valid": true,
+          "passed": false,
+          "summary": {
+            "total": 1,
+            "suites": 0,
+            "passed": 0,
+            "failed": 1,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "failureClass": "module_resolution",
+          "failedTests": [
+            "scripts/intelligence-production-d1-check.test.mjs"
+          ]
+        },
+        "stdoutTail": "ForImport (node:internal/modules/esm/loader:320:38) # at ModuleJob._link (node:internal/modules/esm/module_job:182:49) { # code: 'ERR_MODULE_NOT_FOUND', # url: 'file:///workspace/scripts/scripts/intelligence-production-d1-check.mjs' # } # Node.js v22.23.5 # Subtest: scripts/intelligence-production-d1-check.test.mjs not ok 1 - scripts/intelligence-production-d1-check.test.mjs --- duration_ms: 45.612221 type: 'test' location: '/workspace/scripts/intelligence-production-d1-check.test.mjs:1:1' failureType: 'testCodeFailure' exitCode: 1 signal: ~ error: 'test failed' code: 'ERR_TEST_FAILURE' ... 1..1 # tests 1 # suites 0 # pass 0 # fail 1 # cancelled 0 # skipped 0 # todo 0 # duration_ms 56.736088",
+        "stderrTail": ""
+      },
+      "queueBaseSha": "7f1d597898f97e5b5a0b6a8161d871820bfeb923",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-13T12:11:03.833Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-d662e33766651093",
@@ -281,7 +354,38 @@
       "baseSha": "8f00015d3bc0a10136cdedba3206605e7f07bcb9",
       "assessmentDigest": "1960534759490434f203ed53ecfc34b8fb3cf3961ad9089fdc9c9b67da702aa0",
       "recordedAt": "2026-12-13T12:11:03.833Z",
-      "supersededAt": "2026-12-13T12:29:53.759Z"
+      "supersededAt": "2026-12-13T12:29:53.759Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "isolated_test_suite_not_verified_pass",
+      "queueLastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "evidence": {
+          "valid": true,
+          "passed": false,
+          "summary": {
+            "total": 1,
+            "suites": 0,
+            "passed": 0,
+            "failed": 1,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "failureClass": "syntax",
+          "failedTests": [
+            "scripts/intelligence-production-d1-check.test.mjs"
+          ]
+        },
+        "stdoutTail": " # at async ModuleJob.run (node:internal/modules/esm/module_job:335:5) # at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) # at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5) # Node.js v22.23.5 # Subtest: scripts/intelligence-production-d1-check.test.mjs not ok 1 - scripts/intelligence-production-d1-check.test.mjs --- duration_ms: 42.317441 type: 'test' location: '/workspace/scripts/intelligence-production-d1-check.test.mjs:1:1' failureType: 'testCodeFailure' exitCode: 1 signal: ~ error: 'test failed' code: 'ERR_TEST_FAILURE' ... 1..1 # tests 1 # suites 0 # pass 0 # fail 1 # cancelled 0 # skipped 0 # todo 0 # duration_ms 53.94947",
+        "stderrTail": ""
+      },
+      "queueBaseSha": "8f00015d3bc0a10136cdedba3206605e7f07bcb9",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-13T12:29:53.759Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-52446e3aee7ba6ff",
@@ -299,7 +403,38 @@
       "baseSha": "d449342e3eaedcbebf5e5a8bd96b151ed6986864",
       "assessmentDigest": "1960534759490434f203ed53ecfc34b8fb3cf3961ad9089fdc9c9b67da702aa0",
       "recordedAt": "2026-12-13T12:29:53.759Z",
-      "supersededAt": "2026-12-13T12:54:21.713Z"
+      "supersededAt": "2026-12-13T12:54:21.713Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "isolated_test_suite_not_verified_pass",
+      "queueLastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "evidence": {
+          "valid": true,
+          "passed": false,
+          "summary": {
+            "total": 1,
+            "suites": 0,
+            "passed": 0,
+            "failed": 1,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "failureClass": "syntax",
+          "failedTests": [
+            "scripts/intelligence-production-d1-check.test.mjs"
+          ]
+        },
+        "stdoutTail": "t \\#getJobFromResolveResult (node:internal/modules/esm/loader:353:34) # at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:321:41) # at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:25) # Node.js v22.23.5 # Subtest: scripts/intelligence-production-d1-check.test.mjs not ok 1 - scripts/intelligence-production-d1-check.test.mjs --- duration_ms: 40.366621 type: 'test' location: '/workspace/scripts/intelligence-production-d1-check.test.mjs:1:1' failureType: 'testCodeFailure' exitCode: 1 signal: ~ error: 'test failed' code: 'ERR_TEST_FAILURE' ... 1..1 # tests 1 # suites 0 # pass 0 # fail 1 # cancelled 0 # skipped 0 # todo 0 # duration_ms 52.206772",
+        "stderrTail": ""
+      },
+      "queueBaseSha": "d449342e3eaedcbebf5e5a8bd96b151ed6986864",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-13T12:54:21.713Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-eedba8673d9dfaaf",
@@ -317,7 +452,14 @@
       "baseSha": "b0088d5b296a7c1efc51a24fc98f64ada2b731fd",
       "assessmentDigest": "1960534759490434f203ed53ecfc34b8fb3cf3961ad9089fdc9c9b67da702aa0",
       "recordedAt": "2026-12-13T12:54:21.713Z",
-      "supersededAt": "2026-12-13T14:06:26.902Z"
+      "supersededAt": "2026-12-13T14:06:26.902Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "stale_mission_base_sha",
+      "queueBaseSha": "b0088d5b296a7c1efc51a24fc98f64ada2b731fd",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-13T14:06:26.902Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-c73415a273b538da",
@@ -335,7 +477,14 @@
       "baseSha": "4bd40dec55347c5ef36b01d01b2477548edb5173",
       "assessmentDigest": "1960534759490434f203ed53ecfc34b8fb3cf3961ad9089fdc9c9b67da702aa0",
       "recordedAt": "2026-12-13T14:06:26.902Z",
-      "supersededAt": "2026-12-13T14:18:49.147Z"
+      "supersededAt": "2026-12-13T14:18:49.147Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "stale_mission_base_sha",
+      "queueBaseSha": "4bd40dec55347c5ef36b01d01b2477548edb5173",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-13T14:18:49.147Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-45646a97e5ec6ea1",
@@ -353,7 +502,14 @@
       "baseSha": "f5e98c9f92eb044a5f7234611c2cd833fc1315d1",
       "assessmentDigest": "1960534759490434f203ed53ecfc34b8fb3cf3961ad9089fdc9c9b67da702aa0",
       "recordedAt": "2026-12-13T14:18:49.147Z",
-      "supersededAt": "2026-12-13T14:30:58.226Z"
+      "supersededAt": "2026-12-13T14:30:58.226Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "model_output_invalid",
+      "queueBaseSha": "f5e98c9f92eb044a5f7234611c2cd833fc1315d1",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-13T14:30:58.226Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-28365452ba079057",
@@ -371,7 +527,47 @@
       "baseSha": "d6962fd3de434a38b3c3a8ffb5c9eb0c27e22395",
       "assessmentDigest": "1960534759490434f203ed53ecfc34b8fb3cf3961ad9089fdc9c9b67da702aa0",
       "recordedAt": "2026-12-13T14:30:58.226Z",
-      "supersededAt": "2026-12-13T14:52:20.690Z"
+      "supersededAt": "2026-12-13T14:52:20.690Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "isolated_test_suite_not_verified_pass",
+      "queueLastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "evidence": {
+          "valid": true,
+          "passed": false,
+          "summary": {
+            "total": 7,
+            "suites": 0,
+            "passed": 1,
+            "failed": 6,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "failureClass": "type_error",
+          "failedTests": [
+            "mode is one of preflight-0001, preflight-0002, verify-0001, or verify-0002",
+            "query function is defined",
+            "objects function is defined",
+            "columns function is defined",
+            "requireNames function is defined",
+            "requireAbsent function is defined"
+          ]
+        },
+        "stdoutHead": "TAP version 13 # Subtest: mode is one of preflight-0001, preflight-0002, verify-0001, or verify-0002 not ok 1 - mode is one of preflight-0001, preflight-0002, verify-0001, or verify-0002 --- duration_ms: 0.783512 type: 'test' location: '/workspace/scripts/intelligence-production-d1-check.test.mjs:6:1' failureType: 'testCodeFailure' error: 'assert is not a function' code: 'ERR_TEST_FAILURE' name: 'TypeError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:10:5) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.start (node:internal/test_runner/test:944:17) startSubtestAfterBootstrap (node",
+        "stdoutTail": "-production-d1-check.test.mjs:51:1' failureType: 'testCodeFailure' error: 'assert is not a function' code: 'ERR_TEST_FAILURE' name: 'TypeError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:54:3) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.processPendingSubtests (node:internal/test_runner/test:744:18) Test.postRun (node:internal/test_runner/test:1173:19) Test.run (node:internal/test_runner/test:1101:12) async Test.processPendingSubtests (node:internal/test_runner/test:744:7) ... 1..7 # tests 7 # suites 0 # pass 1 # fail 6 # cancelled 0 # skipped 0 # todo 0 # duration_ms 56.41367",
+        "stderrHead": "",
+        "stderrTail": "",
+        "stdoutExcerpt": "TAP version 13 # Subtest: mode is one of preflight-0001, preflight-0002, verify-0001, or verify-0002 not ok 1 - mode is one of preflight-0001, preflight-0002, verify-0001, or verify-0002 --- duration_ms: 0.783512 type: 'test' location: '/workspace/scripts/intelligence-production-d1-check.test.mjs:6:1' failureType: 'testCodeFailure' error: 'assert is not a function' code: 'ERR_TEST_FAILURE' name: 'TypeError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:10:5) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.start (node:internal/test_runner/test:944:17) startSubtestAfterBootstrap (node …[middle omitted]… -production-d1-check.test.mjs:51:1' failureType: 'testCodeFailure' error: 'assert is not a function' code: 'ERR_TEST_FAILURE' name: 'TypeError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:54:3) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.processPendingSubtests (node:internal/test_runner/test:744:18) Test.postRun (node:internal/test_runner/test:1173:19) Test.run (node:internal/test_runner/test:1101:12) async Test.processPendingSubtests (node:internal/test_runner/test:744:7) ... 1..7 # tests 7 # suites 0 # pass 1 # fail 6 # cancelled 0 # skipped 0 # todo 0 # duration_ms 56.41367",
+        "stderrExcerpt": ""
+      },
+      "queueBaseSha": "d6962fd3de434a38b3c3a8ffb5c9eb0c27e22395",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-13T14:52:20.690Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-c866ae2881cf2152",
@@ -389,7 +585,18 @@
       "baseSha": "559f01f75245b18eab8fcc3c0ec30503050f1051",
       "assessmentDigest": "1960534759490434f203ed53ecfc34b8fb3cf3961ad9089fdc9c9b67da702aa0",
       "recordedAt": "2026-12-13T14:52:20.690Z",
-      "supersededAt": "2026-12-13T18:09:43.007Z"
+      "supersededAt": "2026-12-13T18:09:43.007Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "model_output_invalid",
+      "queueLastDiagnostics": {
+        "stage": "model_response_extraction",
+        "responseLength": 113187
+      },
+      "queueBaseSha": "559f01f75245b18eab8fcc3c0ec30503050f1051",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-13T18:09:43.007Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-eb8166db0890c27f",
@@ -407,7 +614,17 @@
       "baseSha": "69b849257c8c5e7c0a7770d1ed3f285e3ad9bea0",
       "assessmentDigest": "1960534759490434f203ed53ecfc34b8fb3cf3961ad9089fdc9c9b67da702aa0",
       "recordedAt": "2026-12-13T18:09:43.007Z",
-      "supersededAt": "2026-12-13T20:53:21.848Z"
+      "supersededAt": "2026-12-13T20:53:21.848Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "model_output_not_json",
+      "queueLastDiagnostics": {
+        "stage": "model_response_format_retry"
+      },
+      "queueBaseSha": "69b849257c8c5e7c0a7770d1ed3f285e3ad9bea0",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-13T20:53:21.848Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-c963e55d9695ae45",
@@ -425,7 +642,14 @@
       "baseSha": "a7c93343fce84b392e77143f642fa222cc660daf",
       "assessmentDigest": "73b060617e3c6a3a9fb2bab98d734287e704f6985b7f78be36cdfc224debb844",
       "recordedAt": "2026-12-13T20:53:21.848Z",
-      "supersededAt": "2026-12-14T01:24:32.240Z"
+      "supersededAt": "2026-12-14T01:24:32.240Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "model_request_failed",
+      "queueBaseSha": "a7c93343fce84b392e77143f642fa222cc660daf",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-14T01:24:32.240Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-ab236aadaf0a7663",
@@ -443,7 +667,14 @@
       "baseSha": "71be63d30095061aeb00e26c4c408dd6e466d4a0",
       "assessmentDigest": "73b060617e3c6a3a9fb2bab98d734287e704f6985b7f78be36cdfc224debb844",
       "recordedAt": "2026-12-14T01:24:32.240Z",
-      "supersededAt": "2026-12-14T16:24:11.086Z"
+      "supersededAt": "2026-12-14T16:24:11.086Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "model_request_failed",
+      "queueBaseSha": "71be63d30095061aeb00e26c4c408dd6e466d4a0",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-14T16:24:11.086Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-a9a238bd4bd14243",
@@ -461,7 +692,14 @@
       "baseSha": "d79c619cb1f921a3e174ac58203a397820a971a3",
       "assessmentDigest": "73b060617e3c6a3a9fb2bab98d734287e704f6985b7f78be36cdfc224debb844",
       "recordedAt": "2026-12-14T16:24:11.086Z",
-      "supersededAt": "2026-12-15T00:30:06.486Z"
+      "supersededAt": "2026-12-15T00:30:06.486Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "stale_mission_base_sha",
+      "queueBaseSha": "84a87d911e929c1e2c88c33c35dd6f2adae026d3",
+      "queueAttempts": 1,
+      "finishedAt": "2026-12-15T00:30:06.486Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-4c7a5bc12f031745",
@@ -479,7 +717,17 @@
       "baseSha": "204ee45825733c18e858a2b2225ae088dd1562c6",
       "assessmentDigest": "73b060617e3c6a3a9fb2bab98d734287e704f6985b7f78be36cdfc224debb844",
       "recordedAt": "2026-12-15T00:30:06.486Z",
-      "supersededAt": "2026-12-15T10:20:40.283Z"
+      "supersededAt": "2026-12-15T10:20:40.283Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "model_output_not_json",
+      "queueLastDiagnostics": {
+        "stage": "model_response_format_retry"
+      },
+      "queueBaseSha": "204ee45825733c18e858a2b2225ae088dd1562c6",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-15T10:20:40.283Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-d65babdb4b7c4e60",
@@ -497,7 +745,14 @@
       "baseSha": "2d4b553639461ddbd5d925f3f1bd96f5d1553034",
       "assessmentDigest": "73b060617e3c6a3a9fb2bab98d734287e704f6985b7f78be36cdfc224debb844",
       "recordedAt": "2026-12-15T10:20:40.283Z",
-      "supersededAt": "2026-12-15T10:47:14.915Z"
+      "supersededAt": "2026-12-15T10:47:14.915Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "stale_mission_base_sha",
+      "queueBaseSha": "2d4b553639461ddbd5d925f3f1bd96f5d1553034",
+      "queueAttempts": 1,
+      "finishedAt": "2026-12-15T10:47:14.915Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-c3b3e1f8f9546f26",
@@ -515,7 +770,18 @@
       "baseSha": "768a1a259f14bee810524a7a52c86f81332c8d0f",
       "assessmentDigest": "73b060617e3c6a3a9fb2bab98d734287e704f6985b7f78be36cdfc224debb844",
       "recordedAt": "2026-12-15T10:47:14.915Z",
-      "supersededAt": "2026-12-15T10:55:12.526Z"
+      "supersededAt": "2026-12-15T10:55:12.526Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "model_output_invalid",
+      "queueLastDiagnostics": {
+        "stage": "model_response_extraction",
+        "responseLength": 441753
+      },
+      "queueBaseSha": "768a1a259f14bee810524a7a52c86f81332c8d0f",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-15T10:55:12.526Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-1415240aee99f760",
@@ -533,7 +799,48 @@
       "baseSha": "442ce44794ed1c9bc79cc7f99d163b39a39ea0ac",
       "assessmentDigest": "133fbdb6007eb0e5e3a056839d73642d3d8d492753b89cd73a60387107d6432b",
       "recordedAt": "2026-12-15T10:55:12.526Z",
-      "supersededAt": "2026-12-15T13:05:20.501Z"
+      "supersededAt": "2026-12-15T13:05:20.501Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "isolated_test_suite_not_verified_pass",
+      "queueLastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "evidence": {
+          "valid": true,
+          "passed": false,
+          "summary": {
+            "total": 11,
+            "suites": 0,
+            "passed": 0,
+            "failed": 11,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "failureClass": "test_failure_unclassified",
+          "failedTests": [
+            "mode is preflight-0001",
+            "mode is preflight-0002",
+            "mode is verify-0001",
+            "mode is verify-0002",
+            "accountId is set",
+            "databaseId is set",
+            "objects returns an array"
+          ]
+        },
+        "stdoutHead": "TAP version 13 # Subtest: mode is preflight-0001 not ok 1 - mode is preflight-0001 --- duration_ms: 3.255468 type: 'test' location: '/workspace/scripts/intelligence-production-d1-check.test.mjs:4:1' failureType: 'testCodeFailure' error: 'Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN GitHub Actions secret.' code: 'ERR_TEST_FAILURE' stack: |- file:///workspace/scripts/intelligence-production-d1-check.mjs:8:9 ModuleJob.run (node:internal/modules/esm/module_job:343:25) async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) async TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:5:18) async Test.run (node:internal/test_ru",
+        "stdoutTail": "lureType: 'testCodeFailure' error: 'Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN GitHub Actions secret.' code: 'ERR_TEST_FAILURE' stack: |- file:///workspace/scripts/intelligence-production-d1-check.mjs:8:9 ModuleJob.run (node:internal/modules/esm/module_job:343:25) async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) async TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:5:18) async Test.run (node:internal/test_runner/test:1054:7) async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3) ... 1..11 # tests 11 # suites 0 # pass 0 # fail 11 # cancelled 0 # skipped 0 # todo 0 # duration_ms 66.742295",
+        "stderrHead": "",
+        "stderrTail": "",
+        "stdoutExcerpt": "TAP version 13 # Subtest: mode is preflight-0001 not ok 1 - mode is preflight-0001 --- duration_ms: 3.255468 type: 'test' location: '/workspace/scripts/intelligence-production-d1-check.test.mjs:4:1' failureType: 'testCodeFailure' error: 'Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN GitHub Actions secret.' code: 'ERR_TEST_FAILURE' stack: |- file:///workspace/scripts/intelligence-production-d1-check.mjs:8:9 ModuleJob.run (node:internal/modules/esm/module_job:343:25) async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) async TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:5:18) async Test.run (node:internal/test_ru …[middle omitted]… lureType: 'testCodeFailure' error: 'Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN GitHub Actions secret.' code: 'ERR_TEST_FAILURE' stack: |- file:///workspace/scripts/intelligence-production-d1-check.mjs:8:9 ModuleJob.run (node:internal/modules/esm/module_job:343:25) async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) async TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:5:18) async Test.run (node:internal/test_runner/test:1054:7) async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3) ... 1..11 # tests 11 # suites 0 # pass 0 # fail 11 # cancelled 0 # skipped 0 # todo 0 # duration_ms 66.742295",
+        "stderrExcerpt": ""
+      },
+      "queueBaseSha": "442ce44794ed1c9bc79cc7f99d163b39a39ea0ac",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-15T13:05:20.501Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-db4d33f4e757ae31",
@@ -546,11 +853,50 @@
       "lane": "ai_assisted",
       "requiresAI": true,
       "executable": false,
-      "status": "awaiting_ai_quota",
+      "status": "failed",
       "reason": "bounded_worker_ai_test_authoring_lane_available_plan_remains_non_executable",
       "baseSha": "529cf59bcabc0bfabc632ab41c4d9559fd15bf0b",
       "assessmentDigest": "d2dc9da5b1c7602e0386731f0883cb2157b228edbedc5e620619c25dabc967b1",
-      "recordedAt": "2026-12-15T13:05:20.501Z"
+      "recordedAt": "2026-12-15T13:05:20.501Z",
+      "queueStatus": "failed",
+      "queueUpdatedAt": "2026-12-15T13:06:52.579Z",
+      "queueLastError": "isolated_test_suite_not_verified_pass",
+      "queueLastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "evidence": {
+          "valid": true,
+          "passed": false,
+          "summary": {
+            "total": 6,
+            "suites": 0,
+            "passed": 0,
+            "failed": 6,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "failureClass": "test_failure_unclassified",
+          "failedTests": [
+            "mode is preflight-0001",
+            "mode is preflight-0002",
+            "mode is verify-0001",
+            "mode is verify-0002",
+            "accountId is set"
+          ]
+        },
+        "stdoutHead": "TAP version 13 # Subtest: mode is preflight-0001 not ok 1 - mode is preflight-0001 --- duration_ms: 0.711587 type: 'test' location: '/workspace/scripts/intelligence-production-d1-check.test.mjs:4:1' failureType: 'testCodeFailure' error: 'require is not defined' code: 'ERR_TEST_FAILURE' name: 'ReferenceError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:5:18) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.start (node:internal/test_runner/test:944:17) startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17) ... # Subtest: mode is preflight-0002 not ok 2 - mode is prefli",
+        "stdoutTail": "uction-d1-check.test.mjs:34:1' failureType: 'testCodeFailure' error: 'require is not defined' code: 'ERR_TEST_FAILURE' name: 'ReferenceError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:35:18) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.processPendingSubtests (node:internal/test_runner/test:744:18) Test.postRun (node:internal/test_runner/test:1173:19) Test.run (node:internal/test_runner/test:1101:12) async Test.processPendingSubtests (node:internal/test_runner/test:744:7) ... 1..6 # tests 6 # suites 0 # pass 0 # fail 6 # cancelled 0 # skipped 0 # todo 0 # duration_ms 56.076568",
+        "stderrHead": "",
+        "stderrTail": "",
+        "stdoutExcerpt": "TAP version 13 # Subtest: mode is preflight-0001 not ok 1 - mode is preflight-0001 --- duration_ms: 0.711587 type: 'test' location: '/workspace/scripts/intelligence-production-d1-check.test.mjs:4:1' failureType: 'testCodeFailure' error: 'require is not defined' code: 'ERR_TEST_FAILURE' name: 'ReferenceError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:5:18) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.start (node:internal/test_runner/test:944:17) startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17) ... # Subtest: mode is preflight-0002 not ok 2 - mode is prefli …[middle omitted]… uction-d1-check.test.mjs:34:1' failureType: 'testCodeFailure' error: 'require is not defined' code: 'ERR_TEST_FAILURE' name: 'ReferenceError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:35:18) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.processPendingSubtests (node:internal/test_runner/test:744:18) Test.postRun (node:internal/test_runner/test:1173:19) Test.run (node:internal/test_runner/test:1101:12) async Test.processPendingSubtests (node:internal/test_runner/test:744:7) ... 1..6 # tests 6 # suites 0 # pass 0 # fail 6 # cancelled 0 # skipped 0 # todo 0 # duration_ms 56.076568",
+        "stderrExcerpt": ""
+      },
+      "queueBaseSha": "529cf59bcabc0bfabc632ab41c4d9559fd15bf0b",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-15T13:06:52.579Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-2630527b821cca2b",
@@ -568,7 +914,44 @@
       "baseSha": "2a6f2d774eea8b06ba28745b4bd972882600fccb",
       "assessmentDigest": "0884f931eeac541032248321df1565eab35b8f0bb2d82bc0b5158fba09798f52",
       "recordedAt": "2026-12-15T14:55:04.262Z",
-      "supersededAt": "2026-12-15T15:11:08.596Z"
+      "supersededAt": "2026-12-15T15:11:08.596Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "isolated_test_suite_not_verified_pass",
+      "queueLastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "evidence": {
+          "valid": true,
+          "passed": false,
+          "summary": {
+            "total": 5,
+            "suites": 0,
+            "passed": 2,
+            "failed": 3,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "failureClass": "assertion",
+          "failedTests": [
+            "buildDeterministicRepairBatch returns invalid_or_duplicate_batch_target for invalid file",
+            "buildDeterministicRepairBatch returns invalid_or_duplicate_batch_target for duplicate file",
+            "buildDeterministicRepairBatch returns valid result for 2 files"
+          ]
+        },
+        "stdoutHead": "TAP version 13 # Subtest: buildDeterministicRepairBatch returns invalid_batch_file_count for less than 2 files ok 1 - buildDeterministicRepairBatch returns invalid_batch_file_count for less than 2 files --- duration_ms: 1.668919 type: 'test' ... # Subtest: buildDeterministicRepairBatch returns invalid_batch_file_count for more than 4 files ok 2 - buildDeterministicRepairBatch returns invalid_batch_file_count for more than 4 files --- duration_ms: 0.258313 type: 'test' ... # Subtest: buildDeterministicRepairBatch returns invalid_or_duplicate_batch_target for invalid file not ok 3 - buildDeterministicRepairBatch returns invalid_or_duplicate_batch_target for invalid file --- duration_ms: 2.2248",
+        "stdoutTail": "to be strictly equal: false !== true code: 'ERR_ASSERTION' name: 'AssertionError' expected: true actual: false operator: 'strictEqual' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-deterministic-repair-batch.test.mjs:31:10) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.processPendingSubtests (node:internal/test_runner/test:744:18) Test.postRun (node:internal/test_runner/test:1173:19) Test.run (node:internal/test_runner/test:1101:12) async Test.processPendingSubtests (node:internal/test_runner/test:744:7) ... 1..5 # tests 5 # suites 0 # pass 2 # fail 3 # cancelled 0 # skipped 0 # todo 0 # duration_ms 94.851325",
+        "stderrHead": "",
+        "stderrTail": "",
+        "stdoutExcerpt": "TAP version 13 # Subtest: buildDeterministicRepairBatch returns invalid_batch_file_count for less than 2 files ok 1 - buildDeterministicRepairBatch returns invalid_batch_file_count for less than 2 files --- duration_ms: 1.668919 type: 'test' ... # Subtest: buildDeterministicRepairBatch returns invalid_batch_file_count for more than 4 files ok 2 - buildDeterministicRepairBatch returns invalid_batch_file_count for more than 4 files --- duration_ms: 0.258313 type: 'test' ... # Subtest: buildDeterministicRepairBatch returns invalid_or_duplicate_batch_target for invalid file not ok 3 - buildDeterministicRepairBatch returns invalid_or_duplicate_batch_target for invalid file --- duration_ms: 2.2248 …[middle omitted]… to be strictly equal: false !== true code: 'ERR_ASSERTION' name: 'AssertionError' expected: true actual: false operator: 'strictEqual' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-deterministic-repair-batch.test.mjs:31:10) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.processPendingSubtests (node:internal/test_runner/test:744:18) Test.postRun (node:internal/test_runner/test:1173:19) Test.run (node:internal/test_runner/test:1101:12) async Test.processPendingSubtests (node:internal/test_runner/test:744:7) ... 1..5 # tests 5 # suites 0 # pass 2 # fail 3 # cancelled 0 # skipped 0 # todo 0 # duration_ms 94.851325",
+        "stderrExcerpt": ""
+      },
+      "queueBaseSha": "2a6f2d774eea8b06ba28745b4bd972882600fccb",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-15T15:11:08.596Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-3a020b188252b0ab",
@@ -581,11 +964,46 @@
       "lane": "ai_assisted",
       "requiresAI": true,
       "executable": false,
-      "status": "awaiting_ai_quota",
+      "status": "failed",
       "reason": "bounded_worker_ai_test_authoring_lane_available_plan_remains_non_executable",
       "baseSha": "28e5aba7cfd865c85862db34169a24a59f05411e",
       "assessmentDigest": "ffd495804ff0cf850f23811c792c67dc45606ab9ec7ba58e01955a3491218088",
-      "recordedAt": "2026-12-15T15:11:08.596Z"
+      "recordedAt": "2026-12-15T15:11:08.596Z",
+      "queueStatus": "failed",
+      "queueUpdatedAt": "2026-12-15T15:12:35.120Z",
+      "queueLastError": "isolated_test_suite_not_verified_pass",
+      "queueLastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "evidence": {
+          "valid": true,
+          "passed": false,
+          "summary": {
+            "total": 1,
+            "suites": 0,
+            "passed": 0,
+            "failed": 1,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "failureClass": "syntax",
+          "failedTests": [
+            "scripts/intelligence-deterministic-repair-batch.test.mjs"
+          ]
+        },
+        "stdoutHead": "TAP version 13 # file:///workspace/scripts/intelligence-deterministic-repair-batch.test.mjs:17 # test('buildDeterministicRepairBatch returns invalid_or_duplicate_batch_target for invalid file', ()n+ const result = buildDeterministicRepairBatch({ files: [{ invalid: 'file' }] }); # ^ # SyntaxError: Unexpected token [REDACTED] # at compileSourceTextModule (node:internal/modules/esm/utils:346:16) # at ModuleLoader.moduleStrategy (node:internal/modules/esm/translators:110:18) # at \\#translate (node:internal/modules/esm/loader:559:20) # at afterLoad (node:internal/modules/esm/loader:612:29) # at ModuleLoader.loadAndTranslate (node:internal/modules/esm/loader:617:12) # at \\#createModuleJob (node:in",
+        "stdoutTail": "Result (node:internal/modules/esm/loader:353:34) # at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:321:41) # at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:25) # Node.js v22.23.5 # Subtest: scripts/intelligence-deterministic-repair-batch.test.mjs not ok 1 - scripts/intelligence-deterministic-repair-batch.test.mjs --- duration_ms: 38.346281 type: 'test' location: '/workspace/scripts/intelligence-deterministic-repair-batch.test.mjs:1:1' failureType: 'testCodeFailure' exitCode: 1 signal: ~ error: 'test failed' code: 'ERR_TEST_FAILURE' ... 1..1 # tests 1 # suites 0 # pass 0 # fail 1 # cancelled 0 # skipped 0 # todo 0 # duration_ms 51.196904",
+        "stderrHead": "",
+        "stderrTail": "",
+        "stdoutExcerpt": "TAP version 13 # file:///workspace/scripts/intelligence-deterministic-repair-batch.test.mjs:17 # test('buildDeterministicRepairBatch returns invalid_or_duplicate_batch_target for invalid file', ()n+ const result = buildDeterministicRepairBatch({ files: [{ invalid: 'file' }] }); # ^ # SyntaxError: Unexpected token [REDACTED] # at compileSourceTextModule (node:internal/modules/esm/utils:346:16) # at ModuleLoader.moduleStrategy (node:internal/modules/esm/translators:110:18) # at \\#translate (node:internal/modules/esm/loader:559:20) # at afterLoad (node:internal/modules/esm/loader:612:29) # at ModuleLoader.loadAndTranslate (node:internal/modules/esm/loader:617:12) # at \\#createModuleJob (node:in …[middle omitted]… Result (node:internal/modules/esm/loader:353:34) # at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:321:41) # at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:25) # Node.js v22.23.5 # Subtest: scripts/intelligence-deterministic-repair-batch.test.mjs not ok 1 - scripts/intelligence-deterministic-repair-batch.test.mjs --- duration_ms: 38.346281 type: 'test' location: '/workspace/scripts/intelligence-deterministic-repair-batch.test.mjs:1:1' failureType: 'testCodeFailure' exitCode: 1 signal: ~ error: 'test failed' code: 'ERR_TEST_FAILURE' ... 1..1 # tests 1 # suites 0 # pass 0 # fail 1 # cancelled 0 # skipped 0 # todo 0 # duration_ms 51.196904",
+        "stderrExcerpt": ""
+      },
+      "queueBaseSha": "28e5aba7cfd865c85862db34169a24a59f05411e",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-15T15:12:35.120Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-a761b3ac1309f9bb",
@@ -639,7 +1057,14 @@
       "baseSha": "d0fd87e45739cbb65b88ce686ace67a823ff4c99",
       "assessmentDigest": "4b18afd686268ba4f1a410e77a9047466d28bf11e086ac9b4aebae10d27e2050",
       "recordedAt": "2026-12-15T16:36:00.860Z",
-      "supersededAt": "2026-12-15T17:28:51.594Z"
+      "supersededAt": "2026-12-15T17:28:51.594Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "stale_mission_base_sha",
+      "queueBaseSha": "d0fd87e45739cbb65b88ce686ace67a823ff4c99",
+      "queueAttempts": 1,
+      "finishedAt": "2026-12-15T17:28:51.594Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-67c414253ef834a3",
@@ -657,7 +1082,48 @@
       "baseSha": "fb26207ceef56a116a97e8145f56b361de46d984",
       "assessmentDigest": "4b18afd686268ba4f1a410e77a9047466d28bf11e086ac9b4aebae10d27e2050",
       "recordedAt": "2026-12-15T17:28:51.594Z",
-      "supersededAt": "2026-12-18T01:01:34.879Z"
+      "supersededAt": "2026-12-18T01:01:34.879Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "isolated_test_suite_not_verified_pass",
+      "queueLastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "evidence": {
+          "valid": true,
+          "passed": false,
+          "summary": {
+            "total": 8,
+            "suites": 0,
+            "passed": 0,
+            "failed": 8,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "failureClass": "test_failure_unclassified",
+          "failedTests": [
+            "requestFailureStage returns correct stage for /agent/v1/tasks/next",
+            "requestFailureStage returns correct stage for /agent/v1/patch-proposals/generate",
+            "requestFailureStage returns correct stage for /agent/v1/tasks/<id>/result",
+            "requestFailureStage returns default stage for unknown path",
+            "runQualityChecks runs all quality checks",
+            "runRepositoryTests returns blocked status for invalid baseSha",
+            "generatePatchProposal returns blocked status for invalid repair route"
+          ]
+        },
+        "stdoutHead": "TAP version 13 # Subtest: requestFailureStage returns correct stage for /agent/v1/tasks/next not ok 1 - requestFailureStage returns correct stage for /agent/v1/tasks/next --- duration_ms: 1.201204 type: 'test' location: '/workspace/scripts/intelligence-agent.test.mjs:4:1' failureType: 'testCodeFailure' error: 'requestFailureStage is not defined' code: 'ERR_TEST_FAILURE' name: 'ReferenceError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-agent.test.mjs:5:10) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.start (node:internal/test_runner/test:944:17) startSubtestAfterBootstrap (node:internal/test_runner/harness",
+        "stdoutTail": "kspace/scripts/intelligence-agent.test.mjs:38:1' failureType: 'testCodeFailure' error: 'main is not defined' code: 'ERR_TEST_FAILURE' name: 'ReferenceError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-agent.test.mjs:40:3) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.processPendingSubtests (node:internal/test_runner/test:744:18) Test.postRun (node:internal/test_runner/test:1173:19) Test.run (node:internal/test_runner/test:1101:12) async Test.processPendingSubtests (node:internal/test_runner/test:744:7) ... 1..8 # tests 8 # suites 0 # pass 0 # fail 8 # cancelled 0 # skipped 0 # todo 0 # duration_ms 86.136278",
+        "stderrHead": "",
+        "stderrTail": "",
+        "stdoutExcerpt": "TAP version 13 # Subtest: requestFailureStage returns correct stage for /agent/v1/tasks/next not ok 1 - requestFailureStage returns correct stage for /agent/v1/tasks/next --- duration_ms: 1.201204 type: 'test' location: '/workspace/scripts/intelligence-agent.test.mjs:4:1' failureType: 'testCodeFailure' error: 'requestFailureStage is not defined' code: 'ERR_TEST_FAILURE' name: 'ReferenceError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-agent.test.mjs:5:10) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.start (node:internal/test_runner/test:944:17) startSubtestAfterBootstrap (node:internal/test_runner/harness …[middle omitted]… kspace/scripts/intelligence-agent.test.mjs:38:1' failureType: 'testCodeFailure' error: 'main is not defined' code: 'ERR_TEST_FAILURE' name: 'ReferenceError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-agent.test.mjs:40:3) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.processPendingSubtests (node:internal/test_runner/test:744:18) Test.postRun (node:internal/test_runner/test:1173:19) Test.run (node:internal/test_runner/test:1101:12) async Test.processPendingSubtests (node:internal/test_runner/test:744:7) ... 1..8 # tests 8 # suites 0 # pass 0 # fail 8 # cancelled 0 # skipped 0 # todo 0 # duration_ms 86.136278",
+        "stderrExcerpt": ""
+      },
+      "queueBaseSha": "fb26207ceef56a116a97e8145f56b361de46d984",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-18T01:01:34.879Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-c036253ab5da3017",
@@ -675,7 +1141,42 @@
       "baseSha": "89841423a41f2aa08069e8ce8ce302700bf32635",
       "assessmentDigest": "3333e6c6da39ce7adba71f8fba93bb63105f9802bd413c644074d99d5e68aa2f",
       "recordedAt": "2026-12-15T18:37:26.232Z",
-      "supersededAt": "2026-12-16T23:36:01.394Z"
+      "supersededAt": "2026-12-16T23:36:01.394Z",
+      "queueStatus": "superseded",
+      "queueUpdatedAt": "2026-12-19T16:26:58.119Z",
+      "queueLastError": "isolated_test_suite_not_verified_pass",
+      "queueLastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "evidence": {
+          "valid": true,
+          "passed": false,
+          "summary": {
+            "total": 4,
+            "suites": 0,
+            "passed": 3,
+            "failed": 1,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "failureClass": "test_failure_unclassified",
+          "failedTests": [
+            "readBoundedResponse: valid response"
+          ]
+        },
+        "stdoutHead": "TAP version 13 # Subtest: readBoundedResponse: valid response not ok 1 - readBoundedResponse: valid response --- duration_ms: 1.111305 type: 'test' location: '/workspace/scripts/intelligence-bounded-response.test.mjs:5:1' failureType: 'testCodeFailure' error: 'Response exceeded the configured byte limit.' code: 'ERR_TEST_FAILURE' stack: |- readBoundedResponse (file:///workspace/scripts/intelligence-bounded-response.mjs:11:11) TestContext.<anonymous> (file:///workspace/scripts/intelligence-bounded-response.test.mjs:7:24) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.start (node:internal/test_runner/test:944:17) startSubtestAfterBootstrap",
+        "stdoutTail": "047:25) Test.start (node:internal/test_runner/test:944:17) startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17) ... # Subtest: readBoundedResponse: response exceeds byte limit ok 2 - readBoundedResponse: response exceeds byte limit --- duration_ms: 0.347724 type: 'test' ... # Subtest: readBoundedResponse: invalid maxBytes ok 3 - readBoundedResponse: invalid maxBytes --- duration_ms: 0.127382 type: 'test' ... # Subtest: readBoundedResponse: response body stream unavailable ok 4 - readBoundedResponse: response body stream unavailable --- duration_ms: 0.122965 type: 'test' ... 1..4 # tests 4 # suites 0 # pass 3 # fail 1 # cancelled 0 # skipped 0 # todo 0 # duration_ms 57.842081",
+        "stderrHead": "",
+        "stderrTail": "",
+        "stdoutExcerpt": "TAP version 13 # Subtest: readBoundedResponse: valid response not ok 1 - readBoundedResponse: valid response --- duration_ms: 1.111305 type: 'test' location: '/workspace/scripts/intelligence-bounded-response.test.mjs:5:1' failureType: 'testCodeFailure' error: 'Response exceeded the configured byte limit.' code: 'ERR_TEST_FAILURE' stack: |- readBoundedResponse (file:///workspace/scripts/intelligence-bounded-response.mjs:11:11) TestContext.<anonymous> (file:///workspace/scripts/intelligence-bounded-response.test.mjs:7:24) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.start (node:internal/test_runner/test:944:17) startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17) ... # Subtest: readBoundedResponse: response exceeds byte limit ok 2 - readBoundedResponse: response exceeds byte limit --- duration_ms: 0.347724 type: 'test' ... # Subtest: readBoundedResponse: invalid maxBytes ok 3 - readBoundedResponse: invalid maxBytes --- duration_ms: 0.127382 type: 'test' ... # Subtest: readBoundedResponse: response body stream unavailable ok 4 - readBoundedResponse: response body stream unavailable --- duration_ms: 0.122965 type: 'test' ... 1..4 # tests 4 # suites 0 # pass 3 # fail 1 # cancelled 0 # skipped 0 # todo 0 # duration_ms 57.842081",
+        "stderrExcerpt": ""
+      },
+      "queueBaseSha": "89841423a41f2aa08069e8ce8ce302700bf32635",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-16T23:36:01.394Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-da1651e257c0fad1",
@@ -722,11 +1223,46 @@
       "lane": "ai_assisted",
       "requiresAI": true,
       "executable": false,
-      "status": "awaiting_ai_quota",
+      "status": "failed",
       "reason": "bounded_worker_ai_test_authoring_lane_available_plan_remains_non_executable",
       "baseSha": "541236d3cd41447bc62be60e20d45b79f9940b09",
       "assessmentDigest": "c29724c1611d92fe36d74514ff7923aef7dce78c60503bbeccb1a032daac3380",
-      "recordedAt": "2026-12-16T23:36:01.394Z"
+      "recordedAt": "2026-12-16T23:36:01.394Z",
+      "queueStatus": "failed",
+      "queueUpdatedAt": "2026-12-16T23:37:07.469Z",
+      "queueLastError": "isolated_test_suite_not_verified_pass",
+      "queueLastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "evidence": {
+          "valid": true,
+          "passed": false,
+          "summary": {
+            "total": 4,
+            "suites": 0,
+            "passed": 3,
+            "failed": 1,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "failureClass": "test_failure_unclassified",
+          "failedTests": [
+            "readBoundedResponse: valid response"
+          ]
+        },
+        "stdoutHead": "TAP version 13 # Subtest: readBoundedResponse: valid response not ok 1 - readBoundedResponse: valid response --- duration_ms: 1.331272 type: 'test' location: '/workspace/scripts/intelligence-bounded-response.test.mjs:5:1' failureType: 'testCodeFailure' error: 'Response exceeded the configured byte limit.' code: 'ERR_TEST_FAILURE' stack: |- readBoundedResponse (file:///workspace/scripts/intelligence-bounded-response.mjs:11:11) TestContext.<anonymous> (file:///workspace/scripts/intelligence-bounded-response.test.mjs:7:24) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.start (node:internal/test_runner/test:944:17) startSubtestAfterBootstrap",
+        "stdoutTail": "047:25) Test.start (node:internal/test_runner/test:944:17) startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17) ... # Subtest: readBoundedResponse: response exceeds byte limit ok 2 - readBoundedResponse: response exceeds byte limit --- duration_ms: 0.393778 type: 'test' ... # Subtest: readBoundedResponse: invalid maxBytes ok 3 - readBoundedResponse: invalid maxBytes --- duration_ms: 0.175895 type: 'test' ... # Subtest: readBoundedResponse: response body stream unavailable ok 4 - readBoundedResponse: response body stream unavailable --- duration_ms: 0.149347 type: 'test' ... 1..4 # tests 4 # suites 0 # pass 3 # fail 1 # cancelled 0 # skipped 0 # todo 0 # duration_ms 73.999083",
+        "stderrHead": "",
+        "stderrTail": "",
+        "stdoutExcerpt": "TAP version 13 # Subtest: readBoundedResponse: valid response not ok 1 - readBoundedResponse: valid response --- duration_ms: 1.331272 type: 'test' location: '/workspace/scripts/intelligence-bounded-response.test.mjs:5:1' failureType: 'testCodeFailure' error: 'Response exceeded the configured byte limit.' code: 'ERR_TEST_FAILURE' stack: |- readBoundedResponse (file:///workspace/scripts/intelligence-bounded-response.mjs:11:11) TestContext.<anonymous> (file:///workspace/scripts/intelligence-bounded-response.test.mjs:7:24) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.start (node:internal/test_runner/test:944:17) startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17) ... # Subtest: readBoundedResponse: response exceeds byte limit ok 2 - readBoundedResponse: response exceeds byte limit --- duration_ms: 0.393778 type: 'test' ... # Subtest: readBoundedResponse: invalid maxBytes ok 3 - readBoundedResponse: invalid maxBytes --- duration_ms: 0.175895 type: 'test' ... # Subtest: readBoundedResponse: response body stream unavailable ok 4 - readBoundedResponse: response body stream unavailable --- duration_ms: 0.149347 type: 'test' ... 1..4 # tests 4 # suites 0 # pass 3 # fail 1 # cancelled 0 # skipped 0 # todo 0 # duration_ms 73.999083",
+        "stderrExcerpt": ""
+      },
+      "queueBaseSha": "541236d3cd41447bc62be60e20d45b79f9940b09",
+      "queueAttempts": 0,
+      "finishedAt": "2026-12-16T23:37:07.469Z",
+      "reconciledAt": "2026-12-19T16:26:58.119Z"
     },
     {
       "id": "evolution-62f7928868b81588",

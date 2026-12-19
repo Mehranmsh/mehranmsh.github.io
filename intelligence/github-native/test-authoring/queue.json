@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-16T23:37:07.469Z",
-  "missions": [
+  "updatedAt": "2026-12-19T16:26:58.119Z",
+  "missions": [],
+  "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
       "backlogId": "test_coverage_525988ab02e6",
@@ -10,12 +11,16 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-13T06:09:18.008Z",
-      "updatedAt": "2026-12-13T06:42:30.959Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "stale_mission_base_sha",
-      "finishedAt": "2026-12-13T06:42:30.959Z"
+      "finishedAt": "2026-12-13T06:52:54.661Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-c463e26ae890da15",
@@ -25,12 +30,16 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-13T06:53:45.496Z",
-      "updatedAt": "2026-12-13T06:54:25.933Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "source_fetch_failed",
-      "finishedAt": "2026-12-13T06:54:25.933Z"
+      "finishedAt": "2026-12-13T09:49:46.661Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-b0d17d719a837ecf",
@@ -40,12 +49,16 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-13T09:50:06.650Z",
-      "updatedAt": "2026-12-13T09:51:12.866Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "truncated_hunk",
-      "finishedAt": "2026-12-13T09:51:12.866Z"
+      "finishedAt": "2026-12-13T10:40:33.553Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-6ff67b93dc704d01",
@@ -55,12 +68,16 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-13T10:41:05.668Z",
-      "updatedAt": "2026-12-13T10:41:54.783Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "truncated_hunk",
-      "finishedAt": "2026-12-13T10:41:54.783Z"
+      "finishedAt": "2026-12-13T10:52:02.454Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-393e4125efaa2a53",
@@ -70,12 +87,16 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-13T10:52:34.415Z",
-      "updatedAt": "2026-12-13T10:53:17.254Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "invalid_hunk_header",
-      "finishedAt": "2026-12-13T10:53:17.254Z"
+      "finishedAt": "2026-12-13T11:22:33.658Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-68869bdc65c98c9c",
@@ -85,12 +106,16 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-13T11:22:53.611Z",
-      "updatedAt": "2026-12-13T11:23:35.443Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "isolated_test_suite_not_verified_pass",
-      "finishedAt": "2026-12-13T11:23:35.443Z"
+      "finishedAt": "2026-12-13T11:58:29.826Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-ac03e6bde4d06feb",
@@ -100,10 +125,10 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-13T11:58:49.128Z",
-      "updatedAt": "2026-12-13T11:59:45.899Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "isolated_test_suite_not_verified_pass",
       "lastDiagnostics": {
         "exitCode": 1,
@@ -129,7 +154,11 @@
         "stdoutTail": "ForImport (node:internal/modules/esm/loader:320:38) # at ModuleJob._link (node:internal/modules/esm/module_job:182:49) { # code: 'ERR_MODULE_NOT_FOUND', # url: 'file:///workspace/scripts/scripts/intelligence-production-d1-check.mjs' # } # Node.js v22.23.5 # Subtest: scripts/intelligence-production-d1-check.test.mjs not ok 1 - scripts/intelligence-production-d1-check.test.mjs --- duration_ms: 45.612221 type: 'test' location: '/workspace/scripts/intelligence-production-d1-check.test.mjs:1:1' failureType: 'testCodeFailure' exitCode: 1 signal: ~ error: 'test failed' code: 'ERR_TEST_FAILURE' ... 1..1 # tests 1 # suites 0 # pass 0 # fail 1 # cancelled 0 # skipped 0 # todo 0 # duration_ms 56.736088",
         "stderrTail": ""
       },
-      "finishedAt": "2026-12-13T11:59:45.899Z"
+      "finishedAt": "2026-12-13T12:11:03.833Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-d662e33766651093",
@@ -139,10 +168,10 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-13T12:11:26.970Z",
-      "updatedAt": "2026-12-13T12:12:10.643Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "isolated_test_suite_not_verified_pass",
       "lastDiagnostics": {
         "exitCode": 1,
@@ -168,7 +197,11 @@
         "stdoutTail": " # at async ModuleJob.run (node:internal/modules/esm/module_job:335:5) # at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) # at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5) # Node.js v22.23.5 # Subtest: scripts/intelligence-production-d1-check.test.mjs not ok 1 - scripts/intelligence-production-d1-check.test.mjs --- duration_ms: 42.317441 type: 'test' location: '/workspace/scripts/intelligence-production-d1-check.test.mjs:1:1' failureType: 'testCodeFailure' exitCode: 1 signal: ~ error: 'test failed' code: 'ERR_TEST_FAILURE' ... 1..1 # tests 1 # suites 0 # pass 0 # fail 1 # cancelled 0 # skipped 0 # todo 0 # duration_ms 53.94947",
         "stderrTail": ""
       },
-      "finishedAt": "2026-12-13T12:12:10.643Z"
+      "finishedAt": "2026-12-13T12:29:53.759Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-52446e3aee7ba6ff",
@@ -178,10 +211,10 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-13T12:30:23.379Z",
-      "updatedAt": "2026-12-13T12:31:04.106Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "isolated_test_suite_not_verified_pass",
       "lastDiagnostics": {
         "exitCode": 1,
@@ -207,7 +240,11 @@
         "stdoutTail": "t \\#getJobFromResolveResult (node:internal/modules/esm/loader:353:34) # at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:321:41) # at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:25) # Node.js v22.23.5 # Subtest: scripts/intelligence-production-d1-check.test.mjs not ok 1 - scripts/intelligence-production-d1-check.test.mjs --- duration_ms: 40.366621 type: 'test' location: '/workspace/scripts/intelligence-production-d1-check.test.mjs:1:1' failureType: 'testCodeFailure' exitCode: 1 signal: ~ error: 'test failed' code: 'ERR_TEST_FAILURE' ... 1..1 # tests 1 # suites 0 # pass 0 # fail 1 # cancelled 0 # skipped 0 # todo 0 # duration_ms 52.206772",
         "stderrTail": ""
       },
-      "finishedAt": "2026-12-13T12:31:04.106Z"
+      "finishedAt": "2026-12-13T12:54:21.713Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-eedba8673d9dfaaf",
@@ -217,12 +254,16 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-13T12:55:09.689Z",
-      "updatedAt": "2026-12-13T14:07:21.322Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "stale_mission_base_sha",
-      "finishedAt": "2026-12-13T14:07:21.322Z"
+      "finishedAt": "2026-12-13T14:06:26.902Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-c73415a273b538da",
@@ -232,12 +273,16 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-13T14:06:49.377Z",
       "lastError": "stale_mission_base_sha",
-      "updatedAt": "2026-12-13T14:19:58.299Z",
-      "finishedAt": "2026-12-13T14:19:58.299Z"
+      "updatedAt": "2026-12-19T16:26:58.119Z",
+      "finishedAt": "2026-12-13T14:18:49.147Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-45646a97e5ec6ea1",
@@ -247,12 +292,16 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-13T14:19:19.077Z",
-      "updatedAt": "2026-12-13T14:20:11.191Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "model_output_invalid",
-      "finishedAt": "2026-12-13T14:20:11.190Z"
+      "finishedAt": "2026-12-13T14:30:58.226Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-28365452ba079057",
@@ -262,10 +311,10 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-13T14:31:18.715Z",
-      "updatedAt": "2026-12-13T14:32:11.135Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "isolated_test_suite_not_verified_pass",
       "lastDiagnostics": {
         "exitCode": 1,
@@ -300,7 +349,11 @@
         "stdoutExcerpt": "TAP version 13 # Subtest: mode is one of preflight-0001, preflight-0002, verify-0001, or verify-0002 not ok 1 - mode is one of preflight-0001, preflight-0002, verify-0001, or verify-0002 --- duration_ms: 0.783512 type: 'test' location: '/workspace/scripts/intelligence-production-d1-check.test.mjs:6:1' failureType: 'testCodeFailure' error: 'assert is not a function' code: 'ERR_TEST_FAILURE' name: 'TypeError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:10:5) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.start (node:internal/test_runner/test:944:17) startSubtestAfterBootstrap (node …[middle omitted]… -production-d1-check.test.mjs:51:1' failureType: 'testCodeFailure' error: 'assert is not a function' code: 'ERR_TEST_FAILURE' name: 'TypeError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:54:3) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.processPendingSubtests (node:internal/test_runner/test:744:18) Test.postRun (node:internal/test_runner/test:1173:19) Test.run (node:internal/test_runner/test:1101:12) async Test.processPendingSubtests (node:internal/test_runner/test:744:7) ... 1..7 # tests 7 # suites 0 # pass 1 # fail 6 # cancelled 0 # skipped 0 # todo 0 # duration_ms 56.41367",
         "stderrExcerpt": ""
       },
-      "finishedAt": "2026-12-13T14:32:11.135Z"
+      "finishedAt": "2026-12-13T14:52:20.690Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-c866ae2881cf2152",
@@ -310,16 +363,20 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-13T14:52:44.191Z",
-      "updatedAt": "2026-12-13T14:53:22.850Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "model_output_invalid",
       "lastDiagnostics": {
         "stage": "model_response_extraction",
         "responseLength": 113187
       },
-      "finishedAt": "2026-12-13T14:53:22.850Z"
+      "finishedAt": "2026-12-13T18:09:43.007Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-eb8166db0890c27f",
@@ -329,15 +386,19 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-13T18:10:06.427Z",
-      "updatedAt": "2026-12-13T18:11:04.797Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "model_output_not_json",
       "lastDiagnostics": {
         "stage": "model_response_format_retry"
       },
-      "finishedAt": "2026-12-13T18:11:04.797Z"
+      "finishedAt": "2026-12-13T20:53:21.848Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-c963e55d9695ae45",
@@ -347,12 +408,16 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-13T20:53:43.524Z",
-      "updatedAt": "2026-12-13T20:54:19.055Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "model_request_failed",
-      "finishedAt": "2026-12-13T20:54:19.055Z"
+      "finishedAt": "2026-12-14T01:24:32.240Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-ab236aadaf0a7663",
@@ -362,12 +427,16 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-14T01:24:55.936Z",
-      "updatedAt": "2026-12-14T01:25:32.248Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "model_request_failed",
-      "finishedAt": "2026-12-14T01:25:32.248Z"
+      "finishedAt": "2026-12-14T16:24:11.086Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-a9a238bd4bd14243",
@@ -377,12 +446,16 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 1,
       "queuedAt": "2026-12-14T16:24:40.089Z",
-      "updatedAt": "2026-12-15T00:34:58.141Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "stale_mission_base_sha",
-      "finishedAt": "2026-12-15T00:34:58.141Z"
+      "finishedAt": "2026-12-15T00:30:06.486Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-4c7a5bc12f031745",
@@ -392,15 +465,19 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-15T00:34:27.051Z",
-      "updatedAt": "2026-12-15T00:35:18.580Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "model_output_not_json",
       "lastDiagnostics": {
         "stage": "model_response_format_retry"
       },
-      "finishedAt": "2026-12-15T00:35:18.580Z"
+      "finishedAt": "2026-12-15T10:20:40.283Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-d65babdb4b7c4e60",
@@ -410,12 +487,16 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 1,
       "queuedAt": "2026-12-15T10:25:59.240Z",
-      "updatedAt": "2026-12-15T10:48:09.053Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "stale_mission_base_sha",
-      "finishedAt": "2026-12-15T10:48:09.053Z"
+      "finishedAt": "2026-12-15T10:47:14.915Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-c3b3e1f8f9546f26",
@@ -425,16 +506,20 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-15T10:47:36.081Z",
-      "updatedAt": "2026-12-15T10:48:30.973Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "model_output_invalid",
       "lastDiagnostics": {
         "stage": "model_response_extraction",
         "responseLength": 441753
       },
-      "finishedAt": "2026-12-15T10:48:30.973Z"
+      "finishedAt": "2026-12-15T10:55:12.526Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-1415240aee99f760",
@@ -444,10 +529,10 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-production-d1-check.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-production-d1-check.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-15T11:03:10.531Z",
-      "updatedAt": "2026-12-15T11:04:01.859Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "isolated_test_suite_not_verified_pass",
       "lastDiagnostics": {
         "exitCode": 1,
@@ -483,7 +568,11 @@
         "stdoutExcerpt": "TAP version 13 # Subtest: mode is preflight-0001 not ok 1 - mode is preflight-0001 --- duration_ms: 3.255468 type: 'test' location: '/workspace/scripts/intelligence-production-d1-check.test.mjs:4:1' failureType: 'testCodeFailure' error: 'Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN GitHub Actions secret.' code: 'ERR_TEST_FAILURE' stack: |- file:///workspace/scripts/intelligence-production-d1-check.mjs:8:9 ModuleJob.run (node:internal/modules/esm/module_job:343:25) async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) async TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:5:18) async Test.run (node:internal/test_ru …[middle omitted]… lureType: 'testCodeFailure' error: 'Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN GitHub Actions secret.' code: 'ERR_TEST_FAILURE' stack: |- file:///workspace/scripts/intelligence-production-d1-check.mjs:8:9 ModuleJob.run (node:internal/modules/esm/module_job:343:25) async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) async TestContext.<anonymous> (file:///workspace/scripts/intelligence-production-d1-check.test.mjs:5:18) async Test.run (node:internal/test_runner/test:1054:7) async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3) ... 1..11 # tests 11 # suites 0 # pass 0 # fail 11 # cancelled 0 # skipped 0 # todo 0 # duration_ms 66.742295",
         "stderrExcerpt": ""
       },
-      "finishedAt": "2026-12-15T11:04:01.859Z"
+      "finishedAt": "2026-12-15T13:05:20.501Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-db4d33f4e757ae31",
@@ -540,10 +629,10 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-deterministic-repair-batch.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-deterministic-repair-batch.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-15T14:55:28.453Z",
-      "updatedAt": "2026-12-15T14:56:15.329Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "isolated_test_suite_not_verified_pass",
       "lastDiagnostics": {
         "exitCode": 1,
@@ -575,7 +664,11 @@
         "stdoutExcerpt": "TAP version 13 # Subtest: buildDeterministicRepairBatch returns invalid_batch_file_count for less than 2 files ok 1 - buildDeterministicRepairBatch returns invalid_batch_file_count for less than 2 files --- duration_ms: 1.668919 type: 'test' ... # Subtest: buildDeterministicRepairBatch returns invalid_batch_file_count for more than 4 files ok 2 - buildDeterministicRepairBatch returns invalid_batch_file_count for more than 4 files --- duration_ms: 0.258313 type: 'test' ... # Subtest: buildDeterministicRepairBatch returns invalid_or_duplicate_batch_target for invalid file not ok 3 - buildDeterministicRepairBatch returns invalid_or_duplicate_batch_target for invalid file --- duration_ms: 2.2248 …[middle omitted]… to be strictly equal: false !== true code: 'ERR_ASSERTION' name: 'AssertionError' expected: true actual: false operator: 'strictEqual' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-deterministic-repair-batch.test.mjs:31:10) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.processPendingSubtests (node:internal/test_runner/test:744:18) Test.postRun (node:internal/test_runner/test:1173:19) Test.run (node:internal/test_runner/test:1101:12) async Test.processPendingSubtests (node:internal/test_runner/test:744:7) ... 1..5 # tests 5 # suites 0 # pass 2 # fail 3 # cancelled 0 # skipped 0 # todo 0 # duration_ms 94.851325",
         "stderrExcerpt": ""
       },
-      "finishedAt": "2026-12-15T14:56:15.329Z"
+      "finishedAt": "2026-12-15T15:11:08.596Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-3a020b188252b0ab",
@@ -628,12 +721,16 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-agent.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-agent.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 1,
       "queuedAt": "2026-12-15T16:40:56.340Z",
-      "updatedAt": "2026-12-15T17:29:51.878Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "stale_mission_base_sha",
-      "finishedAt": "2026-12-15T17:29:51.878Z"
+      "finishedAt": "2026-12-15T17:28:51.594Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-67c414253ef834a3",
@@ -643,10 +740,10 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-agent.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-agent.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-15T17:29:16.628Z",
-      "updatedAt": "2026-12-15T17:30:09.007Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "isolated_test_suite_not_verified_pass",
       "lastDiagnostics": {
         "exitCode": 1,
@@ -682,7 +779,11 @@
         "stdoutExcerpt": "TAP version 13 # Subtest: requestFailureStage returns correct stage for /agent/v1/tasks/next not ok 1 - requestFailureStage returns correct stage for /agent/v1/tasks/next --- duration_ms: 1.201204 type: 'test' location: '/workspace/scripts/intelligence-agent.test.mjs:4:1' failureType: 'testCodeFailure' error: 'requestFailureStage is not defined' code: 'ERR_TEST_FAILURE' name: 'ReferenceError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-agent.test.mjs:5:10) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.start (node:internal/test_runner/test:944:17) startSubtestAfterBootstrap (node:internal/test_runner/harness …[middle omitted]… kspace/scripts/intelligence-agent.test.mjs:38:1' failureType: 'testCodeFailure' error: 'main is not defined' code: 'ERR_TEST_FAILURE' name: 'ReferenceError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-agent.test.mjs:40:3) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.processPendingSubtests (node:internal/test_runner/test:744:18) Test.postRun (node:internal/test_runner/test:1173:19) Test.run (node:internal/test_runner/test:1101:12) async Test.processPendingSubtests (node:internal/test_runner/test:744:7) ... 1..8 # tests 8 # suites 0 # pass 0 # fail 8 # cancelled 0 # skipped 0 # todo 0 # duration_ms 86.136278",
         "stderrExcerpt": ""
       },
-      "finishedAt": "2026-12-15T17:30:09.007Z"
+      "finishedAt": "2026-12-18T01:01:34.879Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-c036253ab5da3017",
@@ -692,10 +793,10 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-bounded-response.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-bounded-response.mjs",
       "priority": "medium",
-      "status": "failed",
+      "status": "superseded",
       "attempts": 0,
       "queuedAt": "2026-12-15T18:46:24.381Z",
-      "updatedAt": "2026-12-15T18:47:11.823Z",
+      "updatedAt": "2026-12-19T16:26:58.119Z",
       "lastError": "isolated_test_suite_not_verified_pass",
       "lastDiagnostics": {
         "exitCode": 1,
@@ -725,7 +826,11 @@
         "stdoutExcerpt": "TAP version 13 # Subtest: readBoundedResponse: valid response not ok 1 - readBoundedResponse: valid response --- duration_ms: 1.111305 type: 'test' location: '/workspace/scripts/intelligence-bounded-response.test.mjs:5:1' failureType: 'testCodeFailure' error: 'Response exceeded the configured byte limit.' code: 'ERR_TEST_FAILURE' stack: |- readBoundedResponse (file:///workspace/scripts/intelligence-bounded-response.mjs:11:11) TestContext.<anonymous> (file:///workspace/scripts/intelligence-bounded-response.test.mjs:7:24) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.start (node:internal/test_runner/test:944:17) startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17) ... # Subtest: readBoundedResponse: response exceeds byte limit ok 2 - readBoundedResponse: response exceeds byte limit --- duration_ms: 0.347724 type: 'test' ... # Subtest: readBoundedResponse: invalid maxBytes ok 3 - readBoundedResponse: invalid maxBytes --- duration_ms: 0.127382 type: 'test' ... # Subtest: readBoundedResponse: response body stream unavailable ok 4 - readBoundedResponse: response body stream unavailable --- duration_ms: 0.122965 type: 'test' ... 1..4 # tests 4 # suites 0 # pass 3 # fail 1 # cancelled 0 # skipped 0 # todo 0 # duration_ms 57.842081",
         "stderrExcerpt": ""
       },
-      "finishedAt": "2026-12-15T18:47:11.823Z"
+      "finishedAt": "2026-12-16T23:36:01.394Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     },
     {
       "missionId": "evolution-0c25b350754515c5",
