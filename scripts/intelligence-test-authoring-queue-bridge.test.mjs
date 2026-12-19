@@ -321,6 +321,17 @@ test("rejects duplicate queue identities across active and history records", () 
   assert.equal(result.reason, "test_authoring_duplicate_or_invalid_queue_id");
 });
 
+test("rejects active queue records without a corresponding durable mission", () => {
+  const orphan = {missionId: "evolution-0123456789abcdef", status: "queued"};
+  const result = validateTestAuthoringCrossStoreState(
+    {schemaVersion: 1, missions: []},
+    {schemaVersion: 1, missions: [orphan], history: []}
+  );
+  assert.equal(result.valid, false);
+  assert.equal(result.reason, "test_authoring_active_queue_orphan");
+  assert.equal(result.missionId, orphan.missionId);
+});
+
 
 test("rejects duplicate active and historical queue IDs before compaction can hide them", () => {
   const duplicate = {missionId: "evolution-0123456789abcdef", status: "queued"};
