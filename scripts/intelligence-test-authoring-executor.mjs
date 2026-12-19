@@ -150,6 +150,23 @@ function updateItem(queue,item,status,extra={}) {
   Object.assign(item,extra);
   queue.updatedAt=item.updatedAt;
 }
+export function reconcileAndPersistMissionLifecycle({queuePath,missionStatePath,queue}={}) {
+  if (typeof queuePath !== "string" || !queuePath ||
+      typeof missionStatePath !== "string" || !missionStatePath ||
+      !queue || !Array.isArray(queue.missions)) {
+    throw new Error("test_authoring_lifecycle_persistence_input_invalid");
+  }
+  const missionState = JSON.parse(readFileSync(missionStatePath, "utf8"));
+  if (!missionState || missionState.schemaVersion !== 1 || !Array.isArray(missionState.missions)) {
+    throw new Error("self_evolution_mission_state_invalid");
+  }
+  const reconciliation = reconcileTestAuthoringMissionStatuses(missionState, queue);
+  const consistency = validateTestAuthoringCrossStoreState(missionState, queue);
+  if (!consistency.valid) throw new Error(consistency.reason);
+  persistTestAuthoringQueueAtomically(queuePath, queue);
+  persistSelfEvolutionMissionStateAtomically(missionStatePath, missionState);
+  return {reconciliation, consistency};
+}
 export function reconcileAwaitingMergeMissions(queue, { getPullRequest } = {}) {
   if (!queue || !Array.isArray(queue.missions) || typeof getPullRequest !== "function") {
     throw new Error("test_authoring_reconciliation_input_invalid");
@@ -353,7 +370,11 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     }
   });
   if (reconcileOnly === true) {
-    persistQueue(queuePath,queue);
+    if (missionStatePath) {
+      reconcileAndPersistMissionLifecycle({queuePath,missionStatePath,queue});
+    } else {
+      persistQueue(queuePath,queue);
+    }
     return {success:true,skipped:true,reason:"pr_lifecycle_reconciliation_only",reconciled:[...reconciledQueued,...reconciled],expiredLeaseRecovery};
   }
   let item, staleMissionIds=[], leaseRecovery={activeMissionIds:[],invalidLeaseMissionIds:[],recoveredMissionIds:[]};
