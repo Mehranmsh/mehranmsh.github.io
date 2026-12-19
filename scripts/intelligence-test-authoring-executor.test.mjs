@@ -291,3 +291,17 @@ test("does not reclaim a live lease or an invalid lease without evidence", () =>
   assert.equal(queue.missions[0].status, "leased");
   assert.equal(queue.missions[1].status, "leased");
 });
+
+test("returns lease recovery details when selection is blocked by a live lease", () => {
+  const queue = {schemaVersion: 1, missions: [{
+    missionId: "evolution-1234567890abcdef", baseSha: SHA, status: "leased",
+    leaseToken: "live-token", leaseRunId: "run-live",
+    leaseExpiresAt: "2026-12-19T00:10:00.000Z"
+  }], history: []};
+  const result = selectNextTestAuthoringMission(queue, SHA, {
+    now: Date.parse("2026-12-19T00:00:00.000Z")
+  });
+  assert.equal(result.item, null);
+  assert.deepEqual(result.leaseRecovery.activeMissionIds, ["evolution-1234567890abcdef"]);
+  assert.deepEqual(result.leaseRecovery.invalidLeaseMissionIds, []);
+});
