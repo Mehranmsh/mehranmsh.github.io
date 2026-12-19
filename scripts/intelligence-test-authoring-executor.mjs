@@ -343,7 +343,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
   const expiredLeaseRecovery = recoverExpiredTestAuthoringLeases(queue);
   const persistLifecycle = () => missionStatePath
     ? reconcileAndPersistMissionLifecycle({queuePath,missionStatePath,queue})
-    : persistLifecycle();
+    : persistQueue(queuePath,queue);
   if (missionStatePath) {
     const missionState = JSON.parse(readFileSync(missionStatePath, "utf8"));
     if (!missionState || missionState.schemaVersion !== 1 || !Array.isArray(missionState.missions)) {
