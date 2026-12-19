@@ -82,7 +82,13 @@
       "targetPath": "scripts/intelligence-github-native-tick.mjs"
     }
   ],
-  "status": "queued",
+  "status": "failed",
   "d1_required": false,
-  "ai_required": false
+  "ai_required": false,
+  "outcome": {
+    "success": false,
+    "error": "stale_mission_base_sha",
+    "stale_against_base_sha": "d64594fcc54933ab10d2937dcda72dce4b167bc2",
+    "failed_at": "2026-12-19T19:01:21.278Z"
+  }
 }
