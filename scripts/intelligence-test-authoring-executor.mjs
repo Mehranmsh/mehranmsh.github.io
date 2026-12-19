@@ -338,8 +338,15 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
           "- Mission: \`"+item.missionId+"\`","- Immutable base: \`"+baseSha+"\`",
           "- Verified orphan branch head: \`"+verified.headSha+"\`",
           "- Test target: \`"+item.targetPath+"\`","- Patch policy: single-parent, exact-base, additive-only test-file change",
+          "- Isolated tests: "+testEvidence.summary.passed+" passed, "+testEvidence.summary.failed+" failed.",
           "- Existing remote branch was verified; it was not overwritten."
-        ].join("\n")],{timeout:60000});
+        ].join("\n")],{timeout:60000,allowFailure:true});
+      if(pr.status!==0) {
+        const deferred=new Error("orphan_recovery_pr_creation_deferred");
+        deferred.code="orphan_recovery_pr_creation_deferred";
+        deferred.deferred=true;
+        throw deferred;
+      }
       const url=String(pr.stdout||"").trim();
       if(!/^https:\/\/github\.com\/Mehranmsh\/mehranmsh\.github\.io\/pull\/\d+$/.test(url))
         throw new Error("orphan_recovery_pr_url_invalid");
