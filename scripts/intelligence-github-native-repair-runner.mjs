@@ -647,6 +647,17 @@ function validateRepairCheckpoint(entry, checkpoint) {
       !Number.isSafeInteger(checkpoint.tests_passed) || checkpoint.tests_passed < 1) {
     throw new Error("repair_checkpoint_invalid");
   }
+  if (checkpoint.test_summary !== undefined) {
+    const evidence = checkpoint.test_summary;
+    const counters = ["total", "suites", "passed", "failed", "cancelled", "skipped", "todo"];
+    if (!evidence || typeof evidence !== "object" || Array.isArray(evidence) ||
+        counters.some(key => !Number.isSafeInteger(evidence[key]) || evidence[key] < 0) ||
+        evidence.total !== evidence.passed + evidence.failed + evidence.cancelled + evidence.skipped + evidence.todo ||
+        evidence.passed !== checkpoint.tests_passed || evidence.total < 1 ||
+        evidence.failed !== 0 || evidence.cancelled !== 0 || evidence.skipped !== 0 || evidence.todo !== 0) {
+      throw new Error("repair_checkpoint_test_evidence_invalid");
+    }
+  }
   return checkpoint;
 }
 
@@ -724,7 +735,7 @@ function resumePushedRepairMission(entry) {
     base_ref: "main", head_repository: REPOSITORY,
     base_sha: checkpoint.base_sha, pr_url: prUrl,
     pr_number: Number(prUrl.match(/\/pull\/(\d+)/)?.[1] || 0),
-    isolated_tests: { passed: checkpoint.tests_passed, failed: 0 },
+    isolated_tests: checkpoint.test_summary ? { ...checkpoint.test_summary } : { passed: checkpoint.tests_passed, failed: 0 },
     auto_merge_queued: false, repair_status: "pr_created_pending_merge",
     repair_merged: false, run_id: String(checkpoint.run_id || "").slice(0, 40),
     started_at: checkpoint.started_at, finished_at: new Date().toISOString(),
@@ -1225,7 +1236,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       status: "branch_push_pending", branch, base_sha: baseSha,
       branch_commit_sha: branchCommitSha,
       target_paths: targetPaths, summary: proposal.summary, ai_required: aiRequired,
-      tests_passed: testEvidence.summary.passed, run_id: String(runId).slice(0, 40),
+      tests_passed: testEvidence.summary.passed, test_summary: { ...testEvidence.summary }, run_id: String(runId).slice(0, 40),
       started_at: startedAt
     };
     // Persist intent before the network side effect so an ambiguous push can
@@ -1255,7 +1266,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       branch, branch_commit_sha: branchCommitSha, base_ref: "main", head_repository: REPOSITORY,
       base_sha: baseSha, pr_url: prUrl,
       pr_number: Number(prUrl.match(/\/pull\/(\d+)/)?.[1] || 0),
-      isolated_tests: { passed: testEvidence.summary.passed, failed: testEvidence.summary.failed },
+      isolated_tests: { ...testEvidence.summary },
       auto_merge_queued: autoMergeQueued,
       repair_status: "pr_created_pending_merge",
       repair_merged: false,
