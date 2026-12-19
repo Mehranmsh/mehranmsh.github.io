@@ -145,13 +145,23 @@ test("one transient failure remains eligible for a same-base retry while active 
   assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([{...failed, retryCount: 1}, failed], "a".repeat(40)), [backlogId]);
 });
 
-test("repeated transient failures and non-transient failures stop cross-base retry loops", () => {
+test("transient failures on older base SHAs do not block planning on the current base", () => {
   const backlogId = "test_coverage_bbbbbbbbbbbb";
   const transient = sha => ({backlogId, baseSha: sha, status: "superseded", queueStatus: "failed", queueLastError: "model_request_failed"});
   const repeated = [transient("a".repeat(40)), transient("b".repeat(40))];
-  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds(repeated, "c".repeat(40)), [backlogId]);
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds(repeated, "c".repeat(40)), []);
   const permanent = {...transient("a".repeat(40)), queueLastError: "invalid_hunk_header"};
   assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([permanent], "c".repeat(40)), [backlogId]);
+});
+
+test("repeated transient failures on the same current base are excluded", () => {
+  const backlogId = "test_coverage_cccccccccccc";
+  const sameBase = "d".repeat(40);
+  const failed = () => ({
+    backlogId, baseSha: sameBase, status: "failed",
+    queueStatus: "failed", queueLastError: "model_request_failed", retryCount: 0
+  });
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([failed(), failed()], sameBase), [backlogId]);
 });
 
 test("an exhausted same-base transient retry is excluded from further planning", () => {
