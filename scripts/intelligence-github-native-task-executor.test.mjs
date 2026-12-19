@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { createGithubNativeTask, enqueueGithubNativeTask, githubNativeTaskQueueSummary } from "./intelligence-github-native-task-queue.mjs";
 import { executeGithubNativeTask, runOneGithubNativeTask } from "./intelligence-github-native-task-executor.mjs";
+import { extractInlineHtmlScripts, resolveConfirmedGithubNativeDiagnostic } from "./intelligence-github-native-tick.mjs";
 
 const sha = "a".repeat(40);
 function isolated(run) {
@@ -110,6 +111,47 @@ test("deterministic diagnostic inspection confirms one exact debugger repair wit
   assert.equal(result.evidence.diagnostic.targetPath, "scripts/sample.mjs");
   assert.equal(result.evidence.files[0].sha256.length, 64);
   assert.equal(readFileSync("scripts/sample.mjs", "utf8"), source);
+}));
+
+test("inline HTML syntax inspection emits the virtual path required by same-SHA repair confirmation", () => isolated(() => {
+  const page = '<!doctype html><html><body><script type="module">const = ;</script></body></html>\\n';
+  writeFileSync("index.html", page);
+  const inlineScript = extractInlineHtmlScripts(["index.html"], () => page)[0];
+  const targetPath = "index.html";
+  const rootCauseKey = "finding:embedded_html_script_syntax_invalid";
+  const findingCodes = ["embedded_html_script_syntax_invalid"];
+  const inlineScriptIndex = inlineScript.scriptIndex;
+  const inlineScriptSha256 = inlineScript.sourceSha256;
+  const scriptModule = inlineScript.module;
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha: sha, rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+    inlineScriptIndex, inlineScriptSha256, scriptModule
+  })).digest("hex");
+  const task = makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: [targetPath], diagnostic: {
+      rootCauseKey, findingCodes, severity: "high", targetPath,
+      inlineScriptIndex, inlineScriptSha256, scriptModule, digest
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(
+    result.evidence.verification.checks[0].path,
+    targetPath + "#inline-script-" + inlineScriptIndex
+  );
+  const findings = [{
+    severity: "high", code: findingCodes[0], targetPath,
+    inlineScriptIndex, inlineScriptSha256, scriptModule
+  }];
+  const confirmed = resolveConfirmedGithubNativeDiagnostic({
+    executed: true, status: "completed",
+    result: { success: true, evidence: result.evidence }
+  }, { baseSha: sha, findings });
+  assert.equal(confirmed?.status, "confirmed");
+  assert.equal(confirmed?.finding_code, findingCodes[0]);
+  assert.equal(confirmed?.targets?.[0]?.source_sha256, result.evidence.files[0].sha256);
 }));
 
 test("syntax verifier refuses a missing exact target instead of scanning other JavaScript files", () => isolated(() => {
