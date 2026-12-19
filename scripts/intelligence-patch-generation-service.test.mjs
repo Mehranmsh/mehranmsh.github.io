@@ -17,7 +17,7 @@ test("Workers AI JSON Mode object responses are normalized into JSON text", () =
 test("bounded model response extraction accepts compact JSON inside a bounded oversized envelope", async () => {
   const payload = {
     summary: "Add a bounded test",
-    diff: "--- a/scripts/example.test.mjs\\n+++ b/scripts/example.test.mjs\\n@@ -0,0 +1,1 @@\\n+test(\\\"bounded\\\", () => {});\\n"
+    diff: "--- a/scripts/example.test.mjs\n+++ b/scripts/example.test.mjs\n@@ -0,0 +1,1 @@\n+test(\\\"bounded\\\", () => {});\n"
   };
   const raw = "provider preamble ".repeat(1800) + JSON.stringify(payload) + " provider footer";
   const parsed = (await import("./intelligence-patch-generation-service.mjs")).parseSingleFileModelOutput(raw);
@@ -200,7 +200,7 @@ test("patch prompt binds a selected app source path to one bounded unified diff 
 
 test("generated test contract rejects a non-callable named assert import", () => {
   const result = validateGeneratedTestContent({
-    content: 'import { test } from "node:test";\\nimport { assert } from "node:assert/strict";\\nimport { add } from "./example.mjs";\\n',
+    content: 'import { test } from "node:test";\nimport { assert } from "node:assert/strict";\nimport { add } from "./example.mjs";\n',
     source: "export function add(a, b) { return a + b; }",
     sourcePath: "scripts/example.mjs",
     targetPath: "scripts/example.test.mjs"
@@ -212,7 +212,7 @@ test("generated test contract rejects a non-callable named assert import", () =>
 
 test("generated test contract rejects repository-prefixed source imports", () => {
   const result = validateGeneratedTestContent({
-    content: 'import { test } from "node:test";\\nimport assert from "node:assert/strict";\\nimport { add } from "scripts/example.mjs";\\n',
+    content: 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { add } from "scripts/example.mjs";\n',
     source: "export function add(a, b) { return a + b; }",
     sourcePath: "scripts/example.mjs",
     targetPath: "scripts/example.test.mjs"
@@ -223,7 +223,7 @@ test("generated test contract rejects repository-prefixed source imports", () =>
 
 test("generated test contract accepts exact relative imports and static-only source reads", () => {
   const imported = validateGeneratedTestContent({
-    content: 'import { test } from "node:test";\\nimport assert from "node:assert/strict";\\nimport { add } from "./example.mjs";\\n',
+    content: 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { add } from "./example.mjs";\n',
     source: "export function add(a, b) { return a + b; }",
     sourcePath: "scripts/example.mjs",
     targetPath: "scripts/example.test.mjs"
@@ -231,7 +231,7 @@ test("generated test contract accepts exact relative imports and static-only sou
   assert.equal(imported.ok, true);
   assert.equal(imported.importSpecifier, "./example.mjs");
   const staticRead = validateGeneratedTestContent({
-    content: 'import { test } from "node:test";\\nimport assert from "node:assert/strict";\\nimport { readFileSync } from "node:fs";\\nconst source = readFileSync(new URL("./example.mjs", import.meta.url), "utf8");\\n',
+    content: 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { readFileSync } from "node:fs";\nconst source = readFileSync(new URL("./example.mjs", import.meta.url), "utf8");\n',
     source: "const secret = process.env.SECRET;",
     sourcePath: "scripts/example.mjs",
     targetPath: "scripts/example.test.mjs"
@@ -268,7 +268,7 @@ test("test-authoring prompt requires explicit node:test imports and forbids impl
   const prompt = buildPatchGenerationPrompt({
     baseSha,
     objective: "Add a focused regression test for a verified edge case",
-    source: "export function example(value) { return value; }\\n",
+    source: "export function example(value) { return value; }\n",
     targetPath: "scripts/example.test.mjs",
     testAuthoring: true
   });
@@ -1012,7 +1012,7 @@ test("test-authoring prompt is explicitly limited to deterministic regression te
     baseSha,
     objective: "Add regression coverage for the validated boundary condition.",
     targetPath: "scripts/example.test.mjs",
-    source: 'import test from "node:test";\\n'
+    source: 'import test from "node:test";\n'
   };
   const testPrompt = buildPatchGenerationPrompt({ ...input, testAuthoring: true });
   const repairPrompt = buildPatchGenerationPrompt(input);
@@ -1085,7 +1085,7 @@ test("test-authoring creates a new test file using its implementation source wit
   assert.ok(promptText.includes("Implementation source path in repository: scripts/example.mjs"));
   assert.ok(promptText.includes("Required relative source specifier from the new test file: ./example.mjs"));
   assert.ok(promptText.includes("Source access mode: import_explicit_exports_only"));
-  assert.ok(initialSystemPrompt.includes("Required imports are exactly: import { test } from 'node:test';"));
+  assert.ok(initialSystemPrompt.includes("Required imports are exactly: import test from 'node:test';"));
   assert.ok(initialSystemPrompt.includes("Never call describe(), it(), test()"));
   assert.ok(initialSystemPrompt.includes("import assert from 'node:assert/strict';"));
   assert.match(initialSystemPrompt, /Never use a named import such as \{ assert \}/);
@@ -1311,7 +1311,7 @@ test("create-file generation accepts only the exact indexed inline HTML CSS impo
 test("create-file generation requires the exact parsed script src occurrence", async () => {
   const targetPath = "assets/js/missing-entry.js";
   const ownerPath = "index.html";
-  const ownerSource = '<!doctype html>\\n<script src="./assets/js/missing-entry.js"></script>\\n';
+  const ownerSource = '<!doctype html>\n<script src="./assets/js/missing-entry.js"></script>\n';
   const ownerSha256 = createHash("sha256").update(ownerSource, "utf8").digest("hex");
   let aiCalls = 0;
   const result = await generateCreateFileArtifact({
@@ -1329,7 +1329,7 @@ test("create-file generation requires the exact parsed script src occurrence", a
         ok: true,
         text: JSON.stringify({
           summary: "Restore the missing JavaScript entry module",
-          content: "export const boot = true;\\n"
+          content: "export const boot = true;\n"
         }),
         model: "test-model", provider: "test"
       };
