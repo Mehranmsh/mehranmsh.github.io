@@ -153,7 +153,8 @@ const createFileContractUrl = moduleUrl(createFileContractSource.replace(
 ));
 const patchApplySource = (await readFile(new URL("./intelligence-patch-apply.mjs", import.meta.url), "utf8"))
   .replace('from "./intelligence-patch-policy.mjs"', `from "${policyUrl}"`)
-  .replaceAll("./intelligence-create-file-contract.mjs", createFileContractUrl);
+  .replace('import { validateCreateFileProposal } from "./intelligence-create-file-contract.mjs";',
+    `import { validateCreateFileProposal } from "${createFileContractUrl}";`);
 const patchApplyUrl = moduleUrl(patchApplySource);
 const patchGenerationPromptUrl = moduleUrl(patchGenerationPromptSource
   .replace('from "./intelligence-patch-apply.mjs"', `from "${patchApplyUrl}"`)
