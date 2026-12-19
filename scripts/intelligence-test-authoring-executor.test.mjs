@@ -464,6 +464,17 @@ test("does not auto-recover an expired lease with incomplete evidence", () => {
   assert.equal(queue.missions[0].reconciliationRequired, true);
 });
 
+test("quarantined invalid leases do not block unrelated queued missions", () => {
+  const queue = {schemaVersion:1,missions:[
+    {missionId:"evolution-abcdef1234567890",baseSha:SHA,status:"leased",leaseExpiresAt:"invalid"},
+    {missionId:"evolution-1234567890abcdef",baseSha:SHA,status:"queued"}
+  ],history:[]};
+  const result = selectNextTestAuthoringMission(queue,SHA,{now:Date.parse("2026-12-19T00:00:00.000Z")});
+  assert.equal(result.item.missionId,"evolution-1234567890abcdef");
+  assert.deepEqual(result.leaseRecovery.invalidLeaseMissionIds,["evolution-abcdef1234567890"]);
+  assert.equal(queue.missions[0].reconciliationRequired,true);
+});
+
 test("returns lease recovery details when selection is blocked by a live lease", () => {
   const queue = {schemaVersion: 1, missions: [{
     missionId: "evolution-1234567890abcdef", baseSha: SHA, status: "leased",
