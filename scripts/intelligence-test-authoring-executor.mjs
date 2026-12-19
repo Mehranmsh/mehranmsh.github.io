@@ -660,7 +660,6 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       failure.diagnostics=testDiagnostics;
       throw failure;
     }
-    const slug=item.missionId.toLowerCase().replace(/[^a-z0-9-]/g,"-").slice(0,48);
 
     run("git",["switch","-c",branch],{cwd:workspace});
     run("git",["add","--",item.targetPath],{cwd:workspace});
