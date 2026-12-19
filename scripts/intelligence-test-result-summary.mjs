@@ -14,7 +14,7 @@ function parseTapSummary(output) {
   const summary = { total:Number(m[1]), suites:Number(m[2]||0), passed:Number(m[3]), failed:Number(m[4]), cancelled:Number(m[5]), skipped:Number(m[6]||0), todo:Number(m[7]||0) };
   if (Object.values(summary).some(value => !Number.isSafeInteger(value) || value < 0) ||
       summary.total !== summary.passed + summary.failed + summary.cancelled + summary.skipped + summary.todo) return null;
-  const assertions = [...text.matchAll(/^(ok|not ok) ([0-9]+)(?: - ([^\\n]*))?$/gm)];
+  const assertions = [...text.matchAll(/^\\s*(ok|not ok) ([0-9]+)(?: - ([^\\n]*))?$/gm)];
   if (assertions.length !== summary.total) return null;
   const observed = { passed:0, failed:0, skipped:0, todo:0 };
   for (const assertion of assertions) {
