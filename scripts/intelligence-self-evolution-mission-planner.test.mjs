@@ -136,11 +136,13 @@ test("test-authoring candidates without verified source exports remain manual re
 });
 
 
-test("one transient failure permits one retry only after the base advances", () => {
+test("one transient failure remains eligible for a same-base retry while active work stays excluded", () => {
   const backlogId = "test_coverage_aaaaaaaaaaaa";
-  const failed = {backlogId, baseSha: "a".repeat(40), status: "superseded", queueStatus: "failed", queueLastError: "isolated_test_suite_not_verified_pass"};
-  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([failed], "b".repeat(40)), []);
-  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([failed], "a".repeat(40)), [backlogId]);
+  const failed = {backlogId, baseSha: "a".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "isolated_test_suite_not_verified_pass"};
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([failed], "a".repeat(40)), []);
+  const active = {backlogId, baseSha: "a".repeat(40), status: "awaiting_ai_quota"};
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([active], "a".repeat(40)), [backlogId]);
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([{...failed, retryCount: 1}, failed], "a".repeat(40)), [backlogId]);
 });
 
 test("repeated transient failures and non-transient failures stop cross-base retry loops", () => {
