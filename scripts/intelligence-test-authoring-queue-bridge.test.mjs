@@ -245,6 +245,16 @@ test("validates cross-store mission and queue status consistency", () => {
   assert.deepEqual(validateTestAuthoringCrossStoreState({schemaVersion: 1, missions: [active]}, queue), {valid: true});
 });
 
+test("rejects duplicate self-evolution mission IDs before cross-store matching", () => {
+  const duplicate = mission();
+  const result = validateTestAuthoringCrossStoreState(
+    {schemaVersion: 1, missions: [duplicate, {...duplicate, status: "failed"}]},
+    {schemaVersion: 1, missions: [], history: []}
+  );
+  assert.equal(result.valid, false);
+  assert.equal(result.reason, "test_authoring_duplicate_or_invalid_mission_id");
+});
+
 test("rejects duplicate queue identities across active and history records", () => {
   const item = {missionId: "evolution-0123456789abcdef", status: "queued"};
   const queue = {schemaVersion: 1, missions: [item], history: [{...item, status: "completed"}]};
