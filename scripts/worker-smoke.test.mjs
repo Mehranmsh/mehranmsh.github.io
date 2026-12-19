@@ -146,8 +146,11 @@ const patchStoreUrl = moduleUrl(patchStoreSource.replace(
   'from "./intelligence-patch-artifact.mjs"',
   `from "${artifactUrl}"`
 ));
-const tickSource = await readFile(new URL("./intelligence-github-native-tick.mjs", import.meta.url), "utf8");
-const tickUrl = moduleUrl(tickSource);
+const tickUrl = moduleUrl(`
+export function extractExternalHtmlScripts() { return []; }
+export function extractCssAssetReferences() { return []; }
+export function extractInlineHtmlStyles() { return []; }
+`);
 const createFileContractSource = await readFile(new URL("./intelligence-create-file-contract.mjs", import.meta.url), "utf8");
 const createFileContractUrl = moduleUrl(createFileContractSource.replace(
   'from "./intelligence-patch-policy.mjs"',
