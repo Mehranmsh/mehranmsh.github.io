@@ -279,6 +279,32 @@ test("recovers an expired executor lease without losing the queued mission", () 
   assert.equal(queue.missions[0].leaseToken, null);
 });
 
+test("recovers an expired lease before reconciling a PR created before runner failure", () => {
+  const queue = {schemaVersion: 1, missions: [{
+    missionId: "evolution-1234567890abcdef", baseSha: SHA, status: "leased",
+    leaseToken: "expired-token", leaseRunId: "run-crashed",
+    leaseExpiresAt: "2026-12-18T23:59:00.000Z"
+  }], history: []};
+  const recovery = recoverExpiredTestAuthoringLeases(queue, {
+    now: Date.parse("2026-12-19T00:00:00.000Z")
+  });
+  assert.deepEqual(recovery.recoveredMissionIds, ["evolution-1234567890abcdef"]);
+  const reconciled = reconcileQueuedPullRequestMissions(queue, {
+    getPullRequestsByHead: head => [{
+      number: 42,
+      url: "https://github.com/Mehranmsh/mehranmsh.github.io/pull/42",
+      state: "OPEN",
+      mergedAt: null,
+      baseRefName: "main",
+      headRefName: head,
+      headRefOid: "c".repeat(40)
+    }]
+  });
+  assert.deepEqual(reconciled, [{missionId: "evolution-1234567890abcdef", status: "awaiting_merge"}]);
+  assert.equal(queue.missions[0].status, "awaiting_merge");
+  assert.equal(queue.missions[0].prNumber, 42);
+});
+
 test("does not reclaim a live lease or an invalid lease without evidence", () => {
   const now = Date.parse("2026-12-19T00:00:00.000Z");
   const queue = {schemaVersion: 1, missions: [
