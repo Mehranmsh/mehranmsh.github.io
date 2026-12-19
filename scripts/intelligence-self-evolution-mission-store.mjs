@@ -2,7 +2,6 @@
  * Durable, idempotent persistence for self-evolution plans.
  * Plans are recorded as pending work only; this module never executes or patches them.
  */
-import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -11,10 +10,6 @@ import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
 export const SELF_EVOLUTION_STATE_SCHEMA = 1;
 const MAX_RECORDED_MISSIONS = 250;
 const ALLOWED_STATUSES = new Set(["awaiting_ai_quota", "manual_review"]);
-
-function stableDigest(value) {
-  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
-}
 
 export function readSelfEvolutionMissionState(statePath) {
   if (!existsSync(statePath)) return { schemaVersion: SELF_EVOLUTION_STATE_SCHEMA, missions: [] };
