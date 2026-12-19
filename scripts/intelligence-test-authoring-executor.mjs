@@ -216,6 +216,68 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     if(typeof item.missionId!=="string"||!/^evolution-[a-f0-9]{16}$/.test(item.missionId)) throw new Error("mission_id_invalid");
     if(!isAllowedTestAuthoringTarget(item.targetPath)) throw new Error("test_authoring_target_rejected");
     if(typeof item.objective!=="string"||item.objective.trim().length<12) throw new Error("mission_objective_invalid");
+    const slug=item.missionId.toLowerCase().replace(/[^a-z0-9-]/g,"-").slice(0,48);
+    const branch="intelligence/github-native-"+slug;
+    const existingResult=run("gh",["pr","list","--repo",REPO,"--head",branch,"--state","all","--json",
+      "number,url,state,mergedAt,baseRefName,headRefName,headRefOid"],{allowFailure:true});
+    if(existingResult.status!==0) {
+      const lookupError=new Error("test_authoring_existing_pr_lookup_unavailable");
+      lookupError.code="test_authoring_existing_pr_lookup_unavailable";
+      lookupError.deferred=true;
+      throw lookupError;
+    }
+    let existingPullRequests;
+    try { existingPullRequests=JSON.parse(existingResult.stdout||"[]"); }
+    catch { throw new Error("test_authoring_existing_pr_response_invalid"); }
+    if(!Array.isArray(existingPullRequests)||existingPullRequests.length>1) {
+      const conflict=new Error("test_authoring_existing_pr_identity_conflict");
+      conflict.code="test_authoring_existing_pr_identity_conflict";
+      conflict.deferred=true;
+      throw conflict;
+    }
+    if(existingPullRequests.length===1) {
+      const existingPr=existingPullRequests[0];
+      const head=String(existingPr.headRefOid||"").toLowerCase();
+      const expectedUrl="https://github.com/"+REPO+"/pull/"+Number(existingPr.number);
+      if(!Number.isSafeInteger(Number(existingPr.number))||Number(existingPr.number)<1||
+          existingPr.url!==expectedUrl||existingPr.baseRefName!=="main"||
+          existingPr.headRefName!==branch||!/^[a-f0-9]{40}$/.test(head)) {
+        const conflict=new Error("test_authoring_existing_pr_identity_conflict");
+        conflict.code="test_authoring_existing_pr_identity_conflict";
+        conflict.deferred=true;
+        throw conflict;
+      }
+      const existingStatus=existingPr.mergedAt?"completed":existingPr.state==="CLOSED"?"failed":
+        existingPr.state==="OPEN"?"awaiting_merge":"";
+      if(!existingStatus) {
+        const conflict=new Error("test_authoring_existing_pr_state_unknown");
+        conflict.code="test_authoring_existing_pr_state_unknown";
+        conflict.deferred=true;
+        throw conflict;
+      }
+      updateItem(queue,item,existingStatus,{
+        prUrl:existingPr.url,prNumber:Number(existingPr.number),prHeadSha:head,baseSha,
+        ...(existingStatus==="completed"?{mergedAt:existingPr.mergedAt,mergedHeadSha:head,finishedAt:existingPr.mergedAt}:{}),
+        ...(existingStatus==="failed"?{lastError:"pull_request_closed_without_merge",finishedAt:new Date().toISOString()}:{}),
+        recoveredExistingPrAt:new Date().toISOString()
+      });
+      persistQueue(queuePath,queue);
+      return {success:true,recovered:true,missionId:item.missionId,prUrl:existingPr.url,
+        prNumber:Number(existingPr.number),status:existingStatus,runId:String(runId).slice(0,40)};
+    }
+    const remoteBranch=run("git",["ls-remote","--heads","origin","refs/heads/"+branch],{allowFailure:true});
+    if(remoteBranch.status!==0) {
+      const lookupError=new Error("test_authoring_existing_branch_lookup_unavailable");
+      lookupError.code="test_authoring_existing_branch_lookup_unavailable";
+      lookupError.deferred=true;
+      throw lookupError;
+    }
+    if(String(remoteBranch.stdout||"").trim()) {
+      const orphaned=new Error("test_authoring_orphaned_branch_requires_review");
+      orphaned.code="test_authoring_orphaned_branch_requires_review";
+      orphaned.deferred=true;
+      throw orphaned;
+    }
     const root=realpathSync(process.cwd()), source=safeSource(root,item.targetPath);
     const attempt=Number.isSafeInteger(item.attempts)?item.attempts:0;
     const generated=await generateGithubNativeAIProposal({
@@ -258,7 +320,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       throw failure;
     }
     const slug=item.missionId.toLowerCase().replace(/[^a-z0-9-]/g,"-").slice(0,48);
-    const branch="intelligence/github-native-"+slug;
+
     run("git",["switch","-c",branch],{cwd:workspace});
     run("git",["add","--",item.targetPath],{cwd:workspace});
     run("git",["-c","user.name=github-actions[bot]","-c","user.email=41898282+github-actions[bot]@users.noreply.github.com","commit","-m","INTELLIGENCE: add regression tests"],{cwd:workspace});
