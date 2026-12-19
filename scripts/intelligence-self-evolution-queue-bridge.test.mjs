@@ -349,6 +349,12 @@ test("does not queue test authoring for protected sources without verified expor
     });
     assert.equal(result.queued, false);
     assert.equal(result.reason, "no_eligible_test_authoring_candidate");
+    assert.equal(result.eligibility.backlog_items, 1);
+    assert.equal(result.eligibility.test_coverage_candidates, 1);
+    assert.equal(result.eligibility.eligible_candidates, 0);
+    assert.equal(result.eligibility.rejected[0].source_has_exports, false);
+    assert.equal(result.eligibility.rejected[0].source_path_allowed, true);
+    assert.equal(result.eligibility.rejected[0].target_path_allowed, true);
     assert.equal(readdirSync("intelligence/github-native/queue").length, 0);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });

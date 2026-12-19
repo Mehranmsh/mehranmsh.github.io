@@ -37,3 +37,17 @@ export function buildPatchGenerationResponseSchema({ multiFile = false } = {}) {
     additionalProperties: false
   };
 }
+
+
+/** Strict response shape for a create-only source file proposal. */
+export function buildCreateFileResponseSchema() {
+  return {
+    type: "object",
+    properties: {
+      summary: STRING,
+      content: STRING
+    },
+    required: ["summary", "content"],
+    additionalProperties: false
+  };
+}

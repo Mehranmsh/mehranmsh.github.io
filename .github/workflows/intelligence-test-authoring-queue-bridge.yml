@@ -12,7 +12,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: mehran-intelligence-bounded-repair
+  group: mehran-intelligence-state-writer
+  queue: max
   cancel-in-progress: false
 
 jobs:
@@ -42,16 +43,22 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p intelligence/self-evolution intelligence/github-native/test-authoring
+          BASELINE_DIR="$RUNNER_TEMP/test-authoring-bridge-baseline"
+          mkdir -p "$BASELINE_DIR"
+          for state_file in intelligence/self-evolution/missions.json intelligence/github-native/test-authoring/queue.json; do
+            printf 'absent' > "$BASELINE_DIR/$(echo "$state_file" | tr '/' '_')"
+          done
           if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
             git fetch origin "refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
             mkdir -p "$RUNNER_TEMP/mehran-state"
             git archive "origin/$STATE_BRANCH" intelligence | tar -x -C "$RUNNER_TEMP/mehran-state"
-            for state_file in \
-              intelligence/self-evolution/missions.json \
-              intelligence/github-native/test-authoring/queue.json; do
-              if [ -f "$RUNNER_TEMP/mehran-state/$state_file" ]; then
+            for state_file in intelligence/self-evolution/missions.json intelligence/github-native/test-authoring/queue.json; do
+              remote_file="$RUNNER_TEMP/mehran-state/$state_file"
+              if [ -L "$remote_file" ]; then echo "Refusing symlinked baseline: $state_file" >&2; exit 1; fi
+              if [ -f "$remote_file" ]; then
                 mkdir -p "$(dirname "$state_file")"
-                cp "$RUNNER_TEMP/mehran-state/$state_file" "$state_file"
+                cp "$remote_file" "$state_file"
+                sha256sum "$remote_file" | cut -d ' ' -f 1 > "$BASELINE_DIR/$(echo "$state_file" | tr '/' '_')"
               fi
             done
           fi
@@ -92,8 +99,27 @@ jobs:
             git worktree add -b "$STATE_BRANCH" "$STATE_WORKTREE" HEAD
           fi
           mkdir -p "$STATE_WORKTREE/intelligence/self-evolution" "$STATE_WORKTREE/intelligence/github-native/test-authoring"
-          cp intelligence/self-evolution/missions.json "$STATE_WORKTREE/intelligence/self-evolution/missions.json"
-          cp intelligence/github-native/test-authoring/queue.json "$STATE_WORKTREE/intelligence/github-native/test-authoring/queue.json"
+          python3 - "$STATE_WORKTREE" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/test-authoring-bridge-baseline" <<'PY'
+          import hashlib, sys
+          from pathlib import Path
+          target, source, baseline = map(Path, sys.argv[1:])
+          paths = ("intelligence/self-evolution/missions.json", "intelligence/github-native/test-authoring/queue.json")
+          for rel in paths:
+              src, dest = source / rel, target / rel
+              if src.is_symlink() or not src.is_file(): raise SystemExit(f"Refusing non-regular source: {rel}")
+              for parent in (dest.parent, *dest.parent.parents):
+                  if parent == target.parent: break
+                  if parent.is_symlink(): raise SystemExit(f"Refusing symlink destination path: {rel}")
+              if dest.is_symlink() or (dest.exists() and not dest.is_file()): raise SystemExit(f"Refusing non-regular destination: {rel}")
+              expected = (baseline / rel.replace("/", "_")).read_text().strip()
+              current = hashlib.sha256(dest.read_bytes()).hexdigest() if dest.is_file() else "absent"
+              desired = hashlib.sha256(src.read_bytes()).hexdigest()
+              if current not in (expected, desired):
+                  raise SystemExit(f"Durable state conflict; refusing stale overwrite: {rel}")
+              if current != desired:
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  dest.write_bytes(src.read_bytes())
+          PY
           for state_file in \
             "$STATE_WORKTREE/intelligence/self-evolution/missions.json" \
             "$STATE_WORKTREE/intelligence/github-native/test-authoring/queue.json"; do
@@ -103,12 +129,32 @@ jobs:
             fi
             node -e 'const fs=require("node:fs");const p=process.argv[1];const s=fs.statSync(p);if(s.size>1048576)throw Error("state_file_too_large");const v=JSON.parse(fs.readFileSync(p,"utf8"));if(!v||typeof v!=="object"||Array.isArray(v)||!Array.isArray(v.missions))throw Error("invalid_state_json");' "$state_file"
           done
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          import { validateTestAuthoringCrossStoreState } from "./scripts/intelligence-test-authoring-queue-bridge.mjs";
+          const missions = JSON.parse(readFileSync("intelligence/self-evolution/missions.json", "utf8"));
+          const queue = JSON.parse(readFileSync("intelligence/github-native/test-authoring/queue.json", "utf8"));
+          const result = validateTestAuthoringCrossStoreState(missions, queue);
+          if (!result.valid) throw new Error(result.reason);
+          NODE
           git -C "$STATE_WORKTREE" add -- \
             intelligence/self-evolution/missions.json \
             intelligence/github-native/test-authoring/queue.json
           if ! git -C "$STATE_WORKTREE" diff --cached --quiet; then
             git -C "$STATE_WORKTREE" commit -m "chore(intelligence): persist test-authoring queue bridge"
-            git -C "$STATE_WORKTREE" push origin "HEAD:refs/heads/$STATE_BRANCH"
+            for attempt in 1 2 3; do
+              if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
+                git fetch origin "+refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
+                git -C "$STATE_WORKTREE" rebase "origin/$STATE_BRANCH"
+              fi
+              if git -C "$STATE_WORKTREE" push origin "HEAD:refs/heads/$STATE_BRANCH"; then
+                echo "Durable state persisted on attempt $attempt."
+                exit 0
+              fi
+              echo "State branch moved during push; retrying with latest state (attempt $attempt)." >&2
+            done
+            echo "Unable to persist durable state after 3 attempts." >&2
+            exit 1
           else
             echo "No durable state changes to persist."
           fi

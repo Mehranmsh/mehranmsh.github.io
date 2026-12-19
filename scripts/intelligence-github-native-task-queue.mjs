@@ -6,8 +6,9 @@
  * the claim boundary. No network, D1, AI, shell execution, or auto-merge.
  */
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 
 export const TASK_ROOT = "intelligence/github-native/tasks";
 export const TASK_STATUSES = Object.freeze(["queued", "leased", "completed", "failed"]);
@@ -16,11 +17,12 @@ export const TASK_ACTIONS = Object.freeze([
   "source_security_audit",
   "inspect_repository",
   "run_repository_tests",
-  "diagnostic_finding_inspection"
+  "diagnostic_finding_inspection",
+  "inspect_legacy_operational_risk"
 ]);
 const SHA = /^[a-f0-9]{40}$/;
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,95}$/;
-const PATH = /^(?:scripts|src|tests)\/[a-zA-Z0-9._/-]{1,180}$/;
+const PATH = /^(?:(?:scripts|src|tests|pages|components|modules|social|nexus|ai|music-studio|studio|assets\/(?:js|css)|public\/(?:js|css))\/[A-Za-z0-9._/-]{1,180}|(?:index|social|nexus|ai|services|music-studio)\.html)$/i;
 
 function dir(status) { return join(TASK_ROOT, status); }
 function ensureDirs() { for (const status of TASK_STATUSES) mkdirSync(dir(status), { recursive: true }); }
@@ -29,6 +31,17 @@ function writeAtomic(path, value) {
   const temp = path + "." + randomUUID() + ".tmp";
   writeFileSync(temp, JSON.stringify(value, null, 2) + "\n", { flag: "wx" });
   renameSync(temp, path);
+}
+function writeAtomicExclusive(path, value) {
+  const temp = path + "." + randomUUID() + ".tmp";
+  writeFileSync(temp, JSON.stringify(value, null, 2) + "\n", { flag: "wx" });
+  try {
+    // Hard-link publication is atomic and fails with EEXIST instead of
+    // replacing a terminal record created by a competing worker.
+    linkSync(temp, path);
+  } finally {
+    if (existsSync(temp)) unlinkSync(temp);
+  }
 }
 function taskFiles(status) {
   if (!existsSync(dir(status))) return [];
@@ -50,7 +63,7 @@ function validatePayload(actionType, payload) {
         new Set(payload.paths).size !== payload.paths.length ||
         !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes("..")) ||
         !payload.diagnostic || typeof payload.diagnostic !== "object" || Array.isArray(payload.diagnostic) ||
-        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "failureCodes", "severity", "digest", "targetPath", "targetPaths", "testTargetPath", "sourceTargetPath"].includes(key)) ||
+        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "failureCodes", "severity", "digest", "targetPath", "targetPaths", "missingSpecifier", "testTargetPath", "sourceTargetPath", "referencedTargetPath", "referenceSource", "referenceKind", "referenceTag", "referenceAttribute", "referenceIndex", "inlineStyleIndex", "inlineScriptIndex", "inlineScriptSha256", "scriptModule", "controlIndex", "controlTag", "controlId", "controlSourceSha256"].includes(key)) ||
         !/^[a-z0-9_:-]{1,100}$/.test(payload.diagnostic.rootCauseKey || "") ||
         !Array.isArray(payload.diagnostic.findingCodes) || payload.diagnostic.findingCodes.length < 1 || payload.diagnostic.findingCodes.length > 5 ||
         !payload.diagnostic.findingCodes.every(code => /^[a-z0-9_:-]{1,100}$/.test(code)) ||
@@ -59,28 +72,110 @@ function validatePayload(actionType, payload) {
           !payload.diagnostic.failureCodes.every(code => code === "isolated_test_authoring_failed"))) ||
         !["critical", "high", "medium", "low", "info"].includes(payload.diagnostic.severity) ||
         !/^[a-f0-9]{64}$/.test(payload.diagnostic.digest || "")) return "invalid_diagnostic_finding_payload";
+    const htmlCssFindingCodes = new Set(["css_asset_target_missing", "html_media_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid"]);
+    const htmlControlFinding = payload.diagnostic.findingCodes.length === 1 && payload.diagnostic.findingCodes[0] === "html_control_accessible_name_missing";
+    const htmlCssFinding = payload.diagnostic.findingCodes.length === 1 && htmlCssFindingCodes.has(payload.diagnostic.findingCodes[0]);
     const deterministicRuleCodes = new Set([
       "standalone_debugger_statement", "single_trailing_whitespace_line",
       "single_standalone_console_debug", "single_standalone_console_log",
       "single_standalone_console_info", "single_standalone_console_warn",
       "single_standalone_console_error"
     ]);
-    const syntaxFinding = payload.diagnostic.findingCodes.includes("critical_source_syntax_invalid");
+    const syntaxFinding = payload.diagnostic.findingCodes.length === 1 &&
+      payload.diagnostic.findingCodes[0] === "critical_source_syntax_invalid";
+    const jsonFinding = payload.diagnostic.findingCodes.length === 1 &&
+      payload.diagnostic.findingCodes[0] === "repository_json_invalid";
+    const importFindingCodes = new Set([
+      "relative_import_target_missing", "python_relative_import_target_missing",
+      "python_absolute_import_target_missing"
+    ]);
+    const importFinding = payload.diagnostic.findingCodes.length === 1 &&
+      importFindingCodes.has(payload.diagnostic.findingCodes[0]);
     const deterministicFinding = payload.diagnostic.findingCodes.some(code => deterministicRuleCodes.has(code));
     const batchTargets = Array.isArray(payload.diagnostic.targetPaths)
       ? payload.diagnostic.targetPaths
       : (typeof payload.diagnostic.targetPath === "string" ? [payload.diagnostic.targetPath] : []);
-    if ((syntaxFinding || deterministicFinding) && (
+    if ((syntaxFinding || jsonFinding || importFinding || deterministicFinding) && (
         batchTargets.length < 1 || batchTargets.length > (deterministicFinding ? 4 : 1) ||
         new Set(batchTargets).size !== batchTargets.length ||
         !batchTargets.every(path => typeof path === "string" && PATH.test(path) && payload.paths.includes(path)) ||
         payload.paths.length !== batchTargets.length ||
         [...payload.paths].sort().join("\n") !== [...batchTargets].sort().join("\n") ||
         payload.diagnostic.findingCodes.length !== 1)) return "invalid_exact_diagnostic_target_path";
-    if (syntaxFinding && (batchTargets.length !== 1 || !/\.(?:mjs|js|cjs)$/.test(batchTargets[0]))) return "invalid_syntax_target_path";
+    if (syntaxFinding && (batchTargets.length !== 1 || !/\.(?:mjs|js|cjs|py)$/i.test(batchTargets[0]))) return "invalid_syntax_target_path";
+    if (jsonFinding && (batchTargets.length !== 1 || !/\.json$/i.test(batchTargets[0]))) return "invalid_json_target_path";
+    if (importFinding) {
+      const code = payload.diagnostic.findingCodes[0];
+      const pythonImport = code.startsWith("python_");
+      const validSpecifier = pythonImport
+        ? isSafePythonImportSpecifier(payload.diagnostic.missingSpecifier, code === "python_relative_import_target_missing")
+        : isSafeRelativeImportSpecifier(payload.diagnostic.missingSpecifier);
+      const validExtension = pythonImport
+        ? /\.py$/i.test(batchTargets[0])
+        : /\.(?:mjs|js|cjs)$/i.test(batchTargets[0]);
+      if (batchTargets.length !== 1 || !validExtension || !validSpecifier ||
+          typeof payload.diagnostic.targetPath !== "string" ||
+          payload.diagnostic.targetPath !== batchTargets[0] ||
+          payload.paths.length !== 1 || payload.paths[0] !== batchTargets[0]) {
+        return "invalid_exact_import_target_evidence";
+      }
+    }
     if (deterministicFinding && payload.diagnostic.severity !== "medium") return "invalid_deterministic_finding_severity";
-    if (!syntaxFinding && !deterministicFinding &&
+    if (!syntaxFinding && !jsonFinding && !importFinding && !deterministicFinding && !htmlCssFinding && !htmlControlFinding &&
         (payload.diagnostic.targetPath !== undefined || payload.diagnostic.targetPaths !== undefined)) return "unexpected_exact_target_path";
+    if (htmlControlFinding && (typeof payload.diagnostic.targetPath !== "string" ||
+        !/\.html$/i.test(payload.diagnostic.targetPath) || payload.paths.length !== 1 ||
+        payload.paths[0] !== payload.diagnostic.targetPath || payload.diagnostic.targetPaths !== undefined ||
+        !Number.isSafeInteger(payload.diagnostic.controlIndex) || payload.diagnostic.controlIndex < 1 ||
+        typeof payload.diagnostic.controlTag !== "string" ||
+        !/^(?:input|select|textarea)$/i.test(payload.diagnostic.controlTag) ||
+        (payload.diagnostic.controlId !== undefined && payload.diagnostic.controlId !== null && typeof payload.diagnostic.controlId !== "string") ||
+        !/^[a-f0-9]{64}$/.test(String(payload.diagnostic.controlSourceSha256 || "")))) return "incomplete_html_control_evidence";
+    if (htmlCssFinding && (typeof payload.diagnostic.targetPath !== "string" ||
+        payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.targetPath ||
+        payload.diagnostic.targetPaths !== undefined)) return "invalid_html_css_exact_target_path";
+    if (htmlCssFinding && payload.diagnostic.findingCodes[0] === "css_asset_target_missing" &&
+        !["import", "url"].includes(payload.diagnostic.referenceKind)) return "invalid_css_reference_kind";
+    if (htmlCssFinding && payload.diagnostic.findingCodes[0] !== "css_asset_target_missing" &&
+        payload.diagnostic.referenceKind !== undefined) return "unexpected_css_reference_kind";
+    if (htmlCssFinding && payload.diagnostic.referenceIndex !== undefined &&
+        (!Number.isSafeInteger(payload.diagnostic.referenceIndex) || payload.diagnostic.referenceIndex < 1)) return "invalid_reference_index";
+    if (htmlCssFinding && payload.diagnostic.inlineStyleIndex !== undefined &&
+        (!Number.isSafeInteger(payload.diagnostic.inlineStyleIndex) || payload.diagnostic.inlineStyleIndex < 1)) return "invalid_inline_style_index";
+    if (htmlCssFinding && payload.diagnostic.inlineScriptIndex !== undefined &&
+        (!Number.isSafeInteger(payload.diagnostic.inlineScriptIndex) || payload.diagnostic.inlineScriptIndex < 1)) return "invalid_inline_script_index";
+    if (htmlCssFinding && payload.diagnostic.inlineScriptSha256 !== undefined &&
+        !/^[a-f0-9]{64}$/.test(payload.diagnostic.inlineScriptSha256)) return "invalid_inline_script_sha";
+    if (htmlCssFinding && payload.diagnostic.scriptModule !== undefined &&
+        typeof payload.diagnostic.scriptModule !== "boolean") return "invalid_script_module_flag";
+    if (htmlCssFinding) {
+      const code = payload.diagnostic.findingCodes[0];
+      if (code === "embedded_html_script_syntax_invalid" &&
+          (!/\.html$/i.test(payload.diagnostic.targetPath) ||
+           !Number.isSafeInteger(payload.diagnostic.inlineScriptIndex) ||
+           payload.diagnostic.inlineScriptIndex < 1 ||
+           !/^[a-f0-9]{64}$/.test(String(payload.diagnostic.inlineScriptSha256 || "")) ||
+           typeof payload.diagnostic.scriptModule !== "boolean")) return "incomplete_inline_html_script_evidence";
+      if (["html_media_target_missing", "html_script_target_missing"].includes(code) &&
+          (!/\.html$/i.test(payload.diagnostic.targetPath) ||
+           typeof payload.diagnostic.referencedTargetPath !== "string" ||
+           typeof payload.diagnostic.referenceSource !== "string" ||
+           !Number.isSafeInteger(payload.diagnostic.referenceIndex) ||
+           payload.diagnostic.referenceIndex < 1)) return "incomplete_html_reference_evidence";
+      if (code === "html_media_target_missing" &&
+          (typeof payload.diagnostic.referenceTag !== "string" ||
+           typeof payload.diagnostic.referenceAttribute !== "string")) return "incomplete_html_media_evidence";
+      if (code === "css_asset_target_missing" &&
+          (!/\.(?:html|css)$/i.test(payload.diagnostic.targetPath) ||
+           typeof payload.diagnostic.referencedTargetPath !== "string" ||
+           typeof payload.diagnostic.referenceSource !== "string" ||
+           !Number.isSafeInteger(payload.diagnostic.referenceIndex) ||
+           payload.diagnostic.referenceIndex < 1)) return "incomplete_css_asset_evidence";
+    }
+    if (htmlCssFinding && payload.diagnostic.referencedTargetPath !== undefined &&
+        (typeof payload.diagnostic.referencedTargetPath !== "string" || payload.diagnostic.referencedTargetPath.length > 240)) return "invalid_referenced_target_path";
+    if (htmlCssFinding && ["referenceSource", "referenceTag", "referenceAttribute"].some(key =>
+        payload.diagnostic[key] !== undefined && (typeof payload.diagnostic[key] !== "string" || payload.diagnostic[key].length > 240))) return "invalid_reference_metadata";
     if (payload.diagnostic.testTargetPath !== undefined &&
         (!payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") ||
          typeof payload.diagnostic.testTargetPath !== "string" ||
@@ -95,6 +190,18 @@ function validatePayload(actionType, payload) {
          payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.sourceTargetPath)) return "invalid_exact_test_source_target_path";
     if (payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") &&
         payload.diagnostic.testTargetPath === undefined) return "missing_exact_test_target_path";
+    return null;
+  }
+  if (actionType === "inspect_legacy_operational_risk") {
+    const allowed = {
+      legacy_worker_automatic_ai_enabled_in_config: "wrangler.jsonc",
+      legacy_worker_d1_binding_configured: "wrangler.jsonc",
+      legacy_worker_scheduled_handler_d1_dependency: "worker.js"
+    };
+    if (keys.length !== 2 || keys.some(key => !["riskCode", "path"].includes(key)) ||
+        typeof payload.riskCode !== "string" || allowed[payload.riskCode] !== payload.path) {
+      return "invalid_legacy_operational_risk_scope";
+    }
     return null;
   }
   if (actionType === "run_repository_tests") {
@@ -151,13 +258,61 @@ export function enqueueGithubNativeTask(input) {
     for (const path of taskFiles(status)) {
       const existing = readJson(path);
       if (existing.idempotency_key === task.idempotency_key) {
+        // Only infrastructure-level executor failures are retryable. A failed
+        // check or stale-base rejection is terminal and must not be replayed.
+        const retryable = status === "failed" &&
+          existing.result?.error_code === "executor_error" &&
+          Number.isInteger(existing.attempts) && existing.attempts < existing.max_attempts;
+        if (retryable) {
+          const queuedPath = join(dir("queued"), existing.id + ".json");
+          if (existsSync(queuedPath)) {
+            return { created: false, duplicate: true, taskId: existing.id, status: "queued", path: queuedPath };
+          }
+          const history = Array.isArray(existing.retry_history) ? existing.retry_history.slice(-2) : [];
+          history.push({
+            attempt: existing.attempts,
+            error_code: existing.result.error_code,
+            finished_at: existing.finished_at || null
+          });
+          const retry = {
+            ...existing,
+            status: "queued",
+            retry_history: history,
+            last_retry_reason: "executor_error",
+            lease_token: null,
+            lease_expires_at: null
+          };
+          delete retry.result;
+          delete retry.finished_at;
+          try {
+            writeAtomicExclusive(queuedPath, retry);
+          } catch (error) {
+            if (error?.code !== "EEXIST") throw error;
+            const winner = readJson(queuedPath);
+            if (winner.id !== existing.id || winner.idempotency_key !== existing.idempotency_key ||
+                winner.status !== "queued") {
+              return { created: false, duplicate: true, taskId: existing.id,
+                status: "recovery_conflict", path: queuedPath };
+            }
+          }
+          unlinkSync(path);
+          return { created: true, duplicate: false, retried: true, taskId: existing.id, status: "queued", path: queuedPath };
+        }
         return { created: false, duplicate: true, taskId: existing.id, status: existing.status, path };
       }
     }
   }
   const path = join(dir("queued"), task.id + ".json");
-  if (existsSync(path)) throw new Error("task_id_conflict");
-  writeAtomic(path, task);
+  try {
+    writeAtomicExclusive(path, task);
+  } catch (error) {
+    if (error?.code !== "EEXIST") throw error;
+    const winner = readJson(path);
+    if (winner.id === task.id && winner.idempotency_key === task.idempotency_key) {
+      return { created: false, duplicate: true, taskId: winner.id, status: winner.status, path };
+    }
+    throw new Error("task_id_conflict");
+  }
   return { created: true, duplicate: false, taskId: task.id, status: "queued", path };
 }
 
@@ -165,18 +320,62 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
   ensureDirs();
   const recovered = [];
   for (const path of taskFiles("leased")) {
-    const task = readJson(path);
-    const terminalPaths = ["completed", "failed"].map(status => join(dir(status), task.id + ".json"));
-    // A previous process may have written the terminal record and stopped
-    // before retiring its lease file. Never resurrect terminal work.
-    if (["completed", "failed"].includes(task.status) || terminalPaths.some(existsSync)) {
-      renameSync(path, path + ".terminal-reconciled");
+    let task;
+    try {
+      task = readJson(path);
+    } catch {
+      // A malformed lease is an unresolved ownership record. Preserve it and
+      // block retirement of any queued duplicate until an operator repairs it.
+      recovered.push({ taskId: path.slice(path.lastIndexOf("/") + 1).replace(/\.json$/, ""), status: "recovery_conflict" });
+      continue;
+    }
+    const terminalRecords = ["completed", "failed"]
+      .map(status => ({ status, path: join(dir(status), task.id + ".json") }))
+      .filter(record => existsSync(record.path));
+    // A previous process may have written one terminal record and stopped
+    // before retiring its lease. Retire the lease only when that record's
+    // identity and status agree; a collision or malformed record must not
+    // erase a potentially live lease.
+    if (terminalRecords.length) {
+      const consistent = terminalRecords.length === 1 &&
+        (() => {
+          const terminal = readJson(terminalRecords[0].path);
+          return terminal.id === task.id &&
+            terminal.idempotency_key === task.idempotency_key &&
+            terminal.status === terminalRecords[0].status;
+        })();
+      if (consistent) {
+        unlinkSync(path);
+      } else {
+        recovered.push({ taskId: task.id, status: "recovery_conflict" });
+      }
+      continue;
+    }
+    // A terminal status stored in the leased directory is a path/status
+    // mismatch, not proof that the terminal destination was durably written.
+    if (["completed", "failed"].includes(task.status)) {
+      recovered.push({ taskId: task.id, status: "recovery_conflict" });
       continue;
     }
     const expiry = Date.parse(task.lease_expires_at || "");
     const leaseIsValid = typeof task.lease_token === "string" && task.lease_token.length > 0 &&
       Number.isFinite(expiry) && expiry > now;
-    if (leaseIsValid) continue;
+    if (leaseIsValid) {
+      // A crash immediately after exclusive lease publication can leave the
+      // original queued file beside the live lease. Retire only an exact
+      // identity match; never delete a conflicting or non-queued record.
+      const queuedPath = join(dir("queued"), task.id + ".json");
+      if (existsSync(queuedPath)) {
+        const queued = readJson(queuedPath);
+        if (queued.id !== task.id || queued.idempotency_key !== task.idempotency_key ||
+            queued.status !== "queued") {
+          recovered.push({ taskId: task.id, status: "recovery_conflict" });
+          continue;
+        }
+        unlinkSync(queuedPath);
+      }
+      continue;
+    }
     const nextStatus = task.attempts >= task.max_attempts ? "failed" : "queued";
     const next = {
       ...task, status: nextStatus,
@@ -184,23 +383,131 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
       lease_token: null, lease_expires_at: null
     };
     const destination = join(dir(nextStatus), task.id + ".json");
-    writeAtomic(destination, next);
-    renameSync(path, path + ".recovered");
+    if (existsSync(destination)) {
+      const existing = readJson(destination);
+      if (existing.id !== task.id || existing.idempotency_key !== task.idempotency_key) {
+        recovered.push({ taskId: task.id, status: "recovery_conflict" });
+        continue;
+      }
+      // Keep the already-durable destination; never overwrite another record.
+      if (["completed", "failed"].includes(existing.status)) {
+        unlinkSync(path);
+        recovered.push({ taskId: task.id, status: existing.status });
+        continue;
+      }
+      if (existing.status !== "queued") {
+        recovered.push({ taskId: task.id, status: "recovery_conflict" });
+        continue;
+      }
+      unlinkSync(path);
+      recovered.push({ taskId: task.id, status: "queued" });
+      continue;
+    }
+    // Publish a complete, valid destination atomically before retiring the
+    // lease. If interrupted between these operations, the next recovery pass
+    // recognizes the matching destination and removes the stale lease copy.
+    try {
+      writeAtomicExclusive(destination, next);
+    } catch (error) {
+      if (error?.code !== "EEXIST") throw error;
+      const winner = readJson(destination);
+      if (winner.id !== task.id || winner.idempotency_key !== task.idempotency_key ||
+          ![nextStatus, "queued", "completed", "failed"].includes(winner.status)) {
+        recovered.push({ taskId: task.id, status: "recovery_conflict" });
+        continue;
+      }
+      if (["completed", "failed"].includes(winner.status)) {
+        unlinkSync(path);
+        recovered.push({ taskId: task.id, status: winner.status });
+        continue;
+      }
+      if (winner.status !== "queued") {
+        recovered.push({ taskId: task.id, status: "recovery_conflict" });
+        continue;
+      }
+    }
+    unlinkSync(path);
     recovered.push({ taskId: task.id, status: nextStatus });
   }
   return recovered;
 }
 
-export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 * 1000 } = {}) {
+export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 * 1000, baseSha = "", taskId = "" } = {}) {
   ensureDirs();
   recoverExpiredGithubNativeTaskLeases({ now });
+  if (taskId && !ID.test(taskId)) throw new TypeError("invalid_task_identity");
   for (const path of taskFiles("queued")) {
     const task = readJson(path);
+    // A workflow that just enqueued a diagnostic must claim that exact task.
+    // Never substitute an older queued result: the tick would bind it to the
+    // current diagnosis and reject the provenance, stalling repair intake.
+    if (taskId && task.id !== taskId) continue;
+    // Retire stale-base work before claiming a task. Otherwise one obsolete
+    // task consumes an entire scheduled executor run and delays fresh diagnosis.
+    if (SHA.test(baseSha) && task.base_sha !== baseSha) {
+      const terminalRecords = ["completed", "failed"]
+        .map(status => ({ status, path: join(dir(status), task.id + ".json") }))
+        .filter(record => existsSync(record.path));
+      if (terminalRecords.length) {
+        const consistent = terminalRecords.length === 1 &&
+          (() => {
+            const terminal = readJson(terminalRecords[0].path);
+            return terminal.id === task.id && terminal.idempotency_key === task.idempotency_key &&
+              terminal.status === terminalRecords[0].status;
+          })();
+        if (consistent) unlinkSync(path);
+        continue;
+      }
+      const activeLeasePath = join(dir("leased"), task.id + ".json");
+      // Any extant lease-path record blocks terminal retirement. It may be
+      // active, malformed, or owned by a conflicting task; only recovery may
+      // resolve that state. Never publish a terminal result from the queued
+      // copy while a lease-path record still exists.
+      if (existsSync(activeLeasePath)) continue;
+      const failedPath = join(dir("failed"), task.id + ".json");
+      const failed = { ...task, status: "failed", last_error_code: "task_base_sha_stale",
+        stale_against_base_sha: baseSha };
+      try { writeAtomicExclusive(failedPath, failed); }
+      catch (error) {
+        if (error?.code !== "EEXIST") throw error;
+        const winner = readJson(failedPath);
+        if (winner.id !== task.id || winner.idempotency_key !== task.idempotency_key ||
+            !["failed", "completed"].includes(winner.status)) continue;
+      }
+      if (existsSync(path)) unlinkSync(path);
+      continue;
+    }
     const validation = validateGithubNativeTask(task);
     if (!validation.valid) {
+      const terminalRecords = ["completed", "failed"]
+        .map(status => ({ status, path: join(dir(status), task.id + ".json") }))
+        .filter(record => existsSync(record.path));
+      if (terminalRecords.length) {
+        const consistent = terminalRecords.length === 1 &&
+          (() => {
+            const terminal = readJson(terminalRecords[0].path);
+            return terminal.id === task.id && terminal.idempotency_key === task.idempotency_key &&
+              terminal.status === terminalRecords[0].status;
+          })();
+        if (consistent) unlinkSync(path);
+        continue;
+      }
+      const activeLeasePath = join(dir("leased"), task.id + ".json");
+      // Any extant lease-path record blocks terminal retirement. It may be
+      // active, malformed, or owned by a conflicting task; only recovery may
+      // resolve that state. Never publish a terminal result from the queued
+      // copy while a lease-path record still exists.
+      if (existsSync(activeLeasePath)) continue;
       const failed = { ...task, status: "failed", last_error_code: validation.reason };
-      writeAtomic(join(dir("failed"), task.id + ".json"), failed);
-      renameSync(path, path + ".rejected");
+      const failedPath = join(dir("failed"), task.id + ".json");
+      try { writeAtomicExclusive(failedPath, failed); }
+      catch (error) {
+        if (error?.code !== "EEXIST") throw error;
+        const winner = readJson(failedPath);
+        if (winner.id !== task.id || winner.idempotency_key !== task.idempotency_key ||
+            !["failed", "completed"].includes(winner.status)) continue;
+      }
+      if (existsSync(path)) unlinkSync(path);
       continue;
     }
     const leased = {
@@ -210,13 +517,27 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
     };
     const destination = join(dir("leased"), task.id + ".json");
     try {
-      renameSync(path, destination);
-      writeAtomic(destination, leased);
-      return { task: leased, lease_token: leased.lease_token };
+      // Publish the lease with no-replace semantics. renameSync would replace
+      // an existing lease file on POSIX and could steal another worker's claim.
+      writeAtomicExclusive(destination, leased);
     } catch (error) {
+      if (error?.code === "EEXIST") {
+        const winner = readJson(destination);
+        if (winner.id === task.id && winner.idempotency_key === task.idempotency_key &&
+            winner.status === "leased" && winner.lease_token) {
+          // A competing worker already owns this task, or it published the
+          // lease and stopped before retiring the queued copy.
+          if (existsSync(path)) unlinkSync(path);
+          continue;
+        }
+      }
       if (error?.code === "ENOENT" || error?.code === "EEXIST") continue;
       throw error;
     }
+    // The durable lease is visible before the queued copy is removed. If the
+    // process stops here, the next claimant sees the lease and cannot reclaim it.
+    if (existsSync(path)) unlinkSync(path);
+    return { task: leased, lease_token: leased.lease_token };
   }
   return null;
 }
@@ -228,6 +549,16 @@ function finishGithubNativeTask(taskId, leaseToken, status, result = {}) {
   if (!existsSync(path)) return { updated: false, reason: "lease_not_found" };
   const task = readJson(path);
   if (task.lease_token !== leaseToken) return { updated: false, reason: "lease_token_mismatch" };
+  const leaseExpiry = Date.parse(task.lease_expires_at || "");
+  if (!Number.isFinite(leaseExpiry) || leaseExpiry <= Date.now()) {
+    return { updated: false, reason: "lease_expired" };
+  }
+  const existingTerminal = ["completed", "failed"].find(terminalStatus =>
+    existsSync(join(dir(terminalStatus), taskId + ".json"))
+  );
+  if (existingTerminal) {
+    return { updated: false, reason: "terminal_record_exists", terminalStatus: existingTerminal };
+  }
   const safeResult = JSON.parse(JSON.stringify(result));
   if (JSON.stringify(safeResult).length > 20_000) throw new TypeError("task_result_too_large");
   const completed = {
@@ -235,8 +566,15 @@ function finishGithubNativeTask(taskId, leaseToken, status, result = {}) {
     lease_token: null, lease_expires_at: null
   };
   const destination = join(dir(status), taskId + ".json");
-  writeAtomic(destination, completed);
-  renameSync(path, path + ".finished");
+  try {
+    writeAtomicExclusive(destination, completed);
+  } catch (error) {
+    if (error?.code !== "EEXIST") throw error;
+    const winner = readJson(destination);
+    return { updated: false, reason: "terminal_record_exists",
+      terminalStatus: winner.status || status };
+  }
+  unlinkSync(path);
   return { updated: true, taskId, status, path: destination };
 }
 

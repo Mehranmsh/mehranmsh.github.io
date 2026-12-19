@@ -56,6 +56,8 @@ function safeFailedChecks(mission) {
     ["new_test_patch_rejected", "isolated_test_authoring_failed"],
     ["intelligence_ai_operation_not_complex", "ai_complexity_policy_blocked"],
     ["stale_mission_base_sha", "stale_repair_mission_base"],
+    ["repair_branch_commit_sha_conflict", "repair_branch_integrity_conflict"],
+    ["repair_push_conflict_not_confirmed", "repair_branch_integrity_conflict"],
     ["pull_request_closed_without_merge", "repair_pull_request_closed_unmerged"],
     ["pull_request_url_unverified", "repair_pull_request_unverified"],
     ["github_native_ai_patch_request_failed", "ai_patch_request_failed"],
@@ -166,7 +168,9 @@ function safeFailureEvidence(mission) {
     ...(validatedTestTargetPath ? { targetPath: validatedTestTargetPath } : {})
   } : null;
   const providerAttempts = sanitizeIntelligenceProviderAttempts(outcome.provider_diagnostic?.providerAttempts);
-  const repairTargetPath = repairTargetClass === "valid_non_test_source" &&
+  // Any test-authoring failure is evidence about that lane, not proof that its source target is defective.
+  const testAuthoringFailure = safeFailedChecks(mission).includes("isolated_test_authoring_failed");
+  const repairTargetPath = !testAuthoringFailure && repairTargetClass === "valid_non_test_source" &&
     typeof targetPath === "string" ? targetPath : null;
   return {
     ...(failureClass ? { failureClass } : {}),
@@ -176,6 +180,22 @@ function safeFailureEvidence(mission) {
     ...(validatedTestTargetPath ? { testTargetPath: validatedTestTargetPath } : {}),
     ...(providerAttempts.length ? { providerAttempts } : {})
   };
+}
+
+function failureTimestamp(mission = {}) {
+  const candidates = [
+    mission?.outcome?.failed_at,
+    mission?.outcome?.finished_at,
+    mission?.failed_at,
+    mission?.finished_at,
+    mission?.updated_at,
+    mission?.created_at
+  ];
+  for (const value of candidates) {
+    const timestamp = Date.parse(typeof value === "string" ? value : "");
+    if (Number.isFinite(timestamp)) return timestamp;
+  }
+  return Number.NaN;
 }
 
 export function analyzeRecentGithubNativeFailures(records, {
@@ -194,7 +214,9 @@ export function analyzeRecentGithubNativeFailures(records, {
   let historicalRecordsWithoutRecognizedFailure = 0;
   for (const record of (Array.isArray(records) ? records : []).slice(0, MAX_RECORDS)) {
     const mission = record?.mission;
-    const timestamp = Date.parse(mission?.created_at || "");
+    // Failed missions are aged by when the failure completed, not when the
+    // mission was originally enqueued. Fall back to creation only for legacy records.
+    const timestamp = failureTimestamp(mission);
     if (!Number.isFinite(timestamp)) {
       recordsInvalidTimestamp += 1;
       continue;
@@ -233,7 +255,7 @@ export function analyzeRecentGithubNativeFailures(records, {
     const targetHint = safeTargetPath ? " @ " + safeTargetPath : "";
     for (const failureCode of codes) {
       findings.push({
-        severity: failureCode === "critical_path_missing" || failureCode === "wrangler_config_parse_failed" ? "high" : "medium",
+        severity: [ "critical_path_missing", "wrangler_config_parse_failed", "repair_branch_integrity_conflict" ].includes(failureCode) ? "high" : "medium",
         code: "recent_github_native_mission_failure",
         failureCode,
         ...(evidence.repairTargetPath ? { targetPath: evidence.repairTargetPath, targetKind: "source" } : {}),

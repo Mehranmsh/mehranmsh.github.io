@@ -2,7 +2,7 @@ import { buildDeterministicRoutinePlan, bindTrustedIntelligenceMissionBaseSha } 
 import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";
 import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";
 import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";
-import { buildPatchGenerationResponseSchema } from "./scripts/intelligence-patch-response-schema.mjs";
+import { buildCreateFileResponseSchema, buildPatchGenerationResponseSchema } from "./scripts/intelligence-patch-response-schema.mjs";
 import { generateGithubNativePatchProposal } from "./scripts/intelligence-github-native-patch-generation.mjs";
 import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";
 import { selectDeterministicRepairRuleForObjective } from "./scripts/intelligence-repair-routing.mjs";
@@ -7250,6 +7250,62 @@ async function verifyAdmin(request, env) {
   return { uid: session.uid, username: session.username, expiresAt: session.expires_at };
 }
 
+async function issueRiskReviewCapability(env, admin) {
+  const secret = typeof env.MEHRAN_RISK_REVIEW_AUTH_SECRET === "string"
+    ? env.MEHRAN_RISK_REVIEW_AUTH_SECRET : "";
+  if (secret.length < 32) return null;
+  const now = Math.floor(Date.now() / 1000);
+  const payload = {
+    iss: "mehran-msh-worker",
+    aud: "mehran-intelligence-risk-review",
+    sub: String(admin.uid),
+    username: "mehranmsh",
+    scope: ["risk-review:read", "risk-review:dispatch"],
+    iat: now,
+    exp: now + 120,
+    jti: crypto.randomUUID()
+  };
+  const encoded = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(encoded));
+  return encoded + "." + toBase64Url(new Uint8Array(signature));
+}
+
+async function verifyRiskReviewCapability(request, env, requiredScope) {
+  const token = getBearer(request);
+  if (!token || token.length > 4096) return null;
+  const secret = typeof env.MEHRAN_RISK_REVIEW_AUTH_SECRET === "string"
+    ? env.MEHRAN_RISK_REVIEW_AUTH_SECRET : "";
+  if (secret.length < 32) return null;
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 2) return null;
+    const key = await crypto.subtle.importKey(
+      "raw", new TextEncoder().encode(secret),
+      { name: "HMAC", hash: "SHA-256" }, false, ["verify"]
+    );
+    const valid = await crypto.subtle.verify(
+      "HMAC", key, fromBase64Url(parts[1]), new TextEncoder().encode(parts[0])
+    );
+    if (!valid) return null;
+    const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(parts[0])));
+    const now = Math.floor(Date.now() / 1000);
+    if (payload?.iss !== "mehran-msh-worker" ||
+        payload?.aud !== "mehran-intelligence-risk-review" ||
+        payload?.username !== "mehranmsh" ||
+        typeof payload?.sub !== "string" || !payload.sub ||
+        !Number.isSafeInteger(payload?.iat) || !Number.isSafeInteger(payload?.exp) ||
+        payload.iat > now + 30 || payload.exp <= now || payload.exp - payload.iat > 120 ||
+        !Array.isArray(payload.scope) || !payload.scope.includes(requiredScope)) return null;
+    return { uid: payload.sub, username: "mehranmsh", expiresAt: payload.exp };
+  } catch {
+    return null;
+  }
+}
+
 function normalizeStatus(status) {
   const value = String(status || "Planned").trim().toLowerCase();
   if (value === "active") return "Active";
@@ -8364,12 +8420,15 @@ export default {
     try {
       const githubNativePatchGenerationRoute =
         path === "/agent/v1/github-native/patch-proposals/generate" && method === "POST";
+      const statelessRiskReviewRoute =
+        (path === "/intelligence/risk-review" && method === "GET") ||
+        (path === "/intelligence/risk-review/disposition" && method === "POST");
       const needsDB =
         path.startsWith("/projects") ||
         path.startsWith("/social") ||
         path.startsWith("/music/") ||
         path.startsWith("/admin/") ||
-        path.startsWith("/intelligence/") ||
+        (path.startsWith("/intelligence/") && !statelessRiskReviewRoute) ||
         (path.startsWith("/agent/v1/") && !githubNativePatchGenerationRoute) ||
         path === "/mcp" ||
         path === "/auth";
@@ -8408,12 +8467,36 @@ export default {
           const singleRequest = requestKeys === "baseSha,objective,requestId,targetPath";
           const testAuthoringRequest = requestKeys === "baseSha,lane,objective,requestId,targetPath" && body?.lane === "test_authoring";
           const multiRequest = requestKeys === "baseSha,objective,requestId,targetPaths";
+          const createFileRequest = requestKeys === "baseSha,createFileEvidence,objective,requestId,targetPath";
           const targetPaths = Array.isArray(body?.targetPaths) ? body.targetPaths : [body?.targetPath];
           const multiFile = multiRequest;
-          const targetPolicyValid = testAuthoringRequest
-            ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
-            : targetPaths.every(isAllowedPatchPath);
-          if (!body || (!singleRequest && !testAuthoringRequest && !multiRequest) ||
+          const createEvidence = body?.createFileEvidence;
+          const createEvidenceValid = !createFileRequest || (
+            createEvidence && typeof createEvidence === "object" && !Array.isArray(createEvidence) &&
+            ["ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceSource,referenceTag",
+              "inlineStyleIndex,ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceKind,referenceSource,referenceTag",
+              "ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceKind,referenceSource,referenceTag"].includes(Object.keys(createEvidence).sort().join(",")) &&
+            typeof createEvidence.ownerPath === "string" && typeof createEvidence.ownerSha256 === "string" &&
+            /^[a-f0-9]{64}$/.test(createEvidence.ownerSha256) &&
+            typeof createEvidence.referenceSource === "string" &&
+            Number.isSafeInteger(createEvidence.referenceIndex) && createEvidence.referenceIndex >= 1 &&
+            (body?.createFileEvidence?.referenceKind === "import"
+              ? (createEvidence.referenceTag === "css" && createEvidence.referenceAttribute === "import" &&
+                 /\.css$/i.test(createEvidence.referenceSource) && /\.css$/i.test(body?.targetPath || "") &&
+                 (/\.html?$/i.test(createEvidence.ownerPath)
+                   ? Number.isSafeInteger(createEvidence.inlineStyleIndex) && createEvidence.inlineStyleIndex >= 1
+                   : /\.css$/i.test(createEvidence.ownerPath) && createEvidence.inlineStyleIndex === undefined))
+              : (createEvidence.referenceTag === "script" && createEvidence.referenceAttribute === "src" &&
+                 createEvidence.referenceKind === undefined && createEvidence.inlineStyleIndex === undefined))
+          );
+          const targetPolicyValid = createFileRequest
+            ? targetPaths.length === 1 && targetPaths.every(target => isAllowedPatchPath(target) &&
+                (createEvidence?.referenceKind === "import" ? /\.css$/i.test(target) : /\.(?:mjs|js)$/i.test(target)))
+            : (testAuthoringRequest
+              ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
+              : targetPaths.every(isAllowedPatchPath));
+          if (!body || (!singleRequest && !testAuthoringRequest && !multiRequest && !createFileRequest) ||
+              !createEvidenceValid ||
               typeof body.baseSha !== "string" || !/^[a-f0-9]{40}$/.test(body.baseSha) ||
               typeof body.requestId !== "string" || !/^[a-f0-9]{64}$/.test(body.requestId) ||
               typeof body.objective !== "string" || body.objective.trim().length < 12 ||
@@ -8422,13 +8505,14 @@ export default {
               new Set(targetPaths).size !== targetPaths.length || !targetPolicyValid) {
             return error("A bounded immutable-base patch request with allowlisted targets is required.",400);
           }
-          const runAI = async ({ messages, maxTokens, temperature }) => {
+          const runAI = async ({ messages, maxTokens, temperature, responseSchema }) => {
             try {
               const routed = await runIntelligenceAI(env, {
                 messages, purpose: "patch_generation", jsonMode: true,
-                jsonSchema: buildPatchGenerationResponseSchema({ multiFile }), temperature, maxTokens,
+                jsonSchema: responseSchema || (createFileRequest ? buildCreateFileResponseSchema() : buildPatchGenerationResponseSchema({ multiFile })), temperature, maxTokens,
                 cloudflareReservation: multiRequest ? 180 : 100,
-                automatic: env?.MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED !== "true", operation: "patch_proposal"
+                automatic: env?.MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED !== "true",
+                operation: "patch_proposal"
               });
               const text = extractPatchModelText(routed?.result);
               if (typeof text !== "string" || !text.trim()) {
@@ -10597,7 +10681,9 @@ export default {
         }
       }
 
-      if (path.startsWith("/admin/") || path.startsWith("/intelligence/") || path === "/mcp") {
+      if (path.startsWith("/admin/") ||
+          (path.startsWith("/intelligence/") && !statelessRiskReviewRoute) ||
+          path === "/mcp") {
         await ensureSocialTables(env);
         await ensureAdminSessionTable(env);
       }
@@ -10897,6 +10983,152 @@ export default {
           completed:Number(row.completed_count || 0), blocked:Number(row.blocked_count || 0),
           error:row.error_text || ""
         }))});
+      }
+
+      if (path === "/intelligence/risk-review/session" && method === "POST") {
+        const admin = await verifyAdmin(request, env);
+        if (!admin) return error("Admin authentication required", 403);
+        const capability = await issueRiskReviewCapability(env, admin);
+        if (!capability) return error("Risk-review signing secret is not configured. Set MEHRAN_RISK_REVIEW_AUTH_SECRET (minimum 32 characters).", 503);
+        return json({ success: true, capability, expiresIn: 120 });
+      }
+
+      if (path === "/intelligence/risk-review" && method === "GET") {
+        const admin = await verifyRiskReviewCapability(request, env, "risk-review:read");
+        if (!admin) return error("Admin authentication required", 403);
+        const token = typeof env.MEHRAN_RUNNER_GITHUB_TOKEN === "string" ? env.MEHRAN_RUNNER_GITHUB_TOKEN.trim() : "";
+        if (token.length < 20) return error("GitHub state reader is not configured.", 503);
+        const headers = {
+          "Accept": "application/vnd.github+json",
+          "Authorization": "Bearer " + token,
+          "X-GitHub-Api-Version": "2022-11-28",
+          "User-Agent": "MEHRAN-INTELLIGENCE-Risk-Review"
+        };
+        let listing;
+        try {
+          const response = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/contents/intelligence/github-native/review_required?ref=intelligence-state&per_page=100", {
+            headers, signal: AbortSignal.timeout(10000)
+          });
+          if (!response.ok) {
+            console.warn("INTELLIGENCE_RISK_REVIEW_READ_FAILED", "http_" + response.status);
+            return error("The private risk ledger is unavailable (" + response.status + ").", 503);
+          }
+          listing = await response.json();
+        } catch (readError) {
+          console.warn("INTELLIGENCE_RISK_REVIEW_READ_FAILED", "network_or_parse_error");
+          return error("The private risk ledger could not be read.", 502);
+        }
+        if (!Array.isArray(listing)) return error("The private risk ledger response is invalid.", 502);
+        const files = listing.filter(item => item && item.type === "file" && typeof item.name === "string" &&
+          /^risk-[a-f0-9]{32}\.json$/.test(item.name) &&
+          item.path === "intelligence/github-native/review_required/" + item.name).slice(0, 100);
+        const decoded = await Promise.all(files.map(async file => {
+          try {
+            const fileUrl = "https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/contents/" +
+              file.path.split("/").map(encodeURIComponent).join("/") + "?ref=intelligence-state";
+            const response = await fetch(fileUrl, { headers, signal: AbortSignal.timeout(8000) });
+            if (!response.ok) return null;
+            const payload = await response.json();
+            if (typeof payload?.content !== "string" || payload.content.length > 1400000) return null;
+            const bytes = Uint8Array.from(atob(payload.content.replace(/\s/g, "")), character => character.charCodeAt(0));
+            const record = JSON.parse(new TextDecoder().decode(bytes));
+            if (!record || record.id !== file.name.slice(0, -5) ||
+                !["review_required","acknowledged","accepted_risk","mitigated","dismissed","resolved"].includes(record.status) ||
+                !/^[a-f0-9]{40}$/.test(record.latest_base_sha || "")) return null;
+            return {
+              id: record.id, status: record.status, riskCode: String(record.risk_code || "").slice(0, 120),
+              sourcePath: String(record.source_path || "").slice(0, 300), latestBaseSha: record.latest_base_sha,
+              occurrences: Number.isSafeInteger(record.occurrences) ? record.occurrences : 0,
+              firstSeenAt: record.first_seen_at || null, lastSeenAt: record.last_seen_at || null,
+              reviewedAt: record.reviewed_at || null, reviewedBy: record.reviewed_by || null,
+              reviewRationale: String(record.review_rationale || "").slice(0, 1000),
+              reviewHistory: Array.isArray(record.review_history) ? record.review_history.slice(-10) : [],
+              evidence: Array.isArray(record.evidence) ? record.evidence.slice(-5).map(item => ({
+                baseSha: typeof item?.base_sha === "string" ? item.base_sha : "",
+                observedAt: item?.observed_at || null,
+                confirmedD1Use: item?.confirmed_d1_use === true,
+                detail: String(item?.detail || "").slice(0, 1000)
+              })) : []
+            };
+          } catch (recordError) {
+            console.warn("INTELLIGENCE_RISK_REVIEW_RECORD_SKIPPED", file.name);
+            return null;
+          }
+        }));
+        const records = decoded.filter(Boolean);
+        records.sort((a, b) => a.status.localeCompare(b.status) || a.id.localeCompare(b.id));
+        return json({ success: true, count: records.length, records, source: "intelligence-state" });
+      }
+
+      if (path === "/intelligence/risk-review/disposition" && method === "POST") {
+        const admin = await verifyRiskReviewCapability(request, env, "risk-review:dispatch");
+        if (!admin) return error("Admin authentication required", 403);
+        const body = await readBody(request);
+        if (!body || typeof body !== "object" || Array.isArray(body)) return error("A valid risk disposition request is required.", 400);
+        const riskId = typeof body.riskId === "string" ? body.riskId.trim() : "";
+        const decision = typeof body.decision === "string" ? body.decision.trim() : "";
+        const expectedBaseSha = typeof body.expectedBaseSha === "string" ? body.expectedBaseSha.trim() : "";
+        const rationale = typeof body.rationale === "string" ? body.rationale.trim() : "";
+        if (!/^risk-[a-f0-9]{32}$/.test(riskId) || !/^[a-f0-9]{40}$/.test(expectedBaseSha) ||
+            !["acknowledged","accepted_risk","mitigated","dismissed","resolved"].includes(decision) ||
+            rationale.length < 8 || rationale.length > 1000) {
+          return error("Invalid risk ID, disposition, expected base SHA, or rationale.", 400);
+        }
+        const token = typeof env.MEHRAN_RUNNER_GITHUB_TOKEN === "string" ? env.MEHRAN_RUNNER_GITHUB_TOKEN.trim() : "";
+        if (token.length < 20) return error("GitHub workflow dispatch is not configured.", 503);
+        const attestationSecret = typeof env.MEHRAN_RISK_REVIEW_AUTH_SECRET === "string"
+          ? env.MEHRAN_RISK_REVIEW_AUTH_SECRET : "";
+        if (attestationSecret.length < 32) return error("Risk-review attestation signing is not configured.", 503);
+        if (typeof admin.uid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(admin.uid)) {
+          return error("Authenticated administrator identity is invalid.", 403);
+        }
+        const attestationIssuedAt = String(Math.floor(Date.now() / 1000));
+        const attestationNonce = crypto.randomUUID();
+        const attestationPayload = JSON.stringify([
+          "mehran-risk-review-disposition-v1", admin.uid, riskId, decision,
+          expectedBaseSha, rationale, attestationIssuedAt, attestationNonce
+        ]);
+        const attestationKey = await crypto.subtle.importKey(
+          "raw", new TextEncoder().encode(attestationSecret),
+          { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+        );
+        const attestationBytes = await crypto.subtle.sign(
+          "HMAC", attestationKey, new TextEncoder().encode(attestationPayload)
+        );
+        const attestationSignature = toBase64Url(new Uint8Array(attestationBytes));
+        let response;
+        try {
+          response = await fetch("https://api.github.com/repos/Mehranmsh/mehranmsh.github.io/actions/workflows/intelligence-risk-review-disposition.yml/dispatches", {
+            method: "POST",
+            headers: {
+              "Accept": "application/vnd.github+json",
+              "Authorization": "Bearer " + token,
+              "X-GitHub-Api-Version": "2022-11-28",
+              "User-Agent": "MEHRAN-INTELLIGENCE-Risk-Review",
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              ref: "main",
+              inputs: {
+                risk_id: riskId, decision, expected_base_sha: expectedBaseSha, rationale,
+                reviewer_uid: admin.uid, attestation_issued_at: attestationIssuedAt,
+                attestation_nonce: attestationNonce, attestation_signature: attestationSignature
+              }
+            }),
+            signal: AbortSignal.timeout(10000)
+          });
+        } catch (dispatchError) {
+          console.warn("INTELLIGENCE_RISK_REVIEW_DISPATCH_FAILED", "network_error");
+          return error("GitHub workflow dispatch could not be reached. No disposition was recorded.", 502);
+        }
+        if (response.status !== 204) {
+          const outcome = response.status === 403 || response.status === 404 ? "workflow_dispatch_permission_or_workflow_unavailable" :
+            response.status === 401 ? "workflow_dispatch_token_invalid" : "workflow_dispatch_http_error";
+          console.warn("INTELLIGENCE_RISK_REVIEW_DISPATCH_FAILED", outcome, "http_" + response.status);
+          return error("Risk review workflow was not dispatched (" + outcome + "). No disposition was recorded.", response.status === 401 || response.status === 403 ? 503 : 502);
+        }
+        return json({ success: true, dispatched: true, riskId, decision, expectedBaseSha,
+          message: "Review request dispatched. The durable status changes only after the GitHub workflow completes successfully." }, 202);
       }
 
       if (path === "/intelligence/missions" && method === "POST") {

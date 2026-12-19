@@ -54,6 +54,19 @@ test("separates recent mission failures by their allowlisted underlying failure 
   assert.equal(groups.find(group => group.rootCauseKey === "test_authoring").count, 1);
 });
 
+test("isolates terminal repair branch conflicts into a manual-review root cause", () => {
+  const groups = groupDiagnosticFindings([{
+    code: "recent_github_native_mission_failure",
+    failureCode: "repair_branch_integrity_conflict",
+    severity: "high"
+  }]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].rootCauseKey, "repair_branch_integrity");
+  assert.deepEqual(groups[0].failureCodes, ["repair_branch_integrity_conflict"]);
+  assert.equal(groups[0].maxSeverity, "high");
+  assert.deepEqual(groups[0].affectedTargets, []);
+});
+
 test("keeps test targets distinct from source targets in grouped findings", () => {
   const groups = groupDiagnosticFindings([{
     code: "recent_github_native_mission_failure", failureCode: "isolated_test_authoring_failed",
@@ -75,4 +88,64 @@ test("untrusted failure-code values cannot override the generic finding classifi
   assert.equal(groups.length, 1);
   assert.equal(groups[0].rootCauseKey, "finding:recent_github_native_mission_failure");
   assert.equal(JSON.stringify(groups).includes("private-token"), false);
+});
+
+
+test("preserves bounded missing import specifiers for exact diagnostic intake", () => {
+  const groups = groupDiagnosticFindings([{
+    code: "relative_import_target_missing", severity: "high",
+    targetPath: "scripts/app.mjs", missingSpecifier: "./missing-module.mjs"
+  }]);
+  assert.equal(groups.length, 1);
+  assert.deepEqual(groups[0].findingTargets, [{
+    code: "relative_import_target_missing", targetPath: "scripts/app.mjs",
+    targetKind: "source", severity: "high", missingSpecifier: "./missing-module.mjs"
+  }]);
+});
+
+test("preserves exact per-control evidence for accessible-name findings", () => {
+  const groups = groupDiagnosticFindings([{
+    code: "html_control_accessible_name_missing", severity: "medium",
+    targetPath: "pages/form.html", controlEvidence: [
+      { controlIndex: 2, tag: "input", id: "email", sourceSha256: "a".repeat(64) },
+      { controlIndex: 3, tag: "button", id: "submit", sourceSha256: "b".repeat(64) }
+    ]
+  }]);
+  const targets = groups[0].findingTargets.filter(item => Number.isSafeInteger(item.controlIndex));
+  assert.deepEqual(targets.map(item => ({
+    targetPath: item.targetPath, controlIndex: item.controlIndex,
+    controlTag: item.controlTag, controlId: item.controlId,
+    controlSourceSha256: item.controlSourceSha256
+  })), [
+    { targetPath: "pages/form.html", controlIndex: 2, controlTag: "input", controlId: "email", controlSourceSha256: "a".repeat(64) },
+    { targetPath: "pages/form.html", controlIndex: 3, controlTag: "button", controlId: "submit", controlSourceSha256: "b".repeat(64) }
+  ]);
+});
+
+test("does not truncate exact diagnostic targets or control evidence", () => {
+  const controlEvidence = Array.from({ length: 45 }, (_, index) => ({
+    controlIndex: index + 1, tag: "input", id: "field-" + index,
+    sourceSha256: String(index + 1).padStart(64, "0")
+  }));
+  const groups = groupDiagnosticFindings([{
+    code: "html_control_accessible_name_missing", severity: "medium",
+    targetPath: "pages/form.html", controlEvidence
+  }]);
+  assert.equal(groups[0].findingTargets.filter(item => Number.isSafeInteger(item.controlIndex)).length, 45);
+});
+
+test("preserves CSS reference kind for provenance-bound inline-style repair tasks", () => {
+  const groups = groupDiagnosticFindings([{
+    code: "css_asset_target_missing", severity: "high",
+    targetPath: "pages/home.html", referencedTargetPath: "pages/theme.css",
+    referenceSource: "./theme.css", referenceKind: "import",
+    referenceIndex: 1, inlineStyleIndex: 2
+  }]);
+  assert.equal(groups.length, 1);
+  assert.deepEqual(groups[0].findingTargets, [{
+    code: "css_asset_target_missing", targetPath: "pages/home.html",
+    targetKind: "source", severity: "high",
+    referencedTargetPath: "pages/theme.css", referenceSource: "./theme.css",
+    referenceKind: "import", referenceIndex: 1, inlineStyleIndex: 2
+  }]);
 });

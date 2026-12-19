@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { planNextSelfEvolutionMission } from "./intelligence-self-evolution-mission-planner.mjs";
+import { buildExcludedSelfEvolutionBacklogIds, planNextSelfEvolutionMission } from "./intelligence-self-evolution-mission-planner.mjs";
 
 test("mission planner selects one highest-priority evidence-backed candidate", () => {
   const plan = planNextSelfEvolutionMission([
@@ -133,4 +133,52 @@ test("test-authoring candidates without verified source exports remain manual re
   assert.equal(plan.selected.lane, "manual_review");
   assert.equal(plan.selected.requiresAI, false);
   assert.match(plan.selected.reason, /no_verified_exports/);
+});
+
+
+test("one transient failure remains eligible for a same-base retry while active work stays excluded", () => {
+  const backlogId = "test_coverage_aaaaaaaaaaaa";
+  const failed = {backlogId, baseSha: "a".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "isolated_test_suite_not_verified_pass"};
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([failed], "a".repeat(40)), []);
+  const active = {backlogId, baseSha: "a".repeat(40), status: "awaiting_ai_quota"};
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([active], "a".repeat(40)), [backlogId]);
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([{...failed, retryCount: 1}, failed], "a".repeat(40)), [backlogId]);
+});
+
+test("transient failures on older base SHAs do not block planning on the current base", () => {
+  const backlogId = "test_coverage_bbbbbbbbbbbb";
+  const transient = sha => ({backlogId, baseSha: sha, status: "superseded", queueStatus: "failed", queueLastError: "model_request_failed"});
+  const repeated = [transient("a".repeat(40)), transient("b".repeat(40))];
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds(repeated, "c".repeat(40)), []);
+  const permanent = {...transient("a".repeat(40)), queueLastError: "invalid_hunk_header"};
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([permanent], "c".repeat(40)), [backlogId]);
+});
+
+test("repeated transient failures on the same current base are excluded", () => {
+  const backlogId = "test_coverage_cccccccccccc";
+  const sameBase = "d".repeat(40);
+  const failed = () => ({
+    backlogId, baseSha: sameBase, status: "failed",
+    queueStatus: "failed", queueLastError: "model_request_failed", retryCount: 0
+  });
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([failed(), failed()], sameBase), [backlogId]);
+});
+
+test("an exhausted same-base transient retry is excluded from further planning", () => {
+  const backlogId = "test_coverage_eeeeeeeeeeee";
+  const exhausted = {
+    backlogId, baseSha: "a".repeat(40), status: "failed",
+    queueStatus: "failed", queueLastError: "model_request_failed", retryCount: 1
+  };
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([exhausted], "a".repeat(40)), [backlogId]);
+});
+
+test("completed work remains excluded across base changes and stale-base failures do not consume retry budget", () => {
+  const completedId = "test_coverage_cccccccccccc";
+  const staleId = "test_coverage_dddddddddddd";
+  const missions = [
+    {backlogId: completedId, baseSha: "a".repeat(40), status: "superseded", queueStatus: "completed"},
+    {backlogId: staleId, baseSha: "a".repeat(40), status: "superseded", queueStatus: "failed", queueLastError: "stale_mission_base_sha"}
+  ];
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds(missions, "b".repeat(40)), [completedId]);
 });

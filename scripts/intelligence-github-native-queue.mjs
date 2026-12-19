@@ -9,13 +9,16 @@ import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
+  lstatSync,
+  realpathSync,
   readdirSync,
   readFileSync,
+  renameSync,
   unlinkSync,
   writeFileSync
 } from "node:fs";
-import { join } from "node:path";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { join, relative, sep } from "node:path";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 
 export const GITHUB_NATIVE_ROOT = "intelligence/github-native";
 export const GITHUB_NATIVE_QUEUE_DIR = join(GITHUB_NATIVE_ROOT, "queue");
@@ -34,7 +37,44 @@ export function classifyGithubNativeFinding(finding = {}) {
   const allowed = isAllowedPatchPath(targetPath) && !isTestSourcePath(targetPath);
   if (BLOCKED_REPAIR_CODES.has(code)) return { code, lane: "blocked", automated: false, reason: "integrity_or_infrastructure_recovery_required" };
   if (["standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error"].includes(code) && allowed) return { code, lane: "deterministic", automated: true, reason: "allowlisted_single_source_cleanup" };
-  if (["critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing"].includes(code) && isAllowedAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "bounded_worker_ai_patch_with_cloudflare_quota_gate" };
+  if (["critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid"].includes(code) && isAllowedAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "bounded_worker_ai_patch_with_cloudflare_quota_gate" };
+  if (code === "embedded_html_script_syntax_invalid" && /\.html$/i.test(targetPath) && isAllowedUIAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "verified_embedded_script_syntax_repair_with_quota_gate" };
+  if (code === "html_control_accessible_name_missing" && /\.html?$/i.test(targetPath) &&
+      isAllowedUIAIPatchTarget(targetPath) &&
+      Array.isArray(finding?.controlEvidence) &&
+      finding.controlEvidence.some(control =>
+        Number.isSafeInteger(control?.controlIndex) && control.controlIndex >= 1 &&
+        ["input", "select", "textarea"].includes(control?.tag) &&
+        /^[a-f0-9]{64}$/.test(String(control?.sourceSha256 || "")) &&
+        (control?.id === null || typeof control?.id === "string"))) {
+    return { code, lane: "ai_assisted", automated: true, reason: "exact_control_identity_and_post_patch_semantic_validation_with_quota_gate" };
+  }
+  if (code === "html_script_target_missing" && allowed && /\.html?$/i.test(targetPath) &&
+      finding?.referenceTag === "script" && finding?.referenceAttribute === "src" &&
+      Number.isSafeInteger(finding?.referenceIndex) && finding.referenceIndex >= 1 &&
+      typeof finding?.referenceSource === "string" &&
+      typeof finding?.referencedTargetPath === "string" &&
+      /\.(?:mjs|js)$/i.test(finding.referencedTargetPath) &&
+      isAllowedAIPatchTarget(finding.referencedTargetPath) &&
+      !isTestSourcePath(finding.referencedTargetPath)) {
+    return { code, lane: "create_file", automated: true, reason: "confirmed_local_script_reference_create_only" };
+  }
+  if (code === "css_asset_target_missing" && allowed &&
+      /\.(?:css|html?)$/i.test(targetPath) &&
+      finding?.referenceKind === "import" &&
+      finding?.referenceTag === undefined && finding?.referenceAttribute === undefined &&
+      Number.isSafeInteger(finding?.referenceIndex) && finding.referenceIndex >= 1 &&
+      typeof finding?.referenceSource === "string" && /\.css$/i.test(finding.referenceSource) &&
+      !finding.referenceSource.startsWith("/") && !/[\u0000-\u0020?#%\\]/.test(finding.referenceSource) &&
+      typeof finding?.referencedTargetPath === "string" && /\.css$/i.test(finding.referencedTargetPath) &&
+      isAllowedPatchPath(finding.referencedTargetPath) && !isTestSourcePath(finding.referencedTargetPath) &&
+      (/\.css$/i.test(targetPath)
+        ? finding?.inlineStyleIndex == null
+        : Number.isSafeInteger(finding?.inlineStyleIndex) && finding.inlineStyleIndex >= 1)) {
+    return { code, lane: "create_file", automated: true, reason: "confirmed_local_css_import_create_only" };
+  }
+  // Unsupported HTML/CSS references and media remain manual-review. CSS auto-create
+  // is limited to local @import with owner hash, exact index, and dedicated validation.
   if (["critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid"].includes(code) && allowed) return { code, lane: "manual_review", automated: false, reason: "complex_patch_target_not_approved_for_worker_ai" };
   if (["standalone_debugger_statement", "critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid", "protected_source_syntax_invalid"].includes(code)) return { code, lane: "manual_review", automated: false, reason: "target_missing_or_disallowed" };
   return { code, lane: "manual_review", automated: false, reason: "no_approved_repair_rule" };
@@ -42,7 +82,7 @@ export function classifyGithubNativeFinding(finding = {}) {
 
 export function summarizeGithubNativeRepairability(findings = []) {
   const classified = findings.map(classifyGithubNativeFinding);
-  return { total: classified.length, deterministic: classified.filter(x => x.lane === "deterministic").length, ai_assisted: classified.filter(x => x.lane === "ai_assisted").length, manual_review: classified.filter(x => x.lane === "manual_review").length, blocked: classified.filter(x => x.lane === "blocked").length, findings: classified };
+  return { total: classified.length, deterministic: classified.filter(x => x.lane === "deterministic").length, ai_assisted: classified.filter(x => x.lane === "ai_assisted").length, create_file: classified.filter(x => x.lane === "create_file").length, manual_review: classified.filter(x => x.lane === "manual_review").length, blocked: classified.filter(x => x.lane === "blocked").length, findings: classified };
 }
 const ALLOWED_ACTIONS = Object.freeze([
   "inspect_repository",
@@ -52,17 +92,46 @@ const ALLOWED_ACTIONS = Object.freeze([
 ]);
 
 function ensureDirs() {
+  const root = realpathSync(process.cwd());
   for (const dir of [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR]) {
-    mkdirSync(dir, { recursive: true });
+    const relativeDir = relative(root, dir);
+    if (!relativeDir || relativeDir.startsWith("..") || relativeDir.includes("\\\\")) {
+      throw new Error("queue_directory_outside_workspace");
+    }
+    let current = root;
+    for (const segment of relativeDir.split(sep)) {
+      if (!segment || segment === "." || segment === "..") throw new Error("queue_directory_not_canonical");
+      current = join(current, segment);
+      let stat;
+      try { stat = lstatSync(current); }
+      catch (error) {
+        if (error?.code !== "ENOENT") throw error;
+        try { mkdirSync(current, { mode: 0o755 }); }
+        catch (createError) { if (createError?.code !== "EEXIST") throw createError; }
+        stat = lstatSync(current);
+      }
+      if (stat.isSymbolicLink()) throw new Error("queue_directory_symlink");
+      if (!stat.isDirectory()) throw new Error("queue_parent_not_directory");
+      const resolved = realpathSync(current);
+      if (resolved !== root && !resolved.startsWith(root + sep)) throw new Error("queue_directory_escapes_workspace");
+    }
   }
 }
 
 function readJson(path) {
+  const stat = lstatSync(path);
+  if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("queue_mission_not_regular_file");
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
 function writeJson(path, value) {
-  writeFileSync(path, JSON.stringify(value, null, 2) + "\n");
+  const temporaryPath = path + "." + randomUUID() + ".tmp";
+  try {
+    writeFileSync(temporaryPath, JSON.stringify(value, null, 2) + "\n", { flag: "wx" });
+    renameSync(temporaryPath, path);
+  } finally {
+    if (existsSync(temporaryPath)) unlinkSync(temporaryPath);
+  }
 }
 
 export function listGithubNativeMissions(status = "queued") {
@@ -74,6 +143,21 @@ export function listGithubNativeMissions(status = "queued") {
     GITHUB_NATIVE_QUEUE_DIR;
   return readdirSync(dir)
     .filter(name => name.endsWith(".json"))
+    // A terminal record wins if a process stopped after writing it but before
+    // retiring the original queued file.
+    .filter(name => status !== "queued" || ![
+      GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR
+    ].some(terminalDir => {
+      const terminalPath = join(terminalDir, name);
+      try {
+        const stat = lstatSync(terminalPath);
+        if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("queue_terminal_not_regular_file");
+        return true;
+      } catch (error) {
+        if (error?.code === "ENOENT") return false;
+        throw error;
+      }
+    }))
     .sort()
     .map(name => {
       const path = join(dir, name);
@@ -109,24 +193,77 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   // batches retain their existing all-or-nothing path.
   const selected = batchRuleId ? null : (single ||
     actionable.find(item => classifyGithubNativeFinding(item).lane === "deterministic") ||
-    actionable.find(item => classifyGithubNativeFinding(item).lane === "ai_assisted") || null);
+    actionable.find(item => classifyGithubNativeFinding(item).lane === "ai_assisted") ||
+    actionable.find(item => classifyGithubNativeFinding(item).lane === "create_file") || null);
   const classification = selected ? classifyGithubNativeFinding(selected) : null;
   const deterministicTarget = classification?.lane === "deterministic" ? selected.targetPath : null;
-  const aiTarget = classification?.lane === "ai_assisted" && isAllowedAIPatchTarget(selected?.targetPath)
-    ? selected.targetPath : null;
+  const aiTargetAllowed = classification?.lane === "ai_assisted" && (isAllowedAIPatchTarget(selected?.targetPath) ||
+    (["embedded_html_script_syntax_invalid", "html_control_accessible_name_missing"].includes(selected?.code) &&
+      /\.html?$/i.test(String(selected?.targetPath || "")) && isAllowedUIAIPatchTarget(selected?.targetPath)));
+  const aiTarget = aiTargetAllowed ? selected.targetPath : null;
+  const createFileEvidenceValid = classification?.lane === "create_file" &&
+    diagnosticVerification?.status === "confirmed" &&
+    diagnosticVerification?.base_sha === String(baseSha || "").toLowerCase() &&
+    /^[a-f0-9]{64}$/.test(String(diagnosticVerification?.digest || "")) &&
+    diagnosticVerification?.finding_code === selected?.code &&
+    diagnosticVerification?.target_path === selected?.targetPath &&
+    diagnosticVerification?.referenced_target_path === selected?.referencedTargetPath &&
+    diagnosticVerification?.reference_source === selected?.referenceSource &&
+    diagnosticVerification?.reference_index === selected?.referenceIndex &&
+    /^[a-f0-9]{64}$/.test(String(diagnosticVerification?.owner_sha256 || "")) &&
+    (selected?.code === "html_script_target_missing"
+      ? diagnosticVerification?.reference_tag === "script" &&
+        diagnosticVerification?.reference_attribute === "src" &&
+        diagnosticVerification?.reference_kind === undefined
+      : selected?.code === "css_asset_target_missing" &&
+        diagnosticVerification?.reference_kind === "import" &&
+        selected?.referenceKind === "import" &&
+        diagnosticVerification?.inline_style_index === (selected?.inlineStyleIndex || undefined) &&
+        /\.css$/i.test(String(selected?.referencedTargetPath || "")));
+  const createFileTarget = createFileEvidenceValid ? selected.referencedTargetPath : null;
   const repairTargetPaths = batchRuleId ? actionable.map(item => item.targetPath).sort() :
-    (deterministicTarget ? [deterministicTarget] : (aiTarget ? [aiTarget] : []));
+    (deterministicTarget ? [deterministicTarget] : (aiTarget ? [aiTarget] : (createFileTarget ? [createFileTarget] : [])));
   const repairTarget = repairTargetPaths[0] || null;
   const repairable = repairTargetPaths.length > 0 &&
     /^[a-f0-9]{40}$/.test(String(baseSha || ""));
-  const aiRequired = Boolean(aiTarget);
+  const aiRequired = Boolean(aiTarget || createFileTarget);
   const id = randomUUID();
 
   let repairObjective = "";
-  if (aiTarget) {
+  if (createFileTarget) {
+    repairObjective = selected.code === "css_asset_target_missing"
+      ? ("Create the missing local CSS stylesheet " + createFileTarget +
+        " referenced by " + selected.targetPath + " through the exact local @import at reference index " +
+        selected.referenceIndex + (selected.inlineStyleIndex ? " in inline style block " + selected.inlineStyleIndex : "") +
+        ". Preserve the owner file unchanged. Add real CSS rules, not a placeholder; do not add url(), remote imports, or binary assets.").slice(0, 780)
+      : ("Create the missing local JavaScript entry file " + createFileTarget +
+        " referenced by " + selected.targetPath + " using the exact script src " +
+        selected.referenceSource + " at script tag index " + selected.referenceIndex +
+        ". Preserve the owner HTML unchanged and implement the required entry point; do not create a placeholder.").slice(0, 780);
+  } else if (aiTarget) {
     const specifier = String(selected.missingSpecifier || "").replace(/[^a-zA-Z0-9._/@+-]/g, "").slice(0, 120);
-    repairObjective = ("Repair the confirmed " + selected.code + " finding in " + aiTarget +
-      (specifier ? ". Missing import: " + specifier : "")).slice(0, 780);
+    if (selected.code === "html_control_accessible_name_missing") {
+      const control = Array.isArray(selected.controlEvidence)
+        ? selected.controlEvidence.find(item => item?.controlIndex === diagnosticVerification?.control_index)
+        : null;
+      repairObjective = ("Repair exactly the diagnosed HTML form control in " + aiTarget +
+        ": control index " + String(diagnosticVerification?.control_index) +
+        ", tag " + String(diagnosticVerification?.control_tag) +
+        ", id " + String(control?.id ?? "(no id)") +
+        ", type " + String(control?.type ?? "(unspecified)") +
+        ", name " + String(control?.name ?? "(unspecified)") +
+        ", placeholder " + String(control?.placeholder ?? "(unspecified)") +
+        ". Preserve the control's identity and behavior. Add a meaningful accessible name using an appropriate label, aria-label, or aria-labelledby. Do not alter unrelated controls or page content. Original control opening-tag SHA-256: " +
+        String(diagnosticVerification?.control_source_sha256 || "")).slice(0, 780);
+    } else {
+      repairObjective = ("Repair the confirmed " + selected.code + " finding in " + aiTarget +
+        (selected.code === "embedded_html_script_syntax_invalid"
+          ? ". Edit only inline script number " + String(selected.inlineScriptIndex) +
+            "; preserve its " + (selected.scriptModule === true ? "JavaScript module" : "classic JavaScript") +
+            " type and all surrounding HTML and other scripts. Original inline-script SHA-256: " +
+            String(selected.inlineScriptSha256 || "")
+          : (specifier ? ". Missing import: " + specifier : ""))).slice(0, 780);
+    }
   } else if (deterministicTarget && selected.code === "standalone_debugger_statement") {
     repairObjective = "Remove the single confirmed standalone debugger statement.";
   } else if (deterministicTarget && selected.code === "single_trailing_whitespace_line") {
@@ -145,6 +282,12 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     "financial_operations","arbitrary_shell","changes_to_production_state"
   ];
   if (!aiRequired) forbidden.push("ai_inference");
+
+  // Keep the selected repair finding inside the bounded mission evidence even
+  // when earlier, non-repairable findings precede it in the diagnostic list.
+  const missionFindingItems = selected
+    ? [selected, ...actionable.filter(item => item !== selected).slice(0, 4)]
+    : actionable.slice(0, 5);
 
   const mission = {
     schema_version: 1,
@@ -171,13 +314,28 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
       ...(repairable ? (repairTargetPaths.length > 1
         ? { patch_target_paths: repairTargetPaths, deterministic_rule_id: batchRuleId }
         : { patch_target_path: repairTarget }) : {}),
+      ...(createFileTarget ? {
+        operation: "create_file",
+        create_file_evidence: {
+          owner_path: selected.targetPath,
+          owner_sha256: diagnosticVerification.owner_sha256,
+          reference_source: selected.referenceSource,
+          reference_tag: selected.code === "css_asset_target_missing" ? "css" : "script",
+          reference_attribute: selected.code === "css_asset_target_missing" ? "import" : "src",
+          reference_index: selected.referenceIndex,
+          ...(selected.code === "css_asset_target_missing" ? {
+            reference_kind: "import",
+            ...(Number.isSafeInteger(selected.inlineStyleIndex) ? { inline_style_index: selected.inlineStyleIndex } : {})
+          } : {})
+        }
+      } : {}),
       ...(aiRequired ? { ai_patch_allowed: true } : {}),
       forbidden: repairable
         ? forbidden
         : ["source_changes","patch_application","branch_creation","pull_request_creation",
             "merge","deployment","secret_access","arbitrary_shell","changes_to_production_state",
             "wallet_operations","ai_inference"],
-      inspect_paths: repairable ? repairTargetPaths : ["@app-inventory"]
+      inspect_paths: repairable ? (createFileTarget ? [selected.targetPath, ...repairTargetPaths] : repairTargetPaths) : ["@app-inventory"]
     },
     repairability,
     ...(diagnosticVerification && typeof diagnosticVerification === "object" ? {
@@ -187,17 +345,43 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         target_path: diagnosticVerification.target_path,
         finding_code: diagnosticVerification.finding_code,
         digest: diagnosticVerification.digest,
+        ...(typeof diagnosticVerification.referenced_target_path === "string" ? { referenced_target_path: diagnosticVerification.referenced_target_path } : {}),
+        ...(typeof diagnosticVerification.reference_source === "string" ? { reference_source: diagnosticVerification.reference_source } : {}),
+        ...(diagnosticVerification.reference_kind === "import" || diagnosticVerification.reference_kind === "url" ? { reference_kind: diagnosticVerification.reference_kind } : {}),
+        ...(typeof diagnosticVerification.reference_tag === "string" ? { reference_tag: diagnosticVerification.reference_tag } : {}),
+        ...(typeof diagnosticVerification.reference_attribute === "string" ? { reference_attribute: diagnosticVerification.reference_attribute } : {}),
+        ...(Number.isSafeInteger(diagnosticVerification.reference_index) ? { reference_index: diagnosticVerification.reference_index } : {}),
+        ...(Number.isSafeInteger(diagnosticVerification.inline_style_index) ? { inline_style_index: diagnosticVerification.inline_style_index } : {}),
+        ...(typeof diagnosticVerification.owner_sha256 === "string" ? { owner_sha256: diagnosticVerification.owner_sha256 } : {}),
+        ...(Number.isSafeInteger(diagnosticVerification.control_index) ? { control_index: diagnosticVerification.control_index } : {}),
+        ...(typeof diagnosticVerification.control_tag === "string" ? { control_tag: diagnosticVerification.control_tag } : {}),
+        ...(typeof diagnosticVerification.control_id === "string" ? { control_id: diagnosticVerification.control_id } : {}),
+        ...(typeof diagnosticVerification.control_source_sha256 === "string" ? { control_source_sha256: diagnosticVerification.control_source_sha256 } : {}),
+        ...(typeof diagnosticVerification.control_type === "string" ? { control_type: diagnosticVerification.control_type } : {}),
+        ...(typeof diagnosticVerification.control_name === "string" ? { control_name: diagnosticVerification.control_name } : {}),
+        ...(typeof diagnosticVerification.control_placeholder === "string" ? { control_placeholder: diagnosticVerification.control_placeholder } : {}),
+        ...(Number.isSafeInteger(diagnosticVerification.inline_script_index) ? { inline_script_index: diagnosticVerification.inline_script_index } : {}),
+        ...(typeof diagnosticVerification.inline_script_sha256 === "string" ? { inline_script_sha256: diagnosticVerification.inline_script_sha256 } : {}),
+        ...(typeof diagnosticVerification.script_module === "boolean" ? { script_module: diagnosticVerification.script_module } : {}),
         ...(Array.isArray(diagnosticVerification.targets) ? {
-          targets: diagnosticVerification.targets.map(target => ({
-            target_path: target.target_path,
-            finding_code: target.finding_code,
-            rule_id: target.rule_id,
-            source_sha256: target.source_sha256
-          }))
+          // Keep immutable evidence in the same canonical order as
+          // scope.patch_target_paths; the repair runner validates by index.
+          targets: [...diagnosticVerification.targets]
+            .sort((left, right) => {
+              const leftPath = String(left?.target_path || "");
+              const rightPath = String(right?.target_path || "");
+              return leftPath < rightPath ? -1 : (leftPath > rightPath ? 1 : 0);
+            })
+            .map(target => ({
+              target_path: target.target_path,
+              finding_code: target.finding_code,
+              rule_id: target.rule_id,
+              source_sha256: target.source_sha256
+            }))
         } : {})
       }
     } : {}),
-    findings: actionable.slice(0, 5).map(item => ({
+    findings: missionFindingItems.map(item => ({
       repairability: classifyGithubNativeFinding(item),
       severity: item.severity === "high" ? "high" : "medium",
       code: String(item.code || "unknown").slice(0, 64),
@@ -205,7 +389,24 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         ? { failureCode: item.failureCode } : {}),
       detail: String(item.detail || "").slice(0, 240),
       ...(typeof item.targetPath === "string" ? { targetPath: item.targetPath } : {}),
-      ...(typeof item.missingSpecifier === "string" ? { missingSpecifier: item.missingSpecifier.slice(0, 180) } : {})
+      ...(typeof item.missingSpecifier === "string" ? { missingSpecifier: item.missingSpecifier.slice(0, 180) } : {}),
+      ...(typeof item.referencedTargetPath === "string" ? { referencedTargetPath: item.referencedTargetPath.slice(0, 240) } : {}),
+      ...(typeof item.referenceSource === "string" ? { referenceSource: item.referenceSource.slice(0, 240) } : {}),
+      ...(item.referenceKind === "import" || item.referenceKind === "url" ? { referenceKind: item.referenceKind } : {}),
+      ...(typeof item.referenceTag === "string" ? { referenceTag: item.referenceTag.slice(0, 32) } : {}),
+      ...(typeof item.referenceAttribute === "string" ? { referenceAttribute: item.referenceAttribute.slice(0, 32) } : {}),
+      ...(Number.isSafeInteger(item.referenceIndex) && item.referenceIndex >= 0 ? { referenceIndex: item.referenceIndex } : {}),
+      ...(Number.isSafeInteger(item.inlineStyleIndex) && item.inlineStyleIndex >= 0 ? { inlineStyleIndex: item.inlineStyleIndex } : {}),
+      ...(Array.isArray(item.controlEvidence) ? {
+        controlEvidence: item.controlEvidence.slice(0, 40).map(control => ({
+          controlIndex: control.controlIndex, tag: control.tag,
+          ...(control.id === null || typeof control.id === "string" ? { id: control.id } : {}),
+          ...(typeof control.type === "string" ? { type: control.type } : {}),
+          ...(typeof control.name === "string" ? { name: control.name } : {}),
+          ...(typeof control.placeholder === "string" ? { placeholder: control.placeholder } : {}),
+          sourceSha256: control.sourceSha256
+        }))
+      } : {})
     })),
     status: "queued",
     d1_required: false,

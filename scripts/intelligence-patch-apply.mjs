@@ -1,4 +1,5 @@
 import { validatePatchProposal } from "./intelligence-patch-policy.mjs";
+import { validateCreateFileProposal } from "./intelligence-create-file-contract.mjs";
 /** Apply a validated one-file unified diff to an in-memory source snapshot only. */
 export function applyValidatedPatchInMemory(input = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -91,4 +92,41 @@ export function applyValidatedPatchesInMemory(input = {}) {
       additions: result.additions, deletions: result.deletions });
   }
   return { ok: true, files: applied, baseSha, mode: "in_memory_atomic" };
+}
+
+
+/**
+ * Validate a create-only file operation against an immutable repository base.
+ * This is intentionally in-memory: the runner must still enforce filesystem
+ * absence, canonical paths, symlink rejection, and exclusive creation.
+ */
+export function applyValidatedCreateFileInMemory(input = {}) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return { ok: false, code: "invalid_input" };
+  }
+  const { baseSha, expectedBaseSha, proposal, existingPaths = [] } = input;
+  if (typeof expectedBaseSha !== "string" || !/^[a-f0-9]{40}$/.test(expectedBaseSha) ||
+      baseSha !== expectedBaseSha) return { ok: false, code: "stale_base_sha" };
+  if (!proposal || typeof proposal !== "object" || Array.isArray(proposal)) {
+    return { ok: false, code: "invalid_create_file_proposal" };
+  }
+  if (!Array.isArray(existingPaths) || existingPaths.some(path => typeof path !== "string")) {
+    return { ok: false, code: "existing_path_inventory_invalid" };
+  }
+  const targetPath = proposal.targetPath;
+  if (existingPaths.includes(targetPath)) return { ok: false, code: "create_target_already_exists" };
+  const validated = validateCreateFileProposal({
+    ...proposal,
+    baseSha,
+    expectedBaseSha
+  });
+  if (!validated.ok) return validated;
+  return {
+    ok: true,
+    operation: "create_file",
+    targetPath: validated.targetPath,
+    content: validated.content,
+    baseSha,
+    mode: "in_memory_create_only"
+  };
 }

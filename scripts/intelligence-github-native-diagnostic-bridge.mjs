@@ -12,7 +12,6 @@ import { createGithubNativeTask, enqueueGithubNativeTask } from "./intelligence-
 // Keep producer paths identical to the queue envelope allowlist.
 function isQueueInspectionPath(path) {
   return isAllowedInspectionPath(path) &&
-    /^(?:scripts|src|tests)\/[A-Za-z0-9._/-]{1,180}$/.test(path) &&
     !path.split("/").some(part => !part || part === "." || part === "..");
 }
 
@@ -20,6 +19,28 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   if (!/^[0-9]{1,24}$/.test(String(runId || ""))) return { queued: false, reason: "invalid_run_id" };
   const baseSha = diagnostics?.baseSha || "";
   if (!/^[a-f0-9]{40}$/.test(baseSha)) return { queued: false, reason: "invalid_base_sha" };
+  const operationalRiskPaths = {
+    legacy_worker_automatic_ai_enabled_in_config: "wrangler.jsonc",
+    legacy_worker_d1_binding_configured: "wrangler.jsonc",
+    legacy_worker_scheduled_handler_d1_dependency: "worker.js"
+  };
+  const operationalRisks = Array.isArray(diagnostics?.operationalRisks)
+    ? diagnostics.operationalRisks.filter(risk =>
+        operationalRiskPaths[risk?.code] === risk?.path)
+    : [];
+  const riskResults = [];
+  for (const risk of operationalRisks) {
+    const task = createGithubNativeTask({
+      id: "risk-" + runId + "-" + risk.code.replaceAll("_", "-"),
+      idempotency_key: "risk:" + baseSha + ":" + createHash("sha256").update(risk.code).digest("hex").slice(0, 16),
+      title: "Inspect legacy operational risk " + risk.code,
+      objective: "Read-only inspection of a fixed legacy configuration risk at the exact base SHA.",
+      action_type: "inspect_legacy_operational_risk",
+      payload: { riskCode: risk.code, path: risk.path },
+      base_sha: baseSha, max_attempts: 2
+    });
+    riskResults.push(enqueueGithubNativeTask(task));
+  }
   const groups = Array.isArray(diagnostics?.findingGroups) ? diagnostics.findingGroups : [];
   const deterministicCodes = new Set([
     "standalone_debugger_statement", "single_trailing_whitespace_line",
@@ -27,61 +48,191 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     "single_standalone_console_info", "single_standalone_console_warn",
     "single_standalone_console_error"
   ]);
-  const inspectableFailureCodes = new Set(["isolated_test_authoring_failed"]);
+  const importRepairCodes = new Set(["relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing"]);
+  const jsonRepairCodes = new Set(["repository_json_invalid"]);
+  const htmlCssRepairCodes = new Set(["css_asset_target_missing", "html_media_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid"]);
+  const htmlControlRepairCode = "html_control_accessible_name_missing";
   const eligibleGroups = groups.filter(group =>
+    // Test-authoring failures belong to their own lane and cannot establish a source defect.
+    !(Array.isArray(group.failureCodes) && group.failureCodes.includes("isolated_test_authoring_failed")) &&
     (["critical", "high"].includes(group.maxSeverity) ||
-      (group.maxSeverity === "medium" && (
-        (Array.isArray(group.findingCodes) && group.findingCodes.some(code => deterministicCodes.has(code))) ||
-        (Array.isArray(group.failureCodes) && group.failureCodes.some(code => inspectableFailureCodes.has(code)))
-      ))) &&
+      (group.maxSeverity === "medium" &&
+        Array.isArray(group.findingCodes) &&
+        group.findingCodes.some(code => deterministicCodes.has(code) || code === htmlControlRepairCode))) &&
     Array.isArray(group.affectedTargets) &&
     group.affectedTargets.some(path => isQueueInspectionPath(path))
   );
   // Syntax is verified first. Otherwise permit only exact-path findings for
   // deterministic cleanup rules; unsupported medium findings remain inspect-only.
-  const candidate = eligibleGroups.find(group =>
-    Array.isArray(group.findingCodes) && group.findingCodes.includes("critical_source_syntax_invalid")
-  ) || eligibleGroups.find(group =>
-    Array.isArray(group.findingCodes) && group.findingCodes.some(code => deterministicCodes.has(code))
-  ) || eligibleGroups.find(group =>
-    Array.isArray(group.failureCodes) && group.failureCodes.some(code => inspectableFailureCodes.has(code))
-  ) || eligibleGroups.find(group => ["critical", "high"].includes(group.maxSeverity));
-  if (!candidate) return { queued: false, reason: "no_actionable_path_scoped_finding" };
-  const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
-  const failureCodes = [...new Set((candidate.failureCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))].slice(0, 5);
-  const syntaxFinding = findingCodes.includes("critical_source_syntax_invalid");
+  const hasExactTarget = (group, code, extensionPattern = null) =>
+    (group.findingTargets || []).some(item =>
+      item?.code === code && typeof item.targetPath === "string" &&
+      isQueueInspectionPath(item.targetPath) &&
+      (!extensionPattern || extensionPattern.test(item.targetPath)));
+  const candidateGroups = eligibleGroups.filter(group => {
+    const codes = Array.isArray(group.findingCodes) ? group.findingCodes : [];
+    const targets = Array.isArray(group.findingTargets) ? group.findingTargets : [];
+    const hasSyntax = codes.includes("critical_source_syntax_invalid") &&
+      hasExactTarget(group, "critical_source_syntax_invalid", /\.(?:mjs|js|cjs|py)$/);
+    const hasJson = codes.some(code => jsonRepairCodes.has(code) && hasExactTarget(group, code, /\.json$/i));
+    const hasImport = codes.some(code => importRepairCodes.has(code) && targets.some(item =>
+      item?.code === code && typeof item.targetPath === "string" &&
+      isQueueInspectionPath(item.targetPath) &&
+      (code.startsWith("python_") ? /\.py$/i.test(item.targetPath) : /\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
+      typeof item.missingSpecifier === "string"));
+    const hasHtmlControl = codes.includes(htmlControlRepairCode) && targets.some(item =>
+      item?.code === htmlControlRepairCode && typeof item.targetPath === "string" &&
+      isQueueInspectionPath(item.targetPath) && /\.html$/i.test(item.targetPath) &&
+      Number.isSafeInteger(item.controlIndex) && item.controlIndex > 0 &&
+      typeof item.controlTag === "string" && /^[a-f0-9]{64}$/.test(String(item.controlSourceSha256 || "")));
+    const hasHtmlCss = codes.some(code => htmlCssRepairCodes.has(code) &&
+      (code === "css_asset_target_missing"
+        ? targets.some(item => item?.code === code && item.referenceKind === "import" &&
+            typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
+            /\.(?:html|css)$/i.test(item.targetPath) &&
+            typeof item.referencedTargetPath === "string" && typeof item.referenceSource === "string" &&
+            Number.isSafeInteger(item.referenceIndex) && item.referenceIndex > 0)
+        : hasExactTarget(group, code, /\.(?:html|css)$/i)));
+    const hasDeterministic = codes.some(code => deterministicCodes.has(code) && hasExactTarget(group, code));
+    return hasSyntax || hasJson || hasImport || hasHtmlControl || hasHtmlCss || hasDeterministic;
+  });
+  // Rotate across every actionable root-cause group so a persistent finding
+  // cannot starve sibling groups in the same repair category.
+  const candidate = candidateGroups.length
+    ? candidateGroups[Number(BigInt(runId) % BigInt(candidateGroups.length))]
+    : null;
+  // Test-authoring failures and unsupported high-severity groups are not
+  // application-source repair findings. Their own lanes own those outcomes;
+  // routing them here creates inspection tasks that can never authorize a patch.
+  if (!candidate) return {
+    queued: riskResults.some(result => result.created),
+    reason: "no_actionable_path_scoped_finding",
+    operational_risks_considered: operationalRisks.length,
+    operational_risk_tasks_queued: riskResults.filter(result => result.created).length,
+    operational_risk_task_ids: riskResults.map(result => result.taskId),
+    operational_risk_statuses: riskResults.map(result => result.status)
+  };
+  const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
+  const failureCodes = [...new Set((candidate.failureCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
+  const controlFindingCandidates = (candidate.findingTargets || []).filter(item =>
+    item?.code === htmlControlRepairCode && typeof item.targetPath === "string" &&
+    isQueueInspectionPath(item.targetPath) && /\.html$/i.test(item.targetPath) &&
+    Number.isSafeInteger(item.controlIndex) && item.controlIndex > 0 &&
+    typeof item.controlTag === "string" && /^[a-f0-9]{64}$/.test(String(item.controlSourceSha256 || "")));
+  const selectedControlFinding = controlFindingCandidates.length
+    ? controlFindingCandidates[Number(BigInt(runId) % BigInt(controlFindingCandidates.length))] : null;
+  // Select only a code that has its own exact, extension-valid target evidence.
+  // A clustered unsupported code must never shadow a later actionable code.
+  const syntaxFinding = findingCodes.includes("critical_source_syntax_invalid") &&
+    hasExactTarget(candidate, "critical_source_syntax_invalid", /\.(?:mjs|js|cjs|py)$/);
+  const jsonFinding = findingCodes.includes("repository_json_invalid") &&
+    hasExactTarget(candidate, "repository_json_invalid", /\.json$/i);
+  const htmlCssCode = findingCodes.find(code => htmlCssRepairCodes.has(code) &&
+    (code === "css_asset_target_missing"
+      ? (candidate.findingTargets || []).some(item => item?.code === code &&
+          item.referenceKind === "import" && typeof item.targetPath === "string" &&
+          isQueueInspectionPath(item.targetPath) && /\.(?:html|css)$/i.test(item.targetPath) &&
+          typeof item.referencedTargetPath === "string" && typeof item.referenceSource === "string" &&
+          Number.isSafeInteger(item.referenceIndex) && item.referenceIndex > 0)
+      : hasExactTarget(candidate, code, /\.html$/i)));
+  const autoHtmlCode = ["html_script_target_missing", "embedded_html_script_syntax_invalid"]
+    .find(code => findingCodes.includes(code) && hasExactTarget(candidate, code, /\.html$/i));
+  const htmlControlCode = selectedControlFinding ? htmlControlRepairCode : null;
   const deterministicCode = findingCodes.find(code => [
     "standalone_debugger_statement", "single_trailing_whitespace_line",
     "single_standalone_console_debug", "single_standalone_console_log",
     "single_standalone_console_info", "single_standalone_console_warn",
     "single_standalone_console_error"
-  ].includes(code));
+  ].includes(code) && hasExactTarget(candidate, code));
   const testAuthoringFailure = failureCodes.includes("isolated_test_authoring_failed");
-  const exactCode = syntaxFinding ? "critical_source_syntax_invalid" : deterministicCode;
-  const exactTargets = [...new Set((candidate.findingTargets || [])
+  const importFindings = (candidate.findingTargets || []).filter(item =>
+    importRepairCodes.has(item?.code) && typeof item?.targetPath === "string" &&
+    isQueueInspectionPath(item.targetPath) &&
+    (item.code.startsWith("python_") ? /\.py$/i.test(item.targetPath) : /\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
+    typeof item?.missingSpecifier === "string");
+  const importCode = importFindings[0]?.code;
+  // Repairable lanes must win over inspection-only HTML/CSS findings in a
+  // mixed root-cause group; otherwise a manual-review code can shadow a
+  // deterministic, AI-assisted, or create-file mission indefinitely.
+  const exactCode = syntaxFinding ? "critical_source_syntax_invalid" :
+    (jsonFinding ? "repository_json_invalid" :
+      (autoHtmlCode || deterministicCode || importCode || htmlControlCode || htmlCssCode));
+  // A diagnostic cluster can contain several finding classes. Once one exact
+  // code is selected, apply only that class's target validator; intersecting
+  // syntax and JSON suffix rules would otherwise make every target impossible.
+  const selectedSyntaxFinding = exactCode === "critical_source_syntax_invalid";
+  const selectedJsonFinding = exactCode === "repository_json_invalid";
+  const selectedHtmlCssFinding = ["css_asset_target_missing", "html_media_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid"].includes(exactCode);
+  const selectedHtmlControlFinding = exactCode === htmlControlRepairCode;
+  const exactTargets = selectedHtmlControlFinding && selectedControlFinding
+    ? [selectedControlFinding.targetPath]
+    : importFindings.length && exactCode === importCode
+      ? [...new Set(importFindings.filter(item => item.code === exactCode).map(item => item.targetPath))].sort()
+      : [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === exactCode &&
       typeof finding.targetPath === "string" && isQueueInspectionPath(finding.targetPath) &&
-      (!syntaxFinding || /\.(?:mjs|js|cjs)$/.test(finding.targetPath)))
+      (!selectedSyntaxFinding || /\.(?:mjs|js|cjs|py)$/.test(finding.targetPath)) &&
+      (!selectedJsonFinding || /\.json$/i.test(finding.targetPath)) &&
+      (!selectedHtmlControlFinding || /\.html$/i.test(finding.targetPath)) &&
+      (!selectedHtmlCssFinding || (exactCode === "css_asset_target_missing"
+        ? /\.(?:html|css)$/i.test(finding.targetPath) : /\.html$/i.test(finding.targetPath))))
     .map(finding => finding.targetPath))].sort();
-  const batchTargets = exactCode && deterministicCode ? exactTargets.slice(0, 4) : [];
+  // Keep each repair mission bounded, but enqueue every target in FIFO batches.
+  const deterministicBatches = exactCode && exactCode === deterministicCode
+    ? Array.from({ length: Math.ceil(exactTargets.length / 4) }, (_, index) => exactTargets.slice(index * 4, index * 4 + 4))
+    : [];
+  const batchTargets = deterministicBatches[0] || [];
+  const selectedExactTargetIndex = exactTargets.length
+    ? Number(BigInt(runId) % BigInt(exactTargets.length))
+    : 0;
+  const selectedExactTarget = exactTargets[selectedExactTargetIndex];
   const testTargets = [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === "recent_github_native_mission_failure" &&
       finding?.targetKind === "test" && typeof finding.targetPath === "string" &&
-      isQueueInspectionPath(finding.targetPath) && /^scripts\/.+\.test\.(?:mjs|js)$/.test(finding.targetPath))
+      isQueueInspectionPath(finding.targetPath) && /\.test\.(?:mjs|js|cjs)$/.test(finding.targetPath))
     .map(finding => finding.targetPath))].sort();
   const sourceTargets = [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === "recent_github_native_mission_failure" &&
       finding?.targetKind === "source" && typeof finding.targetPath === "string" &&
-      isQueueInspectionPath(finding.targetPath) && /^scripts\/.+\.(?:mjs|js|cjs)$/.test(finding.targetPath) &&
+      isQueueInspectionPath(finding.targetPath) && /\.(?:mjs|js|cjs)$/.test(finding.targetPath) &&
       !/\.test\.(?:mjs|js|cjs)$/.test(finding.targetPath))
     .map(finding => finding.targetPath))].sort();
-  const targetPath = exactCode ? exactTargets[0] : undefined;
+  const targetPath = exactCode ? selectedExactTarget : undefined;
+  // Bind the missing specifier to the same rotated target path. Taking the
+  // first import in a cluster can pair another file's specifier with this file.
+  const selectedImportFinding = importFindings.find(item =>
+    item.code === exactCode && item.targetPath === targetPath);
+  const missingSpecifier = selectedImportFinding?.missingSpecifier;
+  const referenceFinding = selectedHtmlControlFinding ? selectedControlFinding : (candidate.findingTargets || []).find(item =>
+    item?.code === exactCode && item?.targetPath === targetPath
+  );
+  const referenceEvidence = referenceFinding ? {
+    ...(typeof referenceFinding.referencedTargetPath === "string" ? { referencedTargetPath: referenceFinding.referencedTargetPath } : {}),
+    ...(typeof referenceFinding.referenceSource === "string" ? { referenceSource: referenceFinding.referenceSource } : {}),
+    ...(referenceFinding.referenceKind === "import" || referenceFinding.referenceKind === "url" ? { referenceKind: referenceFinding.referenceKind } : {}),
+    ...(typeof referenceFinding.referenceTag === "string" ? { referenceTag: referenceFinding.referenceTag } : {}),
+    ...(typeof referenceFinding.referenceAttribute === "string" ? { referenceAttribute: referenceFinding.referenceAttribute } : {}),
+    ...(Number.isSafeInteger(referenceFinding.referenceIndex) ? { referenceIndex: referenceFinding.referenceIndex } : {}),
+    ...(Number.isSafeInteger(referenceFinding.inlineStyleIndex) ? { inlineStyleIndex: referenceFinding.inlineStyleIndex } : {}),
+    ...(Number.isSafeInteger(referenceFinding.inlineScriptIndex) ? { inlineScriptIndex: referenceFinding.inlineScriptIndex } : {}),
+    ...(typeof referenceFinding.inlineScriptSha256 === "string" ? { inlineScriptSha256: referenceFinding.inlineScriptSha256 } : {}),
+    ...(typeof referenceFinding.scriptModule === "boolean" ? { scriptModule: referenceFinding.scriptModule } : {}),
+    ...(Number.isSafeInteger(referenceFinding.controlIndex) ? { controlIndex: referenceFinding.controlIndex } : {}),
+    ...(typeof referenceFinding.controlTag === "string" ? { controlTag: referenceFinding.controlTag } : {}),
+    ...(referenceFinding.controlId === null || typeof referenceFinding.controlId === "string" ? { controlId: referenceFinding.controlId } : {}),
+    ...(typeof referenceFinding.controlSourceSha256 === "string" ? { controlSourceSha256: referenceFinding.controlSourceSha256 } : {})
+  } : {};
+  // Exact repair verifiers accept one finding code only. A clustered group may
+  // contain unrelated codes, so preserve only the selected, path-scoped code.
+  // Failure-lane metadata belongs only to test-authoring inspection tasks.
+  const provenanceFindingCodes = exactCode ? [exactCode] : findingCodes;
+  const provenanceFailureCodes = exactCode ? [] : failureCodes;
   const testTargetPath = testAuthoringFailure ? testTargets[0] : undefined;
   const sourceTargetPath = testAuthoringFailure ? sourceTargets[0] : undefined;
   const eligibleTargets = [...new Set(candidate.affectedTargets.filter(path => isQueueInspectionPath(path)))].sort();
   const paths = exactCode ? (batchTargets.length ? batchTargets : (targetPath ? [targetPath] : []))
-    : testAuthoringFailure ? (sourceTargetPath ? [sourceTargetPath] : []) : eligibleTargets.slice(0, 6);
-  if (exactCode && findingCodes.length !== 1) return { queued: false, reason: "diagnostic_code_not_isolated" };
+    : testAuthoringFailure ? (sourceTargetPath ? [sourceTargetPath] : []) : eligibleTargets;
+  if (exactCode && provenanceFindingCodes.length !== 1) return { queued: false, reason: "diagnostic_code_not_isolated" };
   if (testAuthoringFailure && (!testTargetPath || testTargets.length !== 1 ||
       !sourceTargetPath || sourceTargets.length !== 1)) {
     return { queued: false, reason: "exact_source_or_test_target_missing_or_ambiguous" };
@@ -91,28 +242,85 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   }
   const provenance = {
     rootCauseKey: candidate.rootCauseKey,
-    findingCodes,
-    ...(failureCodes.length ? { failureCodes } : {}),
-    severity: candidate.maxSeverity,
+    findingCodes: provenanceFindingCodes,
+    ...(provenanceFailureCodes.length ? { failureCodes: provenanceFailureCodes } : {}),
+    // A mixed group inherits its maximum severity, but the selected
+    // deterministic finding must retain its own medium severity for the
+    // task-queue validator.
+    severity: exactCode && referenceFinding?.severity
+      ? referenceFinding.severity : candidate.maxSeverity,
     ...(targetPath ? { targetPath } : {}),
     ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}),
     ...(testTargetPath ? { testTargetPath } : {}),
     ...(sourceTargetPath ? { sourceTargetPath } : {}),
-    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes, ...(failureCodes.length ? { failureCodes } : {}), paths, targetPath: targetPath || null, ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}), testTargetPath: testTargetPath || null, sourceTargetPath: sourceTargetPath || null })).digest("hex")
+    ...(missingSpecifier ? { missingSpecifier } : {}),
+    ...referenceEvidence,
+    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes: provenanceFindingCodes, ...(provenanceFailureCodes.length ? { failureCodes: provenanceFailureCodes } : {}), paths, ...(targetPath ? { targetPath } : {}), ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}), ...(testTargetPath ? { testTargetPath } : {}), ...(sourceTargetPath ? { sourceTargetPath } : {}), ...(missingSpecifier ? { missingSpecifier } : {}), ...referenceEvidence })).digest("hex")
   };
-  const task = createGithubNativeTask({
-    id: "diag-" + runId,
-    idempotency_key: "diagnostic-inspection:" + runId,
-    title: batchTargets.length > 1 ? "Inspect a bounded batch of matching deterministic findings" : "Inspect one diagnosed repository finding",
-    objective: "Inspect exact allowlisted diagnostic targets and preserve provenance at the exact base SHA.",
-    action_type: "diagnostic_finding_inspection",
-    payload: { paths, diagnostic: provenance },
-    base_sha: baseSha,
-    max_attempts: 2
-  });
-  const result = enqueueGithubNativeTask(task);
-  return { queued: result.created, duplicate: result.duplicate, task_id: result.taskId, status: result.status,
-    base_sha: baseSha, root_cause: provenance.rootCauseKey, inspected_paths: paths.length };
+  // The workflow executor intentionally claims one task per run. Enqueue
+  // only one deterministic batch for this run; round-robin by the unique
+  // GitHub run ID so batches progress without building an unbounded backlog.
+  const selectedBatchIndex = deterministicBatches.length
+    ? Number(BigInt(runId) % BigInt(deterministicBatches.length))
+    : 0;
+  const taskBatches = deterministicBatches.length
+    ? [deterministicBatches[selectedBatchIndex]]
+    : [paths];
+  const results = [];
+  for (let index = 0; index < taskBatches.length; index += 1) {
+    const batch = taskBatches[index];
+    const batchTargetPath = exactCode ? batch[0] : targetPath;
+    const batchProvenance = {
+      ...provenance,
+      ...(exactCode ? { targetPath: batchTargetPath } : {}),
+      ...(batch.length > 1 ? { targetPaths: batch } : { targetPaths: undefined }),
+      digest: createHash("sha256").update(JSON.stringify({
+        baseSha, rootCauseKey: candidate.rootCauseKey,
+        findingCodes: provenanceFindingCodes,
+        ...(provenanceFailureCodes.length ? { failureCodes: provenanceFailureCodes } : {}),
+        paths: batch,
+        ...(batchTargetPath ? { targetPath: batchTargetPath } : {}),
+        ...(batch.length > 1 ? { targetPaths: batch } : {}),
+        ...(testTargetPath ? { testTargetPath } : {}),
+        ...(sourceTargetPath ? { sourceTargetPath } : {}),
+        ...(missingSpecifier ? { missingSpecifier } : {}),
+        ...referenceEvidence
+      })).digest("hex")
+    };
+    if (batch.length > 1) batchProvenance.targetPaths = batch;
+    else delete batchProvenance.targetPaths;
+    const runAttempt = /^[1-9][0-9]{0,5}$/.test(String(process.env.GITHUB_RUN_ATTEMPT || "1"))
+    ? String(process.env.GITHUB_RUN_ATTEMPT || "1") : "1";
+    const taskIdentity = "diag-" + runId + "-a" + runAttempt;
+    const task = createGithubNativeTask({
+      id: taskIdentity,
+      idempotency_key: "diagnostic-inspection:" + runId + ":attempt:" + runAttempt,
+      title: deterministicBatches.length
+        ? "Inspect deterministic repair batch " + (selectedBatchIndex + 1) + " of " + deterministicBatches.length
+        : (batch.length > 1 ? "Inspect a bounded batch of matching deterministic findings" : "Inspect one diagnosed repository finding"),
+      objective: "Inspect exact allowlisted diagnostic targets and preserve provenance at the exact base SHA.",
+      action_type: "diagnostic_finding_inspection",
+      payload: { paths: batch, diagnostic: batchProvenance },
+      base_sha: baseSha,
+      max_attempts: 2
+    });
+    results.push(enqueueGithubNativeTask(task));
+  }
+  return {
+    operational_risks_considered: operationalRisks.length,
+    operational_risk_tasks_queued: riskResults.filter(result => result.created).length,
+    operational_risk_task_ids: riskResults.map(result => result.taskId),
+    operational_risk_statuses: riskResults.map(result => result.status),
+    queued: results.some(result => result.created) || riskResults.some(result => result.created),
+    duplicate: results.every(result => result.duplicate),
+    task_ids: results.map(result => result.taskId),
+    statuses: results.map(result => result.status),
+    queued_batches: results.filter(result => result.created).length,
+    total_batches: deterministicBatches.length || 1,
+    selected_batch: deterministicBatches.length ? selectedBatchIndex + 1 : 1,
+    base_sha: baseSha, root_cause: provenance.rootCauseKey,
+    inspected_paths: taskBatches.reduce((total, batch) => total + batch.length, 0)
+  };
 }
 
 if (process.argv[1]?.endsWith("intelligence-github-native-diagnostic-bridge.mjs")) {

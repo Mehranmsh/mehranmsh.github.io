@@ -1,5 +1,8 @@
+import { createHash } from "node:crypto";
 import { buildPatchGenerationPrompt, buildBoundedPatchSourceContext, validateGeneratedPatch, MAX_PATCH_GENERATION_INPUT_CHARS } from "./intelligence-patch-generation.mjs";
-import { isAllowedPatchPath, isAllowedTestAuthoringTarget, validatePatchProposal } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, validatePatchProposal } from "./intelligence-patch-policy.mjs";
+import { validateCreateFileProposal } from "./intelligence-create-file-contract.mjs";
+import { extractExternalHtmlScripts, extractCssAssetReferences, extractInlineHtmlStyles } from "./intelligence-github-native-tick.mjs";
 import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import { buildDeterministicRepairPatch, listDeterministicRepairRules } from "./intelligence-deterministic-repair.mjs";
 import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
@@ -8,6 +11,10 @@ const REPOSITORY = "Mehranmsh/mehranmsh.github.io";
 
 const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const MAX_SOURCE_BYTES = 128 * 1024;
+
+async function digestText(value) {
+  return createHash("sha256").update(String(value), "utf8").digest("hex");
+}
 
 function fail(code) {
   return { ok: false, code };
@@ -261,6 +268,41 @@ function testAuthoringImportSpecifier(sourcePath, targetPath) {
   return relative.startsWith(".") ? relative : "./" + relative;
 }
 
+export function validateGeneratedTestContent({ content, source, sourcePath, targetPath } = {}) {
+  if (typeof content !== "string" || typeof source !== "string" ||
+      typeof sourcePath !== "string" || typeof targetPath !== "string") {
+    return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "input_invalid" } };
+  }
+  const importSpecifier = testAuthoringImportSpecifier(sourcePath, targetPath);
+  const hasTestImport = /^\s*import\s+(?:test|\{\s*test\s*\})\s+from\s*(['"])node:test\1\s*;?\s*$/m.test(content);
+  if (!hasTestImport) {
+    return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "node_test_import_missing_or_invalid" } };
+  }
+  const hasCallableAssertImport = /^\s*import\s+assert\s+from\s*(['"])node:assert\/strict\1\s*;?\s*$/m.test(content);
+  if (!hasCallableAssertImport) {
+    return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "callable_assert_default_import_required" } };
+  }
+  const sourceHasExports = source.split("\n").some(line => {
+    const trimmed = line.trimStart();
+    return trimmed.startsWith("export ") || trimmed.startsWith("export{") || trimmed.startsWith("export*");
+  });
+  if (sourceHasExports) {
+    const exactDoubleQuotedImport = "from \"" + importSpecifier + "\"";
+    const exactSingleQuotedImport = "from '" + importSpecifier + "'";
+    if (!content.includes(exactDoubleQuotedImport) && !content.includes(exactSingleQuotedImport)) {
+      return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "exact_relative_source_import_required" } };
+    }
+  } else {
+    const hasReadFileImport = /^\s*import\s+\{\s*readFileSync\s*\}\s+from\s*(['"])node:fs\1\s*;?\s*$/m.test(content);
+    const exactDoubleQuotedUrl = "new URL(\"" + importSpecifier + "\", import.meta.url)";
+    const exactSingleQuotedUrl = "new URL('" + importSpecifier + "', import.meta.url)";
+    if (!hasReadFileImport || (!content.includes(exactDoubleQuotedUrl) && !content.includes(exactSingleQuotedUrl))) {
+      return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "static_source_read_contract_required" } };
+    }
+  }
+  return { ok: true, importSpecifier, sourceAccessMode: sourceHasExports ? "module_import" : "static_source_read" };
+}
+
 function buildNewTestFilePrompt({ baseSha, objective, source, sourcePath, targetPath }) {
   if (typeof source !== "string" || !source.trim() || new TextEncoder().encode(source).byteLength > MAX_SOURCE_BYTES) return fail("invalid_source");
   const context = buildBoundedPatchSourceContext({ source, objective });
@@ -276,7 +318,7 @@ function buildNewTestFilePrompt({ baseSha, objective, source, sourcePath, target
     "Return exactly one JSON object with string fields summary and diff.",
     "Create exactly this new test file: " + targetPath + ". The unified diff must begin with --- a/" + targetPath + " and +++ b/" + targetPath + ".",
     "This target file does not exist yet. Use exactly one new-file hunk with header @@ -0,0 +1,N @@. Every hunk payload line must be an addition beginning with +; do not include context or deletion lines.",
-    "Write complete, executable Node.js tests using node:test and node:assert/strict. Required imports are exactly: import { test } from 'node:test'; and import assert from 'node:assert/strict';. Use test('name', () => ...) for each test. Never call describe(), it(), test(), before(), after(), beforeEach(), or afterEach() as globals: every Node test API must be explicitly imported from node:test. Prefer test() only; do not use describe/it unless you explicitly import them. Always import the callable assertion function exactly as: import assert from 'node:assert/strict';. Never use a named import such as { assert } from node:assert/strict; never use a named assert export, because assert must be callable. " + sourceAccessRule,
+    "Write complete, executable Node.js tests using node:test and node:assert/strict. Required imports are exactly: import test from 'node:test'; and import assert from 'node:assert/strict';. Use test('name', () => ...) for each test. Never call describe(), it(), test(), before(), after(), beforeEach(), or afterEach() as globals: every Node test API must be explicitly imported from node:test. Prefer test() only; do not use describe/it unless you explicitly import them. Always import the callable assertion function exactly as: import assert from 'node:assert/strict';. Never use a named import such as { assert } from node:assert/strict; never use a named assert export, because assert must be callable. " + sourceAccessRule,
     "Tests must be deterministic, offline, bounded, and must not call live services or require credentials. Prefer public contracts and edge cases that can be asserted from the supplied source.",
     "SOURCE-GROUNDED ASSERTION POLICY: The immutable implementation source is the sole authority for expected behavior. Before writing any behavioral assertion, trace the exact input through the complete relevant function body and every helper/constant it uses in the supplied context. Assert only outcomes that are directly proven by those statements; never infer behavior from a function name, comment, objective wording, or conventional expectation.",
     "Do not invent invalid-input behavior, defaults, return values, error messages, boundary conditions, or state transitions. If a dependency, helper, or relevant branch is absent from the supplied source excerpt, do not assert its behavior; choose a narrower directly visible contract or omit that test.",
@@ -812,6 +854,14 @@ export async function generatePatchArtifact({
     };
   }
 
+  if (allowTestAuthoring) {
+    const contract = validateGeneratedTestContent({
+      content: validated.content, source, sourcePath, targetPath
+    });
+    if (!contract.ok) return contract;
+    validated.testContentContract = contract;
+  }
+
   // Persist the canonical diff returned by strict test-authoring validation,
   // not the original model-authored hunk header.
   if (allowTestAuthoring && validated.ok && typeof validated.diff === "string") {
@@ -855,3 +905,186 @@ export const PATCH_GENERATION_SERVICE_POLICY = Object.freeze({
   appliesPatch: false,
   createsPullRequest: false
 });
+
+
+/**
+ * Generate a standalone create-file artifact from a confirmed missing local
+ * script reference. It never encodes file creation as a unified diff.
+ */
+export async function generateCreateFileArtifact({
+  env,
+  baseSha,
+  targetPath,
+  objective,
+  createFileEvidence,
+  runAI,
+  fetchImpl = fetch,
+  now = () => new Date().toISOString(),
+  proposalId = () => crypto.randomUUID()
+} = {}) {
+  if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) return fail("invalid_base_sha");
+  const cssImportCreate = createFileEvidence?.referenceKind === "import";
+  const htmlCssOwner = cssImportCreate && /\.html?$/i.test(String(createFileEvidence?.ownerPath || ""));
+  if (cssImportCreate && !(htmlCssOwner
+      ? Number.isSafeInteger(createFileEvidence?.inlineStyleIndex) && createFileEvidence.inlineStyleIndex >= 1
+      : /\.css$/i.test(String(createFileEvidence?.ownerPath || "")) && createFileEvidence?.inlineStyleIndex === undefined)) {
+    return fail("create_file_owner_scope_invalid");
+  }
+  if (typeof targetPath !== "string" ||
+      (cssImportCreate
+        ? (!isAllowedPatchPath(targetPath) || !/\.css$/i.test(targetPath))
+        : (!isAllowedAIPatchTarget(targetPath) || !/\.(?:mjs|js)$/i.test(targetPath)))) return fail("create_target_not_allowed");
+  if (typeof objective !== "string" || objective.trim().length < 12 || objective.length > 800) {
+    return fail("invalid_objective");
+  }
+  if (!createFileEvidence || typeof createFileEvidence !== "object" || Array.isArray(createFileEvidence)) {
+    return fail("create_file_evidence_missing");
+  }
+  const allowAiFallback = env?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true" ||
+    env?.MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED === "true";
+  if (!allowAiFallback) return fail("ai_patch_generation_disabled_by_owner_policy");
+  if (typeof runAI !== "function") return fail("ai_unavailable");
+  const evidence = {
+    ownerPath: createFileEvidence.ownerPath,
+    ownerSha256: createFileEvidence.ownerSha256,
+    referenceSource: createFileEvidence.referenceSource,
+    referenceTag: createFileEvidence.referenceTag,
+    referenceAttribute: createFileEvidence.referenceAttribute,
+    referenceIndex: createFileEvidence.referenceIndex,
+    ...(createFileEvidence.referenceKind ? { referenceKind: createFileEvidence.referenceKind } : {}),
+    ...(createFileEvidence.inlineStyleIndex !== undefined ? { inlineStyleIndex: createFileEvidence.inlineStyleIndex } : {})
+  };
+  const evidenceShape = validateCreateFileProposal({
+    baseSha, expectedBaseSha: baseSha, targetPath,
+    content: cssImportCreate ? ".evidence-check { color: inherit; }\\n" : "export const __createFileEvidenceCheck = true;\\n",
+    ...evidence
+  });
+  if (!evidenceShape.ok) return evidenceShape;
+  const mainCommit = await fetchCurrentMainCommit(fetchImpl);
+  if (!mainCommit.ok) return mainCommit;
+  if (mainCommit.sha !== baseSha) return fail("stale_base_sha");
+
+  const ownerUrl = `https://raw.githubusercontent.com/${REPOSITORY}/${baseSha}/${evidence.ownerPath}`;
+  let ownerResponse;
+  try { ownerResponse = await fetchImpl(ownerUrl, { headers: { "Accept": "text/plain" } }); }
+  catch { return fail("create_file_owner_fetch_failed"); }
+  if (!ownerResponse.ok) return fail("create_file_owner_fetch_failed");
+  const ownerSource = await readBoundedText(ownerResponse, MAX_SOURCE_BYTES);
+  if (ownerSource === null || !ownerSource.trim()) return fail("create_file_owner_source_invalid");
+  if (await digestText(ownerSource) !== evidence.ownerSha256) return fail("create_file_owner_hash_mismatch");
+  const exactReference = cssImportCreate
+    ? (/\.html?$/i.test(evidence.ownerPath)
+        ? (() => {
+            const styles = extractInlineHtmlStyles([evidence.ownerPath], () => ownerSource);
+            return extractCssAssetReferences(styles.map(item => item.path),
+              path => styles.find(item => item.path === path)?.source || "")
+              .find(reference => reference.referenceKind === "import" &&
+                reference.index === evidence.referenceIndex && reference.source === evidence.referenceSource &&
+                reference.targetPath === targetPath &&
+                (reference.inlineStyleIndex || undefined) === (evidence.inlineStyleIndex || undefined));
+          })()
+        : extractCssAssetReferences([evidence.ownerPath], () => ownerSource)
+            .find(reference => reference.referenceKind === "import" &&
+              reference.index === evidence.referenceIndex && reference.source === evidence.referenceSource &&
+              reference.targetPath === targetPath))
+    : extractExternalHtmlScripts([evidence.ownerPath], () => ownerSource).find(script =>
+        script.index === evidence.referenceIndex && script.source === evidence.referenceSource &&
+        script.targetPath === targetPath
+      );
+  if (!exactReference) return fail("create_file_reference_evidence_mismatch");
+
+  const targetUrl = `https://raw.githubusercontent.com/${REPOSITORY}/${baseSha}/${targetPath}`;
+  let targetResponse;
+  try { targetResponse = await fetchImpl(targetUrl, { headers: { "Accept": "text/plain" } }); }
+  catch { return fail("create_target_lookup_failed"); }
+  if (targetResponse.status !== 404) {
+    try { await targetResponse.body?.cancel(); } catch {}
+    return fail(targetResponse.ok ? "create_target_already_exists" : "create_target_lookup_failed");
+  }
+
+  const prompt = [
+    cssImportCreate
+      ? "Create a real local CSS stylesheet required by the exact existing local CSS @import."
+      : "Create the missing local JavaScript file required by an existing HTML script reference.",
+    "Repair classification: evidence-backed bounded code repair.",
+    "Return JSON only with exactly two string fields: summary and content.",
+    cssImportCreate
+      ? "Return real CSS rules; no placeholder, TODO-only content, @import, url(), remote references, fonts, images, or binary assets."
+      : "Do not return a unified diff, markdown fences, placeholders, TODO-only files, or empty content.",
+    cssImportCreate
+      ? "Preserve the owner file unchanged and implement only the missing stylesheet."
+      : "Write a complete, minimal, production-appropriate module that satisfies the page's referenced entry point.",
+    cssImportCreate
+      ? "The stylesheet will be checked against the exact local @import and a strict CSS content contract."
+      : "Do not change the HTML page or invent remote dependencies.",
+    "The output will be independently verified against the exact repository reference before it can be applied.",
+    "Target file: " + targetPath,
+    (cssImportCreate ? "Owner stylesheet/page: " : "Owner HTML: ") + evidence.ownerPath,
+    (cssImportCreate ? "Exact local @import: " : "Exact script src: ") + evidence.referenceSource,
+    (cssImportCreate ? "Reference index: " : "Script tag index: ") + String(evidence.referenceIndex),
+    "Confirmed owner SHA-256: " + evidence.ownerSha256,
+    "Repair objective: " + objective.trim(),
+    "Relevant owner HTML context:",
+    ownerSource.slice(0, 16000)
+  ].join("\n");
+  let generated;
+  try {
+    generated = await runAI({
+      messages: [{ role: "system", content: "You generate strictly bounded source files. Follow the requested JSON schema exactly." },
+        { role: "user", content: prompt }],
+      maxTokens: 3500,
+      temperature: 0.1,
+      responseSchema: {
+        type: "object",
+        properties: { summary: { type: "string" }, content: { type: "string" } },
+        required: ["summary", "content"],
+        additionalProperties: false
+      }
+    });
+  } catch { return fail("create_file_model_request_failed"); }
+  if (!generated?.ok || typeof generated.text !== "string") {
+    return fail(generated?.code || "create_file_model_request_failed");
+  }
+  const jsonText = extractJsonObject(generated.text);
+  let output;
+  try { output = JSON.parse(jsonText); } catch { return fail("create_file_model_output_invalid"); }
+  if (!output || typeof output !== "object" || Array.isArray(output) ||
+      Object.keys(output).sort().join(",") !== "content,summary" ||
+      typeof output.summary !== "string" || typeof output.content !== "string") {
+    return fail("create_file_model_output_invalid");
+  }
+  const validated = validateCreateFileProposal({
+    baseSha, expectedBaseSha: baseSha, targetPath, content: output.content, ...evidence
+  });
+  if (!validated.ok) return validated;
+  const finalMainCommit = await fetchCurrentMainCommit(fetchImpl);
+  if (!finalMainCommit.ok) return fail("main_commit_recheck_failed");
+  if (finalMainCommit.sha !== baseSha) return fail("stale_base_sha");
+  const artifact = await createPatchArtifactRecord({
+    operation: "create_file",
+    proposalId: proposalId(),
+    createdAt: now(),
+    baseSha,
+    targetPath,
+    summary: output.summary,
+    content: validated.content,
+    ownerPath: evidence.ownerPath,
+    ownerSha256: evidence.ownerSha256,
+    referenceSource: evidence.referenceSource,
+    referenceTag: evidence.referenceTag,
+    referenceAttribute: evidence.referenceAttribute,
+    referenceIndex: evidence.referenceIndex,
+    ...(evidence.referenceKind ? { referenceKind: evidence.referenceKind } : {}),
+    ...(evidence.inlineStyleIndex !== undefined ? { inlineStyleIndex: evidence.inlineStyleIndex } : {})
+  });
+  if (!artifact?.ok) return artifact;
+  return {
+    ok: true,
+    artifact: artifact.artifact,
+    artifactSha256: artifact.artifactSha256,
+    validation: { mode: "create_file_contract_validated", contentBytes: validated.contentBytes },
+    model: generated.model || null,
+    provider: generated.provider || null,
+    mode: "ai_create_file_validate_only"
+  };
+}

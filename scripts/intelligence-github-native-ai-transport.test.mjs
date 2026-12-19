@@ -248,17 +248,126 @@ test("rejects an artifact whose digest or target does not match the request", as
   assert.equal(result.code, "ai_patch_artifact_verification_failed");
 });
 
-test("rejects protected source and JSON configuration targets before network access", async () => {
-  for (const targetPath of ["scripts/intelligence-agent.mjs", "scripts/settings.json"]) {
-    let calls = 0;
-    const result = await generateGithubNativeAIProposal({
+test("CSS create-file transport accepts exact inline HTML style-block evidence", async () => {
+  const targetPath = "pages/theme.css";
+  const createFileEvidence = {
+    ownerPath: "pages/home.html", ownerSha256: "b".repeat(64),
+    referenceSource: "./theme.css", referenceTag: "css",
+    referenceAttribute: "import", referenceIndex: 1,
+    referenceKind: "import", inlineStyleIndex: 2
+  };
+  const artifact = await createPatchArtifactRecord({
+    operation: "create_file",
+    proposalId: "123e4567-e89b-42d3-a456-426614174000",
+    createdAt: "2026-12-12T00:00:00.000Z",
+    baseSha: BASE, targetPath,
+    summary: "Create the exact missing inline stylesheet target",
+    ...createFileEvidence,
+    content: ".theme { color: blue; }"
+  });
+  assert.equal(artifact.ok, true);
+  const payload = {
+    success: true, ok: true,
+    requestId: buildGithubNativeAIRequestId({
       baseSha: BASE, objective: OBJECTIVE, targetPaths: [targetPath],
-      env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
-      fetchImpl: async () => { calls++; throw new Error("must not call"); }
-    });
-    assert.equal(result.code, "ai_patch_request_out_of_scope");
-    assert.equal(calls, 0);
-  }
+      createFileEvidence
+    }),
+    artifactPath: "patch-proposals/2026/12/123e4567-e89b-42d3-a456-426614174000.json",
+    artifactSha256: artifact.artifactSha256, artifact: artifact.artifact
+  };
+  let requestBody;
+  const accepted = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [targetPath],
+    findingCode: "css_asset_target_missing", createFileEvidence,
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async (_url, options) => {
+      requestBody = JSON.parse(options.body);
+      return new Response(JSON.stringify(payload), { status: 200 });
+    }
+  });
+  assert.equal(accepted.ok, true);
+  assert.equal(requestBody.createFileEvidence.inlineStyleIndex, 2);
+  assert.equal(accepted.artifact.createFile.inlineStyleIndex, 2);
+
+  const invalidEvidence = { ...createFileEvidence, inlineStyleIndex: 0 };
+  let calls = 0;
+  const denied = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [targetPath],
+    findingCode: "css_asset_target_missing", createFileEvidence: invalidEvidence,
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async () => { calls++; throw new Error("must not call"); }
+  });
+  assert.equal(denied.code, "ai_patch_request_out_of_scope");
+  assert.equal(calls, 0);
+});
+
+test("HTML repair transport requires the exact diagnosed embedded-script finding", async () => {
+  let calls = 0;
+  const env = { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN };
+  const denied = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: ["pages/index.html"],
+    env, fetchImpl: async () => { calls++; throw new Error("must not call"); }
+  });
+  assert.equal(denied.code, "ai_patch_request_out_of_scope");
+  assert.equal(calls, 0);
+
+  const targetPath = "pages/index.html";
+  const payload = await validPayload({ targetPath });
+  const accepted = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [targetPath],
+    findingCode: "embedded_html_script_syntax_invalid",
+    env, fetchImpl: async () => new Response(JSON.stringify(payload), { status: 200 })
+  });
+  assert.equal(accepted.ok, true);
+});
+
+test("rejects protected control-plane targets before network access", async () => {
+  let calls = 0;
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: ["scripts/intelligence-agent.mjs"],
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async () => { calls++; throw new Error("must not call"); }
+  });
+  assert.equal(result.code, "ai_patch_request_out_of_scope");
+  assert.equal(calls, 0);
+});
+
+test("allows an explicitly allowlisted JSON application target through the AI transport", async () => {
+  const targetPath = "scripts/settings.json";
+  const payload = await validPayload({ targetPath, objective: "Repair the confirmed invalid JSON syntax in the application settings file." });
+  let request;
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: "Repair the confirmed invalid JSON syntax in the application settings file.",
+    targetPaths: [targetPath],
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.artifact.targetPath, targetPath);
+  assert.equal(JSON.parse(request.options.body).targetPath, targetPath);
+});
+
+test("allows an explicitly allowlisted HTML page through the quota-gated repair transport", async () => {
+  const targetPath = "pages/home.html";
+  const payload = await validPayload({ targetPath, objective: "Repair the confirmed embedded JavaScript syntax error in this HTML page." });
+  let request;
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE,
+    objective: "Repair the confirmed embedded JavaScript syntax error in this HTML page.",
+    targetPaths: [targetPath],
+    findingCode: "embedded_html_script_syntax_invalid",
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example/", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.artifact.targetPath, targetPath);
+  assert.equal(JSON.parse(request.options.body).targetPath, targetPath);
 });
 
 test("test-authoring transport sends the explicit lane and verifies only its test target", async () => {

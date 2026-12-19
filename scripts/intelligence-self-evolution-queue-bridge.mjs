@@ -137,6 +137,30 @@ function persistedBacklogState(currentBaseSha) {
   return { excludedBacklogIds: excluded, retryAttempts };
 }
 
+function summarizeCandidateEligibility(backlog = []) {
+  const items = Array.isArray(backlog) ? backlog : [];
+  const testCandidates = items.filter(item => /^test_coverage_[a-f0-9]{12}$/.test(String(item?.id || "")));
+  return {
+    backlog_items: items.length,
+    test_coverage_candidates: testCandidates.length,
+    eligible_candidates: testCandidates.filter(item =>
+      isAllowedTestAuthoringTarget(item?.targetPath) &&
+      typeof item?.sourcePath === "string" && item.sourcePath.startsWith("scripts/") &&
+      isAllowedInspectionPath(item.sourcePath) && !isTestSourcePath(item.sourcePath) &&
+      item.sourceHasExports === true).length,
+    rejected: testCandidates.slice(0, 20).map(item => ({
+      backlog_id: String(item.id).slice(0, 100),
+      source_path: typeof item.sourcePath === "string" ? item.sourcePath.slice(0, 240) : null,
+      target_path: typeof item.targetPath === "string" ? item.targetPath.slice(0, 240) : null,
+      source_has_exports: item.sourceHasExports === true,
+      source_path_allowed: typeof item.sourcePath === "string" &&
+        item.sourcePath.startsWith("scripts/") && isAllowedInspectionPath(item.sourcePath) &&
+        !isTestSourcePath(item.sourcePath),
+      target_path_allowed: isAllowedTestAuthoringTarget(item.targetPath)
+    }))
+  };
+}
+
 export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}) {
   if (!assessment || assessment.mode !== "read_only_self_evolution_assessment" ||
       !Array.isArray(assessment.backlog) || !/^[a-f0-9]{40}$/.test(String(baseSha || ""))) {
@@ -157,7 +181,19 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
   if (!selected || selected.lane !== "ai_assisted" || selected.requiresAI !== true ||
       !isAllowedTestAuthoringTarget(selected.targetPath) ||
       !isAllowedInspectionPath(selected.sourcePath) || !selected.sourcePath.startsWith("scripts/") || isTestSourcePath(selected.sourcePath)) {
-    return { queued: false, reason: selected?.reason || "no_eligible_test_authoring_candidate", plan_status: plan.status };
+    return {
+      queued: false, reason: selected?.reason || "no_eligible_test_authoring_candidate",
+      plan_status: plan.status, eligibility: summarizeCandidateEligibility(assessment.backlog),
+      persisted: {
+        excluded_backlog_count: persisted.excludedBacklogIds.size,
+        retryable_backlog_count: persisted.retryAttempts.size
+      },
+      selected: selected ? {
+        backlog_id: selected.backlogId, lane: selected.lane,
+        requires_ai: selected.requiresAI, executable: selected.executable,
+        reason: selected.reason
+      } : null
+    };
   }
   const mission = {
     schema_version: 1, id: selected.id, backlog_id: selected.backlogId,

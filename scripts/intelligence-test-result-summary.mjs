@@ -14,6 +14,19 @@ function parseTapSummary(output) {
   const summary = { total:Number(m[1]), suites:Number(m[2]||0), passed:Number(m[3]), failed:Number(m[4]), cancelled:Number(m[5]), skipped:Number(m[6]||0), todo:Number(m[7]||0) };
   if (Object.values(summary).some(value => !Number.isSafeInteger(value) || value < 0) ||
       summary.total !== summary.passed + summary.failed + summary.cancelled + summary.skipped + summary.todo) return null;
+  const assertions = [...text.matchAll(/^\s*(ok|not ok) ([0-9]+)(?: - ([^\n]*))?$/gm)];
+  if (assertions.length !== summary.total) return null;
+  const observed = { passed:0, failed:0, skipped:0, todo:0 };
+  for (const assertion of assertions) {
+    const label = String(assertion[3] || "");
+    if (/\bTODO\b/i.test(label)) observed.todo++;
+    else if (/\bSKIP\b/i.test(label)) observed.skipped++;
+    else if (assertion[1] === "not ok") observed.failed++;
+    else observed.passed++;
+  }
+  if (observed.passed !== summary.passed || observed.failed !== summary.failed ||
+      observed.skipped !== summary.skipped || observed.todo !== summary.todo ||
+      summary.cancelled !== 0) return null;
   return summary;
 }
 function classifyFailure(output) {
@@ -36,7 +49,7 @@ export function summarizeIntelligenceTestOutput({ stdout = "", stderr = "", exit
     .filter(name=>name&&!/(?:secret|token|credential|wallet|authorization|bearer)/i.test(name));
   return {
     valid:true, exitCode,
-    passed:exitCode===0&&summary.total>0&&summary.passed>0&&summary.failed===0&&summary.cancelled===0,
+    passed:exitCode===0&&summary.total>0&&summary.passed>0&&summary.failed===0&&summary.cancelled===0&&summary.skipped===0&&summary.todo===0,
     summary,
     failureClass:summary.failed>0?classifyFailure(combined):exitCode===0?"none":"runner_exit_nonzero",
     failedTests, failedTestsTruncated:Math.max(0,summary.failed-failedTests.length)

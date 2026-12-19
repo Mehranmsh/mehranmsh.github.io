@@ -10,10 +10,11 @@ import { readFileSync, existsSync, writeFileSync, readdirSync, mkdtempSync, rmSy
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedInspectionPath, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedInspectionPath, isTestSourcePath, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 import { buildIntelligenceStaticSecurityAudit } from "./intelligence-static-security-audit.mjs";
-import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
+import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
+import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 import {
   buildGithubNativeSelfRepairMission, enqueueGithubNativeMission,
   claimNextGithubNativeMission, executeGithubNativeMission,
@@ -30,6 +31,23 @@ export function resolveCachedGithubNativeDiagnostics(report, baseSha) {
   if (!diagnostics || typeof diagnostics !== "object" || !Array.isArray(diagnostics.findings) ||
       !Array.isArray(diagnostics.operationalRisks) || diagnostics.baseSha && diagnostics.baseSha !== baseSha) return null;
   return diagnostics;
+}
+export function resolveReadOnlyOperationalRiskInspection(taskResult, { baseSha } = {}) {
+  const evidence = taskResult?.result?.evidence;
+  const allowedRiskPaths = {
+    legacy_worker_automatic_ai_enabled_in_config: "wrangler.jsonc",
+    legacy_worker_d1_binding_configured: "wrangler.jsonc",
+    legacy_worker_scheduled_handler_d1_dependency: "worker.js"
+  };
+  if (taskResult?.executed !== true || taskResult?.status !== "completed" ||
+      taskResult?.result?.success !== true || evidence?.verified !== true ||
+      evidence?.inspectionOnly !== true ||
+      evidence?.observation !== "read_only_configuration_evidence" ||
+      evidence?.baseSha !== baseSha ||
+      allowedRiskPaths[evidence?.riskCode] !== evidence?.path ||
+      !/^[a-f0-9]{64}$/.test(String(evidence?.sourceSha256 || ""))) return null;
+  return { status: "inspected_read_only", inspectionOnly: true, baseSha,
+    riskCode: evidence.riskCode, evidence };
 }
 export const GITHUB_NATIVE_SOURCE_SCAN_LIMIT = Number.POSITIVE_INFINITY;
 
@@ -75,23 +93,63 @@ export function isConditionallyQuotaGatedGithubNativeRepairWorkflow(path, source
     runnerSource.includes("generateGithubNativeAIProposal");
 }
 
-/** Test-authoring missions share durable storage but must not block repair intake. */
-export function isBlockingGithubNativeRepairWorkPackage(entry = {}) {
+/** Only valid current-base repair missions reserve the repair intake lane. */
+export function isBlockingGithubNativeRepairWorkPackage(entry = {}, { baseSha = "" } = {}) {
   const mission = entry?.mission && typeof entry.mission === "object" ? entry.mission : entry;
-  const scope = mission?.scope || {};
-  const actions = Array.isArray(scope.allowed_actions) ? scope.allowed_actions : [];
-  const targetPath = typeof scope.test_target_path === "string" ? scope.test_target_path : "";
-  const sourcePath = typeof scope.source_target_path === "string" ? scope.source_target_path : "";
-  const expectedSourcePath = targetPath.replace(/\.test(\.mjs|\.cjs|\.js)$/, "$1");
-  const validTestAuthoringMission = mission?.mode === "bounded_test_authoring" &&
-    mission?.status === "queued" && mission?.ai_required === true &&
-    mission?.d1_required === false && scope.lane === "test_authoring" &&
-    actions.includes("propose_code_patch") &&
-    isAllowedTestAuthoringTarget(targetPath) &&
-    sourcePath === expectedSourcePath &&
-    sourcePath.startsWith("scripts/") &&
-    isAllowedInspectionPath(sourcePath) && !isTestSourcePath(sourcePath);
-  return !validTestAuthoringMission;
+  // Only a fully verified, executable repair mission may reserve the repair
+  // lane. Malformed/read-only work must not deadlock intake indefinitely.
+  if (/^[a-f0-9]{40}$/.test(baseSha) &&
+      /^[a-f0-9]{40}$/.test(String(mission?.base_sha || "")) &&
+      mission.base_sha !== baseSha) return false;
+  // Valid test-authoring missions write only their paired, allowlisted test file.
+  // Malformed test-authoring records still block intake until they are retired safely.
+  if (mission?.mode === "bounded_test_authoring" || mission?.scope?.lane === "test_authoring") {
+    const sourcePath = mission?.scope?.source_target_path;
+    const targetPath = mission?.scope?.test_target_path;
+    const extension = typeof sourcePath === "string" ? /\.(mjs|js|cjs)$/i.exec(sourcePath)?.[1] : null;
+    const expectedTarget = extension ? sourcePath.slice(0, -(extension.length + 1)) + ".test." + extension : "";
+    const validTestAuthoring = mission?.mode === "bounded_test_authoring" &&
+      mission?.scope?.lane === "test_authoring" &&
+      typeof sourcePath === "string" && sourcePath.startsWith("scripts/") &&
+      isAllowedInspectionPath(sourcePath) && !isTestSourcePath(sourcePath) &&
+      targetPath === expectedTarget && isAllowedTestAuthoringTarget(targetPath);
+    return !validTestAuthoring;
+  }
+  if (isBoundedGithubNativeRepairMission(mission)) return true;
+  return false;
+}
+
+function repairFindingIdentity(mission = {}) {
+  const verification = mission?.diagnostic_verification;
+  if (!verification || typeof verification !== "object") return "";
+  const targets = Array.isArray(verification.targets) && verification.targets.length
+    ? verification.targets
+    : [{ target_path: verification.target_path, finding_code: verification.finding_code }];
+  const normalized = targets
+    .filter(item => typeof item?.target_path === "string" &&
+      typeof item?.finding_code === "string")
+    .map(item => ({ target_path: item.target_path, finding_code: item.finding_code }))
+    .sort((left, right) => {
+      const a = left.finding_code + "\\0" + left.target_path;
+      const b = right.finding_code + "\\0" + right.target_path;
+      return a < b ? -1 : (a > b ? 1 : 0);
+    });
+  return normalized.length ? JSON.stringify(normalized) : "";
+}
+
+/** Prevent identical permanently failed work from being re-enqueued on every tick. */
+export function hasFailedGithubNativeRepairForDiagnostic(failedEntries = [], {
+  baseSha = "", diagnosticVerification = null
+} = {}) {
+  if (!/^[a-f0-9]{40}$/.test(String(baseSha || ""))) return false;
+  const identity = repairFindingIdentity({ diagnostic_verification: diagnosticVerification });
+  if (!identity) return false;
+  return failedEntries.some(entry => {
+    const mission = entry?.mission && typeof entry.mission === "object" ? entry.mission : entry;
+    return mission?.status === "failed" &&
+      mission.base_sha === baseSha &&
+      repairFindingIdentity(mission) === identity;
+  });
 }
 
 export function buildGithubNativeNextActions(findings = [], operationalRisks = []) {
@@ -315,12 +373,12 @@ export function extractCssAssetReferences(stylesheetFiles, readSource = path => 
     try { css = readSource(stylesheetPath); } catch (error) { noteScanReadError(onReadError, stylesheetPath, "read_stylesheet", error); continue; }
     let index = 0;
     const patterns = [
-      /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi,
-      /@import\s+(?:"([^"]+)"|'([^']+)')/gi
+      { kind: "url", expression: /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi },
+      { kind: "import", expression: /@import\s+(?:"([^"]+)"|'([^']+)')/gi }
     ];
     const scanSource = stripCssComments(css);
     for (const pattern of patterns) {
-      for (const match of scanSource.matchAll(pattern)) {
+      for (const match of scanSource.matchAll(pattern.expression)) {
         if (isCssOffsetInsideString(scanSource, match.index)) continue;
         const raw = String(match[1] ?? match[2] ?? match[3] ?? "").trim();
         if (!raw || /^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith("//") || raw.startsWith("#") || /^(?:var|none)\(/i.test(raw)) continue;
@@ -329,10 +387,13 @@ export function extractCssAssetReferences(stylesheetFiles, readSource = path => 
         index += 1;
         references.push({
           stylesheetPath,
+          sourceFilePath: stylesheetPath.split("#inline-style", 1)[0],
+          inlineStyleIndex: Number(/#inline-style(?:-attribute)?-(\d+)$/.exec(stylesheetPath)?.[1] || 0) || null,
           source: raw,
+          referenceKind: pattern.kind,
           targetPath: localPath.startsWith("/")
             ? localPath.slice(1)
-            : join(dirname(stylesheetPath), localPath),
+            : join(dirname(stylesheetPath.split("#inline-style", 1)[0]), localPath),
           index
         });
       }
@@ -375,7 +436,7 @@ function maskHtmlRawTextElements(html, options = {}) {
   const preserveBlocks = new Set(options.preserveBlocks || []);
   const preserveOpenings = new Set(options.preserveOpenings || []);
   return String(html)
-    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<!--[\s\S]*?-->/g, whole => " ".repeat(whole.length))
     .replace(/<(script|style|textarea|title)\b((?:"[^"]*"|'[^']*'|[^'">])*)>[\s\S]*?(?:<\/\1\s*>|$)/gi,
       (whole, tag, attributes) => {
         const name = tag.toLowerCase();
@@ -460,7 +521,16 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
           else totals[tag === "select" ? "selects" : "textareas"] += 1;
           totals.controls += 1;
           controls.push({
-            id,
+            controlIndex: controls.length + 1,
+            tag,
+            id: id || null,
+            type: attrs.get("type") || null,
+            name: attrs.get("name") || null,
+            placeholder: attrs.get("placeholder") || null,
+            ariaLabel: attrs.get("aria-label") || null,
+            ariaLabelledBy: attrs.get("aria-labelledby") || null,
+            title: attrs.get("title") || null,
+            sourceSha256: createHash("sha256").update(match[0]).digest("hex"),
             namedByAttribute: Boolean(attrs.get("aria-label") || attrs.get("title")),
             labelledByIds: (attrs.get("aria-labelledby") || "").split(/\s+/).filter(Boolean),
             insideLabel: labelDepth > 0
@@ -482,6 +552,7 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
       if (!labelableIds.has(target)) totals.labelsWithoutTarget += 1;
     }
     let unnamedControlsOnPage = 0;
+    const unnamedControlEvidence = [];
     for (const control of controls) {
       const named = control.namedByAttribute || control.insideLabel ||
         control.labelledByIds.some(target => ids.has(target)) || (control.id && labelTargets.has(control.id));
@@ -489,9 +560,17 @@ export function inspectHtmlSemanticInventory(htmlFiles, readSource = path => rea
       else {
         totals.controlsWithoutAccessibleName += 1;
         unnamedControlsOnPage += 1;
+        unnamedControlEvidence.push({
+          controlIndex: control.controlIndex, tag: control.tag, id: control.id,
+          type: control.type, name: control.name, placeholder: control.placeholder,
+          ariaLabel: control.ariaLabel, ariaLabelledBy: control.ariaLabelledBy,
+          title: control.title, sourceSha256: control.sourceSha256
+        });
       }
     }
-    if (unnamedControlsOnPage > 0) totals.pagesWithUnnamedControls.push({ pagePath, count: unnamedControlsOnPage });
+    if (unnamedControlsOnPage > 0) totals.pagesWithUnnamedControls.push({
+      pagePath, count: unnamedControlsOnPage, controls: unnamedControlEvidence
+    });
     for (const count of ids.values()) if (count > 1) totals.duplicateIds += 1;
   }
   return totals;
@@ -602,7 +681,10 @@ export function extractInlineHtmlScripts(htmlFiles, readSource = path => readFil
       index += 1;
       scripts.push({
         path: path + "#inline-script-" + index,
+        pagePath: path,
+        scriptIndex: index,
         source,
+        sourceSha256: createHash("sha256").update(source).digest("hex"),
         module: findHtmlAttribute(attributes, "type")?.value.toLowerCase() === "module"
       });
     }
@@ -691,7 +773,12 @@ function checkInlineHtmlScriptSyntax(scripts, findings) {
     const script = scripts.find(item => item.path === check.path);
     const language = script?.module ? "javascript_module" : "javascript";
     if (!check.passed) addFinding(findings, "high", "embedded_html_script_syntax_invalid",
-      script.path + ": " + check.detail);
+      script.path + ": " + check.detail, {
+        targetPath: script.pagePath,
+        inlineScriptIndex: script.scriptIndex,
+        inlineScriptSha256: script.sourceSha256,
+        scriptModule: script.module === true
+      });
     return { ...check, language };
   });
 }
@@ -892,11 +979,11 @@ export function findSingleTrailingWhitespaceLines(sourceFiles, readSource = path
 /** Resolve explicit Python relative imports without importing or executing modules. */
 /** True only for application source files eligible for diagnostic repair routing. */
 export function isAllowedDiagnosticSourcePath(path) {
-  if (typeof path !== "string" || !/\.(?:mjs|js|cjs|py)$/i.test(path) ||
-      path === "worker.js" || isTestSourcePath(path) || !isAllowedPatchPath(path)) return false;
-  // Preserve the established repair scope for ordinary application files.
-  // Intelligence modules require the narrower exact diagnostic-core allowlist.
-  return !/^scripts\/intelligence-/i.test(path) || isAllowedAIPatchTarget(path);
+  // Keep diagnosis and repair admission aligned: every source accepted here
+  // must also have an isolated validator and pass the central patch allowlist.
+  return typeof path === "string" &&
+    /\.(?:mjs|js|cjs|py)$/i.test(path) &&
+    isAllowedAIPatchTarget(path);
 }
 
 /** Import diagnostics cover every scanned application source; repair eligibility stays separate. */
@@ -1399,7 +1486,14 @@ export function observeGithubNativeFindings() {
   ];
   for (const asset of cssAssetReferences) {
     if (!asset.present) addFinding(findings, "high", "css_asset_target_missing",
-      asset.stylesheetPath + " -> " + asset.source);
+      asset.stylesheetPath + " -> " + asset.source, {
+        targetPath: asset.sourceFilePath || asset.stylesheetPath,
+        referencedTargetPath: asset.targetPath,
+        referenceSource: asset.source,
+        referenceKind: asset.referenceKind,
+        referenceIndex: asset.index,
+        inlineStyleIndex: asset.inlineStyleIndex || null
+      });
   }
   const embeddedScripts = extractInlineHtmlScripts(htmlFiles, readSourceCached, onScanReadError);
   const externalHtmlScripts = inspectExternalHtmlScriptTargets(htmlFiles, readSourceCached, existsSync, onScanReadError);
@@ -1408,15 +1502,30 @@ export function observeGithubNativeFindings() {
   for (const page of htmlSemanticInventory.pagesWithUnnamedControls || []) {
     addFinding(findings, "medium", "html_control_accessible_name_missing",
       page.pagePath + ": " + page.count + " form control(s) lack an accessible name",
-      { targetPath: page.pagePath, affectedCount: page.count });
+      { targetPath: page.pagePath, affectedCount: page.count,
+        controlEvidence: Array.isArray(page.controls) ? page.controls : [] });
   }
   for (const media of htmlMediaReferences) {
     if (!media.present) addFinding(findings, "high", "html_media_target_missing",
-      media.pagePath + " -> " + media.tag + "[" + media.attribute + "] " + media.source);
+      media.pagePath + " -> " + media.tag + "[" + media.attribute + "] " + media.source, {
+        targetPath: media.pagePath,
+        referencedTargetPath: media.targetPath,
+        referenceSource: media.source,
+        referenceTag: media.tag,
+        referenceAttribute: media.attribute,
+        referenceIndex: media.index
+      });
   }
   for (const script of externalHtmlScripts) {
     if (!script.present) addFinding(findings, "high", "html_script_target_missing",
-      script.pagePath + " -> " + script.source);
+      script.pagePath + " -> " + script.source, {
+        targetPath: script.pagePath,
+        referencedTargetPath: script.targetPath,
+        referenceSource: script.source,
+        referenceTag: "script",
+        referenceAttribute: "src",
+        referenceIndex: script.index
+      });
   }
   const sourceScanPlan = buildRepositorySourceScanPlan(sourceFiles, embeddedScripts);
   const sourceScanDiscovered = sourceScanPlan.filesDiscovered;
@@ -1674,8 +1783,8 @@ export function observeGithubNativeFindings() {
 
   const runnerPath = "scripts/intelligence-github-native-repair-runner.mjs";
   const runner = existsSync(runnerPath) ? readFileSync(runnerPath, "utf8") : "";
-  const testCommandIndex = runner.indexOf("node --test --test-reporter=tap");
-  const pullRequestCommandIndex = runner.indexOf('"pr", "create"');
+  const testCommandIndex = runner.indexOf("const test = run(DOCKER");
+  const pullRequestCommandIndex = runner.lastIndexOf("const prUrl = createOrFindRepairPullRequest(");
   const isolationChecks = [
     { name: "network_disabled", passed: runner.includes('"--network", "none"') },
     { name: "read_only_container", passed: runner.includes('"--read-only"') },
@@ -1785,8 +1894,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     ? diagnostic.targetPaths : [diagnostic.targetPath];
   if (code === "critical_source_syntax_invalid") {
     if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
-        !/^(?:scripts|src|tests)\/[A-Za-z0-9._/-]{1,180}\.(?:mjs|js|cjs)$/.test(targetPaths[0]) ||
-        targetPaths[0].split("/").some(part => !part || part === "." || part === "..")) return null;
+        !isAllowedDiagnosticSourcePath(targetPaths[0])) return null;
     const targetPath = targetPaths[0];
     const finding = findings.find(item => item?.code === code &&
       item?.targetPath === targetPath && item?.severity === "high");
@@ -1795,14 +1903,292 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     const check = verification.checks.find(item =>
       item?.path === targetPath && item.passed === false &&
       item.error_code === null && item.exit_code === 1 &&
-      /(?:SyntaxError:|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(String(item.stderr || "")));
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspected?.sha256 === item.sourceSha256 &&
+      /(?:(?:SyntaxError|IndentationError|TabError):|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(String(item.stderr || "")));
     if (!finding || !inspected || !check) return null;
     const expectedDigest = createHash("sha256").update(JSON.stringify({
       baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
     })).digest("hex");
     if (diagnostic.digest !== expectedDigest) return null;
     return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
-      finding_code: code, digest: diagnostic.digest };
+      finding_code: code, digest: diagnostic.digest,
+      targets: [{ target_path: targetPath, finding_code: code, source_sha256: check.sourceSha256 }] };
+  }
+  if (code === "html_control_accessible_name_missing") {
+    const targetPath = targetPaths[0];
+    const controlIndex = diagnostic.controlIndex;
+    const controlTag = diagnostic.controlTag;
+    const controlId = diagnostic.controlId;
+    const controlSourceSha256 = diagnostic.controlSourceSha256;
+    if (targetPaths.length !== 1 || typeof targetPath !== "string" ||
+        !isAllowedInspectionPath(targetPath) || !/\.html$/i.test(targetPath) ||
+        !Number.isSafeInteger(controlIndex) || controlIndex < 1 ||
+        typeof controlTag !== "string" || !/^(?:input|select|textarea)$/i.test(controlTag) ||
+        (controlId !== undefined && controlId !== null && typeof controlId !== "string") ||
+        !/^[a-f0-9]{64}$/.test(String(controlSourceSha256 || ""))) return null;
+    const finding = findings.find(item => item?.code === code &&
+      item?.targetPath === targetPath && item?.severity === "medium" &&
+      Array.isArray(item.controlEvidence) && item.controlEvidence.some(control =>
+        control?.controlIndex === controlIndex && control?.tag === controlTag &&
+        control?.sourceSha256 === controlSourceSha256 &&
+        (controlId === undefined || controlId === null || control?.id === controlId)));
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    const check = verification.checks.find(item =>
+      item?.path === targetPath && item.findingCode === code &&
+      item.controlIndex === controlIndex && item.controlTag === controlTag &&
+      item.controlSourceSha256 === controlSourceSha256 &&
+      (controlId === undefined || item.controlId === controlId) &&
+      item.unnamed === true && item.passed === true &&
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspected?.sha256 === item.sourceSha256);
+    const controlEvidence = {
+      controlIndex, controlTag,
+      ...(controlId !== undefined ? { controlId } : {}),
+      controlSourceSha256
+    };
+    const expectedDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+      ...controlEvidence
+    })).digest("hex");
+    if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
+    return { status: "confirmed", base_sha: baseSha,
+      target_path: targetPath, finding_code: code, digest: diagnostic.digest,
+      control_index: controlIndex, control_tag: controlTag,
+      ...(controlId !== undefined ? { control_id: controlId } : {}),
+      control_source_sha256: controlSourceSha256,
+      ...(typeof finding.controlEvidence.find(control => control.controlIndex === controlIndex)?.type === "string"
+        ? { control_type: finding.controlEvidence.find(control => control.controlIndex === controlIndex).type } : {}),
+      ...(typeof finding.controlEvidence.find(control => control.controlIndex === controlIndex)?.name === "string"
+        ? { control_name: finding.controlEvidence.find(control => control.controlIndex === controlIndex).name } : {}),
+      ...(typeof finding.controlEvidence.find(control => control.controlIndex === controlIndex)?.placeholder === "string"
+        ? { control_placeholder: finding.controlEvidence.find(control => control.controlIndex === controlIndex).placeholder } : {}) };
+  }
+  if (code === "css_asset_target_missing") {
+    const targetPath = targetPaths[0];
+    const referencedTargetPath = diagnostic.referencedTargetPath;
+    const referenceSource = diagnostic.referenceSource;
+    const referenceKind = diagnostic.referenceKind;
+    const referenceIndex = diagnostic.referenceIndex;
+    const inlineStyleIndex = diagnostic.inlineStyleIndex;
+    if (targetPaths.length !== 1 || typeof targetPath !== "string" ||
+        !isAllowedInspectionPath(targetPath) || !/\.(?:html|css)$/i.test(targetPath) ||
+        typeof referencedTargetPath !== "string" || typeof referenceSource !== "string" ||
+        !["import", "url"].includes(referenceKind) ||
+        !Number.isSafeInteger(referenceIndex) || referenceIndex < 1 ||
+        (inlineStyleIndex !== undefined &&
+          (!Number.isSafeInteger(inlineStyleIndex) || inlineStyleIndex < 1))) return null;
+    const finding = findings.find(item => item?.code === code &&
+      item?.targetPath === targetPath && item?.severity === "high" &&
+      item?.referencedTargetPath === referencedTargetPath &&
+      item?.referenceSource === referenceSource &&
+      item?.referenceKind === referenceKind &&
+      item?.referenceIndex === referenceIndex &&
+      (inlineStyleIndex === undefined || item?.inlineStyleIndex === inlineStyleIndex));
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    const check = verification.checks.find(item =>
+      item?.path === targetPath && item.findingCode === code &&
+      item.referencedTargetPath === referencedTargetPath &&
+      item.referenceSource === referenceSource &&
+      item.referenceKind === referenceKind &&
+      item.referenceIndex === referenceIndex &&
+      (inlineStyleIndex === undefined || item.inlineStyleIndex === inlineStyleIndex) &&
+      item.missing === true && item.passed === true &&
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspected?.sha256 === item.sourceSha256);
+    const referenceEvidence = {
+      referencedTargetPath, referenceSource, referenceKind, referenceIndex,
+      ...(Number.isSafeInteger(inlineStyleIndex) ? { inlineStyleIndex } : {})
+    };
+    const expectedDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+      ...referenceEvidence
+    })).digest("hex");
+    if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
+    return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
+      finding_code: code, digest: diagnostic.digest,
+      reference_kind: referenceKind, referenced_target_path: referencedTargetPath,
+      reference_source: referenceSource, reference_index: referenceIndex,
+      owner_sha256: check.sourceSha256,
+      ...(Number.isSafeInteger(inlineStyleIndex) ? { inline_style_index: inlineStyleIndex } : {}) };
+  }
+  if (code === "html_media_target_missing" || code === "html_script_target_missing") {
+    const targetPath = targetPaths[0];
+    const referencedTargetPath = diagnostic.referencedTargetPath;
+    const referenceSource = diagnostic.referenceSource;
+    const referenceIndex = diagnostic.referenceIndex;
+    const referenceTag = diagnostic.referenceTag;
+    const referenceAttribute = diagnostic.referenceAttribute;
+    if (targetPaths.length !== 1 || typeof targetPath !== "string" ||
+        !isAllowedInspectionPath(targetPath) || !/\.html$/i.test(targetPath) ||
+        typeof referencedTargetPath !== "string" || typeof referenceSource !== "string" ||
+        !Number.isSafeInteger(referenceIndex) || referenceIndex < 1 ||
+        (code === "html_media_target_missing" &&
+          (typeof referenceTag !== "string" || typeof referenceAttribute !== "string")) ||
+        (code === "html_script_target_missing" &&
+          (referenceTag !== "script" || referenceAttribute !== "src"))) return null;
+    const finding = findings.find(item => item?.code === code &&
+      item?.targetPath === targetPath && item?.severity === "high" &&
+      item?.referencedTargetPath === referencedTargetPath &&
+      item?.referenceSource === referenceSource &&
+      item?.referenceIndex === referenceIndex &&
+      ((code !== "html_media_target_missing" && code !== "html_script_target_missing") ||
+        (item?.referenceTag === referenceTag && item?.referenceAttribute === referenceAttribute)));
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    const check = verification.checks.find(item =>
+      item?.path === targetPath && item.findingCode === code &&
+      item.referencedTargetPath === referencedTargetPath &&
+      item.referenceSource === referenceSource &&
+      item.referenceIndex === referenceIndex &&
+      ((code !== "html_media_target_missing" && code !== "html_script_target_missing") ||
+        (item.referenceTag === referenceTag && item.referenceAttribute === referenceAttribute)) &&
+      item.missing === true && item.passed === true &&
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspected?.sha256 === item.sourceSha256);
+    const referenceEvidence = {
+      referencedTargetPath, referenceSource,
+      ...(typeof referenceTag === "string" ? { referenceTag } : {}),
+      ...(typeof referenceAttribute === "string" ? { referenceAttribute } : {}),
+      referenceIndex
+    };
+    const expectedDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+      ...referenceEvidence
+    })).digest("hex");
+    if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
+    return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
+      finding_code: code, digest: diagnostic.digest,
+      ...(code === "html_script_target_missing" ? {
+        referenced_target_path: referencedTargetPath,
+        reference_source: referenceSource,
+        reference_tag: referenceTag,
+        reference_attribute: referenceAttribute,
+        reference_index: referenceIndex,
+        owner_sha256: inspected.sha256
+      } : {}) };
+  }
+  if (code === "embedded_html_script_syntax_invalid") {
+    const targetPath = targetPaths[0];
+    const scriptIndex = diagnostic.inlineScriptIndex;
+    const scriptSha = diagnostic.inlineScriptSha256;
+    const moduleScript = diagnostic.scriptModule;
+    if (targetPaths.length !== 1 || typeof targetPath !== "string" ||
+        !isAllowedInspectionPath(targetPath) || !/\.html$/i.test(targetPath) ||
+        !Number.isSafeInteger(scriptIndex) || scriptIndex < 1 ||
+        !/^[a-f0-9]{64}$/.test(String(scriptSha || "")) ||
+        typeof moduleScript !== "boolean") return null;
+    const finding = findings.find(item => item?.code === code &&
+      item?.targetPath === targetPath && item?.severity === "high" &&
+      item?.inlineScriptIndex === scriptIndex &&
+      item?.inlineScriptSha256 === scriptSha &&
+      item?.scriptModule === moduleScript);
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    // Inline-script syntax checks are keyed by the scanner's virtual path
+    // (page.html#inline-script-N), while the repair target is the owning HTML page.
+    // Match both identities explicitly; comparing the check path to targetPath
+    // made every confirmed inline-script repair mission ineligible.
+    const check = verification.checks.find(item =>
+      item?.path === targetPath + "#inline-script-" + scriptIndex && item.findingCode === code &&
+      item.inlineScriptIndex === scriptIndex &&
+      item.inlineScriptSha256 === scriptSha &&
+      item.scriptModule === moduleScript &&
+      item.syntaxError === true && item.passed === true &&
+      item.error_code === null && item.exit_code === 1 &&
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspected?.sha256 === item.sourceSha256);
+    const expectedDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+      inlineScriptIndex: scriptIndex, inlineScriptSha256: scriptSha,
+      scriptModule: moduleScript
+    })).digest("hex");
+    if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
+    return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
+      finding_code: code, digest: diagnostic.digest,
+      inline_script_index: scriptIndex,
+      inline_script_sha256: scriptSha,
+      script_module: moduleScript,
+      targets: [{ target_path: targetPath, finding_code: code, source_sha256: inspected.sha256 }] };
+  }
+  if (code === "repository_json_invalid") {
+    if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
+        !isAllowedAIPatchTarget(targetPaths[0]) || !/\.json$/i.test(targetPaths[0])) return null;
+    const targetPath = targetPaths[0];
+    const finding = findings.find(item => (item?.code === code || item?.failureCode === code) &&
+      item?.targetPath === targetPath && ["critical", "high"].includes(String(item?.severity || "").toLowerCase()));
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    const check = verification.checks.find(item =>
+      item?.path === targetPath && item.findingCode === code &&
+      item.invalid === true && item.passed === true &&
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspected?.sha256 === item.sourceSha256);
+    const expectedDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+    })).digest("hex");
+    if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
+    return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
+      finding_code: code, digest: diagnostic.digest,
+      targets: [{ target_path: targetPath, finding_code: code, source_sha256: check.sourceSha256 }] };
+  }
+  if (code === "python_relative_import_target_missing" || code === "python_absolute_import_target_missing") {
+    const relativeImport = code === "python_relative_import_target_missing";
+    if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
+        !isAllowedDiagnosticSourcePath(targetPaths[0]) || !/\.py$/i.test(targetPaths[0]) ||
+        typeof diagnostic.missingSpecifier !== "string" ||
+        !isSafePythonImportSpecifier(diagnostic.missingSpecifier, relativeImport)) return null;
+    const targetPath = targetPaths[0];
+    const finding = findings.find(item => (item?.code === code || item?.failureCode === code) &&
+      item?.targetPath === targetPath && ["critical", "high"].includes(String(item?.severity || "").toLowerCase()) &&
+      item?.missingSpecifier === diagnostic.missingSpecifier);
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    const check = verification.checks.find(item =>
+      item?.path === targetPath && item.findingCode === code &&
+      item.missingSpecifier === diagnostic.missingSpecifier &&
+      item.missing === true && item.passed === true &&
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspected?.sha256 === item.sourceSha256);
+    const expectedDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+      missingSpecifier: diagnostic.missingSpecifier
+    })).digest("hex");
+    if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
+    return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
+      finding_code: code, digest: diagnostic.digest,
+      missing_specifier: diagnostic.missingSpecifier,
+      targets: [{ target_path: targetPath, finding_code: code, source_sha256: check.sourceSha256 }] };
+  }
+  if (code === "relative_import_target_missing") {
+    if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
+        !isAllowedDiagnosticSourcePath(targetPaths[0]) ||
+        targetPaths[0].split("/").some(part => !part || part === "." || part === "..") ||
+        typeof diagnostic.missingSpecifier !== "string" ||
+        !isSafeRelativeImportSpecifier(diagnostic.missingSpecifier)) return null;
+    const targetPath = targetPaths[0];
+    const finding = findings.find(item => (item?.code === code || item?.failureCode === code) &&
+      item?.targetPath === targetPath && ["critical", "high"].includes(String(item?.severity || "").toLowerCase()) &&
+      item?.missingSpecifier === diagnostic.missingSpecifier);
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    const check = verification.checks.find(item =>
+      item?.path === targetPath && item.findingCode === code &&
+      item.missingSpecifier === diagnostic.missingSpecifier &&
+      item.missing === true && item.passed === true &&
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspected?.sha256 === item.sourceSha256);
+    const expectedDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+      missingSpecifier: diagnostic.missingSpecifier
+    })).digest("hex");
+    if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
+    return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
+      finding_code: code, digest: diagnostic.digest,
+      missing_specifier: diagnostic.missingSpecifier,
+      targets: [{ target_path: targetPath, finding_code: code, source_sha256: check.sourceSha256 }] };
   }
   const ruleId = ruleByCode[code];
   if (!ruleId) return null;
@@ -1867,14 +2253,16 @@ export function runGithubNativeIntelligenceTick(options = {}) {
   let queueReadError = null;
   let queued = [];
   let awaitingMerge = [];
+  let failedMissions = [];
   try {
     queued = listGithubNativeMissions("queued");
     awaitingMerge = listGithubNativeMissions("awaiting_merge");
+    failedMissions = listGithubNativeMissions("failed");
   } catch (error) {
     queueReadError = String(error?.message || error).slice(0, 240);
     observed.findings.push({ severity: "high", code: "queue_read_failed", detail: queueReadError });
   }
-  const blockingQueued = queued.filter(isBlockingGithubNativeRepairWorkPackage);
+  const blockingQueued = queued.filter(entry => isBlockingGithubNativeRepairWorkPackage(entry, { baseSha }));
   let enqueueResult = { skipped: true, reason: "not_attempted" };
   if (queueReadError) {
     enqueueResult = { skipped: true, reason: "queue_unreadable" };
@@ -1897,13 +2285,46 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     );
     if (!diagnosticVerification) {
       enqueueResult = { skipped: true, reason: "confirmed_same_sha_diagnostic_required" };
+    } else if (hasFailedGithubNativeRepairForDiagnostic(failedMissions, {
+      baseSha, diagnosticVerification
+    })) {
+      enqueueResult = {
+        skipped: true, reason: "same_finding_already_failed_on_current_base",
+        failedMission: true
+      };
     } else {
       const verifiedTargets = Array.isArray(diagnosticVerification.targets)
         ? diagnosticVerification.targets : [{ target_path: diagnosticVerification.target_path,
             finding_code: diagnosticVerification.finding_code }];
       const verifiedFindings = observed.findings.filter(item =>
         verifiedTargets.some(target => item?.code === target.finding_code &&
-          item?.targetPath === target.target_path)
+          item?.targetPath === target.target_path) &&
+        (diagnosticVerification.missing_specifier === undefined ||
+          item?.missingSpecifier === diagnosticVerification.missing_specifier) &&
+        (diagnosticVerification.referenced_target_path === undefined ||
+          item?.referencedTargetPath === diagnosticVerification.referenced_target_path) &&
+        (diagnosticVerification.reference_source === undefined ||
+          item?.referenceSource === diagnosticVerification.reference_source) &&
+        (diagnosticVerification.reference_index === undefined ||
+          item?.referenceIndex === diagnosticVerification.reference_index) &&
+        (diagnosticVerification.reference_kind === undefined ||
+          item?.referenceKind === diagnosticVerification.reference_kind) &&
+        (diagnosticVerification.inline_style_index === undefined ||
+          (item?.inlineStyleIndex || undefined) === diagnosticVerification.inline_style_index) &&
+        (diagnosticVerification.reference_tag === undefined ||
+          item?.referenceTag === diagnosticVerification.reference_tag) &&
+        (diagnosticVerification.reference_attribute === undefined ||
+          item?.referenceAttribute === diagnosticVerification.reference_attribute) &&
+        (diagnosticVerification.inline_script_index === undefined ||
+          item?.inlineScriptIndex === diagnosticVerification.inline_script_index) &&
+        (diagnosticVerification.inline_script_sha256 === undefined ||
+          item?.inlineScriptSha256 === diagnosticVerification.inline_script_sha256) &&
+        (diagnosticVerification.control_index === undefined ||
+          item?.controlEvidence?.some(control =>
+            control?.controlIndex === diagnosticVerification.control_index &&
+            control?.tag === diagnosticVerification.control_tag &&
+            control?.sourceSha256 === diagnosticVerification.control_source_sha256 &&
+            (control?.id || null) === (diagnosticVerification.control_id || null)))
       );
       const planned = buildGithubNativeSelfRepairMission({
         baseSha, findings: verifiedFindings, runId: options.runId || "",
@@ -1976,6 +2397,9 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     });
   }
   const healthy = observed.findings.length === 0 && observed.operationalRisks.length === 0;
+  const operationalRiskInspection = resolveReadOnlyOperationalRiskInspection(
+    options.diagnosticTaskResult, { baseSha }
+  );
   const result = {
     success: true, mode: "github_native", healthy, baseSha,
     startedAt, finishedAt: new Date().toISOString(),
@@ -1997,6 +2421,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       } : null
     },
     findings: observed.findings, findingGroups: findingGroups(), selfRepair: enqueueResult, execution,
+    operationalRiskInspection,
     queue,
     nextActions: buildGithubNativeNextActions(observed.findings, observed.operationalRisks)
   };
@@ -2016,8 +2441,18 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
     } catch (error) { console.warn("[github-native-tick] cached diagnostics unavailable: " + String(error?.message || error)); }
   }
   const taskResultPath = process.env.GITHUB_NATIVE_TASK_RESULT_PATH;
-  if (taskResultPath && existsSync(taskResultPath)) {
-    try { diagnosticTaskResult = JSON.parse(readFileSync(taskResultPath, "utf8")); } catch {}
+  if (taskResultPath) {
+    if (!existsSync(taskResultPath)) {
+      console.warn("[github-native-tick] task result file is missing; same-SHA repair evidence will not be accepted.");
+    } else {
+      try {
+        const rawTaskResult = readFileSync(taskResultPath, "utf8");
+        if (!rawTaskResult.trim()) throw new Error("task_result_file_empty");
+        diagnosticTaskResult = JSON.parse(rawTaskResult);
+      } catch (error) {
+        console.warn("[github-native-tick] task result file rejected: " + String(error?.message || error));
+      }
+    }
   }
   const result = runGithubNativeIntelligenceTick({
     outputPath: process.env.GITHUB_NATIVE_TICK_OUT || undefined,

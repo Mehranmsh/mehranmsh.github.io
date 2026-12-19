@@ -1,0 +1,159 @@
+name: Intelligence Risk Review Disposition
+
+on:
+  workflow_dispatch:
+    inputs:
+      risk_id:
+        description: Exact risk record ID
+        required: true
+        type: string
+      decision:
+        description: Human review disposition
+        required: true
+        type: choice
+        options:
+          - acknowledged
+          - accepted_risk
+          - mitigated
+          - dismissed
+          - resolved
+      expected_base_sha:
+        description: Exact latest diagnostic base SHA shown in the risk record
+        required: true
+        type: string
+      rationale:
+        description: Review rationale (8–1000 characters)
+        required: true
+        type: string
+      reviewer_uid:
+        description: Authenticated administrator UID attested by the Worker
+        required: true
+        type: string
+      attestation_issued_at:
+        description: Worker attestation timestamp (Unix seconds)
+        required: true
+        type: string
+      attestation_nonce:
+        description: Unique Worker attestation nonce
+        required: true
+        type: string
+      attestation_signature:
+        description: HMAC-SHA256 Worker attestation
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mehran-intelligence-state-writer
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  disposition:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate request
+        env:
+          RISK_ID: ${{ inputs.risk_id }}
+          DECISION: ${{ inputs.decision }}
+          EXPECTED_BASE_SHA: ${{ inputs.expected_base_sha }}
+          RATIONALE: ${{ inputs.rationale }}
+          REVIEWER_UID: ${{ inputs.reviewer_uid }}
+          ATTESTATION_ISSUED_AT: ${{ inputs.attestation_issued_at }}
+          ATTESTATION_NONCE: ${{ inputs.attestation_nonce }}
+          ATTESTATION_SIGNATURE: ${{ inputs.attestation_signature }}
+          ATTESTATION_SECRET: ${{ secrets.MEHRAN_RISK_REVIEW_AUTH_SECRET }}
+        run: |
+          set -euo pipefail
+          [[ "$RISK_ID" =~ ^risk-[a-f0-9]{32}$ ]] || { echo "Invalid risk ID." >&2; exit 1; }
+          [[ "$EXPECTED_BASE_SHA" =~ ^[a-f0-9]{40}$ ]] || { echo "Invalid expected base SHA." >&2; exit 1; }
+          [[ "$REVIEWER_UID" =~ ^[A-Za-z0-9_-]{1,128}$ ]] || { echo "Invalid administrator UID." >&2; exit 1; }
+          [[ "$ATTESTATION_ISSUED_AT" =~ ^[0-9]{10}$ ]] || { echo "Invalid attestation timestamp." >&2; exit 1; }
+          [[ "$ATTESTATION_NONCE" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "Invalid attestation nonce." >&2; exit 1; }
+          [[ "$ATTESTATION_SIGNATURE" =~ ^[A-Za-z0-9_-]{43}$ ]] || { echo "Invalid attestation signature." >&2; exit 1; }
+          [[ "${#RATIONALE}" -ge 8 && "${#RATIONALE}" -le 1000 ]] || { echo "Rationale must contain 8–1000 characters." >&2; exit 1; }
+          [[ "${#ATTESTATION_SECRET}" -ge 32 ]] || { echo "Required GitHub secret MEHRAN_RISK_REVIEW_AUTH_SECRET is missing or too short." >&2; exit 1; }
+          node <<'NODE'
+          const crypto = require("node:crypto");
+          const now = Math.floor(Date.now() / 1000);
+          const issuedAt = Number(process.env.ATTESTATION_ISSUED_AT);
+          if (!Number.isSafeInteger(issuedAt) || Math.abs(now - issuedAt) > 600) {
+            throw new Error("risk_review_attestation_expired_or_future");
+          }
+          const payload = JSON.stringify([
+            "mehran-risk-review-disposition-v1",
+            process.env.REVIEWER_UID,
+            process.env.RISK_ID,
+            process.env.DECISION,
+            process.env.EXPECTED_BASE_SHA,
+            process.env.RATIONALE,
+            process.env.ATTESTATION_ISSUED_AT,
+            process.env.ATTESTATION_NONCE
+          ]);
+          const expected = crypto.createHmac("sha256", process.env.ATTESTATION_SECRET).update(payload).digest();
+          const supplied = Buffer.from(process.env.ATTESTATION_SIGNATURE.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+          if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
+            throw new Error("risk_review_admin_attestation_invalid");
+          }
+          console.log("Authenticated administrator attestation verified.");
+          NODE
+
+      - name: Checkout trusted workflow code
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Apply SHA-guarded disposition to the exact state record
+        env:
+          STATE_BRANCH: intelligence-state
+          RISK_ID: ${{ inputs.risk_id }}
+          DECISION: ${{ inputs.decision }}
+          EXPECTED_BASE_SHA: ${{ inputs.expected_base_sha }}
+          RATIONALE: ${{ inputs.rationale }}
+          REVIEWER_UID: ${{ inputs.reviewer_uid }}
+          ATTESTATION_NONCE: ${{ inputs.attestation_nonce }}
+        run: |
+          set -euo pipefail
+          REVIEWER="admin-$REVIEWER_UID"
+          [[ "$REVIEWER" =~ ^admin-[A-Za-z0-9_-]{1,128}$ ]] || { echo "Invalid attested administrator identity." >&2; exit 1; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          STATE_WORKTREE="$RUNNER_TEMP/mehran-risk-review-state"
+          RELATIVE_PATH="intelligence/github-native/review_required/$RISK_ID.json"
+
+          for attempt in 1 2 3; do
+            git worktree remove --force "$STATE_WORKTREE" >/dev/null 2>&1 || true
+            git worktree prune
+            git fetch origin "+refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
+            git worktree add --detach "$STATE_WORKTREE" "origin/$STATE_BRANCH"
+
+            RECORD="$STATE_WORKTREE/$RELATIVE_PATH"
+            if [ -L "$RECORD" ] || [ ! -f "$RECORD" ]; then
+              echo "Exact risk record is missing or unsafe: $RISK_ID" >&2
+              exit 1
+            fi
+            node -e 'const fs=require("node:fs");const p=process.argv[1];const v=JSON.parse(fs.readFileSync(p,"utf8"));if(!v||v.id!==process.env.RISK_ID||v.latest_base_sha!==process.env.EXPECTED_BASE_SHA)throw Error("stale_or_mismatched_risk_record");' "$RECORD"
+
+            MEHRAN_RISK_REVIEW_ROOT="$STATE_WORKTREE/intelligence/github-native/review_required" \
+              node scripts/intelligence-github-native-risk-review.mjs disposition \
+              "$RISK_ID" "$DECISION" "$REVIEWER" "$EXPECTED_BASE_SHA" "$ATTESTATION_NONCE" "$RATIONALE"
+
+            git -C "$STATE_WORKTREE" add -- "$RELATIVE_PATH"
+            CHANGED="$(git -C "$STATE_WORKTREE" diff --cached --name-only)"
+            [ "$CHANGED" = "$RELATIVE_PATH" ] || { echo "Unexpected state delta; refusing commit." >&2; exit 1; }
+            git -C "$STATE_WORKTREE" diff --cached --check
+            git -C "$STATE_WORKTREE" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "chore(intelligence): record risk review disposition"
+            if git -C "$STATE_WORKTREE" push origin "HEAD:refs/heads/$STATE_BRANCH"; then
+              echo "Disposition persisted for $RISK_ID as $DECISION."
+              exit 0
+            fi
+            echo "State branch changed during push; retrying against latest state (attempt $attempt)." >&2
+          done
+          echo "Unable to persist risk disposition after 3 attempts." >&2
+          exit 1

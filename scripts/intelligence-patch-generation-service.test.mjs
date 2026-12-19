@@ -1,6 +1,7 @@
 import test from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff } from "./intelligence-patch-generation-service.mjs";
+import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, generateCreateFileArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff, validateGeneratedTestContent } from "./intelligence-patch-generation-service.mjs";
 import { buildPatchGenerationPrompt, MAX_PATCH_GENERATION_INPUT_CHARS, PATCH_GENERATION_POLICY } from "./intelligence-patch-generation.mjs";
 import { planIntelligenceAIBudget } from "./intelligence-ai-budget-policy.mjs";
 
@@ -16,7 +17,7 @@ test("Workers AI JSON Mode object responses are normalized into JSON text", () =
 test("bounded model response extraction accepts compact JSON inside a bounded oversized envelope", async () => {
   const payload = {
     summary: "Add a bounded test",
-    diff: "--- a/scripts/example.test.mjs\\n+++ b/scripts/example.test.mjs\\n@@ -0,0 +1,1 @@\\n+test(\\\"bounded\\\", () => {});\\n"
+    diff: "--- a/scripts/example.test.mjs\n+++ b/scripts/example.test.mjs\n@@ -0,0 +1,1 @@\n+test(\\\"bounded\\\", () => {});\n"
   };
   const raw = "provider preamble ".repeat(1800) + JSON.stringify(payload) + " provider footer";
   const parsed = (await import("./intelligence-patch-generation-service.mjs")).parseSingleFileModelOutput(raw);
@@ -197,6 +198,48 @@ test("patch prompt binds a selected app source path to one bounded unified diff 
   assert.match(prompt.system, /160 changed lines/);
 });
 
+test("generated test contract rejects a non-callable named assert import", () => {
+  const result = validateGeneratedTestContent({
+    content: 'import { test } from "node:test";\nimport { assert } from "node:assert/strict";\nimport { add } from "./example.mjs";\n',
+    source: "export function add(a, b) { return a + b; }",
+    sourcePath: "scripts/example.mjs",
+    targetPath: "scripts/example.test.mjs"
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "generated_test_contract_invalid");
+  assert.equal(result.diagnostic.reason, "callable_assert_default_import_required");
+});
+
+test("generated test contract rejects repository-prefixed source imports", () => {
+  const result = validateGeneratedTestContent({
+    content: 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { add } from "scripts/example.mjs";\n',
+    source: "export function add(a, b) { return a + b; }",
+    sourcePath: "scripts/example.mjs",
+    targetPath: "scripts/example.test.mjs"
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.diagnostic.reason, "exact_relative_source_import_required");
+});
+
+test("generated test contract accepts exact relative imports and static-only source reads", () => {
+  const imported = validateGeneratedTestContent({
+    content: 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { add } from "./example.mjs";\n',
+    source: "export function add(a, b) { return a + b; }",
+    sourcePath: "scripts/example.mjs",
+    targetPath: "scripts/example.test.mjs"
+  });
+  assert.equal(imported.ok, true);
+  assert.equal(imported.importSpecifier, "./example.mjs");
+  const staticRead = validateGeneratedTestContent({
+    content: 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { readFileSync } from "node:fs";\nconst source = readFileSync(new URL("./example.mjs", import.meta.url), "utf8");\n',
+    source: "const secret = process.env.SECRET;",
+    sourcePath: "scripts/example.mjs",
+    targetPath: "scripts/example.test.mjs"
+  });
+  assert.equal(staticRead.ok, true);
+  assert.equal(staticRead.sourceAccessMode, "static_source_read");
+});
+
 test("test-authoring prompt requires source-proven assertions and deterministic time-dependent fixtures", () => {
   const prompt = buildPatchGenerationPrompt({
     baseSha,
@@ -225,7 +268,7 @@ test("test-authoring prompt requires explicit node:test imports and forbids impl
   const prompt = buildPatchGenerationPrompt({
     baseSha,
     objective: "Add a focused regression test for a verified edge case",
-    source: "export function example(value) { return value; }\\n",
+    source: "export function example(value) { return value; }\n",
     targetPath: "scripts/example.test.mjs",
     testAuthoring: true
   });
@@ -969,7 +1012,7 @@ test("test-authoring prompt is explicitly limited to deterministic regression te
     baseSha,
     objective: "Add regression coverage for the validated boundary condition.",
     targetPath: "scripts/example.test.mjs",
-    source: 'import test from "node:test";\\n'
+    source: 'import test from "node:test";\n'
   };
   const testPrompt = buildPatchGenerationPrompt({ ...input, testAuthoring: true });
   const repairPrompt = buildPatchGenerationPrompt(input);
@@ -1042,7 +1085,7 @@ test("test-authoring creates a new test file using its implementation source wit
   assert.ok(promptText.includes("Implementation source path in repository: scripts/example.mjs"));
   assert.ok(promptText.includes("Required relative source specifier from the new test file: ./example.mjs"));
   assert.ok(promptText.includes("Source access mode: import_explicit_exports_only"));
-  assert.ok(initialSystemPrompt.includes("Required imports are exactly: import { test } from 'node:test';"));
+  assert.ok(initialSystemPrompt.includes("Required imports are exactly: import test from 'node:test';"));
   assert.ok(initialSystemPrompt.includes("Never call describe(), it(), test()"));
   assert.ok(initialSystemPrompt.includes("import assert from 'node:assert/strict';"));
   assert.match(initialSystemPrompt, /Never use a named import such as \{ assert \}/);
@@ -1147,10 +1190,11 @@ test("test-authoring normalizes exact-path Git new-file metadata", async () => {
     "index 0000000..abcdef1234567890",
     "--- /dev/null",
     "+++ b/scripts/example.test.mjs",
-    "@@ -0,0 +1,3 @@",
+    "@@ -0,0 +1,4 @@",
     "+import { test } from \"node:test\";",
     "+import assert from \"node:assert/strict\";",
-    "+test(\"add sums values\", () => assert.equal(2 + 3, 5));",
+    "+import { add } from \"./example.mjs\";",
+    "+test(\"add sums values\", () => assert.equal(add(2, 3), 5));",
     ""
   ].join("\n");
   const result = await generatePatchArtifact({
@@ -1175,8 +1219,8 @@ test("test-authoring normalizes exact-path Git new-file metadata", async () => {
   });
   assert.equal(result.ok, true, result.code);
   assert.equal(result.validation.mode, "new_test_file_validate_only");
-  assert.match(result.artifact.diff, /^--- a\/scripts\/example\.test\.mjs\n\+\+\+ b\/scripts\/example\.test\.mjs\n@@ -0,0 \+1,3 @@/);
-  assert.equal(result.validation.additions, 3);
+  assert.match(result.artifact.diff, /^--- a\/scripts\/example\.test\.mjs\n\+\+\+ b\/scripts\/example\.test\.mjs\n@@ -0,0 \+1,4 @@/);
+  assert.equal(result.validation.additions, 4);
 });
 
 
@@ -1219,4 +1263,125 @@ test("test-authoring still rejects unified-diff context and deletion lines", asy
   assert.equal(result.diagnostic.shape.deletions, 1);
   assert.equal(result.diagnostic.shape.contexts, 1);
   assert.equal(calls, 2, "one bounded corrective attempt is allowed");
+});
+
+
+test("create-file generation accepts only the exact indexed inline HTML CSS import", async () => {
+  const targetPath = "pages/theme.css";
+  const ownerPath = "pages/home.html";
+  const ownerSource = '<style>.first { color: black; }</style>\n<style>@import "./theme.css";</style>\n';
+  const ownerSha256 = createHash("sha256").update(ownerSource, "utf8").digest("hex");
+  let aiCalls = 0;
+  const result = await generateCreateFileArtifact({
+    env: { MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED: "true" },
+    baseSha, targetPath,
+    objective: "Create the exact missing stylesheet imported by the second inline style block.",
+    createFileEvidence: {
+      ownerPath, ownerSha256, referenceSource: "./theme.css",
+      referenceTag: "css", referenceAttribute: "import", referenceKind: "import",
+      referenceIndex: 1, inlineStyleIndex: 2
+    },
+    runAI: async () => {
+      aiCalls++;
+      return {
+        ok: true, text: JSON.stringify({
+          summary: "Create the missing inline stylesheet",
+          content: ".theme { color: blue; }"
+        }), model: "test-model", provider: "test"
+      };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.includes("pages/home.html")) return new Response(ownerSource, { status: 200 });
+      if (value.includes("pages/theme.css")) return new Response("", { status: 404 });
+      throw new Error("Unexpected URL " + value);
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.artifact.createFile.ownerPath, ownerPath);
+  assert.equal(result.artifact.createFile.inlineStyleIndex, 2);
+  assert.equal(aiCalls, 1);
+});
+
+test("create-file generation requires the exact parsed script src occurrence", async () => {
+  const targetPath = "assets/js/missing-entry.js";
+  const ownerPath = "index.html";
+  const ownerSource = '<!doctype html>\n<script src="./assets/js/missing-entry.js"></script>\n';
+  const ownerSha256 = createHash("sha256").update(ownerSource, "utf8").digest("hex");
+  let aiCalls = 0;
+  const result = await generateCreateFileArtifact({
+    env: { MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED: "true" },
+    baseSha,
+    targetPath,
+    objective: "Restore the exact missing JavaScript entry referenced by the page.",
+    createFileEvidence: {
+      ownerPath, ownerSha256, referenceSource: "./assets/js/missing-entry.js",
+      referenceTag: "script", referenceAttribute: "src", referenceIndex: 1
+    },
+    runAI: async () => {
+      aiCalls++;
+      return {
+        ok: true,
+        text: JSON.stringify({
+          summary: "Restore the missing JavaScript entry module",
+          content: "export const boot = true;\n"
+        }),
+        model: "test-model", provider: "test"
+      };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.endsWith("/" + ownerPath)) return new Response(ownerSource, { status: 200 });
+      if (value.endsWith("/" + targetPath)) return new Response("not found", { status: 404 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true, result.code);
+  assert.equal(result.artifact.operation, "create_file");
+  assert.equal(result.artifact.createFile.referenceIndex, 1);
+  assert.equal(aiCalls, 1);
+
+  let rejectedAiCalls = 0;
+  const commentedOwner = '<!-- <script src="./assets/js/missing-entry.js"></script> -->';
+  const rejected = await generateCreateFileArtifact({
+    env: { MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED: "true" },
+    baseSha, targetPath,
+    objective: "Restore the exact missing JavaScript entry referenced by the page.",
+    createFileEvidence: {
+      ownerPath,
+      ownerSha256: createHash("sha256").update(commentedOwner, "utf8").digest("hex"),
+      referenceSource: "./assets/js/missing-entry.js",
+      referenceTag: "script", referenceAttribute: "src", referenceIndex: 1
+    },
+    runAI: async () => {
+      rejectedAiCalls++;
+      return { ok: true, text: "{}" };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.endsWith("/" + ownerPath)) return new Response(commentedOwner, { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.code, "create_file_reference_evidence_mismatch");
+  assert.equal(rejectedAiCalls, 0);
 });

@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { enqueueGithubNativeMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding } from "./intelligence-github-native-queue.mjs";
+import { enqueueGithubNativeMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding, listGithubNativeMissions, GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_COMPLETED_DIR } from "./intelligence-github-native-queue.mjs";
 import { readdirSync } from "node:fs";
+import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 
 test("diagnostic queue claimant skips bounded repair missions", () => {
   const previous = process.cwd();
@@ -21,6 +22,23 @@ test("diagnostic queue claimant skips bounded repair missions", () => {
     const claimed = claimNextGithubNativeMission();
     assert.equal(claimed.mission.id, diagnostic.id);
     assert.equal(claimNextGithubNativeMission().mission.id, diagnostic.id);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("terminal mission records suppress a stale duplicate left in the queued directory", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-terminal-dedupe-"));
+  try {
+    process.chdir(root);
+    mkdirSync(GITHUB_NATIVE_QUEUE_DIR, { recursive: true });
+    mkdirSync(GITHUB_NATIVE_COMPLETED_DIR, { recursive: true });
+    const name = "same-mission.json";
+    writeFileSync(join(GITHUB_NATIVE_QUEUE_DIR, name), JSON.stringify({ id: "same", status: "queued" }));
+    writeFileSync(join(GITHUB_NATIVE_COMPLETED_DIR, name), JSON.stringify({ id: "same", status: "completed" }));
+    assert.equal(listGithubNativeMissions("queued").some(entry => entry.name === name), false);
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
@@ -55,6 +73,56 @@ test("diagnostic finding becomes a single-target deterministic repair mission", 
   assert.equal(result.mission.scope.patch_target_path, "scripts/example.js");
   assert.ok(result.mission.scope.allowed_actions.includes("propose_code_patch"));
   assert.equal(result.mission.d1_required, false);
+  assert.equal(result.mission.ai_required, false);
+});
+
+test("verified AI findings create bounded quota-gated missions across application source directories", async () => {
+  const baseSha = "b".repeat(40);
+  const targetPath = "src/runtime/importer.mjs";
+  const finding = {
+    severity: "high", code: "relative_import_target_missing",
+    targetPath, missingSpecifier: "../missing-module.mjs",
+    detail: "one exact missing relative import"
+  };
+  const verification = {
+    status: "confirmed", base_sha: baseSha, target_path: targetPath,
+    finding_code: finding.code, digest: "c".repeat(64),
+    targets: [{
+      target_path: targetPath, finding_code: finding.code,
+      source_sha256: "d".repeat(64)
+    }]
+  };
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [finding], diagnosticVerification: verification
+  });
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(result.mission.scope.patch_target_path, targetPath);
+  assert.equal(result.mission.scope.ai_patch_allowed, true);
+  assert.equal(result.mission.ai_required, true);
+  assert.equal(result.mission.d1_required, false);
+});
+
+test("repair mission retains exact missing HTML and CSS reference evidence", () => {
+  const findings = [
+    {
+      severity: "high", code: "html_script_target_missing",
+      targetPath: "index.html", referencedTargetPath: "assets/js/missing-entry.js",
+      referenceSource: "./assets/js/missing-entry.js", referenceTag: "script",
+      referenceAttribute: "src", referenceIndex: 2,
+      detail: "index.html -> missing external script"
+    }
+  ];
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha: "e".repeat(40), findings
+  });
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.findings[0].referencedTargetPath, "assets/js/missing-entry.js");
+  assert.equal(result.mission.findings[0].referenceSource, "./assets/js/missing-entry.js");
+  assert.equal(result.mission.findings[0].referenceTag, "script");
+  assert.equal(result.mission.findings[0].referenceAttribute, "src");
+  assert.equal(result.mission.findings[0].referenceIndex, 2);
+  assert.equal(result.mission.scope.patch_target_path, undefined);
   assert.equal(result.mission.ai_required, false);
 });
 
@@ -230,7 +298,7 @@ test("every diagnostic finding has an explicit repairability lane", async () => 
   assert.equal(summary.manual_review, 5);
   for (const finding of findings) {
     const classification = classifyGithubNativeFinding(finding);
-    assert.ok(["deterministic", "ai_assisted", "manual_review", "blocked"].includes(classification.lane), finding.code);
+    assert.ok(["deterministic", "ai_assisted", "create_file", "manual_review", "blocked"].includes(classification.lane), finding.code);
     assert.equal(typeof classification.reason, "string");
   }
 });
@@ -332,27 +400,51 @@ test("console scanner detects exactly one simple standalone call per method and 
   ]);
 });
 
-test("missing asset references and embedded HTML syntax findings remain manual review only", async () => {
+test("missing HTML/CSS assets remain manual while verified inline-script syntax can enter repair", async () => {
   const { classifyGithubNativeFinding, buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
-  const findings = [
-    { severity: "high", code: "css_asset_target_missing", detail: "style.css -> ./missing.svg" },
-    { severity: "high", code: "html_media_target_missing", detail: "index.html -> img[src] ./missing.png" },
-    { severity: "high", code: "html_script_target_missing", detail: "index.html -> ./missing.js" },
-    { severity: "high", code: "embedded_html_script_syntax_invalid", detail: "index.html#inline-script-1" }
+  const manualFindings = [
+    { severity: "high", code: "css_asset_target_missing", targetPath: "assets/css/site.css", detail: "style.css -> ./missing.svg" },
+    { severity: "high", code: "html_media_target_missing", targetPath: "pages/index.html", detail: "index.html -> img[src] ./missing.png" },
+    { severity: "high", code: "html_script_target_missing", targetPath: "pages/index.html", detail: "index.html -> ./missing.js" }
   ];
-  for (const finding of findings) {
+  for (const finding of manualFindings) {
     const classification = classifyGithubNativeFinding(finding);
     assert.equal(classification.lane, "manual_review", finding.code);
     assert.equal(classification.automated, false, finding.code);
   }
-  const mission = buildGithubNativeSelfRepairMission({
-    baseSha: "e".repeat(40),
-    findings: [findings[0]]
+  const missingAssetMission = buildGithubNativeSelfRepairMission({
+    baseSha: "e".repeat(40), findings: [manualFindings[0]]
   });
-  assert.equal(mission.mission.mode, "read_only_diagnostic");
-  assert.equal(mission.mission.scope.patch_target_path, undefined);
-  assert.equal(mission.mission.ai_required, false);
-  assert.equal(mission.mission.d1_required, false);
+  assert.equal(missingAssetMission.mission.mode, "read_only_diagnostic");
+  assert.equal(missingAssetMission.mission.scope.patch_target_path, undefined);
+  assert.equal(missingAssetMission.mission.ai_required, false);
+
+  const targetPath = "pages/index.html";
+  const finding = {
+    severity: "high", code: "embedded_html_script_syntax_invalid",
+    targetPath, inlineScriptIndex: 1, inlineScriptSha256: "b".repeat(64),
+    scriptModule: false, detail: targetPath + "#inline-script-1"
+  };
+  assert.equal(classifyGithubNativeFinding(finding).lane, "ai_assisted");
+  const diagnosticVerification = {
+    status: "confirmed", base_sha: "f".repeat(40), target_path: targetPath,
+    finding_code: finding.code, digest: "a".repeat(64),
+    inline_script_index: 1, inline_script_sha256: "b".repeat(64),
+    script_module: false,
+    targets: [{ target_path: targetPath, finding_code: finding.code, source_sha256: "c".repeat(64) }]
+  };
+  const repairMission = buildGithubNativeSelfRepairMission({
+    baseSha: "f".repeat(40), findings: [finding], diagnosticVerification
+  });
+  assert.equal(repairMission.mission.mode, "bounded_app_repair");
+  assert.equal(repairMission.mission.ai_required, true);
+  assert.equal(repairMission.mission.scope.patch_target_path, targetPath);
+  assert.equal(repairMission.mission.diagnostic_verification.inline_script_index, 1);
+  assert.equal(repairMission.mission.diagnostic_verification.script_module, false);
+  assert.match(repairMission.mission.objective, /inline script number 1/);
+  assert.match(repairMission.mission.objective, /classic JavaScript/);
+  assert.match(repairMission.mission.objective, new RegExp("b".repeat(64)));
+  assert.equal(repairMission.mission.d1_required, false);
 });
 
 
@@ -399,38 +491,31 @@ test("multi-finding repair selects one bounded target and prefers deterministic 
 });
 
 
-test("allowlisted Python syntax findings enter AI repair while JSON config remains manual review", () => {
-  const python = classifyGithubNativeFinding({
-    severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/tool.py"
-  });
-  assert.equal(python.lane, "ai_assisted");
-  assert.equal(python.automated, true);
-
+test("allowlisted Python and JSON findings enter AI repair while protected targets remain manual review", () => {
   for (const finding of [
-    { severity: "high", code: "repository_json_invalid", targetPath: "scripts/settings.json" },
+    { severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/tool.py" },
+    { severity: "high", code: "repository_json_invalid", targetPath: "scripts/settings.json" }
+  ]) {
+    const classification = classifyGithubNativeFinding(finding);
+    assert.equal(classification.lane, "ai_assisted");
+    assert.equal(classification.automated, true);
+  }
+  for (const finding of [
     { severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/quality-check.py" },
     { severity: "high", code: "repository_json_invalid", targetPath: "scripts/secrets.json" }
-  ]) {
-    assert.equal(classifyGithubNativeFinding(finding).lane, "manual_review");
-  }
+  ]) assert.equal(classifyGithubNativeFinding(finding).lane, "manual_review");
 });
 
 
-test("single allowlisted Python syntax failure becomes AI repair while JSON config stays manual review", () => {
+test("single allowlisted JSON syntax failure becomes quota-gated AI repair", () => {
   const baseSha = "c".repeat(40);
-  const python = buildGithubNativeSelfRepairMission({
-    baseSha, findings: [{ severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/tool.py", detail: "invalid syntax" }]
-  });
   const json = buildGithubNativeSelfRepairMission({
     baseSha, findings: [{ severity: "high", code: "repository_json_invalid", targetPath: "scripts/settings.json", detail: "unexpected token" }]
   });
-  assert.equal(python.mission.mode, "bounded_app_repair");
-  assert.equal(python.mission.scope.ai_patch_allowed, true);
-  assert.equal(python.mission.ai_required, true);
-  assert.equal(python.mission.d1_required, false);
-  assert.equal(json.mission.mode, "read_only_diagnostic");
-  assert.equal(json.mission.ai_required, false);
-  assert.equal(json.mission.scope.ai_patch_allowed, undefined);
+  assert.equal(json.mission.mode, "bounded_app_repair");
+  assert.equal(json.mission.scope.ai_patch_allowed, true);
+  assert.equal(json.mission.ai_required, true);
+  assert.equal(json.mission.d1_required, false);
   assert.match(json.mission.objective, /settings\.json/);
 });
 
@@ -485,6 +570,38 @@ test("same-code deterministic findings in two to four distinct files become one 
   assert.equal(result.mission.ai_required, false);
   assert.equal(result.mission.d1_required, false);
 });
+test("canonicalizes batch target evidence to the exact patch target order", () => {
+  const baseSha = "e".repeat(40);
+  const findings = [
+    { severity: "medium", code: "standalone_debugger_statement", targetPath: "scripts/a-last.mjs" },
+    { severity: "medium", code: "standalone_debugger_statement", targetPath: "scripts/Z-first.mjs" }
+  ];
+  const verification = {
+    status: "confirmed", base_sha: baseSha,
+    target_path: "scripts/a-last.mjs",
+    finding_code: "standalone_debugger_statement",
+    digest: "d".repeat(64),
+    targets: [
+      { target_path: "scripts/a-last.mjs", finding_code: "standalone_debugger_statement",
+        rule_id: "remove-standalone-debugger-v1", source_sha256: "f".repeat(64) },
+      { target_path: "scripts/Z-first.mjs", finding_code: "standalone_debugger_statement",
+        rule_id: "remove-standalone-debugger-v1", source_sha256: "a".repeat(64) }
+    ]
+  };
+  const result = buildGithubNativeSelfRepairMission({ baseSha, findings, diagnosticVerification: verification });
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
+  assert.deepEqual(result.mission.scope.patch_target_paths, ["scripts/Z-first.mjs", "scripts/a-last.mjs"]);
+  assert.deepEqual(
+    result.mission.diagnostic_verification.targets.map(target => target.target_path),
+    result.mission.scope.patch_target_paths
+  );
+  assert.deepEqual(
+    result.mission.diagnostic_verification.targets.map(target => target.source_sha256),
+    ["a".repeat(64), "f".repeat(64)]
+  );
+});
+
 test("mixed deterministic findings and duplicate targets select one bounded target, never a batch", () => {
   const baseSha = "f".repeat(40);
   const mixed = buildGithubNativeSelfRepairMission({ baseSha, findings: [
@@ -572,4 +689,257 @@ test("recent mission findings preserve and classify their concrete failure code 
   assert.equal(result.mission.findings[0].code, "recent_github_native_mission_failure");
   assert.equal(result.mission.findings[0].failureCode, "isolated_test_authoring_failed");
   assert.equal(result.mission.findings[0].repairability.code, "isolated_test_authoring_failed");
+});
+
+
+test("confirmed missing-script evidence is preserved intact in the queued mission", () => {
+  const targetPath = "index.html";
+  const verification = {
+    status: "confirmed",
+    base_sha: "f".repeat(40),
+    target_path: targetPath,
+    finding_code: "html_script_target_missing",
+    digest: "a".repeat(64),
+    referenced_target_path: "assets/js/missing-entry.js",
+    reference_source: "./assets/js/missing-entry.js",
+    reference_tag: "script",
+    reference_attribute: "src",
+    reference_index: 2,
+    owner_sha256: "b".repeat(64)
+  };
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha: verification.base_sha,
+    findings: [{
+      severity: "high",
+      code: "html_script_target_missing",
+      targetPath,
+      referencedTargetPath: verification.referenced_target_path,
+      referenceSource: verification.reference_source,
+      referenceTag: verification.reference_tag,
+      referenceAttribute: verification.reference_attribute,
+      referenceIndex: verification.reference_index
+    }],
+    diagnosticVerification: verification
+  });
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.diagnostic_verification.referenced_target_path, verification.referenced_target_path);
+  assert.equal(result.mission.diagnostic_verification.reference_source, verification.reference_source);
+  assert.equal(result.mission.diagnostic_verification.reference_tag, "script");
+  assert.equal(result.mission.diagnostic_verification.reference_attribute, "src");
+  assert.equal(result.mission.diagnostic_verification.reference_index, 2);
+  assert.equal(result.mission.diagnostic_verification.owner_sha256, "b".repeat(64));
+});
+
+
+test("confirmed missing local script becomes an AI-quota-gated create-file mission", async () => {
+  const baseSha = "9".repeat(40);
+  const targetPath = "assets/js/missing-entry.js";
+  const finding = {
+    severity: "high",
+    code: "html_script_target_missing",
+    targetPath: "index.html",
+    referencedTargetPath: targetPath,
+    referenceSource: "./assets/js/missing-entry.js",
+    referenceTag: "script",
+    referenceAttribute: "src",
+    referenceIndex: 3,
+    detail: "confirmed missing local script"
+  };
+  const verification = {
+    status: "confirmed",
+    base_sha: baseSha,
+    target_path: "index.html",
+    finding_code: finding.code,
+    digest: "a".repeat(64),
+    referenced_target_path: targetPath,
+    reference_source: finding.referenceSource,
+    reference_tag: "script",
+    reference_attribute: "src",
+    reference_index: finding.referenceIndex,
+    owner_sha256: "b".repeat(64)
+  };
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [finding], diagnosticVerification: verification
+  });
+  assert.equal(classifyGithubNativeFinding(finding).lane, "create_file");
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.scope.operation, "create_file");
+  assert.equal(result.mission.scope.patch_target_path, targetPath);
+  assert.equal(result.mission.scope.ai_patch_allowed, true);
+  assert.equal(result.mission.ai_required, true);
+  assert.deepEqual(result.mission.scope.inspect_paths, ["index.html", targetPath]);
+  assert.deepEqual(result.mission.scope.create_file_evidence, {
+    owner_path: "index.html",
+    owner_sha256: verification.owner_sha256,
+    reference_source: finding.referenceSource,
+    reference_tag: "script",
+    reference_attribute: "src",
+    reference_index: finding.referenceIndex
+  });
+});
+
+test("confirmed missing local script produces a runner-eligible create-file mission", async () => {
+  const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
+  const baseSha = "a".repeat(40);
+  const finding = {
+    severity: "high", code: "html_script_target_missing",
+    targetPath: "index.html", referencedTargetPath: "assets/js/missing-entry.js",
+    referenceSource: "./assets/js/missing-entry.js", referenceTag: "script",
+    referenceAttribute: "src", referenceIndex: 2,
+    detail: "confirmed local script reference"
+  };
+  const verification = {
+    status: "confirmed", base_sha: baseSha, target_path: finding.targetPath,
+    finding_code: finding.code, digest: "b".repeat(64),
+    referenced_target_path: finding.referencedTargetPath,
+    reference_source: finding.referenceSource, reference_tag: "script",
+    reference_attribute: "src", reference_index: finding.referenceIndex,
+    owner_sha256: "c".repeat(64)
+  };
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [finding], diagnosticVerification: verification
+  });
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(result.mission.scope.operation, "create_file");
+  assert.equal(result.mission.scope.patch_target_path, finding.referencedTargetPath);
+  assert.equal(result.mission.scope.ai_patch_allowed, true);
+  assert.equal(result.mission.ai_required, true);
+  assert.equal(result.mission.d1_required, false);
+  assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
+  assert.equal(classifyGithubNativeFinding({ ...finding, targetPath: ".github/workflows/unsafe.html" }).lane, "manual_review");
+
+  const stale = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [finding],
+    diagnosticVerification: { ...verification, base_sha: "d".repeat(40) }
+  });
+  assert.equal(stale.mission.mode, "read_only_diagnostic");
+  assert.equal(stale.mission.scope.operation, undefined);
+  assert.equal(isBoundedGithubNativeRepairMission(stale.mission), false);
+
+  const malformedDigest = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [finding],
+    diagnosticVerification: { ...verification, digest: "not-a-digest" }
+  });
+  assert.equal(malformedDigest.mission.mode, "read_only_diagnostic");
+  assert.equal(isBoundedGithubNativeRepairMission(malformedDigest.mission), false);
+});
+
+
+test("durable mission inventory rejects symlinked directories and mission files", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-queue-symlink-"));
+  try {
+    process.chdir(root);
+    mkdirSync("intelligence", { recursive: true });
+    mkdirSync("outside", { recursive: true });
+    writeFileSync("outside/mission.json", JSON.stringify({ id: "outside", status: "queued" }));
+    // Symlinked queue directories must be rejected before any mission read.\n    symlinkSync(join(root, "outside"), join(root, "intelligence", "github-native"));\n    assert.throws(() => listGithubNativeMissions(), /queue_directory_symlink/);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("confirmed inline HTML CSS @import becomes a runner-eligible create-file mission", async () => {
+  const { classifyGithubNativeFinding, buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
+  const baseSha = "8".repeat(40);
+  const finding = {
+    severity: "high", code: "css_asset_target_missing",
+    targetPath: "pages/home.html",
+    referencedTargetPath: "pages/theme.css",
+    referenceSource: "./theme.css", referenceKind: "import",
+    referenceIndex: 1, inlineStyleIndex: 2,
+    detail: "confirmed missing local CSS import in inline style block 2"
+  };
+  const verification = {
+    status: "confirmed", base_sha: baseSha, target_path: finding.targetPath,
+    finding_code: finding.code, digest: "a".repeat(64),
+    referenced_target_path: finding.referencedTargetPath,
+    reference_source: finding.referenceSource, reference_kind: "import",
+    reference_index: finding.referenceIndex, inline_style_index: 2,
+    owner_sha256: "b".repeat(64)
+  };
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [finding], diagnosticVerification: verification
+  });
+  assert.equal(classifyGithubNativeFinding(finding).lane, "create_file");
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.scope.operation, "create_file");
+  assert.equal(result.mission.scope.patch_target_path, finding.referencedTargetPath);
+  assert.equal(result.mission.scope.create_file_evidence.owner_path, finding.targetPath);
+  assert.equal(result.mission.scope.create_file_evidence.inline_style_index, 2);
+  assert.equal(result.mission.diagnostic_verification.inline_style_index, 2);
+  assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
+});
+
+test("confirmed local CSS @import becomes a runner-eligible create-file mission", async () => {
+  const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
+  const baseSha = "7".repeat(40);
+  const finding = {
+    severity: "high", code: "css_asset_target_missing",
+    targetPath: "assets/css/main.css",
+    referencedTargetPath: "assets/css/theme.css",
+    referenceSource: "./theme.css", referenceKind: "import",
+    referenceIndex: 2, inlineStyleIndex: null,
+    detail: "confirmed missing local CSS import"
+  };
+  const verification = {
+    status: "confirmed", base_sha: baseSha, target_path: finding.targetPath,
+    finding_code: finding.code, digest: "c".repeat(64),
+    referenced_target_path: finding.referencedTargetPath,
+    reference_source: finding.referenceSource, reference_kind: "import",
+    reference_index: finding.referenceIndex, owner_sha256: "d".repeat(64)
+  };
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [finding], diagnosticVerification: verification
+  });
+  assert.equal(classifyGithubNativeFinding(finding).lane, "create_file");
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.scope.operation, "create_file");
+  assert.equal(result.mission.scope.patch_target_path, finding.referencedTargetPath);
+  assert.equal(result.mission.scope.ai_patch_allowed, true);
+  assert.equal(result.mission.ai_required, true);
+  assert.equal(result.mission.scope.create_file_evidence.reference_kind, "import");
+  assert.equal(result.mission.scope.create_file_evidence.reference_tag, "css");
+  assert.equal(result.mission.scope.create_file_evidence.reference_attribute, "import");
+  assert.equal(result.mission.findings[0].referenceKind, "import");
+  assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
+  assert.equal(isBoundedGithubNativeRepairMission({
+    ...result.mission,
+    findings: result.mission.findings.map(item => ({ ...item, referenceKind: "url" }))
+  }), false);
+  assert.equal(classifyGithubNativeFinding({
+    ...finding, referenceKind: "url", referenceSource: "./image.png",
+    referencedTargetPath: "assets/css/image.png"
+  }).lane, "manual_review");
+});
+
+
+test("selected repair finding remains in mission evidence when it appears after the first five findings", () => {
+  const baseSha = "a".repeat(40);
+  const earlier = Array.from({ length: 5 }, (_, index) => ({
+    severity: "high", code: "critical_source_syntax_invalid",
+    targetPath: "worker.js", detail: "protected target requires manual review " + index
+  }));
+  const selected = {
+    severity: "high", code: "repository_json_invalid",
+    targetPath: "scripts/settings.json", detail: "invalid JSON syntax"
+  };
+  const sourceSha = "b".repeat(64);
+  const verification = {
+    status: "confirmed", base_sha: baseSha, target_path: selected.targetPath,
+    finding_code: selected.code, digest: "c".repeat(64),
+    targets: [{ target_path: selected.targetPath, finding_code: selected.code, source_sha256: sourceSha }]
+  };
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [...earlier, selected], diagnosticVerification: verification
+  });
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(result.mission.scope.patch_target_path, selected.targetPath);
+  assert.equal(result.mission.findings.some(item => item.code === selected.code && item.targetPath === selected.targetPath), true);
+  assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
 });

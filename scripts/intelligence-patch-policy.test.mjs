@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedInspectionPath, normalizeInspectionPaths, validatePatchProposal } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedUIAIPatchTarget, isTestSourcePath, isAllowedInspectionPath, normalizeInspectionPaths, validatePatchProposal } from "./intelligence-patch-policy.mjs";
 
 const path = "scripts/intelligence-capabilities.test.mjs";
 const base = {
@@ -70,6 +70,23 @@ test("recovery supervisor and its tests are protected from autonomous patch prop
 });
 
 
+test("HTML and CSS test fixtures are excluded from every automatic repair lane", () => {
+  for (const path of [
+    "pages/example.test.html",
+    "components/widget.spec.html",
+    "assets/css/theme.test.css",
+    "public/css/theme.spec.css",
+    "pages/legacy_test.html",
+    "assets/css/test-theme.css"
+  ]) {
+    assert.equal(isTestSourcePath(path), true, path);
+    assert.equal(isAllowedAIPatchTarget(path), false, path);
+    assert.equal(isAllowedUIAIPatchTarget(path), false, path);
+  }
+  assert.equal(isAllowedUIAIPatchTarget("pages/home.html"), true);
+  assert.equal(isAllowedUIAIPatchTarget("assets/css/theme.css"), true);
+});
+
 test("AI patch targets exclude test fixtures and all Intelligence control-plane modules", () => {
   assert.equal(isAllowedAIPatchTarget("scripts/example.mjs"), true);
   assert.equal(isAllowedAIPatchTarget("scripts/nested/example.js"), true);
@@ -83,10 +100,18 @@ test("AI patch targets exclude test fixtures and all Intelligence control-plane 
     "scripts/nested/test-fixtures/example.js",
     "scripts/intelligence-example.mjs",
     "scripts/../src/example.js",
-    "src/example.js",
-    "worker.js"
+    "src/auth-session.js",
+    "scripts/secrets.json"
   ]) {
     assert.equal(isAllowedAIPatchTarget(path), false, path);
+  }
+  for (const path of [
+    "src/example.js", "src/nested/module.mjs", "pages/home.js",
+    "components/card.js", "modules/core.py", "social/feed.js",
+    "nexus/runtime.mjs", "ai/agent.js", "music-studio/player.js",
+    "studio/editor.js", "assets/js/app.js", "public/js/app.js",
+  ]) {
+    assert.equal(isAllowedAIPatchTarget(path), true, path);
   }
 });
 

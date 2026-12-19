@@ -12,6 +12,7 @@ const RULES = [
   { key: "test_authoring", label: "Generated test authoring and isolated validation", match: code => /^(?:isolated_test_authoring_failed|test_authoring_)/i.test(code) },
   { key: "repair_test_verification", label: "Product repair test verification", match: code => /^(?:isolated_repair_tests_failed|repository_tests_failed)$/i.test(code) },
   { key: "stale_mission", label: "Stale mission base SHA and retry lifecycle", match: code => /(?:stale_.*base|base_sha_stale)/i.test(code) },
+  { key: "repair_branch_integrity", label: "Repair branch integrity conflicts requiring manual review", match: code => /^repair_branch_integrity_/i.test(code) },
   { key: "repair_pull_request", label: "Repair pull request lifecycle", match: code => /^repair_pull_request_/i.test(code) },
   { key: "queue_integrity", label: "GitHub-native repair queue integrity", match: code => /^(?:queue_|failed_mission_)/i.test(code) },
   { key: "repair_execution", label: "Repair execution or test verification", match: code => /(?:mission_execution|repair_isolation|repository_tests|isolated_repair)/i.test(code) },
@@ -40,7 +41,32 @@ export function groupDiagnosticFindings(findings = []) {
     if (typeof finding.targetPath === "string" && finding.targetPath.length <= 240) {
       group.affectedTargets.add(finding.targetPath);
       group.findingTargets.push({ code, targetPath: finding.targetPath,
-        targetKind: finding.targetKind === "test" ? "test" : "source", severity });
+        targetKind: finding.targetKind === "test" ? "test" : "source", severity,
+        ...(typeof finding.missingSpecifier === "string" ? { missingSpecifier: finding.missingSpecifier.slice(0, 180) } : {}),
+        ...(["referencedTargetPath", "referenceSource", "referenceKind", "referenceTag", "referenceAttribute"].reduce((out, key) => {
+          if (typeof finding[key] === "string" && finding[key].length <= 240) out[key] = finding[key];
+          return out;
+        }, {})),
+        ...(["referenceIndex", "inlineStyleIndex", "inlineScriptIndex"].reduce((out, key) => {
+          if (Number.isSafeInteger(finding[key]) && finding[key] > 0) out[key] = finding[key];
+          return out;
+        }, {})),
+        ...(typeof finding.inlineScriptSha256 === "string" && /^[a-f0-9]{64}$/.test(finding.inlineScriptSha256)
+          ? { inlineScriptSha256: finding.inlineScriptSha256 } : {}),
+        ...(typeof finding.scriptModule === "boolean" ? { scriptModule: finding.scriptModule } : {})
+      });
+      if (Array.isArray(finding.controlEvidence)) {
+        for (const control of finding.controlEvidence) {
+          if (!Number.isSafeInteger(control?.controlIndex) || control.controlIndex < 1 ||
+              typeof control.tag !== "string" || !/^[a-f0-9]{64}$/.test(String(control.sourceSha256 || ""))) continue;
+          group.findingTargets.push({
+            code, targetPath: finding.targetPath, targetKind: "source", severity,
+            controlIndex: control.controlIndex, controlTag: control.tag,
+            ...(typeof control.id === "string" ? { controlId: control.id } : {}),
+            controlSourceSha256: control.sourceSha256
+          });
+        }
+      }
     }
     if (typeof finding.testTargetPath === "string" && finding.testTargetPath.length <= 240) {
       group.affectedTargets.add(finding.testTargetPath);
@@ -51,13 +77,13 @@ export function groupDiagnosticFindings(findings = []) {
     rootCauseKey: group.rootCauseKey, label: group.label, count: group.count,
     maxSeverity: group.maxSeverity,
     recurrence: group.count >= 3 ? "frequent" : group.count === 2 ? "repeated" : "single",
-    findingCodes: [...group.findingCodes].sort().slice(0, 20),
+    findingCodes: [...group.findingCodes].sort(),
     ...(group.failureCodes.size ? { failureCodes: [...group.failureCodes].sort().slice(0, 20) } : {}),
     affectedTargets: [...group.affectedTargets].sort().slice(0, 20),
     ...(group.findingTargets.length ? { findingTargets: group.findingTargets
       .sort((a, b) => a.code.localeCompare(b.code) ||
         (a.targetKind || "").localeCompare(b.targetKind || "") || a.targetPath.localeCompare(b.targetPath))
-      .slice(0, 40) } : {})
+      .slice() } : {})
   })).sort((a, b) =>
     (severityRank[b.maxSeverity] ?? 0) - (severityRank[a.maxSeverity] ?? 0) ||
     b.count - a.count || a.rootCauseKey.localeCompare(b.rootCauseKey)

@@ -3,11 +3,12 @@
  * No D1, AI, network access, deployment, merge, or user-provided shell commands.
  */
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, statSync, lstatSync, realpathSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { readFileSync, readdirSync, statSync, lstatSync, realpathSync, existsSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
-import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
+import { isAllowedTestAuthoringTarget, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
+import { inspectPythonAbsoluteImports, inspectPythonDynamicImports, inspectPythonRelativeImports, extractInlineHtmlScripts, extractExternalHtmlScripts, extractHtmlMediaReferences, extractCssAssetReferences, extractInlineHtmlStyles, inspectHtmlSemanticInventory } from "./intelligence-github-native-tick.mjs";
 import {
   claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
   recoverExpiredGithubNativeTaskLeases, githubNativeTaskQueueSummary
@@ -19,6 +20,13 @@ function checkedOutSha() {
   return result.status === 0 ? result.stdout.trim() : (process.env.GITHUB_SHA || "");
 }
 const SAFE_ROOTS = ["scripts", "src", "tests"];
+const SAFE_UI_PREFIXES = [
+  "pages/", "components/", "modules/", "social/", "nexus/", "ai/",
+  "music-studio/", "studio/", "assets/js/", "assets/css/", "public/js/", "public/css/"
+];
+const SAFE_ROOT_HTML_FILES = new Set([
+  "index.html", "social.html", "nexus.html", "ai.html", "services.html", "music-studio.html"
+]);
 const MAX_FILE_BYTES = 256 * 1024;
 const MAX_FILES = 80;
 const SECRET_PATTERNS = [
@@ -33,18 +41,25 @@ function safeFile(path) {
       path.split("/").some(part => !part || part === "." || part === "..")) {
     throw new Error("invalid_inspection_path");
   }
-  const full = resolve(ROOT(), path);
-  const root = SAFE_ROOTS.map(name => resolve(ROOT(), name))
-    .find(candidate => full.startsWith(candidate + "/"));
-  if (!root) throw new Error("path_outside_allowlist");
+  const normalized = path.replaceAll("\\", "/");
+  const isCorePath = SAFE_ROOTS.some(name => normalized === name || normalized.startsWith(name + "/"));
+  const isUiPath = SAFE_UI_PREFIXES.some(prefix => normalized.startsWith(prefix));
+  const isRootHtml = SAFE_ROOT_HTML_FILES.has(normalized);
+  if (!isCorePath && !isUiPath && !isRootHtml) throw new Error("path_outside_allowlist");
+
+  const repositoryRoot = realpathSync(ROOT());
+  const full = resolve(repositoryRoot, normalized);
+  const rootRelative = relative(repositoryRoot, full);
+  if (!rootRelative || rootRelative.startsWith("..") || rootRelative.startsWith("/")) {
+    throw new Error("resolved_path_outside_repository");
+  }
   const linkInfo = lstatSync(full);
   if (linkInfo.isSymbolicLink() || (!linkInfo.isFile() && !linkInfo.isDirectory()) ||
       (linkInfo.isFile() && linkInfo.size > MAX_FILE_BYTES)) {
     throw new Error("file_not_regular_or_too_large");
   }
   const real = realpathSync(full);
-  const realRoot = realpathSync(root);
-  if (!real.startsWith(realRoot + "/")) throw new Error("resolved_path_outside_allowlist");
+  if (!real.startsWith(repositoryRoot + "/")) throw new Error("resolved_path_outside_repository");
   return real;
 }
 function walk(dir, out = []) {
@@ -97,34 +112,6 @@ function qualityCheck() {
   if (packageJson && (!packageJson.scripts || typeof packageJson.scripts !== "object")) findings.push("package_scripts_missing");
   return { package_json_valid: Boolean(packageJson), findings };
 }
-function verifyExactTestAuthoringSourceTarget(sourceTargetPath, paths, baseSha) {
-  if (checkedOutSha() && checkedOutSha() !== baseSha) {
-    return { status: "inconclusive", reason: "checked_out_sha_mismatch", checks: [] };
-  }
-  if (typeof sourceTargetPath !== "string" ||
-      !/^scripts\/.+\.(?:mjs|js|cjs)$/.test(sourceTargetPath) ||
-      /\.test\.(?:mjs|js|cjs)$/.test(sourceTargetPath) ||
-      !Array.isArray(paths) || paths.length !== 1 || paths[0] !== sourceTargetPath) {
-    return { status: "inconclusive", reason: "exact_test_authoring_source_missing_or_not_allowlisted", checks: [] };
-  }
-  let fullPath;
-  try { fullPath = safeFile(sourceTargetPath); }
-  catch (error) {
-    return { status: "inconclusive", reason: error?.message || "unsafe_test_authoring_source", checks: [] };
-  }
-  const content = readFileSync(fullPath, "utf8");
-  return {
-    status: "confirmed",
-    checks: [{
-      path: sourceTargetPath,
-      exists: true,
-      bytes: Buffer.byteLength(content, "utf8"),
-      sha256: createHash("sha256").update(content).digest("hex"),
-      generatedTestArtifactExpectedToBeEphemeral: true
-    }]
-  };
-}
-
 function verifyExactTestTarget(testTargetPath, paths, baseSha) {
   if (checkedOutSha() && checkedOutSha() !== baseSha) return { status: "inconclusive", reason: "checked_out_sha_mismatch", checks: [] };
   if (typeof testTargetPath !== "string" || !isAllowedTestAuthoringTarget(testTargetPath) ||
@@ -157,7 +144,7 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
     timedOut, total, passed, failed, failureClass,
     runnerError: timedOut ? "timeout" : spawnFailed ? "runner_error" : null };
   const status = result.status === 0 && !result.error ? "not_reproduced"
-    : !timedOut && !spawnFailed && result.status === 1 && total > 0 && failed > 0 ? "confirmed" : "inconclusive";
+    : !timedOut && !spawnFailed && result.status === 1 && total > 0 && failed > 0 ? "test_failure_reproduced" : "inconclusive";
   return { status, checks: [check], ...(status === "inconclusive" ? {
     reason: timedOut ? "exact_test_timeout" : spawnFailed ? "exact_test_runner_error" : "test_failure_not_proven_by_tap_summary"
   } : {}) };
@@ -187,6 +174,33 @@ export function executeGithubNativeTask(task) {
   if (!task || task.requires_ai !== false || task.requires_d1 !== false) throw new Error("task_quota_policy_violation");
   const actualSha = checkedOutSha();
   if (actualSha && task.base_sha !== actualSha) throw new Error("task_base_sha_mismatch");
+  if (task.action_type === "inspect_legacy_operational_risk") {
+    const expectedPaths = {
+      legacy_worker_automatic_ai_enabled_in_config: "wrangler.jsonc",
+      legacy_worker_d1_binding_configured: "wrangler.jsonc",
+      legacy_worker_scheduled_handler_d1_dependency: "worker.js"
+    };
+    const { riskCode, path } = task.payload || {};
+    if (expectedPaths[riskCode] !== path) throw new Error("legacy_risk_scope_violation");
+    const fullPath = resolve(ROOT(), path);
+    const root = realpathSync(ROOT());
+    const info = lstatSync(fullPath);
+    if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_FILE_BYTES ||
+        !realpathSync(fullPath).startsWith(root + "/")) throw new Error("legacy_risk_file_not_regular_or_too_large");
+    const source = readFileSync(fullPath, "utf8");
+    const evidence = { path, bytes: Buffer.byteLength(source),
+      sourceSha256: createHash("sha256").update(source).digest("hex") };
+    if (path === "wrangler.jsonc") {
+      evidence.automaticAiEnabled = /"MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED"\s*:\s*"true"/.test(source);
+      evidence.d1BindingConfigured = /"d1_databases"\s*:\s*\[\s*\{/.test(source);
+    } else {
+      evidence.d1ReferenceCount = (source.match(/\b(?:env\.)?DB\.(?:prepare|batch|exec)\s*\(/g) || []).length;
+      evidence.scheduledHandlerPresent = /async\s+scheduled\s*\(/.test(source);
+      evidence.schedulingGuardPresent = /schedulingDisabled|SCHEDULING_DISABLED|scheduledExecutionDisabled/.test(source);
+    }
+    return { success: true, evidence: { verified: true, inspectionOnly: true,
+      baseSha: task.base_sha, riskCode, observation: "read_only_configuration_evidence", ...evidence } };
+  }
   switch (task.action_type) {
     case "inspect_repository":
       return { success: true, evidence: { verified: true, baseSha: task.base_sha, ...inspect(task.payload.paths) } };
@@ -230,12 +244,19 @@ export function executeGithubNativeTask(task) {
         if (safeTargets) {
           const checks = targetPaths.map(targetPath => {
             const candidate = inspected.files.find(file => file.path === targetPath);
+            const source = readFileSync(safeFile(candidate.path), "utf8");
+            const sourceSha256 = createHash("sha256").update(source, "utf8").digest("hex");
+            if (sourceSha256 !== candidate.sha256) {
+              return { path: targetPath, ruleId: deterministicRuleId,
+                matchedCount: 0, sourceSha256, passed: false,
+                reason: "diagnostic_source_changed_during_inspection" };
+            }
             const proposal = buildDeterministicRepairPatch({
               ruleId: deterministicRuleId, baseSha: task.base_sha,
-              targetPath, source: readFileSync(safeFile(candidate.path), "utf8")
+              targetPath, source
             });
             return { path: targetPath, ruleId: deterministicRuleId,
-              matchedCount: proposal.ok ? 1 : 0, sourceSha256: candidate.sha256,
+              matchedCount: proposal.ok ? 1 : 0, sourceSha256,
               passed: proposal.ok, ...(proposal.ok ? {} : { reason: proposal.code }) };
           });
           verification = checks.every(check => check.passed)
@@ -244,25 +265,311 @@ export function executeGithubNativeTask(task) {
         } else {
           verification = { status: "inconclusive", checks: [], reason: "batch_targets_missing_unsafe_or_uninspected" };
         }
+      } else if (codes.length === 1 && codes[0] === "relative_import_target_missing") {
+        const targetPath = task.payload.diagnostic?.targetPath;
+        const specifier = task.payload.diagnostic?.missingSpecifier;
+        const candidate = typeof targetPath === "string" && task.payload.paths.length === 1 &&
+          task.payload.paths[0] === targetPath
+          ? inspected.files.find(file => file.path === targetPath) : null;
+        const safeSpecifier = typeof specifier === "string" &&
+          isSafeRelativeImportSpecifier(specifier) &&
+          !specifier.split("/").some((part, index) => part === "" || (part === "." && index !== 0));
+        if (candidate && safeSpecifier) {
+          const sourcePath = safeFile(candidate.path);
+          const source = readFileSync(sourcePath, "utf8");
+          const quotedImportPresent = source.includes("\"" + specifier + "\"") ||
+            source.includes("'" + specifier + "'");
+          const root = resolve(ROOT());
+          const targetBase = resolve(dirname(sourcePath), specifier);
+          const relativeTarget = relative(root, targetBase);
+          const staysInsideRepository = relativeTarget && !relativeTarget.startsWith(".." + "/") &&
+            relativeTarget !== ".." && !relativeTarget.startsWith("/");
+          if (quotedImportPresent && staysInsideRepository) {
+            const candidates = [
+              targetBase, targetBase + ".mjs", targetBase + ".js",
+              targetBase + ".cjs", targetBase + ".json",
+              join(targetBase, "index.mjs"), join(targetBase, "index.js"),
+              join(targetBase, "index.cjs")
+            ];
+            const targetExists = candidates.some(path => existsSync(path));
+            const check = {
+              path: candidate.path, findingCode: codes[0], missingSpecifier: specifier,
+              sourceSha256: candidate.sha256, missing: !targetExists, passed: !targetExists
+            };
+            verification = targetExists
+              ? { status: "not_reproduced", checks: [check] }
+              : { status: "confirmed", checks: [check] };
+          } else {
+            verification = { status: "inconclusive", checks: [], reason: "relative_import_evidence_not_exact_or_outside_repository" };
+          }
+        } else {
+          verification = { status: "inconclusive", checks: [], reason: "relative_import_target_missing_or_unsafe" };
+        }
+      } else if (codes.length === 1 &&
+          ["python_relative_import_target_missing", "python_absolute_import_target_missing"].includes(codes[0])) {
+        const targetPath = task.payload.diagnostic?.targetPath;
+        const specifier = task.payload.diagnostic?.missingSpecifier;
+        const relativeImport = codes[0] === "python_relative_import_target_missing";
+        const candidate = typeof targetPath === "string" && task.payload.paths.length === 1 &&
+          task.payload.paths[0] === targetPath && /\.py$/i.test(targetPath)
+          ? inspected.files.find(file => file.path === targetPath) : null;
+        if (candidate && isSafePythonImportSpecifier(specifier, relativeImport)) {
+          const sourcePath = safeFile(candidate.path);
+          const source = readFileSync(sourcePath, "utf8");
+          const checks = relativeImport
+            ? inspectPythonRelativeImports(candidate.path, source)
+            : [...inspectPythonAbsoluteImports(candidate.path, source),
+               ...inspectPythonDynamicImports(candidate.path, source)];
+          const exact = checks.find(check => check.target === specifier);
+          verification = exact
+            ? {
+                status: exact.present ? "not_reproduced" : "confirmed",
+                checks: [{
+                  path: candidate.path, findingCode: codes[0], missingSpecifier: specifier,
+                  missing: !exact.present, passed: !exact.present,
+                  sourceSha256: createHash("sha256").update(readFileSync(sourcePath)).digest("hex")
+                }]
+              }
+            : { status: "inconclusive", checks: [], reason: "python_import_evidence_not_exact" };
+        } else {
+          verification = { status: "inconclusive", checks: [], reason: "python_import_target_missing_or_unsafe" };
+        }
+      } else if (codes.length === 1 && codes[0] === "repository_json_invalid") {
+        const targetPath = task.payload.diagnostic?.targetPath;
+        const candidate = typeof targetPath === "string" && task.payload.paths.length === 1 &&
+          task.payload.paths[0] === targetPath && /\.json$/i.test(targetPath)
+          ? inspected.files.find(file => file.path === targetPath) : null;
+        if (candidate) {
+          const raw = readFileSync(safeFile(candidate.path));
+          let invalid = false;
+          let detail = "";
+          try { JSON.parse(raw.toString("utf8")); }
+          catch (error) { invalid = true; detail = String(error?.message || "json_parse_failed").slice(0, 300); }
+          verification = {
+            status: invalid ? "confirmed" : "not_reproduced",
+            checks: [{
+              path: candidate.path, findingCode: codes[0], invalid,
+              sourceSha256: createHash("sha256").update(raw).digest("hex"),
+              passed: invalid, detail
+            }]
+          };
+        } else {
+          verification = { status: "inconclusive", checks: [], reason: "exact_json_target_missing_or_uninspected" };
+        }
+      } else if (codes.length === 1 && codes[0] === "html_control_accessible_name_missing") {
+        const targetPath = task.payload.diagnostic?.targetPath;
+        const controlIndex = task.payload.diagnostic?.controlIndex;
+        const controlTag = task.payload.diagnostic?.controlTag;
+        const controlId = task.payload.diagnostic?.controlId;
+        const expectedControlSha = task.payload.diagnostic?.controlSourceSha256;
+        const candidate = typeof targetPath === "string" &&
+          task.payload.paths.length === 1 && task.payload.paths[0] === targetPath &&
+          /\.html$/i.test(targetPath)
+          ? inspected.files.find(file => file.path === targetPath) : null;
+        if (candidate && Number.isSafeInteger(controlIndex) && controlIndex > 0 &&
+            typeof controlTag === "string" && /^[a-f0-9]{64}$/.test(String(expectedControlSha || ""))) {
+          const pageSource = readFileSync(safeFile(candidate.path), "utf8");
+          const inventory = inspectHtmlSemanticInventory([candidate.path], () => pageSource);
+          const page = inventory.pagesWithUnnamedControls.find(item => item.pagePath === candidate.path);
+          const control = page?.controls?.find(item => item.controlIndex === controlIndex);
+          const sourceSha256 = createHash("sha256").update(pageSource).digest("hex");
+          const exact = Boolean(control && control.tag === controlTag &&
+            control.sourceSha256 === expectedControlSha &&
+            (controlId === undefined || control.id === controlId));
+          verification = exact && inspected.files.find(file => file.path === candidate.path)?.sha256 === sourceSha256 ? {
+            status: "confirmed",
+            checks: [{
+              path: candidate.path, findingCode: codes[0], controlIndex, controlTag,
+              ...(controlId !== undefined ? { controlId } : {}),
+              controlSourceSha256: control.sourceSha256,
+              sourceSha256, unnamed: true, passed: true
+            }]
+          } : {
+            status: exact ? "inconclusive" : "not_reproduced",
+            checks: [{
+              path: candidate.path, findingCode: codes[0], controlIndex, controlTag,
+              ...(controlId !== undefined ? { controlId } : {}),
+              controlSourceSha256: expectedControlSha,
+              sourceSha256, unnamed: false, passed: false
+            }]
+          };
+        } else {
+          verification = { status: "inconclusive", checks: [], reason: "exact_html_control_evidence_missing_or_unsafe" };
+        }
+      } else if (codes.length === 1 && codes[0] === "css_asset_target_missing") {
+        const targetPath = task.payload.diagnostic?.targetPath;
+        const referencedTargetPath = task.payload.diagnostic?.referencedTargetPath;
+        const referenceSource = task.payload.diagnostic?.referenceSource;
+        const referenceIndex = task.payload.diagnostic?.referenceIndex;
+        const inlineStyleIndex = task.payload.diagnostic?.inlineStyleIndex;
+        const candidate = typeof targetPath === "string" &&
+          task.payload.paths.length === 1 && task.payload.paths[0] === targetPath &&
+          /\.(?:html|css)$/i.test(targetPath)
+          ? inspected.files.find(file => file.path === targetPath) : null;
+        if (candidate && typeof referencedTargetPath === "string" &&
+            typeof referenceSource === "string" && Number.isSafeInteger(referenceIndex) &&
+            referenceIndex > 0 &&
+            (inlineStyleIndex === undefined || (Number.isSafeInteger(inlineStyleIndex) && inlineStyleIndex > 0))) {
+          const source = readFileSync(safeFile(candidate.path), "utf8");
+          let cssReferences = [];
+          if (/\.html$/i.test(candidate.path)) {
+            const inlineStyles = extractInlineHtmlStyles([candidate.path], () => source);
+            const selectedStyles = inlineStyleIndex === undefined
+              ? [] : inlineStyles.filter(item => Number(/#inline-style(?:-attribute)?-(\d+)$/.exec(item.path)?.[1] || 0) === inlineStyleIndex);
+            cssReferences = selectedStyles.flatMap(item =>
+              extractCssAssetReferences([item.path], () => item.source));
+          } else {
+            cssReferences = extractCssAssetReferences([candidate.path], () => source);
+          }
+          const reference = cssReferences.find(item => item.index === referenceIndex);
+          const root = resolve(ROOT());
+          const targetAbsolute = resolve(root, referencedTargetPath);
+          const targetRelative = relative(root, targetAbsolute);
+          const contained = Boolean(targetRelative && targetRelative !== ".." &&
+            !targetRelative.startsWith(".." + "/") && !targetRelative.startsWith("/"));
+          const exact = reference && reference.targetPath === referencedTargetPath &&
+            reference.source === referenceSource &&
+            reference.referenceKind === task.payload.diagnostic?.referenceKind &&
+            (inlineStyleIndex === undefined || reference.inlineStyleIndex === inlineStyleIndex);
+          const missing = contained && exact && !existsSync(targetAbsolute);
+          const sourceSha256 = createHash("sha256").update(source).digest("hex");
+          verification = exact && contained ? {
+            status: missing ? "confirmed" : "not_reproduced",
+            checks: [{
+              path: candidate.path, findingCode: codes[0], referencedTargetPath,
+              referenceSource, referenceKind: reference.referenceKind, referenceIndex,
+              ...(inlineStyleIndex !== undefined ? { inlineStyleIndex } : {}),
+              sourceSha256, missing, passed: missing
+            }]
+          } : { status: "inconclusive", checks: [], reason: "css_reference_evidence_mismatch_or_outside_repository" };
+          if (inspected.files.find(file => file.path === candidate.path)?.sha256 !== sourceSha256) {
+            verification = { status: "inconclusive", checks: [], reason: "css_source_sha_mismatch" };
+          }
+        } else {
+          verification = { status: "inconclusive", checks: [], reason: "exact_css_reference_target_missing_or_unsafe" };
+        }
+      } else if (codes.length === 1 &&
+          ["html_media_target_missing", "html_script_target_missing"].includes(codes[0])) {
+        const targetPath = task.payload.diagnostic?.targetPath;
+        const referencedTargetPath = task.payload.diagnostic?.referencedTargetPath;
+        const referenceSource = task.payload.diagnostic?.referenceSource;
+        const referenceIndex = task.payload.diagnostic?.referenceIndex;
+        const referenceTag = task.payload.diagnostic?.referenceTag;
+        const referenceAttribute = task.payload.diagnostic?.referenceAttribute;
+        const candidate = typeof targetPath === "string" &&
+          task.payload.paths.length === 1 && task.payload.paths[0] === targetPath &&
+          /\.html$/i.test(targetPath)
+          ? inspected.files.find(file => file.path === targetPath) : null;
+        if (candidate && typeof referencedTargetPath === "string" &&
+            typeof referenceSource === "string" && Number.isSafeInteger(referenceIndex) &&
+            referenceIndex > 0 &&
+            (codes[0] === "html_script_target_missing"
+              ? referenceTag === "script" && referenceAttribute === "src"
+              : typeof referenceTag === "string" && typeof referenceAttribute === "string")) {
+          const pageSource = readFileSync(safeFile(candidate.path), "utf8");
+          const references = codes[0] === "html_script_target_missing"
+            ? extractExternalHtmlScripts([candidate.path], () => pageSource)
+            : extractHtmlMediaReferences([candidate.path], () => pageSource);
+          const reference = references.find(item => item.index === referenceIndex);
+          const root = resolve(ROOT());
+          const targetAbsolute = resolve(root, referencedTargetPath);
+          const targetRelative = relative(root, targetAbsolute);
+          const contained = Boolean(targetRelative && targetRelative !== ".." &&
+            !targetRelative.startsWith(".." + "/") && !targetRelative.startsWith("/"));
+          const exact = reference && reference.targetPath === referencedTargetPath &&
+            reference.source === referenceSource &&
+            (codes[0] === "html_script_target_missing"
+              ? referenceTag === "script" && referenceAttribute === "src"
+              : reference.tag === referenceTag && reference.attribute === referenceAttribute);
+          const missing = contained && exact && !existsSync(targetAbsolute);
+          const sourceSha256 = createHash("sha256").update(pageSource).digest("hex");
+          verification = exact && contained ? {
+            status: missing ? "confirmed" : "not_reproduced",
+            checks: [{
+              path: candidate.path, findingCode: codes[0],
+              referencedTargetPath, referenceSource, referenceIndex,
+              ...(referenceTag ? { referenceTag } : {}),
+              ...(referenceAttribute ? { referenceAttribute } : {}),
+              sourceSha256, missing, passed: missing
+            }]
+          } : { status: "inconclusive", checks: [], reason: "html_reference_evidence_mismatch_or_outside_repository" };
+          if (inspected.files.find(file => file.path === candidate.path)?.sha256 !== sourceSha256) {
+            verification = { status: "inconclusive", checks: [], reason: "html_source_sha_mismatch" };
+          }
+        } else {
+          verification = { status: "inconclusive", checks: [], reason: "exact_html_reference_target_missing_or_unsafe" };
+        }
+      } else if (codes.length === 1 && codes[0] === "embedded_html_script_syntax_invalid") {
+        const targetPath = task.payload.diagnostic?.targetPath;
+        const scriptIndex = task.payload.diagnostic?.inlineScriptIndex;
+        const expectedScriptSha = task.payload.diagnostic?.inlineScriptSha256;
+        const moduleScript = task.payload.diagnostic?.scriptModule;
+        const candidate = typeof targetPath === "string" &&
+          task.payload.paths.length === 1 && task.payload.paths[0] === targetPath &&
+          /\.html$/i.test(targetPath)
+          ? inspected.files.find(file => file.path === targetPath) : null;
+        if (candidate && Number.isSafeInteger(scriptIndex) && scriptIndex > 0 &&
+            /^[a-f0-9]{64}$/.test(String(expectedScriptSha || "")) &&
+            typeof moduleScript === "boolean") {
+          const pageSource = readFileSync(safeFile(candidate.path), "utf8");
+          const inlineScripts = extractInlineHtmlScripts([candidate.path], () => pageSource);
+          const script = inlineScripts.find(item => item.scriptIndex === scriptIndex);
+          if (!script || script.sourceSha256 !== expectedScriptSha || script.module !== moduleScript) {
+            verification = { status: "inconclusive", checks: [], reason: "inline_html_script_evidence_mismatch" };
+          } else {
+            const syntax = spawnSync(process.execPath,
+              moduleScript ? ["--check", "--input-type=module", "-"] : ["--check", "-"], {
+                cwd: ROOT(), input: script.source, encoding: "utf8", timeout: 15000,
+                maxBuffer: 128 * 1024,
+                env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
+              });
+            const syntaxError = syntax.error === undefined && syntax.status === 1 &&
+              /(?:SyntaxError:|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(String(syntax.stderr || syntax.stdout || ""));
+            const sourceSha256 = createHash("sha256").update(pageSource).digest("hex");
+            verification = {
+              status: syntaxError ? "confirmed" :
+                syntax.status === 0 ? "not_reproduced" : "inconclusive",
+              checks: [{
+                path: candidate.path + "#inline-script-" + scriptIndex, findingCode: codes[0],
+                inlineScriptIndex: scriptIndex, inlineScriptSha256: script.sourceSha256,
+                scriptModule: moduleScript, sourceSha256,
+                passed: syntaxError, syntaxError,
+                exit_code: syntax.status,
+                error_code: syntax.error?.code || null,
+                detail: String(syntax.stderr || syntax.stdout || "").slice(-500)
+              }]
+            };
+          }
+        } else {
+          verification = { status: "inconclusive", checks: [], reason: "exact_inline_html_script_target_missing_or_unsafe" };
+        }
       } else if (codes.includes("critical_source_syntax_invalid")) {
         const targetPath = task.payload.diagnostic?.targetPath;
         const candidate = typeof targetPath === "string" &&
           task.payload.paths.length === 1 && task.payload.paths[0] === targetPath
           ? inspected.files.find(file => file.path === targetPath) : null;
-        const candidates = candidate && /\.(?:mjs|js|cjs)$/.test(candidate.path) ? [candidate] : [];
+        const candidates = candidate && /\.(?:mjs|js|cjs|py)$/.test(candidate.path) ? [candidate] : [];
         if (candidates.length) {
           const checks = candidates.map(file => {
-            const result = spawnSync(process.execPath, ["--check", resolve(ROOT(), file.path)], {
-              cwd: ROOT(), encoding: "utf8", timeout: 15000,
-              maxBuffer: 128 * 1024, env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
-            });
-            return { path: file.path, passed: result.status === 0,
+            const absolutePath = resolve(ROOT(), file.path);
+            const python = /\.py$/i.test(file.path);
+            const result = python
+              ? spawnSync("python3", ["-c", "import ast,pathlib,sys; ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'), filename=sys.argv[1])", absolutePath], {
+                  cwd: ROOT(), encoding: "utf8", timeout: 15000, maxBuffer: 128 * 1024,
+                  env: { PATH: process.env.PATH || "", CI: "true", PYTHONDONTWRITEBYTECODE: "1" }
+                })
+              : spawnSync(process.execPath, ["--check", absolutePath], {
+                  cwd: ROOT(), encoding: "utf8", timeout: 15000,
+                  maxBuffer: 128 * 1024, env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
+                });
+            const sourceSha256 = createHash("sha256").update(readFileSync(absolutePath)).digest("hex");
+            return { path: file.path, sourceSha256, passed: result.status === 0,
               error_code: result.error?.code || null, exit_code: result.status,
               stderr: String(result.stderr || "").slice(-1200) };
           });
           const syntaxErrors = checks.filter(check =>
             check.error_code === null && check.exit_code === 1 &&
-            /(?:SyntaxError:|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(check.stderr)
+            /(?:(?:SyntaxError|IndentationError|TabError):|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(check.stderr)
           );
           verification = { status: checks.every(check => check.passed) ? "not_reproduced" :
             syntaxErrors.length === checks.length ? "confirmed" :
@@ -272,13 +579,16 @@ export function executeGithubNativeTask(task) {
           verification = { status: "inconclusive", checks: [], reason: "exact_syntax_target_missing_or_uninspected" };
         }
       } else if (isTestAuthoringFailure) {
-        verification = task.payload.diagnostic?.sourceTargetPath
-          ? verifyExactTestAuthoringSourceTarget(
-              task.payload.diagnostic.sourceTargetPath, task.payload.paths, task.base_sha)
-          : verifyExactTestTarget(task.payload.diagnostic.testTargetPath, task.payload.paths, task.base_sha);
+        // A source file's existence cannot confirm a generated-test failure.
+        // Reproduce only against the exact test artifact; missing artifacts stay inconclusive.
+        verification = verifyExactTestTarget(
+          task.payload.diagnostic?.testTargetPath, task.payload.paths, task.base_sha);
       }
-      const verificationAccepted = verification.status === "confirmed" ||
-        verification.status === "not_reproduced";
+      const verificationAccepted = Boolean(
+        (verification.status === "confirmed" && !isTestAuthoringFailure) ||
+        (isTestAuthoringFailure === true &&
+          ["test_failure_reproduced", "not_reproduced"].includes(verification.status))
+      );
       if (isTestAuthoringFailure && verificationAccepted) inspected = inspect(task.payload.paths);
       return { success: verificationAccepted, evidence: { verified: verificationAccepted, baseSha: task.base_sha,
         diagnostic: task.payload.diagnostic, verification, ...inspected } };
@@ -291,18 +601,33 @@ export function executeGithubNativeTask(task) {
     default: throw new Error("action_not_allowlisted");
   }
 }
-export function runOneGithubNativeTask() {
+export function runOneGithubNativeTask({ taskId = process.env.GITHUB_NATIVE_TASK_ID || "" } = {}) {
   recoverExpiredGithubNativeTaskLeases();
-  const claim = claimNextGithubNativeTask();
-  if (!claim) return { executed: false, reason: "queue_empty", summary: githubNativeTaskQueueSummary() };
+  const claim = claimNextGithubNativeTask({ baseSha: checkedOutSha(), taskId });
+  if (!claim) return { executed: false, reason: taskId ? "requested_task_not_queued" : "queue_empty",
+    requestedTaskId: taskId || null, summary: githubNativeTaskQueueSummary() };
   try {
     const result = executeGithubNativeTask(claim.task);
-    if (result.success) completeGithubNativeTask(claim.task.id, claim.lease_token, result);
-    else failGithubNativeTask(claim.task.id, claim.lease_token, "task_checks_failed", JSON.stringify(result.evidence).slice(0, 500));
+    const persisted = result.success
+      ? completeGithubNativeTask(claim.task.id, claim.lease_token, result)
+      : failGithubNativeTask(claim.task.id, claim.lease_token, "task_checks_failed", JSON.stringify(result.evidence).slice(0, 500));
+    if (!persisted.updated) {
+      return { executed: true, taskId: claim.task.id, status: "lease_lost",
+        reason: persisted.reason || "task_result_not_persisted", result };
+    }
     return { executed: true, taskId: claim.task.id, status: result.success ? "completed" : "failed", result };
   } catch (error) {
-    failGithubNativeTask(claim.task.id, claim.lease_token, "executor_error", String(error?.message || error));
-    return { executed: true, taskId: claim.task.id, status: "failed", error_code: "executor_error" };
+    try {
+      const persisted = failGithubNativeTask(claim.task.id, claim.lease_token, "executor_error", String(error?.message || error));
+      if (persisted.updated) {
+        return { executed: true, taskId: claim.task.id, status: "failed", error_code: "executor_error" };
+      }
+      return { executed: true, taskId: claim.task.id, status: "lease_lost",
+        reason: persisted.reason || "failure_record_not_persisted", error_code: "executor_error" };
+    } catch (persistenceError) {
+      return { executed: true, taskId: claim.task.id, status: "failure_persistence_failed",
+        error_code: "executor_error", persistence_error: String(persistenceError?.message || persistenceError).slice(0, 240) };
+    }
   }
 }
 if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {

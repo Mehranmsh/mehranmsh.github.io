@@ -1,10 +1,15 @@
 import test from "node:test";
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, symlinkSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { createGithubNativeTask, enqueueGithubNativeTask, githubNativeTaskQueueSummary } from "./intelligence-github-native-task-queue.mjs";
 import { executeGithubNativeTask, runOneGithubNativeTask } from "./intelligence-github-native-task-executor.mjs";
+import { extractInlineHtmlScripts, resolveConfirmedGithubNativeDiagnostic } from "./intelligence-github-native-tick.mjs";
+import { buildGithubNativeSelfRepairMission } from "./intelligence-github-native-queue.mjs";
+import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 
 const sha = "a".repeat(40);
 function isolated(run) {
@@ -59,6 +64,15 @@ test("one queued task is claimed, executed, and persisted as completed", () => i
   assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 0, completed: 1, failed: 0 });
 }));
 
+test("executor runs the requested diagnostic task instead of an older queued task", () => isolated(() => {
+  enqueueGithubNativeTask(makeTask({ id: "older-task", idempotency_key: "older-idem" }));
+  enqueueGithubNativeTask(makeTask({ id: "current-task", idempotency_key: "current-idem" }));
+  const result = runOneGithubNativeTask({ taskId: "current-task" });
+  assert.equal(result.taskId, "current-task");
+  assert.equal(result.status, "completed");
+  assert.deepEqual(readdirSync("intelligence/github-native/tasks/queued"), ["older-task.json"]);
+}));
+
 test("empty queue exits without attempting execution", () => isolated(() => {
   const result = runOneGithubNativeTask();
   assert.equal(result.executed, false);
@@ -100,6 +114,54 @@ test("deterministic diagnostic inspection confirms one exact debugger repair wit
   assert.equal(result.evidence.diagnostic.targetPath, "scripts/sample.mjs");
   assert.equal(result.evidence.files[0].sha256.length, 64);
   assert.equal(readFileSync("scripts/sample.mjs", "utf8"), source);
+}));
+
+test("inline HTML syntax inspection emits the virtual path required by same-SHA repair confirmation", () => isolated(() => {
+  mkdirSync("pages", { recursive: true });
+  const targetPath = "pages/home.html";
+  const page = '<!doctype html><html><body><script type="module">const = ;</script></body></html>\\n';
+  writeFileSync(targetPath, page);
+  const inlineScript = extractInlineHtmlScripts([targetPath], () => page)[0];
+  const rootCauseKey = "finding:embedded_html_script_syntax_invalid";
+  const findingCodes = ["embedded_html_script_syntax_invalid"];
+  const inlineScriptIndex = inlineScript.scriptIndex;
+  const inlineScriptSha256 = inlineScript.sourceSha256;
+  const scriptModule = inlineScript.module;
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha: sha, rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+    inlineScriptIndex, inlineScriptSha256, scriptModule
+  })).digest("hex");
+  const task = makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: [targetPath], diagnostic: {
+      rootCauseKey, findingCodes, severity: "high", targetPath,
+      inlineScriptIndex, inlineScriptSha256, scriptModule, digest
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(
+    result.evidence.verification.checks[0].path,
+    targetPath + "#inline-script-" + inlineScriptIndex
+  );
+  const findings = [{
+    severity: "high", code: findingCodes[0], targetPath,
+    inlineScriptIndex, inlineScriptSha256, scriptModule
+  }];
+  const confirmed = resolveConfirmedGithubNativeDiagnostic({
+    executed: true, status: "completed",
+    result: { success: true, evidence: result.evidence }
+  }, { baseSha: sha, findings });
+  assert.equal(confirmed?.status, "confirmed");
+  assert.equal(confirmed?.finding_code, findingCodes[0]);
+  assert.equal(confirmed?.targets?.[0]?.source_sha256, result.evidence.files[0].sha256);
+  const planned = buildGithubNativeSelfRepairMission({
+    baseSha: sha, findings, diagnosticVerification: confirmed
+  });
+  assert.equal(planned.skipped, false);
+  assert.equal(planned.mission.mode, "bounded_app_repair");
+  assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true);
 }));
 
 test("syntax verifier refuses a missing exact target instead of scanning other JavaScript files", () => isolated(() => {
@@ -181,8 +243,8 @@ test("deterministic batch preflight fails closed when any target is missing", ()
   assert.equal(result.evidence.verification.reason, "batch_targets_missing_unsafe_or_uninspected");
 }));
 
-test("test-authoring diagnostic verifies the immutable source when generated test artifact is ephemeral", () => isolated(() => {
-  writeFileSync("scripts/sample.mjs", "export function readBoundedResponse() { return true; }\n");
+test("legacy source-only test-authoring evidence is inconclusive, never confirmed", () => isolated(() => {
+  writeFileSync("scripts/sample.mjs", "export function readBoundedResponse() { return true; }");
   const task = makeTask({ action_type: "diagnostic_finding_inspection",
     payload: { paths: ["scripts/sample.mjs"], diagnostic: {
       rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
@@ -192,14 +254,14 @@ test("test-authoring diagnostic verifies the immutable source when generated tes
     }}
   });
   const result = executeGithubNativeTask(task);
-  assert.equal(result.success, true);
-  assert.equal(result.evidence.verification.status, "confirmed");
-  assert.equal(result.evidence.verification.checks[0].path, "scripts/sample.mjs");
-  assert.equal(result.evidence.verification.checks[0].generatedTestArtifactExpectedToBeEphemeral, true);
-  assert.equal(result.evidence.files[0].path, "scripts/sample.mjs");
+  assert.equal(result.success, false);
+  assert.equal(result.evidence.verified, false);
+  assert.equal(result.evidence.verification.status, "inconclusive");
+  assert.equal(result.evidence.verification.reason, "exact_test_target_missing_or_not_allowlisted");
+  assert.deepEqual(result.evidence.verification.checks, []);
 }));
 
-test("isolated test-authoring diagnostic executes the exact failing test and confirms reproduction", () => isolated(() => {
+test("isolated test-authoring diagnostic reproduces the exact test failure without confirming a source defect", () => isolated(() => {
   writeFileSync("scripts/sample.test.mjs", "import test from 'node:test'; import assert from 'node:assert/strict'; test('fails', () => assert.equal(1, 2));\n");
   const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: { paths: ["scripts/sample.test.mjs"], diagnostic: {
     rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
@@ -208,7 +270,7 @@ test("isolated test-authoring diagnostic executes the exact failing test and con
   const result = executeGithubNativeTask(task);
   assert.equal(result.success, true);
   assert.equal(result.evidence.verified, true);
-  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(result.evidence.verification.status, "test_failure_reproduced");
   assert.equal(result.evidence.verification.checks[0].path, "scripts/sample.test.mjs");
   assert.equal(result.evidence.verification.checks[0].failureClass, "assertion");
   assert.equal(Object.hasOwn(result.evidence.verification.checks[0], "stdout"), false);
@@ -255,4 +317,203 @@ test("isolated test-authoring verifier rejects non-test paths", () => isolated((
     rootCauseKey: "test_authoring", findingCodes: ["recent_github_native_mission_failure"],
     failureCodes: ["isolated_test_authoring_failed"], severity: "medium", testTargetPath: "scripts/sample.mjs", digest: "f".repeat(64)
   }}})), /invalid_exact_test_target_path/);
+}));
+
+
+test("diagnostic inspection confirms an exact malformed JSON target with source provenance", () => isolated(() => {
+  writeFileSync("scripts/broken.json", "{ invalid json }");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: {
+    paths: ["scripts/broken.json"], diagnostic: {
+      rootCauseKey: "repository_json_invalid", findingCodes: ["repository_json_invalid"],
+      targetPath: "scripts/broken.json", severity: "high", digest: "f".repeat(64)
+    }
+  }});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(result.evidence.verification.checks[0].invalid, true);
+  assert.equal(result.evidence.verification.checks[0].path, "scripts/broken.json");
+}));
+
+test("diagnostic inspection confirms an exact missing JavaScript relative import", () => isolated(() => {
+  writeFileSync("scripts/sample.mjs", "import missing from './missing.mjs';\n");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: {
+    paths: ["scripts/sample.mjs"], diagnostic: {
+      rootCauseKey: "relative_import_target_missing", findingCodes: ["relative_import_target_missing"],
+      targetPath: "scripts/sample.mjs", missingSpecifier: "./missing.mjs",
+      severity: "high", digest: "e".repeat(64)
+    }
+  }});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(result.evidence.verification.checks[0].missing, true);
+  assert.equal(result.evidence.verification.checks[0].missingSpecifier, "./missing.mjs");
+}));
+
+test("diagnostic inspection confirms an exact missing Python relative import", () => isolated(() => {
+  writeFileSync("scripts/sample.py", "from .missing import item\n");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: {
+    paths: ["scripts/sample.py"], diagnostic: {
+      rootCauseKey: "python_relative_import_target_missing",
+      findingCodes: ["python_relative_import_target_missing"],
+      targetPath: "scripts/sample.py", missingSpecifier: ".missing",
+      severity: "high", digest: "d".repeat(64)
+    }
+  }});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(result.evidence.verification.checks[0].missing, true);
+  assert.equal(result.evidence.verification.checks[0].missingSpecifier, ".missing");
+}));
+
+
+test("diagnostic inspection confirms an exact Python syntax error with source hash", {
+  skip: spawnSync("python3", ["--version"], { encoding: "utf8" }).status !== 0
+}, () => isolated(() => {
+  writeFileSync("scripts/broken.py", "def broken(:\n    pass\n");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: {
+    paths: ["scripts/broken.py"], diagnostic: {
+      rootCauseKey: "critical_source_syntax_invalid",
+      findingCodes: ["critical_source_syntax_invalid"],
+      targetPath: "scripts/broken.py", severity: "high", digest: "c".repeat(64)
+    }
+  }});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.match(result.evidence.verification.checks[0].stderr, /SyntaxError/);
+  assert.match(result.evidence.verification.checks[0].sourceSha256, /^[a-f0-9]{64}$/);
+}));
+
+
+test("diagnostic inspection confirms one exact unnamed HTML control at the checked-out SHA", () => isolated(() => {
+  mkdirSync("pages", { recursive: true });
+  const tag = '<input id="email">';
+  writeFileSync("pages/form.html", "<form>" + tag + "</form>\\n");
+  const controlSourceSha256 = createHash("sha256").update(tag).digest("hex");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: {
+    paths: ["pages/form.html"], diagnostic: {
+      rootCauseKey: "finding:html_control_accessible_name_missing",
+      findingCodes: ["html_control_accessible_name_missing"],
+      severity: "medium", targetPath: "pages/form.html",
+      controlIndex: 1, controlTag: "input", controlId: "email",
+      controlSourceSha256, digest: "f".repeat(64)
+    }
+  }});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(result.evidence.verification.checks[0].unnamed, true);
+  assert.equal(result.evidence.verification.checks[0].controlIndex, 1);
+  assert.equal(result.evidence.verification.checks[0].controlSourceSha256, controlSourceSha256);
+}));
+
+
+
+test("CSS missing-asset inspection confirms only the exact local @import kind and source", () => isolated(() => {
+  mkdirSync("assets/css", { recursive: true });
+  const ownerPath = "assets/css/main.css";
+  const source = '@import "./theme.css";\n.page { color: inherit; }\n';
+  writeFileSync(ownerPath, source);
+  const diagnostic = {
+    rootCauseKey: "css_asset_target_missing",
+    findingCodes: ["css_asset_target_missing"],
+    severity: "high",
+    targetPath: ownerPath,
+    referencedTargetPath: "assets/css/theme.css",
+    referenceSource: "./theme.css",
+    referenceKind: "import",
+    referenceIndex: 1,
+    digest: "a".repeat(64)
+  };
+  const task = makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: [ownerPath], diagnostic }
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.deepEqual(result.evidence.verification.checks[0], {
+    path: ownerPath,
+    findingCode: "css_asset_target_missing",
+    referencedTargetPath: "assets/css/theme.css",
+    referenceSource: "./theme.css",
+    referenceKind: "import",
+    referenceIndex: 1,
+    sourceSha256: createHash("sha256").update(source).digest("hex"),
+    missing: true,
+    passed: true
+  });
+
+  const forged = executeGithubNativeTask(makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: [ownerPath], diagnostic: { ...diagnostic, referenceKind: "url" } }
+  }));
+  assert.equal(forged.success, false);
+  assert.equal(forged.evidence.verification.status, "inconclusive");
+  assert.equal(forged.evidence.verification.reason, "css_reference_evidence_mismatch_or_outside_repository");
+}));
+test("HTML missing-script inspection requires and returns exact script src evidence", () => isolated(() => {
+  writeFileSync("index.html", '<script src="./assets/js/missing-entry.js"></script>\\n');
+  const diagnostic = {
+    rootCauseKey: "html_script_target_missing",
+    findingCodes: ["html_script_target_missing"],
+    severity: "high",
+    targetPath: "index.html",
+    referencedTargetPath: "assets/js/missing-entry.js",
+    referenceSource: "./assets/js/missing-entry.js",
+    referenceTag: "script",
+    referenceAttribute: "src",
+    referenceIndex: 1,
+    digest: "d".repeat(64)
+  };
+  const task = makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["index.html"], diagnostic }
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.deepEqual(result.evidence.verification.checks[0], {
+    path: "index.html",
+    findingCode: "html_script_target_missing",
+    referencedTargetPath: "assets/js/missing-entry.js",
+    referenceSource: "./assets/js/missing-entry.js",
+    referenceIndex: 1,
+    referenceTag: "script",
+    referenceAttribute: "src",
+    sourceSha256: result.evidence.files[0].sha256,
+    missing: true,
+    passed: true
+  });
+
+  const forged = executeGithubNativeTask(makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["index.html"], diagnostic: { ...diagnostic, referenceTag: "link" } }
+  }));
+  assert.equal(forged.evidence.verification.status, "inconclusive");
+  assert.equal(forged.evidence.verification.reason, "exact_html_reference_target_missing_or_unsafe");
+}));
+
+test("legacy operational risk inspection reads only fixed files and returns hash-bound evidence", () => isolated(() => {
+  writeFileSync("wrangler.jsonc", JSON.stringify({
+    vars: { MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" },
+    d1_databases: [{ binding: "DB", database_name: "legacy" }]
+  }));
+  const task = makeTask({
+    action_type: "inspect_legacy_operational_risk",
+    payload: { riskCode: "legacy_worker_d1_binding_configured", path: "wrangler.jsonc" }
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verified, true);
+  assert.equal(result.evidence.inspectionOnly, true);
+  assert.equal(result.evidence.automaticAiEnabled, true);
+  assert.equal(result.evidence.d1BindingConfigured, true);
+  assert.match(result.evidence.sourceSha256, /^[a-f0-9]{64}$/);
+  assert.throws(() => executeGithubNativeTask(makeTask({
+    action_type: "inspect_legacy_operational_risk",
+    payload: { riskCode: "legacy_worker_d1_binding_configured", path: "scripts/sample.mjs" }
+  })), /invalid_legacy_operational_risk_scope/);
 }));

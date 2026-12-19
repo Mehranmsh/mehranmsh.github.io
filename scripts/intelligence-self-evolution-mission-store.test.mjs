@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recordSelfEvolutionMissionPlan, readSelfEvolutionMissionState } from "./intelligence-self-evolution-mission-store.mjs";
@@ -57,6 +57,76 @@ test("is idempotent for a repeated stable mission id", () => {
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test("reopens one transiently failed same-base mission for its bounded retry", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-retry-"));
+  try {
+    const path = join(root, "missions.json");
+    recordSelfEvolutionMissionPlan({ assessment: fixture(), statePath: path });
+    const state = readSelfEvolutionMissionState(path);
+    state.missions[0].status = "failed";
+    state.missions[0].queueStatus = "failed";
+    state.missions[0].queueLastError = "model_request_failed";
+    state.missions[0].queueLastDiagnostics = {stage: "model_response", reason: "invalid_json"};
+    writeFileSync(path, JSON.stringify(state, null, 2) + "\n");
+    const result = recordSelfEvolutionMissionPlan({ assessment: fixture(), statePath: path, recordedAt: "2026-12-19T00:00:00.000Z" });
+    const reopened = readSelfEvolutionMissionState(path).missions[0];
+    assert.equal(result.recorded, true);
+    assert.equal(result.retried, true);
+    assert.equal(reopened.status, "awaiting_ai_quota");
+    assert.equal(reopened.retryCount, 1);
+    assert.equal(reopened.queueStatus, undefined);
+    assert.equal(reopened.queueLastDiagnostics, undefined);
+    const exhaustedState = readSelfEvolutionMissionState(path);
+    exhaustedState.missions[0].status = "failed";
+    exhaustedState.missions[0].queueLastError = "model_request_failed";
+    writeFileSync(path, JSON.stringify(exhaustedState, null, 2) + "\n");
+    const exhausted = recordSelfEvolutionMissionPlan({ assessment: fixture(), statePath: path, recordedAt: "2026-12-19T01:00:00.000Z" });
+    assert.equal(exhausted.recorded, false);
+    assert.equal(readSelfEvolutionMissionState(path).missions[0].status, "failed");
+    assert.equal(readSelfEvolutionMissionState(path).missions[0].retryCount, 1);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("rejects reopening a failed mission when immutable identity differs", () => {
+  for (const mismatch of [
+    {backlogId: "test_coverage_ffffffffffff"},
+    {baseSha: "c".repeat(40)},
+    {targetPath: "scripts/other.test.mjs"}
+  ]) {
+    const root = mkdtempSync(join(tmpdir(), "evolution-store-identity-"));
+    try {
+      const path = join(root, "missions.json");
+      recordSelfEvolutionMissionPlan({ assessment: fixture(), statePath: path });
+      const state = readSelfEvolutionMissionState(path);
+      state.missions[0].status = "failed";
+      state.missions[0].queueLastError = "model_request_failed";
+      Object.assign(state.missions[0], mismatch);
+      writeFileSync(path, JSON.stringify(state, null, 2) + "\n");
+      assert.throws(
+        () => recordSelfEvolutionMissionPlan({ assessment: fixture(), statePath: path }),
+        /self_evolution_existing_mission_identity_mismatch/
+      );
+      assert.equal(readSelfEvolutionMissionState(path).missions[0].status, "failed");
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  }
+});
+
+test("does not reopen a permanently failed same-base mission", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-no-retry-"));
+  try {
+    const path = join(root, "missions.json");
+    recordSelfEvolutionMissionPlan({ assessment: fixture(), statePath: path });
+    const state = readSelfEvolutionMissionState(path);
+    state.missions[0].status = "failed";
+    state.missions[0].queueLastError = "invalid_hunk_header";
+    writeFileSync(path, JSON.stringify(state, null, 2) + "\n");
+    const result = recordSelfEvolutionMissionPlan({ assessment: fixture(), statePath: path });
+    assert.equal(result.recorded, false);
+    assert.equal(result.duplicate, true);
+    assert.equal(readSelfEvolutionMissionState(path).missions[0].status, "failed");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("rejects executable or malformed plans", () => {
   const root = mkdtempSync(join(tmpdir(), "evolution-store-"));
   try {
@@ -103,5 +173,36 @@ test("supersedes an active mission when the same backlog item is replanned for a
     assert.equal(missions[0].supersededAt, "2026-12-12T01:00:00.000Z");
     assert.equal(missions[1].status, "awaiting_ai_quota");
     assert.equal(missions[1].baseSha, "c".repeat(40));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+
+
+test("supersedes a queued mission when its backlog item is replanned for a new base SHA", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-queued-supersede-"));
+  try {
+    const path = join(root, "missions.json");
+    recordSelfEvolutionMissionPlan({ assessment: fixture("ai_assisted", "evolution-3333333333333333"), statePath: path });
+    const state = readSelfEvolutionMissionState(path);
+    state.missions[0].status = "queued";
+    writeFileSync(path, JSON.stringify(state, null, 2) + "\n");
+    const next = fixture("ai_assisted", "evolution-4444444444444444");
+    next.missionPlan.selected.baseSha = "c".repeat(40);
+    recordSelfEvolutionMissionPlan({ assessment: next, statePath: path, recordedAt: "2026-12-12T02:00:00.000Z" });
+    const missions = readSelfEvolutionMissionState(path).missions;
+    assert.equal(missions[0].status, "superseded");
+    assert.equal(missions[0].supersededAt, "2026-12-12T02:00:00.000Z");
+    assert.equal(missions[1].status, "awaiting_ai_quota");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("cleans its unique atomic temporary directory after persisting a mission", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-temp-"));
+  try {
+    const path = join(root, "missions.json");
+    const result = recordSelfEvolutionMissionPlan({ assessment: fixture(), statePath: path });
+    assert.equal(result.recorded, true);
+    assert.equal(readdirSync(root).includes("missions.json"), true);
+    assert.equal(readdirSync(root).some(name => name.startsWith("missions.json.tmp-")), false);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

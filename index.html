@@ -1832,6 +1832,11 @@ body:has(#page-nexus.active) .main{padding-top:17px!important;padding-bottom:0!i
 <div class="card"><div class="eyebrow">OPEN REPORTS</div><div class="stat" id="intelOpenReports">—</div><div class="stat-label">Need review</div></div>
 </div><div id="intelligenceMessage" class="notice" aria-live="polite">Sign in with the authorized administrator account to load company data.</div>
 </div>
+<div class="panel intelligence-risk-review">
+  <div class="section-title"><div><h2>Operational Risk Review</h2><div class="small-text">Private diagnostic risks persisted on the intelligence-state branch. Decisions are SHA-guarded and recorded by an isolated GitHub workflow.</div></div><button class="btn secondary small" id="refreshIntelRiskReviewsBtn" type="button">Refresh risks</button></div>
+  <div id="intelRiskReviewStatus" class="notice" aria-live="polite">Risk review ledger has not been loaded.</div>
+  <div id="intelRiskReviewsList" class="grid" aria-live="polite"><div class="empty">Risk review records will appear after a successful refresh.</div></div>
+</div>
 <div class="panel intelligence-tasks">
 <div class="section-title"><div><h2>Collaboration Task Hub</h2><div class="small-text">A shared work queue for ChatGPT and MEHRAN INTELLIGENCE.</div></div><button class="btn secondary small" id="refreshIntelTasksBtn" type="button">Refresh tasks</button></div>
 <div id="intelTasksStatus" class="notice">Tasks are stored securely in MEHRAN MSH. Creating a task records and assigns it, it does not execute external actions.</div>
@@ -2000,7 +2005,7 @@ const AUTH_WORKER="https://mehran-msh-auth.mehran79mehran.workers.dev";
 const SOCIAL_API=AUTH_WORKER+"/social";
 const PI_CLIENT_ID="4BZbp3mqGZw_SL2lBu72C1AZi9FByyKa0TStJsmpl78";
 const SOCIAL_TOKEN_KEY="msh_social_token",SOCIAL_PROFILE_KEY="msh_social_local_profile",SOCIAL_POSTS_KEY="msh_social_local_posts",ADMIN_SESSION_KEY="msh_admin_session";
-let piUser=null,adminSessionRestoring=true,socialUser=null,socialSessionVerified=false,socialMePromise=null,localProfile=readJSON(SOCIAL_PROFILE_KEY,{}),posts=readJSON(SOCIAL_POSTS_KEY,[]),projects=[],currentLanguage="en",authMode="register",draftFiles=[];
+let piUser=null,adminSessionRestoring=true,socialUser=null,socialSessionVerified=false,socialMePromise=null,riskReviewCapability="",riskReviewCapabilityExpiresAt=0,localProfile=readJSON(SOCIAL_PROFILE_KEY,{}),posts=readJSON(SOCIAL_POSTS_KEY,[]),projects=[],currentLanguage="en",authMode="register",draftFiles=[];
 let profileTab="posts",profileData=null;
 function $(id){return document.getElementById(id)}
 function readJSON(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
@@ -3194,7 +3199,7 @@ message.textContent="Company data could not be loaded: "+error.message+". Sign i
 message.className="notice warn";
 $("intelligenceProjectsList").textContent="Project information is unavailable until the protected session is restored.";
 $("intelProjects").textContent=$("intelUsers").textContent=$("intelActiveUsers").textContent=$("intelOpenReports").textContent="—";
-}finally{$("refreshIntelligenceBtn").disabled=false;loadIntelligenceTasks()}
+}finally{$("refreshIntelligenceBtn").disabled=false;loadIntelligenceTasks();loadIntelligenceRiskReviews()}
 }
 
 async function loadIntelligencePlanHistory(){
@@ -3461,6 +3466,79 @@ finally{button.disabled=false}
 }
 $("intelMissionForm")?.addEventListener("submit",submitIntelligenceMission);
 
+async function getRiskReviewCapability(){
+ const now=Date.now();
+ if(riskReviewCapability && riskReviewCapabilityExpiresAt>now+15000)return riskReviewCapability;
+ const session=await api("/intelligence/risk-review/session",{method:"POST",body:"{}"});
+ if(typeof session.capability!=="string"||!session.capability)throw new Error("The risk-review access capability was not issued.");
+ riskReviewCapability=session.capability;
+ riskReviewCapabilityExpiresAt=now+Math.max(30,Number(session.expiresIn||300)-15)*1000;
+ return riskReviewCapability;
+}
+async function loadIntelligenceRiskReviews(){
+ const status=$("intelRiskReviewStatus"),list=$("intelRiskReviewsList");
+ if(!status||!list)return;
+ status.textContent="Loading the private operational risk ledger...";
+ status.className="notice";
+ try{
+  const capability=await getRiskReviewCapability();
+  const data=await api("/intelligence/risk-review",{headers:{Authorization:"Bearer "+capability}});
+  renderIntelligenceRiskReviews(data.records||[]);
+  status.textContent=(data.records||[]).length+" risk records loaded from the private GitHub state branch.";
+  status.className="notice success";
+ }catch(error){
+  status.textContent="Risk review ledger unavailable: "+error.message;
+  status.className="notice warn";
+  list.innerHTML='<div class="empty">The private risk ledger could not be loaded. Existing records have not been changed.</div>';
+ }
+}
+function renderIntelligenceRiskReviews(records){
+ const list=$("intelRiskReviewsList");if(!list)return;
+ if(!records.length){list.innerHTML='<div class="empty">No operational risk records are currently persisted.</div>';return}
+ const labels={review_required:"Review required",acknowledged:"Acknowledged",accepted_risk:"Accepted risk",mitigated:"Mitigated",dismissed:"Dismissed",resolved:"Resolved"};
+ const choices={
+  review_required:["acknowledged","accepted_risk","mitigated","dismissed","resolved"],
+  acknowledged:["accepted_risk","mitigated","dismissed","resolved"],
+  accepted_risk:["mitigated","dismissed","resolved"],
+  mitigated:[],dismissed:[],resolved:[]
+ };
+ list.innerHTML=records.map(record=>{
+  const options=choices[record.status]||[];
+  const actions=options.length?'<div class="field"><label>Disposition</label><select data-risk-decision>'+options.map(value=>'<option value="'+value+'">'+escapeHTML(labels[value])+'</option>').join("")+'</select></div><div class="field"><label>Review rationale</label><textarea data-risk-rationale rows="2" minlength="8" maxlength="1000" placeholder="Explain the review decision (8–1000 characters)..."></textarea></div><button class="btn secondary small" type="button" data-risk-review-submit="'+escapeHTML(record.id)+'">Submit review decision</button>':'<div class="small-text">No further disposition is available from this status. A new diagnostic base SHA may reopen a resolved, dismissed or mitigated risk.</div>';
+  const review=record.reviewedAt?'<div class="small-text">Last reviewed: '+escapeHTML(record.reviewedAt)+' · '+escapeHTML(record.reviewedBy||"")+'</div>':"";
+  const rationale=record.reviewRationale?'<div class="notice">'+escapeHTML(record.reviewRationale)+'</div>':"";
+  const evidence=(record.evidence||[]).map(item=>'<div class="notice"><div class="small-text">Observed: '+escapeHTML(item.observedAt||"—")+' · D1 use confirmed: '+(item.confirmedD1Use?"Yes":"No")+'</div><div>'+escapeHTML(item.detail||"No additional diagnostic detail was recorded.")+'</div></div>').join("");
+  return '<article class="card" data-risk-review-card="'+escapeHTML(record.id)+'"><div class="eyebrow">'+escapeHTML(labels[record.status]||record.status)+'</div><h3>'+escapeHTML(record.riskCode||"Operational risk")+'</h3><p>Source: '+escapeHTML(record.sourcePath||"—")+'</p><div class="small-text">Occurrences: '+Number(record.occurrences||0)+' · Latest diagnostic SHA: <code>'+escapeHTML(record.latestBaseSha||"")+'</code></div>'+review+rationale+evidence+actions+'</article>';
+ }).join("");
+}
+async function submitIntelligenceRiskReview(button){
+ const card=button.closest("[data-risk-review-card]");
+ const status=$("intelRiskReviewStatus");
+ const riskId=button.dataset.riskReviewSubmit;
+ const decision=card?.querySelector("[data-risk-decision]")?.value||"";
+ const rationale=card?.querySelector("[data-risk-rationale]")?.value.trim()||"";
+ const sha=card?.querySelector(".small-text code")?.textContent.trim()||"";
+ if(!riskId||!decision||! /^[a-f0-9]{40}$/.test(sha)||rationale.length<8||rationale.length>1000){
+  status.textContent="Choose a valid disposition and enter an 8–1000 character rationale.";
+  status.className="notice warn";return;
+ }
+ button.disabled=true;status.textContent="Dispatching the SHA-guarded review request...";status.className="notice";
+ try{
+  const capability=await getRiskReviewCapability();
+  const result=await api("/intelligence/risk-review/disposition",{method:"POST",headers:{Authorization:"Bearer "+capability},body:JSON.stringify({riskId,decision,expectedBaseSha:sha,rationale})});
+  status.textContent=result.message||"Review request dispatched. Refresh after the workflow completes to verify the persisted decision.";
+  status.className="notice success";
+ }catch(error){
+  status.textContent="Review request was not dispatched: "+error.message;
+  status.className="notice warn";
+ }finally{button.disabled=false}
+}
+$("refreshIntelRiskReviewsBtn")?.addEventListener("click",loadIntelligenceRiskReviews);
+document.addEventListener("click",event=>{
+ const target=event.target instanceof Element?event.target:null;
+ const button=target?.closest("[data-risk-review-submit]");
+ if(button){event.preventDefault();submitIntelligenceRiskReview(button)}
+});
 async function loadIntelligenceTasks(){
 const status=$("intelTasksStatus"),list=$("intelTasksList");
 if(!status||!list)return;

@@ -6,7 +6,7 @@ const ALLOWED_ROOT_FILES = new Set(["index.html","social.html","nexus.html","ai.
 const ALLOWED_PREFIXES = Object.freeze(["scripts/","src/","pages/","components/","modules/","social/","nexus/","ai/","music-studio/","studio/","assets/js/","assets/css/","public/js/","public/css/"]);
 const FORBIDDEN_PATH = /(?:^|\/)(?:\.env[^/]*|[^/]*(?:secret|credential|wallet|private[-_]?key|private[-_]?data|user[-_]?data|account[-_]?data)[^/]*|private(?:\.|\/$|$)|node_modules|\.github(?:\/|$)|vendor|dist|build|coverage|\.git|\.next|\.cache|migrations?|[^/]*(?:deploy|release|publish)[^/]*)\/?/i;
 const FORBIDDEN_PATCH_PATH = /(?:^|\/)(?:wrangler[^/]*|(?:auth|security|identity|wallet|payments?|transactions?|credentials?)(?:[-_.][^/]*)?)\/?/i;
-const PROTECTED_CONTROL_PLANE = /^scripts\/intelligence-(?:agent|capabilities|patch-policy|patch-apply|patch-artifact|patch-generation(?:-service)?|private-patch-store|proposal-pr-runner|proposal-pr-integrity|ai-policy|ai-budget-policy|checkpoint|mission-generator-policy|self-improvement)\.mjs$/i;
+const PROTECTED_CONTROL_PLANE = /^scripts\/intelligence-(?:agent|capabilities|patch-policy|patch-apply|patch-artifact|patch-generation(?:-service)?|private-patch-store|proposal-pr-runner|proposal-pr-integrity|ai-policy|ai-budget-policy|checkpoint|mission-generator-policy|self-improvement|html-inline-script-validator)\.mjs$/i;
 const PROTECTED_RECOVERY_SUPERVISOR = /^scripts\/intelligence-recovery-supervisor(?:\.test)?\.cjs$/i;
 const PROTECTED_QUALITY_GATE = /^scripts\/quality-check\.py$/i;
 const AUTONOMY_DIAGNOSTIC_REPAIR_TARGETS = new Set([
@@ -22,7 +22,7 @@ export function isTestSourcePath(path) {
   if (typeof path !== "string") return false;
   const segments = path.split("/");
   const filename = segments.at(-1) || "";
-  const extension = [".mjs", ".cjs", ".js", ".py", ".json"].some(ext => filename.toLowerCase().endsWith(ext));
+  const extension = [".mjs", ".cjs", ".js", ".jsx", ".ts", ".tsx", ".py", ".json", ".html", ".css"].some(ext => filename.toLowerCase().endsWith(ext));
   const stem = extension ? filename.slice(0, filename.lastIndexOf(".")) : "";
   return segments.some(segment => /^(?:__tests__|tests?|test[-_].*)$/i.test(segment)) ||
     /^test[-_]/i.test(stem) ||
@@ -79,12 +79,38 @@ export function validatePatchProposal(input) {
 }
 
 export function isAllowedAIPatchTarget(path) {
-  return typeof path === "string" &&
-    /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path) &&
-    !path.split("/").includes("..") &&
-    !isTestSourcePath(path) &&
-    (AUTONOMY_DIAGNOSTIC_REPAIR_TARGETS.has(path) || !/^scripts\/intelligence-/i.test(path)) &&
-    isAllowedPatchPath(path);
+  if (typeof path !== "string" ||
+      !/\.(?:mjs|js|cjs|py|json)$/i.test(path) ||
+      !isAllowedPatchPath(path) || isTestSourcePath(path) ||
+      path.split("/").some(part => !part || part === "." || part === "..")) return false;
+  const scriptTarget = /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path) &&
+    (AUTONOMY_DIAGNOSTIC_REPAIR_TARGETS.has(path) || !/^scripts\/intelligence-/i.test(path));
+  const applicationTarget = /^(?:src|pages|components|modules|social|nexus|ai|music-studio|studio|assets\/js|public\/js)\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path);
+  return scriptTarget || applicationTarget;
+}
+
+export function isSafeRelativeImportSpecifier(value) {
+  return typeof value === "string" && value.length > 2 && value.length <= 180 &&
+    /^(?:\.\.\/|\.\/)/.test(value) &&
+    /^[^\u0000-\u001f\u007f]+$/u.test(value) && !value.includes("\\") &&
+    !value.includes("\"") && !value.includes("'") &&
+    !value.split("/").some((part, index) => !part || (part === "." && index !== 0));
+}
+
+export function isSafePythonImportSpecifier(value, relativeImport = false) {
+  if (typeof value !== "string" || value.length < (relativeImport ? 2 : 1) || value.length > 180) return false;
+  return relativeImport
+    ? /^\.+[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(value)
+    : /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(value);
+}
+
+export function isAllowedUIAIPatchTarget(path) {
+  if (typeof path !== "string" || !/\.(?:html|css)$/i.test(path) ||
+      !isAllowedPatchPath(path) || isTestSourcePath(path)) return false;
+  const allowedUiPath = /^(?:pages|components|modules|social|nexus|ai|music-studio|studio|assets\/(?:js|css)|public\/(?:js|css))\/[A-Za-z0-9_./-]+\.(?:html|css)$/i.test(path);
+  const allowedRootPage = new Set(["index.html","social.html","nexus.html","ai.html","services.html","music-studio.html"]).has(path);
+  return (allowedUiPath || allowedRootPage) &&
+    !path.split("/").some(part => !part || part === "." || part === "..");
 }
 
 export function isAllowedAutonomyDiagnosticRepairTarget(path) {

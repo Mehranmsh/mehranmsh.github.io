@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -52,12 +52,132 @@ test("syntax diagnostics require one exact allowlisted JavaScript target", () =>
     base_sha: sha
   });
   assert.equal(validateGithubNativeTask(valid).valid, true);
+  const python = createGithubNativeTask({
+    id: "python-syntax-task", idempotency_key: "python-syntax-idem",
+    title: "Verify Python syntax target",
+    objective: "Verify the exact Python source file reported by diagnosis.",
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["src/module.py"], diagnostic: {
+      rootCauseKey: "python_source_syntax", findingCodes: ["critical_source_syntax_invalid"],
+      severity: "high", targetPath: "src/module.py", digest: "e".repeat(64)
+    }},
+    base_sha: sha
+  });
+  assert.equal(validateGithubNativeTask(python).valid, true);
   assert.throws(() => createGithubNativeTask({ ...valid, id: "bad-syntax", idempotency_key: "bad-syntax-idem",
     payload: { ...valid.payload, diagnostic: { ...valid.payload.diagnostic, targetPath: "scripts/other.mjs" } }
   }), /invalid_exact_diagnostic_target_path/);
   assert.throws(() => createGithubNativeTask({ ...valid, id: "missing-syntax", idempotency_key: "missing-syntax-idem",
     payload: { ...valid.payload, diagnostic: { ...valid.payload.diagnostic, targetPath: undefined } }
   }), /invalid_exact_diagnostic_target_path/);
+});
+
+test("relative JavaScript and Python import diagnostics preserve exact safe specifiers", () => {
+  const cases = [
+    ["js-import", "src/app.mjs", "relative_import_target_missing", "../missing.mjs"],
+    ["py-relative-import", "src/package/module.py", "python_relative_import_target_missing", ".missing"],
+    ["py-absolute-import", "scripts/tool.py", "python_absolute_import_target_missing", "package.missing"]
+  ];
+  for (const [id, targetPath, code, missingSpecifier] of cases) {
+    const valid = createGithubNativeTask({
+      id, idempotency_key: id, title: "Verify exact import evidence",
+      objective: "Inspect one exact import reference from diagnosis.",
+      action_type: "diagnostic_finding_inspection",
+      payload: { paths: [targetPath], diagnostic: {
+        rootCauseKey: code, findingCodes: [code], severity: "high",
+        targetPath, missingSpecifier, digest: "b".repeat(64)
+      }},
+      base_sha: sha
+    });
+    assert.equal(validateGithubNativeTask(valid).valid, true, code);
+    assert.throws(() => createGithubNativeTask({
+      ...valid, id: id + "-unsafe", idempotency_key: id + "-unsafe",
+      payload: { ...valid.payload, diagnostic: {
+        ...valid.payload.diagnostic, missingSpecifier: "../bad\"module"
+      }}
+    }), /invalid_exact_import_target_evidence/);
+  }
+});
+
+test("JSON diagnostics accept one exact JSON source target", () => {
+  const valid = createGithubNativeTask({
+    id: "json-evidence", idempotency_key: "json-evidence",
+    title: "Verify exact JSON diagnostic evidence",
+    objective: "Inspect the exact JSON file identified by repository diagnosis.",
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/settings.json"], diagnostic: {
+      rootCauseKey: "json_parse", findingCodes: ["repository_json_invalid"],
+      severity: "high", targetPath: "scripts/settings.json", digest: "a".repeat(64)
+    }},
+    base_sha: sha
+  });
+  assert.equal(validateGithubNativeTask(valid).valid, true);
+  assert.throws(() => createGithubNativeTask({
+    ...valid, id: "bad-json-target", idempotency_key: "bad-json-target",
+    payload: { ...valid.payload, paths: ["scripts/settings.mjs"],
+      diagnostic: { ...valid.payload.diagnostic, targetPath: "scripts/settings.mjs" } }
+  }), /invalid_json_target_path/);
+});
+
+test("HTML and CSS diagnostic evidence accepts exact source extensions", () => {
+  const cases = [
+    {
+      id: "css-evidence", code: "css_asset_target_missing",
+      targetPath: "assets/css/main.css",
+      extra: { referencedTargetPath: "assets/images/missing.svg", referenceSource: "../images/missing.svg", referenceKind: "url", referenceIndex: 1 }
+    },
+    {
+      id: "html-media-evidence", code: "html_media_target_missing",
+      targetPath: "pages/home.html",
+      extra: { referencedTargetPath: "pages/images/missing.png", referenceSource: "./images/missing.png", referenceTag: "img", referenceAttribute: "src", referenceIndex: 1 }
+    },
+    {
+      id: "html-script-evidence", code: "html_script_target_missing",
+      targetPath: "pages/home.html",
+      extra: { referencedTargetPath: "pages/js/missing.js", referenceSource: "./js/missing.js", referenceIndex: 1 }
+    },
+    {
+      id: "inline-script-evidence", code: "embedded_html_script_syntax_invalid",
+      targetPath: "pages/home.html",
+      extra: { inlineScriptIndex: 1, inlineScriptSha256: "b".repeat(64), scriptModule: false }
+    }
+  ];
+  for (const item of cases) {
+    const valid = createGithubNativeTask({
+      id: item.id, idempotency_key: item.id, title: "Verify exact HTML or CSS evidence",
+      objective: "Validate a path-scoped HTML or CSS diagnostic evidence record.",
+      action_type: "diagnostic_finding_inspection",
+      payload: { paths: [item.targetPath], diagnostic: {
+        rootCauseKey: item.code, findingCodes: [item.code], severity: "high",
+        targetPath: item.targetPath, digest: "c".repeat(64), ...item.extra
+      }},
+      base_sha: sha
+    });
+    assert.equal(validateGithubNativeTask(valid).valid, true, item.code);
+  }
+});
+
+test("CSS diagnostics require a typed import or url reference", () => {
+  const base = {
+    id: "css-kind", idempotency_key: "css-kind", title: "Verify CSS reference kind",
+    objective: "Inspect one exact CSS asset reference.", action_type: "diagnostic_finding_inspection",
+    base_sha: sha,
+    payload: { paths: ["assets/css/main.css"], diagnostic: {
+      rootCauseKey: "css_asset_target_missing", findingCodes: ["css_asset_target_missing"],
+      severity: "high", targetPath: "assets/css/main.css",
+      referencedTargetPath: "assets/css/theme.css", referenceSource: "./theme.css",
+      referenceIndex: 1, referenceKind: "import", digest: "b".repeat(64)
+    }}
+  };
+  assert.equal(validateGithubNativeTask(createGithubNativeTask(base)).valid, true);
+  assert.throws(() => createGithubNativeTask({
+    ...base, id: "css-no-kind", idempotency_key: "css-no-kind",
+    payload: { ...base.payload, diagnostic: { ...base.payload.diagnostic, referenceKind: undefined } }
+  }), /invalid_css_reference_kind/);
+  assert.throws(() => createGithubNativeTask({
+    ...base, id: "css-bad-kind", idempotency_key: "css-bad-kind",
+    payload: { ...base.payload, diagnostic: { ...base.payload.diagnostic, referenceKind: "script" } }
+  }), /invalid_css_reference_kind/);
 });
 
 test("diagnostic queue preserves only the explicit isolated test-authoring failure code", () => {
@@ -88,6 +208,118 @@ test("enqueue is idempotent across queue states", () => isolated(() => {
   assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 1, leased: 0, completed: 0, failed: 0 });
 }));
 
+test("preferred task claim skips older queued tasks without consuming them", () => isolated(() => {
+  enqueueGithubNativeTask(task({ id: "older-task", idempotency_key: "older-idem" }));
+  enqueueGithubNativeTask(task({ id: "current-task", idempotency_key: "current-idem" }));
+  const claim = claimNextGithubNativeTask({ baseSha: sha, taskId: "current-task" });
+  assert.equal(claim.task.id, "current-task");
+  assert.deepEqual(readdirSync("intelligence/github-native/tasks/queued"), ["older-task.json"]);
+  assert.deepEqual(readdirSync("intelligence/github-native/tasks/leased"), ["current-task.json"]);
+  assert.throws(() => claimNextGithubNativeTask({ taskId: "../invalid" }), /invalid_task_identity/);
+}));
+
+test("a competing claimant never replaces an already-published lease", () => isolated(() => {
+  const original = task();
+  enqueueGithubNativeTask(original);
+  const queuedPath = "intelligence/github-native/tasks/queued/task-001.json";
+  const leasedPath = "intelligence/github-native/tasks/leased/task-001.json";
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  const winner = {
+    ...original, status: "leased", attempts: 1, lease_token: "worker-a-token",
+    lease_started_at: new Date().toISOString(),
+    lease_expires_at: new Date(Date.now() + 60_000).toISOString()
+  };
+  writeFileSync(leasedPath, JSON.stringify(winner));
+  const competingClaim = claimNextGithubNativeTask({ baseSha: sha });
+  assert.equal(competingClaim, null);
+  const persistedLease = JSON.parse(readFileSync(leasedPath, "utf8"));
+  assert.equal(persistedLease.lease_token, "worker-a-token");
+  assert.equal(persistedLease.attempts, 1);
+  assert.equal(existsSync(queuedPath), false);
+  assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 1, completed: 0, failed: 0 });
+}));
+
+test("stale-base retirement does not publish a terminal failure over an active lease", () => isolated(() => {
+  const original = task({ base_sha: "b".repeat(40) });
+  enqueueGithubNativeTask(original);
+  const leasePath = "intelligence/github-native/tasks/leased/task-001.json";
+  writeFileSync(leasePath, JSON.stringify({
+    ...original, status: "leased", attempts: 1, lease_token: "active-worker",
+    lease_expires_at: new Date(Date.now() + 60_000).toISOString()
+  }));
+  assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
+  assert.equal(existsSync("intelligence/github-native/tasks/failed/task-001.json"), false);
+  assert.equal(JSON.parse(readFileSync(leasePath, "utf8")).lease_token, "active-worker");
+  assert.equal(existsSync("intelligence/github-native/tasks/queued/task-001.json"), false);
+}));
+
+test("invalid-task retirement does not publish a terminal failure over an active lease", () => isolated(() => {
+  const original = task();
+  enqueueGithubNativeTask(original);
+  const queuedPath = "intelligence/github-native/tasks/queued/task-001.json";
+  const leasePath = "intelligence/github-native/tasks/leased/task-001.json";
+  const malformed = { ...original, requires_d1: true };
+  writeFileSync(queuedPath, JSON.stringify(malformed));
+  writeFileSync(leasePath, JSON.stringify({
+    ...original, status: "leased", attempts: 1, lease_token: "active-worker",
+    lease_expires_at: new Date(Date.now() + 60_000).toISOString()
+  }));
+  assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
+  assert.equal(existsSync("intelligence/github-native/tasks/failed/task-001.json"), false);
+  assert.equal(JSON.parse(readFileSync(leasePath, "utf8")).lease_token, "active-worker");
+  assert.equal(existsSync(queuedPath), false);
+}));
+
+test("stale-base retirement preserves an existing completed terminal record", () => isolated(() => {
+  const original = task({ base_sha: "b".repeat(40) });
+  enqueueGithubNativeTask(original);
+  const completedPath = "intelligence/github-native/tasks/completed/task-001.json";
+  writeFileSync(completedPath, JSON.stringify({
+    ...original, status: "completed", result: { success: true, evidence: { verified: true } }
+  }));
+  assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
+  assert.equal(existsSync("intelligence/github-native/tasks/failed/task-001.json"), false);
+  assert.equal(existsSync("intelligence/github-native/tasks/queued/task-001.json"), false);
+  assert.equal(JSON.parse(readFileSync(completedPath, "utf8")).status, "completed");
+}));
+
+test("invalid-task retirement preserves an existing failed terminal record", () => isolated(() => {
+  const original = task();
+  enqueueGithubNativeTask(original);
+  const queuedPath = "intelligence/github-native/tasks/queued/task-001.json";
+  const failedPath = "intelligence/github-native/tasks/failed/task-001.json";
+  writeFileSync(queuedPath, JSON.stringify({ ...original, requires_d1: true }));
+  writeFileSync(failedPath, JSON.stringify({
+    ...original, status: "failed", result: { success: false, error_code: "task_checks_failed" }
+  }));
+  assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
+  assert.equal(existsSync(queuedPath), false);
+  assert.equal(JSON.parse(readFileSync(failedPath, "utf8")).result.error_code, "task_checks_failed");
+  assert.equal(existsSync("intelligence/github-native/tasks/completed/task-001.json"), false);
+}));
+
+test("recovery retires a queued duplicate left after exclusive lease publication", () => isolated(() => {
+  const original = task();
+  enqueueGithubNativeTask(original);
+  const queuedPath = "intelligence/github-native/tasks/queued/task-001.json";
+  const leasedPath = "intelligence/github-native/tasks/leased/task-001.json";
+  const publishedLease = {
+    ...original, status: "leased", attempts: 1, lease_token: "published-before-crash",
+    lease_started_at: new Date().toISOString(),
+    lease_expires_at: new Date(Date.now() + 60_000).toISOString()
+  };
+  // Model process termination after the no-replace lease publish and before
+  // unlinking the queued source file.
+  writeFileSync(leasedPath, JSON.stringify(publishedLease));
+  assert.equal(existsSync(queuedPath), true);
+  assert.deepEqual(recoverExpiredGithubNativeTaskLeases({ now: Date.now() }), []);
+  assert.equal(existsSync(queuedPath), false);
+  const persisted = JSON.parse(readFileSync(leasedPath, "utf8"));
+  assert.equal(persisted.lease_token, "published-before-crash");
+  assert.equal(persisted.attempts, 1);
+  assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 1, completed: 0, failed: 0 });
+}));
+
 test("claim issues a bounded lease and only its token can complete", () => isolated(() => {
   enqueueGithubNativeTask(task());
   const claim = claimNextGithubNativeTask({ now: 1_800_000_000_000, leaseMs: 60_000 });
@@ -106,6 +338,69 @@ test("expired leases are retried then terminally failed at the attempt limit", (
   assert.deepEqual(recovered, [{ taskId: "task-001", status: "failed" }]);
   assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 0, completed: 0, failed: 1 });
   assert.equal(failGithubNativeTask("task-001", claim.lease_token, "late_failure").reason, "lease_not_found");
+}));
+
+test("an expired worker lease cannot write a late completion and is safely reclaimed", () => isolated(() => {
+  enqueueGithubNativeTask(task());
+  const claimedAt = Date.now() - 60_000;
+  const firstClaim = claimNextGithubNativeTask({ now: claimedAt, leaseMs: 30_000 });
+  assert.equal(firstClaim.task.status, "leased");
+  const late = completeGithubNativeTask("task-001", firstClaim.lease_token, {
+    success: true, evidence: { verified: true, baseSha: sha }
+  });
+  assert.deepEqual(late, { updated: false, reason: "lease_expired" });
+  const recovered = recoverExpiredGithubNativeTaskLeases({ now: Date.now() });
+  assert.deepEqual(recovered, [{ taskId: "task-001", status: "queued" }]);
+  assert.deepEqual(readdirSync("intelligence/github-native/tasks/leased"), []);
+  assert.deepEqual(readdirSync("intelligence/github-native/tasks/queued"), ["task-001.json"]);
+  const recoveredTask = JSON.parse(readFileSync("intelligence/github-native/tasks/queued/task-001.json", "utf8"));
+  assert.equal(recoveredTask.status, "queued");
+  assert.equal(recoveredTask.attempts, 1);
+  assert.equal(recoveredTask.lease_token, null);
+  const secondClaim = claimNextGithubNativeTask({ now: Date.now(), leaseMs: 60_000 });
+  assert.notEqual(secondClaim.lease_token, firstClaim.lease_token);
+  assert.equal(completeGithubNativeTask("task-001", firstClaim.lease_token, {
+    success: true, evidence: { verified: true, baseSha: sha }
+  }).reason, "lease_token_mismatch");
+  assert.equal(completeGithubNativeTask("task-001", secondClaim.lease_token, {
+    success: true, evidence: { verified: true, baseSha: sha }
+  }).updated, true);
+}));
+
+test("recovery retires a stale lease when an identical queued destination survived interruption", () => isolated(() => {
+  enqueueGithubNativeTask(task());
+  const claim = claimNextGithubNativeTask({ now: 1_800_000_000_000, leaseMs: 30_000 });
+  const leasedPath = "intelligence/github-native/tasks/leased/task-001.json";
+  const queuedPath = "intelligence/github-native/tasks/queued/task-001.json";
+  const leased = JSON.parse(readFileSync(leasedPath, "utf8"));
+  writeFileSync(queuedPath, JSON.stringify({
+    ...leased, status: "queued", lease_token: null, lease_expires_at: null,
+    last_error_code: "lease_expired"
+  }));
+  const recovered = recoverExpiredGithubNativeTaskLeases({ now: 1_800_000_100_000 });
+  assert.deepEqual(recovered, [{ taskId: "task-001", status: "queued" }]);
+  assert.deepEqual(readdirSync("intelligence/github-native/tasks/leased"), []);
+  const queued = JSON.parse(readFileSync(queuedPath, "utf8"));
+  assert.equal(queued.status, "queued");
+  assert.equal(queued.attempts, claim.task.attempts);
+}));
+
+test("a terminal record cannot be overwritten by a late conflicting lease outcome", () => isolated(() => {
+  const valid = task();
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  mkdirSync("intelligence/github-native/tasks/completed", { recursive: true });
+  writeFileSync("intelligence/github-native/tasks/leased/task-001.json", JSON.stringify({
+    ...valid, status: "leased", lease_token: "late-worker",
+    lease_expires_at: new Date(Date.now() + 60_000).toISOString()
+  }));
+  writeFileSync("intelligence/github-native/tasks/completed/task-001.json", JSON.stringify({
+    ...valid, status: "completed", result: { success: true }
+  }));
+  const lateFailure = failGithubNativeTask("task-001", "late-worker", "late_error");
+  assert.deepEqual(lateFailure, {
+    updated: false, reason: "terminal_record_exists", terminalStatus: "completed"
+  });
+  assert.equal(existsSync("intelligence/github-native/tasks/failed/task-001.json"), false);
 }));
 
 test("queue refuses oversized results and malformed task identity", () => isolated(() => {
@@ -130,6 +425,28 @@ test("an interrupted atomic claim is recovered instead of stranded in leased sta
   assert.equal(claimNextGithubNativeTask({ now: 1_800_000_000_000 }).task.status, "leased");
 }));
 
+test("lease recovery preserves a lease when a conflicting terminal record exists", () => isolated(() => {
+  const valid = task();
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  mkdirSync("intelligence/github-native/tasks/completed", { recursive: true });
+  const leasedPath = "intelligence/github-native/tasks/leased/task-001.json";
+  const completedPath = "intelligence/github-native/tasks/completed/task-001.json";
+  writeFileSync(leasedPath, JSON.stringify({
+    ...valid, status: "leased", lease_token: "still-owned",
+    lease_expires_at: new Date(Date.now() + 60_000).toISOString()
+  }));
+  writeFileSync(completedPath, JSON.stringify({
+    ...valid, idempotency_key: "different-operation",
+    status: "completed", result: { success: true }
+  }));
+  assert.deepEqual(recoverExpiredGithubNativeTaskLeases({ now: Date.now() }), [
+    { taskId: "task-001", status: "recovery_conflict" }
+  ]);
+  assert.equal(existsSync(leasedPath), true);
+  assert.equal(JSON.parse(readFileSync(leasedPath, "utf8")).lease_token, "still-owned");
+  assert.equal(existsSync(completedPath), true);
+}));
+
 test("a terminal record wins over a stale duplicate lease", () => isolated(() => {
   const valid = task();
   mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
@@ -143,4 +460,133 @@ test("a terminal record wins over a stale duplicate lease", () => isolated(() =>
   assert.deepEqual(recoverExpiredGithubNativeTaskLeases({ now: 1_800_000_000_000 }), []);
   assert.equal(githubNativeTaskQueueSummary().completed, 1);
   assert.equal(githubNativeTaskQueueSummary().queued, 0);
+}));
+
+test("HTML control diagnostics require one exact safe control identity and source hash", () => {
+  const valid = task({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["pages/form.html"], diagnostic: {
+      rootCauseKey: "finding:html_control_accessible_name_missing",
+      findingCodes: ["html_control_accessible_name_missing"], severity: "medium",
+      targetPath: "pages/form.html", controlIndex: 2, controlTag: "input",
+      controlId: "email", controlSourceSha256: "c".repeat(64), digest: "d".repeat(64)
+    }}
+  });
+  assert.equal(validateGithubNativeTask(valid).valid, true);
+  assert.throws(() => task({
+    action_type: "diagnostic_finding_inspection",
+    payload: { ...valid.payload, diagnostic: { ...valid.payload.diagnostic, controlIndex: 0 } }
+  }), /incomplete_html_control_evidence/);
+  assert.throws(() => task({
+    action_type: "diagnostic_finding_inspection",
+    payload: { ...valid.payload, diagnostic: { ...valid.payload.diagnostic, controlTag: "script" } }
+  }), /incomplete_html_control_evidence/);
+});
+
+test("stale-base queued tasks are retired without consuming the fresh task claim", () => isolated(() => {
+  const stale = task({
+    id: "a-stale", idempotency_key: "a-stale",
+    base_sha: "b".repeat(40)
+  });
+  const current = task({
+    id: "z-current", idempotency_key: "z-current"
+  });
+  enqueueGithubNativeTask(stale);
+  enqueueGithubNativeTask(current);
+  const claim = claimNextGithubNativeTask({ baseSha: sha });
+  assert.equal(claim.task.id, "z-current");
+  const failed = JSON.parse(readFileSync("intelligence/github-native/tasks/failed/a-stale.json", "utf8"));
+  assert.equal(failed.last_error_code, "task_base_sha_stale");
+  assert.equal(failed.stale_against_base_sha, sha);
+  assert.equal(githubNativeTaskQueueSummary().queued, 0);
+  assert.equal(githubNativeTaskQueueSummary().leased, 1);
+  assert.deepEqual(readdirSync("intelligence/github-native/tasks/queued"), []);
+  assert.deepEqual(readdirSync("intelligence/github-native/tasks/leased"), ["z-current.json"]);
+  assert.deepEqual(readdirSync("intelligence/github-native/tasks/failed"), ["a-stale.json"]);
+}));
+
+test("legacy operational risk tasks accept only fixed read-only file scopes", () => {
+  const valid = createGithubNativeTask({
+    id: "risk-task", idempotency_key: "risk-idem", title: "Inspect legacy D1 binding",
+    objective: "Read-only inspection of a fixed legacy configuration risk.",
+    action_type: "inspect_legacy_operational_risk",
+    payload: { riskCode: "legacy_worker_d1_binding_configured", path: "wrangler.jsonc" },
+    base_sha: sha
+  });
+  assert.equal(validateGithubNativeTask(valid).valid, true);
+  assert.throws(() => createGithubNativeTask({
+    ...valid, id: "risk-unsafe", idempotency_key: "risk-unsafe",
+    payload: { riskCode: "legacy_worker_d1_binding_configured", path: "worker.js" }
+  }), /invalid_legacy_operational_risk_scope/);
+  assert.throws(() => createGithubNativeTask({
+    ...valid, id: "risk-extra", idempotency_key: "risk-extra",
+    payload: { ...valid.payload, mutation: true }
+  }), /invalid_legacy_operational_risk_scope/);
+});
+
+
+test("idempotent enqueue retries only transient executor failures within attempt budget", () => isolated(() => {
+  const original = task({ max_attempts: 2 });
+  enqueueGithubNativeTask(original);
+  const firstClaim = claimNextGithubNativeTask({ baseSha: sha });
+  assert.equal(firstClaim.task.attempts, 1);
+  assert.equal(failGithubNativeTask(original.id, firstClaim.lease_token, "executor_error", "temporary runner fault").updated, true);
+
+  const retry = enqueueGithubNativeTask(original);
+  assert.equal(retry.created, true);
+  assert.equal(retry.retried, true);
+  const queuedPath = "intelligence/github-native/tasks/queued/task-001.json";
+  const queued = JSON.parse(readFileSync(queuedPath, "utf8"));
+  assert.equal(queued.status, "queued");
+  assert.equal(queued.attempts, 1);
+  assert.equal(queued.retry_history.length, 1);
+  assert.equal(queued.retry_history[0].error_code, "executor_error");
+
+  const secondClaim = claimNextGithubNativeTask({ baseSha: sha });
+  assert.equal(secondClaim.task.attempts, 2);
+  assert.equal(failGithubNativeTask(original.id, secondClaim.lease_token, "executor_error", "second runner fault").updated, true);
+  const exhausted = enqueueGithubNativeTask(original);
+  assert.equal(exhausted.created, false);
+  assert.equal(exhausted.status, "failed");
+  assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 0, completed: 0, failed: 1 });
+}));
+
+test("idempotent enqueue never retries failed checks or stale-base terminal records", () => isolated(() => {
+  const original = task({ max_attempts: 2 });
+  enqueueGithubNativeTask(original);
+  const claim = claimNextGithubNativeTask({ baseSha: sha });
+  assert.equal(failGithubNativeTask(original.id, claim.lease_token, "task_checks_failed", "verified check failure").updated, true);
+  const duplicate = enqueueGithubNativeTask(original);
+  assert.equal(duplicate.created, false);
+  assert.equal(duplicate.status, "failed");
+  assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 0, completed: 0, failed: 1 });
+}));
+
+
+test("stale-base retirement preserves queued work when a conflicting lease-path record exists", () => isolated(() => {
+  const original = task({ base_sha: "b".repeat(40) });
+  enqueueGithubNativeTask(original);
+  const queuedPath = "intelligence/github-native/tasks/queued/task-001.json";
+  const leasePath = "intelligence/github-native/tasks/leased/task-001.json";
+  writeFileSync(leasePath, JSON.stringify({
+    ...original, idempotency_key: "different-owner", status: "leased",
+    lease_token: "conflicting-owner", lease_expires_at: new Date(Date.now() + 60_000).toISOString()
+  }));
+  assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
+  assert.equal(existsSync(queuedPath), true);
+  assert.equal(existsSync("intelligence/github-native/tasks/failed/task-001.json"), false);
+  assert.equal(JSON.parse(readFileSync(leasePath, "utf8")).lease_token, "conflicting-owner");
+}));
+
+test("invalid-task retirement preserves queued work when a malformed lease-path record exists", () => isolated(() => {
+  const original = task();
+  enqueueGithubNativeTask(original);
+  const queuedPath = "intelligence/github-native/tasks/queued/task-001.json";
+  const leasePath = "intelligence/github-native/tasks/leased/task-001.json";
+  writeFileSync(queuedPath, JSON.stringify({ ...original, requires_d1: true }));
+  writeFileSync(leasePath, "{malformed");
+  assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
+  assert.equal(existsSync(queuedPath), true);
+  assert.equal(existsSync("intelligence/github-native/tasks/failed/task-001.json"), false);
+  assert.equal(readFileSync(leasePath, "utf8"), "{malformed");
 }));

@@ -1,4 +1,5 @@
 import { validatePatchProposal } from "./intelligence-patch-policy.mjs";
+import { validateCreateFileProposal } from "./intelligence-create-file-contract.mjs";
 
 function hex(bytes) {
   return [...new Uint8Array(bytes)].map(value => value.toString(16).padStart(2, "0")).join("");
@@ -7,6 +8,18 @@ async function digestText(value) {
   return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 }
 function canonicalArtifactFields(value) {
+  if (value.schemaVersion === 3 && value.operation === "create_file") {
+    return {
+      schemaVersion: 3,
+      operation: "create_file",
+      proposalId: value.proposalId,
+      createdAt: value.createdAt,
+      baseSha: value.baseSha,
+      targetPath: value.targetPath,
+      summary: value.summary,
+      createFile: value.createFile
+    };
+  }
   if (value.schemaVersion === 2) {
     return {
       schemaVersion: 2,
@@ -42,6 +55,42 @@ function validIdentity(input) {
     return { ok: false, code: "invalid_created_at" };
   }
   return { ok: true, createdAt };
+}
+
+async function createFile(input) {
+  const validated = validateCreateFileProposal({
+    ...input,
+    expectedBaseSha: input.baseSha
+  });
+  if (!validated.ok) return validated;
+  if (typeof input.summary !== "string" || input.summary.trim().length < 12 || input.summary.length > 500) {
+    return { ok: false, code: "invalid_summary" };
+  }
+  const identity = validIdentity(input);
+  if (!identity.ok) return identity;
+  const createFileRecord = {
+    ownerPath: validated.ownerPath,
+    ownerSha256: validated.ownerSha256,
+    referenceSource: validated.referenceSource,
+    referenceTag: validated.referenceTag,
+    referenceAttribute: validated.referenceAttribute,
+    referenceIndex: validated.referenceIndex,
+    ...(validated.referenceKind ? { referenceKind: validated.referenceKind } : {}),
+    ...(validated.inlineStyleIndex !== undefined ? { inlineStyleIndex: validated.inlineStyleIndex } : {}),
+    contentSha256: await digestText(validated.content),
+    content: validated.content
+  };
+  const artifact = canonicalArtifactFields({
+    schemaVersion: 3,
+    operation: "create_file",
+    proposalId: input.proposalId,
+    createdAt: identity.createdAt,
+    baseSha: validated.baseSha,
+    targetPath: validated.targetPath,
+    summary: input.summary.trim(),
+    createFile: createFileRecord
+  });
+  return { ok: true, artifact, artifactSha256: await digestText(JSON.stringify(artifact)) };
 }
 
 async function createSingle(input) {
@@ -122,6 +171,7 @@ export async function createPatchArtifactRecord(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return { ok: false, code: "invalid_input" };
   }
+  if (input.operation === "create_file") return createFile(input);
   return Array.isArray(input.files) ? createMulti(input) : createSingle(input);
 }
 
@@ -133,7 +183,40 @@ export async function verifyPatchArtifactRecord(record, expectedArtifactSha256) 
   const identity = validIdentity(record);
   if (!identity.ok) return { ok: false, code: "invalid_artifact_metadata" };
 
-  if (record.schemaVersion === 1) {
+  if (record.schemaVersion === 3 && record.operation === "create_file") {
+    const keys = Object.keys(record).sort();
+    const expectedKeys = ["baseSha", "createFile", "createdAt", "operation", "proposalId", "schemaVersion", "summary", "targetPath"].sort();
+    if (JSON.stringify(keys) !== JSON.stringify(expectedKeys)) return { ok: false, code: "artifact_schema_mismatch" };
+    const file = record.createFile;
+    const legacyFileKeys = "content,contentSha256,ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceSource,referenceTag";
+    const cssFileKeys = "content,contentSha256,ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceKind,referenceSource,referenceTag";
+    const inlineCssFileKeys = "content,contentSha256,inlineStyleIndex,ownerPath,ownerSha256,referenceAttribute,referenceIndex,referenceKind,referenceSource,referenceTag";
+    const fileKeys = file && typeof file === "object" && !Array.isArray(file)
+      ? Object.keys(file).sort().join(",") : "";
+    if (!file || typeof file !== "object" || Array.isArray(file) ||
+        ![legacyFileKeys, cssFileKeys, inlineCssFileKeys].includes(fileKeys) ||
+        typeof file.content !== "string" || await digestText(file.content) !== file.contentSha256) {
+      return { ok: false, code: "create_file_content_digest_mismatch" };
+    }
+    if (typeof record.summary !== "string" || record.summary.trim().length < 12 || record.summary.length > 500) {
+      return { ok: false, code: "invalid_summary" };
+    }
+    const validated = validateCreateFileProposal({
+      baseSha: record.baseSha,
+      expectedBaseSha: record.baseSha,
+      targetPath: record.targetPath,
+      content: file.content,
+      ownerPath: file.ownerPath,
+      ownerSha256: file.ownerSha256,
+      referenceSource: file.referenceSource,
+      referenceTag: file.referenceTag,
+      referenceAttribute: file.referenceAttribute,
+      referenceIndex: file.referenceIndex,
+      ...(file.referenceKind ? { referenceKind: file.referenceKind } : {}),
+      ...(file.inlineStyleIndex !== undefined ? { inlineStyleIndex: file.inlineStyleIndex } : {})
+    });
+    if (!validated.ok) return validated;
+  } else if (record.schemaVersion === 1) {
     const keys = Object.keys(record).sort();
     const expectedKeys = ["baseSha", "createdAt", "diff", "diffSha256", "proposalId", "schemaVersion", "summary", "targetPath"].sort();
     if (JSON.stringify(keys) !== JSON.stringify(expectedKeys)) return { ok: false, code: "artifact_schema_mismatch" };
@@ -191,6 +274,7 @@ export async function verifyPatchArtifactRecord(record, expectedArtifactSha256) 
     baseSha: record.baseSha,
     targetPath: record.targetPath,
     targetPaths: record.schemaVersion === 2 ? record.targetPaths : [record.targetPath],
+    operation: record.schemaVersion === 3 ? record.operation : "patch",
     artifactSha256: expectedArtifactSha256,
     diffSha256: record.diffSha256,
     mode: "verify_only"

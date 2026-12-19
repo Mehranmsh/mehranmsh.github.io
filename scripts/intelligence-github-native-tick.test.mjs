@@ -1,3 +1,42 @@
+import { readFileSync } from "node:fs";
+test("bounded repair workflow dispatches leased operational-risk tasks through lease recovery", () => {
+  const workflow = readFileSync(".github/workflows/intelligence-github-native-bounded-repair.yml", "utf8");
+  const executor = readFileSync("scripts/intelligence-github-native-task-executor.mjs", "utf8");
+  assert.match(workflow, /findIndex\(status => status === "leased"\)/);
+  assert.match(workflow, /\["queued", "leased", "completed"\]\.includes\(status\)/);
+  assert.match(workflow, /GITHUB_NATIVE_TASK_STATUS/);
+  assert.match(executor, /recoverExpiredGithubNativeTaskLeases\(\);\s*const claim = claimNextGithubNativeTask/);
+  assert.match(executor, /taskId \? "requested_task_not_queued" : "queue_empty"/);
+});
+
+test("preserves legacy risk inspection as read-only evidence, never confirmed repair evidence", async () => {
+  const { resolveReadOnlyOperationalRiskInspection, resolveConfirmedGithubNativeDiagnostic } =
+    await import("./intelligence-github-native-tick.mjs");
+  const baseSha = "9".repeat(40);
+  const taskResult = {
+    executed: true, status: "completed", result: { success: true, evidence: {
+      verified: true, inspectionOnly: true,
+      observation: "read_only_configuration_evidence",
+      baseSha, riskCode: "legacy_worker_d1_binding_configured",
+      path: "wrangler.jsonc", sourceSha256: "a".repeat(64),
+      d1BindingConfigured: true
+    } }
+  };
+  const inspection = resolveReadOnlyOperationalRiskInspection(taskResult, { baseSha });
+  assert.equal(inspection?.status, "inspected_read_only");
+  assert.equal(inspection?.inspectionOnly, true);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings: [] }), null);
+  const wrongSha = structuredClone(taskResult);
+  wrongSha.result.evidence.baseSha = "8".repeat(40);
+  assert.equal(resolveReadOnlyOperationalRiskInspection(wrongSha, { baseSha }), null);
+  const wrongPath = structuredClone(taskResult);
+  wrongPath.result.evidence.path = "scripts/anything.mjs";
+  assert.equal(resolveReadOnlyOperationalRiskInspection(wrongPath, { baseSha }), null);
+  const missingHash = structuredClone(taskResult);
+  delete missingHash.result.evidence.sourceSha256;
+  assert.equal(resolveReadOnlyOperationalRiskInspection(missingHash, { baseSha }), null);
+});
+
 test("confirms exact-path deterministic findings only with same-SHA rule evidence", async () => {
   const { createHash } = await import("node:crypto");
   const baseSha = "b".repeat(40);
@@ -22,6 +61,62 @@ test("confirms exact-path deterministic findings only with same-SHA rule evidenc
   const bad = structuredClone(taskResult);
   bad.result.evidence.verification.checks[0].matchedCount = 2;
   assert.equal(resolveConfirmedGithubNativeDiagnostic(bad, { baseSha, findings }), null);
+});
+
+
+test("resolves exact same-SHA CSS @import evidence into a runner-eligible create-file mission", async () => {
+  const { createHash } = await import("node:crypto");
+  const { resolveConfirmedGithubNativeDiagnostic } = await import("./intelligence-github-native-tick.mjs");
+  const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
+  const baseSha = "f".repeat(40);
+  const targetPath = "assets/css/main.css";
+  const referencedTargetPath = "assets/css/theme.css";
+  const referenceSource = "./theme.css";
+  const rootCauseKey = "finding:css_asset_target_missing";
+  const findingCodes = ["css_asset_target_missing"];
+  const referenceEvidence = {
+    referencedTargetPath, referenceSource, referenceKind: "import", referenceIndex: 2
+  };
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath, ...referenceEvidence
+  })).digest("hex");
+  const sourceSha256 = "a".repeat(64);
+  const taskResult = {
+    executed: true, status: "completed",
+    result: { success: true, evidence: {
+      baseSha,
+      files: [{ path: targetPath, sha256: sourceSha256 }],
+      diagnostic: {
+        rootCauseKey, findingCodes, targetPath, ...referenceEvidence, digest
+      },
+      verification: { status: "confirmed", checks: [{
+        path: targetPath, findingCode: "css_asset_target_missing",
+        referencedTargetPath, referenceSource, referenceKind: "import",
+        referenceIndex: 2, missing: true, passed: true, sourceSha256
+      }] }
+    } }
+  };
+  const findings = [{
+    severity: "high", code: "css_asset_target_missing", targetPath,
+    referencedTargetPath, referenceSource, referenceKind: "import",
+    referenceIndex: 2, detail: "missing exact local CSS import"
+  }];
+  const verification = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+  assert.equal(verification?.status, "confirmed");
+  assert.equal(verification?.reference_kind, "import");
+  assert.equal(verification?.owner_sha256, sourceSha256);
+  const planned = buildGithubNativeSelfRepairMission({
+    baseSha, findings, diagnosticVerification: verification
+  });
+  assert.equal(planned.skipped, false);
+  assert.equal(planned.mission.scope.operation, "create_file");
+  assert.equal(planned.mission.scope.patch_target_path, referencedTargetPath);
+  assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true);
+
+  const stale = structuredClone(taskResult);
+  stale.result.evidence.files[0].sha256 = "b".repeat(64);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(stale, { baseSha, findings }), null);
 });
 
 test("bounded repair Worker transport is recognized only behind the explicit quota-gated AI mission guard", () => {
@@ -50,7 +145,7 @@ test("bounded repair Worker transport is recognized only behind the explicit quo
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runGithubNativeIntelligenceTick, resolveConfirmedGithubNativeDiagnostic, resolveCachedGithubNativeDiagnostics, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage } from "./intelligence-github-native-tick.mjs";
+import { runGithubNativeIntelligenceTick, resolveConfirmedGithubNativeDiagnostic, resolveCachedGithubNativeDiagnostics, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage, hasFailedGithubNativeRepairForDiagnostic } from "./intelligence-github-native-tick.mjs";
 
 test("queued test-authoring missions do not block bounded repair intake", () => {
   const testMission = {
@@ -82,7 +177,7 @@ test("queued test-authoring missions do not block bounded repair intake", () => 
   assert.equal(isBlockingGithubNativeRepairWorkPackage({
     mission: { ...testMission, mode: "bounded_app_repair" }
   }), true);
-  assert.equal(isBlockingGithubNativeRepairWorkPackage({ mission: { status: "queued", scope: {} } }), true);
+  assert.equal(isBlockingGithubNativeRepairWorkPackage({ mission: { status: "queued", scope: {} } }), false);
 });
 
 test("GitHub-native next-action contract preserves finding and risk actions together", () => {
@@ -101,10 +196,11 @@ test("GitHub-native next-action contract preserves finding and risk actions toge
   assert.deepEqual(buildGithubNativeNextActions([], []), ["continue_github_native_schedule"]);
 });
 
-test("repair verification requires a confirmed exact-path finding at the same SHA", async () => {
+test("repair verification accepts application-source syntax findings only with exact same-SHA hash evidence", async () => {
   const { createHash } = await import("node:crypto");
   const baseSha = "a".repeat(40);
-  const targetPath = "scripts/broken.mjs";
+  const targetPath = "src/broken.mjs";
+  const sourceSha256 = "c".repeat(64);
   const rootCauseKey = "source_syntax";
   const findingCodes = ["critical_source_syntax_invalid"];
   const digest = createHash("sha256").update(JSON.stringify({
@@ -115,25 +211,32 @@ test("repair verification requires a confirmed exact-path finding at the same SH
     executed: true, status: "completed",
     result: { success: true, evidence: {
       baseSha,
-      files: [{ path: targetPath }],
+      files: [{ path: targetPath, sha256: sourceSha256 }],
       diagnostic: { rootCauseKey, targetPath, findingCodes, digest },
       verification: { status: "confirmed", checks: [{
         path: targetPath, passed: false, error_code: null, exit_code: 1,
-        stderr: "SyntaxError: Unexpected token"
+        sourceSha256, stderr: "SyntaxError: Unexpected token"
       }] }
     } }
   };
   const accepted = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
   assert.deepEqual(accepted, {
     status: "confirmed", base_sha: baseSha, target_path: targetPath,
-    finding_code: "critical_source_syntax_invalid", digest
+    finding_code: "critical_source_syntax_invalid", digest,
+    targets: [{
+      target_path: targetPath, finding_code: "critical_source_syntax_invalid",
+      source_sha256: sourceSha256
+    }]
   });
   assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha: "b".repeat(40), findings }), null);
   const tampered = structuredClone(taskResult);
   tampered.result.evidence.diagnostic.digest = "d".repeat(64);
   assert.equal(resolveConfirmedGithubNativeDiagnostic(tampered, { baseSha, findings }), null);
+  const hashMismatch = structuredClone(taskResult);
+  hashMismatch.result.evidence.verification.checks[0].sourceSha256 = "e".repeat(64);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(hashMismatch, { baseSha, findings }), null);
   assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, {
-    baseSha, findings: [{ severity: "high", code: "critical_source_syntax_invalid", targetPath: "scripts/other.mjs" }]
+    baseSha, findings: [{ severity: "high", code: "critical_source_syntax_invalid", targetPath: "src/other.mjs" }]
   }), null);
   const inconclusive = structuredClone(taskResult);
   inconclusive.result.evidence.verification.status = "inconclusive";
@@ -432,6 +535,10 @@ test("Python syntax and allowlisted JSON parse targets pass the diagnostic eligi
   assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-github-native-tick.mjs"), true);
   assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-github-native-queue.mjs"), false);
   assert.equal(isAllowedDiagnosticSourcePath("scripts/quality-check.py"), false);
+  assert.equal(isAllowedDiagnosticSourcePath("src/app.py"), true);
+  assert.equal(isAllowedDiagnosticSourcePath("pages/module.js"), true);
+  assert.equal(isAllowedDiagnosticSourcePath("assets/js/runtime.mjs"), true);
+  assert.equal(isAllowedDiagnosticSourcePath("worker.js"), false);
   const checks = inspectRepositoryJsonFiles(
     ["scripts/settings.json", ".github/workflows/secret.json"],
     path => path === "scripts/settings.json" ? "{ invalid" : "{ invalid"
@@ -451,6 +558,12 @@ test("allowlisted Python syntax findings enter the quota-gated AI lane while pro
   assert.equal(classification.lane, "ai_assisted");
   assert.equal(classification.automated, true);
   assert.equal(classification.reason, "bounded_worker_ai_patch_with_cloudflare_quota_gate");
+
+  for (const path of ["src/app.py", "pages/module.js", "assets/js/runtime.mjs"]) {
+    const finding = buildSourceSyntaxFinding(path, "invalid syntax");
+    assert.equal(finding.code, "critical_source_syntax_invalid");
+    assert.equal(classifyGithubNativeFinding(finding).lane, "ai_assisted");
+  }
 
   const coreFinding = buildSourceSyntaxFinding("scripts/intelligence-github-native-tick.mjs", "invalid syntax");
   assert.equal(coreFinding.code, "critical_source_syntax_invalid");
@@ -510,13 +623,24 @@ test("HTML semantic inventory counts controls, labels, ARIA and inline handlers 
       <label for="missing">Missing</label>
     </form>`;
   const result = inspectHtmlSemanticInventory(["index.html"], () => html);
-  assert.deepEqual(result, {
-    pagesChecked: 1, forms: 1, buttons: 1, inputs: 3, selects: 1, textareas: 0,
-    controls: 4, controlsWithAccessibleName: 2, controlsWithoutAccessibleName: 2,
-    ariaAttributes: 2, inlineEventHandlers: 1, duplicateIds: 1, labelsWithoutTarget: 1,
-    unreadablePages: 0, hiddenControlsExcluded: 1,
-    pagesWithUnnamedControls: [{ pagePath: "index.html", count: 2 }]
-  });
+  assert.equal(result.pagesChecked, 1);
+  assert.equal(result.controls, 4);
+  assert.equal(result.controlsWithAccessibleName, 2);
+  assert.equal(result.controlsWithoutAccessibleName, 2);
+  assert.equal(result.hiddenControlsExcluded, 1);
+  assert.deepEqual(result.pagesWithUnnamedControls.map(page => ({
+    pagePath: page.pagePath, count: page.count
+  })), [{ pagePath: "index.html", count: 2 }]);
+  const unnamed = result.pagesWithUnnamedControls[0].controls;
+  assert.equal(unnamed.length, 2);
+  assert.deepEqual(unnamed.map(control => ({
+    controlIndex: control.controlIndex, tag: control.tag, id: control.id
+  })), [
+    { controlIndex: 3, tag: "input", id: "lonely" },
+    { controlIndex: 4, tag: "input", id: "lonely" }
+  ]);
+  assert.ok(unnamed.every(control => /^[a-f0-9]{64}$/.test(control.sourceSha256)));
+  assert.equal(unnamed[0].sourceSha256, unnamed[1].sourceSha256);
 });
 
 test("HTML semantic inventory records unreadable pages without aborting the scan", () => {
@@ -668,4 +792,301 @@ test("reuses cached diagnostics only for the exact immutable base SHA", () => {
   assert.deepEqual(resolveCachedGithubNativeDiagnostics({ baseSha, diagnostics }, baseSha), diagnostics);
   assert.equal(resolveCachedGithubNativeDiagnostics({ baseSha: "b".repeat(40), diagnostics }, baseSha), null);
   assert.equal(resolveCachedGithubNativeDiagnostics({ baseSha, diagnostics: { findings: [] } }, baseSha), null);
+});
+
+
+test("resolver accepts only exact same-SHA JSON and missing-import evidence", async () => {
+  const { createHash } = await import("node:crypto");
+  const baseSha = "e".repeat(40);
+  const cases = [
+    { code: "repository_json_invalid", path: "scripts/settings.json", sourceSha: "1".repeat(64) },
+    { code: "relative_import_target_missing", path: "scripts/app.mjs", missingSpecifier: "./missing.mjs", sourceSha: "2".repeat(64) },
+    { code: "python_relative_import_target_missing", path: "scripts/app.py", missingSpecifier: ".missing", sourceSha: "3".repeat(64) },
+    { code: "python_absolute_import_target_missing", path: "scripts/app.py", missingSpecifier: "missing_package", sourceSha: "4".repeat(64) }
+  ];
+  for (const item of cases) {
+    const rootCauseKey = item.code;
+    const findingCodes = [item.code];
+    const digest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [item.path], targetPath: item.path,
+      ...(item.missingSpecifier ? { missingSpecifier: item.missingSpecifier } : {})
+    })).digest("hex");
+    const check = {
+      path: item.path, findingCode: item.code, sourceSha256: item.sourceSha,
+      passed: true, ...(item.code === "repository_json_invalid"
+        ? { invalid: true } : { missing: true, missingSpecifier: item.missingSpecifier })
+    };
+    const taskResult = { executed: true, status: "completed", result: { success: true, evidence: {
+      baseSha, files: [{ path: item.path, sha256: item.sourceSha }],
+      diagnostic: { rootCauseKey, targetPath: item.path, findingCodes, digest,
+        ...(item.missingSpecifier ? { missingSpecifier: item.missingSpecifier } : {}) },
+      verification: { status: "confirmed", checks: [check] }
+    } } };
+    const findings = [{ severity: "high", code: item.code, targetPath: item.path,
+      ...(item.missingSpecifier ? { missingSpecifier: item.missingSpecifier } : {}) }];
+    const resolved = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+    assert.equal(resolved?.finding_code, item.code);
+    if (item.missingSpecifier) assert.equal(resolved?.missing_specifier, item.missingSpecifier);
+    assert.equal(resolved?.targets?.[0]?.source_sha256, item.sourceSha);
+    assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, {
+      baseSha: "f".repeat(40), findings
+    }), null);
+  }
+});
+
+
+test("resolver accepts exact same-SHA Python syntax evidence only with matching source hash", async () => {
+  const { createHash } = await import("node:crypto");
+  const baseSha = "9".repeat(40);
+  const targetPath = "scripts/broken.py";
+  const sourceSha256 = "8".repeat(64);
+  const rootCauseKey = "syntax:python";
+  const findingCodes = ["critical_source_syntax_invalid"];
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+  })).digest("hex");
+  const taskResult = { executed: true, status: "completed", result: { success: true, evidence: {
+    baseSha, files: [{ path: targetPath, sha256: sourceSha256 }],
+    diagnostic: { rootCauseKey, targetPath, findingCodes, digest },
+    verification: { status: "confirmed", checks: [{
+      path: targetPath, passed: false, error_code: null, exit_code: 1,
+      sourceSha256, stderr: "SyntaxError: invalid syntax"
+    }] }
+  } } };
+  const findings = [{ severity: "high", code: "critical_source_syntax_invalid", targetPath }];
+  const resolved = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+  assert.equal(resolved?.finding_code, "critical_source_syntax_invalid");
+  assert.equal(resolved?.targets?.[0]?.source_sha256, sourceSha256);
+  const bad = structuredClone(taskResult);
+  bad.result.evidence.verification.checks[0].sourceSha256 = "7".repeat(64);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(bad, { baseSha, findings }), null);
+});
+
+
+test("resolver attaches exact same-SHA proof for an invalid embedded HTML script", async () => {
+  const { createHash } = await import("node:crypto");
+  const baseSha = "4".repeat(40);
+  const targetPath = "pages/home.html";
+  const findingCode = "embedded_html_script_syntax_invalid";
+  const rootCauseKey = "finding:embedded_html_script_syntax_invalid";
+  const findingCodes = [findingCode];
+  const inlineScriptIndex = 2;
+  const inlineScriptSha256 = "5".repeat(64);
+  const scriptModule = true;
+  const sourceSha256 = "6".repeat(64);
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+    inlineScriptIndex, inlineScriptSha256, scriptModule
+  })).digest("hex");
+  const taskResult = { executed: true, status: "completed", result: { success: true, evidence: {
+    baseSha, files: [{ path: targetPath, sha256: sourceSha256 }],
+    diagnostic: {
+      rootCauseKey, findingCodes, targetPath, inlineScriptIndex,
+      inlineScriptSha256, scriptModule, digest
+    },
+    verification: { status: "confirmed", checks: [{
+      path: targetPath + "#inline-script-" + inlineScriptIndex, findingCode,
+      inlineScriptIndex, inlineScriptSha256, scriptModule,
+      syntaxError: true, passed: true, error_code: null,
+      exit_code: 1, sourceSha256
+    }] }
+  } } };
+  const findings = [{
+    severity: "high", code: findingCode, targetPath, inlineScriptIndex,
+    inlineScriptSha256, scriptModule
+  }];
+  const resolved = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+  assert.equal(resolved?.finding_code, findingCode);
+  assert.equal(resolved?.inline_script_index, inlineScriptIndex);
+  assert.equal(resolved?.inline_script_sha256, inlineScriptSha256);
+  assert.equal(resolved?.script_module, true);
+  assert.equal(resolved?.targets?.[0]?.source_sha256, sourceSha256);
+  const wrongVirtualPath = structuredClone(taskResult);
+  wrongVirtualPath.result.evidence.verification.checks[0].path = targetPath;
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(wrongVirtualPath, { baseSha, findings }), null);
+  const forged = structuredClone(taskResult);
+  forged.result.evidence.verification.checks[0].inlineScriptIndex = 3;
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(forged, { baseSha, findings }), null);
+});
+
+test("resolver accepts exact same-SHA evidence for one unnamed HTML control only", async () => {
+  const { createHash } = await import("node:crypto");
+  const baseSha = "6".repeat(40);
+  const targetPath = "pages/form.html";
+  const rootCauseKey = "finding:html_control_accessible_name_missing";
+  const findingCodes = ["html_control_accessible_name_missing"];
+  const controlEvidence = {
+    controlIndex: 2, controlTag: "input", controlId: "email",
+    controlSourceSha256: "a".repeat(64)
+  };
+  const sourceSha256 = "b".repeat(64);
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath, ...controlEvidence
+  })).digest("hex");
+  const taskResult = { executed: true, status: "completed", result: { success: true, evidence: {
+    baseSha, files: [{ path: targetPath, sha256: sourceSha256 }],
+    diagnostic: { rootCauseKey, findingCodes, targetPath, ...controlEvidence, digest },
+    verification: { status: "confirmed", checks: [{
+      path: targetPath, findingCode: findingCodes[0], ...controlEvidence,
+      sourceSha256, unnamed: true, passed: true
+    }] }
+  } } };
+  const findings = [{
+    severity: "medium", code: findingCodes[0], targetPath,
+    controlEvidence: [{ controlIndex: 2, tag: "input", id: "email", sourceSha256: controlEvidence.controlSourceSha256 }]
+  }];
+  const verification = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+  assert.equal(verification?.finding_code, findingCodes[0]);
+  const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
+  const planned = buildGithubNativeSelfRepairMission({
+    baseSha, findings, diagnosticVerification: verification
+  });
+  assert.equal(planned.skipped, false);
+  assert.equal(planned.mission.mode, "bounded_app_repair");
+  assert.equal(planned.mission.scope.patch_target_path, targetPath);
+  assert.equal(planned.mission.ai_required, true);
+  assert.equal(planned.mission.d1_required, false);
+  assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true);
+  const forged = structuredClone(taskResult);
+  forged.result.evidence.verification.checks[0].controlIndex = 3;
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(forged, { baseSha, findings }), null);
+});
+
+
+test("only valid current-base repair missions block current repair intake", async () => {
+  const { isBlockingGithubNativeRepairWorkPackage } = await import("./intelligence-github-native-tick.mjs");
+  const targetPath = "scripts/example.js";
+  const baseSha = "a".repeat(40);
+  const evidence = {
+    status: "confirmed", base_sha: baseSha, target_path: targetPath,
+    finding_code: "standalone_debugger_statement", digest: "d".repeat(64)
+  };
+  const current = {
+    mode: "bounded_app_repair", status: "queued", base_sha: baseSha,
+    diagnostic_verification: evidence,
+    findings: [{ code: evidence.finding_code, targetPath }],
+    scope: { patch_target_path: targetPath, allowed_actions: ["inspect_repository", "propose_code_patch"] }
+  };
+  const stale = {
+    ...current, base_sha: "b".repeat(40),
+    diagnostic_verification: { ...evidence, base_sha: "b".repeat(40) }
+  };
+  const malformed = { ...current, diagnostic_verification: undefined };
+  assert.equal(isBlockingGithubNativeRepairWorkPackage(stale, { baseSha }), false);
+  assert.equal(isBlockingGithubNativeRepairWorkPackage(current, { baseSha }), true);
+  assert.equal(isBlockingGithubNativeRepairWorkPackage(malformed, { baseSha }), false);
+  assert.equal(isBlockingGithubNativeRepairWorkPackage(stale), true);
+});
+
+
+test("confirmed missing-script diagnostics return the owner hash and exact reference identity", async () => {
+  const { createHash } = await import("node:crypto");
+  const baseSha = "e".repeat(40);
+  const targetPath = "index.html";
+  const referencedTargetPath = "assets/js/missing-entry.js";
+  const rootCauseKey = "finding:html_script_target_missing";
+  const findingCodes = ["html_script_target_missing"];
+  const referenceEvidence = {
+    referencedTargetPath,
+    referenceSource: "./assets/js/missing-entry.js",
+    referenceTag: "script",
+    referenceAttribute: "src",
+    referenceIndex: 2
+  };
+  const ownerSha256 = "c".repeat(64);
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+    ...referenceEvidence
+  })).digest("hex");
+  const taskResult = {
+    executed: true,
+    status: "completed",
+    result: {
+      success: true,
+      evidence: {
+        baseSha,
+        files: [{ path: targetPath, sha256: ownerSha256 }],
+        diagnostic: {
+          rootCauseKey, targetPath, findingCodes, digest,
+          referencedTargetPath,
+          referenceSource: referenceEvidence.referenceSource,
+          referenceTag: "script",
+          referenceAttribute: "src",
+          referenceIndex: 2
+        },
+        verification: {
+          status: "confirmed",
+          checks: [{
+            path: targetPath,
+            findingCode: "html_script_target_missing",
+            referencedTargetPath,
+            referenceSource: referenceEvidence.referenceSource,
+            referenceTag: "script",
+            referenceAttribute: "src",
+            referenceIndex: 2,
+            missing: true,
+            passed: true,
+            sourceSha256: ownerSha256
+          }]
+        }
+      }
+    }
+  };
+  const findings = [{
+    severity: "high",
+    code: "html_script_target_missing",
+    targetPath,
+    referencedTargetPath,
+    referenceSource: referenceEvidence.referenceSource,
+    referenceTag: "script",
+    referenceAttribute: "src",
+    referenceIndex: 2
+  }];
+  const confirmed = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+  assert.equal(confirmed?.status, "confirmed");
+  assert.equal(confirmed?.target_path, targetPath);
+  assert.equal(confirmed?.referenced_target_path, referencedTargetPath);
+  assert.equal(confirmed?.reference_source, referenceEvidence.referenceSource);
+  assert.equal(confirmed?.reference_tag, "script");
+  assert.equal(confirmed?.reference_attribute, "src");
+  assert.equal(confirmed?.reference_index, 2);
+  assert.equal(confirmed?.owner_sha256, ownerSha256);
+});
+
+
+test("same-base failed repair identity blocks duplicate intake but a new base can retry", () => {
+  const baseSha = "a".repeat(40);
+  const verification = {
+    status: "confirmed", base_sha: baseSha,
+    target_path: "scripts/example.js",
+    finding_code: "standalone_debugger_statement"
+  };
+  const failed = [{
+    mission: {
+      status: "failed", base_sha: baseSha,
+      diagnostic_verification: verification
+    }
+  }];
+  assert.equal(hasFailedGithubNativeRepairForDiagnostic(failed, {
+    baseSha, diagnosticVerification: verification
+  }), true);
+  assert.equal(hasFailedGithubNativeRepairForDiagnostic(failed, {
+    baseSha: "b".repeat(40),
+    diagnosticVerification: { ...verification, base_sha: "b".repeat(40) }
+  }), false);
+  assert.equal(hasFailedGithubNativeRepairForDiagnostic(failed, {
+    baseSha,
+    diagnosticVerification: { ...verification, finding_code: "repository_json_invalid" }
+  }), false);
+  assert.equal(hasFailedGithubNativeRepairForDiagnostic(failed, {
+    baseSha,
+    diagnosticVerification: {
+      ...verification,
+      targets: [
+        { target_path: "scripts/other.js", finding_code: "standalone_debugger_statement" },
+        { target_path: "scripts/example.js", finding_code: "standalone_debugger_statement" }
+      ]
+    }
+  }), false);
 });

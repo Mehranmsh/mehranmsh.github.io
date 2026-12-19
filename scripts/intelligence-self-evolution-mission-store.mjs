@@ -2,8 +2,7 @@
  * Durable, idempotent persistence for self-evolution plans.
  * Plans are recorded as pending work only; this module never executes or patches them.
  */
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
@@ -11,10 +10,6 @@ import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
 export const SELF_EVOLUTION_STATE_SCHEMA = 1;
 const MAX_RECORDED_MISSIONS = 250;
 const ALLOWED_STATUSES = new Set(["awaiting_ai_quota", "manual_review"]);
-
-function stableDigest(value) {
-  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
-}
 
 export function readSelfEvolutionMissionState(statePath) {
   if (!existsSync(statePath)) return { schemaVersion: SELF_EVOLUTION_STATE_SCHEMA, missions: [] };
@@ -47,7 +42,44 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
 
   const state = readSelfEvolutionMissionState(statePath);
   const existing = state.missions.find(item => item.id === selected.id);
-  if (existing) return { recorded: false, duplicate: true, status: existing.status, missionId: existing.id, total: state.missions.length };
+  if (existing) {
+    if (existing.backlogId !== selected.backlogId ||
+        existing.baseSha !== selected.baseSha ||
+        existing.targetPath !== selected.targetPath) {
+      throw new Error("self_evolution_existing_mission_identity_mismatch");
+    }
+    const transientFailures = new Set([
+      "ai_model_request_failed", "model_request_failed", "model_output_not_json",
+      "ai_provider_error", "ai_worker_unreachable",
+      "isolated_new_test_not_verified_pass", "isolated_test_suite_not_verified_pass",
+      "generated_test_contract_invalid"
+    ]);
+    const retryError = String(existing.queueLastError || existing.lastError || "").split(":", 1)[0];
+    const retryCount = Number.isSafeInteger(existing.retryCount) ? existing.retryCount : 0;
+    if (existing.status === "failed" && status === "awaiting_ai_quota" &&
+        transientFailures.has(retryError) && retryCount < 1) {
+      existing.status = "awaiting_ai_quota";
+      existing.retryCount = retryCount + 1;
+      delete existing.queueStatus;
+      delete existing.queueLastError;
+      delete existing.queueLastDiagnostics;
+      delete existing.queueUpdatedAt;
+      existing.retryPreparedAt = recordedAt;
+      state.updatedAt = recordedAt;
+      const output = { schemaVersion: SELF_EVOLUTION_STATE_SCHEMA, updatedAt: recordedAt, missions: state.missions };
+      mkdirSync(dirname(statePath), { recursive: true });
+      const temporaryDir = mkdtempSync(statePath + ".tmp-");
+      const temporaryPath = temporaryDir + "/missions.json";
+      try {
+        writeFileSync(temporaryPath, JSON.stringify(output, null, 2) + "\n", { flag: "wx" });
+        renameSync(temporaryPath, statePath);
+      } finally {
+        rmSync(temporaryDir, { recursive: true, force: true });
+      }
+      return { recorded: true, retried: true, missionId: existing.id, status: existing.status, total: state.missions.length };
+    }
+    return { recorded: false, duplicate: true, status: existing.status, missionId: existing.id, total: state.missions.length };
+  }
 
   const mission = {
     id: selected.id,
@@ -71,16 +103,21 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
   }
   const superseded = state.missions.map(item =>
     item.backlogId === mission.backlogId && item.baseSha !== mission.baseSha &&
-    (item.status === "awaiting_ai_quota" || item.status === "manual_review")
+    (item.status === "awaiting_ai_quota" || item.status === "manual_review" || item.status === "queued")
       ? { ...item, status: "superseded", supersededAt: recordedAt }
       : item
   );
   const next = [...superseded, mission].slice(-MAX_RECORDED_MISSIONS);
   const output = { schemaVersion: SELF_EVOLUTION_STATE_SCHEMA, updatedAt: recordedAt, missions: next };
   mkdirSync(dirname(statePath), { recursive: true });
-  const temporaryPath = statePath + ".tmp-" + process.pid + "-" + stableDigest(mission).slice(0, 8);
-  writeFileSync(temporaryPath, JSON.stringify(output, null, 2) + "\n", { flag: "wx" });
-  renameSync(temporaryPath, statePath);
+  const temporaryDir = mkdtempSync(statePath + ".tmp-");
+  const temporaryPath = temporaryDir + "/missions.json";
+  try {
+    writeFileSync(temporaryPath, JSON.stringify(output, null, 2) + "\n", { flag: "wx" });
+    renameSync(temporaryPath, statePath);
+  } finally {
+    rmSync(temporaryDir, { recursive: true, force: true });
+  }
   return { recorded: true, missionId: mission.id, status, total: next.length };
 }
 

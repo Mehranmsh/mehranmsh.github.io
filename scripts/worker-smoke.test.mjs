@@ -32,7 +32,7 @@ const capabilityImport = 'import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELL
 const patchStoreImport = 'import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";';
 const patchPolicyImport = 'import { isAllowedPatchPath, isAllowedTestAuthoringTarget, isAllowedInspectionPath, normalizeInspectionPaths } from "./scripts/intelligence-patch-policy.mjs";';
 const patchGenerationImport = 'import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";';
-const patchResponseSchemaImport = 'import { buildPatchGenerationResponseSchema } from "./scripts/intelligence-patch-response-schema.mjs";';
+const patchResponseSchemaImport = 'import { buildCreateFileResponseSchema, buildPatchGenerationResponseSchema } from "./scripts/intelligence-patch-response-schema.mjs";';
 const githubNativePatchGenerationImport = 'import { generateGithubNativePatchProposal } from "./scripts/intelligence-github-native-patch-generation.mjs";';
 const deterministicRepairImport = 'import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";';
 const repairRoutingImport = 'import { selectDeterministicRepairRuleForObjective } from "./scripts/intelligence-repair-routing.mjs";';
@@ -138,24 +138,43 @@ const policyUrl = moduleUrl(policySource);
 const patchResponseSchemaUrl = moduleUrl(patchResponseSchemaSource);
 const resultCheckpointPolicyUrl = moduleUrl(resultCheckpointPolicySource);
 const inboxSchemaUrl = moduleUrl(inboxSchemaSource.replace('from "./intelligence-patch-policy.mjs"', "from \"" + policyUrl + "\""));
-const artifactUrl = moduleUrl(artifactSource.replace(
+const createFileContractSource = await readFile(new URL("./intelligence-create-file-contract.mjs", import.meta.url), "utf8");
+const createFileContractUrl = moduleUrl(createFileContractSource.replace(
   'from "./intelligence-patch-policy.mjs"',
   `from "${policyUrl}"`
 ));
+const artifactUrl = moduleUrl(artifactSource
+  .replace('from "./intelligence-patch-policy.mjs"', `from "${policyUrl}"`)
+  .replace('from "./intelligence-create-file-contract.mjs"', `from "${createFileContractUrl}"`)
+);
 const patchStoreUrl = moduleUrl(patchStoreSource.replace(
   'from "./intelligence-patch-artifact.mjs"',
   `from "${artifactUrl}"`
 ));
-const patchGenerationPromptUrl = moduleUrl(patchGenerationPromptSource.replace(
-  'from "./intelligence-patch-policy.mjs"',
-  `from "${policyUrl}"`
-));
+const tickUrl = moduleUrl(`
+export function extractExternalHtmlScripts() { return []; }
+export function extractCssAssetReferences() { return []; }
+export function extractInlineHtmlStyles() { return []; }
+`);
+const patchApplySource = (await readFile(new URL("./intelligence-patch-apply.mjs", import.meta.url), "utf8"))
+  .replace('from "./intelligence-patch-policy.mjs"', `from "${policyUrl}"`)
+  .replace('import { validateCreateFileProposal } from "./intelligence-create-file-contract.mjs";',
+    `import { validateCreateFileProposal } from "${createFileContractUrl}";`)
+  .replaceAll("./intelligence-create-file-contract.mjs", createFileContractUrl);
+if (patchApplySource.includes("./intelligence-create-file-contract.mjs")) throw new Error("Worker smoke patch-apply import rewrite incomplete");
+const patchApplyUrl = moduleUrl(patchApplySource);
+const patchGenerationPromptUrl = moduleUrl(patchGenerationPromptSource
+  .replace('from "./intelligence-patch-apply.mjs"', `from "${patchApplyUrl}"`)
+  .replace('from "./intelligence-patch-policy.mjs"', `from "${policyUrl}"`)
+);
 const deterministicRepairUrl = moduleUrl(deterministicRepairSource.replace('from "./intelligence-patch-policy.mjs"', `from "${policyUrl}"`));
 const repairRoutingUrl = moduleUrl(repairRoutingSource.replace('from "./intelligence-deterministic-repair.mjs"', `from "${deterministicRepairUrl}"`));
 const patchGenerationServiceUrl = moduleUrl(patchGenerationServiceSource
   .replace('from "./intelligence-patch-generation.mjs"', `from "${patchGenerationPromptUrl}"`)
   .replace('from "./intelligence-patch-artifact.mjs"', `from "${artifactUrl}"`)
   .replace('from "./intelligence-patch-policy.mjs"', `from "${policyUrl}"`)
+  .replace('from "./intelligence-create-file-contract.mjs"', `from "${createFileContractUrl}"`)
+  .replace('from "./intelligence-github-native-tick.mjs"', `from "${tickUrl}"`)
   .replace('from "./intelligence-deterministic-repair.mjs"', `from "${deterministicRepairUrl}"`)
 );
 const patchStoreTestUrl = moduleUrl(`
@@ -196,7 +215,7 @@ const workerRest = workerSource.replace(taskNextErrorClassifierImport, "")
   .replace(patchStoreImport, "")
   .replace(patchPolicyImport, "")
   .replace(patchGenerationImport, "")
-  .replace(patchResponseSchemaImport, `import { buildPatchGenerationResponseSchema } from "${patchResponseSchemaUrl}";`)
+  .replace(patchResponseSchemaImport, `import { buildCreateFileResponseSchema, buildPatchGenerationResponseSchema } from "${patchResponseSchemaUrl}";`)
   .replace(githubNativePatchGenerationImport, "")
   .replace(deterministicRepairImport, "")
   .replace(repairRoutingImport, "")
