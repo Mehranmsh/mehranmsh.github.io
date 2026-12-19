@@ -263,11 +263,11 @@ test("explicit test-authoring lane can propose only allowlisted test files", asy
           diff: [
             "--- a/scripts/example.test.mjs",
             "+++ b/scripts/example.test.mjs",
-"@@ -0,0 +1,4 @@";
-            "+import test from \\"node:test\\";",
-            "+import assert from \\"node:assert/strict\\";",
-            "+import { existing } from \\"./example.mjs\\";",
-            "+test(\\"existing export is true\\", () => assert.equal(existing, true));",
+            "@@ -0,0 +1,4 @@",
+            "+import test from \"node:test\";",
+            "+import assert from \"node:assert/strict\";",
+            "+import { existing } from \"./example.mjs\";",
+            "+test(\"existing export is true\", () => assert.equal(existing, true));",
             ""
           ].join("\n")
         })
@@ -302,9 +302,9 @@ test("test-authoring prompt uses a file-relative implementation import", async (
           diff: [
             "--- a/scripts/example.test.mjs",
             "+++ b/scripts/example.test.mjs",
-"@@ -0,0 +1,5 @@";
+            "@@ -0,0 +1,5 @@",
             "+import test from \"node:test\";",
-            "+import assert from \\"node:assert/strict\\";",
+            "+import assert from \"node:assert/strict\";",
             "+import { existing } from \"./example.mjs\";",
             "+test(\"existing export is true\", () => { if (!existing) throw new Error(\"unexpected value\"); });",
             "+",
