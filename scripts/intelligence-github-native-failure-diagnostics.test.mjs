@@ -147,6 +147,38 @@ test("failed-mission reader reports inventory truncation instead of silently hid
   assert.equal(result.inventoryTruncated, true);
 });
 
+test("canonical timestamp filenames outrank malformed names when selecting the newest bounded records", () => {
+  const files = Array.from({ length: 53 }, (_, index) => {
+    const minute = String(index).padStart(2, "0");
+    const name = `2026121011${minute}00_id${String(index).padStart(2, "0")}.json`;
+    return [name, JSON.stringify({
+      id: `m${String(index).padStart(3, "0")}`,
+      created_at: `2026-12-10T11:${minute}:00.000Z`,
+      outcome: { failed_checks: ["wrangler_parse"] }
+    })];
+  });
+  files.push(["zz-malformed.json", JSON.stringify({
+    id: "malformed",
+    created_at: "2026-12-10T11:59:00.000Z",
+    outcome: { failed_checks: ["wrangler_parse"] }
+  })]);
+  const contents = new Map(files);
+  const result = readRecentGithubNativeFailures("failed", {
+    nowMs: Date.parse("2026-12-10T12:00:00.000Z"),
+    pathExists: () => true,
+    readDirectory: () => files.map(([name]) => name),
+    readSource: path => contents.get(path.slice("failed/".length))
+  });
+  assert.equal(result.recordsDiscovered, 54);
+  assert.equal(result.recordsInspected, 50);
+  assert.equal(result.inventoryTruncated, true);
+  assert.equal(result.failures.length, 50);
+  assert.equal(result.failures.some(item => item.missionId === "malformed"), false);
+  assert.equal(result.failures.some(item => item.missionId === "m002"), false);
+  assert.equal(result.failures.some(item => item.missionId === "m052"), true);
+});
+
+
 test("failed-mission reader reports directory read failures", () => {
   const errors = [];
   const result = readRecentGithubNativeFailures("failed", {
