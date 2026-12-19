@@ -215,9 +215,9 @@ jobs:
       - name: Roll back a claim when durable checkpointing fails
         if: always() && steps.claim.outputs.mission_id != '' && steps.checkpoint.outcome != 'success'
         env:
-          CLAIMED_MISSION_ID: \${{ steps.claim.outputs.mission_id }}
-          CLAIM_RUN_ID: \${{ github.run_id }}
-          CLAIM_LEASE_TOKEN: \${{ steps.claim.outputs.lease_token }}
+          CLAIMED_MISSION_ID: ${{ steps.claim.outputs.mission_id }}
+          CLAIM_RUN_ID: ${{ github.run_id }}
+          CLAIM_LEASE_TOKEN: ${{ steps.claim.outputs.lease_token }}
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
