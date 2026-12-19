@@ -138,6 +138,16 @@ export function classifyTestAuthoringFailure({error,prCreationAttempted=false,it
   const deferred=error?.deferred===true || prCreationAttempted===true || itemStatus==="awaiting_merge";
   return {deferred,preservePrState,nextStatus:preservePrState?itemStatus:deferred?"queued":"failed"};
 }
+export function rollbackUnpublishedTestAuthoringClaim(queue,item,{runId="",now=Date.now()}={}) {
+  if (!queue || !Array.isArray(queue.missions) || !item ||
+      !queue.missions.includes(item) || item.status !== "leased" ||
+      item.leaseRunId !== String(runId || "local").slice(0,80)) return false;
+  updateItem(queue,item,"queued",{
+    claimCheckpointRollbackAt:new Date(now).toISOString(),
+    lastError:"claim_checkpoint_persistence_failed"
+  });
+  return true;
+}
 function updateItem(queue,item,status,extra={}) {
   item.status=status;
   item.updatedAt=new Date().toISOString();
@@ -650,7 +660,18 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     persistLifecycle();
     return {success:true,missionId:item.missionId,prUrl:url,prNumber:item.prNumber,isolatedTests:item.isolatedTests,runId:String(runId).slice(0,40)};
   } catch(error) {
-    if (claimOnly === true) throw error;
+    if (claimOnly === true) {
+      const rolledBack = rollbackUnpublishedTestAuthoringClaim(queue,item,{runId});
+      if (rolledBack) {
+        try {
+          persistLifecycle();
+        } catch (rollbackError) {
+          throw new Error("test_authoring_claim_checkpoint_rollback_failed:"+
+            String(rollbackError?.message||rollbackError).slice(0,160));
+        }
+      }
+      throw error;
+    }
     const failureState=classifyTestAuthoringFailure({error,prCreationAttempted,itemStatus:item.status});
     const {deferred,preservePrState}=failureState;
     if(!preservePrState) {
