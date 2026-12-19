@@ -118,6 +118,13 @@ export function validateTestAuthoringCrossStoreState(missionState, queue) {
   }
   const identityCheck = validateTestAuthoringQueueIdentityUniqueness(queue);
   if (!identityCheck.valid) return identityCheck;
+  const missionIds = new Set();
+  for (const mission of missionState.missions) {
+    if (!mission || typeof mission.id !== "string" || !mission.id || missionIds.has(mission.id)) {
+      return { valid: false, reason: "test_authoring_duplicate_or_invalid_mission_id" };
+    }
+    missionIds.add(mission.id);
+  }
   const records = [...(queue.history || []), ...queue.missions];
   const byId = new Map();
   for (const record of records) {
