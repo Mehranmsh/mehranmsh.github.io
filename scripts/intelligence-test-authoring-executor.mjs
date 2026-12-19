@@ -340,7 +340,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     persistQueue(queuePath,queue);
     return {success:true,skipped:true,reason:"pr_lifecycle_reconciliation_only",reconciled:[...reconciledQueued,...reconciled]};
   }
-  const {item,staleMissionIds}=selectNextTestAuthoringMission(queue,baseSha);
+  const {item,staleMissionIds,leaseRecovery}=selectNextTestAuthoringMission(queue,baseSha);
   if(!item) {
     persistQueue(queuePath,queue);
     const reason = leaseRecovery.invalidLeaseMissionIds.length ? "invalid_executor_lease_requires_review" :
