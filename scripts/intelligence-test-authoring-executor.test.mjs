@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildTestContent, buildIsolatedTestDiagnostics, classifyTestAuthoringFailure, persistTestAuthoringQueueAtomically, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence, recoverExpiredTestAuthoringLeases, reconcileAndPersistMissionLifecycle } from "./intelligence-test-authoring-executor.mjs";
+import { assertActiveTestAuthoringLease, buildTestContent, buildIsolatedTestDiagnostics, classifyTestAuthoringFailure, persistTestAuthoringQueueAtomically, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence, recoverExpiredTestAuthoringLeases, reconcileAndPersistMissionLifecycle } from "./intelligence-test-authoring-executor.mjs";
 import { compactTestAuthoringQueue } from "./intelligence-test-authoring-queue-bridge.mjs";
 
 const SHA="b".repeat(40);
@@ -332,6 +332,28 @@ test("accepts only a single-parent orphan branch based exactly on the mission SH
     parentShas:[SHA],changedPaths:["worker.js"],diff}).ok,false);
 });
 
+
+test("lease fence accepts only the active matching run, token, base, and expiry", () => {
+  const item = {missionId:"evolution-1234567890abcdef",status:"leased",baseSha:SHA,
+    leaseToken:"lease-token-123456789012345",leaseRunId:"run-current",
+    leaseExpiresAt:"2026-12-19T00:10:00.000Z"};
+  const now = Date.parse("2026-12-19T00:00:00.000Z");
+  assert.equal(assertActiveTestAuthoringLease(item,{runId:"run-current",baseSha:SHA,
+    leaseToken:item.leaseToken,now}).missionId,item.missionId);
+  for (const overrides of [
+    {runId:"run-stale"},
+    {leaseToken:"different-token-123456789"},
+    {baseSha:"a".repeat(40)},
+    {now:Date.parse("2026-12-19T00:10:00.000Z")}
+  ]) {
+    assert.throws(()=>assertActiveTestAuthoringLease(item,{
+      runId:"run-current",baseSha:SHA,leaseToken:item.leaseToken,now,...overrides
+    }),/test_authoring_lease_fence_rejected/);
+  }
+  assert.throws(()=>assertActiveTestAuthoringLease({...item,status:"queued"},{
+    runId:"run-current",baseSha:SHA,leaseToken:item.leaseToken,now
+  }),/test_authoring_lease_fence_rejected/);
+});
 
 test("recovers an expired executor lease without losing the queued mission", () => {
   const now = Date.parse("2026-12-19T00:00:00.000Z");
