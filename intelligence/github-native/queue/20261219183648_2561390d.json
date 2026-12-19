@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "id": "2561390d-c751-482b-99e8-1d0f46e2dbfd",
+  "source": "github_native_self_repair",
+  "created_at": "2026-12-19T18:36:48.741Z",
+  "base_sha": "fb6a4e379b64404f775ed2c7b021fb89a6cf114c",
+  "run_id": "50523899987",
+  "objective": "Remove the single confirmed standalone console.warn statement.",
+  "mode": "bounded_app_repair",
+  "scope": {
+    "allowed_actions": [
+      "inspect_repository",
+      "repository_quality_check",
+      "source_security_audit",
+      "run_repository_tests",
+      "propose_code_patch"
+    ],
+    "patch_target_path": "scripts/intelligence-github-native-tick.mjs",
+    "deterministic_rule_id": "remove-standalone-console-warn-v1",
+    "forbidden": [
+      "direct_source_writes",
+      "production_patch_application",
+      "unisolated_branch_creation",
+      "unverified_pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "credential_or_token_output",
+      "wallet_data_access",
+      "wallet_operations",
+      "financial_operations",
+      "arbitrary_shell",
+      "changes_to_production_state",
+      "ai_inference"
+    ],
+    "inspect_paths": [
+      "scripts/intelligence-github-native-tick.mjs"
+    ]
+  },
+  "repairability": {
+    "total": 1,
+    "deterministic": 1,
+    "ai_assisted": 0,
+    "create_file": 0,
+    "manual_review": 0,
+    "blocked": 0,
+    "findings": [
+      {
+        "code": "single_standalone_console_warn",
+        "lane": "deterministic",
+        "automated": true,
+        "reason": "allowlisted_single_source_cleanup"
+      }
+    ]
+  },
+  "diagnostic_verification": {
+    "status": "confirmed",
+    "base_sha": "fb6a4e379b64404f775ed2c7b021fb89a6cf114c",
+    "target_path": "scripts/intelligence-github-native-tick.mjs",
+    "finding_code": "single_standalone_console_warn",
+    "digest": "1cf546550f9334f55a418050eee8128cfd707380e817dbe73501a7462568e3fc",
+    "targets": [
+      {
+        "target_path": "scripts/intelligence-github-native-tick.mjs",
+        "finding_code": "single_standalone_console_warn",
+        "rule_id": "remove-standalone-console-warn-v1",
+        "source_sha256": "f1cea45b269c76c253eb6d9273eba31349d8132725e2cc416d92e0dacc52aff7"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "repairability": {
+        "code": "single_standalone_console_warn",
+        "lane": "deterministic",
+        "automated": true,
+        "reason": "allowlisted_single_source_cleanup"
+      },
+      "severity": "medium",
+      "code": "single_standalone_console_warn",
+      "detail": "One simple standalone console.warn statement detected.",
+      "targetPath": "scripts/intelligence-github-native-tick.mjs"
+    }
+  ],
+  "status": "queued",
+  "d1_required": false,
+  "ai_required": false
+}
