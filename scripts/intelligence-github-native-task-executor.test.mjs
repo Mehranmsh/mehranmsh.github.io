@@ -117,10 +117,10 @@ test("deterministic diagnostic inspection confirms one exact debugger repair wit
 
 test("inline HTML syntax inspection emits the virtual path required by same-SHA repair confirmation", () => isolated(() => {
   mkdirSync("pages", { recursive: true });
+  const targetPath = "pages/home.html";
   const page = '<!doctype html><html><body><script type="module">const = ;</script></body></html>\\n';
   writeFileSync(targetPath, page);
   const inlineScript = extractInlineHtmlScripts([targetPath], () => page)[0];
-  const targetPath = "pages/home.html";
   const rootCauseKey = "finding:embedded_html_script_syntax_invalid";
   const findingCodes = ["embedded_html_script_syntax_invalid"];
   const inlineScriptIndex = inlineScript.scriptIndex;
