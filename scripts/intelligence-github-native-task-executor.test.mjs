@@ -512,5 +512,5 @@ test("legacy operational risk inspection reads only fixed files and returns hash
   assert.throws(() => executeGithubNativeTask(makeTask({
     action_type: "inspect_legacy_operational_risk",
     payload: { riskCode: "legacy_worker_d1_binding_configured", path: "scripts/sample.mjs" }
-  })), /legacy_risk_scope_violation/);
+  })), /invalid_legacy_operational_risk_scope/);
 }));
