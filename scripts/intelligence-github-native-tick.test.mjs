@@ -1,3 +1,14 @@
+import { readFileSync } from "node:fs";
+test("bounded repair workflow dispatches leased operational-risk tasks through lease recovery", () => {
+  const workflow = readFileSync(".github/workflows/intelligence-github-native-bounded-repair.yml", "utf8");
+  const executor = readFileSync("scripts/intelligence-github-native-task-executor.mjs", "utf8");
+  assert.match(workflow, /findIndex\(status => status === "leased"\)/);
+  assert.match(workflow, /\["queued", "leased", "completed"\]\.includes\(status\)/);
+  assert.match(workflow, /GITHUB_NATIVE_TASK_STATUS/);
+  assert.match(executor, /recoverExpiredGithubNativeTaskLeases\(\);\s*const claim = claimNextGithubNativeTask/);
+  assert.match(executor, /taskId \? "requested_task_not_queued" : "queue_empty"/);
+});
+
 test("preserves legacy risk inspection as read-only evidence, never confirmed repair evidence", async () => {
   const { resolveReadOnlyOperationalRiskInspection, resolveConfirmedGithubNativeDiagnostic } =
     await import("./intelligence-github-native-tick.mjs");
