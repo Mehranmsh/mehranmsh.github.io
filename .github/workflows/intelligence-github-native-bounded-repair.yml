@@ -171,10 +171,15 @@ jobs:
             : leasedRiskIndex >= 0 ? leasedRiskIndex : completedRiskIndex;
           const riskId = selectedRiskIndex >= 0 ? riskIds[selectedRiskIndex] : undefined;
           const riskStatus = selectedRiskIndex >= 0 ? riskStatuses[selectedRiskIndex] : undefined;
-          // Pending and interrupted leases take precedence. The executor's lease recovery
-          // requeues only expired leases; an active lease remains protected.
-          const useRiskTask = queuedRiskIndex >= 0 || leasedRiskIndex >= 0 ||
-            (typeof genericId !== "string" && completedRiskIndex >= 0);
+          // Confirmed source-finding inspections feed the repair runner, so they
+          // take priority over read-only legacy-risk inspections. Risk tasks still
+          // progress whenever no actionable generic task is pending.
+          const genericPending = typeof genericId === "string" &&
+            ["queued", "leased", "completed"].includes(genericStatus);
+          const useRiskTask = !genericPending && (
+            queuedRiskIndex >= 0 || leasedRiskIndex >= 0 ||
+            (typeof genericId !== "string" && completedRiskIndex >= 0)
+          );
           const id = useRiskTask ? riskId : genericId;
           const status = useRiskTask ? riskStatus : genericStatus;
           if (typeof id === "string" && ["queued", "leased", "completed"].includes(status)) {
