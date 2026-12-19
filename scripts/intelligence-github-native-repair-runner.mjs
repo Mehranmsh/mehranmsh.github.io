@@ -1193,7 +1193,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         .replace(/(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]")
         .replace(/(authorization\\s*:\\s*bearer\\s+)[^\\s]+/gi, "$1[redacted]")
         .replace(/(token|secret|password)(\\s*[:=]\\s*)[^\\s,;]+/gi, "$1$2[redacted]");
-      throw new Error("isolated_repository_tests_not_verified_pass:" + JSON.stringify({
+      const testFailure = new Error("isolated_repository_tests_not_verified_pass:" + JSON.stringify({
         exitCode: Number.isInteger(test.status) ? test.status : 1,
         spawnError: test.error?.code || null,
         spawnErrorMessage: safeFailureText(test.error?.message),
@@ -1208,6 +1208,9 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         stderrTail: safeFailureText(test.stderr),
         stdoutTail: safeFailureText(test.stdout)
       }));
+      if (test.error?.code) testFailure.code = String(test.error.code);
+      else if (test.signal || !Number.isInteger(test.status)) testFailure.code = "REPAIR_TEST_RUNNER_INTERRUPTED";
+      throw testFailure;
     }
 
     const safeId = String(mission.id).toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 48);
