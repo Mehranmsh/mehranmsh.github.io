@@ -430,6 +430,28 @@ test("an interrupted atomic claim is recovered instead of stranded in leased sta
   assert.equal(claimNextGithubNativeTask({ now: 1_800_000_000_000 }).task.status, "leased");
 }));
 
+test("lease recovery preserves a lease when a conflicting terminal record exists", () => isolated(() => {
+  const valid = task();
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  mkdirSync("intelligence/github-native/tasks/completed", { recursive: true });
+  const leasedPath = "intelligence/github-native/tasks/leased/task-001.json";
+  const completedPath = "intelligence/github-native/tasks/completed/task-001.json";
+  writeFileSync(leasedPath, JSON.stringify({
+    ...valid, status: "leased", lease_token: "still-owned",
+    lease_expires_at: new Date(Date.now() + 60_000).toISOString()
+  }));
+  writeFileSync(completedPath, JSON.stringify({
+    ...valid, idempotency_key: "different-operation",
+    status: "completed", result: { success: true }
+  }));
+  assert.deepEqual(recoverExpiredGithubNativeTaskLeases({ now: Date.now() }), [
+    { taskId: "task-001", status: "recovery_conflict" }
+  ]);
+  assert.equal(existsSync(leasedPath), true);
+  assert.equal(JSON.parse(readFileSync(leasedPath, "utf8")).lease_token, "still-owned");
+  assert.equal(existsSync(completedPath), true);
+}));
+
 test("a terminal record wins over a stale duplicate lease", () => isolated(() => {
   const valid = task();
   mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
