@@ -275,6 +275,34 @@ test("invalid-task retirement does not publish a terminal failure over an active
   assert.equal(existsSync(queuedPath), true);
 }));
 
+test("stale-base retirement preserves an existing completed terminal record", () => isolated(() => {
+  const original = task({ base_sha: "b".repeat(40) });
+  enqueueGithubNativeTask(original);
+  const completedPath = "intelligence/github-native/tasks/completed/task-001.json";
+  writeFileSync(completedPath, JSON.stringify({
+    ...original, status: "completed", result: { success: true, evidence: { verified: true } }
+  }));
+  assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
+  assert.equal(existsSync("intelligence/github-native/tasks/failed/task-001.json"), false);
+  assert.equal(existsSync("intelligence/github-native/tasks/queued/task-001.json"), false);
+  assert.equal(JSON.parse(readFileSync(completedPath, "utf8")).status, "completed");
+}));
+
+test("invalid-task retirement preserves an existing failed terminal record", () => isolated(() => {
+  const original = task();
+  enqueueGithubNativeTask(original);
+  const queuedPath = "intelligence/github-native/tasks/queued/task-001.json";
+  const failedPath = "intelligence/github-native/tasks/failed/task-001.json";
+  writeFileSync(queuedPath, JSON.stringify({ ...original, requires_d1: true }));
+  writeFileSync(failedPath, JSON.stringify({
+    ...original, status: "failed", result: { success: false, error_code: "task_checks_failed" }
+  }));
+  assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
+  assert.equal(existsSync(queuedPath), false);
+  assert.equal(JSON.parse(readFileSync(failedPath, "utf8")).result.error_code, "task_checks_failed");
+  assert.equal(existsSync("intelligence/github-native/tasks/completed/task-001.json"), false);
+}));
+
 test("recovery retires a queued duplicate left after exclusive lease publication", () => isolated(() => {
   const original = task();
   enqueueGithubNativeTask(original);
