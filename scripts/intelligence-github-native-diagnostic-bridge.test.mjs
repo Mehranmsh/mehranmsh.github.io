@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildDiagnosticInspectionTask } from "./intelligence-github-native-diagnostic-bridge.mjs";
+import { buildDiagnosticInspectionTask, buildDiagnosticInspectionTaskFromReport } from "./intelligence-github-native-diagnostic-bridge.mjs";
 import { analyzeRecentGithubNativeFailures } from "./intelligence-github-native-failure-diagnostics.mjs";
 import { groupDiagnosticFindings } from "./intelligence-diagnostic-clustering.mjs";
 
@@ -561,6 +561,42 @@ test("queues fixed-scope operational risk inspections even when no finding group
     assert.ok(tasks.every(task => task.action_type === "inspect_legacy_operational_risk"));
     assert.ok(tasks.every(task => task.requires_ai === false && task.requires_d1 === false));
     assert.deepEqual(tasks.map(task => task.payload.path).sort(), ["worker.js", "wrangler.jsonc", "wrangler.jsonc"]);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("unwraps the real tick report envelope and queues its operational risk inspections", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-diagnostic-report-envelope-"));
+  try {
+    process.chdir(root);
+    const baseSha = "c".repeat(40);
+    const result = buildDiagnosticInspectionTaskFromReport({
+      runId: "67890",
+      report: {
+        baseSha,
+        diagnostics: {
+          findingGroups: [],
+          operationalRisks: [
+            { code: "legacy_worker_automatic_ai_enabled_in_config", path: "wrangler.jsonc" },
+            { code: "legacy_worker_d1_binding_configured", path: "wrangler.jsonc" },
+            { code: "legacy_worker_scheduled_handler_d1_dependency", path: "worker.js" }
+          ]
+        }
+      }
+    });
+    assert.equal(result.queued, true);
+    assert.equal(result.operational_risks_considered, 3);
+    assert.equal(result.operational_risk_tasks_queued, 3);
+    assert.equal(readdirSync("intelligence/github-native/tasks/queued").length, 3);
+    const tasks = readdirSync("intelligence/github-native/tasks/queued").map(file =>
+      JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8")));
+    assert.ok(tasks.every(task => task.base_sha === baseSha));
+    assert.ok(tasks.every(task => task.action_type === "inspect_legacy_operational_risk"));
+    assert.ok(tasks.every(task => task.requires_ai === false && task.requires_d1 === false));
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });

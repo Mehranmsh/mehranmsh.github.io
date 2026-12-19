@@ -323,6 +323,22 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   };
 }
 
+/**
+ * Adapt the tick report envelope to the bridge's flat diagnostic contract.
+ * The tick returns { baseSha, diagnostics: { findingGroups, operationalRisks } };
+ * keep the base SHA alongside the nested diagnostic evidence.
+ */
+export function buildDiagnosticInspectionTaskFromReport({ report, runId } = {}) {
+  if (!report || typeof report !== "object" || !report.diagnostics ||
+      typeof report.diagnostics !== "object") {
+    return { queued: false, reason: "diagnostic_report_missing" };
+  }
+  return buildDiagnosticInspectionTask({
+    diagnostics: { ...report.diagnostics, baseSha: report.baseSha },
+    runId
+  });
+}
+
 if (process.argv[1]?.endsWith("intelligence-github-native-diagnostic-bridge.mjs")) {
   const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
   const runId = process.env.GITHUB_RUN_ID;
@@ -331,6 +347,6 @@ if (process.argv[1]?.endsWith("intelligence-github-native-diagnostic-bridge.mjs"
   const diagnostics = diagnosticReport.diagnostics;
   const diagnosticsOutput = process.env.GITHUB_NATIVE_DIAGNOSTICS_OUT;
   if (diagnosticsOutput) writeFileSync(diagnosticsOutput, JSON.stringify({ baseSha, diagnostics }, null, 2));
-  const result = buildDiagnosticInspectionTask({ diagnostics: diagnosticReport, runId });
+  const result = buildDiagnosticInspectionTaskFromReport({ report: diagnosticReport, runId });
   process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 }
