@@ -55,20 +55,26 @@ export function reconcileTestAuthoringMissionStatuses(missionState, queue, recon
     if (!mission || typeof mission.id !== "string") continue;
     const record = byId.get(mission.id);
     if (!record) continue;
-    // A terminal mission must retire a still-queued executor item before it can be claimed.
-    // Do not rewrite awaiting_merge: its PR lifecycle is reconciled from GitHub evidence.
-    if (TERMINAL_STATUSES.has(mission.status) && record.status === "queued") {
+    // A terminal mission is authoritative over any stale executor record.
+    // This retires failed/leased/awaiting_merge remnants when a plan was superseded,
+    // while active missions still inherit terminal execution outcomes below.
+    const terminalMission = TERMINAL_STATUSES.has(mission.status);
+    if (terminalMission && record.status !== mission.status) {
       record.status = mission.status;
       record.updatedAt = reconciledAt;
-      record.finishedAt = String(mission.finishedAt || mission.supersededAt || reconciledAt);
+      record.finishedAt = String(mission.finishedAt || mission.supersededAt || record.finishedAt || reconciledAt);
+      record.leaseToken = null;
+      record.leaseRunId = null;
+      record.leaseStartedAt = null;
+      record.leaseExpiresAt = null;
       if (mission.status === "failed" && typeof mission.queueLastError === "string") {
         record.lastError = mission.queueLastError.slice(0, 160);
       }
+      queue.updatedAt = reconciledAt;
     }
     const observedStatus = ["queued", "leased", "awaiting_merge", "completed", "failed", "superseded"].includes(record.status)
       ? record.status : null;
     if (!observedStatus) continue;
-    const terminalMission = TERMINAL_STATUSES.has(mission.status);
     // A stale active queue snapshot must never roll a terminal mission backwards.
     if (terminalMission && observedStatus !== mission.status) continue;
     const nextStatus = observedStatus;
