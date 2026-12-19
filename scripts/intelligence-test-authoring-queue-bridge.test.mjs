@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { compactTestAuthoringQueue, enqueueNextTestAuthoringMission, reconcileTestAuthoringMissionStatuses } from "./intelligence-test-authoring-queue-bridge.mjs";
+import { compactTestAuthoringQueue, enqueueNextTestAuthoringMission, persistSelfEvolutionMissionStateAtomically, reconcileTestAuthoringMissionStatuses } from "./intelligence-test-authoring-queue-bridge.mjs";
 
 const SHA = "b".repeat(40);
 function mission(overrides = {}) {
@@ -157,4 +157,20 @@ test("cross-store reconciliation is idempotent and does not rewrite unchanged mi
   assert.equal(first.changed, 1);
   assert.equal(second.changed, 0);
   assert.equal(state.missions[0].reconciledAt, "2026-12-18T02:00:00.000Z");
+});
+
+test("atomically persists cross-store mission reconciliation from the queue bridge", () => {
+  const root = mkdtempSync(join(tmpdir(), "test-authoring-mission-state-"));
+  try {
+    const path = join(root, "missions.json");
+    const state = {schemaVersion: 1, missions: [mission()]};
+    const queue = {missions: [{missionId: state.missions[0].id, status: "queued"}]};
+    reconcileTestAuthoringMissionStatuses(state, queue, "2026-12-19T00:00:00.000Z");
+    persistSelfEvolutionMissionStateAtomically(path, state);
+    const persisted = JSON.parse(readFileSync(path, "utf8"));
+    assert.equal(persisted.missions[0].status, "queued");
+    assert.equal(persisted.missions[0].queueStatus, "queued");
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
 });
