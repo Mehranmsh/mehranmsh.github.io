@@ -916,3 +916,30 @@ test("confirmed local CSS @import becomes a runner-eligible create-file mission"
     referencedTargetPath: "assets/css/image.png"
   }).lane, "manual_review");
 });
+
+
+test("selected repair finding remains in mission evidence when it appears after the first five findings", () => {
+  const baseSha = "a".repeat(40);
+  const earlier = Array.from({ length: 5 }, (_, index) => ({
+    severity: "high", code: "critical_source_syntax_invalid",
+    targetPath: "worker.js", detail: "protected target requires manual review " + index
+  }));
+  const selected = {
+    severity: "high", code: "repository_json_invalid",
+    targetPath: "scripts/settings.json", detail: "invalid JSON syntax"
+  };
+  const sourceSha = "b".repeat(64);
+  const verification = {
+    status: "confirmed", base_sha: baseSha, target_path: selected.targetPath,
+    finding_code: selected.code, digest: "c".repeat(64),
+    targets: [{ target_path: selected.targetPath, finding_code: selected.code, source_sha256: sourceSha }]
+  };
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [...earlier, selected], diagnosticVerification: verification
+  });
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(result.mission.scope.patch_target_path, selected.targetPath);
+  assert.equal(result.mission.findings.some(item => item.code === selected.code && item.targetPath === selected.targetPath), true);
+  assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
+});
