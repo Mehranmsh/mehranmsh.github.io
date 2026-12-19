@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assertActiveTestAuthoringLease, rollbackUnpublishedTestAuthoringClaim, buildTestContent, buildIsolatedTestDiagnostics, classifyTestAuthoringFailure, persistTestAuthoringQueueAtomically, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence, recoverExpiredTestAuthoringLeases, reconcileAndPersistMissionLifecycle } from "./intelligence-test-authoring-executor.mjs";
+import { assertActiveTestAuthoringLease, rollbackUnpublishedTestAuthoringClaim, buildTestContent, buildIsolatedTestDiagnostics, classifyTestAuthoringFailure, isDockerInfrastructureFailure, persistTestAuthoringQueueAtomically, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence, recoverExpiredTestAuthoringLeases, reconcileAndPersistMissionLifecycle } from "./intelligence-test-authoring-executor.mjs";
 import { compactTestAuthoringQueue } from "./intelligence-test-authoring-queue-bridge.mjs";
 
 const SHA="b".repeat(40);
@@ -185,6 +185,23 @@ test("preserves bounded Docker and TAP failure evidence without exposing secrets
   assert.match(syntaxDiagnostics.stdoutExcerpt,/ModuleLoader\.load/);
   assert.ok(syntaxDiagnostics.stdoutExcerpt.length<1500);
   assert.doesNotMatch(JSON.stringify(diagnostics),/abcdefghijklmnop|ghp_abcdefghijklmnopqrstuvwxyz123456/);
+});
+test("classifies Docker daemon, spawn, timeout and image-pull failures as infrastructure",()=>{
+  for (const result of [
+    {error:{code:"ENOENT",message:"spawnSync docker ENOENT"},status:null},
+    {error:{code:"ETIMEDOUT",message:"spawnSync docker ETIMEDOUT"},status:null,signal:"SIGTERM"},
+    {status:125,stderr:"Cannot connect to the Docker daemon"},
+    {status:1,stderr:"failed to resolve reference: manifest unknown"},
+    {status:1,stderr:"context deadline exceeded"}
+  ]) {
+    assert.equal(isDockerInfrastructureFailure(result),true);
+    assert.equal(classifyTestAuthoringFailure({error:{deferred:isDockerInfrastructureFailure(result)}}).nextStatus,"queued");
+  }
+});
+test("does not retry a real regression-test failure as infrastructure",()=>{
+  const result={status:1,signal:null,stdout:"not ok 1 - regression",stderr:"AssertionError: expected true"};
+  assert.equal(isDockerInfrastructureFailure(result),false);
+  assert.equal(classifyTestAuthoringFailure({error:{deferred:isDockerInfrastructureFailure(result)}}).nextStatus,"failed");
 });
 test("records Docker spawn failures and timeout signals",()=>{
   const diagnostics=buildIsolatedTestDiagnostics({
