@@ -218,6 +218,17 @@ test("does not spend retry budget on a transient failure from a stale base", () 
   assert.equal(queue.history[0].status, "failed");
 });
 
+test("accepts quarantined invalid lease evidence without treating it as executable", () => {
+  const original = mission({status:"leased"});
+  const state = {schemaVersion:1,missions:[original]};
+  const queue = {schemaVersion:1,missions:[{
+    missionId:original.id,backlogId:original.backlogId,baseSha:SHA,targetPath:original.targetPath,
+    status:"leased",leaseExpiresAt:"invalid",reconciliationRequired:true,
+    lastReconcileError:"lease_evidence_invalid"
+  }],history:[]};
+  assert.equal(validateTestAuthoringCrossStoreState(state,queue).valid,true);
+});
+
 test("preserves bounded executor diagnostics in the durable mission record", () => {
   const original = mission({status: "awaiting_ai_quota"});
   const diagnostics = {
