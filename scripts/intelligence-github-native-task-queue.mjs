@@ -345,10 +345,18 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
         recovered.push({ taskId: task.id, status: "recovery_conflict" });
         continue;
       }
-      // A prior recovery may have moved the lease before the process stopped.
       // Keep the already-durable destination; never overwrite another record.
+      if (["completed", "failed"].includes(existing.status)) {
+        unlinkSync(path);
+        recovered.push({ taskId: task.id, status: existing.status });
+        continue;
+      }
+      if (existing.status !== "queued") {
+        recovered.push({ taskId: task.id, status: "recovery_conflict" });
+        continue;
+      }
       unlinkSync(path);
-      recovered.push({ taskId: task.id, status: existing.status || nextStatus });
+      recovered.push({ taskId: task.id, status: "queued" });
       continue;
     }
     // Publish a complete, valid destination atomically before retiring the
@@ -369,9 +377,13 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
         recovered.push({ taskId: task.id, status: winner.status });
         continue;
       }
+      if (winner.status !== "queued") {
+        recovered.push({ taskId: task.id, status: "recovery_conflict" });
+        continue;
+      }
     }
     unlinkSync(path);
-    recovered.push({ taskId: task.id, status: nextStatus });
+    recovered.push({ taskId: task.id, status: "queued" });
   }
   return recovered;
 }
@@ -389,18 +401,31 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
     // Retire stale-base work before claiming a task. Otherwise one obsolete
     // task consumes an entire scheduled executor run and delays fresh diagnosis.
     if (SHA.test(baseSha) && task.base_sha !== baseSha) {
-      writeAtomic(join(dir("failed"), task.id + ".json"), {
-        ...task, status: "failed", last_error_code: "task_base_sha_stale",
-        stale_against_base_sha: baseSha
-      });
-      unlinkSync(path);
+      const failedPath = join(dir("failed"), task.id + ".json");
+      const failed = { ...task, status: "failed", last_error_code: "task_base_sha_stale",
+        stale_against_base_sha: baseSha };
+      try { writeAtomicExclusive(failedPath, failed); }
+      catch (error) {
+        if (error?.code !== "EEXIST") throw error;
+        const winner = readJson(failedPath);
+        if (winner.id !== task.id || winner.idempotency_key !== task.idempotency_key ||
+            !["failed", "completed"].includes(winner.status)) continue;
+      }
+      if (existsSync(path)) unlinkSync(path);
       continue;
     }
     const validation = validateGithubNativeTask(task);
     if (!validation.valid) {
       const failed = { ...task, status: "failed", last_error_code: validation.reason };
-      writeAtomic(join(dir("failed"), task.id + ".json"), failed);
-      unlinkSync(path);
+      const failedPath = join(dir("failed"), task.id + ".json");
+      try { writeAtomicExclusive(failedPath, failed); }
+      catch (error) {
+        if (error?.code !== "EEXIST") throw error;
+        const winner = readJson(failedPath);
+        if (winner.id !== task.id || winner.idempotency_key !== task.idempotency_key ||
+            !["failed", "completed"].includes(winner.status)) continue;
+      }
+      if (existsSync(path)) unlinkSync(path);
       continue;
     }
     const leased = {
