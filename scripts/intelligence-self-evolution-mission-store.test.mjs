@@ -66,6 +66,7 @@ test("reopens one transiently failed same-base mission for its bounded retry", (
     state.missions[0].status = "failed";
     state.missions[0].queueStatus = "failed";
     state.missions[0].queueLastError = "model_request_failed";
+    state.missions[0].queueLastDiagnostics = {stage: "model_response", reason: "invalid_json"};
     writeFileSync(path, JSON.stringify(state, null, 2) + "\n");
     const result = recordSelfEvolutionMissionPlan({ assessment: fixture(), statePath: path, recordedAt: "2026-12-19T00:00:00.000Z" });
     const reopened = readSelfEvolutionMissionState(path).missions[0];
@@ -74,6 +75,7 @@ test("reopens one transiently failed same-base mission for its bounded retry", (
     assert.equal(reopened.status, "awaiting_ai_quota");
     assert.equal(reopened.retryCount, 1);
     assert.equal(reopened.queueStatus, undefined);
+    assert.equal(reopened.queueLastDiagnostics, undefined);
     const exhaustedState = readSelfEvolutionMissionState(path);
     exhaustedState.missions[0].status = "failed";
     exhaustedState.missions[0].queueLastError = "model_request_failed";
