@@ -737,7 +737,7 @@ export function validateRepairCommitEvidence({ baseSha, commitSha, parentShas, c
 }
 
 function verifyRemoteRepairCommit(checkpoint) {
-  run("git", ["fetch", "--no-tags", "origin", "refs/heads/" + checkpoint.branch], { timeout: 120000 });
+  run("git", ["fetch", "--no-tags", "--depth=2", "origin", "refs/heads/" + checkpoint.branch], { timeout: 120000 });
   const commit = run("git", ["rev-list", "--parents", "-n", "1", "FETCH_HEAD"], { timeout: 30000 }).stdout.trim().split(/\s+/);
   const commitSha = commit[0] || "";
   const parentShas = commit.slice(1);
