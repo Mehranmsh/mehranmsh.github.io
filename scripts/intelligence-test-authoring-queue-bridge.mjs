@@ -84,6 +84,20 @@ export function reconcileTestAuthoringMissionStatuses(missionState, queue, recon
   return { changed, matched: byId.size };
 }
 
+export function persistSelfEvolutionMissionStateAtomically(statePath, missionState) {
+  if (!missionState || missionState.schemaVersion !== 1 || !Array.isArray(missionState.missions) ||
+      missionState.missions.length > 250) throw new Error("self_evolution_mission_state_invalid");
+  mkdirSync(dirname(statePath), { recursive: true });
+  const temporaryDir = mkdtempSync(statePath + ".tmp-");
+  const temporaryPath = temporaryDir + "/missions.json";
+  try {
+    writeFileSync(temporaryPath, JSON.stringify(missionState, null, 2) + "\n", { flag: "wx" });
+    renameSync(temporaryPath, statePath);
+  } finally {
+    rmSync(temporaryDir, { recursive: true, force: true });
+  }
+}
+
 export function readTestAuthoringQueue(queuePath) {
   if (!existsSync(queuePath)) return { schemaVersion: TEST_AUTHORING_QUEUE_SCHEMA, missions: [] };
   const state = JSON.parse(readFileSync(queuePath, "utf8"));
@@ -152,5 +166,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const baseSha = get("--base-sha");
   if (!statePath || !queuePath || !baseSha) throw new Error("usage: node intelligence-test-authoring-queue-bridge.mjs --state FILE --queue FILE --base-sha SHA");
   const missionState = JSON.parse(readFileSync(statePath, "utf8"));
-  process.stdout.write(JSON.stringify(enqueueNextTestAuthoringMission({ missionState, queuePath, currentBaseSha: baseSha })) + "\n");
+  const result = enqueueNextTestAuthoringMission({ missionState, queuePath, currentBaseSha: baseSha });
+  persistSelfEvolutionMissionStateAtomically(statePath, missionState);
+  process.stdout.write(JSON.stringify(result) + "\n");
 }
