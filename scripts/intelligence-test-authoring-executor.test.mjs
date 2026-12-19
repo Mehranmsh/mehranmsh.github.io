@@ -1,11 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTestContent, buildIsolatedTestDiagnostics, classifyTestAuthoringFailure, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence } from "./intelligence-test-authoring-executor.mjs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildTestContent, buildIsolatedTestDiagnostics, classifyTestAuthoringFailure, persistTestAuthoringQueueAtomically, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence } from "./intelligence-test-authoring-executor.mjs";
 import { compactTestAuthoringQueue } from "./intelligence-test-authoring-queue-bridge.mjs";
 
 const SHA="b".repeat(40);
 const PATH="scripts/example.test.mjs";
 const SUMMARY="Add focused regression coverage for the module.";
+
+test("atomically persists a complete queue snapshot without leaving temporary files",()=>{
+  const root=mkdtempSync(join(tmpdir(),"mehran-queue-atomic-test-"));
+  try {
+    const path=join(root,"queue.json");
+    const queue={schemaVersion:1,missions:[{missionId:"evolution-7777777777777777",status:"queued"}],history:[]};
+    persistTestAuthoringQueueAtomically(path,queue);
+    const saved=JSON.parse(readFileSync(path,"utf8"));
+    assert.equal(saved.missions[0].missionId,queue.missions[0].missionId);
+    assert.ok(saved.updatedAt);
+    assert.deepEqual(readdirSync(root),["queue.json"]);
+  } finally {
+    rmSync(root,{recursive:true,force:true});
+  }
+});
 
 test("treats ambiguous PR creation outcomes as deferred, never terminal failure",()=>{
   assert.deepEqual(classifyTestAuthoringFailure({
