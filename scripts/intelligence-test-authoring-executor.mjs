@@ -269,8 +269,13 @@ export function recoverExpiredTestAuthoringLeases(queue, { now = Date.now() } = 
   const invalidLeaseMissionIds = [];
   for (const item of queue.missions) {
     if (!item || item.status !== "leased") continue;
+    const startedAt = Date.parse(item.leaseStartedAt || "");
     const expiresAt = Date.parse(item.leaseExpiresAt || "");
-    if (!Number.isFinite(expiresAt) || typeof item.leaseToken !== "string" || !item.leaseToken) {
+    const validLeaseEvidence = typeof item.leaseToken === "string" && item.leaseToken.length >= 20 &&
+      typeof item.leaseRunId === "string" && item.leaseRunId.length > 0 &&
+      Number.isFinite(startedAt) && Number.isFinite(expiresAt) && expiresAt > startedAt &&
+      /^[a-f0-9]{40}$/.test(String(item.baseSha || ""));
+    if (!validLeaseEvidence) {
       item.reconciliationRequired = true;
       item.lastReconcileError = "lease_evidence_invalid";
       invalidLeaseMissionIds.push(item.missionId);
