@@ -138,9 +138,11 @@ export function classifyTestAuthoringFailure({error,prCreationAttempted=false,it
   const deferred=error?.deferred===true || prCreationAttempted===true || itemStatus==="awaiting_merge";
   return {deferred,preservePrState,nextStatus:preservePrState?itemStatus:deferred?"queued":"failed"};
 }
-export function rollbackUnpublishedTestAuthoringClaim(queue,item,{runId="",now=Date.now()}={}) {
+export function rollbackUnpublishedTestAuthoringClaim(queue,item,{runId="",leaseToken="",now=Date.now()}={}) {
   if (!queue || !Array.isArray(queue.missions) || !item ||
       !queue.missions.includes(item) || item.status !== "leased" ||
+      typeof leaseToken !== "string" || leaseToken.length < 20 ||
+      item.leaseToken !== leaseToken ||
       item.leaseRunId !== String(runId || "local").slice(0,80)) return false;
   updateItem(queue,item,"queued",{
     claimCheckpointRollbackAt:new Date(now).toISOString(),
@@ -665,7 +667,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     return {success:true,missionId:item.missionId,prUrl:url,prNumber:item.prNumber,isolatedTests:item.isolatedTests,runId:String(runId).slice(0,40)};
   } catch(error) {
     if (claimOnly === true) {
-      const rolledBack = rollbackUnpublishedTestAuthoringClaim(queue,item,{runId});
+      const rolledBack = rollbackUnpublishedTestAuthoringClaim(queue,item,{runId,leaseToken:item.leaseToken});
       if (rolledBack) {
         try {
           persistLifecycle();
