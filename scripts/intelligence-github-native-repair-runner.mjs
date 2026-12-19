@@ -50,7 +50,7 @@ function run(command, args, { cwd, timeout = 120000, allowFailure = false } = {}
 export function isRetryableRepairInfrastructureFailure(error, { branchPushed = false } = {}) {
   if (branchPushed || !error || typeof error !== "object") return false;
   const code = String(error.code || "");
-  if (["ENOENT", "ETIMEDOUT", "EAGAIN", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH", "REPAIR_TEST_RUNNER_INTERRUPTED"].includes(code)) return true;
+  if (["ENOENT", "ETIMEDOUT", "EAGAIN", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH", "REPAIR_TEST_RUNNER_INTERRUPTED", "REPAIR_TEST_RUNNER_TIMEOUT"].includes(code)) return true;
   const message = String(error.message || "");
   return /cannot connect to the docker daemon|docker daemon is not running|could not resolve host|connection timed out|connection reset by peer|failed to connect to .* port \d+|remote end hung up unexpectedly/i.test(message);
 }
@@ -934,6 +934,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
   let tempRoot = "";
   let providerDiagnostic = null;
   let branchPushed = false;
+  let stage = "validate_mission";
   try {
     if (!/^[a-f0-9]{40}$/.test(String(baseSha || ""))) throw new Error("invalid_checked_out_base_sha");
     if (mission.base_sha !== baseSha) throw new Error("stale_mission_base_sha");
@@ -1032,6 +1033,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
           ? { mode: "deterministic_no_ai_batch", repairRuleId: batchRuleId }
           : { mode: "manual_review_required", reason: "multi_file_requires_manual_review" }));
     let proposal;
+    stage = "ai_proposal";
     if (aiRequired) {
       if (mission.scope?.ai_patch_allowed !== true || targetPaths.length !== 1) {
         throw new Error("ai_repair_scope_not_approved");
@@ -1246,12 +1248,13 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     const dockerArgs = [
       "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
       "--env", "GIT_CONFIG_COUNT=1", "--env", "GIT_CONFIG_KEY_0=safe.directory", "--env", "GIT_CONFIG_VALUE_0=/workspace",
-      "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "768m",
-      "--cpus", "1", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=64m",
+      "--security-opt", "no-new-privileges", "--pids-limit", "96", "--memory", "1536m",
+      "--cpus", "2", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=96m",
       "--mount", "type=bind,src=" + workspace + ",dst=/workspace,readonly",
       "--workdir", "/workspace", IMAGE, "sh", "-c",
-      "node --check worker.js && " + targetValidationCommands.join(" && ") + " && node --test --test-reporter=tap"
+      "node --check worker.js && " + targetValidationCommands.join(" && ") + " && node --test --test-concurrency=2 --test-reporter=tap"
     ];
+    stage = "isolated_docker_tests";
     const test = run(DOCKER, dockerArgs, { timeout: 240000, allowFailure: true });
     const testEvidence = summarizeIntelligenceTestOutput({
       stdout: String(test.stdout || ""),
@@ -1278,8 +1281,20 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         stderrTail: safeFailureText(test.stderr),
         stdoutTail: safeFailureText(test.stdout)
       }));
-      if (test.error?.code) testFailure.code = String(test.error.code);
+      if (test.error?.code === "ETIMEDOUT") testFailure.code = "REPAIR_TEST_RUNNER_TIMEOUT";
+      else if (test.error?.code) testFailure.code = String(test.error.code);
       else if (test.signal || !Number.isInteger(test.status)) testFailure.code = "REPAIR_TEST_RUNNER_INTERRUPTED";
+      testFailure.stage = stage;
+      testFailure.command = "docker";
+      testFailure.diagnostic = {
+        stage, command: "docker", timeout_ms: 240000,
+        spawn_error_code: test.error?.code || null,
+        spawn_error_name: test.error?.name || null,
+        signal: test.signal || null,
+        exit_code: Number.isInteger(test.status) ? test.status : null,
+        test_output_valid: testEvidence.valid === true,
+        test_failure_class: testEvidence.failureClass || null
+      };
       throw testFailure;
     }
 
@@ -1348,6 +1363,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     }
     const deferred = error?.deferred === true ||
       isRetryableRepairInfrastructureFailure(error, { branchPushed }) || [
+        "REPAIR_TEST_RUNNER_TIMEOUT",
         "ai_worker_not_configured", "ai_worker_unreachable", "ai_budget_exhausted",
         "ai_worker_http_401", "ai_worker_http_403", "ai_worker_http_408",
         "ai_worker_http_425", "ai_worker_http_429", "ai_worker_http_500",
@@ -1360,13 +1376,23 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         mission.ai_request_attempt = Math.min(10000, previousAttempt + 1);
         mission.ai_last_retry_reason = String(error?.code || "worker_request_failed").slice(0, 80);
         if (providerDiagnostic) mission.ai_last_provider_diagnostic = providerDiagnostic;
-        persistQueuedMission(entry, mission);
       }
+      mission.last_deferred_failure = {
+        code: String(error?.code || "deferred_repair_failure").slice(0, 80),
+        stage: String(error?.stage || stage).slice(0, 80),
+        ...(typeof error?.command === "string" ? { command: error.command.slice(0, 40) } : {}),
+        ...(error?.diagnostic && typeof error.diagnostic === "object" ? { diagnostic: error.diagnostic } : {}),
+        recorded_at: new Date().toISOString()
+      };
+      persistQueuedMission(entry, mission);
       return {
         success: false, skipped: true, deferred: true, queued: true,
         mission_id: mission.id, mode: "github_native_ai_repair",
         d1_required: false, ai_required: true,
         reason: String(error?.code || error?.message || "ai_repair_temporarily_unavailable").slice(0, 100),
+        failure_stage: String(error?.stage || stage).slice(0, 80),
+        ...(typeof error?.command === "string" ? { failure_command: error.command.slice(0, 40) } : {}),
+        ...(error?.diagnostic && typeof error.diagnostic === "object" ? { failure_diagnostic: error.diagnostic } : {}),
         request_attempt: Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0,
         retry: "next_bounded_repair_run",
         ...(providerDiagnostic ? { provider_diagnostic: providerDiagnostic } : {})
