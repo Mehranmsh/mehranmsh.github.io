@@ -208,6 +208,7 @@ test("does not stale-retire a repair mission while a pushed branch checkpoint is
     base_sha: baseSha,
     scope: {
       patch_target_path: "scripts/application.mjs",
+      deterministic_rule_id: "remove-standalone-debugger-v1",
       allowed_actions: ["propose_code_patch"]
     },
     diagnostic_verification: {
