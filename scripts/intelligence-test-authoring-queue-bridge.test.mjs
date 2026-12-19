@@ -532,26 +532,28 @@ test("rejects duplicate active and historical queue IDs before compaction can hi
 });
 
 
-test("recovers a retry prepared across the queue-first crash window exactly once", () => withQueue(path => {
-  for (const retryCount of [0, 1]) {
-    const prior = mission({retryCount});
-    const state = {schemaVersion:1,missions:[prior]};
-    // Retry preparation removes the failed history entry and persists the queue
-    // before the mission-state snapshot. Either side of that write boundary must
-    // still let the bridge enqueue the same durable mission once.
-    writeFileSync(path, JSON.stringify({schemaVersion:1,missions:[],history:[]}));
-    const first = enqueueNextTestAuthoringMission({
-      missionState:state,queuePath:path,currentBaseSha:SHA
-    });
-    assert.equal(first.enqueued,true);
-    assert.equal(first.missionId,prior.id);
-    const second = enqueueNextTestAuthoringMission({
-      missionState:state,queuePath:path,currentBaseSha:SHA
-    });
-    assert.equal(second.enqueued,false);
-    const saved = JSON.parse(readFileSync(path,"utf8"));
-    assert.equal(saved.missions.length,1);
-    assert.equal(saved.missions[0].missionId,prior.id);
-    assert.equal(state.missions[0].status,"queued");
-  }
+test("retries a failed mission once and preserves the retry budget across repeated bridge calls", () => withQueue(path => {
+  const prior = mission({retryCount:0});
+  const state = {schemaVersion:1,missions:[prior]};
+  const failedRecord = {
+    missionId:prior.id,backlogId:prior.backlogId,baseSha:prior.baseSha,
+    targetPath:prior.targetPath,status:"failed",lastError:"model_request_failed",attempts:1
+  };
+  writeFileSync(path, JSON.stringify({schemaVersion:1,missions:[],history:[failedRecord]}));
+  const first = enqueueNextTestAuthoringMission({
+    missionState:state,queuePath:path,currentBaseSha:SHA
+  });
+  assert.equal(first.enqueued,true);
+  assert.equal(first.missionId,prior.id);
+  assert.equal(prior.retryCount,1);
+  assert.equal(prior.status,"queued");
+  const second = enqueueNextTestAuthoringMission({
+    missionState:state,queuePath:path,currentBaseSha:SHA
+  });
+  assert.equal(second.enqueued,false);
+  const saved = JSON.parse(readFileSync(path,"utf8"));
+  assert.equal(saved.missions.length,1);
+  assert.equal(saved.missions[0].missionId,prior.id);
+  assert.equal(saved.history.some(item=>item.missionId===prior.id),false);
+  assert.equal(prior.status,"queued");
 }));
