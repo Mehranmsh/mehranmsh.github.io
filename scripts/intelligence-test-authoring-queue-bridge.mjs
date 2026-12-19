@@ -139,6 +139,16 @@ export function validateTestAuthoringCrossStoreState(missionState, queue) {
     if (mission.status === "leased" && record.status !== "leased") {
       return { valid: false, reason: "test_authoring_active_mission_queue_mismatch", missionId: mission.id };
     }
+    if (record.status === "leased") {
+      const startedAt = Date.parse(record.leaseStartedAt || "");
+      const expiresAt = Date.parse(record.leaseExpiresAt || "");
+      if (typeof record.leaseToken !== "string" || record.leaseToken.length < 20 ||
+          typeof record.leaseRunId !== "string" || !record.leaseRunId ||
+          !Number.isFinite(startedAt) || !Number.isFinite(expiresAt) || expiresAt <= startedAt ||
+          !/^[a-f0-9]{40}$/.test(String(record.baseSha || ""))) {
+        return { valid: false, reason: "test_authoring_lease_evidence_invalid", missionId: record.missionId };
+      }
+    }
     if (mission.status === "awaiting_merge" && record.status !== "awaiting_merge") {
       return { valid: false, reason: "test_authoring_active_mission_queue_mismatch", missionId: mission.id };
     }
