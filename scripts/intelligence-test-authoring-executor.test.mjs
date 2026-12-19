@@ -176,7 +176,7 @@ test("compacts completed and failed missions into bounded history while retainin
 test("accepts only a single-parent orphan branch based exactly on the mission SHA with one additive test target",()=>{
   const head="c".repeat(40);
   const diff=["diff --git a/"+PATH+" b/"+PATH,"--- a/"+PATH,"+++ b/"+PATH,
-    "@@ -1,0 +2,1 @@","+test(\\"recovered regression\\",()=>{});",""].join("\\n");
+    "@@ -1,0 +2,1 @@","+test(\"recovered regression\",()=>{});",""].join("\n");
   const valid=validateOrphanBranchEvidence({baseSha:SHA,targetPath:PATH,branchHead:head,
     parentShas:[SHA],changedPaths:[PATH],diff});
   assert.equal(valid.ok,true);
@@ -188,7 +188,7 @@ test("accepts only a single-parent orphan branch based exactly on the mission SH
   assert.equal(validateOrphanBranchEvidence({baseSha:SHA,targetPath:PATH,branchHead:head,
     parentShas:[SHA],changedPaths:[PATH,"worker.js"],diff}).ok,false);
   assert.equal(validateOrphanBranchEvidence({baseSha:SHA,targetPath:PATH,branchHead:head,
-    parentShas:[SHA],changedPaths:[PATH],diff:diff.replace("+test","-old\\n+test")}).ok,false);
+    parentShas:[SHA],changedPaths:[PATH],diff:diff.replace("+test","-old\n+test")}).ok,false);
   assert.equal(validateOrphanBranchEvidence({baseSha:SHA,targetPath:"worker.js",branchHead:head,
     parentShas:[SHA],changedPaths:["worker.js"],diff}).ok,false);
 });
