@@ -341,6 +341,9 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
   // Expired leases must become queued before PR reconciliation, otherwise a PR
   // created just before a runner crash can be missed and recreated on retry.
   const expiredLeaseRecovery = recoverExpiredTestAuthoringLeases(queue);
+  const persistLifecycle = () => missionStatePath
+    ? reconcileAndPersistMissionLifecycle({queuePath,missionStatePath,queue})
+    : persistLifecycle();
   if (missionStatePath) {
     const missionState = JSON.parse(readFileSync(missionStatePath, "utf8"));
     if (!missionState || missionState.schemaVersion !== 1 || !Array.isArray(missionState.missions)) {
@@ -373,7 +376,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     if (missionStatePath) {
       reconcileAndPersistMissionLifecycle({queuePath,missionStatePath,queue});
     } else {
-      persistQueue(queuePath,queue);
+      persistLifecycle();
     }
     return {success:true,skipped:true,reason:"pr_lifecycle_reconciliation_only",reconciled:[...reconciledQueued,...reconciled],expiredLeaseRecovery};
   }
@@ -394,7 +397,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     ({item,staleMissionIds,leaseRecovery}=selectNextTestAuthoringMission(queue,baseSha));
   }
   if(!item) {
-    persistQueue(queuePath,queue);
+    persistLifecycle();
     const reason = leaseRecovery.invalidLeaseMissionIds.length ? "invalid_executor_lease_requires_review" :
       leaseRecovery.activeMissionIds.length ? "executor_lease_still_active" :
       staleMissionIds.length ? "stale_queued_missions_rejected" : "no_queued_test_authoring_mission";
@@ -420,7 +423,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
         persistTestAuthoringQueueAtomically(queuePath, queue);
         persistSelfEvolutionMissionStateAtomically(missionStatePath, missionState);
       } else {
-        persistQueue(queuePath, queue);
+        persistLifecycle();
       }
       return {success:true,claimed:true,checkpointRequired:true,missionId:item.missionId,
         leaseToken,leaseRunId:item.leaseRunId,leaseExpiresAt:item.leaseExpiresAt,baseSha:item.baseSha};
@@ -474,7 +477,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
         ...(existingStatus==="failed"?{lastError:"pull_request_closed_without_merge",finishedAt:new Date().toISOString()}:{}),
         recoveredExistingPrAt:new Date().toISOString()
       });
-      persistQueue(queuePath,queue);
+      persistLifecycle();
       return {success:true,recovered:true,missionId:item.missionId,
         ...(existingStatus==="awaiting_merge"?{prUrl:existingPr.url,prNumber:Number(existingPr.number)}:{}),
         status:existingStatus,runId:String(runId).slice(0,40)};
@@ -561,7 +564,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
           isolatedTests:{passed:testEvidence.summary.passed,failed:testEvidence.summary.failed}
         }
       });
-      persistQueue(queuePath,queue);
+      persistLifecycle();
       return {success:true,recovered:true,orphanBranch:true,missionId:item.missionId,
         prUrl:url,prNumber:item.prNumber,prHeadSha:verified.headSha,runId:String(runId).slice(0,40)};
     }
@@ -633,7 +636,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       isolatedTests:{passed:evidence.summary.passed,failed:evidence.summary.failed},
       proposalSha256:generated.artifactSha256,finishedAt:new Date().toISOString()
     });
-    persistQueue(queuePath,queue);
+    persistLifecycle();
     return {success:true,missionId:item.missionId,prUrl:url,prNumber:item.prNumber,isolatedTests:item.isolatedTests,runId:String(runId).slice(0,40)};
   } catch(error) {
     if (claimOnly === true) throw error;
@@ -649,7 +652,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     } else {
       item.lastPersistenceError=String(error?.code||error?.message||"queue_persistence_failed").slice(0,120);
     }
-    persistQueue(queuePath,queue);
+    persistLifecycle();
     return {success:false,deferred,missionId:item.missionId,error:String(error?.code||error?.message||"test_authoring_failed").slice(0,120),...(item.lastDiagnostics?{diagnostics:item.lastDiagnostics}:{})};
   } finally {
     if(workspace) { try { run("git",["worktree","remove","--force",workspace],{allowFailure:true}); } catch {} }
