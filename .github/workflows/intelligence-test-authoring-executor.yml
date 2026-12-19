@@ -213,7 +213,7 @@ jobs:
           NODE
 
       - name: Dispatch independent exact-SHA verifier
-        if: success()
+        if: success() && steps.execute.outcome == 'success'
         run: |
           set -euo pipefail
           RESULT="$RUNNER_TEMP/test-authoring-execution.json"
