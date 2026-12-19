@@ -292,9 +292,8 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
         orphaned.deferred=true;
         throw orphaned;
       }
-      const tempRef="refs/mehran/orphan-recovery/"+slug;
-      run("git",["fetch","--no-tags","origin","refs/heads/"+branch+":"+tempRef],{timeout:120000});
-      const branchHead=run("git",["rev-parse",tempRef]).stdout.trim().toLowerCase();
+      run("git",["fetch","--no-tags","origin","refs/heads/"+branch],{timeout:120000});
+      const branchHead=run("git",["rev-parse","FETCH_HEAD"]).stdout.trim().toLowerCase();
       if(branchHead!==advertisedHead) throw new Error("orphan_branch_head_changed_during_fetch");
       const parentLine=run("git",["rev-list","--parents","-n","1",branchHead]).stdout.trim().split(/\s+/);
       const parentShas=parentLine.slice(1);
@@ -308,6 +307,29 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
         orphaned.code=verified.code;
         orphaned.deferred=true;
         throw orphaned;
+      }
+      tempRoot=mkdtempSync(join(tmpdir(),"mehran-orphan-recovery-"));
+      workspace=join(tempRoot,"repo");
+      run("git",["worktree","add","--detach",workspace,branchHead]);
+      const dockerArgs=[
+        "run","--rm","--network","none","--read-only","--cap-drop","ALL",
+        "--security-opt","no-new-privileges","--pids-limit","64","--memory","768m","--cpus","1",
+        "--tmpfs","/tmp:rw,exec,nosuid,nodev,size=64m",
+        "--mount","type=bind,src="+workspace+",dst=/workspace,readonly",
+        "--workdir","/workspace",IMAGE,"sh","-c",
+        "node --test --test-reporter=tap "+JSON.stringify(item.targetPath)+" >/tmp/target-tests.tap; target_status=$?; if [ \\"$target_status\\" -ne 0 ]; then cat /tmp/target-tests.tap; exit \\"$target_status\\"; fi; node --test --test-reporter=tap"
+      ];
+      const testResult=run("docker",dockerArgs,{timeout:240000,allowFailure:true});
+      const testEvidence=summarizeIntelligenceTestOutput({
+        stdout:String(testResult.stdout||""),stderr:String(testResult.stderr||testResult.error?.message||""),
+        exitCode:Number.isInteger(testResult.status)?testResult.status:1
+      });
+      if(!testEvidence.valid||!testEvidence.passed||!testEvidence.summary?.total) {
+        const failed=new Error("orphan_branch_isolated_tests_not_verified_pass");
+        failed.code="orphan_branch_isolated_tests_not_verified_pass";
+        failed.deferred=true;
+        failed.diagnostics=buildIsolatedTestDiagnostics({test:testResult,evidence:testEvidence});
+        throw failed;
       }
       const pr=run("gh",["pr","create","--repo",REPO,"--base","main","--head",branch,
         "--title","[INTELLIGENCE] Add regression coverage",
@@ -324,7 +346,8 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       updateItem(queue,item,"awaiting_merge",{
         prUrl:url,prNumber:Number(url.match(/\/(\d+)$/)?.[1]||0),prHeadSha:verified.headSha,baseSha,
         recoveredOrphanBranchAt:new Date().toISOString(),recoveredBranchEvidence:{
-          parentSha:baseSha,changedPaths:[item.targetPath],additiveOnly:true
+          parentSha:baseSha,changedPaths:[item.targetPath],additiveOnly:true,
+          isolatedTests:{passed:testEvidence.summary.passed,failed:testEvidence.summary.failed}
         }
       });
       persistQueue(queuePath,queue);
