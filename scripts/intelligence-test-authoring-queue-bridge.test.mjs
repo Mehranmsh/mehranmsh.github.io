@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { compactTestAuthoringQueue, enqueueNextTestAuthoringMission, persistSelfEvolutionMissionStateAtomically, persistTestAuthoringQueueAtomically, reconcileTestAuthoringMissionStatuses, validateTestAuthoringCrossStoreState } from "./intelligence-test-authoring-queue-bridge.mjs";
+import { compactTestAuthoringQueue, enqueueNextTestAuthoringMission, persistSelfEvolutionMissionStateAtomically, persistTestAuthoringQueueAtomically, reconcileTestAuthoringMissionStatuses, validateTestAuthoringCrossStoreState, validateTestAuthoringQueueIdentityUniqueness } from "./intelligence-test-authoring-queue-bridge.mjs";
 
 const SHA = "b".repeat(40);
 function mission(overrides = {}) {
@@ -239,5 +239,14 @@ test("rejects duplicate queue identities across active and history records", () 
   const queue = {schemaVersion: 1, missions: [item], history: [{...item, status: "completed"}]};
   const result = validateTestAuthoringCrossStoreState({schemaVersion: 1, missions: []}, queue);
   assert.equal(result.valid, false);
-  assert.equal(result.reason, "test_authoring_cross_store_duplicate_or_invalid_queue_id");
+  assert.equal(result.reason, "test_authoring_duplicate_or_invalid_queue_id");
+});
+
+
+test("rejects duplicate active and historical queue IDs before compaction can hide them", () => {
+  const duplicate = {missionId: "evolution-0123456789abcdef", status: "queued"};
+  const queue = {schemaVersion: 1, missions: [duplicate], history: [{...duplicate, status: "completed"}]};
+  const result = validateTestAuthoringQueueIdentityUniqueness(queue);
+  assert.equal(result.valid, false);
+  assert.equal(result.reason, "test_authoring_duplicate_or_invalid_queue_id");
 });
