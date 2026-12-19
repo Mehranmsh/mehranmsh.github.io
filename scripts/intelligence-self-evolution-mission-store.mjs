@@ -58,6 +58,7 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
     if (existing.status === "failed" && status === "awaiting_ai_quota" &&
         transientFailures.has(retryError) && retryCount < 1) {
       existing.status = "awaiting_ai_quota";
+      existing.retryCount = retryCount + 1;
       delete existing.queueStatus;
       delete existing.queueLastError;
       delete existing.queueUpdatedAt;
