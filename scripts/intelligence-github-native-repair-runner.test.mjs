@@ -1294,22 +1294,38 @@ test("repair recovery requires a single-parent commit directly on the diagnostic
   const commitSha = "b".repeat(40);
   assert.equal(validateRepairCommitEvidence({
     baseSha, commitSha, parentShas: [baseSha],
-    changedPaths: ["src/repair.mjs"], targetPaths: ["src/repair.mjs"]
+    changedPaths: ["src/repair.mjs"], changeStatuses: ["M"], targetPaths: ["src/repair.mjs"]
   }), true);
   assert.equal(validateRepairCommitEvidence({
     baseSha, commitSha, parentShas: ["c".repeat(40)],
-    changedPaths: ["src/repair.mjs"], targetPaths: ["src/repair.mjs"]
+    changedPaths: ["src/repair.mjs"], changeStatuses: ["M"], targetPaths: ["src/repair.mjs"]
   }), false);
   assert.equal(validateRepairCommitEvidence({
     baseSha, commitSha, parentShas: [baseSha, "c".repeat(40)],
-    changedPaths: ["src/repair.mjs"], targetPaths: ["src/repair.mjs"]
+    changedPaths: ["src/repair.mjs"], changeStatuses: ["M"], targetPaths: ["src/repair.mjs"]
   }), false);
   assert.equal(validateRepairCommitEvidence({
     baseSha, commitSha, parentShas: [baseSha],
-    changedPaths: ["src/repair.mjs", "worker.js"], targetPaths: ["src/repair.mjs"]
+    changedPaths: ["src/repair.mjs", "worker.js"], changeStatuses: ["M", "M"], targetPaths: ["src/repair.mjs"]
   }), false);
   assert.equal(validateRepairCommitEvidence({
     baseSha, commitSha, parentShas: [baseSha],
-    changedPaths: ["src/other.mjs"], targetPaths: ["src/repair.mjs"]
+    changedPaths: ["src/other.mjs"], changeStatuses: ["M"], targetPaths: ["src/repair.mjs"]
   }), false);
+  assert.equal(validateRepairCommitEvidence({
+    baseSha, commitSha: baseSha, parentShas: [baseSha],
+    changedPaths: ["src/repair.mjs"], changeStatuses: ["M"], targetPaths: ["src/repair.mjs"]
+  }), false);
+  assert.equal(validateRepairCommitEvidence({
+    baseSha, commitSha, parentShas: [baseSha],
+    changedPaths: ["src/repair.mjs"], changeStatuses: ["D"], targetPaths: ["src/repair.mjs"]
+  }), false);
+  assert.equal(validateRepairCommitEvidence({
+    baseSha, commitSha, parentShas: [baseSha],
+    changedPaths: ["src/repair.mjs"], changeStatuses: ["T"], targetPaths: ["src/repair.mjs"]
+  }), false);
+  assert.equal(validateRepairCommitEvidence({
+    baseSha, commitSha, parentShas: [baseSha],
+    changedPaths: ["src/new-repair.mjs"], changeStatuses: ["A"], targetPaths: ["src/new-repair.mjs"]
+  }), true);
 });
