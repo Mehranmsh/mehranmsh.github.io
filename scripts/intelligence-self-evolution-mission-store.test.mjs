@@ -57,6 +57,42 @@ test("is idempotent for a repeated stable mission id", () => {
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test("reopens one transiently failed same-base mission for its bounded retry", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-retry-"));
+  try {
+    const path = join(root, "missions.json");
+    recordSelfEvolutionMissionPlan({ assessment: fixture(), statePath: path });
+    const state = readSelfEvolutionMissionState(path);
+    state.missions[0].status = "failed";
+    state.missions[0].queueStatus = "failed";
+    state.missions[0].queueLastError = "model_request_failed";
+    writeFileSync(path, JSON.stringify(state, null, 2) + "\n");
+    const result = recordSelfEvolutionMissionPlan({ assessment: fixture(), statePath: path, recordedAt: "2026-12-19T00:00:00.000Z" });
+    const reopened = readSelfEvolutionMissionState(path).missions[0];
+    assert.equal(result.recorded, true);
+    assert.equal(result.retried, true);
+    assert.equal(reopened.status, "awaiting_ai_quota");
+    assert.equal(reopened.retryCount, undefined);
+    assert.equal(reopened.queueStatus, undefined);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("does not reopen a permanently failed same-base mission", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-no-retry-"));
+  try {
+    const path = join(root, "missions.json");
+    recordSelfEvolutionMissionPlan({ assessment: fixture(), statePath: path });
+    const state = readSelfEvolutionMissionState(path);
+    state.missions[0].status = "failed";
+    state.missions[0].queueLastError = "invalid_hunk_header";
+    writeFileSync(path, JSON.stringify(state, null, 2) + "\n");
+    const result = recordSelfEvolutionMissionPlan({ assessment: fixture(), statePath: path });
+    assert.equal(result.recorded, false);
+    assert.equal(result.duplicate, true);
+    assert.equal(readSelfEvolutionMissionState(path).missions[0].status, "failed");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("rejects executable or malformed plans", () => {
   const root = mkdtempSync(join(tmpdir(), "evolution-store-"));
   try {
