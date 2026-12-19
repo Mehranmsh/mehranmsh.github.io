@@ -178,6 +178,31 @@ test("terminal mission state repairs mismatched terminal and active queue record
   }
 });
 
+test("refuses to retry a transient failure whose immutable mission identity differs", () => {
+  for (const mismatch of [
+    {backlogId: "test_coverage_ffffffffffff"},
+    {baseSha: "c".repeat(40)},
+    {targetPath: "scripts/other.test.mjs"}
+  ]) {
+    const original = mission({status: "awaiting_ai_quota"});
+    const state = {schemaVersion: 1, missions: [original]};
+    const record = {
+      missionId: original.id, backlogId: original.backlogId, baseSha: original.baseSha,
+      targetPath: original.targetPath, status: "failed",
+      lastError: "model_request_failed"
+    };
+    Object.assign(record, mismatch);
+    const queue = {schemaVersion: 1, missions: [], history: [record]};
+    assert.throws(
+      () => reconcileTestAuthoringMissionStatuses(state, queue, "2026-12-19T00:00:00.000Z"),
+      /test_authoring_retry_identity_mismatch/
+    );
+    assert.equal(original.status, "awaiting_ai_quota");
+    assert.equal(original.retryCount, undefined);
+    assert.equal(queue.history.length, 1);
+  }
+});
+
 test("failed executor record retires a still-active AI-quota mission", () => {
   const original = mission({status: "awaiting_ai_quota"});
   const state = {schemaVersion: 1, missions: [original]};
