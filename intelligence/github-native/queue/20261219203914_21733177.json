@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "id": "9501393b-e4e6-414c-a7a6-3dcd430343b0",
+  "id": "21733177-027e-407a-bba4-24829772052d",
   "source": "github_native_self_repair",
-  "created_at": "2026-12-19T20:22:41.252Z",
-  "base_sha": "608bd35224be039ed5ddd10d94e12c88869bf8b3",
-  "run_id": "50534672806",
+  "created_at": "2026-12-19T20:39:14.509Z",
+  "base_sha": "2cae9e1848515ae8928e75839e25f46a999feaee",
+  "run_id": "50536558693",
   "objective": "Remove the single confirmed standalone console.warn statement.",
   "mode": "bounded_app_repair",
   "scope": {
@@ -55,10 +55,10 @@
   },
   "diagnostic_verification": {
     "status": "confirmed",
-    "base_sha": "608bd35224be039ed5ddd10d94e12c88869bf8b3",
+    "base_sha": "2cae9e1848515ae8928e75839e25f46a999feaee",
     "target_path": "scripts/intelligence-github-native-tick.mjs",
     "finding_code": "single_standalone_console_warn",
-    "digest": "433420aa0a24ef6cefe6a5f6f81135b52c9441962f9573b9d201ee82f39015be",
+    "digest": "8a1057235cb7cbe80de63cc8359346dd1c4eb8322db5408c62502bb05c4a33e5",
     "targets": [
       {
         "target_path": "scripts/intelligence-github-native-tick.mjs",
@@ -100,6 +100,6 @@
       "test_output_valid": false,
       "test_failure_class": "test_failure_unclassified"
     },
-    "recorded_at": "2026-12-19T20:26:53.021Z"
+    "recorded_at": "2026-12-19T20:43:22.173Z"
   }
 }
