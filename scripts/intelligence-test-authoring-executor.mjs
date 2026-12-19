@@ -11,7 +11,7 @@ import { join, sep } from "node:path";
 import { generateGithubNativeAIProposal } from "./intelligence-github-native-ai-transport.mjs";
 import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
-import { compactTestAuthoringQueue, persistSelfEvolutionMissionStateAtomically, persistTestAuthoringQueueAtomically, reconcileTestAuthoringMissionStatuses, validateTestAuthoringCrossStoreState, validateTestAuthoringQueueIdentityUniqueness } from "./intelligence-test-authoring-queue-bridge.mjs";
+import { compactTestAuthoringQueue, persistSelfEvolutionMissionStateAtomically, reconcileTestAuthoringMissionStatuses, validateTestAuthoringCrossStoreState, validateTestAuthoringQueueIdentityUniqueness } from "./intelligence-test-authoring-queue-bridge.mjs";
 import { validateNewTestFileDiff } from "./intelligence-patch-generation-service.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 
@@ -59,7 +59,8 @@ export function persistTestAuthoringQueueAtomically(path, queue) {
     writeFileSync(tempFile,JSON.stringify(queue,null,2)+"\n",{flag:"wx"});
     renameSync(tempFile,path);
   } finally {
-    rmSync(tempDir,{recursive:true,force:true});
+    // A cleanup failure after rename must not turn a committed write into a false failure.
+    try { rmSync(tempDir,{recursive:true,force:true}); } catch {}
   }
 }
 function persistQueue(path, queue) {
