@@ -544,8 +544,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
         throw failed;
       }
       assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
-      assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
-    prCreationAttempted=true;
+      prCreationAttempted=true;
     const pr=run("gh",["pr","create","--repo",REPO,"--base","main","--head",branch,
         "--title","[INTELLIGENCE] Add regression coverage",
         "--body",[
@@ -567,7 +566,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
         { const deferred=new Error("orphan_recovery_pr_url_invalid"); deferred.code=deferred.message; deferred.deferred=true; throw deferred; }
       assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
       assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
-    updateItem(queue,item,"awaiting_merge",{
+      updateItem(queue,item,"awaiting_merge",{
         prUrl:url,prNumber:Number(url.match(/\/(\d+)$/)?.[1]||0),prHeadSha:verified.headSha,baseSha,
         recoveredOrphanBranchAt:new Date().toISOString(),recoveredBranchEvidence:{
           parentSha:baseSha,changedPaths:[item.targetPath],additiveOnly:true,
@@ -628,6 +627,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     run("git",["push","origin","HEAD:refs/heads/"+branch],{cwd:workspace,timeout:120000});
     const prHeadSha=run("git",["rev-parse","HEAD"],{cwd:workspace}).stdout.trim().toLowerCase();
     if(!/^[a-f0-9]{40}$/.test(prHeadSha)) throw new Error("test_authoring_pr_head_sha_invalid");
+    assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
     prCreationAttempted=true;
     const pr=run("gh",["pr","create","--repo",REPO,"--base","main","--head",branch,
       "--title","[INTELLIGENCE] Add regression coverage",
@@ -642,6 +642,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     if(pr.status!==0) { const deferred=new Error("test_authoring_pr_creation_deferred"); deferred.code=deferred.message; deferred.deferred=true; throw deferred; }
     const url=String(pr.stdout||"").trim();
     if(!/^https:\/\/github\.com\/Mehranmsh\/mehranmsh\.github\.io\/pull\/\d+$/.test(url)) { const deferred=new Error("test_authoring_pr_url_invalid"); deferred.code=deferred.message; deferred.deferred=true; throw deferred; }
+    assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
     updateItem(queue,item,"awaiting_merge",{
       prUrl:url,prNumber:Number(url.match(/\/(\d+)$/)?.[1]||0),prHeadSha,baseSha,
       isolatedTests:{passed:evidence.summary.passed,failed:evidence.summary.failed},
