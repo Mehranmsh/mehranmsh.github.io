@@ -449,7 +449,6 @@ jobs:
             ${{ runner.temp }}/github-native-task-producer.json
             ${{ runner.temp }}/github-native-tick.json
             ${{ runner.temp }}/github-native-repair.json
-            ${{ runner.temp }}/self-evolution-queue-bridge.json
             ${{ runner.temp }}/self-evolution-assessment.json
           if-no-files-found: warn
           retention-days: 7
