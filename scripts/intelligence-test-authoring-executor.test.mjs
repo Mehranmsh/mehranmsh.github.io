@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildTestContent, buildIsolatedTestDiagnostics, classifyTestAuthoringFailure, persistTestAuthoringQueueAtomically, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence } from "./intelligence-test-authoring-executor.mjs";
+import { buildTestContent, buildIsolatedTestDiagnostics, classifyTestAuthoringFailure, persistTestAuthoringQueueAtomically, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence, recoverExpiredTestAuthoringLeases } from "./intelligence-test-authoring-executor.mjs";
 import { compactTestAuthoringQueue } from "./intelligence-test-authoring-queue-bridge.mjs";
 
 const SHA="b".repeat(40);
@@ -262,4 +262,32 @@ test("accepts only a single-parent orphan branch based exactly on the mission SH
     parentShas:[SHA],changedPaths:[PATH],diff:diff.replace("+test","-old\n+test")}).ok,false);
   assert.equal(validateOrphanBranchEvidence({baseSha:SHA,targetPath:"worker.js",branchHead:head,
     parentShas:[SHA],changedPaths:["worker.js"],diff}).ok,false);
+});
+
+
+test("recovers an expired executor lease without losing the queued mission", () => {
+  const now = Date.parse("2026-12-19T00:00:00.000Z");
+  const queue = {schemaVersion: 1, missions: [{
+    missionId: "evolution-1234567890abcdef", baseSha: SHA, status: "leased",
+    leaseToken: "lease-token", leaseRunId: "run-old",
+    leaseExpiresAt: "2026-12-18T23:59:00.000Z"
+  }], history: []};
+  const result = recoverExpiredTestAuthoringLeases(queue, {now});
+  assert.deepEqual(result.recoveredMissionIds, ["evolution-1234567890abcdef"]);
+  assert.deepEqual(result.activeMissionIds, []);
+  assert.equal(queue.missions[0].status, "queued");
+  assert.equal(queue.missions[0].leaseToken, null);
+});
+
+test("does not reclaim a live lease or an invalid lease without evidence", () => {
+  const now = Date.parse("2026-12-19T00:00:00.000Z");
+  const queue = {schemaVersion: 1, missions: [
+    {missionId: "evolution-1234567890abcdef", status: "leased", leaseToken: "live", leaseExpiresAt: "2026-12-19T00:10:00.000Z"},
+    {missionId: "evolution-abcdef1234567890", status: "leased", leaseExpiresAt: "invalid"}
+  ], history: []};
+  const result = recoverExpiredTestAuthoringLeases(queue, {now});
+  assert.deepEqual(result.activeMissionIds, ["evolution-1234567890abcdef"]);
+  assert.deepEqual(result.invalidLeaseMissionIds, ["evolution-abcdef1234567890"]);
+  assert.equal(queue.missions[0].status, "leased");
+  assert.equal(queue.missions[1].status, "leased");
 });
