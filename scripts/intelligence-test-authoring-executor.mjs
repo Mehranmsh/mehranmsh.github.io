@@ -139,7 +139,15 @@ export function classifyTestAuthoringFailure({error,prCreationAttempted=false,it
   return {deferred,preservePrState,nextStatus:preservePrState?itemStatus:deferred?"queued":"failed"};
 }
 function updateItem(queue,item,status,extra={}) {
-  item.status=status; item.updatedAt=new Date().toISOString(); Object.assign(item,extra);
+  item.status=status;
+  item.updatedAt=new Date().toISOString();
+  if (status !== "leased") {
+    item.leaseToken = null;
+    item.leaseRunId = null;
+    item.leaseStartedAt = null;
+    item.leaseExpiresAt = null;
+  }
+  Object.assign(item,extra);
   queue.updatedAt=item.updatedAt;
 }
 export function reconcileAwaitingMergeMissions(queue, { getPullRequest } = {}) {
