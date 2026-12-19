@@ -185,7 +185,7 @@ test("supersedes a queued mission when its backlog item is replanned for a new b
     recordSelfEvolutionMissionPlan({ assessment: fixture("ai_assisted", "evolution-3333333333333333"), statePath: path });
     const state = readSelfEvolutionMissionState(path);
     state.missions[0].status = "queued";
-    writeFileSync(path, JSON.stringify(state, null, 2) + "\\n");
+    writeFileSync(path, JSON.stringify(state, null, 2) + "\n");
     const next = fixture("ai_assisted", "evolution-4444444444444444");
     next.missionPlan.selected.baseSha = "c".repeat(40);
     recordSelfEvolutionMissionPlan({ assessment: next, statePath: path, recordedAt: "2026-12-12T02:00:00.000Z" });
