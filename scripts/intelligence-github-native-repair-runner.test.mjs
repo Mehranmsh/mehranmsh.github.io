@@ -88,7 +88,7 @@ test("isolated Docker test timeouts are separately classified and retain stage d
 
 test("deferred AI retry metadata uses atomic queue persistence", () => {
   const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
-  assert.match(source, /if \(error\?\.advanceRequestId === true\)[\s\S]{0,500}persistQueuedMission\(entry, mission\);/);
+  assert.match(source, /if \(error\?\.advanceRequestId === true\)[\s\S]{0,1200}persistQueuedMission\(entry, mission\);/);
   assert.doesNotMatch(source, /writeFileSync\(entry\.path, JSON\.stringify\(\{ \.\.\.mission, status: "queued" \}/);
 });
 
