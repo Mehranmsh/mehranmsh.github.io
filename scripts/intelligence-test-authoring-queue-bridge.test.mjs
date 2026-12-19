@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { compactTestAuthoringQueue, enqueueNextTestAuthoringMission, persistSelfEvolutionMissionStateAtomically, reconcileTestAuthoringMissionStatuses } from "./intelligence-test-authoring-queue-bridge.mjs";
+import { compactTestAuthoringQueue, enqueueNextTestAuthoringMission, persistSelfEvolutionMissionStateAtomically, persistTestAuthoringQueueAtomically, reconcileTestAuthoringMissionStatuses } from "./intelligence-test-authoring-queue-bridge.mjs";
 
 const SHA = "b".repeat(40);
 function mission(overrides = {}) {
@@ -170,6 +170,24 @@ test("atomically persists cross-store mission reconciliation from the queue brid
     const persisted = JSON.parse(readFileSync(path, "utf8"));
     assert.equal(persisted.missions[0].status, "queued");
     assert.equal(persisted.missions[0].queueStatus, "queued");
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("atomically persists compacted queue and mission state independently", () => {
+  const root = mkdtempSync(join(tmpdir(), "test-authoring-cross-store-"));
+  try {
+    const queuePath = join(root, "queue.json");
+    const missionPath = join(root, "missions.json");
+    const state = {schemaVersion: 1, missions: [mission()]};
+    const queue = {schemaVersion: 1, missions: [{missionId: state.missions[0].id, status: "completed"}], history: []};
+    compactTestAuthoringQueue(queue);
+    reconcileTestAuthoringMissionStatuses(state, queue, "2026-12-19T00:00:00.000Z");
+    persistTestAuthoringQueueAtomically(queuePath, queue);
+    persistSelfEvolutionMissionStateAtomically(missionPath, state);
+    assert.equal(JSON.parse(readFileSync(queuePath, "utf8")).history[0].status, "completed");
+    assert.equal(JSON.parse(readFileSync(missionPath, "utf8")).missions[0].status, "completed");
   } finally {
     rmSync(root, {recursive: true, force: true});
   }
