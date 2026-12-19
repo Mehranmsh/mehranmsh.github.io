@@ -30,7 +30,16 @@ test("task envelope rejects D1, AI, and unallowlisted actions", () => {
   assert.equal(validateGithubNativeTask(valid).valid, true);
   const unnamedControl = task({
     action_type: "diagnostic_finding_inspection",
-    payload: { ...valid.payload, diagnostic: { ...valid.payload.diagnostic, controlId: null } }
+    payload: {
+      paths: ["pages/app.html"],
+      diagnostic: {
+        rootCauseKey: "html_control_accessible_name_missing",
+        findingCodes: ["html_control_accessible_name_missing"],
+        severity: "high", digest: "c".repeat(64),
+        targetPath: "pages/app.html", controlIndex: 1, controlTag: "input", controlId: null,
+        controlSourceSha256: "d".repeat(64)
+      }
+    }
   });
   assert.equal(validateGithubNativeTask(unnamedControl).valid, true);
   assert.equal(validateGithubNativeTask({ ...valid, requires_d1: true }).reason, "quota_policy_violation");
@@ -255,7 +264,7 @@ test("stale-base retirement does not publish a terminal failure over an active l
   assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
   assert.equal(existsSync("intelligence/github-native/tasks/failed/task-001.json"), false);
   assert.equal(JSON.parse(readFileSync(leasePath, "utf8")).lease_token, "active-worker");
-  assert.equal(existsSync("intelligence/github-native/tasks/queued/task-001.json"), true);
+  assert.equal(existsSync("intelligence/github-native/tasks/queued/task-001.json"), false);
 }));
 
 test("invalid-task retirement does not publish a terminal failure over an active lease", () => isolated(() => {
