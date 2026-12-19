@@ -277,6 +277,16 @@ export function reconcileQueuedPullRequestMissions(queue, { getPullRequestsByHea
   }
   return reconciled;
 }
+export function assertActiveTestAuthoringLease(item, {runId="",baseSha,leaseToken,now=Date.now()}={}) {
+  const expiresAt = Date.parse(item?.leaseExpiresAt || "");
+  if (!item || item.status !== "leased" || typeof leaseToken !== "string" ||
+      leaseToken.length < 20 || item.leaseToken !== leaseToken ||
+      item.leaseRunId !== String(runId || "local").slice(0,80) ||
+      item.baseSha !== baseSha || !Number.isFinite(expiresAt) || expiresAt <= now) {
+    throw new Error("test_authoring_lease_fence_rejected");
+  }
+  return {missionId:item.missionId,leaseRunId:item.leaseRunId,expiresAt};
+}
 export function recoverExpiredTestAuthoringLeases(queue, { now = Date.now() } = {}) {
   if (!queue || !Array.isArray(queue.missions) || !Number.isFinite(now)) {
     throw new Error("test_authoring_lease_recovery_input_invalid");
@@ -387,11 +397,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       throw new Error("test_authoring_resume_lease_identity_invalid");
     }
     item = queue.missions.find(candidate => candidate?.missionId === resumeMissionId && candidate.status === "leased") || null;
-    const expiresAt = Date.parse(item?.leaseExpiresAt || "");
-    if (!item || item.leaseToken !== resumeLeaseToken || item.leaseRunId !== String(runId || "local").slice(0,80) ||
-        !Number.isFinite(expiresAt) || expiresAt <= Date.now() || item.baseSha !== baseSha) {
-      throw new Error("test_authoring_resume_lease_not_valid");
-    }
+    assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
   } else {
     if (claimOnly !== true) throw new Error("test_authoring_claim_checkpoint_required");
     ({item,staleMissionIds,leaseRecovery}=selectNextTestAuthoringMission(queue,baseSha));
