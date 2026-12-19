@@ -77,6 +77,30 @@ test("reopens one transiently failed same-base mission for its bounded retry", (
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test("rejects reopening a failed mission when immutable identity differs", () => {
+  for (const mismatch of [
+    {backlogId: "test_coverage_ffffffffffff"},
+    {baseSha: "c".repeat(40)},
+    {targetPath: "scripts/other.test.mjs"}
+  ]) {
+    const root = mkdtempSync(join(tmpdir(), "evolution-store-identity-"));
+    try {
+      const path = join(root, "missions.json");
+      recordSelfEvolutionMissionPlan({ assessment: fixture(), statePath: path });
+      const state = readSelfEvolutionMissionState(path);
+      state.missions[0].status = "failed";
+      state.missions[0].queueLastError = "model_request_failed";
+      Object.assign(state.missions[0], mismatch);
+      writeFileSync(path, JSON.stringify(state, null, 2) + "\n");
+      assert.throws(
+        () => recordSelfEvolutionMissionPlan({ assessment: fixture(), statePath: path }),
+        /self_evolution_existing_mission_identity_mismatch/
+      );
+      assert.equal(readSelfEvolutionMissionState(path).missions[0].status, "failed");
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  }
+});
+
 test("does not reopen a permanently failed same-base mission", () => {
   const root = mkdtempSync(join(tmpdir(), "evolution-store-no-retry-"));
   try {
