@@ -4,6 +4,7 @@
  * test-file changes are accepted. Queue state is persisted by the workflow.
  */
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync, renameSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
@@ -251,25 +252,59 @@ export function reconcileQueuedPullRequestMissions(queue, { getPullRequestsByHea
   }
   return reconciled;
 }
-export function selectNextTestAuthoringMission(queue, baseSha) {
+export function recoverExpiredTestAuthoringLeases(queue, { now = Date.now() } = {}) {
+  if (!queue || !Array.isArray(queue.missions) || !Number.isFinite(now)) {
+    throw new Error("test_authoring_lease_recovery_input_invalid");
+  }
+  const recoveredMissionIds = [];
+  const activeMissionIds = [];
+  const invalidLeaseMissionIds = [];
+  for (const item of queue.missions) {
+    if (!item || item.status !== "leased") continue;
+    const expiresAt = Date.parse(item.leaseExpiresAt || "");
+    if (!Number.isFinite(expiresAt) || typeof item.leaseToken !== "string" || !item.leaseToken) {
+      item.reconciliationRequired = true;
+      item.lastReconcileError = "lease_evidence_invalid";
+      invalidLeaseMissionIds.push(item.missionId);
+      continue;
+    }
+    if (expiresAt > now) {
+      activeMissionIds.push(item.missionId);
+      continue;
+    }
+    updateItem(queue, item, "queued", {
+      recoveredLeaseAt: new Date(now).toISOString(),
+      previousLeaseRunId: String(item.leaseRunId || "").slice(0, 80),
+      leaseToken: null,
+      leaseRunId: null,
+      leaseExpiresAt: null,
+      reconciliationRequired: false,
+      lastReconcileError: null
+    });
+    recoveredMissionIds.push(item.missionId);
+  }
+  return { recoveredMissionIds, activeMissionIds, invalidLeaseMissionIds };
+}
+export function selectNextTestAuthoringMission(queue, baseSha, options = {}) {
   if (!queue || !Array.isArray(queue.missions) || !/^[a-f0-9]{40}$/.test(String(baseSha || ""))) {
     throw new Error("test_authoring_selection_input_invalid");
   }
-  const now = new Date().toISOString();
+  const now = Number.isFinite(options.now) ? options.now : Date.now();
+  const leaseRecovery = recoverExpiredTestAuthoringLeases(queue, { now });
   const staleMissionIds = [];
   for (const mission of queue.missions) {
     if (mission?.status !== "queued" || mission.baseSha === baseSha) continue;
     mission.status = "failed";
     mission.lastError = "stale_mission_base_sha";
-    mission.updatedAt = now;
-    mission.finishedAt = now;
+    mission.updatedAt = new Date(now).toISOString();
+    mission.finishedAt = mission.updatedAt;
     staleMissionIds.push(mission.missionId);
   }
-  const item = queue.missions.find(mission =>
-    mission && mission.status === "queued" && mission.baseSha === baseSha
-  ) || null;
-  if (staleMissionIds.length) queue.updatedAt = now;
-  return { item, staleMissionIds };
+  const item = leaseRecovery.activeMissionIds.length || leaseRecovery.invalidLeaseMissionIds.length
+    ? null
+    : queue.missions.find(mission => mission && mission.status === "queued" && mission.baseSha === baseSha) || null;
+  if (staleMissionIds.length || leaseRecovery.recoveredMissionIds.length) queue.updatedAt = new Date(now).toISOString();
+  return { item, staleMissionIds, leaseRecovery };
 }
 export async function executeNextTestAuthoringMission({queuePath="intelligence/github-native/test-authoring/queue.json",missionStatePath="",baseSha,runId="",reconcileOnly=false}={}) {
   const queue=readQueue(queuePath);
@@ -313,6 +348,19 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
   const startedAt=new Date().toISOString();
   let workspace="",tempRoot="",prCreationAttempted=false;
   try {
+    const leaseNow = Date.now();
+    updateItem(queue,item,"leased",{
+      leaseToken:randomUUID(),
+      leaseRunId:String(runId || "local").slice(0,80),
+      leaseStartedAt:new Date(leaseNow).toISOString(),
+      leaseExpiresAt:new Date(leaseNow + 35 * 60 * 1000).toISOString()
+    });
+    try { persistQueue(queuePath,queue); }
+    catch (leaseWriteError) {
+      leaseWriteError.deferred = true;
+      leaseWriteError.code = "test_authoring_lease_persistence_failed";
+      throw leaseWriteError;
+    }
     if(!/^[a-f0-9]{40}$/.test(String(baseSha||""))||item.baseSha!==baseSha) throw new Error("stale_mission_base_sha");
     if(typeof item.missionId!=="string"||!/^evolution-[a-f0-9]{16}$/.test(item.missionId)) throw new Error("mission_id_invalid");
     if(!isAllowedTestAuthoringTarget(item.targetPath)) throw new Error("test_authoring_target_rejected");
