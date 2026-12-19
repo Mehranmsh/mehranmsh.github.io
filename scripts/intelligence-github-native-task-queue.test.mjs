@@ -223,6 +223,27 @@ test("preferred task claim skips older queued tasks without consuming them", () 
   assert.throws(() => claimNextGithubNativeTask({ taskId: "../invalid" }), /invalid_task_identity/);
 }));
 
+test("a competing claimant never replaces an already-published lease", () => isolated(() => {
+  const original = task();
+  enqueueGithubNativeTask(original);
+  const queuedPath = "intelligence/github-native/tasks/queued/task-001.json";
+  const leasedPath = "intelligence/github-native/tasks/leased/task-001.json";
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  const winner = {
+    ...original, status: "leased", attempts: 1, lease_token: "worker-a-token",
+    lease_started_at: new Date().toISOString(),
+    lease_expires_at: new Date(Date.now() + 60_000).toISOString()
+  };
+  writeFileSync(leasedPath, JSON.stringify(winner));
+  const competingClaim = claimNextGithubNativeTask({ baseSha: sha });
+  assert.equal(competingClaim, null);
+  const persistedLease = JSON.parse(readFileSync(leasedPath, "utf8"));
+  assert.equal(persistedLease.lease_token, "worker-a-token");
+  assert.equal(persistedLease.attempts, 1);
+  assert.equal(existsSync(queuedPath), false);
+  assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 1, completed: 0, failed: 0 });
+}));
+
 test("claim issues a bounded lease and only its token can complete", () => isolated(() => {
   enqueueGithubNativeTask(task());
   const claim = claimNextGithubNativeTask({ now: 1_800_000_000_000, leaseMs: 60_000 });
