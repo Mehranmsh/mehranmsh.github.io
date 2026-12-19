@@ -120,12 +120,67 @@ jobs:
           console.log(JSON.stringify(result));
           NODE
 
-      - name: Execute at most one queued test-authoring mission
+      - name: Claim one mission without side effects
+        id: claim
+        if: github.event_name != 'pull_request'
+        env:
+          MEHRAN_TEST_AUTHORING_CLAIM_ONLY: "true"
+        run: |
+          set -euo pipefail
+          node scripts/intelligence-test-authoring-executor.mjs | tee "$RUNNER_TEMP/test-authoring-claim.json"
+          node - "$RUNNER_TEMP/test-authoring-claim.json" "$GITHUB_OUTPUT" <<'NODE'
+          const fs = require("node:fs");
+          const result = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          if (result.claimed === true) {
+            if (!/^evolution-[a-f0-9]{16}$/.test(result.missionId || "") || typeof result.leaseToken !== "string" || result.leaseToken.length < 20 || !/^[a-f0-9]{40}$/.test(result.baseSha || "")) throw new Error("claim_output_invalid");
+            fs.appendFileSync(process.argv[3], "mission_id=" + result.missionId + "\nlease_token=" + result.leaseToken + "\n");
+          }
+          NODE
+
+      - name: Checkpoint claimed lease to intelligence-state before execution
+        id: checkpoint
+        if: steps.claim.outputs.mission_id != ''
+        env:
+          STATE_BRANCH: intelligence-state
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          STATE_WORKTREE="$RUNNER_TEMP/mehran-intelligence-lease-checkpoint"
+          git fetch origin "refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
+          git worktree add -B "$STATE_BRANCH" "$STATE_WORKTREE" "origin/$STATE_BRANCH"
+          python3 - "$STATE_WORKTREE" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/test-authoring-executor-baseline" <<'PY'
+          import hashlib, sys
+          from pathlib import Path
+          target, source, baseline_dir = map(Path, sys.argv[1:])
+          paths = ((Path("intelligence/github-native/test-authoring/queue.json"), baseline_dir / "queue.sha256"), (Path("intelligence/self-evolution/missions.json"), baseline_dir / "missions.sha256"))
+          for rel, baseline_file in paths:
+              src, dest = source / rel, target / rel
+              if src.is_symlink() or not src.is_file() or dest.is_symlink() or (dest.exists() and not dest.is_file()): raise SystemExit(f"Unsafe checkpoint path: {rel}")
+              expected = baseline_file.read_text().strip()
+              current = hashlib.sha256(dest.read_bytes()).hexdigest() if dest.is_file() else "absent"
+              desired = hashlib.sha256(src.read_bytes()).hexdigest()
+              if current not in (expected, desired): raise SystemExit(f"Lease checkpoint conflict: {rel}")
+              if current != desired:
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  dest.write_bytes(src.read_bytes())
+          PY
+          git -C "$STATE_WORKTREE" add -- intelligence/github-native/test-authoring/queue.json intelligence/self-evolution/missions.json
+          git -C "$STATE_WORKTREE" diff --cached --quiet && { echo "Lease checkpoint produced no durable change." >&2; exit 1; }
+          git -C "$STATE_WORKTREE" commit -m "chore(intelligence): checkpoint test-authoring lease"
+          git -C "$STATE_WORKTREE" push origin "HEAD:refs/heads/$STATE_BRANCH"
+          sha256sum intelligence/github-native/test-authoring/queue.json | cut -d ' ' -f 1 > "$RUNNER_TEMP/test-authoring-executor-baseline/queue.sha256"
+          sha256sum intelligence/self-evolution/missions.json | cut -d ' ' -f 1 > "$RUNNER_TEMP/test-authoring-executor-baseline/missions.sha256"
+          echo "Durable lease checkpoint confirmed."
+      - name: Resume only the durably checkpointed mission
         id: execute
+        if: github.event_name == 'pull_request' || steps.checkpoint.outcome == 'success'
         env:
           MEHRAN_WORKER_BASE_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
           MEHRAN_TEST_AUTHORING_RECONCILE_ONLY: ${{ github.event_name == 'pull_request' && 'true' || 'false' }}
+          MEHRAN_TEST_AUTHORING_RESUME_MISSION_ID: ${{ steps.claim.outputs.mission_id }}
+          MEHRAN_TEST_AUTHORING_RESUME_LEASE_TOKEN: ${{ steps.claim.outputs.lease_token }}
         run: |
           set -euo pipefail
           node scripts/intelligence-test-authoring-executor.mjs | tee "$RUNNER_TEMP/test-authoring-execution.json"
