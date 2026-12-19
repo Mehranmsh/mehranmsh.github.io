@@ -340,6 +340,9 @@ test("transient infrastructure failures defer a repair mission without retrying 
     { branchPushed: true }
   ), false);
   assert.equal(isRetryableRepairInfrastructureFailure(
+    Object.assign(new Error("isolated test process was interrupted"), { code: "REPAIR_TEST_RUNNER_INTERRUPTED" })
+  ), true);
+  assert.equal(isRetryableRepairInfrastructureFailure(
     Object.assign(new Error("invalid patch content"), { code: "REPAIR_COMMAND_FAILED" })
   ), false);
 });
