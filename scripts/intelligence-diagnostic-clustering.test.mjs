@@ -120,7 +120,7 @@ test("preserves exact per-control evidence for accessible-name findings", () => 
     { targetPath: "pages/form.html", controlIndex: 2, controlTag: "input", controlId: "email", controlSourceSha256: "a".repeat(64) },
     { targetPath: "pages/form.html", controlIndex: 3, controlTag: "button", controlId: "submit", controlSourceSha256: "b".repeat(64) }
   ]);
-});\n
+});
 
 test("does not truncate exact diagnostic targets or control evidence", () => {
   const controlEvidence = Array.from({ length: 45 }, (_, index) => ({
