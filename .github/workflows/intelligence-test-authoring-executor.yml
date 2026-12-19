@@ -203,8 +203,7 @@ jobs:
           set -euo pipefail
           node --input-type=module <<'NODE'
           import { readFileSync } from "node:fs";
-          import { rollbackUnpublishedTestAuthoringClaim, persistTestAuthoringQueueAtomically, reconcileAndPersistMissionLifecycle } from "./scripts/intelligence-test-authoring-executor.mjs";
-          import { reconcileTestAuthoringMissionStatuses, validateTestAuthoringCrossStoreState } from "./scripts/intelligence-test-authoring-queue-bridge.mjs";
+          import { rollbackUnpublishedTestAuthoringClaim, reconcileAndPersistMissionLifecycle } from "./scripts/intelligence-test-authoring-executor.mjs";
           const queuePath = "intelligence/github-native/test-authoring/queue.json";
           const missionPath = "intelligence/self-evolution/missions.json";
           const queue = JSON.parse(readFileSync(queuePath, "utf8"));
@@ -213,13 +212,8 @@ jobs:
           if (!rollbackUnpublishedTestAuthoringClaim(queue, item, { runId: process.env.CLAIM_RUN_ID })) {
             throw new Error("uncheckpointed_claim_rollback_rejected");
           }
-          const missions = JSON.parse(readFileSync(missionPath, "utf8"));
           const baseSha = String(item.baseSha || "").toLowerCase();
           if (!/^[a-f0-9]{40}$/.test(baseSha)) throw new Error("uncheckpointed_claim_base_sha_invalid");
-          reconcileTestAuthoringMissionStatuses(missions, queue, new Date().toISOString(), baseSha);
-          const consistency = validateTestAuthoringCrossStoreState(missions, queue);
-          if (!consistency.valid) throw new Error(consistency.reason);
-          persistTestAuthoringQueueAtomically(queuePath, queue);
           reconcileAndPersistMissionLifecycle({ queuePath, missionStatePath: missionPath, queue, currentBaseSha: baseSha });
           console.log("Uncheckpointed lease rolled back to queued.");
           NODE
