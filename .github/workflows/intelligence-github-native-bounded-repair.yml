@@ -412,7 +412,7 @@ jobs:
           from pathlib import Path
           baseline = Path(os.environ["RUNNER_TEMP"]) / "mehran-state-baseline" / "github-native"
           working = Path(os.environ["GITHUB_WORKSPACE"]) / "intelligence" / "github-native"
-          allowed = re.compile(r"^(queue|awaiting_merge|completed|failed|review_required)/[^/]+\.json$|^tasks/(queued|leased|completed|failed)/[^/]+\.json(?:\.finished)?$")
+          allowed = re.compile(r"^(queue|awaiting_merge|completed|failed|review_required)/[^/]+\.json$|^tasks/(queued|leased|completed|failed)/[^/]+\.json(?:\.finished)?$|^test-authoring/queue\.json$")
           def snapshot(root):
               out = {}
               if not root.exists(): return out
@@ -489,7 +489,7 @@ jobs:
             fi
             while IFS= read -r -d '' state_path; do
               case "$state_path" in
-                intelligence/github-native/queue/*.json|intelligence/github-native/awaiting_merge/*.json|intelligence/github-native/completed/*.json|intelligence/github-native/failed/*.json|intelligence/github-native/review_required/*.json|intelligence/github-native/tasks/queued/*.json|intelligence/github-native/tasks/leased/*.json|intelligence/github-native/tasks/leased/*.json.finished|intelligence/github-native/tasks/completed/*.json|intelligence/github-native/tasks/failed/*.json) ;;
+                intelligence/github-native/queue/*.json|intelligence/github-native/awaiting_merge/*.json|intelligence/github-native/completed/*.json|intelligence/github-native/failed/*.json|intelligence/github-native/review_required/*.json|intelligence/github-native/test-authoring/queue.json|intelligence/github-native/tasks/queued/*.json|intelligence/github-native/tasks/leased/*.json|intelligence/github-native/tasks/leased/*.json.finished|intelligence/github-native/tasks/completed/*.json|intelligence/github-native/tasks/failed/*.json) ;;
                 *) echo "Refusing unexpected state path: $state_path" >&2; exit 1 ;;
               esac
               if [ -L "$STATE_WORKTREE/$state_path" ] || [ ! -f "$STATE_WORKTREE/$state_path" ]; then
