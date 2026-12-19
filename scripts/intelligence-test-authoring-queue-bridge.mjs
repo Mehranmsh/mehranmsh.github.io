@@ -95,6 +95,34 @@ export function reconcileTestAuthoringMissionStatuses(missionState, queue, recon
   return { changed, matched: byId.size };
 }
 
+export function validateTestAuthoringCrossStoreState(missionState, queue) {
+  if (!missionState || missionState.schemaVersion !== 1 || !Array.isArray(missionState.missions) ||
+      !queue || queue.schemaVersion !== 1 || !Array.isArray(queue.missions) ||
+      (queue.history !== undefined && !Array.isArray(queue.history))) {
+    return { valid: false, reason: "test_authoring_cross_store_state_invalid" };
+  }
+  const records = [...(queue.history || []), ...queue.missions];
+  const byId = new Map();
+  for (const record of records) {
+    if (!record || typeof record.missionId !== "string" || byId.has(record.missionId)) {
+      return { valid: false, reason: "test_authoring_cross_store_duplicate_or_invalid_queue_id" };
+    }
+    byId.set(record.missionId, record);
+  }
+  for (const mission of missionState.missions) {
+    if (!mission || typeof mission.id !== "string") continue;
+    const record = byId.get(mission.id);
+    if (!record) continue;
+    if (TERMINAL_STATUSES.has(mission.status) && record.status !== mission.status) {
+      return { valid: false, reason: "test_authoring_terminal_mission_queue_mismatch", missionId: mission.id };
+    }
+    if (["queued", "awaiting_merge"].includes(mission.status) && record.status !== mission.status) {
+      return { valid: false, reason: "test_authoring_active_mission_queue_mismatch", missionId: mission.id };
+    }
+  }
+  return { valid: true };
+}
+
 export function persistSelfEvolutionMissionStateAtomically(statePath, missionState) {
   if (!missionState || missionState.schemaVersion !== 1 || !Array.isArray(missionState.missions) ||
       missionState.missions.length > 250) throw new Error("self_evolution_mission_state_invalid");
