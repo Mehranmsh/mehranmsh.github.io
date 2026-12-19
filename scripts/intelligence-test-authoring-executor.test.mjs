@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTestContent, buildIsolatedTestDiagnostics, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, validateOrphanBranchEvidence } from "./intelligence-test-authoring-executor.mjs";
+import { buildTestContent, buildIsolatedTestDiagnostics, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence } from "./intelligence-test-authoring-executor.mjs";
 import { compactTestAuthoringQueue } from "./intelligence-test-authoring-queue-bridge.mjs";
 
 const SHA="b".repeat(40);
@@ -102,6 +102,38 @@ test("normalizes standard /dev/null headers and unprefixed additions for a new t
   const content=buildTestContent({baseSha:SHA,targetPath:PATH,summary:SUMMARY,diff,source:null});
   assert.equal(content,'import test from "node:test";\nimport assert from "node:assert/strict";\ntest("regression",()=>assert.ok(true));\n');
 });
+test("recovers queued missions when a PR was created before queue persistence",()=>{
+  const queued={missionId:"evolution-5555555555555555",status:"queued",baseSha:SHA};
+  const queue={schemaVersion:1,missions:[queued]};
+  const head="9".repeat(40);
+  const url="https://github.com/Mehranmsh/mehranmsh.github.io/pull/55";
+  const result=reconcileQueuedPullRequestMissions(queue,{getPullRequestsByHead:branch=>{
+    assert.equal(branch,"intelligence/github-native-evolution-5555555555555555");
+    return [{number:55,url,state:"OPEN",mergedAt:null,baseRefName:"main",
+      headRefName:branch,headRefOid:head}];
+  }});
+  assert.deepEqual(result,[{missionId:queued.missionId,status:"awaiting_merge"}]);
+  assert.equal(queued.status,"awaiting_merge");
+  assert.equal(queued.prUrl,url);
+  assert.equal(queued.prHeadSha,head);
+});
+
+test("does not promote queued missions from ambiguous or mismatched PR evidence",()=>{
+  const queued={missionId:"evolution-6666666666666666",status:"queued",baseSha:SHA};
+  const queue={schemaVersion:1,missions:[queued]};
+  reconcileQueuedPullRequestMissions(queue,{getPullRequestsByHead:()=>[
+    {number:66,url:"https://github.com/Mehranmsh/mehranmsh.github.io/pull/66",
+      state:"MERGED",mergedAt:"2026-12-19T00:00:00Z",baseRefName:"main",
+      headRefName:"intelligence/github-native-evolution-6666666666666666",headRefOid:"a".repeat(40)},
+    {number:67,url:"https://github.com/Mehranmsh/mehranmsh.github.io/pull/67",
+      state:"OPEN",mergedAt:null,baseRefName:"main",
+      headRefName:"intelligence/github-native-evolution-6666666666666666",headRefOid:"b".repeat(40)}
+  ]});
+  assert.equal(queued.status,"queued");
+  assert.equal(queued.reconciliationRequired,true);
+  assert.equal(queued.lastReconcileError,"queued_pr_identity_conflict");
+});
+
 test("reconciles a mission only when the exact recorded PR head is merged",()=>{
   const mission={missionId:"evolution-0123456789abcdef",status:"awaiting_merge",prNumber:42,
     prUrl:"https://github.com/Mehranmsh/mehranmsh.github.io/pull/42",prHeadSha:"d".repeat(40)};
