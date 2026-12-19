@@ -359,6 +359,29 @@ test("atomically persists compacted queue and mission state independently", () =
 });
 
 
+test("reconciles a queue-first partial commit after the worker stops before mission-state persistence", () => {
+  for (const status of ["queued","leased","awaiting_merge","completed","failed"]) {
+    const durable = mission({status:"awaiting_ai_quota"});
+    const state = {schemaVersion:1,missions:[durable]};
+    const record = {
+      missionId:durable.id, backlogId:durable.backlogId, baseSha:durable.baseSha,
+      targetPath:durable.targetPath, status
+    };
+    if (status === "leased") Object.assign(record,{
+      leaseToken:"lease-token-for-recovery-123456",leaseRunId:"run-recovered",
+      leaseStartedAt:"2026-12-19T00:00:00.000Z",leaseExpiresAt:"2026-12-19T00:35:00.000Z"
+    });
+    const queue = {schemaVersion:1,missions:status==="completed"||status==="failed"?[]:[record],
+      history:status==="completed"||status==="failed"?[record]:[]};
+    // Simulate the crash window: queue rename completed, mission-state rename did not.
+    const result = reconcileTestAuthoringMissionStatuses(state,queue,"2026-12-19T00:01:00.000Z");
+    assert.equal(state.missions[0].status,status,status);
+    assert.equal(state.missions[0].queueStatus,status,status);
+    assert.equal(validateTestAuthoringCrossStoreState(state,queue).valid,true,status);
+    assert.ok(result.changed >= 1,status);
+  }
+});
+
 test("validates cross-store mission and queue status consistency", () => {
   const active = mission({status: "queued", queueStatus: "queued"});
   const queue = {schemaVersion: 1, missions: [{missionId: active.id, status: "queued"}], history: []};
