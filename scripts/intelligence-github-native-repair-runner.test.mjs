@@ -145,6 +145,7 @@ test("resumes PR creation from a durable checkpoint after the repair branch was 
     mkdirSync(repo); mkdirSync(bin);
     execFileSync("git", ["init", "--bare", remote], { stdio: "ignore" });
     execFileSync("git", ["init", repo], { stdio: "ignore" });
+    mkdirSync(join(repo, "scripts"), { recursive: true });
     execFileSync("git", ["-C", repo, "config", "user.name", "test"]);
     execFileSync("git", ["-C", repo, "config", "user.email", "test@example.invalid"]);
     writeFileSync(join(repo, "worker.js"), "export default 1;\n");
@@ -970,7 +971,7 @@ test("executes a deterministic four-file repair through isolated tests and manua
     process.chdir(repo);
 
     const result = await executeNextGithubNativeRepair({ baseSha, runId: "e2e-test" });
-    assert.equal(result.success, true, result.error);
+    assert.equal(result.success, true, JSON.stringify(result));
     assert.equal(result.proposal_created, true);
     assert.equal(result.repair_rule, "remove-standalone-debugger-v1");
     assert.deepEqual(result.target_paths, ["scripts/example.js", "scripts/second.js", "scripts/third.js", "scripts/fourth.js"]);
