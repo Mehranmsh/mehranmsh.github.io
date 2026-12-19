@@ -530,3 +530,28 @@ test("rejects duplicate active and historical queue IDs before compaction can hi
   assert.equal(result.valid, false);
   assert.equal(result.reason, "test_authoring_duplicate_or_invalid_queue_id");
 });
+
+
+test("recovers a retry prepared across the queue-first crash window exactly once", () => withQueue(path => {
+  for (const retryCount of [0, 1]) {
+    const prior = mission({retryCount});
+    const state = {schemaVersion:1,missions:[prior]};
+    // Retry preparation removes the failed history entry and persists the queue
+    // before the mission-state snapshot. Either side of that write boundary must
+    // still let the bridge enqueue the same durable mission once.
+    writeFileSync(path, JSON.stringify({schemaVersion:1,missions:[],history:[]}));
+    const first = enqueueNextTestAuthoringMission({
+      missionState:state,queuePath:path,currentBaseSha:SHA
+    });
+    assert.equal(first.enqueued,true);
+    assert.equal(first.missionId,prior.id);
+    const second = enqueueNextTestAuthoringMission({
+      missionState:state,queuePath:path,currentBaseSha:SHA
+    });
+    assert.equal(second.enqueued,false);
+    const saved = JSON.parse(readFileSync(path,"utf8"));
+    assert.equal(saved.missions.length,1);
+    assert.equal(saved.missions[0].missionId,prior.id);
+    assert.equal(state.missions[0].status,"queued");
+  }
+}));
