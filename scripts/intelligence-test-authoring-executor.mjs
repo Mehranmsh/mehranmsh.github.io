@@ -10,7 +10,7 @@ import { join, sep } from "node:path";
 import { generateGithubNativeAIProposal } from "./intelligence-github-native-ai-transport.mjs";
 import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
-import { compactTestAuthoringQueue } from "./intelligence-test-authoring-queue-bridge.mjs";
+import { compactTestAuthoringQueue, persistSelfEvolutionMissionStateAtomically, persistTestAuthoringQueueAtomically, reconcileTestAuthoringMissionStatuses } from "./intelligence-test-authoring-queue-bridge.mjs";
 import { validateNewTestFileDiff } from "./intelligence-patch-generation-service.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 
@@ -269,8 +269,18 @@ export function selectNextTestAuthoringMission(queue, baseSha) {
   if (staleMissionIds.length) queue.updatedAt = now;
   return { item, staleMissionIds };
 }
-export async function executeNextTestAuthoringMission({queuePath="intelligence/github-native/test-authoring/queue.json",baseSha,runId="",reconcileOnly=false}={}) {
+export async function executeNextTestAuthoringMission({queuePath="intelligence/github-native/test-authoring/queue.json",missionStatePath="",baseSha,runId="",reconcileOnly=false}={}) {
   const queue=readQueue(queuePath);
+  if (missionStatePath) {
+    const missionState = JSON.parse(readFileSync(missionStatePath, "utf8"));
+    if (!missionState || missionState.schemaVersion !== 1 || !Array.isArray(missionState.missions)) {
+      throw new Error("self_evolution_mission_state_invalid");
+    }
+    reconcileTestAuthoringMissionStatuses(missionState, queue);
+    // Persist queue first; if either write fails, fail closed before any mission can be claimed.
+    persistTestAuthoringQueueAtomically(queuePath, queue);
+    persistSelfEvolutionMissionStateAtomically(missionStatePath, missionState);
+  }
   const reconciledQueued = reconcileQueuedPullRequestMissions(queue, {
     getPullRequestsByHead: head => {
       const result = run("gh", ["pr", "list", "--repo", REPO, "--head", head, "--state", "all", "--json",
@@ -532,6 +542,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
 if(process.argv[1]?.endsWith("intelligence-test-authoring-executor.mjs")) {
   const baseSha=run("git",["rev-parse","HEAD"]).stdout.trim().toLowerCase();
   const result=await executeNextTestAuthoringMission({baseSha,runId:process.env.GITHUB_RUN_ID||"",
+    missionStatePath:"intelligence/self-evolution/missions.json",
     reconcileOnly:process.env.MEHRAN_TEST_AUTHORING_RECONCILE_ONLY==="true"});
   console.log(JSON.stringify(result,null,2));
 }
