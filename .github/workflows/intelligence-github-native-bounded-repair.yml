@@ -177,7 +177,7 @@ jobs:
             (typeof genericId !== "string" && completedRiskIndex >= 0);
           const id = useRiskTask ? riskId : genericId;
           const status = useRiskTask ? riskStatus : genericStatus;
-          if (typeof id === "string" && ["queued", "completed"].includes(status)) {
+          if (typeof id === "string" && ["queued", "leased", "completed"].includes(status)) {
             process.stdout.write(JSON.stringify({ id, status }));
           }
           NODE
