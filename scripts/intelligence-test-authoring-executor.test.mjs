@@ -1,11 +1,32 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTestContent, buildIsolatedTestDiagnostics, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence } from "./intelligence-test-authoring-executor.mjs";
+import { buildTestContent, buildIsolatedTestDiagnostics, classifyTestAuthoringFailure, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence } from "./intelligence-test-authoring-executor.mjs";
 import { compactTestAuthoringQueue } from "./intelligence-test-authoring-queue-bridge.mjs";
 
 const SHA="b".repeat(40);
 const PATH="scripts/example.test.mjs";
 const SUMMARY="Add focused regression coverage for the module.";
+
+test("treats ambiguous PR creation outcomes as deferred, never terminal failure",()=>{
+  assert.deepEqual(classifyTestAuthoringFailure({
+    error:new Error("gh_pr_create_transport_error"),prCreationAttempted:true,itemStatus:"queued"
+  }),{deferred:true,preservePrState:false,nextStatus:"queued"});
+});
+
+test("preserves an already-created PR lifecycle state when queue persistence fails",()=>{
+  assert.deepEqual(classifyTestAuthoringFailure({
+    error:new Error("queue_write_failed"),prCreationAttempted:true,itemStatus:"awaiting_merge"
+  }),{deferred:true,preservePrState:true,nextStatus:"awaiting_merge"});
+  assert.deepEqual(classifyTestAuthoringFailure({
+    error:new Error("queue_write_failed"),prCreationAttempted:true,itemStatus:"completed"
+  }),{deferred:true,preservePrState:true,nextStatus:"completed"});
+});
+
+test("ordinary pre-PR deterministic failures remain terminal",()=>{
+  assert.deepEqual(classifyTestAuthoringFailure({
+    error:new Error("target_rejected"),prCreationAttempted:false,itemStatus:"queued"
+  }),{deferred:false,preservePrState:false,nextStatus:"failed"});
+});
 
 test("creates a missing allowlisted test file from a line-one additive hunk",()=>{
   const diff=[
