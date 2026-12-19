@@ -112,17 +112,17 @@ jobs:
           const report = JSON.parse(readFileSync(process.env.ASSESSMENT_PATH, "utf8"));
           const state = readSelfEvolutionMissionState(process.env.STATE_PATH);
           const queue = JSON.parse(readFileSync("intelligence/github-native/test-authoring/queue.json", "utf8"));
+          const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
+          if (!/^[a-f0-9]{40}$/.test(baseSha)) throw new Error("self_evolution_base_sha_invalid");
           if (!queue || queue.schemaVersion !== 1 || !Array.isArray(queue.missions)) throw new Error("test_authoring_queue_invalid");
           compactTestAuthoringQueue(queue);
           const queueIdentity = validateTestAuthoringQueueIdentityUniqueness(queue);
           if (!queueIdentity.valid) throw new Error(queueIdentity.reason);
-          const reconciliation = reconcileTestAuthoringMissionStatuses(state, queue);
+          const reconciliation = reconcileTestAuthoringMissionStatuses(state, queue, new Date().toISOString(), baseSha);
           const crossStore = validateTestAuthoringCrossStoreState(state, queue);
           if (!crossStore.valid) throw new Error(crossStore.reason);
           persistSelfEvolutionMissionStateAtomically(process.env.STATE_PATH, state);
           persistTestAuthoringQueueAtomically("intelligence/github-native/test-authoring/queue.json", queue);
-          const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
-          if (!/^[a-f0-9]{40}$/.test(baseSha)) throw new Error("self_evolution_base_sha_invalid");
           const excludedBacklogIds = buildExcludedSelfEvolutionBacklogIds(state.missions, baseSha);
           report.missionPlan = planNextSelfEvolutionMission(report.backlog, {
             assessmentDigest: report.digest,
