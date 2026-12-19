@@ -416,6 +416,16 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
     // Retire stale-base work before claiming a task. Otherwise one obsolete
     // task consumes an entire scheduled executor run and delays fresh diagnosis.
     if (SHA.test(baseSha) && task.base_sha !== baseSha) {
+      const activeLeasePath = join(dir("leased"), task.id + ".json");
+      if (existsSync(activeLeasePath)) {
+        const activeLease = readJson(activeLeasePath);
+        const expiry = Date.parse(activeLease.lease_expires_at || "");
+        if (activeLease.id === task.id && activeLease.idempotency_key === task.idempotency_key &&
+            activeLease.status === "leased" && typeof activeLease.lease_token === "string" &&
+            activeLease.lease_token.length > 0 && Number.isFinite(expiry) && expiry > now) {
+          continue;
+        }
+      }
       const failedPath = join(dir("failed"), task.id + ".json");
       const failed = { ...task, status: "failed", last_error_code: "task_base_sha_stale",
         stale_against_base_sha: baseSha };
@@ -426,6 +436,11 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
         if (winner.id !== task.id || winner.idempotency_key !== task.idempotency_key ||
             !["failed", "completed"].includes(winner.status)) continue;
       }
+      if (existsSync(path)) unlinkSync(path);
+      continue;
+    }
+    const validation = validateGithubNativeTask(task);
+    if (!validation.valid) {
       const activeLeasePath = join(dir("leased"), task.id + ".json");
       if (existsSync(activeLeasePath)) {
         const activeLease = readJson(activeLeasePath);
@@ -436,11 +451,6 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
           continue;
         }
       }
-      if (existsSync(path)) unlinkSync(path);
-      continue;
-    }
-    const validation = validateGithubNativeTask(task);
-    if (!validation.valid) {
       const failed = { ...task, status: "failed", last_error_code: validation.reason };
       const failedPath = join(dir("failed"), task.id + ".json");
       try { writeAtomicExclusive(failedPath, failed); }
@@ -449,16 +459,6 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
         const winner = readJson(failedPath);
         if (winner.id !== task.id || winner.idempotency_key !== task.idempotency_key ||
             !["failed", "completed"].includes(winner.status)) continue;
-      }
-      const activeLeasePath = join(dir("leased"), task.id + ".json");
-      if (existsSync(activeLeasePath)) {
-        const activeLease = readJson(activeLeasePath);
-        const expiry = Date.parse(activeLease.lease_expires_at || "");
-        if (activeLease.id === task.id && activeLease.idempotency_key === task.idempotency_key &&
-            activeLease.status === "leased" && typeof activeLease.lease_token === "string" &&
-            activeLease.lease_token.length > 0 && Number.isFinite(expiry) && expiry > now) {
-          continue;
-        }
       }
       if (existsSync(path)) unlinkSync(path);
       continue;
