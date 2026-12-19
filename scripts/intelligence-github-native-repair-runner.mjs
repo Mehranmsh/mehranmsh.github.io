@@ -860,7 +860,22 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
   return summary;
 }
 
+function isRetiredLegacyTestAuthoringMission(mission) {
+  return mission?.mode === "bounded_test_authoring" &&
+    mission?.source === "github_native_self_evolution_test_authoring" &&
+    mission?.scope?.lane === "test_authoring";
+}
+
 export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}) {
+  const retiredLegacyMissions = listGithubNativeMissions("queued").filter(entry =>
+    isRetiredLegacyTestAuthoringMission(entry.mission));
+  for (const entry of retiredLegacyMissions) {
+    moveMissionState(entry, "failed", {
+      success: false,
+      error: "legacy_test_authoring_lane_retired",
+      retired_at: new Date().toISOString()
+    });
+  }
   if (/^[a-f0-9]{40}$/.test(String(baseSha || ""))) {
     const staleMissions = listGithubNativeMissions("queued").filter(entry =>
       isStaleQueuedRepairMission(entry.mission, baseSha));
