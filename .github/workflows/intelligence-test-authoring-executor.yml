@@ -127,12 +127,13 @@ jobs:
           MEHRAN_TEST_AUTHORING_CLAIM_ONLY: "true"
         run: |
           set -euo pipefail
-          node scripts/intelligence-test-authoring-executor.mjs | tee "$RUNNER_TEMP/test-authoring-claim.json"
+          node scripts/intelligence-test-authoring-executor.mjs > "$RUNNER_TEMP/test-authoring-claim.json"
           node - "$RUNNER_TEMP/test-authoring-claim.json" "$GITHUB_OUTPUT" <<'NODE'
           const fs = require("node:fs");
           const result = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
           if (result.claimed === true) {
             if (!/^evolution-[a-f0-9]{16}$/.test(result.missionId || "") || typeof result.leaseToken !== "string" || result.leaseToken.length < 20 || !/^[a-f0-9]{40}$/.test(result.baseSha || "")) throw new Error("claim_output_invalid");
+            process.stdout.write("::add-mask::" + result.leaseToken + "\n");
             fs.appendFileSync(process.argv[3], "mission_id=" + result.missionId + "\nlease_token=" + result.leaseToken + "\n");
           }
           NODE
