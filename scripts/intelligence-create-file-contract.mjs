@@ -25,7 +25,9 @@ export function validateCreateFileProposal(input = {}) {
       typeof expectedBaseSha !== "string" || baseSha !== expectedBaseSha) {
     return fail("stale_base_sha");
   }
-  const cssImport = referenceKind === "import";
+  // Classify CSS candidates by target extension too, so malformed CSS metadata
+  // reaches reference-identity validation instead of path-extension rejection.
+  const cssImport = referenceKind === "import" || (typeof targetPath === "string" && /\.css$/i.test(targetPath));
   if (!isAllowedPatchPath(targetPath) || isTestSourcePath(targetPath) ||
       !(cssImport ? /\.css$/i.test(targetPath) : /\.(?:mjs|js)$/i.test(targetPath))) {
     return fail("create_path_not_allowed");
