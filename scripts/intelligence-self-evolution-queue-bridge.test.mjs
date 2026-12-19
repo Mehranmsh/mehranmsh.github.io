@@ -581,3 +581,25 @@ test("does not repeat a bounded-response correction already used under the curre
     assert.equal(readdirSync("intelligence/github-native/queue").length, 0);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+ 
+test("queues no-export modules only when the assessment verified a guarded observable CLI", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-cli-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const result = enqueueNextSelfEvolutionTestMission({
+      assessment: { mode: "read_only_self_evolution_assessment", backlog: [{
+        id: "test_coverage_abcdef123456", priority: "high", sourcePath: "scripts/cli-tool.mjs",
+        sourceHasExports: false, sourceHasObservableCli: true, targetPath: "scripts/cli-tool.test.mjs",
+        objective: "Test the observable CLI contract."
+      }] },
+      baseSha: "e".repeat(40)
+    });
+    assert.equal(result.queued, true);
+    assert.equal(result.backlog_id, "test_coverage_abcdef123456");
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
+    assert.equal(saved.scope.source_target_path, "scripts/cli-tool.mjs");
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});

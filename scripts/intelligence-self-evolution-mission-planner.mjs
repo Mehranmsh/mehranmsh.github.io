@@ -28,12 +28,12 @@ function classifyCandidate(item) {
         reason: "test_authoring_target_missing_or_disallowed"
       };
     }
-    if (item.sourceHasExports !== true) {
+    if (item.sourceHasExports !== true && item.sourceHasObservableCli !== true) {
       return {
         lane: "manual_review",
         requiresAI: false,
         executable: false,
-        reason: "test_authoring_source_has_no_verified_exports_requires_manual_review"
+        reason: "test_authoring_source_has_no_verified_public_or_observable_cli_contract"
       };
     }
     return {

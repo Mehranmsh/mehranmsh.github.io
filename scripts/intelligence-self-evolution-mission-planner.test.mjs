@@ -132,7 +132,18 @@ test("test-authoring candidates without verified source exports remain manual re
   ]);
   assert.equal(plan.selected.lane, "manual_review");
   assert.equal(plan.selected.requiresAI, false);
-  assert.match(plan.selected.reason, /no_verified_exports/);
+  assert.match(plan.selected.reason, /no_verified_public_or_observable_cli_contract/);
+});
+
+ 
+test("no-export modules with an explicitly verified observable CLI contract use bounded test authoring", () => {
+  const plan = planNextSelfEvolutionMission([
+    { id: "test_coverage_abcdef123456", priority: "high", sourcePath: "scripts/cli-tool.mjs", targetPath: "scripts/cli-tool.test.mjs", sourceHasExports: false, sourceHasObservableCli: true, objective: "Test the observable CLI contract." }
+  ]);
+  assert.equal(plan.selected.lane, "ai_assisted");
+  assert.equal(plan.selected.requiresAI, true);
+  assert.equal(plan.selected.sourcePath, "scripts/cli-tool.mjs");
+  assert.match(plan.selected.reason, /bounded_worker_ai_test_authoring_lane_available/);
 });
 
 
