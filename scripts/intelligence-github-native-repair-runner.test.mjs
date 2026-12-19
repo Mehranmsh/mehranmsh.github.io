@@ -173,7 +173,7 @@ test("resumes PR creation from a durable checkpoint after the repair branch was 
       repair_checkpoint: {
         status: "branch_pushed", branch: branchName, base_sha: baseSha,
         branch_commit_sha: branchSha, target_paths: ["scripts/repaired.js"],
-        summary: "Recovered repair", ai_required: false, tests_passed: 3,
+        summary: "Recovered repair", ai_required: false, tests_passed: 3, test_summary: { total: 3, suites: 1, passed: 3, failed: 0, cancelled: 0, skipped: 0, todo: 0 },
         run_id: "recovery-run", started_at: "2026-12-18T00:00:00.000Z"
       }
     }));
@@ -189,7 +189,7 @@ test("resumes PR creation from a durable checkpoint after the repair branch was 
     assert.equal(awaiting.outcome.branch, branchName);
     assert.equal(awaiting.outcome.branch_commit_sha, branchSha);
     assert.equal(awaiting.outcome.base_ref, "main");
-    assert.equal(awaiting.outcome.isolated_tests.passed, 3);
+    assert.deepEqual(awaiting.outcome.isolated_tests, { total: 3, suites: 1, passed: 3, failed: 0, cancelled: 0, skipped: 0, todo: 0 });
   } finally {
     process.chdir(previous);
     if (previousPath === undefined) delete process.env.PATH;
