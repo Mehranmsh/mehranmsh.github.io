@@ -119,8 +119,8 @@ test("rejects invalid disposition transitions and missing rationale", () => {
     ] } }));
     const created = persistOperationalRiskReviewRecords({ reportPath, root: stateRoot });
     const id = created.records[0].id;
-    assert.throws(() => applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "resolved", reviewer: "reviewer", expectedBaseSha: "1".repeat(40), rationale: "Resolved without review." }), /invalid_review_status_transition/);
-    assert.throws(() => applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "acknowledged", reviewer: "reviewer", expectedBaseSha: "1".repeat(40), rationale: "short" }), /review_rationale_required/);
+    assert.throws(() => applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "resolved", reviewer: "reviewer", expectedBaseSha: "f".repeat(40), rationale: "Resolved without review." }), /invalid_review_status_transition/);
+    assert.throws(() => applyOperationalRiskDisposition({ root: stateRoot, riskId: id, decision: "acknowledged", reviewer: "reviewer", expectedBaseSha: "f".repeat(40), rationale: "short" }), /review_rationale_required/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
