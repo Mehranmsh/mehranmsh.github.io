@@ -324,7 +324,7 @@ test("single standalone console.debug finding becomes a repair-runner-eligible d
   assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
   assert.equal(result.mission.ai_required, false);
   assert.equal(result.mission.d1_required, false);
-  assert.match(result.mission.objective, /console\\.debug/);
+  assert.ok(result.mission.objective.includes("console.debug"));
 });
 test("scanner only reports one simple standalone console.debug call", async () => {
   const { findSingleStandaloneConsoleDebugStatements } = await import("./intelligence-github-native-tick.mjs");
