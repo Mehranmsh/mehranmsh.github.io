@@ -1,4 +1,5 @@
 import test from "node:test";
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -368,7 +369,9 @@ test("diagnostic inspection confirms an exact missing Python relative import", (
 }));
 
 
-test("diagnostic inspection confirms an exact Python syntax error with source hash", () => isolated(() => {
+test("diagnostic inspection confirms an exact Python syntax error with source hash", {
+  skip: spawnSync("python3", ["--version"], { encoding: "utf8" }).status !== 0
+}, () => isolated(() => {
   writeFileSync("scripts/broken.py", "def broken(:\n    pass\n");
   const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: {
     paths: ["scripts/broken.py"], diagnostic: {
