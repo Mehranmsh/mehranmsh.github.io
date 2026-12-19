@@ -217,6 +217,7 @@ jobs:
         env:
           CLAIMED_MISSION_ID: \${{ steps.claim.outputs.mission_id }}
           CLAIM_RUN_ID: \${{ github.run_id }}
+          CLAIM_LEASE_TOKEN: \${{ steps.claim.outputs.lease_token }}
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
@@ -227,7 +228,10 @@ jobs:
           const queue = JSON.parse(readFileSync(queuePath, "utf8"));
           const item = queue.missions.find(candidate => candidate?.missionId === process.env.CLAIMED_MISSION_ID);
           if (!item || item.status !== "leased") throw new Error("uncheckpointed_claim_not_found_or_changed");
-          if (!rollbackUnpublishedTestAuthoringClaim(queue, item, { runId: process.env.CLAIM_RUN_ID })) {
+          if (!rollbackUnpublishedTestAuthoringClaim(queue, item, {
+            runId: process.env.CLAIM_RUN_ID,
+            leaseToken: process.env.CLAIM_LEASE_TOKEN
+          })) {
             throw new Error("uncheckpointed_claim_rollback_rejected");
           }
           const baseSha = String(item.baseSha || "").toLowerCase();
