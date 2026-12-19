@@ -19,3 +19,18 @@ test("rejects a TAP footer that claims tests without matching assertion records"
 test("rejects TAP assertion counts that disagree with the footer",()=>{const forged=success.replace("ok 2 - second test","not ok 2 - second test").replace("# pass 2","# pass 1").replace("# fail 0","# fail 1");assert.equal(summarizeIntelligenceTestOutput({stdout:forged,exitCode:0}).valid,true);assert.equal(summarizeIntelligenceTestOutput({stdout:forged,exitCode:0}).passed,false);});
 
 test("counts nested Node test-runner TAP records",()=>{const nested=["TAP version 13","# Subtest: scripts/example.test.mjs","    # Subtest: first nested test","    ok 1 - first nested test","    # Subtest: second nested test","    ok 2 - second nested test","    1..2","ok 1 - scripts/example.test.mjs","1..1","# tests 3","# suites 1","# pass 3","# fail 0","# cancelled 0","# skipped 0","# todo 0","# duration_ms 2",""].join(String.fromCharCode(10));const r=summarizeIntelligenceTestOutput({stdout:nested,exitCode:0});assert.equal(r.valid,true);assert.equal(r.passed,true);assert.equal(r.summary.total,3);});
+
+test("extracts indented nested TAP failures without weakening footer validation",()=>{
+  const nested=["TAP version 13","# Subtest: parent suite","    # Subtest: nested failure","    not ok 1 - nested assertion failure","      error: AssertionError: expected value","    1..1","not ok 1 - parent suite","  ---","  error: nested tests failed","  ...","1..1","# tests 2","# suites 1","# pass 0","# fail 2","# cancelled 0","# skipped 0","# todo 0","# duration_ms 3",""].join(String.fromCharCode(10));
+  const r=summarizeIntelligenceTestOutput({stdout:nested,exitCode:1});
+  assert.equal(r.valid,true);
+  assert.equal(r.passed,false);
+  assert.deepEqual(r.failedTests,["nested assertion failure","parent suite"]);
+  assert.equal(r.failedTestsTruncated,0);
+});
+test("reports why a structurally incomplete TAP stream is rejected",()=>{
+  const malformed=success.replace("ok 2 - second test","not ok 2 - second test");
+  const r=summarizeIntelligenceTestOutput({stdout:malformed,exitCode:1});
+  assert.equal(r.valid,false);
+  assert.equal(r.parseDiagnostic.reason,"assertion_footer_count_mismatch");
+});
