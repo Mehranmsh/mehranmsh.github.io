@@ -1284,6 +1284,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     branchPushed = true;
     mission.repair_checkpoint.status = "branch_pushed";
     persistQueuedMission(entry, mission);
+    // Apply the same remote provenance gate to the normal path and crash recovery.
+    verifyRemoteRepairCommit(mission.repair_checkpoint);
     const prUrl = createOrFindRepairPullRequest({
       branch, missionId: mission.id, baseSha, summary: proposal.summary,
       targetPaths, aiRequired, testsPassed: testEvidence.summary.passed,
