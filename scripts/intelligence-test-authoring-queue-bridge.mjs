@@ -2,7 +2,7 @@
  * Promote one durable self-evolution test-coverage mission into its isolated
  * authoring queue. This is a queue bridge only; it never calls AI or applies patches.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
@@ -10,7 +10,7 @@ import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
 export const TEST_AUTHORING_QUEUE_SCHEMA = 1;
 const MAX_QUEUE_ITEMS = 100;
 const MAX_HISTORY_ITEMS = 250;
-const TERMINAL_STATUSES = new Set(["completed", "failed"]);
+const TERMINAL_STATUSES = new Set(["completed", "failed", "superseded"]);
 
 export function compactTestAuthoringQueue(queue) {
   if (!queue || !Array.isArray(queue.missions)) throw new Error("test_authoring_queue_invalid");
@@ -32,9 +32,14 @@ export function compactTestAuthoringQueue(queue) {
 
 function persistTestAuthoringQueue(queuePath, queue) {
   mkdirSync(dirname(queuePath), { recursive: true });
-  const temporaryPath = queuePath + ".tmp";
-  writeFileSync(temporaryPath, JSON.stringify(queue, null, 2) + "\n");
-  renameSync(temporaryPath, queuePath);
+  const temporaryDir = mkdtempSync(queuePath + ".tmp-");
+  const temporaryPath = temporaryDir + "/queue.json";
+  try {
+    writeFileSync(temporaryPath, JSON.stringify(queue, null, 2) + "\n", { flag: "wx" });
+    renameSync(temporaryPath, queuePath);
+  } finally {
+    rmSync(temporaryDir, { recursive: true, force: true });
+  }
 }
 
 export function reconcileTestAuthoringMissionStatuses(missionState, queue, reconciledAt = new Date().toISOString()) {
@@ -50,9 +55,13 @@ export function reconcileTestAuthoringMissionStatuses(missionState, queue, recon
     if (!mission || typeof mission.id !== "string") continue;
     const record = byId.get(mission.id);
     if (!record) continue;
-    const nextStatus = ["queued", "awaiting_merge", "completed", "failed"].includes(record.status)
+    const observedStatus = ["queued", "awaiting_merge", "completed", "failed"].includes(record.status)
       ? record.status : null;
-    if (!nextStatus) continue;
+    if (!observedStatus) continue;
+    const terminalMission = TERMINAL_STATUSES.has(mission.status);
+    // A stale active queue snapshot must never roll a terminal mission backwards.
+    if (terminalMission && observedStatus !== mission.status) continue;
+    const nextStatus = observedStatus;
     const metadata = {
       queueStatus: nextStatus,
       queueUpdatedAt: String(record.updatedAt || record.finishedAt || reconciledAt).slice(0, 40),
