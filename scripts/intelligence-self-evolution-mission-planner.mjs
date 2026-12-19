@@ -62,7 +62,8 @@ function classifyCandidate(item) {
 const TRANSIENT_TEST_AUTHORING_FAILURES = new Set([
   "ai_model_request_failed", "model_request_failed", "model_output_not_json",
   "ai_provider_error", "ai_worker_unreachable",
-  "isolated_new_test_not_verified_pass", "isolated_test_suite_not_verified_pass"
+  "isolated_new_test_not_verified_pass", "isolated_test_suite_not_verified_pass",
+  "generated_test_contract_invalid"
 ]);
 const STALE_BASE_FAILURES = new Set([
   "stale_mission_base_sha", "stale_base_sha", "invalid_checked_out_base_sha"
