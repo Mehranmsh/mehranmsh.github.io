@@ -180,6 +180,60 @@ export function reconcileAwaitingMergeMissions(queue, { getPullRequest } = {}) {
   }
   return reconciled;
 }
+export function reconcileQueuedPullRequestMissions(queue, { getPullRequestsByHead } = {}) {
+  if (!queue || !Array.isArray(queue.missions) || typeof getPullRequestsByHead !== "function") {
+    throw new Error("test_authoring_queued_pr_reconciliation_input_invalid");
+  }
+  const reconciled = [];
+  for (const item of queue.missions) {
+    if (!item || item.status !== "queued") continue;
+    if (!/^evolution-[a-f0-9]{16}$/.test(String(item.missionId || ""))) {
+      item.reconciliationRequired = true;
+      item.lastReconcileError = "queued_mission_identity_invalid";
+      continue;
+    }
+    const branch = "intelligence/github-native-" + item.missionId.toLowerCase();
+    let prs;
+    try { prs = getPullRequestsByHead(branch); }
+    catch (error) {
+      item.lastReconcileError = String(error?.message || "queued_pr_lookup_failed").slice(0, 160);
+      continue;
+    }
+    if (!Array.isArray(prs) || prs.length > 1) {
+      item.reconciliationRequired = true;
+      item.lastReconcileError = "queued_pr_identity_conflict";
+      continue;
+    }
+    if (prs.length === 0) continue;
+    const pr = prs[0];
+    const number = Number(pr?.number);
+    const url = "https://github.com/" + REPO + "/pull/" + number;
+    const head = String(pr?.headRefOid || "").toLowerCase();
+    if (!Number.isSafeInteger(number) || number < 1 || pr.url !== url ||
+        pr.baseRefName !== "main" || pr.headRefName !== branch ||
+        !/^[a-f0-9]{40}$/.test(head)) {
+      item.reconciliationRequired = true;
+      item.lastReconcileError = "queued_pr_identity_or_head_invalid";
+      continue;
+    }
+    const status = pr.mergedAt ? "completed" : pr.state === "CLOSED" ? "failed" :
+      pr.state === "OPEN" ? "awaiting_merge" : "";
+    if (!status) {
+      item.reconciliationRequired = true;
+      item.lastReconcileError = "queued_pr_state_unknown";
+      continue;
+    }
+    updateItem(queue, item, status, {
+      prUrl: url, prNumber: number, prHeadSha: head,
+      recoveredExistingPrAt: new Date().toISOString(),
+      reconciliationRequired: false, lastReconcileError: null,
+      ...(status === "completed" ? { mergedAt: pr.mergedAt, mergedHeadSha: head, finishedAt: pr.mergedAt } : {}),
+      ...(status === "failed" ? { lastError: "pull_request_closed_without_merge", finishedAt: new Date().toISOString() } : {})
+    });
+    reconciled.push({ missionId: item.missionId, status });
+  }
+  return reconciled;
+}
 export function selectNextTestAuthoringMission(queue, baseSha) {
   if (!queue || !Array.isArray(queue.missions) || !/^[a-f0-9]{40}$/.test(String(baseSha || ""))) {
     throw new Error("test_authoring_selection_input_invalid");
@@ -202,6 +256,14 @@ export function selectNextTestAuthoringMission(queue, baseSha) {
 }
 export async function executeNextTestAuthoringMission({queuePath="intelligence/github-native/test-authoring/queue.json",baseSha,runId="",reconcileOnly=false}={}) {
   const queue=readQueue(queuePath);
+  const reconciledQueued = reconcileQueuedPullRequestMissions(queue, {
+    getPullRequestsByHead: head => {
+      const result = run("gh", ["pr", "list", "--repo", REPO, "--head", head, "--state", "all", "--json",
+        "number,url,state,mergedAt,baseRefName,headRefName,headRefOid"], { allowFailure: true });
+      if (result.status !== 0) throw new Error("queued_pr_lookup_unavailable");
+      return JSON.parse(result.stdout || "[]");
+    }
+  });
   const reconciled = reconcileAwaitingMergeMissions(queue, {
     getPullRequest: number => {
       const result = run("gh", ["pr", "view", String(number), "--repo", REPO, "--json",
@@ -212,7 +274,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
   });
   if (reconcileOnly === true) {
     persistQueue(queuePath,queue);
-    return {success:true,skipped:true,reason:"pr_lifecycle_reconciliation_only",reconciled};
+    return {success:true,skipped:true,reason:"pr_lifecycle_reconciliation_only",reconciled:[...reconciledQueued,...reconciled]};
   }
   const {item,staleMissionIds}=selectNextTestAuthoringMission(queue,baseSha);
   if(!item) {
