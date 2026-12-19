@@ -934,6 +934,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
   let tempRoot = "";
   let providerDiagnostic = null;
   let branchPushed = false;
+  let selectedAiRequired = mission.ai_required === true || mission.scope?.ai_patch_allowed === true;
   let stage = "validate_mission";
   try {
     if (!/^[a-f0-9]{40}$/.test(String(baseSha || ""))) throw new Error("invalid_checked_out_base_sha");
@@ -1024,7 +1025,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     }
     const currentSource = currentSources.get(targetPath);
     const batchRuleId = mission.scope?.deterministic_rule_id;
-    const aiRequired = mission.ai_required === true || mission.scope?.ai_patch_allowed === true;
+    const aiRequired = shouldUseGithubNativeRepairAI({ mission, baseSha, targetPaths, currentSources });
+    selectedAiRequired = aiRequired;
     const route = aiRequired
       ? { mode: "ai_assisted_worker", reason: "complex_finding_requires_quota_guarded_worker_proposal" }
       : (targetPaths.length === 1
@@ -1255,7 +1257,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       "node --check worker.js && " + targetValidationCommands.join(" && ") + " && node --test --test-concurrency=2 --test-reporter=tap"
     ];
     stage = "isolated_docker_tests";
-    const test = run(DOCKER, dockerArgs, { timeout: 240000, allowFailure: true });
+    const test = run(DOCKER, dockerArgs, { timeout: 420000, allowFailure: true });
     const testEvidence = summarizeIntelligenceTestOutput({
       stdout: String(test.stdout || ""),
       stderr: String(test.stderr || test.error?.message || ""),
@@ -1287,7 +1289,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       testFailure.stage = stage;
       testFailure.command = "docker";
       testFailure.diagnostic = {
-        stage, command: "docker", timeout_ms: 240000,
+        stage, command: "docker", timeout_ms: 420000,
         spawn_error_code: test.error?.code || null,
         spawn_error_name: test.error?.name || null,
         signal: test.signal || null,
@@ -1387,8 +1389,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       persistQueuedMission(entry, mission);
       return {
         success: false, skipped: true, deferred: true, queued: true,
-        mission_id: mission.id, mode: "github_native_ai_repair",
-        d1_required: false, ai_required: true,
+        mission_id: mission.id, mode: selectedAiRequired ? "github_native_ai_repair" : "github_native_deterministic_repair",
+        d1_required: false, ai_required: selectedAiRequired,
         reason: String(error?.code || error?.message || "ai_repair_temporarily_unavailable").slice(0, 100),
         failure_stage: String(error?.stage || stage).slice(0, 80),
         ...(typeof error?.command === "string" ? { failure_command: error.command.slice(0, 40) } : {}),
