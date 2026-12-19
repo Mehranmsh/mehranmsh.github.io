@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTestContent, buildIsolatedTestDiagnostics, selectNextTestAuthoringMission } from "./intelligence-test-authoring-executor.mjs";
+import { buildTestContent, buildIsolatedTestDiagnostics, buildTestAuthoringRetryObjective, selectNextTestAuthoringMission } from "./intelligence-test-authoring-executor.mjs";
 
 const SHA="b".repeat(40);
 const PATH="scripts/example.test.mjs";
@@ -100,4 +100,29 @@ test("normalizes standard /dev/null headers and unprefixed additions for a new t
   ].join("\n");
   const content=buildTestContent({baseSha:SHA,targetPath:PATH,summary:SUMMARY,diff,source:null});
   assert.equal(content,'import test from "node:test";\nimport assert from "node:assert/strict";\ntest("regression",()=>assert.ok(true));\n');
+});
+test("adds bounded sanitized failure feedback to exactly one test-authoring retry",()=>{
+  const item={
+    objective:"Add focused regression tests for the bounded response module.",
+    testFailureRetries:1,
+    lastDiagnostics:{
+      evidence:{failureClass:"assertion",failedTests:["readBoundedResponse: valid response"]},
+      stdoutExcerpt:"Response exceeded the configured byte limit."
+    }
+  };
+  const retry=buildTestAuthoringRetryObjective(item);
+  assert.match(retry,/Previous generated test failed isolated validation/);
+  assert.match(retry,/Response exceeded the configured byte limit/);
+  assert.ok(retry.length<=780);
+  assert.equal(buildTestAuthoringRetryObjective({...item,testFailureRetries:0}),item.objective);
+});
+
+test("does not include unredacted secrets in retry feedback",()=>{
+  const retry=buildTestAuthoringRetryObjective({
+    objective:"Add focused regression tests for the module.",
+    testFailureRetries:1,
+    lastDiagnostics:{evidence:{failureClass:"assertion"},stdoutExcerpt:"token=ghp_abcdefghijklmnopqrstuvwxyz123456"}
+  });
+  assert.doesNotMatch(retry,/ghp_abcdefghijklmnopqrstuvwxyz123456/);
+  assert.match(retry,/REDACTED/);
 });

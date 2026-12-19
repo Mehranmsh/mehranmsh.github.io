@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { enqueueNextTestAuthoringMission } from "./intelligence-test-authoring-queue-bridge.mjs";
@@ -68,5 +68,21 @@ test("selects only the first eligible mission per invocation", () => withQueue(p
   const state = { schemaVersion: 1, missions: [mission(), mission({ id: "evolution-fedcba9876543210", backlogId: "test_coverage_fedcba987654" })] };
   const result = enqueueNextTestAuthoringMission({ missionState: state, queuePath: path, currentBaseSha: SHA });
   assert.equal(result.enqueued, true);
+  assert.equal(JSON.parse(readFileSync(path, "utf8")).missions.length, 1);
+}));
+
+test("does not duplicate a mission whose prior queue entry is already terminal", () => withQueue(path => {
+  const state = { schemaVersion: 1, missions: [mission()] };
+  const existing = {
+    schemaVersion: 1,
+    missions: [{
+      missionId: "evolution-0123456789abcdef",
+      status: "failed",
+      lastError: "isolated_test_suite_not_verified_pass"
+    }]
+  };
+  writeFileSync(path, JSON.stringify(existing));
+  const result = enqueueNextTestAuthoringMission({ missionState: state, queuePath: path, currentBaseSha: SHA });
+  assert.equal(result.enqueued, false);
   assert.equal(JSON.parse(readFileSync(path, "utf8")).missions.length, 1);
 }));
