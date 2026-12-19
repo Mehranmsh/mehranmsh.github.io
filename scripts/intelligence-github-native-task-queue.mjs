@@ -416,6 +416,19 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
     // Retire stale-base work before claiming a task. Otherwise one obsolete
     // task consumes an entire scheduled executor run and delays fresh diagnosis.
     if (SHA.test(baseSha) && task.base_sha !== baseSha) {
+      const terminalRecords = ["completed", "failed"]
+        .map(status => ({ status, path: join(dir(status), task.id + ".json") }))
+        .filter(record => existsSync(record.path));
+      if (terminalRecords.length) {
+        const consistent = terminalRecords.length === 1 &&
+          (() => {
+            const terminal = readJson(terminalRecords[0].path);
+            return terminal.id === task.id && terminal.idempotency_key === task.idempotency_key &&
+              terminal.status === terminalRecords[0].status;
+          })();
+        if (consistent) unlinkSync(path);
+        continue;
+      }
       const activeLeasePath = join(dir("leased"), task.id + ".json");
       if (existsSync(activeLeasePath)) {
         const activeLease = readJson(activeLeasePath);
@@ -441,6 +454,19 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
     }
     const validation = validateGithubNativeTask(task);
     if (!validation.valid) {
+      const terminalRecords = ["completed", "failed"]
+        .map(status => ({ status, path: join(dir(status), task.id + ".json") }))
+        .filter(record => existsSync(record.path));
+      if (terminalRecords.length) {
+        const consistent = terminalRecords.length === 1 &&
+          (() => {
+            const terminal = readJson(terminalRecords[0].path);
+            return terminal.id === task.id && terminal.idempotency_key === task.idempotency_key &&
+              terminal.status === terminalRecords[0].status;
+          })();
+        if (consistent) unlinkSync(path);
+        continue;
+      }
       const activeLeasePath = join(dir("leased"), task.id + ".json");
       if (existsSync(activeLeasePath)) {
         const activeLease = readJson(activeLeasePath);
