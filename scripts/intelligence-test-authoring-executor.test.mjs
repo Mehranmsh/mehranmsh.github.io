@@ -386,6 +386,27 @@ test("recovers an expired executor lease without losing the queued mission", () 
   assert.equal(queue.missions[0].leaseToken, null);
 });
 
+test("selects an expired lease for a fresh claim and clears every old lease credential", () => {
+  const expired = {
+    missionId:"evolution-1234567890abcdef",baseSha:SHA,status:"leased",
+    leaseToken:"expired-token-123456789012",leaseRunId:"run-crashed",
+    leaseStartedAt:"2026-12-18T23:20:00.000Z",
+    leaseExpiresAt:"2026-12-18T23:59:00.000Z"
+  };
+  const queue = {schemaVersion:1,missions:[expired]};
+  const selected = selectNextTestAuthoringMission(queue,SHA,{
+    now:Date.parse("2026-12-19T00:00:00.000Z")
+  });
+  assert.equal(selected.item,expired);
+  assert.deepEqual(selected.leaseRecovery.recoveredMissionIds,[expired.missionId]);
+  assert.equal(expired.status,"queued");
+  assert.equal(expired.leaseToken,null);
+  assert.equal(expired.leaseRunId,null);
+  assert.equal(expired.leaseStartedAt,null);
+  assert.equal(expired.leaseExpiresAt,null);
+  assert.equal(expired.reconciliationRequired,false);
+});
+
 test("recovers an expired lease before reconciling a PR created before runner failure", () => {
   const queue = {schemaVersion: 1, missions: [{
     missionId: "evolution-1234567890abcdef", baseSha: SHA, status: "leased",
