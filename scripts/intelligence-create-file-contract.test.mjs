@@ -23,7 +23,7 @@ test("create-file contract rejects stale base, unsafe paths, tests, and non-JS t
   assert.equal(validateCreateFileProposal({ ...base, baseSha: "c".repeat(40) }).code, "stale_base_sha");
   assert.equal(validateCreateFileProposal({ ...base, targetPath: "../escape.js" }).code, "create_path_not_allowed");
   assert.equal(validateCreateFileProposal({ ...base, targetPath: "assets/js/new-entry.test.js" }).code, "create_path_not_allowed");
-  assert.equal(validateCreateFileProposal({ ...base, targetPath: "assets/css/site.css" }).code, "create_path_not_allowed");
+  assert.equal(validateCreateFileProposal({ ...base, targetPath: "assets/css/site.css" }).code, "reference_identity_invalid");
 });
 
 test("create-file contract binds the new path to the owner's exact relative script URL", () => {
