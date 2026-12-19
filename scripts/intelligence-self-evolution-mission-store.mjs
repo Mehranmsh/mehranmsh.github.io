@@ -3,7 +3,7 @@
  * Plans are recorded as pending work only; this module never executes or patches them.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
@@ -78,9 +78,14 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
   const next = [...superseded, mission].slice(-MAX_RECORDED_MISSIONS);
   const output = { schemaVersion: SELF_EVOLUTION_STATE_SCHEMA, updatedAt: recordedAt, missions: next };
   mkdirSync(dirname(statePath), { recursive: true });
-  const temporaryPath = statePath + ".tmp-" + process.pid + "-" + stableDigest(mission).slice(0, 8);
-  writeFileSync(temporaryPath, JSON.stringify(output, null, 2) + "\n", { flag: "wx" });
-  renameSync(temporaryPath, statePath);
+  const temporaryDir = mkdtempSync(statePath + ".tmp-");
+  const temporaryPath = temporaryDir + "/missions.json";
+  try {
+    writeFileSync(temporaryPath, JSON.stringify(output, null, 2) + "\n", { flag: "wx" });
+    renameSync(temporaryPath, statePath);
+  } finally {
+    rmSync(temporaryDir, { recursive: true, force: true });
+  }
   return { recorded: true, missionId: mission.id, status, total: next.length };
 }
 
