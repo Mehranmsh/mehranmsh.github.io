@@ -244,6 +244,28 @@ test("a competing claimant never replaces an already-published lease", () => iso
   assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 1, completed: 0, failed: 0 });
 }));
 
+test("recovery retires a queued duplicate left after exclusive lease publication", () => isolated(() => {
+  const original = task();
+  enqueueGithubNativeTask(original);
+  const queuedPath = "intelligence/github-native/tasks/queued/task-001.json";
+  const leasedPath = "intelligence/github-native/tasks/leased/task-001.json";
+  const publishedLease = {
+    ...original, status: "leased", attempts: 1, lease_token: "published-before-crash",
+    lease_started_at: new Date().toISOString(),
+    lease_expires_at: new Date(Date.now() + 60_000).toISOString()
+  };
+  // Model process termination after the no-replace lease publish and before
+  // unlinking the queued source file.
+  writeFileSync(leasedPath, JSON.stringify(publishedLease));
+  assert.equal(existsSync(queuedPath), true);
+  assert.deepEqual(recoverExpiredGithubNativeTaskLeases({ now: Date.now() }), []);
+  assert.equal(existsSync(queuedPath), false);
+  const persisted = JSON.parse(readFileSync(leasedPath, "utf8"));
+  assert.equal(persisted.lease_token, "published-before-crash");
+  assert.equal(persisted.attempts, 1);
+  assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 1, completed: 0, failed: 0 });
+}));
+
 test("claim issues a bounded lease and only its token can complete", () => isolated(() => {
   enqueueGithubNativeTask(task());
   const claim = claimNextGithubNativeTask({ now: 1_800_000_000_000, leaseMs: 60_000 });
