@@ -293,7 +293,7 @@ test("invalid-task retirement preserves an existing failed terminal record", () 
     ...original, status: "failed", result: { success: false, error_code: "task_checks_failed" }
   }));
   assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
-  assert.equal(existsSync(queuedPath), true);
+  assert.equal(existsSync(queuedPath), false);
   assert.equal(JSON.parse(readFileSync(failedPath, "utf8")).result.error_code, "task_checks_failed");
   assert.equal(existsSync("intelligence/github-native/tasks/completed/task-001.json"), false);
 }));
