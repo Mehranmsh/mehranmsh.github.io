@@ -486,7 +486,7 @@ test("HTML control diagnostics require one exact safe control identity and sourc
     action_type: "diagnostic_finding_inspection",
     payload: { ...valid.payload, diagnostic: { ...valid.payload.diagnostic, controlTag: "script" } }
   }), /incomplete_html_control_evidence/);
-});\n
+});
 
 test("stale-base queued tasks are retired without consuming the fresh task claim", () => isolated(() => {
   const stale = task({
