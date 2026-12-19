@@ -145,12 +145,12 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     "single_standalone_console_error"
   ].includes(code) && hasExactTarget(candidate, code));
   const testAuthoringFailure = failureCodes.includes("isolated_test_authoring_failed");
-  const importFinding = (candidate.findingTargets || []).find(item =>
+  const importFindings = (candidate.findingTargets || []).filter(item =>
     importRepairCodes.has(item?.code) && typeof item?.targetPath === "string" &&
     isQueueInspectionPath(item.targetPath) &&
     (item.code.startsWith("python_") ? /\.py$/i.test(item.targetPath) : /\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
     typeof item?.missingSpecifier === "string");
-  const importCode = importFinding?.code;
+  const importCode = importFindings[0]?.code;
   // Repairable lanes must win over inspection-only HTML/CSS findings in a
   // mixed root-cause group; otherwise a manual-review code can shadow a
   // deterministic, AI-assisted, or create-file mission indefinitely.
@@ -196,7 +196,11 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       !/\.test\.(?:mjs|js|cjs)$/.test(finding.targetPath))
     .map(finding => finding.targetPath))].sort();
   const targetPath = exactCode ? selectedExactTarget : undefined;
-  const missingSpecifier = importFinding && exactCode === importCode ? importFinding.missingSpecifier : undefined;
+  // Bind the missing specifier to the same rotated target path. Taking the
+  // first import in a cluster can pair another file's specifier with this file.
+  const selectedImportFinding = importFindings.find(item =>
+    item.code === exactCode && item.targetPath === targetPath);
+  const missingSpecifier = selectedImportFinding?.missingSpecifier;
   const referenceFinding = selectedHtmlControlFinding ? selectedControlFinding : (candidate.findingTargets || []).find(item =>
     item?.code === exactCode && item?.targetPath === targetPath
   );
