@@ -622,6 +622,9 @@ if(process.argv[1]?.endsWith("intelligence-test-authoring-executor.mjs")) {
   const baseSha=run("git",["rev-parse","HEAD"]).stdout.trim().toLowerCase();
   const result=await executeNextTestAuthoringMission({baseSha,runId:process.env.GITHUB_RUN_ID||"",
     missionStatePath:"intelligence/self-evolution/missions.json",
-    reconcileOnly:process.env.MEHRAN_TEST_AUTHORING_RECONCILE_ONLY==="true",\n    claimOnly:process.env.MEHRAN_TEST_AUTHORING_CLAIM_ONLY==="true",\n    resumeMissionId:process.env.MEHRAN_TEST_AUTHORING_RESUME_MISSION_ID||"",\n    resumeLeaseToken:process.env.MEHRAN_TEST_AUTHORING_RESUME_LEASE_TOKEN||""});
+    reconcileOnly:process.env.MEHRAN_TEST_AUTHORING_RECONCILE_ONLY==="true",
+    claimOnly:process.env.MEHRAN_TEST_AUTHORING_CLAIM_ONLY==="true",
+    resumeMissionId:process.env.MEHRAN_TEST_AUTHORING_RESUME_MISSION_ID||"",
+    resumeLeaseToken:process.env.MEHRAN_TEST_AUTHORING_RESUME_LEASE_TOKEN||""});
   console.log(JSON.stringify(result,null,2));
 }
