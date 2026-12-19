@@ -599,6 +599,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     persistQueue(queuePath,queue);
     return {success:true,missionId:item.missionId,prUrl:url,prNumber:item.prNumber,isolatedTests:item.isolatedTests,runId:String(runId).slice(0,40)};
   } catch(error) {
+    if (claimOnly === true) throw error;
     const failureState=classifyTestAuthoringFailure({error,prCreationAttempted,itemStatus:item.status});
     const {deferred,preservePrState}=failureState;
     if(!preservePrState) {
