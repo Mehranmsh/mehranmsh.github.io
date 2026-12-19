@@ -99,6 +99,14 @@ test("treats ambiguous PR creation outcomes as deferred, never terminal failure"
   }),{deferred:true,preservePrState:false,nextStatus:"queued"});
 });
 
+test("keeps transient orphan-branch inspection failures recoverable",()=>{
+  const error=new Error("orphan_branch_head_read_deferred");
+  error.deferred=true;
+  assert.deepEqual(classifyTestAuthoringFailure({
+    error,branchPushAttempted:false,prCreationAttempted:false,itemStatus:"leased"
+  }),{deferred:true,preservePrState:false,nextStatus:"queued"});
+});
+
 test("defers an ambiguous remote branch push so orphan recovery can inspect it",()=>{
   assert.deepEqual(classifyTestAuthoringFailure({
     error:new Error("git_push_transport_timeout"),branchPushAttempted:true,
