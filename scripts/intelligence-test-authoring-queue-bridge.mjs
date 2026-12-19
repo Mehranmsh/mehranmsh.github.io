@@ -133,7 +133,10 @@ export function validateTestAuthoringCrossStoreState(missionState, queue) {
     if (TERMINAL_STATUSES.has(mission.status) && record.status !== mission.status) {
       return { valid: false, reason: "test_authoring_terminal_mission_queue_mismatch", missionId: mission.id };
     }
-    if (["queued", "awaiting_merge"].includes(mission.status) && record.status !== mission.status) {
+    if (mission.status === "queued" && !["queued", "leased"].includes(record.status)) {
+      return { valid: false, reason: "test_authoring_active_mission_queue_mismatch", missionId: mission.id };
+    }
+    if (mission.status === "awaiting_merge" && record.status !== "awaiting_merge") {
       return { valid: false, reason: "test_authoring_active_mission_queue_mismatch", missionId: mission.id };
     }
   }
