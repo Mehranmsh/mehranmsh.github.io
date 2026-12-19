@@ -306,7 +306,7 @@ export function selectNextTestAuthoringMission(queue, baseSha, options = {}) {
   if (staleMissionIds.length || leaseRecovery.recoveredMissionIds.length) queue.updatedAt = new Date(now).toISOString();
   return { item, staleMissionIds, leaseRecovery };
 }
-export async function executeNextTestAuthoringMission({queuePath="intelligence/github-native/test-authoring/queue.json",missionStatePath="",baseSha,runId="",reconcileOnly=false}={}) {
+export async function executeNextTestAuthoringMission({queuePath="intelligence/github-native/test-authoring/queue.json",missionStatePath="",baseSha,runId="",reconcileOnly=false,claimOnly=false,resumeMissionId="",resumeLeaseToken=""}={}) {
   const queue=readQueue(queuePath);
   if (missionStatePath) {
     const missionState = JSON.parse(readFileSync(missionStatePath, "utf8"));
@@ -340,7 +340,22 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     persistQueue(queuePath,queue);
     return {success:true,skipped:true,reason:"pr_lifecycle_reconciliation_only",reconciled:[...reconciledQueued,...reconciled]};
   }
-  const {item,staleMissionIds,leaseRecovery}=selectNextTestAuthoringMission(queue,baseSha);
+  let item, staleMissionIds=[], leaseRecovery={activeMissionIds:[],invalidLeaseMissionIds:[],recoveredMissionIds:[]};
+  if (resumeMissionId || resumeLeaseToken) {
+    if (!/^evolution-[a-f0-9]{16}$/.test(String(resumeMissionId)) ||
+        typeof resumeLeaseToken !== "string" || resumeLeaseToken.length < 20) {
+      throw new Error("test_authoring_resume_lease_identity_invalid");
+    }
+    item = queue.missions.find(candidate => candidate?.missionId === resumeMissionId && candidate.status === "leased") || null;
+    const expiresAt = Date.parse(item?.leaseExpiresAt || "");
+    if (!item || item.leaseToken !== resumeLeaseToken || item.leaseRunId !== String(runId || "local").slice(0,80) ||
+        !Number.isFinite(expiresAt) || expiresAt <= Date.now() || item.baseSha !== baseSha) {
+      throw new Error("test_authoring_resume_lease_not_valid");
+    }
+  } else {
+    if (claimOnly !== true) throw new Error("test_authoring_claim_checkpoint_required");
+    ({item,staleMissionIds,leaseRecovery}=selectNextTestAuthoringMission(queue,baseSha));
+  }
   if(!item) {
     persistQueue(queuePath,queue);
     const reason = leaseRecovery.invalidLeaseMissionIds.length ? "invalid_executor_lease_requires_review" :
@@ -351,18 +366,27 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
   const startedAt=new Date().toISOString();
   let workspace="",tempRoot="",prCreationAttempted=false;
   try {
-    const leaseNow = Date.now();
-    updateItem(queue,item,"leased",{
-      leaseToken:randomUUID(),
-      leaseRunId:String(runId || "local").slice(0,80),
-      leaseStartedAt:new Date(leaseNow).toISOString(),
-      leaseExpiresAt:new Date(leaseNow + 35 * 60 * 1000).toISOString()
-    });
-    try { persistQueue(queuePath,queue); }
-    catch (leaseWriteError) {
-      leaseWriteError.deferred = true;
-      leaseWriteError.code = "test_authoring_lease_persistence_failed";
-      throw leaseWriteError;
+    if (claimOnly === true) {
+      const leaseNow = Date.now();
+      const leaseToken = randomUUID();
+      updateItem(queue,item,"leased",{
+        leaseToken,
+        leaseRunId:String(runId || "local").slice(0,80),
+        leaseStartedAt:new Date(leaseNow).toISOString(),
+        leaseExpiresAt:new Date(leaseNow + 35 * 60 * 1000).toISOString()
+      });
+      if (missionStatePath) {
+        const missionState = JSON.parse(readFileSync(missionStatePath, "utf8"));
+        reconcileTestAuthoringMissionStatuses(missionState, queue);
+        const consistency = validateTestAuthoringCrossStoreState(missionState, queue);
+        if (!consistency.valid) throw new Error(consistency.reason);
+        persistTestAuthoringQueueAtomically(queuePath, queue);
+        persistSelfEvolutionMissionStateAtomically(missionStatePath, missionState);
+      } else {
+        persistQueue(queuePath, queue);
+      }
+      return {success:true,claimed:true,checkpointRequired:true,missionId:item.missionId,
+        leaseToken,leaseRunId:item.leaseRunId,leaseExpiresAt:item.leaseExpiresAt,baseSha:item.baseSha};
     }
     if(!/^[a-f0-9]{40}$/.test(String(baseSha||""))||item.baseSha!==baseSha) throw new Error("stale_mission_base_sha");
     if(typeof item.missionId!=="string"||!/^evolution-[a-f0-9]{16}$/.test(item.missionId)) throw new Error("mission_id_invalid");
@@ -598,6 +622,6 @@ if(process.argv[1]?.endsWith("intelligence-test-authoring-executor.mjs")) {
   const baseSha=run("git",["rev-parse","HEAD"]).stdout.trim().toLowerCase();
   const result=await executeNextTestAuthoringMission({baseSha,runId:process.env.GITHUB_RUN_ID||"",
     missionStatePath:"intelligence/self-evolution/missions.json",
-    reconcileOnly:process.env.MEHRAN_TEST_AUTHORING_RECONCILE_ONLY==="true"});
+    reconcileOnly:process.env.MEHRAN_TEST_AUTHORING_RECONCILE_ONLY==="true",\n    claimOnly:process.env.MEHRAN_TEST_AUTHORING_CLAIM_ONLY==="true",\n    resumeMissionId:process.env.MEHRAN_TEST_AUTHORING_RESUME_MISSION_ID||"",\n    resumeLeaseToken:process.env.MEHRAN_TEST_AUTHORING_RESUME_LEASE_TOKEN||""});
   console.log(JSON.stringify(result,null,2));
 }
