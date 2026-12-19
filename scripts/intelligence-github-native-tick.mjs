@@ -101,6 +101,8 @@ export function isBlockingGithubNativeRepairWorkPackage(entry = {}, { baseSha = 
   if (/^[a-f0-9]{40}$/.test(baseSha) &&
       /^[a-f0-9]{40}$/.test(String(mission?.base_sha || "")) &&
       mission.base_sha !== baseSha) return false;
+  // Test-authoring missions write only a new test file and must never reserve the repair intake lane.
+  if (mission?.mode === "bounded_test_authoring" || mission?.scope?.lane === "test_authoring") return false;
   if (isBoundedGithubNativeRepairMission(mission)) return true;
   return false;
 }
