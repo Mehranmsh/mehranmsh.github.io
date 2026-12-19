@@ -240,6 +240,28 @@ test("recovers an invalid lease to queued only when immutable mission identity m
   assert.equal(validateTestAuthoringCrossStoreState(state,queue).valid,true);
 });
 
+test("keeps an invalid lease quarantined when immutable mission identity differs", () => {
+  const original = mission({status:"leased"});
+  const state = {schemaVersion:1,missions:[original]};
+  const record = {
+    missionId:original.id,backlogId:original.backlogId,baseSha:"c".repeat(40),
+    targetPath:original.targetPath,status:"leased",
+    leaseToken:"",leaseRunId:"run-invalid",
+    leaseStartedAt:"2026-12-19T00:00:00.000Z",leaseExpiresAt:"invalid",
+    reconciliationRequired:true,lastReconcileError:"lease_evidence_invalid"
+  };
+  const queue = {schemaVersion:1,missions:[record],history:[]};
+  reconcileTestAuthoringMissionStatuses(state,queue,"2026-12-19T01:00:00.000Z",SHA);
+  assert.equal(record.status,"leased");
+  assert.equal(record.reconciliationRequired,true);
+  assert.equal(record.lastReconcileError,"lease_evidence_invalid");
+  assert.equal(record.leaseRunId,"run-invalid");
+  assert.equal(original.status,"leased");
+  assert.equal(validateTestAuthoringCrossStoreState(state,queue).valid,false);
+  assert.equal(validateTestAuthoringCrossStoreState(state,queue).reason,
+    "test_authoring_active_queue_identity_mismatch");
+});
+
 test("accepts quarantined invalid lease evidence without treating it as executable", () => {
   const original = mission({status:"leased"});
   const state = {schemaVersion:1,missions:[original]};
