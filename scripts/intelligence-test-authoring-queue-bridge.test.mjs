@@ -332,6 +332,19 @@ test("rejects active queue records without a corresponding durable mission", () 
   assert.equal(result.missionId, orphan.missionId);
 });
 
+test("queue promotion fails closed when an orphan active record exists", () => withQueue(path => {
+  const orphan = {missionId: "evolution-fedcba9876543210", status: "queued", baseSha: SHA};
+  writeFileSync(path, JSON.stringify({schemaVersion: 1, missions: [orphan], history: []}));
+  assert.throws(() => enqueueNextTestAuthoringMission({
+    missionState: {schemaVersion: 1, missions: [mission()]},
+    queuePath: path,
+    currentBaseSha: SHA
+  }), /test_authoring_active_queue_orphan/);
+  const persisted = JSON.parse(readFileSync(path, "utf8"));
+  assert.equal(persisted.missions.length, 1);
+  assert.equal(persisted.missions[0].missionId, orphan.missionId);
+}));
+
 
 test("rejects duplicate active and historical queue IDs before compaction can hide them", () => {
   const duplicate = {missionId: "evolution-0123456789abcdef", status: "queued"};
