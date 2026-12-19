@@ -110,7 +110,7 @@ test("reconciles failed queue history into self-evolution state and prevents sta
 }));
 
 test("maps active and terminal queue lifecycle states into the matching mission record", () => {
-  const statuses = ["queued", "awaiting_merge", "completed", "failed"];
+  const statuses = ["queued", "leased", "awaiting_merge", "completed", "failed"];
   for (const status of statuses) {
     const state = {schemaVersion: 1, missions: [mission()]};
     const queue = {missions: [{missionId: state.missions[0].id, status, updatedAt: "2026-12-18T01:00:00.000Z"}]};
@@ -226,6 +226,9 @@ test("atomically persists compacted queue and mission state independently", () =
 test("validates cross-store mission and queue status consistency", () => {
   const active = mission({status: "queued", queueStatus: "queued"});
   const queue = {schemaVersion: 1, missions: [{missionId: active.id, status: "queued"}], history: []};
+  assert.deepEqual(validateTestAuthoringCrossStoreState({schemaVersion: 1, missions: [active]}, queue), {valid: true});
+  active.status = "leased";
+  queue.missions[0].status = "leased";
   assert.deepEqual(validateTestAuthoringCrossStoreState({schemaVersion: 1, missions: [active]}, queue), {valid: true});
   active.status = "completed";
   assert.equal(validateTestAuthoringCrossStoreState({schemaVersion: 1, missions: [active]}, queue).reason,
