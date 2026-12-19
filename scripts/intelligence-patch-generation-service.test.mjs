@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, generateCreateFileArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff } from "./intelligence-patch-generation-service.mjs";
+import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, generateCreateFileArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff, validateGeneratedTestContent } from "./intelligence-patch-generation-service.mjs";
 import { buildPatchGenerationPrompt, MAX_PATCH_GENERATION_INPUT_CHARS, PATCH_GENERATION_POLICY } from "./intelligence-patch-generation.mjs";
 import { planIntelligenceAIBudget } from "./intelligence-ai-budget-policy.mjs";
 
@@ -196,6 +196,48 @@ test("patch prompt binds a selected app source path to one bounded unified diff 
   assert.match(prompt.system, /original file line numbers from the supplied excerpts/);
   assert.match(prompt.system, /fully contained within one supplied original line range/);
   assert.match(prompt.system, /160 changed lines/);
+});
+
+test("generated test contract rejects a non-callable named assert import", () => {
+  const result = validateGeneratedTestContent({
+    content: 'import { test } from "node:test";\\nimport { assert } from "node:assert/strict";\\nimport { add } from "./example.mjs";\\n',
+    source: "export function add(a, b) { return a + b; }",
+    sourcePath: "scripts/example.mjs",
+    targetPath: "scripts/example.test.mjs"
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "generated_test_contract_invalid");
+  assert.equal(result.diagnostic.reason, "callable_assert_default_import_required");
+});
+
+test("generated test contract rejects repository-prefixed source imports", () => {
+  const result = validateGeneratedTestContent({
+    content: 'import { test } from "node:test";\\nimport assert from "node:assert/strict";\\nimport { add } from "scripts/example.mjs";\\n',
+    source: "export function add(a, b) { return a + b; }",
+    sourcePath: "scripts/example.mjs",
+    targetPath: "scripts/example.test.mjs"
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.diagnostic.reason, "exact_relative_source_import_required");
+});
+
+test("generated test contract accepts exact relative imports and static-only source reads", () => {
+  const imported = validateGeneratedTestContent({
+    content: 'import { test } from "node:test";\\nimport assert from "node:assert/strict";\\nimport { add } from "./example.mjs";\\n',
+    source: "export function add(a, b) { return a + b; }",
+    sourcePath: "scripts/example.mjs",
+    targetPath: "scripts/example.test.mjs"
+  });
+  assert.equal(imported.ok, true);
+  assert.equal(imported.importSpecifier, "./example.mjs");
+  const staticRead = validateGeneratedTestContent({
+    content: 'import { test } from "node:test";\\nimport assert from "node:assert/strict";\\nimport { readFileSync } from "node:fs";\\nconst source = readFileSync(new URL("./example.mjs", import.meta.url), "utf8");\\n',
+    source: "const secret = process.env.SECRET;",
+    sourcePath: "scripts/example.mjs",
+    targetPath: "scripts/example.test.mjs"
+  });
+  assert.equal(staticRead.ok, true);
+  assert.equal(staticRead.sourceAccessMode, "static_source_read");
 });
 
 test("test-authoring prompt requires source-proven assertions and deterministic time-dependent fixtures", () => {
