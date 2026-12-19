@@ -847,6 +847,14 @@ export async function generatePatchArtifact({
     };
   }
 
+  if (allowTestAuthoring) {
+    const contract = validateGeneratedTestContent({
+      content: validated.content, source, sourcePath, targetPath
+    });
+    if (!contract.ok) return contract;
+    validated.testContentContract = contract;
+  }
+
   // Persist the canonical diff returned by strict test-authoring validation,
   // not the original model-authored hunk header.
   if (allowTestAuthoring && validated.ok && typeof validated.diff === "string") {
