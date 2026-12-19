@@ -92,6 +92,10 @@ export function buildExcludedSelfEvolutionBacklogIds(missions = [], currentBaseS
       excluded.add(mission.backlogId);
       continue;
     }
+    if (Number.isSafeInteger(mission.retryCount) && mission.retryCount >= 1) {
+      excluded.add(mission.backlogId);
+      continue;
+    }
     transientFailures.set(mission.backlogId, (transientFailures.get(mission.backlogId) || 0) + 1);
   }
   for (const [backlogId, failures] of transientFailures) {
