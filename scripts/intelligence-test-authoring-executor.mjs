@@ -282,7 +282,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     return {success:true,skipped:true,reason:staleMissionIds.length?"stale_queued_missions_rejected":"no_queued_test_authoring_mission",staleMissionIds};
   }
   const startedAt=new Date().toISOString();
-  let workspace="",tempRoot="";
+  let workspace="",tempRoot="",prCreationAttempted=false;
   try {
     if(!/^[a-f0-9]{40}$/.test(String(baseSha||""))||item.baseSha!==baseSha) throw new Error("stale_mission_base_sha");
     if(typeof item.missionId!=="string"||!/^evolution-[a-f0-9]{16}$/.test(item.missionId)) throw new Error("mission_id_invalid");
@@ -393,7 +393,9 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
         failed.diagnostics=buildIsolatedTestDiagnostics({test:testResult,evidence:testEvidence});
         throw failed;
       }
-      const pr=run("gh",["pr","create","--repo",REPO,"--base","main","--head",branch,
+      prCreationAttempted=true;
+      prCreationAttempted=true;
+    const pr=run("gh",["pr","create","--repo",REPO,"--base","main","--head",branch,
         "--title","[INTELLIGENCE] Add regression coverage",
         "--body",[
           "## Recovered test-authoring proposal","",
@@ -492,15 +494,20 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     persistQueue(queuePath,queue);
     return {success:true,missionId:item.missionId,prUrl:url,prNumber:item.prNumber,isolatedTests:item.isolatedTests,runId:String(runId).slice(0,40)};
   } catch(error) {
-    const deferred=error?.deferred===true;
-    updateItem(queue,item,deferred?"queued":"failed",{
-      attempts:Math.min(10000,(Number.isSafeInteger(item.attempts)?item.attempts:0)+(deferred?1:0)),
-      lastError:String(error?.code||error?.message||"test_authoring_failed").slice(0,120),
-      ...(error?.diagnostics?{lastDiagnostics:error.diagnostics}:{}),
-      ...(deferred?{}:{finishedAt:new Date().toISOString()})
-    });
+    const deferred=error?.deferred===true || prCreationAttempted || item.status==="awaiting_merge";
+    const preservePrState=item.status==="awaiting_merge" || item.status==="completed";
+    if(!preservePrState) {
+      updateItem(queue,item,deferred?"queued":"failed",{
+        attempts:Math.min(10000,(Number.isSafeInteger(item.attempts)?item.attempts:0)+(deferred?1:0)),
+        lastError:String(error?.code||error?.message||"test_authoring_failed").slice(0,120),
+        ...(error?.diagnostics?{lastDiagnostics:error.diagnostics}:{}),
+        ...(deferred?{}:{finishedAt:new Date().toISOString()})
+      });
+    } else {
+      item.lastPersistenceError=String(error?.code||error?.message||"queue_persistence_failed").slice(0,120);
+    }
     persistQueue(queuePath,queue);
-    return {success:false,deferred,missionId:item.missionId,error:item.lastError,...(item.lastDiagnostics?{diagnostics:item.lastDiagnostics}:{})};
+    return {success:false,deferred,missionId:item.missionId,error:String(error?.code||error?.message||"test_authoring_failed").slice(0,120),...(item.lastDiagnostics?{diagnostics:item.lastDiagnostics}:{})};
   } finally {
     if(workspace) { try { run("git",["worktree","remove","--force",workspace],{allowFailure:true}); } catch {} }
     if(tempRoot) rmSync(tempRoot,{recursive:true,force:true});
