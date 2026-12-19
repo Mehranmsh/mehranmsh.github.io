@@ -288,11 +288,13 @@ export function reconcileQueuedPullRequestMissions(queue, { getPullRequestsByHea
   return reconciled;
 }
 export function assertActiveTestAuthoringLease(item, {runId="",baseSha,leaseToken,now=Date.now()}={}) {
+  const startedAt = Date.parse(item?.leaseStartedAt || "");
   const expiresAt = Date.parse(item?.leaseExpiresAt || "");
   if (!item || item.status !== "leased" || typeof leaseToken !== "string" ||
       leaseToken.length < 20 || item.leaseToken !== leaseToken ||
       item.leaseRunId !== String(runId || "local").slice(0,80) ||
-      item.baseSha !== baseSha || !Number.isFinite(expiresAt) || expiresAt <= now) {
+      item.baseSha !== baseSha || !Number.isFinite(startedAt) || !Number.isFinite(expiresAt) ||
+      expiresAt <= startedAt || expiresAt <= now) {
     throw new Error("test_authoring_lease_fence_rejected");
   }
   return {missionId:item.missionId,leaseRunId:item.leaseRunId,expiresAt};
@@ -350,7 +352,9 @@ export function selectNextTestAuthoringMission(queue, baseSha, options = {}) {
     mission.finishedAt = mission.updatedAt;
     staleMissionIds.push(mission.missionId);
   }
-  const item = leaseRecovery.activeMissionIds.length || leaseRecovery.invalidLeaseMissionIds.length
+  // A valid live lease serializes execution. A quarantined invalid lease cannot
+  // pass the lease fence, so it must not block unrelated queued missions.
+  const item = leaseRecovery.activeMissionIds.length
     ? null
     : queue.missions.find(mission => mission && mission.status === "queued" && mission.baseSha === baseSha) || null;
   if (staleMissionIds.length || leaseRecovery.recoveredMissionIds.length) queue.updatedAt = new Date(now).toISOString();
