@@ -165,13 +165,15 @@ jobs:
           const riskIds = result.operational_risk_task_ids || [];
           const riskStatuses = result.operational_risk_statuses || [];
           const queuedRiskIndex = riskStatuses.findIndex(status => status === "queued");
+          const leasedRiskIndex = riskStatuses.findIndex(status => status === "leased");
           const completedRiskIndex = riskStatuses.findIndex(status => status === "completed");
-          const riskId = queuedRiskIndex >= 0 ? riskIds[queuedRiskIndex]
-            : completedRiskIndex >= 0 ? riskIds[completedRiskIndex] : undefined;
-          const riskStatus = queuedRiskIndex >= 0 ? "queued"
-            : completedRiskIndex >= 0 ? "completed" : undefined;
-          // Prefer pending risk inspections; once drained, allow generic tasks to proceed.
-          const useRiskTask = queuedRiskIndex >= 0 ||
+          const selectedRiskIndex = queuedRiskIndex >= 0 ? queuedRiskIndex
+            : leasedRiskIndex >= 0 ? leasedRiskIndex : completedRiskIndex;
+          const riskId = selectedRiskIndex >= 0 ? riskIds[selectedRiskIndex] : undefined;
+          const riskStatus = selectedRiskIndex >= 0 ? riskStatuses[selectedRiskIndex] : undefined;
+          // Pending and interrupted leases take precedence. The executor's lease recovery
+          // requeues only expired leases; an active lease remains protected.
+          const useRiskTask = queuedRiskIndex >= 0 || leasedRiskIndex >= 0 ||
             (typeof genericId !== "string" && completedRiskIndex >= 0);
           const id = useRiskTask ? riskId : genericId;
           const status = useRiskTask ? riskStatus : genericStatus;
