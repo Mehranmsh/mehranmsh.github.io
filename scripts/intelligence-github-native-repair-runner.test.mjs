@@ -24,7 +24,8 @@ import {
   buildRepairTargetValidationCommand,
   validateHtmlControlAccessibleNamePatch,
   reconcileAwaitingMergeMissions,
-  buildGithubNativeRepairRunnerResult
+  buildGithubNativeRepairRunnerResult,
+  validateRepairCommitEvidence
 } from "./intelligence-github-native-repair-runner.mjs";
 
 
@@ -1286,3 +1287,29 @@ test("create-file target inspection tolerates missing parent paths but rejects e
 });
 
 test("repair recovery checkpoint is bound to the originating mission base and exact targets",()=>{const source=readFileSync(new URL("./intelligence-github-native-repair-runner.mjs",import.meta.url),"utf8");assert.match(source,/checkpoint\.base_sha !== entry\.mission\.base_sha/);assert.match(source,/checkpoint\.target_paths\.length !== entry\.mission\.scope\.patch_target_paths\.length/);assert.match(source,/checkpoint\.target_paths\[0\] !== entry\.mission\.scope\.patch_target_path/);});
+
+
+test("repair recovery requires a single-parent commit directly on the diagnostic base and exact target paths", () => {
+  const baseSha = "a".repeat(40);
+  const commitSha = "b".repeat(40);
+  assert.equal(validateRepairCommitEvidence({
+    baseSha, commitSha, parentShas: [baseSha],
+    changedPaths: ["src/repair.mjs"], targetPaths: ["src/repair.mjs"]
+  }), true);
+  assert.equal(validateRepairCommitEvidence({
+    baseSha, commitSha, parentShas: ["c".repeat(40)],
+    changedPaths: ["src/repair.mjs"], targetPaths: ["src/repair.mjs"]
+  }), false);
+  assert.equal(validateRepairCommitEvidence({
+    baseSha, commitSha, parentShas: [baseSha, "c".repeat(40)],
+    changedPaths: ["src/repair.mjs"], targetPaths: ["src/repair.mjs"]
+  }), false);
+  assert.equal(validateRepairCommitEvidence({
+    baseSha, commitSha, parentShas: [baseSha],
+    changedPaths: ["src/repair.mjs", "worker.js"], targetPaths: ["src/repair.mjs"]
+  }), false);
+  assert.equal(validateRepairCommitEvidence({
+    baseSha, commitSha, parentShas: [baseSha],
+    changedPaths: ["src/other.mjs"], targetPaths: ["src/repair.mjs"]
+  }), false);
+});
