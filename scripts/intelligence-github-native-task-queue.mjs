@@ -427,7 +427,7 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
       }
     }
     unlinkSync(path);
-    recovered.push({ taskId: task.id, status: "queued" });
+    recovered.push({ taskId: task.id, status: nextStatus });
   }
   return recovered;
 }
