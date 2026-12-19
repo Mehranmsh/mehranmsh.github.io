@@ -24,7 +24,7 @@ test("verifier validates and revalidates complete PR identity and changed paths"
   assert.ok(verifier.includes('pr.base?.ref !== "main"'));
   assert.ok(verifier.includes("pr.head?.repo?.full_name"));
   assert.match(verifier, /github-native-/);
-  assert.ok(verifier.includes("pr.head?.sha !== expectedSha"));
+  assert.ok(verifier.includes('String(pr.head?.sha || "").toLowerCase() !== expectedSha'));
   assert.ok(verifier.includes("github.rest.pulls.listFiles"));
   assert.match(verifier, /expected_changed_paths/);
   assert.ok(verifier.includes('"instrument-sampler.js"') && verifier.includes('"worker.js"'));
