@@ -23,12 +23,12 @@ test("turns one high severity path-scoped diagnostic into a provenance-bound D1-
     assert.equal(files.length, 1);
     const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", files[0]), "utf8"));
     assert.equal(task.action_type, "diagnostic_finding_inspection");
+    assert.equal(task.base_sha, baseSha);
+    assert.equal(task.requires_ai, false);
+    assert.equal(task.requires_d1, false);
     assert.deepEqual(task.payload.paths, ["scripts/example.mjs"]);
     assert.equal(task.payload.diagnostic.rootCauseKey, "source_syntax");
     assert.equal(task.payload.diagnostic.targetPath, "scripts/example.mjs");
-    assert.deepEqual(task.payload.paths, ["scripts/example.mjs"]);
-    assert.equal(task.payload.diagnostic.rootCauseKey, "source_syntax");
-    assert.equal(task.payload.diagnostic.targetPath, undefined);
     assert.match(task.payload.diagnostic.digest, /^[a-f0-9]{64}$/);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
