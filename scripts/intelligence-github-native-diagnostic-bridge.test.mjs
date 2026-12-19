@@ -145,7 +145,7 @@ test("HTML and CSS bridge selects only targets with the required source extensio
           rootCauseKey: item.code, maxSeverity: "high", findingCodes: [item.code],
           affectedTargets: [item.valid, item.invalid],
           findingTargets: [
-            { code: item.code, targetPath: item.valid, severity: "high", ...(item.code === "css_asset_target_missing" ? { referenceKind: "import", referencedTargetPath: "assets/css/site.css", referenceSource: "@import url(assets/css/site.css)", referenceIndex: 1 } : {}) },
+            { code: item.code, targetPath: item.valid, severity: "high", ...(item.code === "css_asset_target_missing" ? { referenceKind: "import", referencedTargetPath: "assets/css/site.css", referenceSource: "@import url(assets/css/site.css)", referenceIndex: 1 } : { referencedTargetPath: "assets/media/image.webp", referenceSource: "<img src=assets/media/image.webp>", referenceIndex: 1, referenceTag: "img", referenceAttribute: "src" }) },
             { code: item.code, targetPath: item.invalid, severity: "high" }
           ]
         }]
