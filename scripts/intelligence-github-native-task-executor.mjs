@@ -244,12 +244,19 @@ export function executeGithubNativeTask(task) {
         if (safeTargets) {
           const checks = targetPaths.map(targetPath => {
             const candidate = inspected.files.find(file => file.path === targetPath);
+            const source = readFileSync(safeFile(candidate.path), "utf8");
+            const sourceSha256 = createHash("sha256").update(source, "utf8").digest("hex");
+            if (sourceSha256 !== candidate.sha256) {
+              return { path: targetPath, ruleId: deterministicRuleId,
+                matchedCount: 0, sourceSha256, passed: false,
+                reason: "diagnostic_source_changed_during_inspection" };
+            }
             const proposal = buildDeterministicRepairPatch({
               ruleId: deterministicRuleId, baseSha: task.base_sha,
-              targetPath, source: readFileSync(safeFile(candidate.path), "utf8")
+              targetPath, source
             });
             return { path: targetPath, ruleId: deterministicRuleId,
-              matchedCount: proposal.ok ? 1 : 0, sourceSha256: candidate.sha256,
+              matchedCount: proposal.ok ? 1 : 0, sourceSha256,
               passed: proposal.ok, ...(proposal.ok ? {} : { reason: proposal.code }) };
           });
           verification = checks.every(check => check.passed)
