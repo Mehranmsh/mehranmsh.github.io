@@ -47,7 +47,7 @@ export function persistTestAuthoringQueueAtomically(queuePath, queue) {
   }
 }
 
-export function reconcileTestAuthoringMissionStatuses(missionState, queue, reconciledAt = new Date().toISOString()) {
+export function reconcileTestAuthoringMissionStatuses(missionState, queue, reconciledAt = new Date().toISOString(), currentBaseSha = "") {
   if (!missionState || !Array.isArray(missionState.missions) || !queue || !Array.isArray(queue.missions)) {
     throw new Error("test_authoring_cross_store_state_invalid");
   }
@@ -65,6 +65,7 @@ export function reconcileTestAuthoringMissionStatuses(missionState, queue, recon
     const retryError = String(record.lastError || mission.queueLastError || "").split(":", 1)[0];
     const retryCount = Number.isSafeInteger(mission.retryCount) ? mission.retryCount : 0;
     if (mission.status === "awaiting_ai_quota" && record.status === "failed" &&
+        /^[a-f0-9]{40}$/.test(String(currentBaseSha || "")) && mission.baseSha === currentBaseSha &&
         RETRYABLE_TEST_AUTHORING_FAILURES.has(retryError) && retryCount < 1) {
       if (record.backlogId !== mission.backlogId ||
           record.baseSha !== mission.baseSha ||
@@ -245,7 +246,7 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
   if (!/^[a-f0-9]{40}$/.test(String(currentBaseSha || ""))) throw new Error("current_base_sha_invalid");
 
   const queue = readTestAuthoringQueue(queuePath);
-  reconcileTestAuthoringMissionStatuses(missionState, queue, queuedAt);
+  reconcileTestAuthoringMissionStatuses(missionState, queue, queuedAt, currentBaseSha);
   const reconciledState = validateTestAuthoringCrossStoreState(missionState, queue);
   if (!reconciledState.valid) throw new Error(reconciledState.reason);
   const queuedIds = new Set([...queue.missions, ...(queue.history || [])].map(item => item?.missionId).filter(Boolean));
