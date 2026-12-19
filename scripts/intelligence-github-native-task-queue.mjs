@@ -435,13 +435,27 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
     };
     const destination = join(dir("leased"), task.id + ".json");
     try {
-      renameSync(path, destination);
-      writeAtomic(destination, leased);
-      return { task: leased, lease_token: leased.lease_token };
+      // Publish the lease with no-replace semantics. renameSync would replace
+      // an existing lease file on POSIX and could steal another worker's claim.
+      writeAtomicExclusive(destination, leased);
     } catch (error) {
+      if (error?.code === "EEXIST") {
+        const winner = readJson(destination);
+        if (winner.id === task.id && winner.idempotency_key === task.idempotency_key &&
+            winner.status === "leased" && winner.lease_token) {
+          // A competing worker already owns this task, or it published the
+          // lease and stopped before retiring the queued copy.
+          if (existsSync(path)) unlinkSync(path);
+          continue;
+        }
+      }
       if (error?.code === "ENOENT" || error?.code === "EEXIST") continue;
       throw error;
     }
+    // The durable lease is visible before the queued copy is removed. If the
+    // process stops here, the next claimant sees the lease and cannot reclaim it.
+    if (existsSync(path)) unlinkSync(path);
+    return { task: leased, lease_token: leased.lease_token };
   }
   return null;
 }
