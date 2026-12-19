@@ -48,10 +48,10 @@ test("rejects stale base SHA and production targets", () => withQueue(path => {
 
 test("requires explicit AI lane and non-executable planned state", () => withQueue(path => {
   const items = [
-    mission({ requiresAI: false }),
-    mission({ lane: "manual_review" }),
-    mission({ executable: true }),
-    mission({ status: "manual_review" })
+    mission({ id: "evolution-0000000000000001", backlogId: "test_coverage_000000000001", requiresAI: false }),
+    mission({ id: "evolution-0000000000000002", backlogId: "test_coverage_000000000002", lane: "manual_review" }),
+    mission({ id: "evolution-0000000000000003", backlogId: "test_coverage_000000000003", executable: true }),
+    mission({ id: "evolution-0000000000000004", backlogId: "test_coverage_000000000004", status: "manual_review" })
   ];
   const result = enqueueNextTestAuthoringMission({ missionState: { schemaVersion: 1, missions: items }, queuePath: path, currentBaseSha: SHA });
   assert.equal(result.enqueued, false);
@@ -78,7 +78,7 @@ test("requeues one transient failure once on the same immutable mission", () => 
   const prior = mission({ retryCount: 0 });
   const state = { schemaVersion: 1, missions: [prior] };
   writeFileSync(path, JSON.stringify({ schemaVersion: 1, missions: [], history: [{
-    missionId: prior.id, backlogId: prior.backlogId, baseSha: SHA,
+    missionId: prior.id, backlogId: prior.backlogId, baseSha: SHA, targetPath: prior.targetPath,
     status: "failed", lastError: "model_request_failed", attempts: 1
   }]}));
   const result = enqueueNextTestAuthoringMission({ missionState: state, queuePath: path, currentBaseSha: SHA });
@@ -96,7 +96,7 @@ test("does not retry a second transient failure for the same mission", () => wit
   const prior = mission({ retryCount: 1 });
   const state = { schemaVersion: 1, missions: [prior] };
   writeFileSync(path, JSON.stringify({ schemaVersion: 1, missions: [], history: [{
-    missionId: prior.id, backlogId: prior.backlogId, baseSha: SHA,
+    missionId: prior.id, backlogId: prior.backlogId, baseSha: SHA, targetPath: prior.targetPath,
     status: "failed", lastError: "model_request_failed", attempts: 2
   }]}));
   const result = enqueueNextTestAuthoringMission({ missionState: state, queuePath: path, currentBaseSha: SHA });
@@ -128,10 +128,10 @@ test("terminal history prevents duplicate promotion while active capacity remain
 
 
 test("reconciles failed queue history into self-evolution state and prevents stale re-enqueue", () => withQueue(path => {
-  const prior = mission();
+  const prior = mission({retryCount: 1});
   const state = {schemaVersion: 1, missions: [prior]};
   writeFileSync(path, JSON.stringify({schemaVersion: 1, missions: [], history: [{
-    missionId: prior.id, backlogId: prior.backlogId, status: "failed",
+    missionId: prior.id, backlogId: prior.backlogId, baseSha: prior.baseSha, targetPath: prior.targetPath, status: "failed",
     lastError: "isolated_test_suite_not_verified_pass", finishedAt: "2026-12-18T01:00:00.000Z"
   }]}));
   const result = enqueueNextTestAuthoringMission({missionState: state, queuePath: path, currentBaseSha: SHA});
@@ -439,10 +439,10 @@ test("reconciles a queue-first partial commit after the worker stops before miss
 
 test("validates cross-store mission and queue status consistency", () => {
   const active = mission({status: "queued", queueStatus: "queued"});
-  const queue = {schemaVersion: 1, missions: [{missionId: active.id, status: "queued"}], history: []};
+  const queue = {schemaVersion: 1, missions: [{missionId: active.id, backlogId: active.backlogId, baseSha: active.baseSha, targetPath: active.targetPath, status: "queued"}], history: []};
   assert.deepEqual(validateTestAuthoringCrossStoreState({schemaVersion: 1, missions: [active]}, queue), {valid: true});
   active.status = "leased";
-  queue.missions[0] = {missionId: active.id, status: "leased", baseSha: "a".repeat(40), leaseToken: "lease-token-value-123456", leaseRunId: "run-123", leaseStartedAt: "2026-12-19T00:00:00.000Z", leaseExpiresAt: "2026-12-19T00:35:00.000Z"};
+  queue.missions[0] = {missionId: active.id, backlogId: active.backlogId, baseSha: active.baseSha, targetPath: active.targetPath, status: "leased", leaseToken: "lease-token-value-123456", leaseRunId: "run-123", leaseStartedAt: "2026-12-19T00:00:00.000Z", leaseExpiresAt: "2026-12-19T00:35:00.000Z"};
   assert.deepEqual(validateTestAuthoringCrossStoreState({schemaVersion: 1, missions: [active]}, queue), {valid: true});
   active.status = "queued";
   assert.equal(validateTestAuthoringCrossStoreState({schemaVersion: 1, missions: [active]}, queue).reason,
