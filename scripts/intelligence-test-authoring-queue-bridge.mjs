@@ -79,6 +79,7 @@ export function reconcileTestAuthoringMissionStatuses(missionState, queue, recon
       mission.retryCount = retryCount + 1;
       delete mission.queueStatus;
       delete mission.queueLastError;
+      delete mission.queueLastDiagnostics;
       mission.retryPreparedAt = reconciledAt;
       queue.updatedAt = reconciledAt;
       changed++;
