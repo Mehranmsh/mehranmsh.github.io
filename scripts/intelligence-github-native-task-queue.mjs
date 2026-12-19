@@ -6,7 +6,7 @@
  * the claim boundary. No network, D1, AI, shell execution, or auto-merge.
  */
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 
@@ -31,6 +31,17 @@ function writeAtomic(path, value) {
   const temp = path + "." + randomUUID() + ".tmp";
   writeFileSync(temp, JSON.stringify(value, null, 2) + "\n", { flag: "wx" });
   renameSync(temp, path);
+}
+function writeAtomicExclusive(path, value) {
+  const temp = path + "." + randomUUID() + ".tmp";
+  writeFileSync(temp, JSON.stringify(value, null, 2) + "\n", { flag: "wx" });
+  try {
+    // Hard-link publication is atomic and fails with EEXIST instead of
+    // replacing a terminal record created by a competing worker.
+    linkSync(temp, path);
+  } finally {
+    if (existsSync(temp)) unlinkSync(temp);
+  }
 }
 function taskFiles(status) {
   if (!existsSync(dir(status))) return [];
@@ -401,7 +412,14 @@ function finishGithubNativeTask(taskId, leaseToken, status, result = {}) {
     lease_token: null, lease_expires_at: null
   };
   const destination = join(dir(status), taskId + ".json");
-  writeAtomic(destination, completed);
+  try {
+    writeAtomicExclusive(destination, completed);
+  } catch (error) {
+    if (error?.code !== "EEXIST") throw error;
+    const winner = readJson(destination);
+    return { updated: false, reason: "terminal_record_exists",
+      terminalStatus: winner.status || status };
+  }
   unlinkSync(path);
   return { updated: true, taskId, status, path: destination };
 }
