@@ -718,6 +718,37 @@ export function reconcilePendingRepairPush(entry, remoteSha) {
   return "push_confirmed";
 }
 
+export function validateRepairCommitEvidence({ baseSha, commitSha, parentShas, changedPaths, targetPaths } = {}) {
+  const expected = Array.isArray(targetPaths) ? [...targetPaths] : [];
+  const changed = Array.isArray(changedPaths) ? [...changedPaths] : [];
+  if (!/^[a-f0-9]{40}$/.test(String(baseSha || "")) ||
+      !/^[a-f0-9]{40}$/.test(String(commitSha || "")) ||
+      !Array.isArray(parentShas) || parentShas.length !== 1 ||
+      parentShas[0] !== baseSha ||
+      expected.length < 1 || expected.length > 4 ||
+      new Set(expected).size !== expected.length ||
+      changed.length !== expected.length ||
+      new Set(changed).size !== changed.length) return false;
+  const sort = values => [...values].sort();
+  return sort(changed).every((path, index) => path === sort(expected)[index]);
+}
+
+function verifyRemoteRepairCommit(checkpoint) {
+  run("git", ["fetch", "--no-tags", "origin", "refs/heads/" + checkpoint.branch], { timeout: 120000 });
+  const commit = run("git", ["rev-list", "--parents", "-n", "1", "FETCH_HEAD"], { timeout: 30000 }).stdout.trim().split(/\\s+/);
+  const commitSha = commit[0] || "";
+  const parentShas = commit.slice(1);
+  const changedPaths = run("git", ["diff-tree", "--no-commit-id", "--name-only", "-r",
+    parentShas[0] || checkpoint.base_sha, commitSha], { timeout: 30000 }).stdout
+    .split(/\\r?\\n/).map(path => path.trim()).filter(Boolean);
+  if (commitSha !== checkpoint.branch_commit_sha ||
+      !validateRepairCommitEvidence({
+        baseSha: checkpoint.base_sha, commitSha, parentShas,
+        changedPaths, targetPaths: checkpoint.target_paths
+      })) throw new Error("repair_commit_provenance_invalid");
+  return true;
+}
+
 function resumePushedRepairMission(entry) {
   const checkpoint = validateRepairCheckpoint(entry, entry.mission?.repair_checkpoint);
   if (checkpoint.status !== "branch_pushed") throw new Error("repair_checkpoint_not_pushed");
@@ -726,6 +757,7 @@ function resumePushedRepairMission(entry) {
   if (observedRemoteSha !== checkpoint.branch_commit_sha) {
     throw new Error("repair_branch_commit_sha_mismatch");
   }
+  verifyRemoteRepairCommit(checkpoint);
   const prUrl = createOrFindRepairPullRequest({
     branch: checkpoint.branch, missionId: entry.mission.id,
     baseSha: checkpoint.base_sha, summary: checkpoint.summary,
