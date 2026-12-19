@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "id": "c9421c5b-3a99-4e5a-bb8a-60a4f251575f",
+  "id": "9501393b-e4e6-414c-a7a6-3dcd430343b0",
   "source": "github_native_self_repair",
-  "created_at": "2026-12-19T19:01:11.347Z",
-  "base_sha": "d64594fcc54933ab10d2937dcda72dce4b167bc2",
-  "run_id": "50526587890",
+  "created_at": "2026-12-19T20:22:41.252Z",
+  "base_sha": "608bd35224be039ed5ddd10d94e12c88869bf8b3",
+  "run_id": "50534672806",
   "objective": "Remove the single confirmed standalone console.warn statement.",
   "mode": "bounded_app_repair",
   "scope": {
@@ -55,16 +55,16 @@
   },
   "diagnostic_verification": {
     "status": "confirmed",
-    "base_sha": "d64594fcc54933ab10d2937dcda72dce4b167bc2",
+    "base_sha": "608bd35224be039ed5ddd10d94e12c88869bf8b3",
     "target_path": "scripts/intelligence-github-native-tick.mjs",
     "finding_code": "single_standalone_console_warn",
-    "digest": "0720d7d98f02021ada284e69d31ed42f4a060b0ecfe2e5075a72b5b22506df11",
+    "digest": "433420aa0a24ef6cefe6a5f6f81135b52c9441962f9573b9d201ee82f39015be",
     "targets": [
       {
         "target_path": "scripts/intelligence-github-native-tick.mjs",
         "finding_code": "single_standalone_console_warn",
         "rule_id": "remove-standalone-console-warn-v1",
-        "source_sha256": "f1cea45b269c76c253eb6d9273eba31349d8132725e2cc416d92e0dacc52aff7"
+        "source_sha256": "328a271fa39f8fcce0b1864649595770cd4c5d5952827a73bfe1c71b16b555e1"
       }
     ]
   },
@@ -84,5 +84,22 @@
   ],
   "status": "queued",
   "d1_required": false,
-  "ai_required": false
+  "ai_required": false,
+  "last_deferred_failure": {
+    "code": "REPAIR_TEST_RUNNER_TIMEOUT",
+    "stage": "isolated_docker_tests",
+    "command": "docker",
+    "diagnostic": {
+      "stage": "isolated_docker_tests",
+      "command": "docker",
+      "timeout_ms": 240000,
+      "spawn_error_code": "ETIMEDOUT",
+      "spawn_error_name": "Error",
+      "signal": null,
+      "exit_code": 1,
+      "test_output_valid": false,
+      "test_failure_class": "test_failure_unclassified"
+    },
+    "recorded_at": "2026-12-19T20:26:53.021Z"
+  }
 }
