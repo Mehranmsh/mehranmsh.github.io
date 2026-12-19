@@ -933,6 +933,24 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         currentSources.set(path, readFileSync(checkoutRealPath, "utf8"));
       }
     }
+    if (targetPaths.length > 1) {
+      const verifiedTargets = mission.diagnostic_verification?.targets;
+      if (!Array.isArray(verifiedTargets) || verifiedTargets.length !== targetPaths.length) {
+        throw new Error("repair_batch_source_evidence_count_mismatch");
+      }
+      for (let index = 0; index < targetPaths.length; index++) {
+        const path = targetPaths[index];
+        const evidence = verifiedTargets[index];
+        const source = currentSources.get(path);
+        const sourceSha256 = typeof source === "string"
+          ? createHash("sha256").update(source, "utf8").digest("hex") : "";
+        if (evidence?.target_path !== path ||
+            !/^[a-f0-9]{64}$/.test(String(evidence?.source_sha256 || "")) ||
+            sourceSha256 !== evidence.source_sha256) {
+          throw new Error("repair_batch_source_evidence_mismatch");
+        }
+      }
+    }
     const currentSource = currentSources.get(targetPath);
     const batchRuleId = mission.scope?.deterministic_rule_id;
     const aiRequired = mission.ai_required === true || mission.scope?.ai_patch_allowed === true;
