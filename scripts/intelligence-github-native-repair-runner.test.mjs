@@ -33,7 +33,7 @@ import {
 test("verified deterministic rule overrides a stale AI-required flag without widening AI scope", () => {
   const baseSha = "a".repeat(40);
   const targetPath = "scripts/example.mjs";
-  const currentSources = new Map([[targetPath, "console.warn('confirmed');\\nexport const value = 1;\\n"]]);
+  const currentSources = new Map([[targetPath, "console.warn('confirmed');\nexport const value = 1;\n"]]);
   const mission = {
     ai_required: true,
     scope: { deterministic_rule_id: "remove-standalone-console-warn-v1" }
