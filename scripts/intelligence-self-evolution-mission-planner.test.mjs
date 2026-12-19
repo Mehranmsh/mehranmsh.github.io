@@ -154,6 +154,15 @@ test("repeated transient failures and non-transient failures stop cross-base ret
   assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([permanent], "c".repeat(40)), [backlogId]);
 });
 
+test("an exhausted same-base transient retry is excluded from further planning", () => {
+  const backlogId = "test_coverage_eeeeeeeeeeee";
+  const exhausted = {
+    backlogId, baseSha: "a".repeat(40), status: "failed",
+    queueStatus: "failed", queueLastError: "model_request_failed", retryCount: 1
+  };
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([exhausted], "a".repeat(40)), [backlogId]);
+});
+
 test("completed work remains excluded across base changes and stale-base failures do not consume retry budget", () => {
   const completedId = "test_coverage_cccccccccccc";
   const staleId = "test_coverage_dddddddddddd";
