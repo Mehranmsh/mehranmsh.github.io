@@ -66,6 +66,11 @@ export function reconcileTestAuthoringMissionStatuses(missionState, queue, recon
     const retryCount = Number.isSafeInteger(mission.retryCount) ? mission.retryCount : 0;
     if (mission.status === "awaiting_ai_quota" && record.status === "failed" &&
         RETRYABLE_TEST_AUTHORING_FAILURES.has(retryError) && retryCount < 1) {
+      if (record.backlogId !== mission.backlogId ||
+          record.baseSha !== mission.baseSha ||
+          record.targetPath !== mission.targetPath) {
+        throw new Error("test_authoring_retry_identity_mismatch");
+      }
       queue.missions = queue.missions.filter(item => item?.missionId !== mission.id);
       queue.history = (Array.isArray(queue.history) ? queue.history : [])
         .filter(item => item?.missionId !== mission.id);
