@@ -10,7 +10,7 @@ import { join, sep } from "node:path";
 import { generateGithubNativeAIProposal } from "./intelligence-github-native-ai-transport.mjs";
 import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
-import { compactTestAuthoringQueue, persistSelfEvolutionMissionStateAtomically, persistTestAuthoringQueueAtomically, reconcileTestAuthoringMissionStatuses } from "./intelligence-test-authoring-queue-bridge.mjs";
+import { compactTestAuthoringQueue, persistSelfEvolutionMissionStateAtomically, persistTestAuthoringQueueAtomically, reconcileTestAuthoringMissionStatuses, validateTestAuthoringCrossStoreState } from "./intelligence-test-authoring-queue-bridge.mjs";
 import { validateNewTestFileDiff } from "./intelligence-patch-generation-service.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 
@@ -277,6 +277,8 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       throw new Error("self_evolution_mission_state_invalid");
     }
     reconcileTestAuthoringMissionStatuses(missionState, queue);
+    const consistency = validateTestAuthoringCrossStoreState(missionState, queue);
+    if (!consistency.valid) throw new Error(consistency.reason);
     // Persist queue first; if either write fails, fail closed before any mission can be claimed.
     persistTestAuthoringQueueAtomically(queuePath, queue);
     persistSelfEvolutionMissionStateAtomically(missionStatePath, missionState);
