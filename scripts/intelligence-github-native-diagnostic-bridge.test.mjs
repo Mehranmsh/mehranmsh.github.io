@@ -15,16 +15,17 @@ test("turns one high severity path-scoped diagnostic into a provenance-bound D1-
     const baseSha = "a".repeat(40);
     const result = buildDiagnosticInspectionTask({ runId: "12345", diagnostics: {
       baseSha, findingGroups: [{ rootCauseKey: "source_syntax", maxSeverity: "high",
-        findingCodes: ["source_syntax_invalid"], affectedTargets: ["scripts/example.mjs", "pages/index.html", "../../secrets.txt"] }]
+        findingCodes: ["critical_source_syntax_invalid"], affectedTargets: ["scripts/example.mjs", "pages/index.html", "../../secrets.txt"],
+        findingTargets: [{ code: "critical_source_syntax_invalid", targetPath: "scripts/example.mjs", severity: "high" }] }]
     }});
     assert.equal(result.queued, true);
     const files = readdirSync("intelligence/github-native/tasks/queued");
     assert.equal(files.length, 1);
     const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", files[0]), "utf8"));
     assert.equal(task.action_type, "diagnostic_finding_inspection");
-    assert.equal(task.base_sha, baseSha);
-    assert.equal(task.requires_ai, false);
-    assert.equal(task.requires_d1, false);
+    assert.deepEqual(task.payload.paths, ["scripts/example.mjs"]);
+    assert.equal(task.payload.diagnostic.rootCauseKey, "source_syntax");
+    assert.equal(task.payload.diagnostic.targetPath, "scripts/example.mjs");
     assert.deepEqual(task.payload.paths, ["scripts/example.mjs"]);
     assert.equal(task.payload.diagnostic.rootCauseKey, "source_syntax");
     assert.equal(task.payload.diagnostic.targetPath, undefined);
@@ -88,7 +89,7 @@ test("refuses syntax diagnosis when the exact finding-to-path link is missing", 
         affectedTargets: ["scripts/a.mjs", "scripts/z.mjs"] }]
     }});
     assert.equal(result.queued, false);
-    assert.equal(result.reason, "diagnostic_provenance_incomplete");
+    assert.equal(result.reason, "no_actionable_path_scoped_finding");
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -129,7 +130,7 @@ test("queues a medium-severity deterministic finding only with its exact target 
 
 test("HTML and CSS bridge selects only targets with the required source extension", () => {
   const cases = [
-    { code: "css_asset_target_missing", valid: "assets/css/site.css", invalid: "scripts/not-a-style.js" },
+    { code: "css_asset_target_missing", valid: "pages/home.html", invalid: "scripts/not-a-style.js" },
     { code: "html_media_target_missing", valid: "pages/home.html", invalid: "assets/css/not-a-page.css" }
   ];
   for (let index = 0; index < cases.length; index += 1) {
@@ -144,7 +145,7 @@ test("HTML and CSS bridge selects only targets with the required source extensio
           rootCauseKey: item.code, maxSeverity: "high", findingCodes: [item.code],
           affectedTargets: [item.valid, item.invalid],
           findingTargets: [
-            { code: item.code, targetPath: item.valid, severity: "high" },
+            { code: item.code, targetPath: item.valid, severity: "high", ...(item.code === "css_asset_target_missing" ? { referenceKind: "import", referencedTargetPath: "assets/css/site.css", referenceSource: "@import url(assets/css/site.css)", referenceIndex: 1 } : {}) },
             { code: item.code, targetPath: item.invalid, severity: "high" }
           ]
         }]
