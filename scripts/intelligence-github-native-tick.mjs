@@ -106,7 +106,7 @@ export function isBlockingGithubNativeRepairWorkPackage(entry = {}, { baseSha = 
   if (mission?.mode === "bounded_test_authoring" || mission?.scope?.lane === "test_authoring") {
     const sourcePath = mission?.scope?.source_target_path;
     const targetPath = mission?.scope?.test_target_path;
-    const extension = typeof sourcePath === "string" ? /\\.(mjs|js|cjs)$/i.exec(sourcePath)?.[1] : null;
+    const extension = typeof sourcePath === "string" ? /\.(mjs|js|cjs)$/i.exec(sourcePath)?.[1] : null;
     const expectedTarget = extension ? sourcePath.slice(0, -(extension.length + 1)) + ".test." + extension : "";
     const validTestAuthoring = mission?.mode === "bounded_test_authoring" &&
       mission?.scope?.lane === "test_authoring" &&
