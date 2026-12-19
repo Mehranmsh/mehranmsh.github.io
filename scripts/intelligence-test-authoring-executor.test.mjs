@@ -394,7 +394,7 @@ test("rolls back a claim when its checkpoint cannot be published", () => {
 test("lease fence accepts only the active matching run, token, base, and expiry", () => {
   const item = {missionId:"evolution-1234567890abcdef",status:"leased",baseSha:SHA,
     leaseToken:"lease-token-123456789012345",leaseRunId:"run-current",
-    leaseExpiresAt:"2026-12-19T00:10:00.000Z"};
+    leaseStartedAt:"2026-12-18T23:50:00.000Z",leaseExpiresAt:"2026-12-19T00:10:00.000Z"};
   const now = Date.parse("2026-12-19T00:00:00.000Z");
   assert.equal(assertActiveTestAuthoringLease(item,{runId:"run-current",baseSha:SHA,
     leaseToken:item.leaseToken,now}).missionId,item.missionId);
