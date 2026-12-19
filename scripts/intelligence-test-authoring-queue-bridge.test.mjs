@@ -218,6 +218,27 @@ test("does not spend retry budget on a transient failure from a stale base", () 
   assert.equal(queue.history[0].status, "failed");
 });
 
+test("preserves bounded executor diagnostics in the durable mission record", () => {
+  const original = mission({status: "awaiting_ai_quota"});
+  const diagnostics = {
+    stage: "generated_test_contract",
+    reason: "callable_assert_default_import_required",
+    stderrExcerpt: "AssertionError: assert is not a function"
+  };
+  const state = {schemaVersion: 1, missions: [original]};
+  const queue = {schemaVersion: 1, missions: [{
+    missionId: original.id, status: "failed", baseSha: SHA,
+    lastError: "generated_test_contract_invalid",
+    lastDiagnostics: diagnostics,
+    finishedAt: "2026-12-19T01:00:00.000Z"
+  }], history: []};
+  reconcileTestAuthoringMissionStatuses(state, queue, "2026-12-19T02:00:00.000Z");
+  assert.equal(original.status, "failed");
+  assert.equal(original.queueLastError, "generated_test_contract_invalid");
+  assert.deepEqual(original.queueLastDiagnostics, diagnostics);
+  assert.equal(validateTestAuthoringCrossStoreState(state, queue).valid, true);
+});
+
 test("failed executor record retires a still-active AI-quota mission", () => {
   const original = mission({status: "awaiting_ai_quota"});
   const state = {schemaVersion: 1, missions: [original]};
