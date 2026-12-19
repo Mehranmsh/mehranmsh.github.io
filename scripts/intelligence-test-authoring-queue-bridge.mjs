@@ -30,7 +30,7 @@ export function compactTestAuthoringQueue(queue) {
   return queue;
 }
 
-function persistTestAuthoringQueue(queuePath, queue) {
+export function persistTestAuthoringQueueAtomically(queuePath, queue) {
   mkdirSync(dirname(queuePath), { recursive: true });
   const temporaryDir = mkdtempSync(queuePath + ".tmp-");
   const temporaryPath = temporaryDir + "/queue.json";
@@ -133,11 +133,11 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
   );
 
   if (!candidate) {
-    persistTestAuthoringQueue(queuePath, queue);
+    persistTestAuthoringQueueAtomically(queuePath, queue);
     return { enqueued: false, reason: "no_current_eligible_test_authoring_mission", queued: queue.missions.length };
   }
   if (queue.missions.length >= MAX_QUEUE_ITEMS) {
-    persistTestAuthoringQueue(queuePath, queue);
+    persistTestAuthoringQueueAtomically(queuePath, queue);
     return { enqueued: false, reason: "test_authoring_queue_full", queued: queue.missions.length };
   }
 
@@ -154,7 +154,7 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
     queuedAt
   };
   const next = { schemaVersion: TEST_AUTHORING_QUEUE_SCHEMA, updatedAt: queuedAt, missions: [...queue.missions, item], history: queue.history || [] };
-  persistTestAuthoringQueue(queuePath, next);
+  persistTestAuthoringQueueAtomically(queuePath, next);
   return { enqueued: true, missionId: item.missionId, targetPath: item.targetPath, queued: next.missions.length };
 }
 
