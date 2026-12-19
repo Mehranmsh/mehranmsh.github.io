@@ -61,7 +61,8 @@ jobs:
           mkdir -p "$BASELINE_DIR"
           printf 'absent' > "$BASELINE_DIR/queue.sha256"
           printf 'absent' > "$BASELINE_DIR/missions.sha256"
-          if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
+          REMOTE_STATE_REF="$(git ls-remote --heads origin "refs/heads/$STATE_BRANCH")"
+          if [ -n "$REMOTE_STATE_REF" ]; then
             git fetch origin "refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
             mkdir -p "$RUNNER_TEMP/mehran-state"
             git archive "origin/$STATE_BRANCH" intelligence | tar -x -C "$RUNNER_TEMP/mehran-state"
@@ -148,7 +149,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           STATE_WORKTREE="$RUNNER_TEMP/mehran-intelligence-lease-checkpoint"
-          if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
+          REMOTE_STATE_REF="$(git ls-remote --heads origin "refs/heads/$STATE_BRANCH")"
+          if [ -n "$REMOTE_STATE_REF" ]; then
             git fetch origin "refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
             git worktree add --detach "$STATE_WORKTREE" "origin/$STATE_BRANCH"
           else
@@ -261,7 +263,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           STATE_WORKTREE="$RUNNER_TEMP/mehran-intelligence-state-worktree"
-          if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
+          REMOTE_STATE_REF="$(git ls-remote --heads origin "refs/heads/$STATE_BRANCH")"
+          if [ -n "$REMOTE_STATE_REF" ]; then
             git fetch origin "refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
             git worktree add -B "$STATE_BRANCH" "$STATE_WORKTREE" "origin/$STATE_BRANCH"
           else
@@ -292,9 +295,14 @@ jobs:
           if ! git -C "$STATE_WORKTREE" diff --cached --quiet; then
             git -C "$STATE_WORKTREE" commit -m "chore(intelligence): persist reconciled test-authoring mission state"
             for attempt in 1 2 3; do
-              if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
+              REMOTE_STATE_REF="$(git ls-remote --heads origin "refs/heads/$STATE_BRANCH")"
+          if [ -n "$REMOTE_STATE_REF" ]; then
                 git fetch origin "+refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
-                git -C "$STATE_WORKTREE" rebase "origin/$STATE_BRANCH"
+                if ! git -C "$STATE_WORKTREE" rebase "origin/$STATE_BRANCH"; then
+                  git -C "$STATE_WORKTREE" rebase --abort || true
+                  echo "State branch rebase conflict; refusing to overwrite concurrent durable state." >&2
+                  exit 1
+                fi
               fi
               if git -C "$STATE_WORKTREE" push origin "HEAD:refs/heads/$STATE_BRANCH"; then
                 echo "Durable state persisted on attempt $attempt."
