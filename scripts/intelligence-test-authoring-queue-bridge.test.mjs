@@ -332,6 +332,27 @@ test("rejects active queue records without a corresponding durable mission", () 
   assert.equal(result.missionId, orphan.missionId);
 });
 
+test("rejects active queue records whose base, backlog, or target differs from the durable mission", () => {
+  for (const field of ["baseSha", "backlogId", "targetPath"]) {
+    const durable = mission();
+    const record = {
+      missionId: durable.id,
+      backlogId: durable.backlogId,
+      baseSha: durable.baseSha,
+      targetPath: durable.targetPath,
+      status: "queued"
+    };
+    record[field] = field === "baseSha" ? "c".repeat(40) :
+      field === "backlogId" ? "test_coverage_fedcba987654" : "scripts/other.test.mjs";
+    const result = validateTestAuthoringCrossStoreState(
+      {schemaVersion: 1, missions: [durable]},
+      {schemaVersion: 1, missions: [record], history: []}
+    );
+    assert.equal(result.valid, false, field);
+    assert.equal(result.reason, "test_authoring_active_queue_identity_mismatch", field);
+  }
+});
+
 test("queue promotion fails closed when an orphan active record exists", () => withQueue(path => {
   const orphan = {missionId: "evolution-fedcba9876543210", status: "queued", baseSha: SHA};
   writeFileSync(path, JSON.stringify({schemaVersion: 1, missions: [orphan], history: []}));
