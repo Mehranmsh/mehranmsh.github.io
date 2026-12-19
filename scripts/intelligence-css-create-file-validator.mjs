@@ -49,7 +49,7 @@ try {
   const references = htmlOwner
     ? (() => {
         const styles = extractInlineHtmlStyles([ownerPath], () => ownerSource);
-        const selected = styles.find(item => Number(/#inline-style(?:-attribute)?-(\\d+)$/.exec(item.path)?.[1] || 0) === inlineStyleIndex);
+        const selected = styles.find(item => Number(/#inline-style(?:-attribute)?-(\d+)$/.exec(item.path)?.[1] || 0) === inlineStyleIndex);
         return selected
           ? extractCssAssetReferences([selected.path], () => selected.source)
           : [];
