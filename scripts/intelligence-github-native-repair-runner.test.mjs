@@ -480,6 +480,36 @@ test("CSS import create-file missions receive an exact isolated post-create vali
   }), null);
 });
 
+test("batch repair rejects target evidence whose deterministic rule differs from the mission rule", () => {
+  const baseSha = "e".repeat(40);
+  const targetPaths = ["scripts/one.mjs", "scripts/two.mjs"];
+  const mission = {
+    mode: "bounded_app_repair", base_sha: baseSha,
+    diagnostic_verification: {
+      status: "confirmed", base_sha: baseSha,
+      target_path: targetPaths[0], finding_code: "standalone_debugger_statement",
+      digest: "d".repeat(64),
+      targets: targetPaths.map((targetPath, index) => ({
+        target_path: targetPath, finding_code: "standalone_debugger_statement",
+        rule_id: "remove-standalone-debugger-v1",
+        source_sha256: String(index + 1).repeat(64)
+      }))
+    },
+    findings: targetPaths.map(targetPath => ({
+      code: "standalone_debugger_statement", targetPath
+    })),
+    scope: {
+      patch_target_paths: targetPaths,
+      deterministic_rule_id: "remove-standalone-debugger-v1",
+      allowed_actions: ["inspect_repository", "propose_code_patch"]
+    }
+  };
+  assert.equal(isBoundedGithubNativeRepairMission(mission), true);
+  const mismatchedRule = structuredClone(mission);
+  mismatchedRule.diagnostic_verification.targets[0].rule_id = "remove-trailing-whitespace-v1";
+  assert.equal(isBoundedGithubNativeRepairMission(mismatchedRule), false);
+});
+
 test("AI-assisted repair missions accept exact source-hash evidence without a deterministic rule id", () => {
   const baseSha = "c".repeat(40);
   const cases = [
