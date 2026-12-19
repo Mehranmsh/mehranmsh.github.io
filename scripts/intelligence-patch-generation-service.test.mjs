@@ -1190,7 +1190,7 @@ test("test-authoring normalizes exact-path Git new-file metadata", async () => {
     "index 0000000..abcdef1234567890",
     "--- /dev/null",
     "+++ b/scripts/example.test.mjs",
-    "@@ -0,0 +1,3 @@",
+    "@@ -0,0 +1,4 @@",
     "+import { test } from \"node:test\";",
     "+import assert from \"node:assert/strict\";",
     "+test(\"add sums values\", () => assert.equal(2 + 3, 5));",
