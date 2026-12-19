@@ -18,20 +18,20 @@ test("verifier is manually dispatched with narrow write permissions", () => {
 });
 
 test("verifier validates and revalidates complete PR identity and changed paths", () => {
-  assert.match(verifier, /pr\\.state !== "open"/);
+  assert.ok(verifier.includes('pr.state !== "open"'));
   assert.ok(verifier.includes('pr.user?.login !== "github-actions[bot]" && pr.user?.login !== owner'));
   assert.match(verifier, /repair_pr_author_not_trusted/);
-  assert.match(verifier, /pr\\.base\\?\\.ref !== "main"/);
-  assert.match(verifier, /pr\\.head\\?\\.repo\\?\\.full_name/);
+  assert.ok(verifier.includes('pr.base?.ref !== "main"'));
+  assert.ok(verifier.includes("pr.head?.repo?.full_name"));
   assert.match(verifier, /github-native-/);
-  assert.match(verifier, /pr\\.head\\?\\.sha.*expectedSha/);
-  assert.match(verifier, /github\\.rest\\.pulls\\.listFiles/);
+  assert.ok(verifier.includes("pr.head?.sha !== expectedSha"));
+  assert.ok(verifier.includes("github.rest.pulls.listFiles"));
   assert.match(verifier, /expected_changed_paths/);
   assert.ok(verifier.includes('"instrument-sampler.js"') && verifier.includes('"worker.js"'));
   assert.match(verifier, /forbiddenPatchPath/);
   assert.match(verifier, /expected_head_repository/);
   assert.match(verifier, /PR identity or changed paths altered during verification/);
-  assert.match(verifier, /ref: \\$\\{\\{ steps\\.create_check\\.outputs\\.expected_head_sha \\}\\}/);
+  assert.ok(verifier.includes("ref: ${{ steps.create_check.outputs.expected_head_sha }}"));
   assert.match(verifier, /persist-credentials: false/);
 });
 test("verifier emits the required check from the configured GitHub Actions integration", () => {
@@ -47,29 +47,29 @@ test("verifier runs isolated full-SHA tests and never merges automatically", () 
   assert.match(verifier, /--network none --read-only --cap-drop ALL/);
   assert.match(verifier, /node --test --test-reporter=tap/);
   assert.match(verifier, /Record successful exact-SHA verification without merging/);
-  assert.match(verifier, /p\\.headRefOid !== process\\.env\\.EXPECTED_HEAD_SHA/);
+  assert.ok(verifier.includes("p.headRefOid !== process.env.EXPECTED_HEAD_SHA"));
   assert.doesNotMatch(verifier, /gh pr merge|--auto --squash/);
 });
 test("bounded repair is scheduled on main and remains single-run, allowlisted, and verifier-gated", () => {
   assert.match(dispatcher, /schedule:\s*[\s\S]*cron: "40 \* \* \* \*"/);
   assert.ok(dispatcher.includes("if: (github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_bounded_repair == true)"));
-  assert.match(dispatcher, /concurrency:[\s\S]*group: mehran-intelligence-diagnostic-repair[\s\S]*cancel-in-progress: false/);
+  assert.match(dispatcher, /concurrency:[\s\S]*group: mehran-intelligence-state-writer[\s\S]*cancel-in-progress: false/);
   assert.match(autonomy, /concurrency:[\s\S]*group: mehran-intelligence-diagnostic-repair[\s\S]*cancel-in-progress: false/);
   assert.match(dispatcher, /Execute at most one bounded repair and open PR/);
-  assert.match(dispatcher, /gh workflow run intelligence-github-native-pr-verifier\.yml/);
+  assert.ok(dispatcher.includes("gh workflow run intelligence-github-native-pr-verifier.yml"));
   assert.match(dispatcher, /MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED: "false"/);
 });
 
 test("bounded repair dispatches the verifier from durable checkpoint SHA, not a mutable PR head", () => {
   assert.match(dispatcher, /actions: write/);
-  assert.match(dispatcher, /gh workflow run intelligence-github-native-pr-verifier\\.yml/);
+  assert.ok(dispatcher.includes("gh workflow run intelligence-github-native-pr-verifier.yml"));
   assert.match(dispatcher, /branch_commit_sha/);
   assert.match(dispatcher, /EXPECTED_TARGET_PATHS/);
   assert.match(dispatcher, /isAllowedPatchPath/);
   assert.match(dispatcher, /headRefOid,files/);
-  assert.match(dispatcher, /actualPaths\\.length !== expectedPaths\\.length/);
+  assert.ok(dispatcher.includes("actualPaths.length !== expectedPaths.length"));
   assert.match(dispatcher, /repair PR differs from the durable mission checkpoint or target paths/);
-  assert.match(dispatcher, /p\\.headRefOid !== process\\.env\\.EXPECTED_HEAD_SHA/);
+  assert.ok(dispatcher.includes("p.headRefOid !== process.env.EXPECTED_HEAD_SHA"));
   assert.match(dispatcher, /MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED: "false"/);
 });
 test("quality workflow tests the verifier and includes verifier workflow changes", () => {
