@@ -334,7 +334,7 @@ test("rejects protected control-plane targets before network access", async () =
 
 test("allows an explicitly allowlisted JSON application target through the AI transport", async () => {
   const targetPath = "scripts/settings.json";
-  const payload = await validPayload({ targetPath });
+  const payload = await validPayload({ targetPath, objective: "Repair the confirmed invalid JSON syntax in the application settings file." });
   let request;
   const result = await generateGithubNativeAIProposal({
     baseSha: BASE, objective: "Repair the confirmed invalid JSON syntax in the application settings file.",
@@ -352,7 +352,7 @@ test("allows an explicitly allowlisted JSON application target through the AI tr
 
 test("allows an explicitly allowlisted HTML page through the quota-gated repair transport", async () => {
   const targetPath = "pages/home.html";
-  const payload = await validPayload({ targetPath });
+  const payload = await validPayload({ targetPath, objective: "Repair the confirmed embedded JavaScript syntax error in this HTML page." });
   let request;
   const result = await generateGithubNativeAIProposal({
     baseSha: BASE,
