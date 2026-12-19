@@ -1,14 +1,48 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildTestContent, buildIsolatedTestDiagnostics, classifyTestAuthoringFailure, persistTestAuthoringQueueAtomically, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence, recoverExpiredTestAuthoringLeases } from "./intelligence-test-authoring-executor.mjs";
+import { buildTestContent, buildIsolatedTestDiagnostics, classifyTestAuthoringFailure, persistTestAuthoringQueueAtomically, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence, recoverExpiredTestAuthoringLeases, reconcileAndPersistMissionLifecycle } from "./intelligence-test-authoring-executor.mjs";
 import { compactTestAuthoringQueue } from "./intelligence-test-authoring-queue-bridge.mjs";
 
 const SHA="b".repeat(40);
 const PATH="scripts/example.test.mjs";
 const SUMMARY="Add focused regression coverage for the module.";
+
+test("persists PR lifecycle reconciliation to both queue and self-evolution mission state", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-pr-lifecycle-cross-store-"));
+  try {
+    const queuePath = join(root, "queue.json");
+    const missionStatePath = join(root, "missions.json");
+    const missionId = "evolution-1234567890abcdef";
+    const queue = {schemaVersion: 1, missions: [{
+      missionId, status: "completed", baseSha: SHA,
+      prUrl: "https://github.com/Mehranmsh/mehranmsh.github.io/pull/42",
+      prNumber: 42, prHeadSha: "c".repeat(40),
+      mergedAt: "2026-12-19T00:00:00.000Z",
+      mergedHeadSha: "c".repeat(40),
+      finishedAt: "2026-12-19T00:00:00.000Z"
+    }], history: []};
+    const missionState = {schemaVersion: 1, missions: [{
+      id: missionId, status: "awaiting_merge", lane: "ai_assisted",
+      requiresAI: true, executable: false, baseSha: SHA
+    }]};
+    writeFileSync(queuePath, JSON.stringify(queue));
+    writeFileSync(missionStatePath, JSON.stringify(missionState));
+    const result = reconcileAndPersistMissionLifecycle({queuePath, missionStatePath, queue});
+    const savedQueue = JSON.parse(readFileSync(queuePath, "utf8"));
+    const savedMissions = JSON.parse(readFileSync(missionStatePath, "utf8"));
+    assert.equal(result.consistency.valid, true);
+    assert.equal(savedMissions.missions[0].status, "completed");
+    assert.equal(savedMissions.missions[0].queueStatus, "completed");
+    assert.equal(savedQueue.missions.length, 0);
+    assert.equal(savedQueue.history[0].missionId, missionId);
+    assert.equal(savedQueue.history[0].status, "completed");
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
 
 test("atomically persists a complete queue snapshot without leaving temporary files",()=>{
   const root=mkdtempSync(join(tmpdir(),"mehran-queue-atomic-test-"));
