@@ -79,7 +79,7 @@ export function groupDiagnosticFindings(findings = []) {
     recurrence: group.count >= 3 ? "frequent" : group.count === 2 ? "repeated" : "single",
     findingCodes: [...group.findingCodes].sort(),
     ...(group.failureCodes.size ? { failureCodes: [...group.failureCodes].sort().slice(0, 20) } : {}),
-    affectedTargets: [...group.affectedTargets].sort(),
+    affectedTargets: [...group.affectedTargets].sort().slice(0, 20),
     ...(group.findingTargets.length ? { findingTargets: group.findingTargets
       .sort((a, b) => a.code.localeCompare(b.code) ||
         (a.targetKind || "").localeCompare(b.targetKind || "") || a.targetPath.localeCompare(b.targetPath))
