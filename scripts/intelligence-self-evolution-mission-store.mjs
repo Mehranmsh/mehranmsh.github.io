@@ -66,7 +66,7 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
   }
   const superseded = state.missions.map(item =>
     item.backlogId === mission.backlogId && item.baseSha !== mission.baseSha &&
-    (item.status === "awaiting_ai_quota" || item.status === "manual_review")
+    (item.status === "awaiting_ai_quota" || item.status === "manual_review" || item.status === "queued")
       ? { ...item, status: "superseded", supersededAt: recordedAt }
       : item
   );
