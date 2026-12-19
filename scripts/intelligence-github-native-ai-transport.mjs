@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { verifyPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import { getPrivatePatchArtifactPath } from "./intelligence-private-patch-store.mjs";
-import { isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
 import { sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provider-diagnostics.mjs";
 
 const ENDPOINT = "/agent/v1/github-native/patch-proposals/generate";
