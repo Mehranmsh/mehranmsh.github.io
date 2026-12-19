@@ -29,5 +29,10 @@
       "d1_access"
     ]
   },
-  "status": "queued"
+  "status": "failed",
+  "outcome": {
+    "success": false,
+    "error": "legacy_test_authoring_lane_retired",
+    "retired_at": "2026-12-19T18:28:31.163Z"
+  }
 }
