@@ -11,6 +11,11 @@ export const TEST_AUTHORING_QUEUE_SCHEMA = 1;
 const MAX_QUEUE_ITEMS = 100;
 const MAX_HISTORY_ITEMS = 250;
 const TERMINAL_STATUSES = new Set(["completed", "failed", "superseded"]);
+const RETRYABLE_TEST_AUTHORING_FAILURES = new Set([
+  "ai_model_request_failed", "model_request_failed", "model_output_not_json",
+  "ai_provider_error", "ai_worker_unreachable",
+  "isolated_new_test_not_verified_pass", "isolated_test_suite_not_verified_pass"
+]);
 
 export function compactTestAuthoringQueue(queue) {
   if (!queue || !Array.isArray(queue.missions)) throw new Error("test_authoring_queue_invalid");
@@ -55,6 +60,23 @@ export function reconcileTestAuthoringMissionStatuses(missionState, queue, recon
     if (!mission || typeof mission.id !== "string") continue;
     const record = byId.get(mission.id);
     if (!record) continue;
+    // Permit one bounded retry for known transient failures on the same immutable
+    // base. Remove the failed history record before re-enqueue to preserve unique IDs.
+    const retryError = String(record.lastError || mission.queueLastError || "").split(":", 1)[0];
+    const retryCount = Number.isSafeInteger(mission.retryCount) ? mission.retryCount : 0;
+    if (mission.status === "awaiting_ai_quota" && record.status === "failed" &&
+        RETRYABLE_TEST_AUTHORING_FAILURES.has(retryError) && retryCount < 1) {
+      queue.missions = queue.missions.filter(item => item?.missionId !== mission.id);
+      queue.history = (Array.isArray(queue.history) ? queue.history : [])
+        .filter(item => item?.missionId !== mission.id);
+      mission.retryCount = retryCount + 1;
+      delete mission.queueStatus;
+      delete mission.queueLastError;
+      mission.retryPreparedAt = reconciledAt;
+      queue.updatedAt = reconciledAt;
+      changed++;
+      continue;
+    }
     // A terminal mission is authoritative over any stale executor record.
     // This retires failed/leased/awaiting_merge remnants when a plan was superseded,
     // while active missions still inherit terminal execution outcomes below.
