@@ -4,7 +4,7 @@
  * test-file changes are accepted. Queue state is persisted by the workflow.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync, renameSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { generateGithubNativeAIProposal } from "./intelligence-github-native-ai-transport.mjs";
@@ -31,11 +31,21 @@ function readQueue(path) {
   if(value.missions.length>100) throw new Error("test_authoring_active_queue_full");
   return value;
 }
-function persistQueue(path, queue) {
+export function persistTestAuthoringQueueAtomically(path, queue) {
   compactTestAuthoringQueue(queue);
   if(queue.missions.length>100) throw new Error("test_authoring_active_queue_full");
   queue.updatedAt = new Date().toISOString();
-  writeFileSync(path,JSON.stringify(queue,null,2)+"\n");
+  const tempDir=mkdtempSync(path+".tmp-");
+  const tempFile=join(tempDir,"queue.json");
+  try {
+    writeFileSync(tempFile,JSON.stringify(queue,null,2)+"\n",{flag:"wx"});
+    renameSync(tempFile,path);
+  } finally {
+    rmSync(tempDir,{recursive:true,force:true});
+  }
+}
+function persistQueue(path, queue) {
+  return persistTestAuthoringQueueAtomically(path,queue);
 }
 function additiveOnly(diff) {
   const lines=String(diff||"").split("\n");
