@@ -543,7 +543,9 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
         failed.diagnostics=buildIsolatedTestDiagnostics({test:testResult,evidence:testEvidence});
         throw failed;
       }
-      prCreationAttempted=true;
+      assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
+      assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
+    prCreationAttempted=true;
     const pr=run("gh",["pr","create","--repo",REPO,"--base","main","--head",branch,
         "--title","[INTELLIGENCE] Add regression coverage",
         "--body",[
@@ -563,7 +565,9 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       const url=String(pr.stdout||"").trim();
       if(!/^https:\/\/github\.com\/Mehranmsh\/mehranmsh\.github\.io\/pull\/\d+$/.test(url))
         { const deferred=new Error("orphan_recovery_pr_url_invalid"); deferred.code=deferred.message; deferred.deferred=true; throw deferred; }
-      updateItem(queue,item,"awaiting_merge",{
+      assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
+      assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
+    updateItem(queue,item,"awaiting_merge",{
         prUrl:url,prNumber:Number(url.match(/\/(\d+)$/)?.[1]||0),prHeadSha:verified.headSha,baseSha,
         recoveredOrphanBranchAt:new Date().toISOString(),recoveredBranchEvidence:{
           parentSha:baseSha,changedPaths:[item.targetPath],additiveOnly:true,
@@ -620,6 +624,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     run("git",["switch","-c",branch],{cwd:workspace});
     run("git",["add","--",item.targetPath],{cwd:workspace});
     run("git",["-c","user.name=github-actions[bot]","-c","user.email=41898282+github-actions[bot]@users.noreply.github.com","commit","-m","INTELLIGENCE: add regression tests"],{cwd:workspace});
+    assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
     run("git",["push","origin","HEAD:refs/heads/"+branch],{cwd:workspace,timeout:120000});
     const prHeadSha=run("git",["rev-parse","HEAD"],{cwd:workspace}).stdout.trim().toLowerCase();
     if(!/^[a-f0-9]{40}$/.test(prHeadSha)) throw new Error("test_authoring_pr_head_sha_invalid");
