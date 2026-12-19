@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { compactTestAuthoringQueue, enqueueNextTestAuthoringMission, persistSelfEvolutionMissionStateAtomically, persistTestAuthoringQueueAtomically, reconcileTestAuthoringMissionStatuses } from "./intelligence-test-authoring-queue-bridge.mjs";
+import { compactTestAuthoringQueue, enqueueNextTestAuthoringMission, persistSelfEvolutionMissionStateAtomically, persistTestAuthoringQueueAtomically, reconcileTestAuthoringMissionStatuses, validateTestAuthoringCrossStoreState } from "./intelligence-test-authoring-queue-bridge.mjs";
 
 const SHA = "b".repeat(40);
 function mission(overrides = {}) {
@@ -220,4 +220,24 @@ test("atomically persists compacted queue and mission state independently", () =
   } finally {
     rmSync(root, {recursive: true, force: true});
   }
+});
+
+
+test("validates cross-store mission and queue status consistency", () => {
+  const active = mission({status: "queued", queueStatus: "queued"});
+  const queue = {schemaVersion: 1, missions: [{missionId: active.id, status: "queued"}], history: []};
+  assert.deepEqual(validateTestAuthoringCrossStoreState({schemaVersion: 1, missions: [active]}, queue), {valid: true});
+  active.status = "completed";
+  assert.equal(validateTestAuthoringCrossStoreState({schemaVersion: 1, missions: [active]}, queue).reason,
+    "test_authoring_terminal_mission_queue_mismatch");
+  queue.missions[0].status = "completed";
+  assert.deepEqual(validateTestAuthoringCrossStoreState({schemaVersion: 1, missions: [active]}, queue), {valid: true});
+});
+
+test("rejects duplicate queue identities across active and history records", () => {
+  const item = {missionId: "evolution-0123456789abcdef", status: "queued"};
+  const queue = {schemaVersion: 1, missions: [item], history: [{...item, status: "completed"}]};
+  const result = validateTestAuthoringCrossStoreState({schemaVersion: 1, missions: []}, queue);
+  assert.equal(result.valid, false);
+  assert.equal(result.reason, "test_authoring_cross_store_duplicate_or_invalid_queue_id");
 });
