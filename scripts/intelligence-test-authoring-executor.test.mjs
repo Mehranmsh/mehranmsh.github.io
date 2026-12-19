@@ -339,7 +339,7 @@ test("rolls back a claim when its checkpoint cannot be published", () => {
     leaseStartedAt:"2026-12-19T00:00:00.000Z",leaseExpiresAt:"2026-12-19T00:35:00.000Z"};
   const queue = {schemaVersion:1,missions:[item],history:[]};
   assert.equal(rollbackUnpublishedTestAuthoringClaim(queue,item,{
-    runId:"run-current",now:Date.parse("2026-12-19T00:01:00.000Z")
+    runId:"run-current",leaseToken:item.leaseToken,now:Date.parse("2026-12-19T00:01:00.000Z")
   }),true);
   assert.equal(item.status,"queued");
   assert.equal(item.leaseToken,null);
@@ -347,7 +347,16 @@ test("rolls back a claim when its checkpoint cannot be published", () => {
   assert.equal(item.leaseStartedAt,null);
   assert.equal(item.leaseExpiresAt,null);
   assert.equal(item.lastError,"claim_checkpoint_persistence_failed");
-  assert.equal(rollbackUnpublishedTestAuthoringClaim(queue,item,{runId:"run-stale"}),false);
+  assert.equal(rollbackUnpublishedTestAuthoringClaim(queue,item,{
+    runId:"run-stale",leaseToken:"lease-token-123456789012345"
+  }),false);
+  const newerLease={...item,status:"leased",leaseToken:"newer-lease-token-123456789",leaseRunId:"run-current"};
+  queue.missions[0]=newerLease;
+  assert.equal(rollbackUnpublishedTestAuthoringClaim(queue,newerLease,{
+    runId:"run-current",leaseToken:"old-lease-token-123456789"
+  }),false);
+  assert.equal(newerLease.status,"leased");
+  assert.equal(newerLease.leaseToken,"newer-lease-token-123456789");
 });
 
 test("lease fence accepts only the active matching run, token, base, and expiry", () => {
