@@ -56,6 +56,11 @@ export function reconcileTestAuthoringMissionStatuses(missionState, queue, recon
     .filter(item => item && typeof item.missionId === "string")
     .map(item => [item.missionId, item]));
   let changed = 0;
+  for (const record of queue.missions) {
+    if (!missionIds.has(record.missionId)) {
+      return { valid: false, reason: "test_authoring_active_queue_orphan", missionId: record.missionId };
+    }
+  }
   for (const mission of missionState.missions) {
     if (!mission || typeof mission.id !== "string") continue;
     const record = byId.get(mission.id);
