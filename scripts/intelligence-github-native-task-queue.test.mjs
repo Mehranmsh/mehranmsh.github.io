@@ -566,3 +566,32 @@ test("idempotent enqueue never retries failed checks or stale-base terminal reco
   assert.equal(duplicate.status, "failed");
   assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 0, completed: 0, failed: 1 });
 }));
+
+
+test("stale-base retirement preserves queued work when a conflicting lease-path record exists", () => isolated(() => {
+  const original = task({ base_sha: "b".repeat(40) });
+  enqueueGithubNativeTask(original);
+  const queuedPath = "intelligence/github-native/tasks/queued/task-001.json";
+  const leasePath = "intelligence/github-native/tasks/leased/task-001.json";
+  writeFileSync(leasePath, JSON.stringify({
+    ...original, idempotency_key: "different-owner", status: "leased",
+    lease_token: "conflicting-owner", lease_expires_at: new Date(Date.now() + 60_000).toISOString()
+  }));
+  assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
+  assert.equal(existsSync(queuedPath), true);
+  assert.equal(existsSync("intelligence/github-native/tasks/failed/task-001.json"), false);
+  assert.equal(JSON.parse(readFileSync(leasePath, "utf8")).lease_token, "conflicting-owner");
+}));
+
+test("invalid-task retirement preserves queued work when a malformed lease-path record exists", () => isolated(() => {
+  const original = task();
+  enqueueGithubNativeTask(original);
+  const queuedPath = "intelligence/github-native/tasks/queued/task-001.json";
+  const leasePath = "intelligence/github-native/tasks/leased/task-001.json";
+  writeFileSync(queuedPath, JSON.stringify({ ...original, requires_d1: true }));
+  writeFileSync(leasePath, "{malformed");
+  assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
+  assert.equal(existsSync(queuedPath), true);
+  assert.equal(existsSync("intelligence/github-native/tasks/failed/task-001.json"), false);
+  assert.equal(readFileSync(leasePath, "utf8"), "{malformed");
+}));
