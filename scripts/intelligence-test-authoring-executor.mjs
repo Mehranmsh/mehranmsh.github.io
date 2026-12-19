@@ -284,9 +284,9 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       throw lookupError;
     }
     if(String(remoteBranch.stdout||"").trim()) {
-      const remoteLine=String(remoteBranch.stdout).trim().split(/\\s+/);
+      const remoteLine=String(remoteBranch.stdout).trim().split(/\s+/);
       const advertisedHead=String(remoteLine[0]||"").toLowerCase();
-      if(!/^[a-f0-9]{40}$/.test(advertisedHead)||remoteLine[1]!== "refs/heads/"+branch) {
+      if(!/^[a-f0-9]{40}$/.test(advertisedHead)||remoteLine[1]!=="refs/heads/"+branch) {
         const orphaned=new Error("test_authoring_orphaned_branch_requires_review");
         orphaned.code="test_authoring_orphaned_branch_requires_review";
         orphaned.deferred=true;
@@ -296,10 +296,10 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       run("git",["fetch","--no-tags","origin","refs/heads/"+branch+":"+tempRef],{timeout:120000});
       const branchHead=run("git",["rev-parse",tempRef]).stdout.trim().toLowerCase();
       if(branchHead!==advertisedHead) throw new Error("orphan_branch_head_changed_during_fetch");
-      const parentLine=run("git",["rev-list","--parents","-n","1",branchHead]).stdout.trim().split(/\\s+/);
+      const parentLine=run("git",["rev-list","--parents","-n","1",branchHead]).stdout.trim().split(/\s+/);
       const parentShas=parentLine.slice(1);
       const changedPaths=run("git",["diff-tree","--no-commit-id","--name-only","-r",branchHead]).stdout
-        .split("\\n").map(x=>x.trim()).filter(Boolean);
+        .split("\n").map(x=>x.trim()).filter(Boolean);
       const orphanDiff=run("git",["diff","--no-ext-diff","--unified=0",baseSha,branchHead,"--",item.targetPath]).stdout;
       const verified=validateOrphanBranchEvidence({baseSha,targetPath:item.targetPath,branchHead,
         parentShas,changedPaths,diff:orphanDiff});
@@ -317,12 +317,12 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
           "- Verified orphan branch head: \`"+verified.headSha+"\`",
           "- Test target: \`"+item.targetPath+"\`","- Patch policy: single-parent, exact-base, additive-only test-file change",
           "- Existing remote branch was verified; it was not overwritten."
-        ].join("\\n")],{timeout:60000});
+        ].join("\n")],{timeout:60000});
       const url=String(pr.stdout||"").trim();
-      if(!/^https:\\/\\/github\\.com\\/Mehranmsh\\/mehranmsh\\.github\\.io\\/pull\\/\\d+$/.test(url))
+      if(!/^https:\/\/github\.com\/Mehranmsh\/mehranmsh\.github\.io\/pull\/\d+$/.test(url))
         throw new Error("orphan_recovery_pr_url_invalid");
       updateItem(queue,item,"awaiting_merge",{
-        prUrl:url,prNumber:Number(url.match(/\\/(\\d+)$/)?.[1]||0),prHeadSha:verified.headSha,baseSha,
+        prUrl:url,prNumber:Number(url.match(/\/(\d+)$/)?.[1]||0),prHeadSha:verified.headSha,baseSha,
         recoveredOrphanBranchAt:new Date().toISOString(),recoveredBranchEvidence:{
           parentSha:baseSha,changedPaths:[item.targetPath],additiveOnly:true
         }
