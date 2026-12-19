@@ -1313,6 +1313,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       expectedHeadSha: branchCommitSha
     });
 
+    // Automatic merge is intentionally disabled; every repair PR remains pending owner review.
+    const autoMergeQueued = false;
     const outcome = {
       success: true, proposal_created: true,
       ...(!autoMergeQueued ? { error: "auto_merge_disabled_by_policy" } : {}),
