@@ -308,6 +308,9 @@ export function selectNextTestAuthoringMission(queue, baseSha, options = {}) {
 }
 export async function executeNextTestAuthoringMission({queuePath="intelligence/github-native/test-authoring/queue.json",missionStatePath="",baseSha,runId="",reconcileOnly=false,claimOnly=false,resumeMissionId="",resumeLeaseToken=""}={}) {
   const queue=readQueue(queuePath);
+  // Expired leases must become queued before PR reconciliation, otherwise a PR
+  // created just before a runner crash can be missed and recreated on retry.
+  const expiredLeaseRecovery = recoverExpiredTestAuthoringLeases(queue);
   if (missionStatePath) {
     const missionState = JSON.parse(readFileSync(missionStatePath, "utf8"));
     if (!missionState || missionState.schemaVersion !== 1 || !Array.isArray(missionState.missions)) {
@@ -338,7 +341,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
   });
   if (reconcileOnly === true) {
     persistQueue(queuePath,queue);
-    return {success:true,skipped:true,reason:"pr_lifecycle_reconciliation_only",reconciled:[...reconciledQueued,...reconciled]};
+    return {success:true,skipped:true,reason:"pr_lifecycle_reconciliation_only",reconciled:[...reconciledQueued,...reconciled],expiredLeaseRecovery};
   }
   let item, staleMissionIds=[], leaseRecovery={activeMissionIds:[],invalidLeaseMissionIds:[],recoveredMissionIds:[]};
   if (resumeMissionId || resumeLeaseToken) {
