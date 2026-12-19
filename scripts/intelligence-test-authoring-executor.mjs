@@ -565,7 +565,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
         "--tmpfs","/tmp:rw,exec,nosuid,nodev,size=64m",
         "--mount","type=bind,src="+workspace+",dst=/workspace,readonly",
         "--workdir","/workspace",IMAGE,"sh","-c",
-        "node --test --test-reporter=tap "+JSON.stringify(item.targetPath)+" >/tmp/target-tests.tap; target_status=$?; if [ \\"$target_status\\" -ne 0 ]; then cat /tmp/target-tests.tap; exit \\"$target_status\\"; fi; node --test --test-reporter=tap"
+        "node --test --test-reporter=tap "+JSON.stringify(item.targetPath)+" >/tmp/target-tests.tap; target_status=$?; if [ \"$target_status\" -ne 0 ]; then cat /tmp/target-tests.tap; exit \"$target_status\"; fi; node --test --test-reporter=tap"
       ];
       const testResult=run("docker",dockerArgs,{timeout:240000,allowFailure:true});
       const testEvidence=summarizeIntelligenceTestOutput({
