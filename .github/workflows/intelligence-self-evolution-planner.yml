@@ -102,7 +102,7 @@ jobs:
           import { execFileSync } from "node:child_process";
           import { readFileSync, writeFileSync } from "node:fs";
           import { buildExcludedSelfEvolutionBacklogIds, planNextSelfEvolutionMission } from "./scripts/intelligence-self-evolution-mission-planner.mjs";
-          import { compactTestAuthoringQueue, reconcileTestAuthoringMissionStatuses } from "./scripts/intelligence-test-authoring-queue-bridge.mjs";
+          import { compactTestAuthoringQueue, persistSelfEvolutionMissionStateAtomically, persistTestAuthoringQueueAtomically, reconcileTestAuthoringMissionStatuses } from "./scripts/intelligence-test-authoring-queue-bridge.mjs";
           import { readSelfEvolutionMissionState } from "./scripts/intelligence-self-evolution-mission-store.mjs";
           const report = JSON.parse(readFileSync(process.env.ASSESSMENT_PATH, "utf8"));
           const state = readSelfEvolutionMissionState(process.env.STATE_PATH);
@@ -110,7 +110,8 @@ jobs:
           if (!queue || queue.schemaVersion !== 1 || !Array.isArray(queue.missions)) throw new Error("test_authoring_queue_invalid");
           compactTestAuthoringQueue(queue);
           const reconciliation = reconcileTestAuthoringMissionStatuses(state, queue);
-          writeFileSync(process.env.STATE_PATH, JSON.stringify(state, null, 2) + "\n");
+          persistSelfEvolutionMissionStateAtomically(process.env.STATE_PATH, state);
+          persistTestAuthoringQueueAtomically("intelligence/github-native/test-authoring/queue.json", queue);
           const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
           if (!/^[a-f0-9]{40}$/.test(baseSha)) throw new Error("self_evolution_base_sha_invalid");
           const excludedBacklogIds = buildExcludedSelfEvolutionBacklogIds(state.missions, baseSha);
