@@ -234,6 +234,8 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
 
   const queue = readTestAuthoringQueue(queuePath);
   reconcileTestAuthoringMissionStatuses(missionState, queue, queuedAt);
+  const reconciledState = validateTestAuthoringCrossStoreState(missionState, queue);
+  if (!reconciledState.valid) throw new Error(reconciledState.reason);
   const queuedIds = new Set([...queue.missions, ...(queue.history || [])].map(item => item?.missionId).filter(Boolean));
   const candidate = missionState.missions.find(mission =>
     mission && mission.status === "awaiting_ai_quota" &&
@@ -247,6 +249,8 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
   );
 
   if (!candidate) {
+    const finalState = validateTestAuthoringCrossStoreState(missionState, queue);
+    if (!finalState.valid) throw new Error(finalState.reason);
     persistTestAuthoringQueueAtomically(queuePath, queue);
     return { enqueued: false, reason: "no_current_eligible_test_authoring_mission", queued: queue.missions.length };
   }
@@ -268,6 +272,8 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
     queuedAt
   };
   const next = { schemaVersion: TEST_AUTHORING_QUEUE_SCHEMA, updatedAt: queuedAt, missions: [...queue.missions, item], history: queue.history || [] };
+  const nextState = validateTestAuthoringCrossStoreState(missionState, next);
+  if (!nextState.valid) throw new Error(nextState.reason);
   persistTestAuthoringQueueAtomically(queuePath, next);
   return { enqueued: true, missionId: item.missionId, targetPath: item.targetPath, queued: next.missions.length };
 }
