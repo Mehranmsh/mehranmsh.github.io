@@ -133,9 +133,13 @@ export function buildTestContent({baseSha,targetPath,summary,diff,source}) {
   if(!checked.ok) throw new Error("new_test_patch_invalid:"+checked.code);
   return checked.content;
 }
-export function classifyTestAuthoringFailure({error,prCreationAttempted=false,itemStatus=""}={}) {
+export function classifyTestAuthoringFailure({error,prCreationAttempted=false,branchPushAttempted=false,itemStatus=""}={}) {
   const preservePrState=itemStatus==="awaiting_merge" || itemStatus==="completed";
-  const deferred=error?.deferred===true || prCreationAttempted===true || itemStatus==="awaiting_merge";
+  // A failed push response is ambiguous: the remote may have accepted the commit
+  // before the connection failed. Keep the mission recoverable so the next run
+  // can inspect the exact remote branch instead of terminally failing it.
+  const deferred=error?.deferred===true || prCreationAttempted===true ||
+    branchPushAttempted===true || itemStatus==="awaiting_merge";
   return {deferred,preservePrState,nextStatus:preservePrState?itemStatus:deferred?"queued":"failed"};
 }
 export function rollbackUnpublishedTestAuthoringClaim(queue,item,{runId="",leaseToken="",now=Date.now()}={}) {
@@ -426,7 +430,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     return {success:true,skipped:true,reason,staleMissionIds,leaseRecovery};
   }
   const startedAt=new Date().toISOString();
-  let workspace="",tempRoot="",prCreationAttempted=false;
+  let workspace="",tempRoot="",branchPushAttempted=false,prCreationAttempted=false;
   try {
     if (claimOnly === true) {
       const leaseNow = Date.now();
@@ -639,6 +643,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     run("git",["add","--",item.targetPath],{cwd:workspace});
     run("git",["-c","user.name=github-actions[bot]","-c","user.email=41898282+github-actions[bot]@users.noreply.github.com","commit","-m","INTELLIGENCE: add regression tests"],{cwd:workspace});
     assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
+    branchPushAttempted=true;
     run("git",["push","origin","HEAD:refs/heads/"+branch],{cwd:workspace,timeout:120000});
     const prHeadSha=run("git",["rev-parse","HEAD"],{cwd:workspace}).stdout.trim().toLowerCase();
     if(!/^[a-f0-9]{40}$/.test(prHeadSha)) throw new Error("test_authoring_pr_head_sha_invalid");
@@ -678,7 +683,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       }
       throw error;
     }
-    const failureState=classifyTestAuthoringFailure({error,prCreationAttempted,itemStatus:item.status});
+    const failureState=classifyTestAuthoringFailure({error,branchPushAttempted,prCreationAttempted,itemStatus:item.status});
     const {deferred,preservePrState}=failureState;
     if(!preservePrState) {
       updateItem(queue,item,deferred?"queued":"failed",{
