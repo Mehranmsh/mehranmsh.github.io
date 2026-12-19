@@ -50,7 +50,7 @@ function run(command, args, { cwd, timeout = 120000, allowFailure = false } = {}
 export function isRetryableRepairInfrastructureFailure(error, { branchPushed = false } = {}) {
   if (branchPushed || !error || typeof error !== "object") return false;
   const code = String(error.code || "");
-  if (["ENOENT", "ETIMEDOUT", "EAGAIN", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH"].includes(code)) return true;
+  if (["ENOENT", "ETIMEDOUT", "EAGAIN", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH", "REPAIR_TEST_RUNNER_INTERRUPTED"].includes(code)) return true;
   const message = String(error.message || "");
   return /cannot connect to the docker daemon|docker daemon is not running|could not resolve host|connection timed out|connection reset by peer|failed to connect to .* port \d+|remote end hung up unexpectedly/i.test(message);
 }
