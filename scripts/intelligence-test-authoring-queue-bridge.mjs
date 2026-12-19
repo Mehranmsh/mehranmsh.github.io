@@ -320,6 +320,15 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
     queuedAt
   };
   const next = { schemaVersion: TEST_AUTHORING_QUEUE_SCHEMA, updatedAt: queuedAt, missions: [...queue.missions, item], history: queue.history || [] };
+  // Keep the durable mission snapshot aligned with the queue snapshot. The CLI
+  // persists missionState after this function returns; if it crashes between
+  // the two writes, the next reconciliation can recover from the queue record.
+  candidate.status = "queued";
+  candidate.queueStatus = "queued";
+  candidate.queueUpdatedAt = queuedAt;
+  candidate.queueBaseSha = currentBaseSha;
+  candidate.queueAttempts = 0;
+  candidate.reconciledAt = queuedAt;
   const nextState = validateTestAuthoringCrossStoreState(missionState, next);
   if (!nextState.valid) throw new Error(nextState.reason);
   persistTestAuthoringQueueAtomically(queuePath, next);
