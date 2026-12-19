@@ -451,15 +451,11 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
         continue;
       }
       const activeLeasePath = join(dir("leased"), task.id + ".json");
-      if (existsSync(activeLeasePath)) {
-        const activeLease = readJson(activeLeasePath);
-        const expiry = Date.parse(activeLease.lease_expires_at || "");
-        if (activeLease.id === task.id && activeLease.idempotency_key === task.idempotency_key &&
-            activeLease.status === "leased" && typeof activeLease.lease_token === "string" &&
-            activeLease.lease_token.length > 0 && Number.isFinite(expiry) && expiry > now) {
-          continue;
-        }
-      }
+      // Any extant lease-path record blocks terminal retirement. It may be
+      // active, malformed, or owned by a conflicting task; only recovery may
+      // resolve that state. Never publish a terminal result from the queued
+      // copy while a lease-path record still exists.
+      if (existsSync(activeLeasePath)) continue;
       const failedPath = join(dir("failed"), task.id + ".json");
       const failed = { ...task, status: "failed", last_error_code: "task_base_sha_stale",
         stale_against_base_sha: baseSha };
@@ -489,15 +485,11 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
         continue;
       }
       const activeLeasePath = join(dir("leased"), task.id + ".json");
-      if (existsSync(activeLeasePath)) {
-        const activeLease = readJson(activeLeasePath);
-        const expiry = Date.parse(activeLease.lease_expires_at || "");
-        if (activeLease.id === task.id && activeLease.idempotency_key === task.idempotency_key &&
-            activeLease.status === "leased" && typeof activeLease.lease_token === "string" &&
-            activeLease.lease_token.length > 0 && Number.isFinite(expiry) && expiry > now) {
-          continue;
-        }
-      }
+      // Any extant lease-path record blocks terminal retirement. It may be
+      // active, malformed, or owned by a conflicting task; only recovery may
+      // resolve that state. Never publish a terminal result from the queued
+      // copy while a lease-path record still exists.
+      if (existsSync(activeLeasePath)) continue;
       const failed = { ...task, status: "failed", last_error_code: validation.reason };
       const failedPath = join(dir("failed"), task.id + ".json");
       try { writeAtomicExclusive(failedPath, failed); }
