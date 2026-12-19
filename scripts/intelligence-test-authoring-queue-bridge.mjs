@@ -111,6 +111,7 @@ export function reconcileTestAuthoringMissionStatuses(missionState, queue, recon
       queueStatus: nextStatus,
       queueUpdatedAt: String(record.updatedAt || record.finishedAt || reconciledAt).slice(0, 40),
       ...(typeof record.lastError === "string" ? { queueLastError: record.lastError.slice(0, 160) } : {}),
+      ...(record.lastDiagnostics && typeof record.lastDiagnostics === "object" && !Array.isArray(record.lastDiagnostics) && JSON.stringify(record.lastDiagnostics).length <= 12000 ? { queueLastDiagnostics: record.lastDiagnostics } : {}),
       ...(typeof record.baseSha === "string" ? { queueBaseSha: record.baseSha } : {}),
       ...(Number.isSafeInteger(record.attempts) ? { queueAttempts: record.attempts } : {}),
       ...(typeof record.prUrl === "string" ? { prUrl: record.prUrl } : {}),
