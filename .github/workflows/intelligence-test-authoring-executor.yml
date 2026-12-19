@@ -194,6 +194,35 @@ jobs:
           sha256sum intelligence/github-native/test-authoring/queue.json | cut -d ' ' -f 1 > "$RUNNER_TEMP/test-authoring-executor-baseline/queue.sha256"
           sha256sum intelligence/self-evolution/missions.json | cut -d ' ' -f 1 > "$RUNNER_TEMP/test-authoring-executor-baseline/missions.sha256"
           echo "Durable lease checkpoint confirmed."
+      - name: Roll back a claim when durable checkpointing fails
+        if: always() && steps.claim.outputs.mission_id != '' && steps.checkpoint.outcome != 'success'
+        env:
+          CLAIMED_MISSION_ID: \${{ steps.claim.outputs.mission_id }}
+          CLAIM_RUN_ID: \${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          import { rollbackUnpublishedTestAuthoringClaim, persistTestAuthoringQueueAtomically, reconcileAndPersistMissionLifecycle } from "./scripts/intelligence-test-authoring-executor.mjs";
+          import { reconcileTestAuthoringMissionStatuses, validateTestAuthoringCrossStoreState } from "./scripts/intelligence-test-authoring-queue-bridge.mjs";
+          const queuePath = "intelligence/github-native/test-authoring/queue.json";
+          const missionPath = "intelligence/self-evolution/missions.json";
+          const queue = JSON.parse(readFileSync(queuePath, "utf8"));
+          const item = queue.missions.find(candidate => candidate?.missionId === process.env.CLAIMED_MISSION_ID);
+          if (!item || item.status !== "leased") throw new Error("uncheckpointed_claim_not_found_or_changed");
+          if (!rollbackUnpublishedTestAuthoringClaim(queue, item, { runId: process.env.CLAIM_RUN_ID })) {
+            throw new Error("uncheckpointed_claim_rollback_rejected");
+          }
+          const missions = JSON.parse(readFileSync(missionPath, "utf8"));
+          const baseSha = process.env.GITHUB_SHA.toLowerCase();
+          reconcileTestAuthoringMissionStatuses(missions, queue, new Date().toISOString(), baseSha);
+          const consistency = validateTestAuthoringCrossStoreState(missions, queue);
+          if (!consistency.valid) throw new Error(consistency.reason);
+          persistTestAuthoringQueueAtomically(queuePath, queue);
+          reconcileAndPersistMissionLifecycle({ queuePath, missionStatePath: missionPath, queue, currentBaseSha: baseSha });
+          console.log("Uncheckpointed lease rolled back to queued.");
+          NODE
+
       - name: Resume only the durably checkpointed mission
         id: execute
         if: github.event_name == 'pull_request' || steps.checkpoint.outcome == 'success'
