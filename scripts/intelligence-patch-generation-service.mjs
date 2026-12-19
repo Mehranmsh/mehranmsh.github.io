@@ -298,20 +298,6 @@ export function validateGeneratedTestContent({ content, source, sourcePath, targ
   return { ok: true, importSpecifier, sourceAccessMode: sourceHasExports ? "module_import" : "static_source_read" };
 }
 
-function buildNewTestFilePrompt({ baseSha, objective, source, sourcePath, targetPath }) {");
-    const sourceImport = new RegExp("^\\\\s*import\\\\s+[^;\\\\n]+\\\\s+from\\\\s*(['\\"])"+escapedSpecifier+"\\\\1\\\\s*;?\\\\s*$", "m");
-    if (!sourceImport.test(content)) {
-      return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "exact_relative_source_import_required" } };
-    }
-  } else {
-    const urlPattern = new RegExp("new\\\\s+URL\\\\(\\\\s*(['\\"])"+importSpecifier.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\function buildNewTestFilePrompt({ baseSha, objective, source, sourcePath, targetPath }) {")+"\\\\1\\\\s*,\\\\s*import\\\\.meta\\\\.url\\\\s*\\\\)");
-    if (!/^\\s*import\\s+\\{\\s*readFileSync\\s*\\}\\s+from\\s*(['"])node:fs\\1\\s*;?\\s*$/m.test(content) || !urlPattern.test(content)) {
-      return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "static_source_read_contract_required" } };
-    }
-  }
-  return { ok: true, importSpecifier, sourceAccessMode: sourceHasExports ? "module_import" : "static_source_read" };
-}
-
 function buildNewTestFilePrompt({ baseSha, objective, source, sourcePath, targetPath }) {
   if (typeof source !== "string" || !source.trim() || new TextEncoder().encode(source).byteLength > MAX_SOURCE_BYTES) return fail("invalid_source");
   const context = buildBoundedPatchSourceContext({ source, objective });
