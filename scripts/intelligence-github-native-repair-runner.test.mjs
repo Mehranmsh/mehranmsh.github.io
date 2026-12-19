@@ -396,7 +396,7 @@ test("selects offline syntax validators for each enabled target language", () =>
   assert.equal(buildRepairTargetValidationCommand("scripts/app.ts"), null);
   const inlineHtmlCode = "embedded_html_script_syntax_invalid";
   assert.equal(isAllowedGithubNativeRepairTarget("pages/app.html", inlineHtmlCode), true);
-  assert.match(buildRepairTargetValidationCommand("pages/app.html", {
+  assert.equal(buildRepairTargetValidationCommand("pages/app.html", {
     findingCode: inlineHtmlCode, inlineScriptIndex: 2, scriptModule: true
   }), "node --experimental-vm-modules scripts/intelligence-html-inline-script-validator.mjs pages/app.html 2 1");
   assert.equal(buildRepairTargetValidationCommand("pages/app.html", {
