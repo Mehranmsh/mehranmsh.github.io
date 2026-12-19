@@ -826,6 +826,7 @@ test("resolver accepts only exact same-SHA JSON and missing-import evidence", as
       ...(item.missingSpecifier ? { missingSpecifier: item.missingSpecifier } : {}) }];
     const resolved = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
     assert.equal(resolved?.finding_code, item.code);
+    if (item.missingSpecifier) assert.equal(resolved?.missing_specifier, item.missingSpecifier);
     assert.equal(resolved?.targets?.[0]?.source_sha256, item.sourceSha);
     assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, {
       baseSha: "f".repeat(40), findings
