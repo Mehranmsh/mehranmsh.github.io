@@ -343,7 +343,10 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
   const {item,staleMissionIds}=selectNextTestAuthoringMission(queue,baseSha);
   if(!item) {
     persistQueue(queuePath,queue);
-    return {success:true,skipped:true,reason:staleMissionIds.length?"stale_queued_missions_rejected":"no_queued_test_authoring_mission",staleMissionIds};
+    const reason = leaseRecovery.invalidLeaseMissionIds.length ? "invalid_executor_lease_requires_review" :
+      leaseRecovery.activeMissionIds.length ? "executor_lease_still_active" :
+      staleMissionIds.length ? "stale_queued_missions_rejected" : "no_queued_test_authoring_mission";
+    return {success:true,skipped:true,reason,staleMissionIds,leaseRecovery};
   }
   const startedAt=new Date().toISOString();
   let workspace="",tempRoot="",prCreationAttempted=false;
