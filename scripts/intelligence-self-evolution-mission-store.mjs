@@ -42,7 +42,36 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
 
   const state = readSelfEvolutionMissionState(statePath);
   const existing = state.missions.find(item => item.id === selected.id);
-  if (existing) return { recorded: false, duplicate: true, status: existing.status, missionId: existing.id, total: state.missions.length };
+  if (existing) {
+    const transientFailures = new Set([
+      "ai_model_request_failed", "model_request_failed", "model_output_not_json",
+      "ai_provider_error", "ai_worker_unreachable",
+      "isolated_new_test_not_verified_pass", "isolated_test_suite_not_verified_pass"
+    ]);
+    const retryError = String(existing.queueLastError || existing.lastError || "").split(":", 1)[0];
+    const retryCount = Number.isSafeInteger(existing.retryCount) ? existing.retryCount : 0;
+    if (existing.status === "failed" && status === "awaiting_ai_quota" &&
+        transientFailures.has(retryError) && retryCount < 1) {
+      existing.status = "awaiting_ai_quota";
+      delete existing.queueStatus;
+      delete existing.queueLastError;
+      delete existing.queueUpdatedAt;
+      existing.retryPreparedAt = recordedAt;
+      state.updatedAt = recordedAt;
+      const output = { schemaVersion: SELF_EVOLUTION_STATE_SCHEMA, updatedAt: recordedAt, missions: state.missions };
+      mkdirSync(dirname(statePath), { recursive: true });
+      const temporaryDir = mkdtempSync(statePath + ".tmp-");
+      const temporaryPath = temporaryDir + "/missions.json";
+      try {
+        writeFileSync(temporaryPath, JSON.stringify(output, null, 2) + "\n", { flag: "wx" });
+        renameSync(temporaryPath, statePath);
+      } finally {
+        rmSync(temporaryDir, { recursive: true, force: true });
+      }
+      return { recorded: true, retried: true, missionId: existing.id, status: existing.status, total: state.missions.length };
+    }
+    return { recorded: false, duplicate: true, status: existing.status, missionId: existing.id, total: state.missions.length };
+  }
 
   const mission = {
     id: selected.id,
