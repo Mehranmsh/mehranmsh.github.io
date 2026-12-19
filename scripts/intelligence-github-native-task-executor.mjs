@@ -523,7 +523,7 @@ export function executeGithubNativeTask(task) {
               status: syntaxError ? "confirmed" :
                 syntax.status === 0 ? "not_reproduced" : "inconclusive",
               checks: [{
-                path: candidate.path, findingCode: codes[0],
+                path: candidate.path + "#inline-script-" + scriptIndex, findingCode: codes[0],
                 inlineScriptIndex: scriptIndex, inlineScriptSha256: script.sourceSha256,
                 scriptModule: moduleScript, sourceSha256,
                 passed: syntaxError, syntaxError,
