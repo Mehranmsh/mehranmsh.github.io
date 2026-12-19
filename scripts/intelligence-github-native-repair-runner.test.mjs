@@ -152,8 +152,8 @@ test("resumes PR creation from a durable checkpoint after the repair branch was 
     execFileSync("git", ["-C", repo, "commit", "-m", "base"], { stdio: "ignore" });
     const baseSha = execFileSync("git", ["-C", repo, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
     const branchName = "intelligence/github-native-recovery-test";
-    writeFileSync(join(repo, "repair.js"), "export const repaired = true;\n");
-    execFileSync("git", ["-C", repo, "add", "repair.js"]);
+    writeFileSync(join(repo, "scripts/repaired.js"), "export const repaired = true;\n");
+    execFileSync("git", ["-C", repo, "add", "scripts/repaired.js"]);
     execFileSync("git", ["-C", repo, "commit", "-m", "repair"], { stdio: "ignore" });
     const branchSha = execFileSync("git", ["-C", repo, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
     execFileSync("git", ["-C", repo, "remote", "add", "origin", remote]);
