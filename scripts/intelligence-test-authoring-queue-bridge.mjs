@@ -85,6 +85,33 @@ export function reconcileTestAuthoringMissionStatuses(missionState, queue, recon
       changed++;
       continue;
     }
+    // An invalid lease cannot pass the executor's lease fence. Release it only
+    // when the queue record's immutable identity exactly matches durable mission
+    // state; otherwise retain quarantine and fail closed.
+    if (record.status === "leased") {
+      const startedAt = Date.parse(record.leaseStartedAt || "");
+      const expiresAt = Date.parse(record.leaseExpiresAt || "");
+      const validLeaseEvidence = typeof record.leaseToken === "string" && record.leaseToken.length >= 20 &&
+        typeof record.leaseRunId === "string" && !!record.leaseRunId &&
+        Number.isFinite(startedAt) && Number.isFinite(expiresAt) && expiresAt > startedAt &&
+        /^[a-f0-9]{40}$/.test(String(record.baseSha || ""));
+      const identityMatches = record.backlogId === mission.backlogId &&
+        record.baseSha === mission.baseSha && record.targetPath === mission.targetPath &&
+        /^[a-f0-9]{40}$/.test(String(mission.baseSha || ""));
+      if (!validLeaseEvidence && identityMatches && !TERMINAL_STATUSES.has(mission.status)) {
+        record.status = "queued";
+        record.leaseToken = null;
+        record.leaseRunId = null;
+        record.leaseStartedAt = null;
+        record.leaseExpiresAt = null;
+        record.reconciliationRequired = false;
+        record.lastReconcileError = null;
+        record.lastError = "invalid_lease_recovered_to_queue";
+        record.recoveredInvalidLeaseAt = reconciledAt;
+        record.updatedAt = reconciledAt;
+        queue.updatedAt = reconciledAt;
+      }
+    }
     // A terminal mission is authoritative over any stale executor record.
     // This retires failed/leased/awaiting_merge remnants when a plan was superseded,
     // while active missions still inherit terminal execution outcomes below.
