@@ -30,7 +30,7 @@ test("persists PR lifecycle reconciliation to both queue and self-evolution miss
     }]};
     writeFileSync(queuePath, JSON.stringify(queue));
     writeFileSync(missionStatePath, JSON.stringify(missionState));
-    const result = reconcileAndPersistMissionLifecycle({queuePath, missionStatePath, queue});
+    const result = reconcileAndPersistMissionLifecycle({queuePath, missionStatePath, queue, currentBaseSha: SHA});
     const savedQueue = JSON.parse(readFileSync(queuePath, "utf8"));
     const savedMissions = JSON.parse(readFileSync(missionStatePath, "utf8"));
     assert.equal(result.consistency.valid, true);
@@ -39,6 +39,40 @@ test("persists PR lifecycle reconciliation to both queue and self-evolution miss
     assert.equal(savedQueue.missions.length, 0);
     assert.equal(savedQueue.history[0].missionId, missionId);
     assert.equal(savedQueue.history[0].status, "completed");
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
+
+
+test("retries a same-base transient authoring failure during lifecycle reconciliation", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-lifecycle-retry-"));
+  try {
+    const queuePath = join(root, "queue.json");
+    const missionStatePath = join(root, "missions.json");
+    const missionId = "evolution-abcdef0123456789";
+    const backlogId = "test_coverage_abcdef012345";
+    const targetPath = "scripts/example.test.mjs";
+    const queue = {schemaVersion: 1, missions: [], history: [{
+      missionId, backlogId, baseSha: SHA, targetPath,
+      status: "failed", lastError: "generated_test_contract_invalid",
+      attempts: 1
+    }]};
+    const missionState = {schemaVersion: 1, missions: [{
+      id: missionId, backlogId, baseSha: SHA, targetPath,
+      status: "awaiting_ai_quota", lane: "ai_assisted",
+      requiresAI: true, executable: false
+    }]};
+    writeFileSync(queuePath, JSON.stringify(queue));
+    writeFileSync(missionStatePath, JSON.stringify(missionState));
+    reconcileAndPersistMissionLifecycle({queuePath, missionStatePath, queue, currentBaseSha: SHA});
+    const savedQueue = JSON.parse(readFileSync(queuePath, "utf8"));
+    const savedMissions = JSON.parse(readFileSync(missionStatePath, "utf8"));
+    assert.equal(savedMissions.missions[0].retryCount, 1);
+    assert.equal(savedMissions.missions[0].status, "awaiting_ai_quota");
+    assert.equal(savedMissions.missions[0].queueStatus, undefined);
+    assert.equal(savedQueue.missions.length, 0);
+    assert.equal(savedQueue.history.length, 0);
   } finally {
     rmSync(root, {recursive: true, force: true});
   }
