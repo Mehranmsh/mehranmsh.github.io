@@ -95,12 +95,29 @@ export function reconcileTestAuthoringMissionStatuses(missionState, queue, recon
   return { changed, matched: byId.size };
 }
 
+export function validateTestAuthoringQueueIdentityUniqueness(queue) {
+  if (!queue || queue.schemaVersion !== 1 || !Array.isArray(queue.missions) ||
+      (queue.history !== undefined && !Array.isArray(queue.history))) {
+    return { valid: false, reason: "test_authoring_queue_invalid" };
+  }
+  const seen = new Set();
+  for (const record of [...queue.missions, ...(queue.history || [])]) {
+    if (!record || typeof record.missionId !== "string" || !record.missionId || seen.has(record.missionId)) {
+      return { valid: false, reason: "test_authoring_duplicate_or_invalid_queue_id" };
+    }
+    seen.add(record.missionId);
+  }
+  return { valid: true };
+}
+
 export function validateTestAuthoringCrossStoreState(missionState, queue) {
   if (!missionState || missionState.schemaVersion !== 1 || !Array.isArray(missionState.missions) ||
       !queue || queue.schemaVersion !== 1 || !Array.isArray(queue.missions) ||
       (queue.history !== undefined && !Array.isArray(queue.history))) {
     return { valid: false, reason: "test_authoring_cross_store_state_invalid" };
   }
+  const identityCheck = validateTestAuthoringQueueIdentityUniqueness(queue);
+  if (!identityCheck.valid) return identityCheck;
   const records = [...(queue.history || []), ...queue.missions];
   const byId = new Map();
   for (const record of records) {
@@ -145,6 +162,8 @@ export function readTestAuthoringQueue(queuePath) {
       (state.history !== undefined && (!Array.isArray(state.history) || state.history.length > MAX_HISTORY_ITEMS))) {
     throw new Error("test_authoring_queue_invalid");
   }
+  const identityCheck = validateTestAuthoringQueueIdentityUniqueness(state);
+  if (!identityCheck.valid) throw new Error(identityCheck.reason);
   compactTestAuthoringQueue(state);
   if (state.missions.length > MAX_QUEUE_ITEMS) throw new Error("test_authoring_active_queue_full");
   return state;
