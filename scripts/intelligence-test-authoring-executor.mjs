@@ -10,7 +10,7 @@ import { join, sep } from "node:path";
 import { generateGithubNativeAIProposal } from "./intelligence-github-native-ai-transport.mjs";
 import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
-import { compactTestAuthoringQueue, persistSelfEvolutionMissionStateAtomically, persistTestAuthoringQueueAtomically, reconcileTestAuthoringMissionStatuses, validateTestAuthoringCrossStoreState } from "./intelligence-test-authoring-queue-bridge.mjs";
+import { compactTestAuthoringQueue, persistSelfEvolutionMissionStateAtomically, persistTestAuthoringQueueAtomically, reconcileTestAuthoringMissionStatuses, validateTestAuthoringCrossStoreState, validateTestAuthoringQueueIdentityUniqueness } from "./intelligence-test-authoring-queue-bridge.mjs";
 import { validateNewTestFileDiff } from "./intelligence-patch-generation-service.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 
@@ -27,6 +27,8 @@ function readQueue(path) {
   const value=JSON.parse(readFileSync(path,"utf8"));
   if(!value||value.schemaVersion!==1||!Array.isArray(value.missions)||value.missions.length>350||
     (value.history!==undefined&&(!Array.isArray(value.history)||value.history.length>250))) throw new Error("test_authoring_queue_invalid");
+  const identityCheck = validateTestAuthoringQueueIdentityUniqueness(value);
+  if (!identityCheck.valid) throw new Error(identityCheck.reason);
   compactTestAuthoringQueue(value);
   if(value.missions.length>100) throw new Error("test_authoring_active_queue_full");
   return value;
