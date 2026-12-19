@@ -284,7 +284,17 @@ export function enqueueGithubNativeTask(input) {
           };
           delete retry.result;
           delete retry.finished_at;
-          writeAtomic(queuedPath, retry);
+          try {
+            writeAtomicExclusive(queuedPath, retry);
+          } catch (error) {
+            if (error?.code !== "EEXIST") throw error;
+            const winner = readJson(queuedPath);
+            if (winner.id !== existing.id || winner.idempotency_key !== existing.idempotency_key ||
+                winner.status !== "queued") {
+              return { created: false, duplicate: true, taskId: existing.id,
+                status: "recovery_conflict", path: queuedPath };
+            }
+          }
           unlinkSync(path);
           return { created: true, duplicate: false, retried: true, taskId: existing.id, status: "queued", path: queuedPath };
         }
@@ -293,8 +303,16 @@ export function enqueueGithubNativeTask(input) {
     }
   }
   const path = join(dir("queued"), task.id + ".json");
-  if (existsSync(path)) throw new Error("task_id_conflict");
-  writeAtomic(path, task);
+  try {
+    writeAtomicExclusive(path, task);
+  } catch (error) {
+    if (error?.code !== "EEXIST") throw error;
+    const winner = readJson(path);
+    if (winner.id === task.id && winner.idempotency_key === task.idempotency_key) {
+      return { created: false, duplicate: true, taskId: winner.id, status: winner.status, path };
+    }
+    throw new Error("task_id_conflict");
+  }
   return { created: true, duplicate: false, taskId: task.id, status: "queued", path };
 }
 
@@ -336,7 +354,22 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
     // Publish a complete, valid destination atomically before retiring the
     // lease. If interrupted between these operations, the next recovery pass
     // recognizes the matching destination and removes the stale lease copy.
-    writeAtomic(destination, next);
+    try {
+      writeAtomicExclusive(destination, next);
+    } catch (error) {
+      if (error?.code !== "EEXIST") throw error;
+      const winner = readJson(destination);
+      if (winner.id !== task.id || winner.idempotency_key !== task.idempotency_key ||
+          ![nextStatus, "queued", "completed", "failed"].includes(winner.status)) {
+        recovered.push({ taskId: task.id, status: "recovery_conflict" });
+        continue;
+      }
+      if (["completed", "failed"].includes(winner.status)) {
+        unlinkSync(path);
+        recovered.push({ taskId: task.id, status: winner.status });
+        continue;
+      }
+    }
     unlinkSync(path);
     recovered.push({ taskId: task.id, status: nextStatus });
   }
