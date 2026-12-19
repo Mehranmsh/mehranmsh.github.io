@@ -639,10 +639,16 @@ function validateRepairCheckpoint(entry, checkpoint) {
       typeof checkpoint.branch !== "string" || checkpoint.branch !== expectedBranch ||
       !/^intelligence\/github-native-[a-z0-9-]{1,48}$/.test(checkpoint.branch) ||
       !/^[a-f0-9]{40}$/.test(String(checkpoint.base_sha || "")) ||
+      (typeof entry.mission?.base_sha === "string" && checkpoint.base_sha !== entry.mission.base_sha) ||
       !/^[a-f0-9]{40}$/.test(String(checkpoint.branch_commit_sha || "")) ||
       !Array.isArray(checkpoint.target_paths) || checkpoint.target_paths.length < 1 ||
       checkpoint.target_paths.length > 4 ||
       !checkpoint.target_paths.every(path => isAllowedGithubNativeRepairTarget(path, entry.mission?.diagnostic_verification?.finding_code)) ||
+      (Array.isArray(entry.mission?.scope?.patch_target_paths) &&
+        (checkpoint.target_paths.length !== entry.mission.scope.patch_target_paths.length ||
+         checkpoint.target_paths.some((path, index) => path !== entry.mission.scope.patch_target_paths[index]))) ||
+      (typeof entry.mission?.scope?.patch_target_path === "string" &&
+        (checkpoint.target_paths.length !== 1 || checkpoint.target_paths[0] !== entry.mission.scope.patch_target_path)) ||
       typeof checkpoint.summary !== "string" || !checkpoint.summary ||
       !Number.isSafeInteger(checkpoint.tests_passed) || checkpoint.tests_passed < 1) {
     throw new Error("repair_checkpoint_invalid");
