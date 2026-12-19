@@ -161,9 +161,16 @@ export function validateTestAuthoringCrossStoreState(missionState, queue) {
     }
     byId.set(record.missionId, record);
   }
+  const missionById = new Map(missionState.missions.map(mission => [mission.id, mission]));
   for (const record of queue.missions) {
-    if (!missionIds.has(record.missionId)) {
-      return { valid: false, reason: "test_authoring_active_queue_orphan", missionId: record.missionId };
+    const mission = missionById.get(record?.missionId);
+    if (!mission) {
+      return { valid: false, reason: "test_authoring_active_queue_orphan", missionId: record?.missionId };
+    }
+    if (record.backlogId !== mission.backlogId ||
+        record.baseSha !== mission.baseSha ||
+        record.targetPath !== mission.targetPath) {
+      return { valid: false, reason: "test_authoring_active_queue_identity_mismatch", missionId: record.missionId };
     }
   }
   for (const mission of missionState.missions) {
