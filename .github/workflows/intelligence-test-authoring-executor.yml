@@ -214,7 +214,8 @@ jobs:
             throw new Error("uncheckpointed_claim_rollback_rejected");
           }
           const missions = JSON.parse(readFileSync(missionPath, "utf8"));
-          const baseSha = process.env.GITHUB_SHA.toLowerCase();
+          const baseSha = String(item.baseSha || "").toLowerCase();
+          if (!/^[a-f0-9]{40}$/.test(baseSha)) throw new Error("uncheckpointed_claim_base_sha_invalid");
           reconcileTestAuthoringMissionStatuses(missions, queue, new Date().toISOString(), baseSha);
           const consistency = validateTestAuthoringCrossStoreState(missions, queue);
           if (!consistency.valid) throw new Error(consistency.reason);
