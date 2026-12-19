@@ -374,7 +374,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
   });
   if (reconcileOnly === true) {
     if (missionStatePath) {
-      reconcileAndPersistMissionLifecycle({queuePath,missionStatePath,queue});
+      reconcileAndPersistMissionLifecycle({queuePath,missionStatePath,queue,currentBaseSha:baseSha});
     } else {
       persistLifecycle();
     }
