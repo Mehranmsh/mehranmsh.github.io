@@ -230,6 +230,10 @@ test("validates cross-store mission and queue status consistency", () => {
   active.status = "leased";
   queue.missions[0] = {missionId: active.id, status: "leased", baseSha: "a".repeat(40), leaseToken: "lease-token-value-123456", leaseRunId: "run-123", leaseStartedAt: "2026-12-19T00:00:00.000Z", leaseExpiresAt: "2026-12-19T00:35:00.000Z"};
   assert.deepEqual(validateTestAuthoringCrossStoreState({schemaVersion: 1, missions: [active]}, queue), {valid: true});
+  active.status = "queued";
+  assert.equal(validateTestAuthoringCrossStoreState({schemaVersion: 1, missions: [active]}, queue).reason,
+    "test_authoring_active_mission_queue_mismatch");
+  active.status = "leased";
   queue.missions[0].leaseToken = "";
   assert.equal(validateTestAuthoringCrossStoreState({schemaVersion: 1, missions: [active]}, queue).reason,
     "test_authoring_lease_evidence_invalid");
