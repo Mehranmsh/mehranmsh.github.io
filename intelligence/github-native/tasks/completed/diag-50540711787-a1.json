@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "id": "diag-50540711787-a1",
+  "idempotency_key": "diagnostic-inspection:50540711787:attempt:1",
+  "title": "Inspect deterministic repair batch 1 of 1",
+  "objective": "Inspect exact allowlisted diagnostic targets and preserve provenance at the exact base SHA.",
+  "action_type": "diagnostic_finding_inspection",
+  "payload": {
+    "paths": [
+      "scripts/intelligence-github-native-tick.mjs"
+    ],
+    "diagnostic": {
+      "rootCauseKey": "finding:single_standalone_console_warn",
+      "findingCodes": [
+        "single_standalone_console_warn"
+      ],
+      "severity": "medium",
+      "targetPath": "scripts/intelligence-github-native-tick.mjs",
+      "digest": "3007e336fac100e3b7486e1a115e115d3c11708b56b06a0393486ffe81a0152e"
+    }
+  },
+  "base_sha": "9005520a49f1434510f38bca8cff84013c9ac470",
+  "requires_ai": false,
+  "requires_d1": false,
+  "created_at": "2026-12-19T21:24:14.276Z",
+  "status": "completed",
+  "attempts": 1,
+  "max_attempts": 2,
+  "lease_token": null,
+  "lease_started_at": "2026-12-19T21:24:14.540Z",
+  "lease_expires_at": null,
+  "result": {
+    "success": true,
+    "evidence": {
+      "verified": true,
+      "baseSha": "9005520a49f1434510f38bca8cff84013c9ac470",
+      "diagnostic": {
+        "rootCauseKey": "finding:single_standalone_console_warn",
+        "findingCodes": [
+          "single_standalone_console_warn"
+        ],
+        "severity": "medium",
+        "targetPath": "scripts/intelligence-github-native-tick.mjs",
+        "digest": "3007e336fac100e3b7486e1a115e115d3c11708b56b06a0393486ffe81a0152e"
+      },
+      "verification": {
+        "status": "confirmed",
+        "checks": [
+          {
+            "path": "scripts/intelligence-github-native-tick.mjs",
+            "ruleId": "remove-standalone-console-warn-v1",
+            "matchedCount": 1,
+            "sourceSha256": "0577d6c351472291193edb6075977d7e6f2d16aab8d0b41dc2a4992e7c3cc448",
+            "passed": true
+          }
+        ]
+      },
+      "files": [
+        {
+          "path": "scripts/intelligence-github-native-tick.mjs",
+          "bytes": 129718,
+          "lines": 2467,
+          "sha256": "0577d6c351472291193edb6075977d7e6f2d16aab8d0b41dc2a4992e7c3cc448"
+        }
+      ],
+      "total_files": 1,
+      "total_bytes": 129718
+    }
+  },
+  "finished_at": "2026-12-19T21:24:14.552Z"
+}

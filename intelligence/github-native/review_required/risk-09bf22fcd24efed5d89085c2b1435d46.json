@@ -5,9 +5,9 @@
   "risk_code": "legacy_worker_d1_binding_configured",
   "source_path": "wrangler.jsonc",
   "first_seen_at": "2026-12-19T18:28:18.263Z",
-  "last_seen_at": "2026-12-19T20:39:14.383Z",
-  "occurrences": 5,
-  "latest_base_sha": "2cae9e1848515ae8928e75839e25f46a999feaee",
+  "last_seen_at": "2026-12-19T21:24:14.454Z",
+  "occurrences": 6,
+  "latest_base_sha": "9005520a49f1434510f38bca8cff84013c9ac470",
   "evidence": [
     {
       "base_sha": "ddb5266bce360ea755642b4a6b593865df9c71bb",
@@ -52,6 +52,16 @@
     {
       "base_sha": "2cae9e1848515ae8928e75839e25f46a999feaee",
       "observed_at": "2026-12-19T20:39:14.383Z",
+      "confirmed_d1_use": false,
+      "scheduling_disabled": false,
+      "trigger_activation_unknown": false,
+      "schedule": [],
+      "handler_modes": [],
+      "detail": "A legacy Cloudflare D1 binding remains configured. Its presence does not prove quota consumption, but it is an active configuration dependency that must be retired or explicitly isolated."
+    },
+    {
+      "base_sha": "9005520a49f1434510f38bca8cff84013c9ac470",
+      "observed_at": "2026-12-19T21:24:14.454Z",
       "confirmed_d1_use": false,
       "scheduling_disabled": false,
       "trigger_activation_unknown": false,
