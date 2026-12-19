@@ -1783,8 +1783,8 @@ export function observeGithubNativeFindings() {
 
   const runnerPath = "scripts/intelligence-github-native-repair-runner.mjs";
   const runner = existsSync(runnerPath) ? readFileSync(runnerPath, "utf8") : "";
-  const testCommandIndex = runner.indexOf("node --test --test-reporter=tap");
-  const pullRequestCommandIndex = runner.indexOf('"pr", "create"');
+  const testCommandIndex = runner.indexOf("const test = run(DOCKER");
+  const pullRequestCommandIndex = runner.indexOf("const prUrl = createOrFindRepairPullRequest(");
   const isolationChecks = [
     { name: "network_disabled", passed: runner.includes('"--network", "none"') },
     { name: "read_only_container", passed: runner.includes('"--read-only"') },
