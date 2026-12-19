@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { buildPatchGenerationPrompt, buildBoundedPatchSourceContext, validateGeneratedPatch, MAX_PATCH_GENERATION_INPUT_CHARS } from "./intelligence-patch-generation.mjs";
 import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, validatePatchProposal } from "./intelligence-patch-policy.mjs";
 import { validateCreateFileProposal } from "./intelligence-create-file-contract.mjs";
@@ -10,6 +11,10 @@ const REPOSITORY = "Mehranmsh/mehranmsh.github.io";
 
 const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const MAX_SOURCE_BYTES = 128 * 1024;
+
+async function digestText(value) {
+  return createHash("sha256").update(String(value), "utf8").digest("hex");
+}
 
 function fail(code) {
   return { ok: false, code };
