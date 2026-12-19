@@ -62,6 +62,7 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
       existing.retryCount = retryCount + 1;
       delete existing.queueStatus;
       delete existing.queueLastError;
+      delete existing.queueLastDiagnostics;
       delete existing.queueUpdatedAt;
       existing.retryPreparedAt = recordedAt;
       state.updatedAt = recordedAt;
