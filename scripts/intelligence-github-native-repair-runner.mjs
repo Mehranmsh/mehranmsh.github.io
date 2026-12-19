@@ -308,6 +308,7 @@ export function isBoundedGithubNativeRepairMission(mission) {
         aiVerifiedFindingCodes.has(target?.finding_code);
       return target?.target_path === targetPaths[index] &&
         typeof target?.finding_code === "string" &&
+        target.finding_code === verification?.finding_code &&
         (hasDeterministicRule || isVerifiedAiFinding) &&
         /^[a-f0-9]{64}$/.test(String(target?.source_sha256 || "")) &&
         mission?.findings?.some(finding =>
