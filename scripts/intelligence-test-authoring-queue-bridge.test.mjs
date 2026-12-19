@@ -128,7 +128,7 @@ test("terminal history prevents duplicate promotion while active capacity remain
 
 
 test("reconciles failed queue history into self-evolution state and prevents stale re-enqueue", () => withQueue(path => {
-  const prior = mission();
+  const prior = mission({retryCount: 1});
   const state = {schemaVersion: 1, missions: [prior]};
   writeFileSync(path, JSON.stringify({schemaVersion: 1, missions: [], history: [{
     missionId: prior.id, backlogId: prior.backlogId, baseSha: prior.baseSha, targetPath: prior.targetPath, status: "failed",
