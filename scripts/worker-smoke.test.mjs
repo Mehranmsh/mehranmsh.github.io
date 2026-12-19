@@ -166,6 +166,7 @@ const patchGenerationServiceUrl = moduleUrl(patchGenerationServiceSource
   .replace('from "./intelligence-patch-generation.mjs"', `from "${patchGenerationPromptUrl}"`)
   .replace('from "./intelligence-patch-artifact.mjs"', `from "${artifactUrl}"`)
   .replace('from "./intelligence-patch-policy.mjs"', `from "${policyUrl}"`)
+  .replace('from "./intelligence-create-file-contract.mjs"', `from "${createFileContractUrl}"`)
   .replace('from "./intelligence-deterministic-repair.mjs"', `from "${deterministicRepairUrl}"`)
 );
 const patchStoreTestUrl = moduleUrl(`
