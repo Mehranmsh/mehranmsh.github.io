@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recordSelfEvolutionMissionPlan, readSelfEvolutionMissionState } from "./intelligence-self-evolution-mission-store.mjs";
@@ -103,6 +103,26 @@ test("supersedes an active mission when the same backlog item is replanned for a
     assert.equal(missions[0].supersededAt, "2026-12-12T01:00:00.000Z");
     assert.equal(missions[1].status, "awaiting_ai_quota");
     assert.equal(missions[1].baseSha, "c".repeat(40));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+
+
+test("supersedes a queued mission when its backlog item is replanned for a new base SHA", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-queued-supersede-"));
+  try {
+    const path = join(root, "missions.json");
+    recordSelfEvolutionMissionPlan({ assessment: fixture("ai_assisted", "evolution-3333333333333333"), statePath: path });
+    const state = readSelfEvolutionMissionState(path);
+    state.missions[0].status = "queued";
+    writeFileSync(path, JSON.stringify(state, null, 2) + "\\n");
+    const next = fixture("ai_assisted", "evolution-4444444444444444");
+    next.missionPlan.selected.baseSha = "c".repeat(40);
+    recordSelfEvolutionMissionPlan({ assessment: next, statePath: path, recordedAt: "2026-12-12T02:00:00.000Z" });
+    const missions = readSelfEvolutionMissionState(path).missions;
+    assert.equal(missions[0].status, "superseded");
+    assert.equal(missions[0].supersededAt, "2026-12-12T02:00:00.000Z");
+    assert.equal(missions[1].status, "awaiting_ai_quota");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
