@@ -239,6 +239,23 @@ test("preserves bounded executor diagnostics in the durable mission record", () 
   assert.equal(validateTestAuthoringCrossStoreState(state, queue).valid, true);
 });
 
+
+test("clears prior diagnostics when a same-base retry is prepared", () => {
+  const original = mission({status: "awaiting_ai_quota", retryCount: 0, queueLastDiagnostics: {stage: "old_attempt"}});
+  const state = {schemaVersion: 1, missions: [original]};
+  const queue = {schemaVersion: 1, missions: [], history: [{
+    missionId: original.id, backlogId: original.backlogId, baseSha: SHA,
+    targetPath: original.targetPath, status: "failed",
+    lastError: "generated_test_contract_invalid",
+    lastDiagnostics: {stage: "old_attempt", reason: "invalid_import"}
+  }]};
+  reconcileTestAuthoringMissionStatuses(state, queue, "2026-12-19T03:00:00.000Z", SHA);
+  assert.equal(original.retryCount, 1);
+  assert.equal(original.queueLastError, undefined);
+  assert.equal(original.queueLastDiagnostics, undefined);
+  assert.equal(queue.history.some(item => item.missionId === original.id), false);
+});
+
 test("failed executor record retires a still-active AI-quota mission", () => {
   const original = mission({status: "awaiting_ai_quota"});
   const state = {schemaVersion: 1, missions: [original]};
