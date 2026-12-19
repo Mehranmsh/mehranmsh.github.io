@@ -194,13 +194,28 @@ test("refuses to retry a transient failure whose immutable mission identity diff
     Object.assign(record, mismatch);
     const queue = {schemaVersion: 1, missions: [], history: [record]};
     assert.throws(
-      () => reconcileTestAuthoringMissionStatuses(state, queue, "2026-12-19T00:00:00.000Z"),
+      () => reconcileTestAuthoringMissionStatuses(state, queue, "2026-12-19T00:00:00.000Z", SHA),
       /test_authoring_retry_identity_mismatch/
     );
     assert.equal(original.status, "awaiting_ai_quota");
     assert.equal(original.retryCount, undefined);
     assert.equal(queue.history.length, 1);
   }
+});
+
+test("does not spend retry budget on a transient failure from a stale base", () => {
+  const original = mission({status: "awaiting_ai_quota", baseSha: "c".repeat(40), retryCount: 0});
+  const state = {schemaVersion: 1, missions: [original]};
+  const queue = {schemaVersion: 1, missions: [], history: [{
+    missionId: original.id, backlogId: original.backlogId, baseSha: original.baseSha,
+    targetPath: original.targetPath, status: "failed",
+    lastError: "isolated_test_suite_not_verified_pass"
+  }]};
+  reconcileTestAuthoringMissionStatuses(state, queue, "2026-12-19T00:00:00.000Z", SHA);
+  assert.equal(original.status, "failed");
+  assert.equal(original.retryCount, 0);
+  assert.equal(queue.history.length, 1);
+  assert.equal(queue.history[0].status, "failed");
 });
 
 test("failed executor record retires a still-active AI-quota mission", () => {
