@@ -129,6 +129,14 @@ jobs:
             fi
             node -e 'const fs=require("node:fs");const p=process.argv[1];const s=fs.statSync(p);if(s.size>1048576)throw Error("state_file_too_large");const v=JSON.parse(fs.readFileSync(p,"utf8"));if(!v||typeof v!=="object"||Array.isArray(v)||!Array.isArray(v.missions))throw Error("invalid_state_json");' "$state_file"
           done
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          import { validateTestAuthoringCrossStoreState } from "./scripts/intelligence-test-authoring-queue-bridge.mjs";
+          const missions = JSON.parse(readFileSync("intelligence/self-evolution/missions.json", "utf8"));
+          const queue = JSON.parse(readFileSync("intelligence/github-native/test-authoring/queue.json", "utf8"));
+          const result = validateTestAuthoringCrossStoreState(missions, queue);
+          if (!result.valid) throw new Error(result.reason);
+          NODE
           git -C "$STATE_WORKTREE" add -- \
             intelligence/self-evolution/missions.json \
             intelligence/github-native/test-authoring/queue.json
