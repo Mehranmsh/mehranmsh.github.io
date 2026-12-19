@@ -70,8 +70,8 @@ test("terminal mission persistence validates matching outcomes and rejects symli
   assert.match(source, /mission_terminal_destination_unreadable/);
   assert.match(source, /mission_terminal_destination_conflict/);
   assert.match(source, /mission_terminal_destination_not_regular/);
-  assert.match(source, /missionTerminalOutcomeMatches\\(existing, outcome, status\\)/);
-  assert.match(source, /existing\\.base_sha !== entry\\.mission\\?\\.base_sha/);
+  assert.match(source, /missionTerminalOutcomeMatches\(existing, outcome, status\)/);
+  assert.match(source, /existing\.base_sha !== entry\.mission\?\.base_sha/);
   assert.match(source, /function ensureSafeMissionStateDirectory/);
   assert.match(source, /mission_state_symlink_component/);
   assert.match(source, /mission_source_not_regular/);
@@ -239,8 +239,8 @@ test("does not stale-retire a repair mission while a pushed branch checkpoint is
 
 test("push recovery uses the shared remote SHA parser for mismatch quarantine", () => {
   const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
-  assert.match(source, /const remoteSha = extractRemoteBranchSha\\(remote\\.stdout\\);/);
-  assert.match(source, /quarantineConflictingRepairPush\\(checkpointEntry,\\s*extractRemoteBranchSha\\(remote\\.stdout\\)\\)/);
+  assert.match(source, /const remoteSha = extractRemoteBranchSha\(remote\.stdout\);/);
+  assert.match(source, /quarantineConflictingRepairPush\(checkpointEntry,\\s*extractRemoteBranchSha\(remote\.stdout\)\)/);
 });
 
 test("extracts the exact remote branch SHA from git ls-remote output", () => {
