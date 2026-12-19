@@ -25,9 +25,28 @@ import {
   validateHtmlControlAccessibleNamePatch,
   reconcileAwaitingMergeMissions,
   buildGithubNativeRepairRunnerResult,
-  validateRepairCommitEvidence
+  validateRepairCommitEvidence,
+  shouldUseGithubNativeRepairAI
 } from "./intelligence-github-native-repair-runner.mjs";
 
+
+test("verified deterministic rule overrides a stale AI-required flag without widening AI scope", () => {
+  const baseSha = "a".repeat(40);
+  const targetPath = "scripts/example.mjs";
+  const currentSources = new Map([[targetPath, "console.warn('confirmed');\\nexport const value = 1;\\n"]]);
+  const mission = {
+    ai_required: true,
+    scope: { deterministic_rule_id: "remove-standalone-console-warn-v1" }
+  };
+  assert.equal(shouldUseGithubNativeRepairAI({ mission, baseSha, targetPaths: [targetPath], currentSources }), false);
+  assert.equal(shouldUseGithubNativeRepairAI({
+    mission: { ...mission, scope: { ...mission.scope, ai_patch_allowed: true } },
+    baseSha, targetPaths: [targetPath], currentSources
+  }), true);
+  assert.equal(shouldUseGithubNativeRepairAI({
+    mission, baseSha, targetPaths: ["scripts/missing.mjs"], currentSources
+  }), true);
+});
 
 test("HTML accessible-name validation accepts explicit, ARIA, and wrapping labels and rejects unnamed controls", () => {
   const original = '<form><input type="text"></form>';
