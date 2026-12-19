@@ -140,10 +140,7 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
     queuedAt
   };
   const next = { schemaVersion: TEST_AUTHORING_QUEUE_SCHEMA, updatedAt: queuedAt, missions: [...queue.missions, item], history: queue.history || [] };
-  mkdirSync(dirname(queuePath), { recursive: true });
-  const temporaryPath = queuePath + ".tmp";
-  writeFileSync(temporaryPath, JSON.stringify(next, null, 2) + "\n");
-  renameSync(temporaryPath, queuePath);
+  persistTestAuthoringQueue(queuePath, next);
   return { enqueued: true, missionId: item.missionId, targetPath: item.targetPath, queued: next.missions.length };
 }
 
