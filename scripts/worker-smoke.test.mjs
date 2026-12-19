@@ -146,10 +146,19 @@ const patchStoreUrl = moduleUrl(patchStoreSource.replace(
   'from "./intelligence-patch-artifact.mjs"',
   `from "${artifactUrl}"`
 ));
-const patchGenerationPromptUrl = moduleUrl(patchGenerationPromptSource.replace(
+const createFileContractSource = await readFile(new URL("./intelligence-create-file-contract.mjs", import.meta.url), "utf8");
+const createFileContractUrl = moduleUrl(createFileContractSource.replace(
   'from "./intelligence-patch-policy.mjs"',
   `from "${policyUrl}"`
 ));
+const patchApplySource = (await readFile(new URL("./intelligence-patch-apply.mjs", import.meta.url), "utf8"))
+  .replace('from "./intelligence-patch-policy.mjs"', `from "${policyUrl}"`)
+  .replace('from "./intelligence-create-file-contract.mjs"', `from "${createFileContractUrl}"`);
+const patchApplyUrl = moduleUrl(patchApplySource);
+const patchGenerationPromptUrl = moduleUrl(patchGenerationPromptSource
+  .replace('from "./intelligence-patch-apply.mjs"', `from "${patchApplyUrl}"`)
+  .replace('from "./intelligence-patch-policy.mjs"', `from "${policyUrl}"`)
+);
 const deterministicRepairUrl = moduleUrl(deterministicRepairSource.replace('from "./intelligence-patch-policy.mjs"', `from "${policyUrl}"`));
 const repairRoutingUrl = moduleUrl(repairRoutingSource.replace('from "./intelligence-deterministic-repair.mjs"', `from "${deterministicRepairUrl}"`));
 const patchGenerationServiceUrl = moduleUrl(patchGenerationServiceSource
