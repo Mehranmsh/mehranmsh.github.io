@@ -150,7 +150,7 @@ function updateItem(queue,item,status,extra={}) {
   Object.assign(item,extra);
   queue.updatedAt=item.updatedAt;
 }
-export function reconcileAndPersistMissionLifecycle({queuePath,missionStatePath,queue}={}) {
+export function reconcileAndPersistMissionLifecycle({queuePath,missionStatePath,queue,currentBaseSha}={}) {
   if (typeof queuePath !== "string" || !queuePath ||
       typeof missionStatePath !== "string" || !missionStatePath ||
       !queue || !Array.isArray(queue.missions)) {
@@ -160,7 +160,7 @@ export function reconcileAndPersistMissionLifecycle({queuePath,missionStatePath,
   if (!missionState || missionState.schemaVersion !== 1 || !Array.isArray(missionState.missions)) {
     throw new Error("self_evolution_mission_state_invalid");
   }
-  const reconciliation = reconcileTestAuthoringMissionStatuses(missionState, queue);
+  const reconciliation = reconcileTestAuthoringMissionStatuses(missionState, queue, new Date().toISOString(), currentBaseSha);
   const consistency = validateTestAuthoringCrossStoreState(missionState, queue);
   if (!consistency.valid) throw new Error(consistency.reason);
   persistTestAuthoringQueueAtomically(queuePath, queue);
@@ -342,14 +342,14 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
   // created just before a runner crash can be missed and recreated on retry.
   const expiredLeaseRecovery = recoverExpiredTestAuthoringLeases(queue);
   const persistLifecycle = () => missionStatePath
-    ? reconcileAndPersistMissionLifecycle({queuePath,missionStatePath,queue})
+    ? reconcileAndPersistMissionLifecycle({queuePath,missionStatePath,queue,currentBaseSha:baseSha})
     : persistQueue(queuePath,queue);
   if (missionStatePath) {
     const missionState = JSON.parse(readFileSync(missionStatePath, "utf8"));
     if (!missionState || missionState.schemaVersion !== 1 || !Array.isArray(missionState.missions)) {
       throw new Error("self_evolution_mission_state_invalid");
     }
-    reconcileTestAuthoringMissionStatuses(missionState, queue);
+    reconcileTestAuthoringMissionStatuses(missionState, queue, new Date().toISOString(), baseSha);
     const consistency = validateTestAuthoringCrossStoreState(missionState, queue);
     if (!consistency.valid) throw new Error(consistency.reason);
     // Persist queue first; if either write fails, fail closed before any mission can be claimed.
@@ -417,7 +417,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       });
       if (missionStatePath) {
         const missionState = JSON.parse(readFileSync(missionStatePath, "utf8"));
-        reconcileTestAuthoringMissionStatuses(missionState, queue);
+        reconcileTestAuthoringMissionStatuses(missionState, queue, new Date().toISOString(), baseSha);
         const consistency = validateTestAuthoringCrossStoreState(missionState, queue);
         if (!consistency.valid) throw new Error(consistency.reason);
         persistTestAuthoringQueueAtomically(queuePath, queue);
