@@ -121,13 +121,19 @@ test("maps active and terminal queue lifecycle states into the matching mission 
   }
 });
 
-test("does not overwrite a superseded mission when a stale queue record remains", () => {
-  const state = {schemaVersion: 1, missions: [mission({status: "superseded"})]};
-  const queue = {missions: [{missionId: state.missions[0].id, status: "failed"}]};
-  const result = reconcileTestAuthoringMissionStatuses(state, queue);
-  assert.equal(result.changed, 1);
-  assert.equal(state.missions[0].status, "superseded");
-  assert.equal(state.missions[0].queueStatus, "failed");
+test("stale queue records cannot alter any terminal mission status", () => {
+  for (const terminalStatus of ["completed", "failed", "superseded"]) {
+    for (const staleStatus of ["queued", "awaiting_merge", "completed", "failed"]) {
+      if (terminalStatus === staleStatus) continue;
+      const original = mission({status: terminalStatus});
+      const state = {schemaVersion: 1, missions: [original]};
+      const queue = {missions: [{missionId: original.id, status: staleStatus}]};
+      const result = reconcileTestAuthoringMissionStatuses(state, queue, "2026-12-19T00:00:00.000Z");
+      assert.equal(result.changed, 0, terminalStatus + " must not be changed by " + staleStatus);
+      assert.equal(state.missions[0].status, terminalStatus);
+      assert.equal(state.missions[0].queueStatus, undefined);
+    }
+  }
 });
 
 
