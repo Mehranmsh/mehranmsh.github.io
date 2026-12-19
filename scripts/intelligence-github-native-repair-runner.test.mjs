@@ -219,7 +219,7 @@ test("does not stale-retire a repair mission while a pushed branch checkpoint is
       targets: [{
         target_path: "scripts/application.mjs",
         finding_code: "standalone_debugger_statement",
-        rule_id: "remove-standalone-debugger",
+        rule_id: "remove-standalone-debugger-v1",
         source_sha256: "e".repeat(64)
       }]
     },
