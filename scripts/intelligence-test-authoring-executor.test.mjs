@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTestContent, buildIsolatedTestDiagnostics, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions } from "./intelligence-test-authoring-executor.mjs";
+import { buildTestContent, buildIsolatedTestDiagnostics, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, validateOrphanBranchEvidence } from "./intelligence-test-authoring-executor.mjs";
 import { compactTestAuthoringQueue } from "./intelligence-test-authoring-queue-bridge.mjs";
 
 const SHA="b".repeat(40);
@@ -171,4 +171,24 @@ test("compacts completed and failed missions into bounded history while retainin
   const queue=compactTestAuthoringQueue({schemaVersion:1,missions:[completed,failed,active],history:[]});
   assert.deepEqual(queue.missions,[active]);
   assert.deepEqual(queue.history,[completed,failed]);
+});
+
+test("accepts only a single-parent orphan branch based exactly on the mission SHA with one additive test target",()=>{
+  const head="c".repeat(40);
+  const diff=["diff --git a/"+PATH+" b/"+PATH,"--- a/"+PATH,"+++ b/"+PATH,
+    "@@ -1,0 +2,1 @@","+test(\\"recovered regression\\",()=>{});",""].join("\\n");
+  const valid=validateOrphanBranchEvidence({baseSha:SHA,targetPath:PATH,branchHead:head,
+    parentShas:[SHA],changedPaths:[PATH],diff});
+  assert.equal(valid.ok,true);
+  assert.equal(valid.headSha,head);
+  assert.equal(validateOrphanBranchEvidence({baseSha:SHA,targetPath:PATH,branchHead:head,
+    parentShas:[],changedPaths:[PATH],diff}).ok,false);
+  assert.equal(validateOrphanBranchEvidence({baseSha:SHA,targetPath:PATH,branchHead:head,
+    parentShas:["a".repeat(40)],changedPaths:[PATH],diff}).ok,false);
+  assert.equal(validateOrphanBranchEvidence({baseSha:SHA,targetPath:PATH,branchHead:head,
+    parentShas:[SHA],changedPaths:[PATH,"worker.js"],diff}).ok,false);
+  assert.equal(validateOrphanBranchEvidence({baseSha:SHA,targetPath:PATH,branchHead:head,
+    parentShas:[SHA],changedPaths:[PATH],diff:diff.replace("+test","-old\\n+test")}).ok,false);
+  assert.equal(validateOrphanBranchEvidence({baseSha:SHA,targetPath:"worker.js",branchHead:head,
+    parentShas:[SHA],changedPaths:["worker.js"],diff}).ok,false);
 });
