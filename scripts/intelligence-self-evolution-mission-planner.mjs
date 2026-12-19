@@ -74,10 +74,13 @@ export function buildExcludedSelfEvolutionBacklogIds(missions = [], currentBaseS
   const transientFailures = new Map();
   for (const mission of missions) {
     if (!mission || typeof mission.backlogId !== "string" || !mission.backlogId) continue;
-    if (mission.baseSha === currentBaseSha && mission.status !== "superseded") {
+    const queueStatus = mission.queueStatus || mission.status;
+    // Same-base active work is excluded, but a failed transient attempt must
+    // remain eligible for its single bounded retry.
+    if (mission.baseSha === currentBaseSha &&
+        ["awaiting_ai_quota", "manual_review", "queued", "leased", "awaiting_merge"].includes(mission.status)) {
       excluded.add(mission.backlogId);
     }
-    const queueStatus = mission.queueStatus || mission.status;
     if (queueStatus === "completed" || mission.status === "completed") {
       excluded.add(mission.backlogId);
       continue;
