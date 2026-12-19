@@ -735,12 +735,12 @@ export function validateRepairCommitEvidence({ baseSha, commitSha, parentShas, c
 
 function verifyRemoteRepairCommit(checkpoint) {
   run("git", ["fetch", "--no-tags", "origin", "refs/heads/" + checkpoint.branch], { timeout: 120000 });
-  const commit = run("git", ["rev-list", "--parents", "-n", "1", "FETCH_HEAD"], { timeout: 30000 }).stdout.trim().split(/\\s+/);
+  const commit = run("git", ["rev-list", "--parents", "-n", "1", "FETCH_HEAD"], { timeout: 30000 }).stdout.trim().split(/\s+/);
   const commitSha = commit[0] || "";
   const parentShas = commit.slice(1);
   const changedPaths = run("git", ["diff-tree", "--no-commit-id", "--name-only", "-r",
     parentShas[0] || checkpoint.base_sha, commitSha], { timeout: 30000 }).stdout
-    .split(/\\r?\\n/).map(path => path.trim()).filter(Boolean);
+    .split(/\r?\n/).map(path => path.trim()).filter(Boolean);
   if (commitSha !== checkpoint.branch_commit_sha ||
       !validateRepairCommitEvidence({
         baseSha: checkpoint.base_sha, commitSha, parentShas,
