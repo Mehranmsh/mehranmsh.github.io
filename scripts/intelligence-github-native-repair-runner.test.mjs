@@ -1284,3 +1284,5 @@ test("create-file target inspection tolerates missing parent paths but rejects e
     rmSync(outside, { recursive: true, force: true });
   }
 });
+
+test("repair recovery checkpoint is bound to the originating mission base and exact targets",()=>{const source=readFileSync(new URL("./intelligence-github-native-repair-runner.mjs",import.meta.url),"utf8");assert.match(source,/checkpoint\.base_sha !== entry\.mission\.base_sha/);assert.match(source,/checkpoint\.target_paths\.length !== entry\.mission\.scope\.patch_target_paths\.length/);assert.match(source,/checkpoint\.target_paths\[0\] !== entry\.mission\.scope\.patch_target_path/);});
