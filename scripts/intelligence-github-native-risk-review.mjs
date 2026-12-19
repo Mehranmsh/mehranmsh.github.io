@@ -84,7 +84,7 @@ const DISPOSITION_RULES = Object.freeze({
   accepted_risk: { from: ["review_required", "acknowledged"] },
   mitigated: { from: ["review_required", "acknowledged"] },
   dismissed: { from: ["review_required", "acknowledged"] },
-  resolved: { from: ["review_required", "acknowledged", "accepted_risk", "mitigated"] }
+  resolved: { from: ["acknowledged", "accepted_risk", "mitigated"] }
 });
 
 export function applyOperationalRiskDisposition({ root = "intelligence/github-native/review_required", riskId, decision, reviewer, expectedBaseSha, rationale, attestationNonce, reviewedAt = new Date().toISOString() } = {}) {
