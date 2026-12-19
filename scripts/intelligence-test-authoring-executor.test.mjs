@@ -305,6 +305,29 @@ test("recovers an expired lease before reconciling a PR created before runner fa
   assert.equal(queue.missions[0].prNumber, 42);
 });
 
+test("clears stale lease credentials when PR reconciliation leaves queued state", () => {
+  const missionId = "evolution-1234567890abcdef";
+  const branch = "intelligence/github-native-" + missionId;
+  const queue = {schemaVersion: 1, missions: [{
+    missionId, baseSha: SHA, status: "queued",
+    leaseToken: "stale-token", leaseRunId: "old-run",
+    leaseStartedAt: "2026-12-18T23:00:00.000Z",
+    leaseExpiresAt: "2026-12-18T23:35:00.000Z"
+  }], history: []};
+  reconcileQueuedPullRequestMissions(queue, {
+    getPullRequestsByHead: head => [{
+      number: 43,
+      url: "https://github.com/Mehranmsh/mehranmsh.github.io/pull/43",
+      state: "OPEN", mergedAt: null, baseRefName: "main",
+      headRefName: head, headRefOid: "d".repeat(40)
+    }]
+  });
+  assert.equal(queue.missions[0].status, "awaiting_merge");
+  assert.equal(queue.missions[0].leaseToken, null);
+  assert.equal(queue.missions[0].leaseRunId, null);
+  assert.equal(queue.missions[0].leaseExpiresAt, null);
+});
+
 test("does not reclaim a live lease or an invalid lease without evidence", () => {
   const now = Date.parse("2026-12-19T00:00:00.000Z");
   const queue = {schemaVersion: 1, missions: [
