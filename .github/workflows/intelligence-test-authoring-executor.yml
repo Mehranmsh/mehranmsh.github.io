@@ -176,6 +176,17 @@ jobs:
           git -C "$STATE_WORKTREE" diff --cached --quiet && { echo "Lease checkpoint produced no durable change." >&2; exit 1; }
           git -C "$STATE_WORKTREE" commit -m "chore(intelligence): checkpoint test-authoring lease"
           git -C "$STATE_WORKTREE" push origin "HEAD:refs/heads/$STATE_BRANCH"
+          git fetch origin "+refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
+          python3 - "$STATE_WORKTREE" <<'PY'
+          import hashlib, subprocess, sys
+          from pathlib import Path
+          worktree = Path(sys.argv[1])
+          for rel in (Path("intelligence/github-native/test-authoring/queue.json"), Path("intelligence/self-evolution/missions.json")):
+              local = hashlib.sha256((worktree / rel).read_bytes()).hexdigest()
+              remote = subprocess.check_output(["git", "show", f"origin/intelligence-state:{rel.as_posix()}"])
+              if hashlib.sha256(remote).hexdigest() != local:
+                  raise SystemExit(f"Checkpoint remote readback mismatch: {rel}")
+          PY
           sha256sum intelligence/github-native/test-authoring/queue.json | cut -d ' ' -f 1 > "$RUNNER_TEMP/test-authoring-executor-baseline/queue.sha256"
           sha256sum intelligence/self-evolution/missions.json | cut -d ' ' -f 1 > "$RUNNER_TEMP/test-authoring-executor-baseline/missions.sha256"
           echo "Durable lease checkpoint confirmed."
