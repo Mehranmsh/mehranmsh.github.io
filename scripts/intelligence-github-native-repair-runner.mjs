@@ -1031,10 +1031,16 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
             baseSha, expectedBaseSha: baseSha, source: currentSource, targetPath,
             summary: proposal.summary, diff: proposal.diff
           }));
+    const batchApplicationMatchesTargets = targetPaths.length === 1 ||
+      (Array.isArray(applied.files) && applied.files.length === targetPaths.length &&
+       applied.files.every((file, index) =>
+         file?.targetPath === targetPaths[index] && typeof file.content === "string" &&
+         file.content !== currentSources.get(targetPaths[index])
+       ));
     if (!applied.ok || (targetPaths.length === 1
         ? typeof applied.content !== "string"
-        : !Array.isArray(applied.files) || applied.files.length !== targetPaths.length)) {
-      throw new Error("validated_patch_application_rejected:" + String(applied.code || "unknown"));
+        : !batchApplicationMatchesTargets)) {
+      throw new Error("validated_patch_application_rejected:" + String(applied.code || "target_alignment_mismatch"));
     }
     if (mission.diagnostic_verification?.finding_code === "html_control_accessible_name_missing") {
       const semantic = validateHtmlControlAccessibleNamePatch(
