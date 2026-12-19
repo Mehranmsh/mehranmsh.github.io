@@ -44,7 +44,7 @@ export function validateCreateFileProposal(input = {}) {
     return fail("reference_source_invalid");
   }
   if (cssImport
-      ? (referenceTag !== "css" || referenceAttribute !== "import" ||
+      ? (referenceKind !== "import" || referenceTag !== "css" || referenceAttribute !== "import" ||
           !Number.isSafeInteger(referenceIndex) || referenceIndex < 1 || referenceIndex > 10000 ||
           (inlineStyleIndex !== undefined &&
             (!Number.isSafeInteger(inlineStyleIndex) || inlineStyleIndex < 1 || inlineStyleIndex > 10000)) ||
