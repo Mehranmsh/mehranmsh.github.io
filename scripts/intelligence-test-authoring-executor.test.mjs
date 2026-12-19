@@ -99,6 +99,13 @@ test("treats ambiguous PR creation outcomes as deferred, never terminal failure"
   }),{deferred:true,preservePrState:false,nextStatus:"queued"});
 });
 
+test("defers an ambiguous remote branch push so orphan recovery can inspect it",()=>{
+  assert.deepEqual(classifyTestAuthoringFailure({
+    error:new Error("git_push_transport_timeout"),branchPushAttempted:true,
+    prCreationAttempted:false,itemStatus:"leased"
+  }),{deferred:true,preservePrState:false,nextStatus:"queued"});
+});
+
 test("preserves an already-created PR lifecycle state when queue persistence fails",()=>{
   assert.deepEqual(classifyTestAuthoringFailure({
     error:new Error("queue_write_failed"),prCreationAttempted:true,itemStatus:"awaiting_merge"
