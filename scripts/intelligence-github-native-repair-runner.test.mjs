@@ -1289,6 +1289,13 @@ test("create-file target inspection tolerates missing parent paths but rejects e
 test("repair recovery checkpoint is bound to the originating mission base and exact targets",()=>{const source=readFileSync(new URL("./intelligence-github-native-repair-runner.mjs",import.meta.url),"utf8");assert.match(source,/checkpoint\.base_sha !== entry\.mission\.base_sha/);assert.match(source,/checkpoint\.target_paths\.length !== entry\.mission\.scope\.patch_target_paths\.length/);assert.match(source,/checkpoint\.target_paths\[0\] !== entry\.mission\.scope\.patch_target_path/);});
 
 
+test("remote repair provenance fetch includes the parent tree and rejects rename metadata", () => {
+  const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
+  assert.match(source, /fetch", "--no-tags", "--depth=2"/);
+  assert.match(source, /"--name-status", "--no-renames"/);
+  assert.match(source, /changeStatuses, targetPaths: checkpoint\.target_paths/);
+});
+
 test("repair recovery requires a single-parent commit directly on the diagnostic base and exact target paths", () => {
   const baseSha = "a".repeat(40);
   const commitSha = "b".repeat(40);
