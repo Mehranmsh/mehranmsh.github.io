@@ -175,6 +175,35 @@ test("atomically persists cross-store mission reconciliation from the queue brid
   }
 });
 
+
+
+test("terminal mission states retire stale queued executor items into history", () => {
+  for (const status of ["completed", "failed", "superseded"]) {
+    const original = mission({status});
+    const state = {schemaVersion: 1, missions: [original]};
+    const queued = {missionId: original.id, backlogId: original.backlogId, status: "queued", baseSha: SHA};
+    const queue = {schemaVersion: 1, missions: [queued], history: []};
+    const result = reconcileTestAuthoringMissionStatuses(state, queue, "2026-12-19T03:00:00.000Z");
+    assert.equal(result.changed, 1);
+    assert.equal(queue.missions.length, 0);
+    assert.equal(queue.history.length, 1);
+    assert.equal(queue.history[0].status, status);
+    assert.equal(state.missions[0].status, status);
+    assert.equal(state.missions[0].queueStatus, status);
+  }
+});
+
+test("does not supersede a queued item when its mission is still active", () => {
+  const original = mission({status: "awaiting_ai_quota"});
+  const state = {schemaVersion: 1, missions: [original]};
+  const queued = {missionId: original.id, status: "queued", baseSha: SHA};
+  const queue = {schemaVersion: 1, missions: [queued], history: []};
+  reconcileTestAuthoringMissionStatuses(state, queue, "2026-12-19T03:00:00.000Z");
+  assert.equal(queue.missions.length, 1);
+  assert.equal(queue.missions[0].status, "queued");
+  assert.equal(state.missions[0].status, "queued");
+});
+
 test("atomically persists compacted queue and mission state independently", () => {
   const root = mkdtempSync(join(tmpdir(), "test-authoring-cross-store-"));
   try {
