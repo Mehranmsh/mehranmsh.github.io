@@ -418,7 +418,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       }
       const url=String(pr.stdout||"").trim();
       if(!/^https:\/\/github\.com\/Mehranmsh\/mehranmsh\.github\.io\/pull\/\d+$/.test(url))
-        throw new Error("orphan_recovery_pr_url_invalid");
+        { const deferred=new Error("orphan_recovery_pr_url_invalid"); deferred.code=deferred.message; deferred.deferred=true; throw deferred; }
       updateItem(queue,item,"awaiting_merge",{
         prUrl:url,prNumber:Number(url.match(/\/(\d+)$/)?.[1]||0),prHeadSha:verified.headSha,baseSha,
         recoveredOrphanBranchAt:new Date().toISOString(),recoveredBranchEvidence:{
