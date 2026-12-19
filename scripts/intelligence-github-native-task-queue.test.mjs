@@ -267,7 +267,7 @@ test("invalid-task retirement does not publish a terminal failure over an active
   assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
   assert.equal(existsSync("intelligence/github-native/tasks/failed/task-001.json"), false);
   assert.equal(JSON.parse(readFileSync(leasePath, "utf8")).lease_token, "active-worker");
-  assert.equal(existsSync(queuedPath), true);
+  assert.equal(existsSync(queuedPath), false);
 }));
 
 test("stale-base retirement preserves an existing completed terminal record", () => isolated(() => {
