@@ -320,7 +320,15 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
   ensureDirs();
   const recovered = [];
   for (const path of taskFiles("leased")) {
-    const task = readJson(path);
+    let task;
+    try {
+      task = readJson(path);
+    } catch {
+      // A malformed lease is an unresolved ownership record. Preserve it and
+      // block retirement of any queued duplicate until an operator repairs it.
+      recovered.push({ taskId: path.slice(path.lastIndexOf("/") + 1).replace(/\.json$/, ""), status: "recovery_conflict" });
+      continue;
+    }
     const terminalRecords = ["completed", "failed"]
       .map(status => ({ status, path: join(dir(status), task.id + ".json") }))
       .filter(record => existsSync(record.path));
