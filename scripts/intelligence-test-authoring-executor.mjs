@@ -24,6 +24,16 @@ function run(cmd,args,{cwd,timeout=120000,allowFailure=false}={}) {
   if(!allowFailure&&(r.error||r.status!==0)) throw new Error(String(r.error?.message||r.stderr||r.stdout||cmd+"_failed").slice(-1200));
   return r;
 }
+function runDeferred(cmd,args,{code=cmd+"_recovery_lookup_deferred",...options}={}) {
+  const result=run(cmd,args,{...options,allowFailure:true});
+  if(result.error||result.status!==0) {
+    const error=new Error(code);
+    error.code=code;
+    error.deferred=true;
+    throw error;
+  }
+  return result;
+}
 function readQueue(path) {
   const value=JSON.parse(readFileSync(path,"utf8"));
   if(!value||value.schemaVersion!==1||!Array.isArray(value.missions)||value.missions.length>350||
@@ -524,14 +534,14 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
         orphaned.deferred=true;
         throw orphaned;
       }
-      run("git",["fetch","--no-tags","origin","refs/heads/"+branch],{timeout:120000});
-      const branchHead=run("git",["rev-parse","FETCH_HEAD"]).stdout.trim().toLowerCase();
-      if(branchHead!==advertisedHead) throw new Error("orphan_branch_head_changed_during_fetch");
-      const parentLine=run("git",["rev-list","--parents","-n","1",branchHead]).stdout.trim().split(/\s+/);
+      runDeferred("git",["fetch","--no-tags","origin","refs/heads/"+branch],{timeout:120000,code:"orphan_branch_fetch_deferred"});
+      const branchHead=runDeferred("git",["rev-parse","FETCH_HEAD"],{code:"orphan_branch_head_read_deferred"}).stdout.trim().toLowerCase();
+      if(branchHead!==advertisedHead) { const changed=new Error("orphan_branch_head_changed_during_fetch"); changed.code=changed.message; changed.deferred=true; throw changed; }
+      const parentLine=runDeferred("git",["rev-list","--parents","-n","1",branchHead],{code:"orphan_branch_parent_read_deferred"}).stdout.trim().split(/\s+/);
       const parentShas=parentLine.slice(1);
-      const changedPaths=run("git",["diff-tree","--no-commit-id","--name-only","-r",branchHead]).stdout
+      const changedPaths=runDeferred("git",["diff-tree","--no-commit-id","--name-only","-r",branchHead],{code:"orphan_branch_paths_read_deferred"}).stdout
         .split("\n").map(x=>x.trim()).filter(Boolean);
-      const orphanDiff=run("git",["diff","--no-ext-diff","--unified=0",baseSha,branchHead,"--",item.targetPath]).stdout;
+      const orphanDiff=runDeferred("git",["diff","--no-ext-diff","--unified=0",baseSha,branchHead,"--",item.targetPath],{code:"orphan_branch_diff_read_deferred"}).stdout;
       const verified=validateOrphanBranchEvidence({baseSha,targetPath:item.targetPath,branchHead,
         parentShas,changedPaths,diff:orphanDiff});
       if(!verified.ok) {
@@ -542,7 +552,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       }
       tempRoot=mkdtempSync(join(tmpdir(),"mehran-orphan-recovery-"));
       workspace=join(tempRoot,"repo");
-      run("git",["worktree","add","--detach",workspace,branchHead]);
+      runDeferred("git",["worktree","add","--detach",workspace,branchHead],{code:"orphan_branch_workspace_prepare_deferred"});
       const dockerArgs=[
         "run","--rm","--network","none","--read-only","--cap-drop","ALL",
         "--security-opt","no-new-privileges","--pids-limit","64","--memory","768m","--cpus","1",
