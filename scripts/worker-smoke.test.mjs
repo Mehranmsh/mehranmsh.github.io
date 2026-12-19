@@ -146,6 +146,8 @@ const patchStoreUrl = moduleUrl(patchStoreSource.replace(
   'from "./intelligence-patch-artifact.mjs"',
   `from "${artifactUrl}"`
 ));
+const tickSource = await readFile(new URL("./intelligence-github-native-tick.mjs", import.meta.url), "utf8");
+const tickUrl = moduleUrl(tickSource);
 const createFileContractSource = await readFile(new URL("./intelligence-create-file-contract.mjs", import.meta.url), "utf8");
 const createFileContractUrl = moduleUrl(createFileContractSource.replace(
   'from "./intelligence-patch-policy.mjs"',
@@ -167,6 +169,7 @@ const patchGenerationServiceUrl = moduleUrl(patchGenerationServiceSource
   .replace('from "./intelligence-patch-artifact.mjs"', `from "${artifactUrl}"`)
   .replace('from "./intelligence-patch-policy.mjs"', `from "${policyUrl}"`)
   .replace('from "./intelligence-create-file-contract.mjs"', `from "${createFileContractUrl}"`)
+  .replace('from "./intelligence-github-native-tick.mjs"', `from "${tickUrl}"`)
   .replace('from "./intelligence-deterministic-repair.mjs"', `from "${deterministicRepairUrl}"`)
 );
 const patchStoreTestUrl = moduleUrl(`
