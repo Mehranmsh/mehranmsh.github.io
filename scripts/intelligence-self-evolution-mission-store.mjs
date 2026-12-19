@@ -52,7 +52,7 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
       "ai_model_request_failed", "model_request_failed", "model_output_not_json",
       "ai_provider_error", "ai_worker_unreachable",
       "isolated_new_test_not_verified_pass", "isolated_test_suite_not_verified_pass",
-  "generated_test_contract_invalid"
+      "generated_test_contract_invalid"
     ]);
     const retryError = String(existing.queueLastError || existing.lastError || "").split(":", 1)[0];
     const retryCount = Number.isSafeInteger(existing.retryCount) ? existing.retryCount : 0;
