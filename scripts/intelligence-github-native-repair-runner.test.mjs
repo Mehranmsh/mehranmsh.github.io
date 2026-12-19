@@ -2,7 +2,7 @@ import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, chmodSync, existsSync, symlinkSync, lstatSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { delimiter } from "node:path";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -132,7 +132,9 @@ test("repair runner combines reconciliation and mission outcome into one parseab
   });
 });
 
-test("resumes PR creation from a durable checkpoint after the repair branch was pushed", async () => {
+test("resumes PR creation from a durable checkpoint after the repair branch was pushed", {
+  skip: spawnSync("git", ["--version"], { encoding: "utf8" }).error?.code === "ENOENT"
+}, async () => {
   const previous = process.cwd();
   const previousPath = process.env.PATH;
   const root = mkdtempSync(join(tmpdir(), "mehran-native-pr-recovery-"));
