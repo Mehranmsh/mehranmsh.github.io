@@ -313,7 +313,11 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         : [...ALLOWED_ACTIONS],
       ...(repairable ? (repairTargetPaths.length > 1
         ? { patch_target_paths: repairTargetPaths, deterministic_rule_id: batchRuleId }
-        : { patch_target_path: repairTarget }) : {}),
+        : {
+            patch_target_path: repairTarget,
+            ...(deterministicTarget && ruleByCode[selected?.code]
+              ? { deterministic_rule_id: ruleByCode[selected.code] } : {})
+          }) : {}),
       ...(createFileTarget ? {
         operation: "create_file",
         create_file_evidence: {

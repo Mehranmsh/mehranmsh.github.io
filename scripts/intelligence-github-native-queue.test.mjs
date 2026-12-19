@@ -303,19 +303,29 @@ test("every diagnostic finding has an explicit repairability lane", async () => 
   }
 });
 
-test("single standalone console.debug finding becomes a deterministic no-AI repair mission", async () => {
+test("single standalone console.debug finding becomes a repair-runner-eligible deterministic no-AI mission", async () => {
   const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const baseSha = "d".repeat(40);
+  const targetPath = "src/example.js";
+  const ruleId = "remove-standalone-console-debug-v1";
   const result = buildGithubNativeSelfRepairMission({
-    baseSha: "d".repeat(40),
-    findings: [{ severity: "medium", code: "single_standalone_console_debug", targetPath: "src/example.js", detail: "one simple debug call" }]
+    baseSha,
+    findings: [{ severity: "medium", code: "single_standalone_console_debug", targetPath, detail: "one simple debug call" }],
+    diagnosticVerification: {
+      status: "confirmed", base_sha: baseSha, target_path: targetPath,
+      finding_code: "single_standalone_console_debug", digest: "e".repeat(64),
+      targets: [{ target_path: targetPath, finding_code: "single_standalone_console_debug",
+        rule_id: ruleId, source_sha256: "f".repeat(64) }]
+    }
   });
   assert.equal(result.mission.mode, "bounded_app_repair");
-  assert.equal(result.mission.scope.patch_target_path, "src/example.js");
+  assert.equal(result.mission.scope.patch_target_path, targetPath);
+  assert.equal(result.mission.scope.deterministic_rule_id, ruleId);
+  assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
   assert.equal(result.mission.ai_required, false);
   assert.equal(result.mission.d1_required, false);
-  assert.match(result.mission.objective, /console\.debug/);
+  assert.ok(result.mission.objective.includes("console.debug"));
 });
-
 test("scanner only reports one simple standalone console.debug call", async () => {
   const { findSingleStandaloneConsoleDebugStatements } = await import("./intelligence-github-native-tick.mjs");
   const sources = new Map([
