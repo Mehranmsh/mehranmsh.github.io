@@ -691,7 +691,7 @@ test("HTML semantic inventory excludes controls hidden by ancestors, aria-hidden
   assert.equal(inventory.controls, 1);
   assert.equal(inventory.controlsWithoutAccessibleName, 1);
   assert.equal(inventory.hiddenControlsExcluded, 5);
-  assert.deepEqual(inventory.pagesWithUnnamedControls, [
+  assert.deepEqual(inventory.pagesWithUnnamedControls.map(({ pagePath, count }) => ({ pagePath, count })), [
     { pagePath: "forms/ancestor-hidden.html", count: 1 }
   ]);
 });
@@ -717,7 +717,7 @@ test("HTML semantic inventory reports pages with controls missing accessible nam
   assert.equal(inventory.controlsWithAccessibleName, 4);
   assert.equal(inventory.controlsWithoutAccessibleName, 3);
   assert.equal(inventory.hiddenControlsExcluded, 4);
-  assert.deepEqual(inventory.pagesWithUnnamedControls, [
+  assert.deepEqual(inventory.pagesWithUnnamedControls.map(({ pagePath, count }) => ({ pagePath, count })), [
     { pagePath: "forms/mixed.html", count: 2 },
     { pagePath: "forms/hidden.html", count: 1 }
   ]);
@@ -746,7 +746,7 @@ test("HTML semantic inventory validates aria-labelledby ID references", () => {
   assert.equal(inventory.controls, 2);
   assert.equal(inventory.controlsWithAccessibleName, 1);
   assert.equal(inventory.controlsWithoutAccessibleName, 1);
-  assert.deepEqual(inventory.pagesWithUnnamedControls, [
+  assert.deepEqual(inventory.pagesWithUnnamedControls.map(({ pagePath, count }) => ({ pagePath, count })), [
     { pagePath: "forms/aria-labelledby.html", count: 1 }
   ]);
 });
