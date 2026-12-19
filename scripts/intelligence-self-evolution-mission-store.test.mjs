@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recordSelfEvolutionMissionPlan, readSelfEvolutionMissionState } from "./intelligence-self-evolution-mission-store.mjs";
@@ -103,5 +103,16 @@ test("supersedes an active mission when the same backlog item is replanned for a
     assert.equal(missions[0].supersededAt, "2026-12-12T01:00:00.000Z");
     assert.equal(missions[1].status, "awaiting_ai_quota");
     assert.equal(missions[1].baseSha, "c".repeat(40));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("cleans its unique atomic temporary directory after persisting a mission", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-temp-"));
+  try {
+    const path = join(root, "missions.json");
+    const result = recordSelfEvolutionMissionPlan({ assessment: fixture(), statePath: path });
+    assert.equal(result.recorded, true);
+    assert.equal(readdirSync(root).includes("missions.json"), true);
+    assert.equal(readdirSync(root).some(name => name.startsWith("missions.json.tmp-")), false);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
