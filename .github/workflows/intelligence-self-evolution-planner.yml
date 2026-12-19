@@ -86,9 +86,14 @@ jobs:
           fi
           mkdir -p "$RUNNER_TEMP/self-evolution-baseline"
           if [ -f "$REMOTE_STATE_FILE" ]; then
-            sha256sum "$REMOTE_STATE_FILE" | cut -d ' ' -f 1 > "$RUNNER_TEMP/self-evolution-baseline/sha256"
+            sha256sum "$REMOTE_STATE_FILE" | cut -d ' ' -f 1 > "$RUNNER_TEMP/self-evolution-baseline/missions.sha256"
           else
-            printf 'absent' > "$RUNNER_TEMP/self-evolution-baseline/sha256"
+            printf 'absent' > "$RUNNER_TEMP/self-evolution-baseline/missions.sha256"
+          fi
+          if [ -f "$REMOTE_QUEUE_FILE" ]; then
+            sha256sum "$REMOTE_QUEUE_FILE" | cut -d ' ' -f 1 > "$RUNNER_TEMP/self-evolution-baseline/queue.sha256"
+          else
+            printf 'absent' > "$RUNNER_TEMP/self-evolution-baseline/queue.sha256"
           fi
 
       - name: Assess capabilities and plan the next unrecorded mission
@@ -170,31 +175,35 @@ jobs:
             else
               git worktree add --detach "$STATE_WORKTREE" HEAD
             fi
-            python3 - "$STATE_WORKTREE" "$SOURCE" "$BASELINE" <<'PY'
+            python3 - "$STATE_WORKTREE" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/self-evolution-baseline" <<'PY'
           import hashlib, json, shutil, sys
           from pathlib import Path
-          target, source, baseline_file = map(Path, sys.argv[1:])
-          rel = Path("intelligence/self-evolution/missions.json")
-          root = target / "intelligence"
-          dest = target / rel
-          for part in (target / "intelligence", target / "intelligence/self-evolution"):
-              if part.is_symlink(): raise SystemExit("Refusing symlinked self-evolution state directory")
-          if source.is_symlink() or not source.is_file(): raise SystemExit("Refusing non-regular self-evolution source")
-          data = source.read_bytes()
-          json.loads(data.decode("utf-8"))
-          desired = hashlib.sha256(data).hexdigest()
-          baseline = baseline_file.read_text(encoding="utf-8").strip()
-          if dest.is_symlink(): raise SystemExit("Refusing symlinked self-evolution destination")
-          if dest.exists() and not dest.is_file(): raise SystemExit("Refusing non-regular self-evolution destination")
-          current = hashlib.sha256(dest.read_bytes()).hexdigest() if dest.is_file() else "absent"
-          if current == desired: raise SystemExit(0)
-          if current != baseline:
-              raise SystemExit("Self-evolution state conflict; refusing to overwrite newer durable mission data")
-          dest.parent.mkdir(parents=True, exist_ok=True)
-          if dest.parent.is_symlink(): raise SystemExit("Refusing symlinked self-evolution destination directory")
-          shutil.copy2(source, dest)
+          target, source_root, baseline_dir = map(Path, sys.argv[1:])
+          paths = (
+              (Path("intelligence/self-evolution/missions.json"), baseline_dir / "missions.sha256"),
+              (Path("intelligence/github-native/test-authoring/queue.json"), baseline_dir / "queue.sha256"),
+          )
+          staged = []
+          for rel, baseline_file in paths:
+              source, dest = source_root / rel, target / rel
+              for directory in (target / "intelligence", dest.parent):
+                  if directory.is_symlink(): raise SystemExit(f"Refusing symlinked state directory: {directory}")
+              if source.is_symlink() or not source.is_file(): raise SystemExit(f"Refusing non-regular state source: {rel}")
+              data = source.read_bytes()
+              if not isinstance(json.loads(data.decode("utf-8")), dict): raise SystemExit(f"Invalid state object: {rel}")
+              desired = hashlib.sha256(data).hexdigest()
+              baseline = baseline_file.read_text(encoding="utf-8").strip()
+              if dest.is_symlink() or (dest.exists() and not dest.is_file()): raise SystemExit(f"Refusing non-regular destination: {rel}")
+              current = hashlib.sha256(dest.read_bytes()).hexdigest() if dest.is_file() else "absent"
+              if current not in (baseline, desired): raise SystemExit(f"Durable state conflict for {rel}; refusing stale overwrite")
+              staged.append((rel, source, dest, current, desired))
+          for rel, source, dest, current, desired in staged:
+              if current == desired: continue
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              if dest.parent.is_symlink(): raise SystemExit(f"Refusing symlinked destination: {rel}")
+              shutil.copy2(source, dest)
           PY
-            git -C "$STATE_WORKTREE" add -- intelligence/self-evolution/missions.json
+            git -C "$STATE_WORKTREE" add -- intelligence/self-evolution/missions.json intelligence/github-native/test-authoring/queue.json
             if git -C "$STATE_WORKTREE" diff --cached --quiet; then
               echo "No new self-evolution plan to persist."
               exit 0
