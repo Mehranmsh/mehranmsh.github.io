@@ -244,6 +244,37 @@ test("a competing claimant never replaces an already-published lease", () => iso
   assert.deepEqual(githubNativeTaskQueueSummary(), { queued: 0, leased: 1, completed: 0, failed: 0 });
 }));
 
+test("stale-base retirement does not publish a terminal failure over an active lease", () => isolated(() => {
+  const original = task({ base_sha: "b".repeat(40) });
+  enqueueGithubNativeTask(original);
+  const leasePath = "intelligence/github-native/tasks/leased/task-001.json";
+  writeFileSync(leasePath, JSON.stringify({
+    ...original, status: "leased", attempts: 1, lease_token: "active-worker",
+    lease_expires_at: new Date(Date.now() + 60_000).toISOString()
+  }));
+  assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
+  assert.equal(existsSync("intelligence/github-native/tasks/failed/task-001.json"), false);
+  assert.equal(JSON.parse(readFileSync(leasePath, "utf8")).lease_token, "active-worker");
+  assert.equal(existsSync("intelligence/github-native/tasks/queued/task-001.json"), true);
+}));
+
+test("invalid-task retirement does not publish a terminal failure over an active lease", () => isolated(() => {
+  const original = task();
+  enqueueGithubNativeTask(original);
+  const queuedPath = "intelligence/github-native/tasks/queued/task-001.json";
+  const leasePath = "intelligence/github-native/tasks/leased/task-001.json";
+  const malformed = { ...original, requires_d1: true };
+  writeFileSync(queuedPath, JSON.stringify(malformed));
+  writeFileSync(leasePath, JSON.stringify({
+    ...original, status: "leased", attempts: 1, lease_token: "active-worker",
+    lease_expires_at: new Date(Date.now() + 60_000).toISOString()
+  }));
+  assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
+  assert.equal(existsSync("intelligence/github-native/tasks/failed/task-001.json"), false);
+  assert.equal(JSON.parse(readFileSync(leasePath, "utf8")).lease_token, "active-worker");
+  assert.equal(existsSync(queuedPath), true);
+}));
+
 test("recovery retires a queued duplicate left after exclusive lease publication", () => isolated(() => {
   const original = task();
   enqueueGithubNativeTask(original);
