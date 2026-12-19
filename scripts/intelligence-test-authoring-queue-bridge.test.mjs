@@ -74,6 +74,38 @@ test("selects only the first eligible mission per invocation", () => withQueue(p
 }));
 
 
+test("requeues one transient failure once on the same immutable mission", () => withQueue(path => {
+  const prior = mission({ retryCount: 0 });
+  const state = { schemaVersion: 1, missions: [prior] };
+  writeFileSync(path, JSON.stringify({ schemaVersion: 1, missions: [], history: [{
+    missionId: prior.id, backlogId: prior.backlogId, baseSha: SHA,
+    status: "failed", lastError: "model_request_failed", attempts: 1
+  }]}));
+  const result = enqueueNextTestAuthoringMission({ missionState: state, queuePath: path, currentBaseSha: SHA });
+  const queue = JSON.parse(readFileSync(path, "utf8"));
+  assert.equal(result.enqueued, true);
+  assert.equal(result.missionId, prior.id);
+  assert.equal(prior.status, "queued");
+  assert.equal(prior.retryCount, 1);
+  assert.equal(queue.missions.length, 1);
+  assert.equal(queue.history.length, 0);
+  assert.equal(validateTestAuthoringCrossStoreState(state, queue).valid, true);
+}));
+
+test("does not retry a second transient failure for the same mission", () => withQueue(path => {
+  const prior = mission({ retryCount: 1 });
+  const state = { schemaVersion: 1, missions: [prior] };
+  writeFileSync(path, JSON.stringify({ schemaVersion: 1, missions: [], history: [{
+    missionId: prior.id, backlogId: prior.backlogId, baseSha: SHA,
+    status: "failed", lastError: "model_request_failed", attempts: 2
+  }]}));
+  const result = enqueueNextTestAuthoringMission({ missionState: state, queuePath: path, currentBaseSha: SHA });
+  const queue = JSON.parse(readFileSync(path, "utf8"));
+  assert.equal(result.enqueued, false);
+  assert.equal(prior.status, "failed");
+  assert.equal(queue.history.length, 1);
+}));
+
 test("terminal missions are compacted into bounded history without consuming active queue capacity", () => withQueue(path => {
   const terminal = Array.from({length: 100}, (_, i) => ({missionId: "evolution-" + String(i).padStart(16, "0"), status: i % 2 ? "failed" : "completed"}));
   const state = {schemaVersion: 1, missions: [mission()]};
