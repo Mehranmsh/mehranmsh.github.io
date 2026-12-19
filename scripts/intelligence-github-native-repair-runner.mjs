@@ -302,7 +302,8 @@ export function isBoundedGithubNativeRepairMission(mission) {
     verifiedTargets.length >= 1 && verifiedTargets.length <= 4 &&
     verifiedTargets.every((target, index) => {
       const hasDeterministicRule = typeof target?.rule_id === "string" &&
-        /^[a-z0-9-]{1,100}$/.test(target.rule_id);
+        /^[a-z0-9-]{1,100}$/.test(target.rule_id) &&
+        target.rule_id === mission?.scope?.deterministic_rule_id;
       const isVerifiedAiFinding = target?.rule_id === undefined &&
         aiVerifiedFindingCodes.has(target?.finding_code);
       return target?.target_path === targetPaths[index] &&
