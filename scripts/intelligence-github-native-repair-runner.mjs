@@ -25,6 +25,28 @@ import {
 } from "./intelligence-github-native-queue.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 
+export function shouldUseGithubNativeRepairAI({ mission, baseSha, targetPaths, currentSources } = {}) {
+  if (mission?.scope?.ai_patch_allowed === true) return true;
+  if (mission?.ai_required !== true) return false;
+  const ruleId = mission?.scope?.deterministic_rule_id;
+  if (typeof ruleId !== "string" || !Array.isArray(targetPaths) || !currentSources) return true;
+  if (targetPaths.length === 1) {
+    const targetPath = targetPaths[0];
+    const proposal = buildDeterministicRepairPatch({
+      ruleId, baseSha, targetPath, source: currentSources.get(targetPath)
+    });
+    return proposal.ok !== true;
+  }
+  if (targetPaths.length >= 2 && targetPaths.length <= 4) {
+    const proposal = buildDeterministicRepairBatch({
+      ruleId, baseSha,
+      files: targetPaths.map(targetPath => ({ targetPath, source: currentSources.get(targetPath) }))
+    });
+    return proposal.ok !== true;
+  }
+  return true;
+}
+
 const REPOSITORY = "Mehranmsh/mehranmsh.github.io";
 const IMAGE = process.env.MEHRAN_REPAIR_DOCKER_IMAGE || "public.ecr.aws/docker/library/node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a";
 const DOCKER = process.env.MEHRAN_REPAIR_DOCKER_BIN || "docker";
