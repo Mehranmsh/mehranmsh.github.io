@@ -51,7 +51,7 @@ jobs:
   github-native-tick:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     # Certified GitHub-native intake and isolated repair execution; AI remains budget-gated.
     env:
       MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: "false"
