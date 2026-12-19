@@ -283,6 +283,12 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   ];
   if (!aiRequired) forbidden.push("ai_inference");
 
+  // Keep the selected repair finding inside the bounded mission evidence even
+  // when earlier, non-repairable findings precede it in the diagnostic list.
+  const missionFindingItems = selected
+    ? [selected, ...actionable.filter(item => item !== selected).slice(0, 4)]
+    : actionable.slice(0, 5);
+
   const mission = {
     schema_version: 1,
     id,
@@ -375,7 +381,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         } : {})
       }
     } : {}),
-    findings: actionable.slice(0, 5).map(item => ({
+    findings: missionFindingItems.map(item => ({
       repairability: classifyGithubNativeFinding(item),
       severity: item.severity === "high" ? "high" : "medium",
       code: String(item.code || "unknown").slice(0, 64),
