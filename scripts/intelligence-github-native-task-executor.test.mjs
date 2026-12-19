@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { createGithubNativeTask, enqueueGithubNativeTask, githubNativeTaskQueueSummary } from "./intelligence-github-native-task-queue.mjs";
 import { executeGithubNativeTask, runOneGithubNativeTask } from "./intelligence-github-native-task-executor.mjs";
 import { extractInlineHtmlScripts, resolveConfirmedGithubNativeDiagnostic } from "./intelligence-github-native-tick.mjs";
+import { buildGithubNativeSelfRepairMission } from "./intelligence-github-native-queue.mjs";
+import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 
 const sha = "a".repeat(40);
 function isolated(run) {
@@ -114,10 +116,11 @@ test("deterministic diagnostic inspection confirms one exact debugger repair wit
 }));
 
 test("inline HTML syntax inspection emits the virtual path required by same-SHA repair confirmation", () => isolated(() => {
+  mkdirSync("pages", { recursive: true });
   const page = '<!doctype html><html><body><script type="module">const = ;</script></body></html>\\n';
-  writeFileSync("index.html", page);
-  const inlineScript = extractInlineHtmlScripts(["index.html"], () => page)[0];
-  const targetPath = "index.html";
+  writeFileSync(targetPath, page);
+  const inlineScript = extractInlineHtmlScripts([targetPath], () => page)[0];
+  const targetPath = "pages/home.html";
   const rootCauseKey = "finding:embedded_html_script_syntax_invalid";
   const findingCodes = ["embedded_html_script_syntax_invalid"];
   const inlineScriptIndex = inlineScript.scriptIndex;
@@ -152,6 +155,12 @@ test("inline HTML syntax inspection emits the virtual path required by same-SHA 
   assert.equal(confirmed?.status, "confirmed");
   assert.equal(confirmed?.finding_code, findingCodes[0]);
   assert.equal(confirmed?.targets?.[0]?.source_sha256, result.evidence.files[0].sha256);
+  const planned = buildGithubNativeSelfRepairMission({
+    baseSha: sha, findings, diagnosticVerification: confirmed
+  });
+  assert.equal(planned.skipped, false);
+  assert.equal(planned.mission.mode, "bounded_app_repair");
+  assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true);
 }));
 
 test("syntax verifier refuses a missing exact target instead of scanning other JavaScript files", () => isolated(() => {
