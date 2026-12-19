@@ -177,7 +177,7 @@ test("queued test-authoring missions do not block bounded repair intake", () => 
   assert.equal(isBlockingGithubNativeRepairWorkPackage({
     mission: { ...testMission, mode: "bounded_app_repair" }
   }), true);
-  assert.equal(isBlockingGithubNativeRepairWorkPackage({ mission: { status: "queued", scope: {} } }), true);
+  assert.equal(isBlockingGithubNativeRepairWorkPackage({ mission: { status: "queued", scope: {} } }), false);
 });
 
 test("GitHub-native next-action contract preserves finding and risk actions together", () => {
