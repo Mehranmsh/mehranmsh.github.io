@@ -321,11 +321,32 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
   const recovered = [];
   for (const path of taskFiles("leased")) {
     const task = readJson(path);
-    const terminalPaths = ["completed", "failed"].map(status => join(dir(status), task.id + ".json"));
-    // A previous process may have written the terminal record and stopped
-    // before retiring its lease file. Never resurrect terminal work.
-    if (["completed", "failed"].includes(task.status) || terminalPaths.some(existsSync)) {
-      unlinkSync(path);
+    const terminalRecords = ["completed", "failed"]
+      .map(status => ({ status, path: join(dir(status), task.id + ".json") }))
+      .filter(record => existsSync(record.path));
+    // A previous process may have written one terminal record and stopped
+    // before retiring its lease. Retire the lease only when that record's
+    // identity and status agree; a collision or malformed record must not
+    // erase a potentially live lease.
+    if (terminalRecords.length) {
+      const consistent = terminalRecords.length === 1 &&
+        (() => {
+          const terminal = readJson(terminalRecords[0].path);
+          return terminal.id === task.id &&
+            terminal.idempotency_key === task.idempotency_key &&
+            terminal.status === terminalRecords[0].status;
+        })();
+      if (consistent) {
+        unlinkSync(path);
+      } else {
+        recovered.push({ taskId: task.id, status: "recovery_conflict" });
+      }
+      continue;
+    }
+    // A terminal status stored in the leased directory is a path/status
+    // mismatch, not proof that the terminal destination was durably written.
+    if (["completed", "failed"].includes(task.status)) {
+      recovered.push({ taskId: task.id, status: "recovery_conflict" });
       continue;
     }
     const expiry = Date.parse(task.lease_expires_at || "");
