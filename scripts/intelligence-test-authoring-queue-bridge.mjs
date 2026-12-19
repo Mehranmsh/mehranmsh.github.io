@@ -44,7 +44,8 @@ export function persistTestAuthoringQueueAtomically(queuePath, queue) {
     writeFileSync(temporaryPath, JSON.stringify(queue, null, 2) + "\n", { flag: "wx" });
     renameSync(temporaryPath, queuePath);
   } finally {
-    rmSync(temporaryDir, { recursive: true, force: true });
+    // Cleanup is secondary to the atomic rename and must not report a committed write as failed.
+    try { rmSync(temporaryDir, { recursive: true, force: true }); } catch {}
   }
 }
 
@@ -252,7 +253,8 @@ export function persistSelfEvolutionMissionStateAtomically(statePath, missionSta
     writeFileSync(temporaryPath, JSON.stringify(missionState, null, 2) + "\n", { flag: "wx" });
     renameSync(temporaryPath, statePath);
   } finally {
-    rmSync(temporaryDir, { recursive: true, force: true });
+    // Cleanup is secondary to the atomic rename and must not report a committed write as failed.
+    try { rmSync(temporaryDir, { recursive: true, force: true }); } catch {}
   }
 }
 
