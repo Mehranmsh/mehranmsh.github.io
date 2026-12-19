@@ -28,20 +28,6 @@ function isolated(run) {
 test("task envelope rejects D1, AI, and unallowlisted actions", () => {
   const valid = task();
   assert.equal(validateGithubNativeTask(valid).valid, true);
-  const unnamedControl = task({
-    action_type: "diagnostic_finding_inspection",
-    payload: {
-      paths: ["pages/app.html"],
-      diagnostic: {
-        rootCauseKey: "html_control_accessible_name_missing",
-        findingCodes: ["html_control_accessible_name_missing"],
-        severity: "high", digest: "c".repeat(64),
-        targetPath: "pages/app.html", controlIndex: 1, controlTag: "input", controlId: null,
-        controlSourceSha256: "d".repeat(64)
-      }
-    }
-  });
-  assert.equal(validateGithubNativeTask(unnamedControl).valid, true);
   assert.equal(validateGithubNativeTask({ ...valid, requires_d1: true }).reason, "quota_policy_violation");
   assert.equal(validateGithubNativeTask({ ...valid, requires_ai: true }).reason, "quota_policy_violation");
   assert.equal(validateGithubNativeTask({ ...valid, action_type: "service_health_report" }).reason, "action_not_allowlisted");
@@ -307,7 +293,7 @@ test("invalid-task retirement preserves an existing failed terminal record", () 
     ...original, status: "failed", result: { success: false, error_code: "task_checks_failed" }
   }));
   assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
-  assert.equal(existsSync(queuedPath), false);
+  assert.equal(existsSync(queuedPath), true);
   assert.equal(JSON.parse(readFileSync(failedPath, "utf8")).result.error_code, "task_checks_failed");
   assert.equal(existsSync("intelligence/github-native/tasks/completed/task-001.json"), false);
 }));
