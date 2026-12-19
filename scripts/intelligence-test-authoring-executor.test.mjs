@@ -269,8 +269,8 @@ test("recovers an expired executor lease without losing the queued mission", () 
   const now = Date.parse("2026-12-19T00:00:00.000Z");
   const queue = {schemaVersion: 1, missions: [{
     missionId: "evolution-1234567890abcdef", baseSha: SHA, status: "leased",
-    leaseToken: "lease-token", leaseRunId: "run-old",
-    leaseExpiresAt: "2026-12-18T23:59:00.000Z"
+    leaseToken: "lease-token-123456789012345", leaseRunId: "run-old",
+    leaseStartedAt: "2026-12-18T23:20:00.000Z", leaseExpiresAt: "2026-12-18T23:59:00.000Z"
   }], history: []};
   const result = recoverExpiredTestAuthoringLeases(queue, {now});
   assert.deepEqual(result.recoveredMissionIds, ["evolution-1234567890abcdef"]);
@@ -282,8 +282,8 @@ test("recovers an expired executor lease without losing the queued mission", () 
 test("recovers an expired lease before reconciling a PR created before runner failure", () => {
   const queue = {schemaVersion: 1, missions: [{
     missionId: "evolution-1234567890abcdef", baseSha: SHA, status: "leased",
-    leaseToken: "expired-token", leaseRunId: "run-crashed",
-    leaseExpiresAt: "2026-12-18T23:59:00.000Z"
+    leaseToken: "expired-token-123456789012", leaseRunId: "run-crashed",
+    leaseStartedAt: "2026-12-18T23:20:00.000Z", leaseExpiresAt: "2026-12-18T23:59:00.000Z"
   }], history: []};
   const recovery = recoverExpiredTestAuthoringLeases(queue, {
     now: Date.parse("2026-12-19T00:00:00.000Z")
@@ -331,7 +331,7 @@ test("clears stale lease credentials when PR reconciliation leaves queued state"
 test("does not reclaim a live lease or an invalid lease without evidence", () => {
   const now = Date.parse("2026-12-19T00:00:00.000Z");
   const queue = {schemaVersion: 1, missions: [
-    {missionId: "evolution-1234567890abcdef", status: "leased", leaseToken: "live", leaseExpiresAt: "2026-12-19T00:10:00.000Z"},
+    {missionId: "evolution-1234567890abcdef", baseSha: SHA, status: "leased", leaseToken: "live-token-123456789012", leaseRunId: "run-live", leaseStartedAt: "2026-12-18T23:30:00.000Z", leaseExpiresAt: "2026-12-19T00:10:00.000Z"},
     {missionId: "evolution-abcdef1234567890", status: "leased", leaseExpiresAt: "invalid"}
   ], history: []};
   const result = recoverExpiredTestAuthoringLeases(queue, {now});
@@ -341,11 +341,27 @@ test("does not reclaim a live lease or an invalid lease without evidence", () =>
   assert.equal(queue.missions[1].status, "leased");
 });
 
+test("does not auto-recover an expired lease with incomplete evidence", () => {
+  const queue = {schemaVersion: 1, missions: [{
+    missionId: "evolution-abcdef1234567890", baseSha: SHA, status: "leased",
+    leaseToken: "short", leaseRunId: "run-old",
+    leaseStartedAt: "2026-12-18T23:20:00.000Z",
+    leaseExpiresAt: "2026-12-18T23:59:00.000Z"
+  }], history: []};
+  const result = recoverExpiredTestAuthoringLeases(queue, {
+    now: Date.parse("2026-12-19T00:00:00.000Z")
+  });
+  assert.deepEqual(result.recoveredMissionIds, []);
+  assert.deepEqual(result.invalidLeaseMissionIds, ["evolution-abcdef1234567890"]);
+  assert.equal(queue.missions[0].status, "leased");
+  assert.equal(queue.missions[0].reconciliationRequired, true);
+});
+
 test("returns lease recovery details when selection is blocked by a live lease", () => {
   const queue = {schemaVersion: 1, missions: [{
     missionId: "evolution-1234567890abcdef", baseSha: SHA, status: "leased",
-    leaseToken: "live-token", leaseRunId: "run-live",
-    leaseExpiresAt: "2026-12-19T00:10:00.000Z"
+    leaseToken: "live-token-123456789012", leaseRunId: "run-live",
+    leaseStartedAt: "2026-12-18T23:30:00.000Z", leaseExpiresAt: "2026-12-19T00:10:00.000Z"
   }], history: []};
   const result = selectNextTestAuthoringMission(queue, SHA, {
     now: Date.parse("2026-12-19T00:00:00.000Z")
