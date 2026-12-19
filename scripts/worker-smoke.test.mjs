@@ -32,7 +32,7 @@ const capabilityImport = 'import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELL
 const patchStoreImport = 'import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";';
 const patchPolicyImport = 'import { isAllowedPatchPath, isAllowedTestAuthoringTarget, isAllowedInspectionPath, normalizeInspectionPaths } from "./scripts/intelligence-patch-policy.mjs";';
 const patchGenerationImport = 'import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";';
-const patchResponseSchemaImport = 'import { buildPatchGenerationResponseSchema } from "./scripts/intelligence-patch-response-schema.mjs";';
+const patchResponseSchemaImport = 'import { buildCreateFileResponseSchema, buildPatchGenerationResponseSchema } from "./scripts/intelligence-patch-response-schema.mjs";';
 const githubNativePatchGenerationImport = 'import { generateGithubNativePatchProposal } from "./scripts/intelligence-github-native-patch-generation.mjs";';
 const deterministicRepairImport = 'import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";';
 const repairRoutingImport = 'import { selectDeterministicRepairRuleForObjective } from "./scripts/intelligence-repair-routing.mjs";';
@@ -196,7 +196,7 @@ const workerRest = workerSource.replace(taskNextErrorClassifierImport, "")
   .replace(patchStoreImport, "")
   .replace(patchPolicyImport, "")
   .replace(patchGenerationImport, "")
-  .replace(patchResponseSchemaImport, `import { buildPatchGenerationResponseSchema } from "${patchResponseSchemaUrl}";`)
+  .replace(patchResponseSchemaImport, `import { buildCreateFileResponseSchema, buildPatchGenerationResponseSchema } from "${patchResponseSchemaUrl}";`)
   .replace(githubNativePatchGenerationImport, "")
   .replace(deterministicRepairImport, "")
   .replace(repairRoutingImport, "")
