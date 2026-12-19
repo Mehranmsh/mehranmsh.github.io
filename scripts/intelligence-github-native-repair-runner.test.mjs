@@ -76,6 +76,16 @@ test("terminal mission persistence validates matching outcomes and rejects symli
   assert.match(source, /mission_state_symlink_component/);
   assert.match(source, /mission_source_not_regular/);
 });
+test("isolated Docker test timeouts are separately classified and retain stage diagnostics", () => {
+  const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
+  assert.match(source, /REPAIR_TEST_RUNNER_TIMEOUT/);
+  assert.match(source, /stage = "isolated_docker_tests"/);
+  assert.match(source, /failure_stage: String\(error\?\.stage \|\| stage\)/);
+  assert.match(source, /spawn_error_code: test\.error\?\.code/);
+  assert.match(source, /--test-concurrency=2/);
+  assert.match(source, /"--cpus", "2", "--tmpfs"/);
+});
+
 test("deferred AI retry metadata uses atomic queue persistence", () => {
   const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
   assert.match(source, /if \(error\?\.advanceRequestId === true\)[\s\S]{0,500}persistQueuedMission\(entry, mission\);/);
