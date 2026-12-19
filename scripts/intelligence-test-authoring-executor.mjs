@@ -262,8 +262,9 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
         recoveredExistingPrAt:new Date().toISOString()
       });
       persistQueue(queuePath,queue);
-      return {success:true,recovered:true,missionId:item.missionId,prUrl:existingPr.url,
-        prNumber:Number(existingPr.number),status:existingStatus,runId:String(runId).slice(0,40)};
+      return {success:true,recovered:true,missionId:item.missionId,
+        ...(existingStatus==="awaiting_merge"?{prUrl:existingPr.url,prNumber:Number(existingPr.number)}:{}),
+        status:existingStatus,runId:String(runId).slice(0,40)};
     }
     const remoteBranch=run("git",["ls-remote","--heads","origin","refs/heads/"+branch],{allowFailure:true});
     if(remoteBranch.status!==0) {
