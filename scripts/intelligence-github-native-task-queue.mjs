@@ -331,7 +331,22 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
     const expiry = Date.parse(task.lease_expires_at || "");
     const leaseIsValid = typeof task.lease_token === "string" && task.lease_token.length > 0 &&
       Number.isFinite(expiry) && expiry > now;
-    if (leaseIsValid) continue;
+    if (leaseIsValid) {
+      // A crash immediately after exclusive lease publication can leave the
+      // original queued file beside the live lease. Retire only an exact
+      // identity match; never delete a conflicting or non-queued record.
+      const queuedPath = join(dir("queued"), task.id + ".json");
+      if (existsSync(queuedPath)) {
+        const queued = readJson(queuedPath);
+        if (queued.id !== task.id || queued.idempotency_key !== task.idempotency_key ||
+            queued.status !== "queued") {
+          recovered.push({ taskId: task.id, status: "recovery_conflict" });
+          continue;
+        }
+        unlinkSync(queuedPath);
+      }
+      continue;
+    }
     const nextStatus = task.attempts >= task.max_attempts ? "failed" : "queued";
     const next = {
       ...task, status: nextStatus,
