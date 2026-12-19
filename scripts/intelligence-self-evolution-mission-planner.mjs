@@ -75,9 +75,11 @@ export function buildExcludedSelfEvolutionBacklogIds(missions = [], currentBaseS
   for (const mission of missions) {
     if (!mission || typeof mission.backlogId !== "string" || !mission.backlogId) continue;
     const queueStatus = mission.queueStatus || mission.status;
-    // Same-base active work is excluded, but a failed transient attempt must
-    // remain eligible for its single bounded retry.
-    if (mission.baseSha === currentBaseSha &&
+    const sameBase = /^[a-f0-9]{40}$/.test(String(currentBaseSha || "")) &&
+      mission.baseSha === currentBaseSha;
+    // Same-base active work is excluded, but a failed transient attempt from
+    // an older source revision must not block planning against the current SHA.
+    if (sameBase &&
         ["awaiting_ai_quota", "manual_review", "queued", "leased", "awaiting_merge"].includes(mission.status)) {
       excluded.add(mission.backlogId);
     }
@@ -92,6 +94,7 @@ export function buildExcludedSelfEvolutionBacklogIds(missions = [], currentBaseS
       excluded.add(mission.backlogId);
       continue;
     }
+    if (!sameBase) continue;
     if (Number.isSafeInteger(mission.retryCount) && mission.retryCount >= 1) {
       excluded.add(mission.backlogId);
       continue;
