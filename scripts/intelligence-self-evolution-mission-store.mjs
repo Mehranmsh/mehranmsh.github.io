@@ -43,6 +43,11 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
   const state = readSelfEvolutionMissionState(statePath);
   const existing = state.missions.find(item => item.id === selected.id);
   if (existing) {
+    if (existing.backlogId !== selected.backlogId ||
+        existing.baseSha !== selected.baseSha ||
+        existing.targetPath !== selected.targetPath) {
+      throw new Error("self_evolution_existing_mission_identity_mismatch");
+    }
     const transientFailures = new Set([
       "ai_model_request_failed", "model_request_failed", "model_output_not_json",
       "ai_provider_error", "ai_worker_unreachable",
