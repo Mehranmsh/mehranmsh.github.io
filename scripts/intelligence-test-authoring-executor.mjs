@@ -565,7 +565,6 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       if(!/^https:\/\/github\.com\/Mehranmsh\/mehranmsh\.github\.io\/pull\/\d+$/.test(url))
         { const deferred=new Error("orphan_recovery_pr_url_invalid"); deferred.code=deferred.message; deferred.deferred=true; throw deferred; }
       assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
-      assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
       updateItem(queue,item,"awaiting_merge",{
         prUrl:url,prNumber:Number(url.match(/\/(\d+)$/)?.[1]||0),prHeadSha:verified.headSha,baseSha,
         recoveredOrphanBranchAt:new Date().toISOString(),recoveredBranchEvidence:{
