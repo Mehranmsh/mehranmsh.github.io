@@ -166,7 +166,9 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const selectedHtmlControlFinding = exactCode === htmlControlRepairCode;
   const exactTargets = selectedHtmlControlFinding && selectedControlFinding
     ? [selectedControlFinding.targetPath]
-    : importFinding && exactCode === importCode ? [importFinding.targetPath] : [...new Set((candidate.findingTargets || [])
+    : importFindings.length && exactCode === importCode
+      ? [...new Set(importFindings.filter(item => item.code === exactCode).map(item => item.targetPath))].sort()
+      : [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === exactCode &&
       typeof finding.targetPath === "string" && isQueueInspectionPath(finding.targetPath) &&
       (!selectedSyntaxFinding || /\.(?:mjs|js|cjs|py)$/.test(finding.targetPath)) &&
