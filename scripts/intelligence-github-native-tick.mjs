@@ -2145,6 +2145,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
     return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
       finding_code: code, digest: diagnostic.digest,
+      missing_specifier: diagnostic.missingSpecifier,
       targets: [{ target_path: targetPath, finding_code: code, source_sha256: check.sourceSha256 }] };
   }
   if (code === "relative_import_target_missing") {
@@ -2172,6 +2173,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
     return { status: "confirmed", base_sha: baseSha, target_path: targetPath,
       finding_code: code, digest: diagnostic.digest,
+      missing_specifier: diagnostic.missingSpecifier,
       targets: [{ target_path: targetPath, finding_code: code, source_sha256: check.sourceSha256 }] };
   }
   const ruleId = ruleByCode[code];
@@ -2282,7 +2284,33 @@ export function runGithubNativeIntelligenceTick(options = {}) {
             finding_code: diagnosticVerification.finding_code }];
       const verifiedFindings = observed.findings.filter(item =>
         verifiedTargets.some(target => item?.code === target.finding_code &&
-          item?.targetPath === target.target_path)
+          item?.targetPath === target.target_path) &&
+        (diagnosticVerification.missing_specifier === undefined ||
+          item?.missingSpecifier === diagnosticVerification.missing_specifier) &&
+        (diagnosticVerification.referenced_target_path === undefined ||
+          item?.referencedTargetPath === diagnosticVerification.referenced_target_path) &&
+        (diagnosticVerification.reference_source === undefined ||
+          item?.referenceSource === diagnosticVerification.reference_source) &&
+        (diagnosticVerification.reference_index === undefined ||
+          item?.referenceIndex === diagnosticVerification.reference_index) &&
+        (diagnosticVerification.reference_kind === undefined ||
+          item?.referenceKind === diagnosticVerification.reference_kind) &&
+        (diagnosticVerification.inline_style_index === undefined ||
+          (item?.inlineStyleIndex || undefined) === diagnosticVerification.inline_style_index) &&
+        (diagnosticVerification.reference_tag === undefined ||
+          item?.referenceTag === diagnosticVerification.reference_tag) &&
+        (diagnosticVerification.reference_attribute === undefined ||
+          item?.referenceAttribute === diagnosticVerification.reference_attribute) &&
+        (diagnosticVerification.inline_script_index === undefined ||
+          item?.inlineScriptIndex === diagnosticVerification.inline_script_index) &&
+        (diagnosticVerification.inline_script_sha256 === undefined ||
+          item?.inlineScriptSha256 === diagnosticVerification.inline_script_sha256) &&
+        (diagnosticVerification.control_index === undefined ||
+          item?.controlEvidence?.some(control =>
+            control?.controlIndex === diagnosticVerification.control_index &&
+            control?.tag === diagnosticVerification.control_tag &&
+            control?.sourceSha256 === diagnosticVerification.control_source_sha256 &&
+            (control?.id || null) === (diagnosticVerification.control_id || null)))
       );
       const planned = buildGithubNativeSelfRepairMission({
         baseSha, findings: verifiedFindings, runId: options.runId || "",
