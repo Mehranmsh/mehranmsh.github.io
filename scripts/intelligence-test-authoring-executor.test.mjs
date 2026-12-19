@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assertActiveTestAuthoringLease, buildTestContent, buildIsolatedTestDiagnostics, classifyTestAuthoringFailure, persistTestAuthoringQueueAtomically, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence, recoverExpiredTestAuthoringLeases, reconcileAndPersistMissionLifecycle } from "./intelligence-test-authoring-executor.mjs";
+import { assertActiveTestAuthoringLease, rollbackUnpublishedTestAuthoringClaim, buildTestContent, buildIsolatedTestDiagnostics, classifyTestAuthoringFailure, persistTestAuthoringQueueAtomically, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence, recoverExpiredTestAuthoringLeases, reconcileAndPersistMissionLifecycle } from "./intelligence-test-authoring-executor.mjs";
 import { compactTestAuthoringQueue } from "./intelligence-test-authoring-queue-bridge.mjs";
 
 const SHA="b".repeat(40);
@@ -332,6 +332,23 @@ test("accepts only a single-parent orphan branch based exactly on the mission SH
     parentShas:[SHA],changedPaths:["worker.js"],diff}).ok,false);
 });
 
+
+test("rolls back a claim when its checkpoint cannot be published", () => {
+  const item = {missionId:"evolution-1234567890abcdef",status:"leased",
+    leaseToken:"lease-token-123456789012345",leaseRunId:"run-current",
+    leaseStartedAt:"2026-12-19T00:00:00.000Z",leaseExpiresAt:"2026-12-19T00:35:00.000Z"};
+  const queue = {schemaVersion:1,missions:[item],history:[]};
+  assert.equal(rollbackUnpublishedTestAuthoringClaim(queue,item,{
+    runId:"run-current",now:Date.parse("2026-12-19T00:01:00.000Z")
+  }),true);
+  assert.equal(item.status,"queued");
+  assert.equal(item.leaseToken,null);
+  assert.equal(item.leaseRunId,null);
+  assert.equal(item.leaseStartedAt,null);
+  assert.equal(item.leaseExpiresAt,null);
+  assert.equal(item.lastError,"claim_checkpoint_persistence_failed");
+  assert.equal(rollbackUnpublishedTestAuthoringClaim(queue,item,{runId:"run-stale"}),false);
+});
 
 test("lease fence accepts only the active matching run, token, base, and expiry", () => {
   const item = {missionId:"evolution-1234567890abcdef",status:"leased",baseSha:SHA,
