@@ -1193,7 +1193,8 @@ test("test-authoring normalizes exact-path Git new-file metadata", async () => {
     "@@ -0,0 +1,4 @@",
     "+import { test } from \"node:test\";",
     "+import assert from \"node:assert/strict\";",
-    "+test(\"add sums values\", () => assert.equal(2 + 3, 5));",
+    "+import { add } from \\"./example.mjs\\";",
+    "+test(\\"add sums values\\", () => assert.equal(add(2, 3), 5));",
     ""
   ].join("\n");
   const result = await generatePatchArtifact({
