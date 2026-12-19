@@ -120,6 +120,11 @@ export function buildTestContent({baseSha,targetPath,summary,diff,source}) {
   if(!checked.ok) throw new Error("new_test_patch_invalid:"+checked.code);
   return checked.content;
 }
+export function classifyTestAuthoringFailure({error,prCreationAttempted=false,itemStatus=""}={}) {
+  const preservePrState=itemStatus==="awaiting_merge" || itemStatus==="completed";
+  const deferred=error?.deferred===true || prCreationAttempted===true || itemStatus==="awaiting_merge";
+  return {deferred,preservePrState,nextStatus:preservePrState?itemStatus:deferred?"queued":"failed"};
+}
 function updateItem(queue,item,status,extra={}) {
   item.status=status; item.updatedAt=new Date().toISOString(); Object.assign(item,extra);
   queue.updatedAt=item.updatedAt;
@@ -494,8 +499,8 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     persistQueue(queuePath,queue);
     return {success:true,missionId:item.missionId,prUrl:url,prNumber:item.prNumber,isolatedTests:item.isolatedTests,runId:String(runId).slice(0,40)};
   } catch(error) {
-    const deferred=error?.deferred===true || prCreationAttempted || item.status==="awaiting_merge";
-    const preservePrState=item.status==="awaiting_merge" || item.status==="completed";
+    const failureState=classifyTestAuthoringFailure({error,prCreationAttempted,itemStatus:item.status});
+    const {deferred,preservePrState}=failureState;
     if(!preservePrState) {
       updateItem(queue,item,deferred?"queued":"failed",{
         attempts:Math.min(10000,(Number.isSafeInteger(item.attempts)?item.attempts:0)+(deferred?1:0)),
