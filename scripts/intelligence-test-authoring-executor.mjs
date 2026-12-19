@@ -34,6 +34,11 @@ function runDeferred(cmd,args,{code=cmd+"_recovery_lookup_deferred",...options}=
   }
   return result;
 }
+export function isDockerInfrastructureFailure(result={}) {
+  if (result.error || result.status === null || result.status === undefined || result.signal) return true;
+  const output = String(result.stderr || result.stdout || "").toLowerCase();
+  return /cannot connect to the docker daemon|docker daemon is not running|error during connect|failed to dial|pull access denied|manifest unknown|toomanyrequests|i\/o timeout|context deadline exceeded|temporary failure in name resolution|network is unreachable|connection reset by peer|tls handshake timeout|unexpected eof/.test(output);
+}
 function readQueue(path) {
   const value=JSON.parse(readFileSync(path,"utf8"));
   if(!value||value.schemaVersion!==1||!Array.isArray(value.missions)||value.missions.length>350||
@@ -567,9 +572,12 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
         exitCode:Number.isInteger(testResult.status)?testResult.status:1
       });
       if(!testEvidence.valid||!testEvidence.passed||!testEvidence.summary?.total) {
-        const failed=new Error("orphan_branch_isolated_tests_not_verified_pass");
-        failed.code="orphan_branch_isolated_tests_not_verified_pass";
-        failed.deferred=true;
+        const infrastructureFailure=isDockerInfrastructureFailure(testResult);
+        const failed=new Error(infrastructureFailure
+          ? "orphan_branch_docker_infrastructure_deferred"
+          : "orphan_branch_isolated_tests_failed");
+        failed.code=failed.message;
+        failed.deferred=infrastructureFailure;
         failed.diagnostics=buildIsolatedTestDiagnostics({test:testResult,evidence:testEvidence});
         throw failed;
       }
@@ -642,8 +650,12 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     });
     const testDiagnostics=buildIsolatedTestDiagnostics({test,evidence});
     if(!evidence.valid||!evidence.passed||!evidence.summary?.total) {
-      const failure=new Error("isolated_test_suite_not_verified_pass");
-      failure.code="isolated_test_suite_not_verified_pass";
+      const infrastructureFailure=isDockerInfrastructureFailure(test);
+      const failure=new Error(infrastructureFailure
+        ? "docker_infrastructure_failure_deferred"
+        : "isolated_test_suite_failed");
+      failure.code=failure.message;
+      failure.deferred=infrastructureFailure;
       failure.diagnostics=testDiagnostics;
       throw failure;
     }
@@ -708,8 +720,9 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     persistLifecycle();
     return {success:false,deferred,missionId:item.missionId,error:String(error?.code||error?.message||"test_authoring_failed").slice(0,120),...(item.lastDiagnostics?{diagnostics:item.lastDiagnostics}:{})};
   } finally {
+    // Cleanup is best-effort: it must never replace the execution/repair result.
     if(workspace) { try { run("git",["worktree","remove","--force",workspace],{allowFailure:true}); } catch {} }
-    if(tempRoot) rmSync(tempRoot,{recursive:true,force:true});
+    if(tempRoot) { try { rmSync(tempRoot,{recursive:true,force:true}); } catch {} }
   }
 }
 if(process.argv[1]?.endsWith("intelligence-test-authoring-executor.mjs")) {
