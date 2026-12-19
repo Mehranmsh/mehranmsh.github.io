@@ -65,7 +65,7 @@ export function reconcileTestAuthoringMissionStatuses(missionState, queue, recon
         record.lastError = mission.queueLastError.slice(0, 160);
       }
     }
-    const observedStatus = ["queued", "awaiting_merge", "completed", "failed", "superseded"].includes(record.status)
+    const observedStatus = ["queued", "leased", "awaiting_merge", "completed", "failed", "superseded"].includes(record.status)
       ? record.status : null;
     if (!observedStatus) continue;
     const terminalMission = TERMINAL_STATUSES.has(mission.status);
@@ -136,7 +136,7 @@ export function validateTestAuthoringCrossStoreState(missionState, queue) {
     if (mission.status === "queued" && !["queued", "leased"].includes(record.status)) {
       return { valid: false, reason: "test_authoring_active_mission_queue_mismatch", missionId: mission.id };
     }
-    if (mission.status === "awaiting_merge" && record.status !== "awaiting_merge") {
+    if (mission.status === "leased" && record.status !== "leased") {\n      return { valid: false, reason: "test_authoring_active_mission_queue_mismatch", missionId: mission.id };\n    }\n    if (mission.status === "awaiting_merge" && record.status !== "awaiting_merge") {
       return { valid: false, reason: "test_authoring_active_mission_queue_mismatch", missionId: mission.id };
     }
   }
