@@ -138,10 +138,15 @@ const policyUrl = moduleUrl(policySource);
 const patchResponseSchemaUrl = moduleUrl(patchResponseSchemaSource);
 const resultCheckpointPolicyUrl = moduleUrl(resultCheckpointPolicySource);
 const inboxSchemaUrl = moduleUrl(inboxSchemaSource.replace('from "./intelligence-patch-policy.mjs"', "from \"" + policyUrl + "\""));
-const artifactUrl = moduleUrl(artifactSource.replace(
+const createFileContractSource = await readFile(new URL("./intelligence-create-file-contract.mjs", import.meta.url), "utf8");
+const createFileContractUrl = moduleUrl(createFileContractSource.replace(
   'from "./intelligence-patch-policy.mjs"',
   `from "${policyUrl}"`
 ));
+const artifactUrl = moduleUrl(artifactSource
+  .replace('from "./intelligence-patch-policy.mjs"', `from "${policyUrl}"`)
+  .replace('from "./intelligence-create-file-contract.mjs"', `from "${createFileContractUrl}"`)
+);
 const patchStoreUrl = moduleUrl(patchStoreSource.replace(
   'from "./intelligence-patch-artifact.mjs"',
   `from "${artifactUrl}"`
@@ -151,11 +156,6 @@ export function extractExternalHtmlScripts() { return []; }
 export function extractCssAssetReferences() { return []; }
 export function extractInlineHtmlStyles() { return []; }
 `);
-const createFileContractSource = await readFile(new URL("./intelligence-create-file-contract.mjs", import.meta.url), "utf8");
-const createFileContractUrl = moduleUrl(createFileContractSource.replace(
-  'from "./intelligence-patch-policy.mjs"',
-  `from "${policyUrl}"`
-));
 const patchApplySource = (await readFile(new URL("./intelligence-patch-apply.mjs", import.meta.url), "utf8"))
   .replace('from "./intelligence-patch-policy.mjs"', `from "${policyUrl}"`)
   .replace('import { validateCreateFileProposal } from "./intelligence-create-file-contract.mjs";',
