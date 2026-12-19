@@ -121,19 +121,45 @@ test("maps active and terminal queue lifecycle states into the matching mission 
   }
 });
 
-test("stale queue records cannot alter any terminal mission status", () => {
+test("terminal mission state repairs mismatched terminal and active queue records", () => {
   for (const terminalStatus of ["completed", "failed", "superseded"]) {
-    for (const staleStatus of ["queued", "awaiting_merge", "completed", "failed"]) {
+    for (const staleStatus of ["queued", "leased", "awaiting_merge", "completed", "failed"]) {
       if (terminalStatus === staleStatus) continue;
       const original = mission({status: terminalStatus});
       const state = {schemaVersion: 1, missions: [original]};
-      const queue = {missions: [{missionId: original.id, status: staleStatus}]};
-      const result = reconcileTestAuthoringMissionStatuses(state, queue, "2026-12-19T00:00:00.000Z");
-      assert.equal(result.changed, 0, terminalStatus + " must not be changed by " + staleStatus);
+      const record = {
+        missionId: original.id, status: staleStatus, baseSha: SHA,
+        leaseToken: staleStatus === "leased" ? "lease-token-value-123456" : null,
+        leaseRunId: staleStatus === "leased" ? "run-stale" : null,
+        leaseStartedAt: staleStatus === "leased" ? "2026-12-18T23:00:00.000Z" : null,
+        leaseExpiresAt: staleStatus === "leased" ? "2026-12-19T00:00:00.000Z" : null
+      };
+      const queue = {schemaVersion: 1, missions: [record], history: []};
+      reconcileTestAuthoringMissionStatuses(state, queue, "2026-12-19T00:00:00.000Z");
       assert.equal(state.missions[0].status, terminalStatus);
-      assert.equal(state.missions[0].queueStatus, undefined);
+      assert.equal(queue.missions.length, 0);
+      assert.equal(queue.history[0].status, terminalStatus);
+      assert.equal(queue.history[0].leaseToken, null);
+      assert.equal(queue.history[0].leaseRunId, null);
+      assert.equal(validateTestAuthoringCrossStoreState(state, queue).valid, true);
     }
   }
+});
+
+test("failed executor record retires a still-active AI-quota mission", () => {
+  const original = mission({status: "awaiting_ai_quota"});
+  const state = {schemaVersion: 1, missions: [original]};
+  const queue = {schemaVersion: 1, missions: [{
+    missionId: original.id, status: "failed", baseSha: SHA,
+    lastError: "isolated_test_suite_not_verified_pass",
+    finishedAt: "2026-12-18T01:00:00.000Z"
+  }], history: []};
+  reconcileTestAuthoringMissionStatuses(state, queue, "2026-12-19T00:00:00.000Z");
+  assert.equal(state.missions[0].status, "failed");
+  assert.equal(state.missions[0].queueStatus, "failed");
+  assert.equal(queue.missions.length, 0);
+  assert.equal(queue.history[0].status, "failed");
+  assert.equal(validateTestAuthoringCrossStoreState(state, queue).valid, true);
 });
 
 
