@@ -426,6 +426,16 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
         if (winner.id !== task.id || winner.idempotency_key !== task.idempotency_key ||
             !["failed", "completed"].includes(winner.status)) continue;
       }
+      const activeLeasePath = join(dir("leased"), task.id + ".json");
+      if (existsSync(activeLeasePath)) {
+        const activeLease = readJson(activeLeasePath);
+        const expiry = Date.parse(activeLease.lease_expires_at || "");
+        if (activeLease.id === task.id && activeLease.idempotency_key === task.idempotency_key &&
+            activeLease.status === "leased" && typeof activeLease.lease_token === "string" &&
+            activeLease.lease_token.length > 0 && Number.isFinite(expiry) && expiry > now) {
+          continue;
+        }
+      }
       if (existsSync(path)) unlinkSync(path);
       continue;
     }
