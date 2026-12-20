@@ -76,7 +76,11 @@ const TRANSIENT_TEST_AUTHORING_FAILURES = new Set([
   "generated_test_contract_invalid"
 ]);
 const STALE_BASE_FAILURES = new Set([
-  "stale_mission_base_sha", "stale_base_sha", "invalid_checked_out_base_sha"
+  "stale_mission_base_sha", "stale_base_sha", "invalid_checked_out_base_sha",
+  // The repair runner previously retired valid test-authoring missions before
+  // their dedicated executor could claim them. Replan that unexecuted work
+  // against a newer immutable base after the retirement hook is removed.
+  "legacy_test_authoring_lane_retired"
 ]);
 
 export function buildExcludedSelfEvolutionBacklogIds(missions = [], currentBaseSha = "") {
