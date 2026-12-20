@@ -356,7 +356,10 @@ export function isBoundedGithubNativeRepairMission(mission) {
        verifiedTargets[0]?.target_path === targetPaths[0] &&
        /^[a-f0-9]{64}$/.test(String(verifiedTargets[0]?.source_sha256 || "")))) &&
     batchEvidenceValid &&
-    (targetPaths.length === 1 || typeof mission.scope?.deterministic_rule_id === "string"));
+    (targetPaths.length === 1 || typeof mission.scope?.deterministic_rule_id === "string" ||
+      (mission.ai_required === true && mission.scope?.ai_patch_allowed === true &&
+       verifiedTargets.every(target => target?.rule_id === undefined &&
+         aiVerifiedFindingCodes.has(target?.finding_code)))));
 }
 
 export function assertNoSymlinkPathComponents(root, relativePath, { allowMissingLeaf = false } = {}) {
