@@ -324,7 +324,7 @@ test("HTML repair transport requires the exact diagnosed embedded-script finding
 test("rejects protected control-plane targets before network access", async () => {
   let calls = 0;
   const result = await generateGithubNativeAIProposal({
-    baseSha: BASE, objective: OBJECTIVE, targetPaths: ["scripts/intelligence-agent.mjs"],
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: ["scripts/intelligence-github-native-repair-runner.mjs"],
     env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
     fetchImpl: async () => { calls++; throw new Error("must not call"); }
   });
