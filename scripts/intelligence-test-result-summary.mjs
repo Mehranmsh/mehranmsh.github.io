@@ -83,7 +83,7 @@ function extractFailureDetails(output) {
       ...(scalar("code") ? { code: scalar("code") } : {}),
       ...(scalar("operator") ? { operator: scalar("operator") } : {}),
       ...(scalar("error") ? { error: scalar("error") } : {}),
-      diagnostic: safeFailureValue(block.join("\n"), 1800)
+      diagnostic: safeFailureValue(block.filter(line => !/^[ \\t]*(?:---|\\.\\.\\.)[ \\t]*$/.test(line)).join("\\n"), 1800)
     };
     details.push(detail);
   }
