@@ -34,8 +34,10 @@ export function extractPatchModelText(result) {
 }
 
 export function normalizeGeneratedDiff(diff) {
-  if (typeof diff !== "string" || /\r(?!\n)/.test(diff)) return null;
-  const normalized = diff.replace(/\r\n/g, "\n");
+  if (typeof diff !== "string") return null;
+  // Model output may use LF, CRLF, or bare CR line endings. Normalize all
+  // three before the strict unified-diff parser validates the patch structure.
+  const normalized = diff.replace(/\r\n?/g, "\n");
   return normalized.endsWith("\n") ? normalized : normalized + "\n";
 }
 
