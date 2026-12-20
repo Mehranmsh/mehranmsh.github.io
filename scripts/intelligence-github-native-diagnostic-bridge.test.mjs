@@ -675,12 +675,18 @@ test("queues exact-SHA repository test reproduction for isolated repair-test fai
         maxSeverity: "medium",
         findingCodes: ["recent_github_native_mission_failure"],
         failureCodes: ["isolated_repair_tests_failed"],
-        affectedTargets: ["scripts/intelligence-github-native-tick.mjs"],
+        affectedTargets: ["scripts/intelligence-github-native-tick.mjs", "scripts/intelligence-runner-process-restart-e2e.test.mjs"],
         findingTargets: [{
           code: "recent_github_native_mission_failure",
           failureCode: "isolated_repair_tests_failed",
           targetPath: "scripts/intelligence-github-native-tick.mjs",
           targetKind: "source",
+          severity: "medium"
+        }, {
+          code: "recent_github_native_mission_failure",
+          failureCode: "isolated_repair_tests_failed",
+          targetPath: "scripts/intelligence-runner-process-restart-e2e.test.mjs",
+          targetKind: "test",
           severity: "medium"
         }]
       }]
@@ -690,8 +696,10 @@ test("queues exact-SHA repository test reproduction for isolated repair-test fai
     const files = readdirSync("intelligence/github-native/tasks/queued");
     assert.equal(files.length, 1);
     const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", files[0]), "utf8"));
-    assert.equal(task.action_type, "run_repository_tests");
-    assert.deepEqual(task.payload, { baseSha });
+    assert.equal(task.action_type, "diagnostic_finding_inspection");
+    assert.deepEqual(task.payload.paths, ["scripts/intelligence-runner-process-restart-e2e.test.mjs"]);
+    assert.equal(task.payload.diagnostic.testTargetPath, "scripts/intelligence-runner-process-restart-e2e.test.mjs");
+    assert.deepEqual(task.payload.diagnostic.failureCodes, ["isolated_repair_tests_failed"]);
     assert.equal(task.base_sha, baseSha);
     assert.equal(task.requires_ai, false);
     assert.equal(task.requires_d1, false);
