@@ -50,8 +50,8 @@ function classifyFailure(output) {
 }
 function safeFailureValue(value, max = 360) {
   const text = String(value || "")
-    .replace(/\\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\\b/gi, "[redacted]")
-    .replace(/\\bBearer\s+[^\s,;]+/gi, "Bearer [redacted]")
+    .replace(/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/gi, "[redacted]")
+    .replace(/\bBearer\s+[^\s,;]+/gi, "Bearer [redacted]")
     .replace(/(token|secret|password|authorization)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]");
   if (/(?:credential|wallet|authorization|bearer)/i.test(text)) return "[redacted]";
   return boundedText(text, max);
