@@ -228,13 +228,19 @@ function failureTimestamp(mission = {}) {
 
 export function analyzeRecentGithubNativeFailures(records, {
   nowMs = Date.now(),
-  windowMs = WINDOW_MS
+  windowMs = WINDOW_MS,
+  currentBaseSha
 } = {}) {
+  const normalizedCurrentBaseSha = typeof currentBaseSha === "string" && /^[a-f0-9]{40}$/i.test(currentBaseSha)
+    ? currentBaseSha.toLowerCase() : null;
   const cutoff = nowMs - Math.min(Math.max(1, windowMs), WINDOW_MS);
   const findings = [];
   const summaries = [];
   const historicalSummaries = [];
   const historicalFailureCountsByCode = {};
+  const staleBaseSummaries = [];
+  const staleBaseFailureCountsByCode = {};
+  let recordsStaleBaseSha = 0;
   let recordsInvalidTimestamp = 0;
   let recordsOutsideWindow = 0;
   let recordsFutureDated = 0;
@@ -270,6 +276,20 @@ export function analyzeRecentGithubNativeFailures(records, {
     const codes = safeFailedChecks(mission);
     if (!codes.length) {
       recordsWithoutRecognizedFailure += 1;
+      continue;
+    }
+    const missionBaseSha = typeof mission?.base_sha === "string" && /^[a-f0-9]{40}$/i.test(mission.base_sha)
+      ? mission.base_sha.toLowerCase() : null;
+    // A failure recorded against a different, known source revision is historical
+    // evidence, not a live finding against the current checkout. Keep it visible
+    // in the inventory while excluding it from current health and repair intake.
+    if (normalizedCurrentBaseSha && missionBaseSha && missionBaseSha !== normalizedCurrentBaseSha) {
+      recordsStaleBaseSha += 1;
+      const staleId = safeMissionShortId(mission?.id);
+      staleBaseSummaries.push({ missionId: staleId, failedChecks: codes });
+      for (const code of codes) {
+        staleBaseFailureCountsByCode[code] = (staleBaseFailureCountsByCode[code] || 0) + 1;
+      }
       continue;
     }
     const id = safeMissionShortId(mission?.id);
@@ -316,6 +336,11 @@ export function analyzeRecentGithubNativeFailures(records, {
     recordsInvalidTimestamp,
     recordsOutsideWindow,
     recordsFutureDated,
+    recordsStaleBaseSha,
+    staleBaseFailureCountsByCode: Object.fromEntries(
+      Object.entries(staleBaseFailureCountsByCode).sort(([a], [b]) => a.localeCompare(b))
+    ),
+    staleBaseFailures: staleBaseSummaries,
     recordsWithoutRecognizedFailure,
     recordsWithRecognizedFailure: summaries.length,
     historicalRecordsWithRecognizedFailure: historicalSummaries.length,
