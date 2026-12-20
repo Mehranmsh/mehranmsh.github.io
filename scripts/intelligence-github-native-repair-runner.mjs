@@ -1480,9 +1480,36 @@ export function buildGithubNativeRepairRunnerResult(reconciliation = {}, outcome
 if (process.argv[1]?.endsWith("intelligence-github-native-repair-runner.mjs")) {
   const baseSha = run("git", ["rev-parse", "HEAD"]).stdout.trim().toLowerCase();
   const reconciliation = reconcileAwaitingMergeMissions();
-  const outcome = await executeNextGithubNativeRepair({
-    baseSha, runId: process.env.GITHUB_RUN_ID || "",
-  });
-  // Emit one parseable JSON document for the workflow gate; preserve reconciliation alongside the mission result.
-  console.log(JSON.stringify(buildGithubNativeRepairRunnerResult(reconciliation, outcome), null, 2));
+  const completed = [];
+  let terminalOutcome = null;
+  // Drain all currently executable missions. Each mission still gets its own
+  // provenance checks, isolated tests, branch, and PR; the workflow timeout
+  // is the only operational stop, not an artificial one-mission-per-hour gate.
+  while (true) {
+    const outcome = await executeNextGithubNativeRepair({
+      baseSha, runId: process.env.GITHUB_RUN_ID || "",
+    });
+    if (outcome?.success === true) {
+      completed.push({
+        mission_id: outcome.mission_id,
+        mode: outcome.mode,
+        target_paths: outcome.target_paths || (outcome.target_path ? [outcome.target_path] : []),
+        pr_url: outcome.pr_url || null,
+        isolated_tests: outcome.isolated_tests || null
+      });
+      continue;
+    }
+    terminalOutcome = outcome;
+    break;
+  }
+  const aggregate = {
+    ...(terminalOutcome || {}),
+    ...(completed.length > 0 && terminalOutcome?.skipped === true
+      ? { success: true, queue_drained: true } : {}),
+    processed_missions: completed.length,
+    mission_outcomes: completed
+  };
+  // Emit one parseable JSON document for the workflow gate, including every PR
+  // created in this drain cycle and the final empty/deferred/failed state.
+  console.log(JSON.stringify(buildGithubNativeRepairRunnerResult(reconciliation, aggregate), null, 2));
 }
