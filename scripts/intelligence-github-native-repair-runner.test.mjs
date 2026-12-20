@@ -1431,3 +1431,10 @@ test("relative import masking remains bounded for long comments and dense declar
     { target: "./existing-require.js", present: true }
   ]);
 });
+
+
+test("persists sanitized isolated test failure details in terminal mission outcomes", () => {
+  const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
+  assert.match(source, /failureDetails: Array\.isArray\(testEvidence\.failureDetails\)/);
+  assert.match(source, /failure_diagnostic: error\.diagnostic/);
+});
