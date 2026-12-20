@@ -118,21 +118,32 @@ test("planner permits test-only authoring for protected sources that are safe to
       sourceHasExports: true
     }
   ]);
-  assert.equal(plan.selected.backlogId, "test_coverage_bbbbbbbbbbbb");
+  assert.equal(plan.selected.backlogId, "test_coverage_aaaaaaaaaaaa");
   assert.equal(plan.selected.lane, "ai_assisted");
-  assert.equal(plan.selected.sourcePath, "scripts/intelligence-bounded-response.mjs");
-  assert.equal(plan.selected.targetPath, "scripts/intelligence-bounded-response.test.mjs");
+  assert.equal(plan.selected.sourcePath, "scripts/intelligence-agent.mjs");
+  assert.equal(plan.selected.targetPath, "scripts/intelligence-agent.test.mjs");
   assert.equal(plan.selected.executable, false);
+  assert.match(plan.selected.reason, /static_source_contract_test_authoring_lane/);
 });
 
 
-test("test-authoring candidates without verified source exports remain manual review", () => {
+test("non-exporting modules use static source-contract tests without importing or executing the module", () => {
   const plan = planNextSelfEvolutionMission([
-    { id: "test_coverage_aaaaaaaaaaaa", priority: "high", evidence: "CLI entrypoint has no exports", objective: "Review CLI tests.", sourcePath: "scripts/intelligence-agent.mjs", targetPath: "scripts/intelligence-agent.test.mjs", sourceHasExports: false }
+    { id: "test_coverage_aaaaaaaaaaaa", priority: "high", evidence: "CLI entrypoint has no exports", objective: "Add static source-contract tests.", sourcePath: "scripts/intelligence-agent.mjs", targetPath: "scripts/intelligence-agent.test.mjs", sourceHasExports: false }
+  ]);
+  assert.equal(plan.selected.lane, "ai_assisted");
+  assert.equal(plan.selected.requiresAI, true);
+  assert.equal(plan.selected.executable, false);
+  assert.match(plan.selected.reason, /static_source_contract_test_authoring_lane/);
+});
+
+test("test-authoring candidates with missing export metadata remain manual review", () => {
+  const plan = planNextSelfEvolutionMission([
+    { id: "test_coverage_aaaaaaaaaaaa", priority: "high", evidence: "unknown export state", objective: "Review source tests.", sourcePath: "scripts/example.mjs", targetPath: "scripts/example.test.mjs" }
   ]);
   assert.equal(plan.selected.lane, "manual_review");
   assert.equal(plan.selected.requiresAI, false);
-  assert.match(plan.selected.reason, /no_verified_exports/);
+  assert.match(plan.selected.reason, /export_metadata_missing/);
 });
 
 
