@@ -1112,7 +1112,9 @@ function maskJavaScriptCommentsAndStrings(source) {
       importSpecifierStage = "";
       mask(i); let inClass = false, slashEscaped = false;
       for (i += 1; i < text.length; i += 1) {
-        const x = text[i]; mask(i);
+        const x = text[i];
+        if (x === ";" || x === "{" || x === "}" || x === "\n") statementBoundary = i + 1;
+        mask(i);
         if (slashEscaped) { slashEscaped = false; continue; }
         if (x === "\\") { slashEscaped = true; continue; }
         if (x === "[") inClass = true;
