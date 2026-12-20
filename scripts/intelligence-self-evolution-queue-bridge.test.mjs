@@ -190,7 +190,7 @@ test("retries a generated test contract failure once after the immutable base ad
     assert.equal(retry.queued, true);
     const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
     assert.equal(saved.ai_request_attempt, 1);
-    assert.equal(saved.ai_correction_version, "static-contract-v3");
+    assert.equal(saved.ai_correction_version, "failure-evidence-v2");
     assert.equal(saved.base_sha, "b".repeat(40));
     writeFileSync("intelligence/github-native/failed/contract-retry.json", JSON.stringify({
       backlog_id: "test_coverage_abcdef123456", base_sha: "b".repeat(40),
