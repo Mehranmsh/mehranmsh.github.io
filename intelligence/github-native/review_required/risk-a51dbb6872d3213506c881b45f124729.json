@@ -5,7 +5,7 @@
   "risk_code": "legacy_worker_scheduled_handler_d1_dependency",
   "source_path": "worker.js",
   "first_seen_at": "2026-12-19T18:28:18.263Z",
-  "last_seen_at": "2026-12-20T05:41:07.478Z",
+  "last_seen_at": "2026-12-20T11:08:42.192Z",
   "occurrences": 6,
   "latest_base_sha": "9005520a49f1434510f38bca8cff84013c9ac470",
   "evidence": [
