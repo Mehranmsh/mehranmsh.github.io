@@ -593,7 +593,7 @@ test("generic diagnostic inspection binds an unknown finding to the exact source
 test("repository test reproduction scans and executes every allowlisted test beyond 40 files", () => isolated(() => {
   for (let index = 0; index < 41; index += 1) {
     writeFileSync("scripts/repro-" + String(index).padStart(3, "0") + ".test.mjs",
-      'import test from "node:test"; test("reproduction ' + index + '", () => {});\\n');
+      'import test from "node:test"; test("reproduction ' + index + '", () => {});\n');
   }
   const task = makeTask({ action_type: "run_repository_tests", payload: { baseSha: sha } });
   const result = executeGithubNativeTask(task);
