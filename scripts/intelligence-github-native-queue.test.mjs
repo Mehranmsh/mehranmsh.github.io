@@ -953,3 +953,17 @@ test("selected repair finding remains in mission evidence when it appears after 
   assert.equal(result.mission.findings.some(item => item.code === selected.code && item.targetPath === selected.targetPath), true);
   assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
 });
+
+test("same-code deterministic findings in a 240-file batch are retained without truncation", () => {
+  const baseSha = "e".repeat(40);
+  const findings = Array.from({ length: 240 }, (_, index) => ({
+    severity: "medium", code: "standalone_debugger_statement",
+    targetPath: "scripts/batch-" + String(index).padStart(3, "0") + ".mjs"
+  }));
+  const result = buildGithubNativeSelfRepairMission({ baseSha, findings });
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(result.mission.scope.patch_target_paths.length, 240);
+  assert.equal(result.mission.findings.length, 240);
+  assert.equal(result.mission.ai_required, false);
+  assert.equal(result.mission.d1_required, false);
+});
