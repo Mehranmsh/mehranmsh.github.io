@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-20T23:53:37.913Z",
-  "missions": [
-    {
-      "missionId": "evolution-e693fe838c06bf03",
-      "backlogId": "test_coverage_7f34d0435ec9",
-      "baseSha": "0d249ac43e6c2d7aff8e357dd9415cfdfa0612e2",
-      "targetPath": "scripts/intelligence-css-create-file-validator.test.mjs",
-      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
-      "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-20T23:53:00.839Z",
-      "updatedAt": "2026-12-20T23:53:37.912Z",
-      "leaseToken": "835d84f4-e7c3-4731-a326-d63f72d865cd",
-      "leaseRunId": "50697270483",
-      "leaseStartedAt": "2026-12-20T23:53:37.912Z",
-      "leaseExpiresAt": "2026-12-21T00:28:37.912Z"
-    }
-  ],
+  "updatedAt": "2026-12-20T23:54:18.909Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -952,6 +934,29 @@
       "leaseExpiresAt": null,
       "lastError": "model_output_not_json",
       "finishedAt": "2026-12-20T23:41:41.478Z"
+    },
+    {
+      "missionId": "evolution-e693fe838c06bf03",
+      "backlogId": "test_coverage_7f34d0435ec9",
+      "baseSha": "0d249ac43e6c2d7aff8e357dd9415cfdfa0612e2",
+      "targetPath": "scripts/intelligence-css-create-file-validator.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-20T23:53:00.839Z",
+      "updatedAt": "2026-12-20T23:54:18.908Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "model_output_not_json",
+      "lastDiagnostics": {
+        "stage": "model_response_format_retry",
+        "code": "model_output_not_json"
+      },
+      "finishedAt": "2026-12-20T23:54:18.908Z"
     }
   ]
 }
