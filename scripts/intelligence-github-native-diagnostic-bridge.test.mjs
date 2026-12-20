@@ -660,3 +660,41 @@ test("queues an unknown high-severity finding only when its exact source target 
     assert.match(task.payload.diagnostic.digest, /^[a-f0-9]{64}$/);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("queues exact-SHA repository test reproduction for isolated repair-test failures", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-repair-failure-reproduction-"));
+  try {
+    process.chdir(root);
+    const baseSha = "8".repeat(40);
+    const result = buildDiagnosticInspectionTask({ runId: "97532", diagnostics: {
+      baseSha,
+      findingGroups: [{
+        rootCauseKey: "isolated_repair_tests_failed",
+        maxSeverity: "medium",
+        findingCodes: ["recent_github_native_mission_failure"],
+        failureCodes: ["isolated_repair_tests_failed"],
+        affectedTargets: ["scripts/intelligence-github-native-tick.mjs"],
+        findingTargets: [{
+          code: "recent_github_native_mission_failure",
+          failureCode: "isolated_repair_tests_failed",
+          targetPath: "scripts/intelligence-github-native-tick.mjs",
+          targetKind: "source",
+          severity: "medium"
+        }]
+      }]
+    }});
+    assert.equal(result.repair_failure_triage_queued, true);
+    assert.ok(result.repair_failure_triage_task_id);
+    const files = readdirSync("intelligence/github-native/tasks/queued");
+    assert.equal(files.length, 1);
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", files[0]), "utf8"));
+    assert.equal(task.action_type, "run_repository_tests");
+    assert.deepEqual(task.payload, { baseSha });
+    assert.equal(task.base_sha, baseSha);
+    assert.equal(task.requires_ai, false);
+    assert.equal(task.requires_d1, false);
+    assert.equal(task.max_attempts, 1);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});

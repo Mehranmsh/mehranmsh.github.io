@@ -42,6 +42,37 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     riskResults.push(enqueueGithubNativeTask(task));
   }
   const groups = Array.isArray(diagnostics?.findingGroups) ? diagnostics.findingGroups : [];
+  // Reproduce failed isolated repair tests at the exact diagnostic SHA.
+  const repairFailureGroups = groups.filter(group =>
+    Array.isArray(group.failureCodes) &&
+    group.failureCodes.includes("isolated_repair_tests_failed") &&
+    Array.isArray(group.findingTargets) &&
+    group.findingTargets.some(item =>
+      item?.targetKind === "source" &&
+      typeof item.targetPath === "string" &&
+      isQueueInspectionPath(item.targetPath) &&
+      /\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
+      !/\.test\.(?:mjs|js|cjs)$/.test(item.targetPath)));
+  const repairFailureCandidate = repairFailureGroups.length
+    ? repairFailureGroups[Number(BigInt(runId) % BigInt(repairFailureGroups.length))]
+    : null;
+  let repairFailureTriage = null;
+  if (repairFailureCandidate) {
+    const rootCauseKey = /^[a-z0-9_:-]{1,100}$/.test(repairFailureCandidate.rootCauseKey || "")
+      ? repairFailureCandidate.rootCauseKey : "isolated_repair_tests_failed";
+    const task = createGithubNativeTask({
+      id: "repair-failure-repro-" + runId,
+      idempotency_key: "repair-failure-reproduction:" + baseSha + ":" +
+        createHash("sha256").update(rootCauseKey).digest("hex").slice(0, 20),
+      title: "Reproduce isolated repair-test failure",
+      objective: "Run the allowlisted repository test suite read-only at the exact diagnostic base SHA and preserve bounded failure evidence.",
+      action_type: "run_repository_tests",
+      payload: { baseSha },
+      base_sha: baseSha,
+      max_attempts: 1
+    });
+    repairFailureTriage = enqueueGithubNativeTask(task);
+  }
   const deterministicCodes = new Set([
     "standalone_debugger_statement", "single_trailing_whitespace_line",
     "single_standalone_console_debug", "single_standalone_console_log",
@@ -118,7 +149,10 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     operational_risks_considered: operationalRisks.length,
     operational_risk_tasks_queued: riskResults.filter(result => result.created).length,
     operational_risk_task_ids: riskResults.map(result => result.taskId),
-    operational_risk_statuses: riskResults.map(result => result.status)
+    operational_risk_statuses: riskResults.map(result => result.status),
+    repair_failure_triage_queued: Boolean(repairFailureTriage?.created),
+    repair_failure_triage_duplicate: Boolean(repairFailureTriage?.duplicate),
+    repair_failure_triage_task_id: repairFailureTriage?.taskId || null
   };
   const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
   const failureCodes = [...new Set((candidate.failureCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
@@ -335,7 +369,10 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     total_batches: deterministicBatches.length || 1,
     selected_batch: deterministicBatches.length ? selectedBatchIndex + 1 : 1,
     base_sha: baseSha, root_cause: provenance.rootCauseKey,
-    inspected_paths: taskBatches.reduce((total, batch) => total + batch.length, 0)
+    inspected_paths: taskBatches.reduce((total, batch) => total + batch.length, 0),
+    repair_failure_triage_queued: Boolean(repairFailureTriage?.created),
+    repair_failure_triage_duplicate: Boolean(repairFailureTriage?.duplicate),
+    repair_failure_triage_task_id: repairFailureTriage?.taskId || null
   };
 }
 
