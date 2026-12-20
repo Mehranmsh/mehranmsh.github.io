@@ -80,7 +80,7 @@ export function validatePatchProposal(input) {
 
 export function isAllowedAIPatchTarget(path) {
   if (typeof path !== "string" ||
-      !/\.(?:mjs|js|cjs|py|json)$/i.test(path) ||
+      !/\.(?:mjs|js|cjs|jsx|ts|tsx|py|json)$/i.test(path) ||
       !isAllowedPatchPath(path) || isTestSourcePath(path) ||
       path.split("/").some(part => !part || part === "." || part === "..")) return false;
   // Admit all centrally-approved application source paths, including Intelligence
