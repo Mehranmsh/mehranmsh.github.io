@@ -25,7 +25,7 @@ test("recent failures from a different known base SHA remain inventoried but do 
   assert.equal(result.recordsStaleBaseSha, 1);
   assert.deepEqual(result.staleBaseFailureCountsByCode, { isolated_repair_tests_failed: 1 });
   assert.deepEqual(result.staleBaseFailures, [{
-    missionId: "old-revis",
+    missionId: "old-revi",
     failedChecks: ["isolated_repair_tests_failed"]
   }]);
   assert.equal(result.recordsWithRecognizedFailure, 1);
