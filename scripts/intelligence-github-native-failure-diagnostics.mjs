@@ -163,15 +163,26 @@ function safeFailureEvidence(mission) {
   // Repair-suite failures may record the failing test location inside bounded
   // runner diagnostics even when the mission scope only names the source patch.
   // Extract only a repository-relative allowlisted test path; never expose raw output.
-  const failureDetails = Array.isArray(isolated?.failureDetails)
-    ? isolated.failureDetails : embeddedFailure?.failureDetails;
-  const embeddedTestTargetPath = Array.isArray(failureDetails)
-    ? failureDetails.map(item => {
-        const diagnostic = typeof item?.diagnostic === "string" ? item.diagnostic : "";
-        const match = /location:\s*['"](?:\/[^'"]*\/)?(scripts\/[A-Za-z0-9_./-]+\.test\.(?:mjs|js)):\d+:\d+/.exec(diagnostic);
-        return match?.[1] || null;
-      }).find(path => typeof path === "string" && isAllowedTestAuthoringTarget(path))
+  // Failure details may be retained outside the bounded error string, or the
+  // serialized error may be truncated before its JSON object closes. Inspect all
+  // structured locations first, then the bounded raw error text; emit only a
+  // repository-relative allowlisted test path.
+  const failureDetails = [
+    ...(Array.isArray(isolated?.failureDetails) ? isolated.failureDetails : []),
+    ...(Array.isArray(embeddedFailure?.failureDetails) ? embeddedFailure.failureDetails : []),
+    ...(Array.isArray(outcome.failure_diagnostic?.failure_details) ? outcome.failure_diagnostic.failure_details : []),
+    ...(Array.isArray(outcome.failure_diagnostic?.failureDetails) ? outcome.failure_diagnostic.failureDetails : [])
+  ];
+  const structuredTestTargetPath = failureDetails.map(item => {
+    const diagnostic = typeof item?.diagnostic === "string" ? item.diagnostic : "";
+    const match = /location:\\s*['"][^'"]*?(scripts\\/[A-Za-z0-9_./-]+\\.test\\.(?:mjs|js|cjs)):\\d+:\\d+/.exec(diagnostic);
+    return match?.[1] || null;
+  }).find(path => typeof path === "string" && isAllowedTestAuthoringTarget(path));
+  const rawErrorTestTargetPath = typeof outcome.error === "string"
+    ? /location:\\s*['"][^'"]*?(scripts\\/[A-Za-z0-9_./-]+\\.test\\.(?:mjs|js|cjs)):\\d+:\\d+/.exec(outcome.error)?.[1] || null
     : null;
+  const embeddedTestTargetPath = structuredTestTargetPath ||
+    (rawErrorTestTargetPath && isAllowedTestAuthoringTarget(rawErrorTestTargetPath) ? rawErrorTestTargetPath : null);
   const scopedTestTargetPath = typeof mission?.scope?.test_target_path === "string" &&
     isAllowedTestAuthoringTarget(mission.scope.test_target_path)
     ? mission.scope.test_target_path : null;
