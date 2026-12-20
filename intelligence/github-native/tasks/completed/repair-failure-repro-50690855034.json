@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "id": "repair-failure-repro-50690855034",
+  "idempotency_key": "repair-failure-reproduction:d0eb3049569b302342dcc2cc24bc7cf26888df68:54adc4deb9c49cab6ee2",
+  "title": "Reproduce exact isolated repair-test failure",
+  "objective": "Run only the allowlisted failing test file read-only at the exact diagnostic base SHA; distinguish a fixed historical failure from a reproducible failure.",
+  "action_type": "diagnostic_finding_inspection",
+  "payload": {
+    "paths": [
+      "scripts/intelligence-runner-process-restart-e2e.test.mjs"
+    ],
+    "diagnostic": {
+      "rootCauseKey": "repair_test_verification",
+      "failureCodes": [
+        "isolated_repair_tests_failed"
+      ],
+      "findingCodes": [
+        "recent_github_native_mission_failure"
+      ],
+      "severity": "medium",
+      "digest": "e90d2394e49ae71c2d125838e8425c83e89f7935fd27d619e323cdb0ab1fdbc2",
+      "testTargetPath": "scripts/intelligence-runner-process-restart-e2e.test.mjs"
+    }
+  },
+  "base_sha": "d0eb3049569b302342dcc2cc24bc7cf26888df68",
+  "requires_ai": false,
+  "requires_d1": false,
+  "created_at": "2026-12-20T22:51:17.077Z",
+  "status": "completed",
+  "attempts": 1,
+  "max_attempts": 1,
+  "lease_token": null,
+  "lease_started_at": "2026-12-20T22:51:17.287Z",
+  "lease_expires_at": null,
+  "result": {
+    "success": true,
+    "evidence": {
+      "verified": true,
+      "baseSha": "d0eb3049569b302342dcc2cc24bc7cf26888df68",
+      "diagnostic": {
+        "rootCauseKey": "repair_test_verification",
+        "failureCodes": [
+          "isolated_repair_tests_failed"
+        ],
+        "findingCodes": [
+          "recent_github_native_mission_failure"
+        ],
+        "severity": "medium",
+        "digest": "e90d2394e49ae71c2d125838e8425c83e89f7935fd27d619e323cdb0ab1fdbc2",
+        "testTargetPath": "scripts/intelligence-runner-process-restart-e2e.test.mjs"
+      },
+      "verification": {
+        "status": "not_reproduced",
+        "checks": [
+          {
+            "path": "scripts/intelligence-runner-process-restart-e2e.test.mjs",
+            "exitCode": 0,
+            "timedOut": false,
+            "total": 1,
+            "passed": 1,
+            "failed": 0,
+            "failureClass": "none",
+            "runnerError": null
+          }
+        ]
+      },
+      "files": [
+        {
+          "path": "scripts/intelligence-runner-process-restart-e2e.test.mjs",
+          "bytes": 9347,
+          "lines": 170,
+          "sha256": "4faca0416de7223b53890c9dbfa2cf776449211179ae56d9c13d420d3a973193"
+        }
+      ],
+      "total_files": 1,
+      "total_bytes": 9347
+    }
+  },
+  "finished_at": "2026-12-20T22:51:17.555Z"
+}
