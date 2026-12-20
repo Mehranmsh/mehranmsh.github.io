@@ -104,6 +104,37 @@ test("replans a failed mission only when its immutable base became stale", () =>
 });
 
 
+test("replans a mission retired by the old repair runner only after main advances", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-retired-recovery-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const backlogId = "test_coverage_abcdef123456";
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: backlogId, priority: "high",
+        sourcePath: "scripts/sample.mjs", sourceHasExports: true, targetPath: "scripts/sample.test.mjs",
+        objective: "Add focused tests for the sample module."
+      }]
+    };
+    writeFileSync("intelligence/github-native/failed/retired.json", JSON.stringify({
+      backlog_id: backlogId, base_sha: "a".repeat(40), status: "failed",
+      outcome: { error: "legacy_test_authoring_lane_retired" }
+    }));
+    const sameBase = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "a".repeat(40) });
+    assert.equal(sameBase.queued, false, "do not duplicate the failed mission on the same immutable base");
+    const advancedBase = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) });
+    assert.equal(advancedBase.queued, true);
+    assert.equal(advancedBase.backlog_id, backlogId);
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
+    assert.equal(saved.base_sha, "b".repeat(40));
+    assert.equal(saved.mode, "bounded_test_authoring");
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+
 test("retries one transient AI failure only after the base SHA changes", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-transient-retry-"));

@@ -99,7 +99,11 @@ function persistedBacklogState(currentBaseSha) {
           correctionRecoveryBacklogs.add(backlogId);
           continue;
         }
-        const staleBaseFailure = ["stale_mission_base_sha", "stale_base_sha", "invalid_checked_out_base_sha", "new_test_file_must_be_additive_from_line_one"].includes(errorCode);
+        const staleBaseFailure = [
+          "stale_mission_base_sha", "stale_base_sha", "invalid_checked_out_base_sha",
+          "new_test_file_must_be_additive_from_line_one",
+          "legacy_test_authoring_lane_retired"
+        ].includes(errorCode);
         if (staleBaseFailure && mission.base_sha !== currentBaseSha) continue;
         if (TRANSIENT_RETRY_CODES.has(errorCode)) {
           const previous = transientFailures.get(backlogId) || [];

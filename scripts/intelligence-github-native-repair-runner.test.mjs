@@ -883,9 +883,9 @@ test("rejects stale repair bases without invoking AI or creating a proposal", as
 });
 
 
-test("retires orphaned legacy test-authoring missions from the repair queue", async () => {
+test("preserves queued test-authoring missions for the dedicated executor", async () => {
   const previous = process.cwd();
-  const root = mkdtempSync(join(tmpdir(), "mehran-native-legacy-authoring-"));
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-preserve-authoring-"));
   try {
     process.chdir(root);
     for (const dir of ["queue", "completed", "awaiting_merge", "failed"]) {
@@ -893,25 +893,29 @@ test("retires orphaned legacy test-authoring missions from the repair queue", as
     }
     const mission = {
       schema_version: 1,
-      id: "evolution-legacy-authoring",
+      id: "evolution-static-contract",
+      backlog_id: "test_coverage_abcdef123456",
       source: "github_native_self_evolution_test_authoring",
       mode: "bounded_test_authoring",
       base_sha: "b".repeat(40),
-      objective: "Add focused tests for an existing source module.",
+      objective: "Add focused static source-contract tests for an existing module.",
+      ai_required: true,
       scope: { lane: "test_authoring", source_target_path: "scripts/example.mjs",
         test_target_path: "scripts/example.test.mjs", allowed_actions: ["inspect_repository", "propose_code_patch"] },
       status: "queued"
     };
-    writeFileSync("intelligence/github-native/queue/legacy.json", JSON.stringify(mission));
+    writeFileSync("intelligence/github-native/queue/test-authoring.json", JSON.stringify(mission));
+    assert.equal(hasQueuedGithubNativeRepairMission(), false,
+      "test-authoring work must not be advertised as a repair mission");
     const result = await executeNextGithubNativeRepair({ baseSha: "a".repeat(40) });
     assert.equal(result.success, true);
     assert.equal(result.skipped, true);
     assert.equal(result.reason, "no_bounded_repair_mission");
-    assert.deepEqual(readdirSync("intelligence/github-native/queue"), []);
-    assert.deepEqual(readdirSync("intelligence/github-native/failed"), ["legacy.json"]);
-    const retired = JSON.parse(readFileSync("intelligence/github-native/failed/legacy.json", "utf8"));
-    assert.equal(retired.status, "failed");
-    assert.equal(retired.outcome.error, "legacy_test_authoring_lane_retired");
+    assert.deepEqual(readdirSync("intelligence/github-native/queue"), ["test-authoring.json"]);
+    assert.deepEqual(readdirSync("intelligence/github-native/failed"), []);
+    const preserved = JSON.parse(readFileSync("intelligence/github-native/queue/test-authoring.json", "utf8"));
+    assert.equal(preserved.status, "queued");
+    assert.equal(preserved.id, "evolution-static-contract");
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });

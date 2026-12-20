@@ -187,9 +187,11 @@ test("an exhausted same-base transient retry is excluded from further planning",
 test("completed work remains excluded across base changes and stale-base failures do not consume retry budget", () => {
   const completedId = "test_coverage_cccccccccccc";
   const staleId = "test_coverage_dddddddddddd";
+  const retiredId = "test_coverage_eeeeeeeeeeee";
   const missions = [
     {backlogId: completedId, baseSha: "a".repeat(40), status: "superseded", queueStatus: "completed"},
-    {backlogId: staleId, baseSha: "a".repeat(40), status: "superseded", queueStatus: "failed", queueLastError: "stale_mission_base_sha"}
+    {backlogId: staleId, baseSha: "a".repeat(40), status: "superseded", queueStatus: "failed", queueLastError: "stale_mission_base_sha"},
+    {backlogId: retiredId, baseSha: "a".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "legacy_test_authoring_lane_retired"}
   ];
   assert.deepEqual(buildExcludedSelfEvolutionBacklogIds(missions, "b".repeat(40)), [completedId]);
 });
