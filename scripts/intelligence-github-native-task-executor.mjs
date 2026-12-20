@@ -237,7 +237,7 @@ export function executeGithubNativeTask(task) {
       if (deterministicRuleId) {
         const targetPaths = Array.isArray(task.payload.diagnostic?.targetPaths)
           ? task.payload.diagnostic.targetPaths : [task.payload.diagnostic?.targetPath];
-        const safeTargets = targetPaths.length >= 1 && targetPaths.length <= 4 &&
+        const safeTargets = targetPaths.length >= 1 && targetPaths.length <= 240 &&
           new Set(targetPaths).size === targetPaths.length &&
           targetPaths.every(path => typeof path === "string" && task.payload.paths.includes(path) &&
             inspected.files.some(file => file.path === path));
