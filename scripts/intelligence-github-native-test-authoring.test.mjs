@@ -6,7 +6,7 @@ import { join } from "node:path";
 import {
   applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission,
   buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence, attachSafeIsolatedTestOutput, normalizeNodeTestImports,
-  executeNextGithubNativeTestAuthoring, buildSyntaxCorrectionObjective, buildAssertionCorrectionObjective, shouldAttemptTestAuthoringCorrection, canAttemptBoundedTestCorrection
+  executeNextGithubNativeTestAuthoring, canAttemptSyntaxCorrection, buildSyntaxCorrectionObjective, buildAssertionCorrectionObjective, shouldAttemptTestAuthoringCorrection, canAttemptBoundedTestCorrection
 } from "./intelligence-github-native-test-authoring.mjs";
 
 const sha = "a".repeat(40);
@@ -250,6 +250,22 @@ test("allows one correction for the known bounded-response test fixture failure 
     failureClass: "syntax",
     stderrTail: "SyntaxError"
   }), false);
+});
+
+test("allows one syntax correction after a cross-SHA generation retry", () => {
+  const syntaxEvidence = { failureClass: "syntax" };
+  assert.equal(canAttemptSyntaxCorrection({
+    evidence: syntaxEvidence,
+    correctionUsed: false
+  }), true, "a prior ai_request_attempt does not consume the separate syntax-correction budget");
+  assert.equal(canAttemptSyntaxCorrection({
+    evidence: syntaxEvidence,
+    correctionUsed: true
+  }), false, "the correction remains one-shot");
+  assert.equal(canAttemptSyntaxCorrection({
+    evidence: { failureClass: "assertion" },
+    correctionUsed: false
+  }), false, "assertion failures use their separate evidence-based correction policy");
 });
 
 test("builds a bounded syntax-only correction objective without exposing arbitrary output", () => {
