@@ -631,3 +631,32 @@ test("unwraps the real tick report envelope and queues its operational risk insp
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("queues an unknown high-severity finding only when its exact source target is linked", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-generic-diagnostic-bridge-"));
+  try {
+    process.chdir(root);
+    const code = "custom_runtime_invariant_failed";
+    const targetPath = "scripts/example.mjs";
+    const result = buildDiagnosticInspectionTask({ runId: "75319", diagnostics: {
+      baseSha: "c".repeat(40),
+      findingGroups: [{
+        rootCauseKey: "custom_runtime_invariant",
+        maxSeverity: "high",
+        findingCodes: [code],
+        affectedTargets: [targetPath, "../../private.txt"],
+        findingTargets: [{ code, targetPath, severity: "high", detail: "Custom invariant did not hold." }]
+      }]
+    }});
+    assert.equal(result.queued, true);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.equal(task.action_type, "diagnostic_finding_inspection");
+    assert.deepEqual(task.payload.paths, [targetPath]);
+    assert.equal(task.payload.diagnostic.findingCodes[0], code);
+    assert.equal(task.payload.diagnostic.targetPath, targetPath);
+    assert.match(task.payload.diagnostic.digest, /^[a-f0-9]{64}$/);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
