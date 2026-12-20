@@ -104,7 +104,7 @@ test("rejects duplicate paths, mismatched paths, tampering, and aggregate limits
 `
     }))
   });
-  assert.equal(tooMany.code, "total_change_limit_exceeded");
+  assert.equal(tooMany.code, "invalid_file_count");
 });
 
 
