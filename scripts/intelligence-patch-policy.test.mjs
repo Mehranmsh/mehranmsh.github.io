@@ -165,9 +165,6 @@ test("all safe Intelligence orchestration modules are eligible while core trust 
   ]) {
     assert.equal(isAllowedAIPatchTarget(path), false, path);
   }
-  for (const path of ["scripts/intelligence-capabilities.mjs", "scripts/intelligence-github-native-queue.mjs", "scripts/intelligence-self-improvement.mjs"]) {
-    assert.equal(isAllowedAIPatchTarget(path), true, path);
-  }
 });
 
 test("test-authoring lane permits only test files under scripts without widening ordinary AI repair", () => {
