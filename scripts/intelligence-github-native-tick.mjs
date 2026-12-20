@@ -222,35 +222,34 @@ export function inspectWorkerScheduledD1Usage(workerSource = "") {
   };
 }
 
-/** Report configured legacy quota paths even when runtime guards currently suppress them. */
-export function inspectLegacyIndependenceConfiguration(wrangler = {}, scheduledD1Usage = {}) {
+/** Report only legacy quota paths that are not already isolated by the active policy. */
+export function inspectLegacyIndependenceConfiguration(
+  wrangler = {}, scheduledD1Usage = {}, aiBudgetPolicy = {}
+) {
   const risks = [];
-  if (wrangler?.vars?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true") {
+  const automaticAiEnabled = wrangler?.vars?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
+  const routineAiBlocked = aiBudgetPolicy.routineInferenceBlocked === true;
+  const complexAiAllowed = aiBudgetPolicy.complexInferenceAllowed === true;
+  if (automaticAiEnabled && !(routineAiBlocked && complexAiAllowed)) {
     risks.push({
       code: "legacy_worker_automatic_ai_enabled_in_config",
       path: "wrangler.jsonc",
       confirmedD1Use: false,
-      detail: "Legacy Worker configuration enables automatic AI. This GitHub-native tick does not invoke it, but the setting conflicts with the GitHub-only operating policy."
+      detail: "Automatic Worker AI is enabled without verified policy evidence that routine inference is blocked and complex analysis is allowed."
     });
   }
-  if (Array.isArray(wrangler?.d1_databases) && wrangler.d1_databases.length > 0) {
-    risks.push({
-      code: "legacy_worker_d1_binding_configured",
-      path: "wrangler.jsonc",
-      confirmedD1Use: false,
-      detail: "A legacy Cloudflare D1 binding remains configured. Its presence does not prove quota consumption, but it is an active configuration dependency that must be retired or explicitly isolated."
-    });
-  }
-  if (scheduledD1Usage.referencesD1) {
+  // A D1 binding is also used by legacy application/auth routes. Its presence
+  // alone does not mean GitHub-native diagnosis or repair consumes D1 quota.
+  // Keep the binding visible in the independence inventory, but do not make
+  // it a blocking operational risk unless a live scheduled D1 path is found.
+  if (scheduledD1Usage.referencesD1 && scheduledD1Usage.schedulingDisabled !== true) {
     risks.push({
       code: "legacy_worker_scheduled_handler_d1_dependency",
       path: "worker.js",
       confirmedD1Use: false,
-      schedulingDisabled: scheduledD1Usage.schedulingDisabled === true,
+      schedulingDisabled: false,
       triggerActivationUnknown: true,
-      detail: scheduledD1Usage.schedulingDisabled
-        ? "The legacy scheduled Worker handler still contains D1-backed operations, although its in-code guard currently disables execution."
-        : "The legacy scheduled Worker handler contains D1-backed operations without a verified in-code execution guard."
+      detail: "The legacy scheduled Worker handler contains D1-backed operations without a verified in-code execution guard."
     });
   }
   return risks;
@@ -1709,7 +1708,7 @@ export function observeGithubNativeFindings() {
   const wrangler = existsSync("wrangler.jsonc") ? safeReadJson("wrangler.jsonc") : null;
   if (!wrangler) addFinding(findings, "high", "wrangler_config_invalid", "wrangler.jsonc is missing or is not valid JSON/JSONC-compatible JSON");
   const cron = Array.isArray(wrangler?.triggers?.crons) ? wrangler.triggers.crons : [];
-  operationalRisks.push(...inspectLegacyIndependenceConfiguration(wrangler, workerScheduledD1Usage));
+
   const aiFunctionIndex = workerSource.indexOf("async function runIntelligenceAI");
   const aiBudgetFunctionNames = [
     "runIntelligenceAI",
@@ -1848,6 +1847,10 @@ export function observeGithubNativeFindings() {
   for (const check of aiBudgetChecks) {
     if (!check.passed) addFinding(findings, "high", "ai_budget_policy_invalid", check.name);
   }
+  operationalRisks.push(...inspectLegacyIndependenceConfiguration(wrangler, workerScheduledD1Usage, {
+    routineInferenceBlocked: routineBudget.inferenceAllowed === false,
+    complexInferenceAllowed: complexBudget.inferenceAllowed === true
+  }));
 
   const queueIntegrity = inspectQueueIntegrity(findings, "intelligence/github-native", 100, onScanReadError);
   const recentMissionFailures = readRecentGithubNativeFailures("intelligence/github-native/failed", {
