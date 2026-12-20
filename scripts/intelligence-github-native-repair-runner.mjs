@@ -1311,7 +1311,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       testFailure.stage = stage;
       testFailure.command = "docker";
       testFailure.diagnostic = {
-        stage, command: "docker", timeout_ms: 420000,
+        stage, command: "docker", timeout_ms: 900000,
         spawn_error_code: test.error?.code || null,
         spawn_error_name: test.error?.name || null,
         signal: test.signal || null,
