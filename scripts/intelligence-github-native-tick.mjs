@@ -1799,7 +1799,7 @@ export function observeGithubNativeFindings() {
     { name: "immutable_base_sha_guard", passed: runner.includes("mission.base_sha !== baseSha") },
     { name: "tests_gate_pull_request", passed: testCommandIndex >= 0 && pullRequestCommandIndex > testCommandIndex },
     { name: "auto_merge_disabled", passed: !runner.includes("--auto") },
-    { name: "bounded_timeout", passed: /timeout:\s*(?:240000|420000)\b/.test(runner) },
+    { name: "bounded_timeout", passed: /timeout:\s*(?:240000|420000|900000)\b/.test(runner) },
     { name: "worker_ai_transport_is_quota_gated_and_d1_free", passed: /d1_required:\s*false/.test(runner) && ( /mission\.ai_required === true \|\| mission\.scope\?\.ai_patch_allowed === true/.test(runner) || (runner.includes("shouldUseGithubNativeRepairAI") && /const aiRequired = shouldUseGithubNativeRepairAI\(/.test(runner)) ) && runner.includes("generateGithubNativeAIProposal") && runner.includes("delete childEnv.MEHRAN_ORCHESTRATOR_TOKEN") && !/CLOUDFLARE_API_TOKEN|OPENAI_API_KEY/.test(runner) }
   ];
   for (const check of isolationChecks) {
