@@ -1302,6 +1302,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         summary: testEvidence.summary,
         failureClass: testEvidence.failureClass || null,
         failedTests: Array.isArray(testEvidence.failedTests) ? testEvidence.failedTests.slice(0, 8) : [],
+        failureDetails: Array.isArray(testEvidence.failureDetails) ? testEvidence.failureDetails : [],
         stderrTail: safeFailureText(test.stderr),
         stdoutTail: safeFailureText(test.stdout)
       }));
@@ -1318,8 +1319,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         exit_code: Number.isInteger(test.status) ? test.status : null,
         test_output_valid: testEvidence.valid === true,
         test_failure_class: testEvidence.failureClass || null,
-        stdout_tail: safeFailureText(test.stdout),
-        stderr_tail: safeFailureText(test.stderr || test.error?.message)
+        failure_details: Array.isArray(testEvidence.failureDetails) ? testEvidence.failureDetails : []
       };
       throw testFailure;
     }
@@ -1428,6 +1428,9 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       success: false, mission_id: mission.id, mode: mission.ai_required === true ? "github_native_ai_repair" : "github_native_deterministic_repair",
       d1_required: false, ai_required: mission.ai_required === true,
       error: String(error?.message || error).slice(0, 1000),
+      ...(typeof error?.stage === "string" ? { failure_stage: error.stage.slice(0, 80) } : {}),
+      ...(typeof error?.command === "string" ? { failure_command: error.command.slice(0, 40) } : {}),
+      ...(error?.diagnostic && typeof error.diagnostic === "object" ? { failure_diagnostic: error.diagnostic } : {}),
       ...(providerDiagnostic ? { provider_diagnostic: providerDiagnostic } : {}),
       started_at: startedAt, finished_at: new Date().toISOString()
     };
