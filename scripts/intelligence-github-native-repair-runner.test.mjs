@@ -1171,6 +1171,7 @@ test("GitHub-native AI repair composes independently verified Worker patches for
   assert.match(source, /41898282\+github-actions\[bot\]@users\.noreply\.github\.com/);
   assert.match(source, /ai_assisted_worker/);
   assert.match(source, /for \(const path of targetPaths\)/);
+  assert.match(source, /targetEvidence\\?\\.finding_code/);
   assert.match(source, /ai_multi_file_artifact_target_mismatch/);
   assert.match(source, /while \(true\)/);
   assert.match(source, /queue_drained/);
