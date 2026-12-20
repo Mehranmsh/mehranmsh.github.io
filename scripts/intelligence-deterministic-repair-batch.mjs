@@ -1,8 +1,8 @@
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
 
-/** Build one all-or-nothing deterministic proposal for 2–4 files sharing one rule. */
+/** Build one all-or-nothing deterministic proposal for 2–240 files sharing one rule. */
 export function buildDeterministicRepairBatch({ ruleId, baseSha, files } = {}) {
-  if (!Array.isArray(files) || files.length < 2 || files.length > 4) {
+  if (!Array.isArray(files) || files.length < 2 || files.length > 240) {
     return { ok: false, code: "invalid_batch_file_count" };
   }
   const seen = new Set();
