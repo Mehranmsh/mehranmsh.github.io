@@ -100,6 +100,17 @@ function persistedBacklogState(currentBaseSha) {
           correctionRecoveryBacklogs.add(backlogId);
           continue;
         }
+        const syntaxCorrectionRecovery = errorCode === "isolated_new_test_not_verified_pass" &&
+          mission?.outcome?.failure_evidence?.failureClass === "syntax" &&
+          mission?.ai_correction_used !== true &&
+          mission.base_sha !== currentBaseSha;
+        if (syntaxCorrectionRecovery) {
+          // The executor has a separate one-shot syntax correction. If a
+          // prior cross-SHA generation retry consumed the ordinary retry,
+          // preserve that correction opportunity on the next immutable base.
+          correctionRecoveryBacklogs.add(backlogId);
+          continue;
+        }
         const staleBaseFailure = [
           "stale_mission_base_sha", "stale_base_sha", "invalid_checked_out_base_sha",
           "new_test_file_must_be_additive_from_line_one",
