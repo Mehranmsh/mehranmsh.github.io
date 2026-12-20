@@ -157,7 +157,7 @@ function runTests(baseSha) {
   // Discover every test under the allowlisted roots. Execute in bounded batches
   // so large repositories are fully covered without exceeding OS argument limits.
   const testFiles = SAFE_ROOTS.flatMap(root => walk(resolve(ROOT(), root)))
-    .filter(path => /(?:^|\\/)[^/]+\\.test\\.(?:mjs|js|cjs)$/.test(path))
+    .filter(path => /(?:^|\/)[^/]+\.test\.(?:mjs|js|cjs)$/.test(path))
     .sort();
   if (!testFiles.length) return { passed: false, error_code: "no_allowlisted_tests_found", test_files: [] };
   const relativeFiles = testFiles.map(path => relative(ROOT(), path));
