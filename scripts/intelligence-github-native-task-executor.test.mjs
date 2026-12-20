@@ -530,7 +530,7 @@ test("deterministic diagnostic inspection verifies all 240 targets and rejects 2
     }}
   });
   const result = executeGithubNativeTask(task);
-  assert.equal(result.success, true);
+  assert.equal(result.success, true, JSON.stringify(result.evidence?.verification || result));
   assert.equal(result.evidence.verification.checks.length, 240);
   assert.ok(result.evidence.verification.checks.every(check => check.passed && check.matchedCount === 1));
   assert.throws(() => makeTask({ action_type: "diagnostic_finding_inspection",
