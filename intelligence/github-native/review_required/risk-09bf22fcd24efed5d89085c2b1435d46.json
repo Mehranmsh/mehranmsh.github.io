@@ -5,7 +5,7 @@
   "risk_code": "legacy_worker_d1_binding_configured",
   "source_path": "wrangler.jsonc",
   "first_seen_at": "2026-12-19T18:28:18.263Z",
-  "last_seen_at": "2026-12-20T14:15:09.261Z",
+  "last_seen_at": "2026-12-20T14:31:32.394Z",
   "occurrences": 7,
   "latest_base_sha": "de7bbe50cf2c3fd5d1d41d9af2e5686f564b61a4",
   "evidence": [
