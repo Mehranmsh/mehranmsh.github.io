@@ -27,17 +27,17 @@ test("builds one validated deterministic proposal for every file in a 2-file bat
   }
 });
 
-test("accepts the maximum batch size of four files", () => {
-  const files = Array.from({ length: 4 }, (_, index) => ({
+test("accepts expanded multi-file batches", () => {
+  const files = Array.from({ length: 8 }, (_, index) => ({
     targetPath: `scripts/module-${index}.mjs`,
     source: "debugger;\nexport const value = true;\n"
   }));
   const result = buildDeterministicRepairBatch({ ruleId, baseSha, files });
   assert.equal(result.ok, true);
-  assert.equal(result.files.length, 4);
+  assert.equal(result.files.length, 8);
 });
 
-test("rejects batches smaller than two or larger than four files", () => {
+test("rejects batches smaller than two or beyond the aggregate-safe file ceiling", () => {
   assert.deepEqual(
     buildDeterministicRepairBatch({ ruleId, baseSha, files: [] }),
     { ok: false, code: "invalid_batch_file_count" }
@@ -52,7 +52,7 @@ test("rejects batches smaller than two or larger than four files", () => {
   assert.equal(
     buildDeterministicRepairBatch({
       ruleId, baseSha,
-      files: Array.from({ length: 5 }, (_, index) => ({
+      files: Array.from({ length: 241 }, (_, index) => ({
         targetPath: `scripts/${index}.mjs`, source: "debugger;\n"
       }))
     }).code,
