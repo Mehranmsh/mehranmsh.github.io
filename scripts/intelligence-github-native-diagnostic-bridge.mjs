@@ -4,7 +4,7 @@
  */
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { runGithubNativeIntelligenceTick } from "./intelligence-github-native-tick.mjs";
 import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 import { createGithubNativeTask, enqueueGithubNativeTask } from "./intelligence-github-native-task-queue.mjs";
@@ -343,10 +343,30 @@ if (process.argv[1]?.endsWith("intelligence-github-native-diagnostic-bridge.mjs"
   const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim().toLowerCase();
   const runId = process.env.GITHUB_RUN_ID;
   if (!runId) throw new Error("github_run_id_required");
-  const diagnosticReport = runGithubNativeIntelligenceTick({ baseSha, runId, diagnosticsOnly: true });
-  const diagnostics = diagnosticReport.diagnostics;
   const diagnosticsOutput = process.env.GITHUB_NATIVE_DIAGNOSTICS_OUT;
-  if (diagnosticsOutput) writeFileSync(diagnosticsOutput, JSON.stringify({ baseSha, diagnostics }, null, 2));
+  // The preceding workflow stage already completed the full diagnosis and
+  // persisted its provenance-bound report. Reuse it instead of running the
+  // repository-wide diagnostic scan a second time in the bridge step.
+  let diagnosticReport;
+  if (diagnosticsOutput) {
+    try {
+      const persisted = JSON.parse(readFileSync(diagnosticsOutput, "utf8"));
+      if (persisted.baseSha === baseSha && persisted.diagnostics &&
+          typeof persisted.diagnostics === "object") {
+        diagnosticReport = { baseSha, diagnostics: persisted.diagnostics };
+      }
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+    }
+  }
+  if (!diagnosticReport) {
+    diagnosticReport = runGithubNativeIntelligenceTick({ baseSha, runId, diagnosticsOnly: true });
+    if (diagnosticsOutput) {
+      writeFileSync(diagnosticsOutput, JSON.stringify({
+        baseSha, diagnostics: diagnosticReport.diagnostics
+      }, null, 2));
+    }
+  }
   const result = buildDiagnosticInspectionTaskFromReport({ report: diagnosticReport, runId });
   process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 }
