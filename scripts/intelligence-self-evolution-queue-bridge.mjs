@@ -34,6 +34,7 @@ function persistedBacklogState(currentBaseSha) {
   const excluded = new Set();
   const transientFailures = new Map();
   const correctionRecoveryBacklogs = new Set();
+  const diffEncodingRecoveryAttempts = new Map();
   const correctionAlreadyUsedBacklogs = new Set();
   const nonFailedBacklogs = new Set();
   for (const directory of STATE_DIRS) {
@@ -100,6 +101,17 @@ function persistedBacklogState(currentBaseSha) {
           correctionRecoveryBacklogs.add(backlogId);
           continue;
         }
+        const missionAttempt = Number.isSafeInteger(mission?.ai_request_attempt) ? mission.ai_request_attempt : 0;
+        const diffEncodingRecovery = errorCode === "model_diff_encoding_invalid" &&
+          mission?.ai_correction_used !== true &&
+          missionAttempt < 2 &&
+          mission.base_sha !== currentBaseSha;
+        if (diffEncodingRecovery) {
+          // A malformed model newline encoding is safely normalized by the
+          // current generator. Permit one new request on a newer immutable SHA.
+          diffEncodingRecoveryAttempts.set(backlogId, Math.max(1, missionAttempt + 1));
+          continue;
+        }
         const syntaxCorrectionRecovery = errorCode === "isolated_new_test_not_verified_pass" &&
           mission?.outcome?.failure_evidence?.failureClass === "syntax" &&
           mission?.ai_correction_used !== true &&
@@ -149,6 +161,11 @@ function persistedBacklogState(currentBaseSha) {
     if (nonFailedBacklogs.has(backlogId) || correctionAlreadyUsedBacklogs.has(backlogId)) continue;
     excluded.delete(backlogId);
     retryAttempts.set(backlogId, 1);
+  }
+  for (const [backlogId, attempt] of diffEncodingRecoveryAttempts) {
+    if (nonFailedBacklogs.has(backlogId) || correctionAlreadyUsedBacklogs.has(backlogId)) continue;
+    excluded.delete(backlogId);
+    retryAttempts.set(backlogId, attempt);
   }
   return { excludedBacklogIds: excluded, retryAttempts };
 }
