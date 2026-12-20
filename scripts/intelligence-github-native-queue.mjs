@@ -77,6 +77,13 @@ export function classifyGithubNativeFinding(finding = {}) {
   // is limited to local @import with owner hash, exact index, and dedicated validation.
   if (["critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid"].includes(code) && allowed) return { code, lane: "manual_review", automated: false, reason: "complex_patch_target_not_approved_for_worker_ai" };
   if (["standalone_debugger_statement", "critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid", "protected_source_syntax_invalid"].includes(code)) return { code, lane: "manual_review", automated: false, reason: "target_missing_or_disallowed" };
+  // Unknown, path-scoped findings may use the quota-gated general repair worker.
+  // Same-SHA independent confirmation is still mandatory before patch eligibility.
+  if (/^[a-z0-9_:-]{1,100}$/.test(code) && code !== "unknown" &&
+      isAllowedAIPatchTarget(targetPath) && allowed) {
+    return { code, lane: "generic_ai_assisted", automated: true,
+      reason: "unknown_finding_requires_same_sha_generic_confirmation_and_quota_gated_worker" };
+  }
   return { code, lane: "manual_review", automated: false, reason: "no_approved_repair_rule" };
 }
 
@@ -194,10 +201,11 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   const selected = batchRuleId ? null : (single ||
     actionable.find(item => classifyGithubNativeFinding(item).lane === "deterministic") ||
     actionable.find(item => classifyGithubNativeFinding(item).lane === "ai_assisted") ||
+    actionable.find(item => classifyGithubNativeFinding(item).lane === "generic_ai_assisted") ||
     actionable.find(item => classifyGithubNativeFinding(item).lane === "create_file") || null);
   const classification = selected ? classifyGithubNativeFinding(selected) : null;
   const deterministicTarget = classification?.lane === "deterministic" ? selected.targetPath : null;
-  const aiTargetAllowed = classification?.lane === "ai_assisted" && (isAllowedAIPatchTarget(selected?.targetPath) ||
+  const aiTargetAllowed = ["ai_assisted", "generic_ai_assisted"].includes(classification?.lane) && (isAllowedAIPatchTarget(selected?.targetPath) ||
     (["embedded_html_script_syntax_invalid", "html_control_accessible_name_missing"].includes(selected?.code) &&
       /\.html?$/i.test(String(selected?.targetPath || "")) && isAllowedUIAIPatchTarget(selected?.targetPath)));
   const aiTarget = aiTargetAllowed ? selected.targetPath : null;
@@ -242,7 +250,12 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         ". Preserve the owner HTML unchanged and implement the required entry point; do not create a placeholder.").slice(0, 780);
   } else if (aiTarget) {
     const specifier = String(selected.missingSpecifier || "").replace(/[^a-zA-Z0-9._/@+-]/g, "").slice(0, 120);
-    if (selected.code === "html_control_accessible_name_missing") {
+    if (classification?.lane === "generic_ai_assisted") {
+      repairObjective = ("Investigate and repair the independently confirmed repository finding " +
+        selected.code + " in " + aiTarget + ". Root cause evidence: " +
+        String(selected.detail || selected.evidenceSummary || "See verified diagnostic evidence.") +
+        ". Make the smallest correct change, preserve unrelated behavior, and add or update a focused regression test.").slice(0, 780);
+    } else if (selected.code === "html_control_accessible_name_missing") {
       const control = Array.isArray(selected.controlEvidence)
         ? selected.controlEvidence.find(item => item?.controlIndex === diagnosticVerification?.control_index)
         : null;
@@ -348,6 +361,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         base_sha: diagnosticVerification.base_sha,
         target_path: diagnosticVerification.target_path,
         finding_code: diagnosticVerification.finding_code,
+        verification_method: diagnosticVerification.verification_method,
         digest: diagnosticVerification.digest,
         ...(typeof diagnosticVerification.referenced_target_path === "string" ? { referenced_target_path: diagnosticVerification.referenced_target_path } : {}),
         ...(typeof diagnosticVerification.reference_source === "string" ? { reference_source: diagnosticVerification.reference_source } : {}),
@@ -387,7 +401,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     } : {}),
     findings: missionFindingItems.map(item => ({
       repairability: classifyGithubNativeFinding(item),
-      severity: item.severity === "high" ? "high" : "medium",
+      severity: ["high", "critical"].includes(String(item.severity || "").toLowerCase()) ? "high" : "medium",
       code: String(item.code || "unknown").slice(0, 64),
       ...(typeof item.failureCode === "string" && /^[a-z0-9_]{1,80}$/.test(item.failureCode)
         ? { failureCode: item.failureCode } : {}),

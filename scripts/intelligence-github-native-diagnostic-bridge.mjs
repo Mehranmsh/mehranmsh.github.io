@@ -94,7 +94,15 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
             Number.isSafeInteger(item.referenceIndex) && item.referenceIndex > 0)
         : hasExactTarget(group, code, /\.(?:html|css)$/i)));
     const hasDeterministic = codes.some(code => deterministicCodes.has(code) && hasExactTarget(group, code));
-    return hasSyntax || hasJson || hasImport || hasHtmlControl || hasHtmlCss || hasDeterministic;
+    const hasGenericPathFinding = ["critical", "high"].includes(group.maxSeverity) &&
+      targets.some(item => typeof item?.code === "string" &&
+        /^[a-z0-9_:-]{1,100}$/.test(item.code) &&
+        ![...deterministicCodes, ...importRepairCodes, ...jsonRepairCodes, ...htmlCssRepairCodes,
+          "critical_source_syntax_invalid", htmlControlRepairCode, "unknown"].includes(item.code) &&
+        ["critical", "high"].includes(item.severity) &&
+        typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
+        !/\.test\.(?:mjs|js|cjs)$/i.test(item.targetPath));
+    return hasSyntax || hasJson || hasImport || hasHtmlControl || hasHtmlCss || hasDeterministic || hasGenericPathFinding;
   });
   // Rotate across every actionable root-cause group so a persistent finding
   // cannot starve sibling groups in the same repair category.
@@ -144,6 +152,14 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     "single_standalone_console_info", "single_standalone_console_warn",
     "single_standalone_console_error"
   ].includes(code) && hasExactTarget(candidate, code));
+  const genericFindingCode = findingCodes.find(code =>
+    /^[a-z0-9_:-]{1,100}$/.test(code) &&
+    ![...deterministicCodes, ...importRepairCodes, ...jsonRepairCodes, ...htmlCssRepairCodes,
+      "critical_source_syntax_invalid", htmlControlRepairCode, "unknown"].includes(code) &&
+    (candidate.findingTargets || []).some(item => item?.code === code &&
+      ["critical", "high"].includes(item.severity) &&
+      typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
+      !/\.test\.(?:mjs|js|cjs)$/i.test(item.targetPath)));
   const testAuthoringFailure = failureCodes.includes("isolated_test_authoring_failed");
   const importFindings = (candidate.findingTargets || []).filter(item =>
     importRepairCodes.has(item?.code) && typeof item?.targetPath === "string" &&
@@ -156,7 +172,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   // deterministic, AI-assisted, or create-file mission indefinitely.
   const exactCode = syntaxFinding ? "critical_source_syntax_invalid" :
     (jsonFinding ? "repository_json_invalid" :
-      (autoHtmlCode || deterministicCode || importCode || htmlControlCode || htmlCssCode));
+      (autoHtmlCode || deterministicCode || importCode || htmlControlCode || htmlCssCode || genericFindingCode));
   // A diagnostic cluster can contain several finding classes. Once one exact
   // code is selected, apply only that class's target validator; intersecting
   // syntax and JSON suffix rules would otherwise make every target impossible.

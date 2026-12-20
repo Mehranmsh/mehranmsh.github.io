@@ -320,6 +320,15 @@ export function isBoundedGithubNativeRepairMission(mission) {
     "relative_import_target_missing", "python_relative_import_target_missing",
     "python_absolute_import_target_missing", "embedded_html_script_syntax_invalid", "html_control_accessible_name_missing"
   ]);
+  const isVerifiedGenericAiFinding = target =>
+    verification?.verification_method === "same_sha_source_identity" &&
+    target?.rule_id === undefined &&
+    typeof target?.finding_code === "string" &&
+    /^[a-z0-9_:-]{1,100}$/.test(target.finding_code) &&
+    target.finding_code !== "unknown" &&
+    mission?.findings?.some(finding =>
+      finding?.code === target.finding_code && finding?.targetPath === target.target_path &&
+      ["high", "critical"].includes(String(finding?.severity || "").toLowerCase()));
   const batchEvidenceValid = createFileEvidence || legacySingleEvidence || (
     verifiedTargets.length === targetPaths.length &&
     verifiedTargets.length >= 1 && verifiedTargets.length <= 240 &&
@@ -332,7 +341,7 @@ export function isBoundedGithubNativeRepairMission(mission) {
       return target?.target_path === targetPaths[index] &&
         typeof target?.finding_code === "string" &&
         target.finding_code === verification?.finding_code &&
-        (hasDeterministicRule || isVerifiedAiFinding) &&
+        (hasDeterministicRule || isVerifiedAiFinding || isVerifiedGenericAiFinding(target)) &&
         /^[a-f0-9]{64}$/.test(String(target?.source_sha256 || "")) &&
         mission?.findings?.some(finding =>
           finding?.code === target.finding_code && finding?.targetPath === target.target_path

@@ -554,3 +554,38 @@ test("deterministic diagnostic inspection verifies all 240 targets and rejects 2
     }}
   }), /invalid_diagnostic_finding_payload/);
 }));
+
+
+test("generic diagnostic inspection binds an unknown finding to the exact source snapshot and repair mission", () => isolated(() => {
+  const code = "custom_runtime_invariant_failed";
+  const targetPath = "scripts/sample.mjs";
+  const sourceSha256 = createHash("sha256").update(readFileSync(targetPath)).digest("hex");
+  const rootCauseKey = "custom_runtime_invariant";
+  const findingCodes = [code];
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha: sha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+  })).digest("hex");
+  const task = makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: [targetPath], diagnostic: {
+      rootCauseKey, findingCodes, severity: "high", targetPath, digest
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(result.evidence.verification.checks[0].verifier, "same_sha_source_identity");
+  assert.equal(result.evidence.verification.checks[0].sourceSha256, sourceSha256);
+  const findings = [{ code, targetPath, severity: "high", detail: "Custom invariant failed." }];
+  const confirmed = resolveConfirmedGithubNativeDiagnostic({
+    executed: true, status: "completed", result
+  }, { baseSha: sha, findings });
+  assert.equal(confirmed?.status, "confirmed");
+  const mission = buildGithubNativeSelfRepairMission({
+    baseSha: sha, findings, diagnosticVerification: confirmed
+  });
+  assert.equal(mission.skipped, false);
+  assert.equal(mission.mission.ai_required, true);
+  assert.equal(mission.mission.scope.ai_patch_allowed, true);
+  assert.equal(isBoundedGithubNativeRepairMission(mission.mission), true);
+}));
