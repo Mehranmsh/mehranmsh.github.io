@@ -93,6 +93,10 @@ test("the production runner process restarts after a durable checkpoint and comp
   const outputPath = join(temp, "github-output.txt");
   const runnerTemp = join(temp, "runner-temp");
   mkdirSync(runnerTemp);
+  const gitInit = spawnSync("git", ["init", "--quiet", temp], { encoding: "utf8" });
+  assert.equal(gitInit.status, 0, "temporary E2E Git repository must initialize; stderr: " + gitInit.stderr);
+  const gitCommit = spawnSync("git", ["-C", temp, "-c", "user.name=Mehran E2E", "-c", "user.email=mehran-e2e@example.invalid", "commit", "--allow-empty", "-m", "initialize isolated runner E2E repository"], { encoding: "utf8" });
+  assert.equal(gitCommit.status, 0, "temporary E2E Git repository must have a HEAD; stderr: " + gitCommit.stderr);
   writeFileSync(statePath, JSON.stringify({
     checkpoint: null, checkpointWrites: 0, healthCalls: 0,
     resultWrites: 0, finalStatus: null, finalResult: null
@@ -117,7 +121,9 @@ test("the production runner process restarts after a durable checkpoint and comp
     GITHUB_RUN_ATTEMPT: "1",
     GITHUB_OUTPUT: outputPath,
     RUNNER_TEMP: runnerTemp,
-    MOCK_STATE_PATH: statePath
+    MOCK_STATE_PATH: statePath,
+    GIT_DIR: join(temp, ".git"),
+    GIT_WORK_TREE: temp
   };
   try {
     const first = spawnSync(process.execPath, ["--import", preloadPath, runnerPath], {
