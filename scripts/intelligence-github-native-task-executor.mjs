@@ -28,7 +28,7 @@ const SAFE_ROOT_HTML_FILES = new Set([
   "index.html", "social.html", "nexus.html", "ai.html", "services.html", "music-studio.html"
 ]);
 const MAX_FILE_BYTES = 256 * 1024;
-const MAX_FILES = 80;
+const MAX_FILES = 240;
 const SECRET_PATTERNS = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
   /\bgh[pousr]_[A-Za-z0-9]{30,}\b/,
