@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, generateCreateFileArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff, validateGeneratedTestContent, buildNewTestFilePrompt } from "./intelligence-patch-generation-service.mjs";
+import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, generateCreateFileArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff, validateGeneratedTestContent, buildNewTestFilePrompt, ensureStaticSourceReadContract } from "./intelligence-patch-generation-service.mjs";
 import { buildPatchGenerationPrompt, MAX_PATCH_GENERATION_INPUT_CHARS, PATCH_GENERATION_POLICY } from "./intelligence-patch-generation.mjs";
 import { planIntelligenceAIBudget } from "./intelligence-ai-budget-policy.mjs";
 
@@ -276,6 +276,54 @@ test("test-authoring prompt requires explicit node:test imports and forbids impl
   assert.match(prompt.system, /import test from "node:test"/);
   assert.ok(prompt.system.includes('import assert from "node:assert/strict"'));
   assert.match(prompt.system, /Never call global/);
+});
+
+test("adds a deterministic static source-read anchor without importing the source module", () => {
+  const content = [
+    'import test from "node:test";',
+    'import assert from "node:assert/strict";',
+    'test("static source contract", () => { assert.ok(true); });'
+  ].join("\n");
+  const diff = [
+    "--- a/scripts/example.test.mjs",
+    "+++ b/scripts/example.test.mjs",
+    "@@ -0,0 +1,3 @@",
+    '+import test from "node:test";',
+    '+import assert from "node:assert/strict";',
+    '+test("static source contract", () => { assert.ok(true); });',
+    ""
+  ].join("\n");
+  const result = ensureStaticSourceReadContract({
+    content, diff, sourcePath: "scripts/example.mjs", targetPath: "scripts/example.test.mjs"
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.changed, true);
+  assert.match(result.diff, /^\+import \{ readFileSync \} from "node:fs";$/m);
+  assert.match(result.diff, /^\+void readFileSync\(new URL\("\.\/example\.mjs", import\.meta\.url\), "utf8"\);$/m);
+});
+
+test("rejects non-export source imports instead of adding a static read beside them", () => {
+  const content = [
+    'import test from "node:test";',
+    'import assert from "node:assert/strict";',
+    'import source from "./example.mjs";',
+    'test("static source contract", () => { assert.ok(source); });'
+  ].join("\n");
+  const diff = [
+    "--- a/scripts/example.test.mjs",
+    "+++ b/scripts/example.test.mjs",
+    "@@ -0,0 +1,4 @@",
+    '+import test from "node:test";',
+    '+import assert from "node:assert/strict";',
+    '+import source from "./example.mjs";',
+    '+test("static source contract", () => { assert.ok(source); });',
+    ""
+  ].join("\n");
+  const result = ensureStaticSourceReadContract({
+    content, diff, sourcePath: "scripts/example.mjs", targetPath: "scripts/example.test.mjs"
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.diagnostic.reason, "non_export_source_must_not_be_imported");
 });
 
 test("non-exporting test-authoring prompt gives the exact static source-read contract", () => {
