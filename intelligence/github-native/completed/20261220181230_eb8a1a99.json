@@ -82,7 +82,7 @@
       "targetPath": "scripts/intelligence-github-native-tick.mjs"
     }
   ],
-  "status": "awaiting_merge",
+  "status": "completed",
   "d1_required": false,
   "ai_required": false,
   "outcome": {
@@ -113,11 +113,12 @@
       "todo": 0
     },
     "auto_merge_queued": false,
-    "repair_status": "pr_created_pending_merge",
-    "repair_merged": false,
+    "repair_status": "merged",
+    "repair_merged": true,
     "run_id": "50661364293",
     "started_at": "2026-12-20T18:12:41.118Z",
     "finished_at": "2026-12-20T18:29:54.639Z",
-    "recovered_after_branch_push": true
+    "recovered_after_branch_push": true,
+    "merged_at": "2026-12-20T18:29:13Z"
   }
 }
