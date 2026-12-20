@@ -384,7 +384,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     inspected_paths: taskBatches.reduce((total, batch) => total + batch.length, 0),
     repair_failure_triage_queued: Boolean(repairFailureTriage?.created),
     repair_failure_triage_duplicate: Boolean(repairFailureTriage?.duplicate),
-    repair_failure_triage_task_id: repairFailureTriage?.taskId || null
+    repair_failure_triage_task_id: repairFailureTriage?.taskId || null,
+    repair_failure_triage_status: repairFailureTriage?.status || null
   };
 }
 
