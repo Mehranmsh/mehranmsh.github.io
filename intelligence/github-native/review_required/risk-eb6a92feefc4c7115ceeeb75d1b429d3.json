@@ -5,20 +5,10 @@
   "risk_code": "legacy_worker_automatic_ai_enabled_in_config",
   "source_path": "wrangler.jsonc",
   "first_seen_at": "2026-12-19T18:28:18.263Z",
-  "last_seen_at": "2026-12-20T21:26:53.468Z",
-  "occurrences": 24,
-  "latest_base_sha": "4bce1a76024bed9e138d8e9be6e3c38c0472e1c8",
+  "last_seen_at": "2026-12-20T21:31:50.834Z",
+  "occurrences": 25,
+  "latest_base_sha": "5237b26834dcc9ebfdcc571955b9cf1407373c9d",
   "evidence": [
-    {
-      "base_sha": "2cae9e1848515ae8928e75839e25f46a999feaee",
-      "observed_at": "2026-12-19T20:39:14.383Z",
-      "confirmed_d1_use": false,
-      "scheduling_disabled": false,
-      "trigger_activation_unknown": false,
-      "schedule": [],
-      "handler_modes": [],
-      "detail": "Legacy Worker configuration enables automatic AI. This GitHub-native tick does not invoke it, but the setting conflicts with the GitHub-only operating policy."
-    },
     {
       "base_sha": "9005520a49f1434510f38bca8cff84013c9ac470",
       "observed_at": "2026-12-19T21:24:14.454Z",
@@ -202,6 +192,16 @@
     {
       "base_sha": "4bce1a76024bed9e138d8e9be6e3c38c0472e1c8",
       "observed_at": "2026-12-20T21:26:53.468Z",
+      "confirmed_d1_use": false,
+      "scheduling_disabled": false,
+      "trigger_activation_unknown": false,
+      "schedule": [],
+      "handler_modes": [],
+      "detail": "Legacy Worker configuration enables automatic AI. This GitHub-native tick does not invoke it, but the setting conflicts with the GitHub-only operating policy."
+    },
+    {
+      "base_sha": "5237b26834dcc9ebfdcc571955b9cf1407373c9d",
+      "observed_at": "2026-12-20T21:31:50.834Z",
       "confirmed_d1_use": false,
       "scheduling_disabled": false,
       "trigger_activation_unknown": false,
