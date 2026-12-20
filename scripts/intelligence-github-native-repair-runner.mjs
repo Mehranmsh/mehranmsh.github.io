@@ -892,6 +892,18 @@ function isRetiredLegacyTestAuthoringMission(mission) {
     mission?.scope?.lane === "test_authoring";
 }
 
+export function hasQueuedGithubNativeRepairMission() {
+  return listGithubNativeMissions("queued").some(entry => {
+    const mission = entry.mission;
+    if (["branch_push_pending", "branch_pushed"].includes(mission?.repair_checkpoint?.status)) return true;
+    if (!isBoundedGithubNativeRepairMission(mission)) return false;
+    const targetPaths = Array.isArray(mission.scope?.patch_target_paths)
+      ? mission.scope.patch_target_paths : [mission.scope?.patch_target_path];
+    return targetPaths.length >= 1 && targetPaths.length <= 240 &&
+      targetPaths.every(path => isAllowedGithubNativeRepairTarget(path, mission.diagnostic_verification?.finding_code));
+  });
+}
+
 export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}) {
   const retiredLegacyMissions = listGithubNativeMissions("queued").filter(entry =>
     isRetiredLegacyTestAuthoringMission(entry.mission));
@@ -1489,10 +1501,11 @@ if (process.argv[1]?.endsWith("intelligence-github-native-repair-runner.mjs")) {
   const reconciliation = reconcileAwaitingMergeMissions();
   const completed = [];
   let terminalOutcome = null;
-  // Drain all currently executable missions. Each mission still gets its own
-  // provenance checks, isolated tests, branch, and PR; the workflow timeout
-  // is the only operational stop, not an artificial one-mission-per-hour gate.
-  while (true) {
+  // One mission per invocation keeps the serialized state-writer lock short.
+  // Remaining eligible missions stay durable on intelligence-state and are
+  // continued by a fresh workflow run after this run persists its state delta.
+  const maxMissionsPerRun = 1;
+  while (completed.length < maxMissionsPerRun) {
     const outcome = await executeNextGithubNativeRepair({
       baseSha, runId: process.env.GITHUB_RUN_ID || "",
     });
@@ -1509,11 +1522,13 @@ if (process.argv[1]?.endsWith("intelligence-github-native-repair-runner.mjs")) {
     terminalOutcome = outcome;
     break;
   }
+  const continuationRequired = completed.length === maxMissionsPerRun &&
+    hasQueuedGithubNativeRepairMission();
   const aggregate = {
     ...(terminalOutcome || {}),
-    ...(completed.length > 0 && terminalOutcome?.skipped === true &&
-        terminalOutcome?.deferred !== true && terminalOutcome?.queued !== true
-      ? { success: true, queue_drained: true } : {}),
+    ...(completed.length > 0 && !terminalOutcome
+      ? { success: true, queue_drained: !continuationRequired } : {}),
+    ...(continuationRequired ? { continuation_required: true } : {}),
     processed_missions: completed.length,
     mission_outcomes: completed
   };
