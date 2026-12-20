@@ -1902,7 +1902,13 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
   const failureCodes = diagnostic?.failureCodes;
   if (Array.isArray(failureCodes) && failureCodes.includes("isolated_repair_tests_failed")) {
     const testTargetPath = diagnostic.testTargetPath;
-    const exactCheck = verification.checks.length === 1 &&
+    const expectedTriageDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey: diagnostic.rootCauseKey, testTargetPath,
+      failureCodes: ["isolated_repair_tests_failed"]
+    })).digest("hex");
+    const exactCheck = diagnostic.rootCauseKey === "repair_test_verification" &&
+      diagnostic.digest === expectedTriageDigest &&
+      verification.checks.length === 1 &&
       verification.checks[0]?.path === testTargetPath &&
       verification.checks[0]?.exitCode !== null &&
       Number.isInteger(verification.checks[0]?.exitCode);
