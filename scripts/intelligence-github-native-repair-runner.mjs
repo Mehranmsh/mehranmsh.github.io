@@ -1504,7 +1504,8 @@ if (process.argv[1]?.endsWith("intelligence-github-native-repair-runner.mjs")) {
   }
   const aggregate = {
     ...(terminalOutcome || {}),
-    ...(completed.length > 0 && terminalOutcome?.skipped === true
+    ...(completed.length > 0 && terminalOutcome?.skipped === true &&
+        terminalOutcome?.deferred !== true && terminalOutcome?.queued !== true
       ? { success: true, queue_drained: true } : {}),
     processed_missions: completed.length,
     mission_outcomes: completed
