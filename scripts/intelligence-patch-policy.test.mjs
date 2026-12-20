@@ -18,6 +18,11 @@ const base = {
 test("accepts bounded application and Worker implementation paths while excluding confidential control surfaces", () => {
   assert.equal(validatePatchProposal(base).ok, true);
   assert.equal(isAllowedPatchPath("worker.js"), true);
+  assert.equal(isAllowedPatchPath("privacy.html"), true);
+  assert.equal(isAllowedPatchPath("terms.html"), true);
+  assert.equal(isAllowedPatchPath("ai-singer/server.py"), true);
+  assert.equal(isAllowedPatchPath("engine/preflight.py"), true);
+  assert.equal(isAllowedPatchPath("intelligence/github-native/queue/mission.json"), false);
   for (const path of ["wrangler.toml", "wrangler.jsonc", ".github/workflows/runner.yml", ".env", "scripts/secrets.json", "src/auth-session.js", "scripts/intelligence-patch-policy.mjs"]) {
     assert.equal(isAllowedPatchPath(path), false, path);
   }
@@ -109,6 +114,7 @@ test("AI repair covers Intelligence modules while retaining test and trust-bound
     "components/card.js", "modules/core.py", "social/feed.js",
     "nexus/runtime.mjs", "ai/agent.js", "music-studio/player.js",
     "studio/editor.js", "assets/js/app.js", "public/js/app.js",
+    "ai-singer/server.py", "engine/preflight.py", "intelligence/runtime.mjs",
   ]) {
     assert.equal(isAllowedAIPatchTarget(path), true, path);
   }
