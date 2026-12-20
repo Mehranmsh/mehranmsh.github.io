@@ -967,3 +967,33 @@ test("same-code deterministic findings in a 240-file batch are retained without 
   assert.equal(result.mission.ai_required, false);
   assert.equal(result.mission.d1_required, false);
 });
+
+
+test("unknown path-scoped findings enter the quota-gated generic repair lane", async () => {
+  const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
+  const finding = {
+    severity: "high", code: "custom_runtime_invariant_failed",
+    targetPath: "scripts/example.mjs",
+    detail: "A repository-specific invariant failed."
+  };
+  const classification = classifyGithubNativeFinding(finding);
+  assert.equal(classification.lane, "generic_ai_assisted");
+  assert.equal(classification.automated, true);
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha: "a".repeat(40), findings: [finding]
+  });
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(result.mission.scope.patch_target_path, finding.targetPath);
+  assert.equal(result.mission.scope.ai_patch_allowed, true);
+  assert.equal(result.mission.ai_required, true);
+  assert.match(result.mission.objective, /custom_runtime_invariant_failed/);
+  assert.equal(result.mission.d1_required, false);
+  assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
+  assert.equal(classifyGithubNativeFinding({
+    ...finding, targetPath: "worker.js"
+  }).lane, "manual_review");
+  assert.equal(classifyGithubNativeFinding({
+    ...finding, code: "queue_json_corrupt"
+  }).lane, "blocked");
+});
