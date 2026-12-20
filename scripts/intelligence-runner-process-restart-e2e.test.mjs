@@ -112,6 +112,10 @@ test("the production runner process restarts after a durable checkpoint and comp
   // this avoids relying on ambient GIT_DIR/GIT_WORK_TREE overrides in the test container.
   const commonEnv = {
     ...process.env,
+    // GitHub Actions / Docker may inject repository overrides that point at
+    // the outer checkout. The child must resolve Git from its isolated E2E cwd.
+    GIT_DIR: join(temp, "inherited-invalid-git-dir"),
+    GIT_WORK_TREE: join(temp, "inherited-invalid-work-tree"),
     MEHRAN_AGENT_URL: "https://mock.worker.invalid",
     MEHRAN_AGENT_TOKEN: "a".repeat(48),
     MEHRAN_ORCHESTRATOR_TOKEN: "b".repeat(48),
@@ -126,6 +130,13 @@ test("the production runner process restarts after a durable checkpoint and comp
     RUNNER_TEMP: runnerTemp,
     MOCK_STATE_PATH: statePath
   };
+  // Strip every inherited Git repository/index override so Git commands in
+  // the restarted child resolve the temporary repository from cwd.
+  for (const key of [
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_CEILING_DIRECTORIES", "GIT_PREFIX"
+  ]) delete commonEnv[key];
   try {
     const first = spawnSync(process.execPath, ["--import", preloadPath, runnerPath], {
       cwd: temp, env: { ...commonEnv, MOCK_PHASE: "crash-after-checkpoint" },
