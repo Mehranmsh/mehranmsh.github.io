@@ -361,6 +361,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         base_sha: diagnosticVerification.base_sha,
         target_path: diagnosticVerification.target_path,
         finding_code: diagnosticVerification.finding_code,
+        verification_method: diagnosticVerification.verification_method,
         digest: diagnosticVerification.digest,
         ...(typeof diagnosticVerification.referenced_target_path === "string" ? { referenced_target_path: diagnosticVerification.referenced_target_path } : {}),
         ...(typeof diagnosticVerification.reference_source === "string" ? { reference_source: diagnosticVerification.reference_source } : {}),
@@ -400,7 +401,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     } : {}),
     findings: missionFindingItems.map(item => ({
       repairability: classifyGithubNativeFinding(item),
-      severity: item.severity === "high" ? "high" : "medium",
+      severity: ["high", "critical"].includes(String(item.severity || "").toLowerCase()) ? "high" : "medium",
       code: String(item.code || "unknown").slice(0, 64),
       ...(typeof item.failureCode === "string" && /^[a-z0-9_]{1,80}$/.test(item.failureCode)
         ? { failureCode: item.failureCode } : {}),
