@@ -313,7 +313,8 @@ export function isBoundedGithubNativeRepairMission(mission) {
     mission?.findings?.some(finding =>
       finding?.code === verification?.finding_code && finding?.targetPath === verification?.target_path
     ) &&
-    (verification?.finding_code !== "html_control_accessible_name_missing" || accessibleNameEvidence);
+    (verification?.finding_code !== "html_control_accessible_name_missing" ||
+      (targetPaths.length === 1 && accessibleNameEvidence));
   const aiVerifiedFindingCodes = new Set([
     "critical_source_syntax_invalid", "repository_json_invalid",
     "relative_import_target_missing", "python_relative_import_target_missing",
