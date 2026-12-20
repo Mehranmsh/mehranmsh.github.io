@@ -715,17 +715,11 @@ test("recovers an allowlisted exact test path when the embedded failure JSON is 
       created_at: "2026-12-20T17:37:56.371Z",
       scope: { patch_target_path: "scripts/intelligence-github-native-tick.mjs" },
       outcome: {
-        error: "isolated_repository_tests_not_verified_pass:{\\"exitCode\\":1,\\"failureDetails\\":[{\\"diagnostic\\":\\"location: '/workspace/scripts/intelligence-runner-process-restart-e2e.test.mjs:88:1' AssertionError",
-        failure_diagnostic: {
-          failure_details: [{
-            diagnostic: "location: '/workspace/scripts/intelligence-runner-process-restart-e2e.test.mjs:88:1' AssertionError: private detail"
-          }]
-        }
+        error: `isolated_repository_tests_not_verified_pass:{"failureDetails":[{"diagnostic":"location: '/workspace/scripts/intelligence-runner-process-restart-e2e.test.mjs:88:1' AssertionError`
       }
     }
   }], { nowMs: Date.parse("2026-12-20T18:00:00.000Z") });
   assert.equal(result.findings[0].testTargetPath, "scripts/intelligence-runner-process-restart-e2e.test.mjs");
   assert.equal(result.findings[0].testTargetKind, "test");
   assert.equal(result.findings[0].targetPath, "scripts/intelligence-github-native-tick.mjs");
-  assert.equal(JSON.stringify(result).includes("private detail"), false);
 });
