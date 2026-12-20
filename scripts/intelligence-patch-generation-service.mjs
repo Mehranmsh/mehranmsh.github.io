@@ -303,7 +303,7 @@ export function validateGeneratedTestContent({ content, source, sourcePath, targ
   return { ok: true, importSpecifier, sourceAccessMode: sourceHasExports ? "module_import" : "static_source_read" };
 }
 
-function buildNewTestFilePrompt({ baseSha, objective, source, sourcePath, targetPath }) {
+export function buildNewTestFilePrompt({ baseSha, objective, source, sourcePath, targetPath }) {
   if (typeof source !== "string" || !source.trim() || new TextEncoder().encode(source).byteLength > MAX_SOURCE_BYTES) return fail("invalid_source");
   const context = buildBoundedPatchSourceContext({ source, objective });
   if (!context.ok) return context;
