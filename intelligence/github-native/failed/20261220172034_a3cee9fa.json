@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "id": "a3cee9fa-94e5-42c9-ab20-591da97b464c",
+  "source": "github_native_self_repair",
+  "created_at": "2026-12-20T17:20:34.247Z",
+  "base_sha": "3a56c02fe56172ebb9ba9be6b0bc3207e1ce973b",
+  "run_id": "50655815085",
+  "objective": "Remove the single confirmed standalone console.warn statement.",
+  "mode": "bounded_app_repair",
+  "scope": {
+    "allowed_actions": [
+      "inspect_repository",
+      "repository_quality_check",
+      "source_security_audit",
+      "run_repository_tests",
+      "propose_code_patch"
+    ],
+    "patch_target_path": "scripts/intelligence-github-native-tick.mjs",
+    "deterministic_rule_id": "remove-standalone-console-warn-v1",
+    "forbidden": [
+      "direct_source_writes",
+      "production_patch_application",
+      "unisolated_branch_creation",
+      "unverified_pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "credential_or_token_output",
+      "wallet_data_access",
+      "wallet_operations",
+      "financial_operations",
+      "arbitrary_shell",
+      "changes_to_production_state",
+      "ai_inference"
+    ],
+    "inspect_paths": [
+      "scripts/intelligence-github-native-tick.mjs"
+    ]
+  },
+  "repairability": {
+    "total": 1,
+    "deterministic": 1,
+    "ai_assisted": 0,
+    "create_file": 0,
+    "manual_review": 0,
+    "blocked": 0,
+    "findings": [
+      {
+        "code": "single_standalone_console_warn",
+        "lane": "deterministic",
+        "automated": true,
+        "reason": "allowlisted_single_source_cleanup"
+      }
+    ]
+  },
+  "diagnostic_verification": {
+    "status": "confirmed",
+    "base_sha": "3a56c02fe56172ebb9ba9be6b0bc3207e1ce973b",
+    "target_path": "scripts/intelligence-github-native-tick.mjs",
+    "finding_code": "single_standalone_console_warn",
+    "digest": "148a93dc25662f0fbeefcf4267a4d5b98eb376e2a76ac525fe0a4aca0d85a10b",
+    "targets": [
+      {
+        "target_path": "scripts/intelligence-github-native-tick.mjs",
+        "finding_code": "single_standalone_console_warn",
+        "rule_id": "remove-standalone-console-warn-v1",
+        "source_sha256": "22a0d8fa9c9bb4b26098c5ba2fc35ad3aa2b9e3566cb75417aa21d68b6002bf4"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "repairability": {
+        "code": "single_standalone_console_warn",
+        "lane": "deterministic",
+        "automated": true,
+        "reason": "allowlisted_single_source_cleanup"
+      },
+      "severity": "medium",
+      "code": "single_standalone_console_warn",
+      "detail": "One simple standalone console.warn statement detected.",
+      "targetPath": "scripts/intelligence-github-native-tick.mjs"
+    }
+  ],
+  "status": "failed",
+  "d1_required": false,
+  "ai_required": false,
+  "outcome": {
+    "success": false,
+    "mission_id": "a3cee9fa-94e5-42c9-ab20-591da97b464c",
+    "mode": "github_native_deterministic_repair",
+    "d1_required": false,
+    "ai_required": false,
+    "error": "isolated_repository_tests_not_verified_pass:{\"exitCode\":1,\"spawnError\":null,\"spawnErrorMessage\":\"\",\"spawnErrorPath\":\"\",\"spawnErrorSyscall\":\"\",\"signal\":null,\"valid\":true,\"passed\":false,\"summary\":{\"total\":1603,\"suites\":0,\"passed\":1602,\"failed\":1,\"cancelled\":0,\"skipped\":0,\"todo\":0},\"failureClass\":\"test_failure_unclassified\",\"failedTests\":[\"the production runner process restarts after a durable checkpoint and completes without repeating the action\"],\"stderrTail\":\"\",\"stdoutTail\":\" deployment watches the autonomous self-improvement runtime module\\n  ---\\n  duration_ms: 0.737318\\n  type: 'test'\\n  ...\\n# Subtest: self-repair planner runs once per chain and skips bounded continuation ticks\\nok 1602 - self-repair planner runs once per chain and skips bounded continuation ticks\\n  ---\\n  duration_ms: 0.22765\\n  type: 'test'\\n  ...\\n# Subtest: one-time runner recovery workflow uses supported permissions and stays branch-scoped\\nok 1603 - one-time runner recovery workflow uses supported permission",
+    "started_at": "2026-12-20T17:20:50.203Z",
+    "finished_at": "2026-12-20T17:21:03.634Z"
+  }
+}
