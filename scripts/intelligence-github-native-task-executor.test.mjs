@@ -48,6 +48,8 @@ test("executor inspects only allowlisted source and returns SHA-bound evidence",
 }));
 
 test("source security audit scans beyond the former 240-file discovery cap", () => isolated(() => {
+  mkdirSync("src", { recursive: true });
+  mkdirSync("tests", { recursive: true });
   for (let index = 0; index < 245; index += 1) {
     writeFileSync("scripts/audit-" + String(index).padStart(3, "0") + ".mjs", "export const value = " + index + ";\\n");
   }
