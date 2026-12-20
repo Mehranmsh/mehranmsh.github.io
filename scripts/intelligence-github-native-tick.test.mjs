@@ -1193,6 +1193,8 @@ test("bounded repair workflow gives exact repair-test triage priority over risk-
   assert.match(workflow, /repair_failure_triage_task_id/);
   assert.match(workflow, /repair_failure_triage_status/);
   assert.match(workflow, /const triagePending = typeof triageId === "string"/);
+  assert.match(workflow, /\["queued", "leased"\]\.includes\(triageStatus\)/);
+  assert.doesNotMatch(workflow, /\["queued", "leased", "completed"\]\.includes\(triageStatus\)/);
   assert.match(workflow, /triagePending \? triageId/);
   assert.match(workflow, /!triagePending && !genericPending/);
 });

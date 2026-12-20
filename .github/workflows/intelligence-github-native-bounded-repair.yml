@@ -175,7 +175,7 @@ jobs:
           const triageId = result.repair_failure_triage_task_id;
           const triageStatus = result.repair_failure_triage_status;
           const triagePending = typeof triageId === "string" &&
-            ["queued", "leased", "completed"].includes(triageStatus);
+            ["queued", "leased"].includes(triageStatus);
           const riskIds = result.operational_risk_task_ids || [];
           const riskStatuses = result.operational_risk_statuses || [];
           const queuedRiskIndex = riskStatuses.findIndex(status => status === "queued");
