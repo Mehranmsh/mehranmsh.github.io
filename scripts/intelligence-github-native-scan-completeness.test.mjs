@@ -650,7 +650,7 @@ test("real repository scanner reports simultaneous missing JS and Python imports
 });
 
 
-test("legacy AI and D1 configuration remains visible as an operational risk even when scheduler execution is guarded", () => {
+test("guarded scheduler and configured D1 binding are not blocking operational risks", () => {
   const risks = inspectLegacyIndependenceConfiguration({
     vars: { MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" },
     d1_databases: [{ binding: "DB", database_name: "legacy" }]
@@ -659,12 +659,18 @@ test("legacy AI and D1 configuration remains visible as an operational risk even
     schedulingDisabled: true
   });
   assert.deepEqual(risks.map(item => item.code), [
-    "legacy_worker_automatic_ai_enabled_in_config",
-    "legacy_worker_d1_binding_configured",
+    "legacy_worker_automatic_ai_enabled_in_config"
+  ]);
+  assert.equal(risks.every(item => item.confirmedD1Use === false), true);
+
+  const unguardedScheduler = inspectLegacyIndependenceConfiguration({}, {
+    referencesD1: true,
+    schedulingDisabled: false
+  });
+  assert.deepEqual(unguardedScheduler.map(item => item.code), [
     "legacy_worker_scheduled_handler_d1_dependency"
   ]);
-  assert.equal(risks[2].schedulingDisabled, true);
-  assert.equal(risks.every(item => item.confirmedD1Use === false), true);
+  assert.equal(unguardedScheduler[0].schedulingDisabled, false);
 });
 
 test("legacy independence inventory stays clear when old AI and D1 settings are absent", () => {
