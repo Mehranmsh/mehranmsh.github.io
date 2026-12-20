@@ -118,7 +118,7 @@ async function createMulti(input) {
   if (typeof input.summary !== "string" || input.summary.trim().length < 12 || input.summary.length > 500) {
     return { ok: false, code: "invalid_summary" };
   }
-  if (!Array.isArray(input.files) || input.files.length < 2 || input.files.length > 4) {
+  if (!Array.isArray(input.files) || input.files.length < 2 || input.files.length > 240) {
     return { ok: false, code: "invalid_file_count" };
   }
   const identity = validIdentity(input);
@@ -230,7 +230,7 @@ export async function verifyPatchArtifactRecord(record, expectedArtifactSha256) 
     const keys = Object.keys(record).sort();
     const expectedKeys = ["baseSha", "createdAt", "diffSha256", "files", "proposalId", "schemaVersion", "summary", "targetPath", "targetPaths"].sort();
     if (JSON.stringify(keys) !== JSON.stringify(expectedKeys)) return { ok: false, code: "artifact_schema_mismatch" };
-    if (!Array.isArray(record.files) || record.files.length < 2 || record.files.length > 4 ||
+    if (!Array.isArray(record.files) || record.files.length < 2 || record.files.length > 240 ||
         !Array.isArray(record.targetPaths) || record.targetPaths.length !== record.files.length ||
         record.targetPath !== record.targetPaths[0]) return { ok: false, code: "invalid_file_count" };
     const seen = new Set();

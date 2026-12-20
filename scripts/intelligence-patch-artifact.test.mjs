@@ -95,10 +95,10 @@ test("rejects duplicate paths, mismatched paths, tampering, and aggregate limits
   assert.equal((await verifyPatchArtifactRecord(tampered, created.artifactSha256)).code, "diff_digest_mismatch");
   const tooMany = await createPatchArtifactRecord({
     ...validInput,
-    files: Array.from({ length: 5 }, (_, index) => ({
-      targetPath: `scripts/extra-${index}.test.mjs`,
-      diff: `--- a/scripts/extra-${index}.test.mjs
-+++ b/scripts/extra-${index}.test.mjs
+    files: Array.from({ length: 241 }, (_, index) => ({
+      targetPath: `scripts/extra-${index}.mjs`,
+      diff: `--- a/scripts/extra-${index}.mjs
++++ b/scripts/extra-${index}.mjs
 @@ -1,0 +2,1 @@
 +test("bounded", () => {});
 `

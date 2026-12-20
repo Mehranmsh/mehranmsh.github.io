@@ -72,11 +72,13 @@ export function applyValidatedPatchesInMemory(input = {}) {
   const { baseSha, expectedBaseSha, files, summary } = input;
   if (typeof expectedBaseSha !== "string" || !/^[a-f0-9]{40}$/.test(expectedBaseSha) ||
       baseSha !== expectedBaseSha) return { ok: false, code: "stale_base_sha" };
-  if (!Array.isArray(files) || files.length < 2 || files.length > 4) {
+  if (!Array.isArray(files) || files.length < 2 || files.length > 240) {
     return { ok: false, code: "invalid_file_count" };
   }
   const seen = new Set();
   const applied = [];
+  let totalBytes = 0;
+  let totalChanges = 0;
   for (const file of files) {
     if (!file || typeof file !== "object" || Array.isArray(file) ||
         typeof file.targetPath !== "string" || seen.has(file.targetPath)) {
@@ -88,6 +90,10 @@ export function applyValidatedPatchesInMemory(input = {}) {
       targetPath: file.targetPath, summary, diff: file.diff
     });
     if (!result.ok) return { ...result, targetPath: file.targetPath };
+    totalBytes += new TextEncoder().encode(file.diff).byteLength;
+    totalChanges += result.additions + result.deletions;
+    if (totalBytes > 32 * 1024) return { ok: false, code: "total_patch_size_invalid" };
+    if (totalChanges > 240) return { ok: false, code: "total_change_limit_exceeded" };
     applied.push({ targetPath: file.targetPath, content: result.content,
       additions: result.additions, deletions: result.deletions });
   }

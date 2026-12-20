@@ -218,7 +218,7 @@ test("Worker patch-generation endpoint bypasses all D1 initialization", () => {
 
 
 test("AI patch generation rejects test and Intelligence control-plane targets before inference", async () => {
-  for (const targetPath of ["scripts/example.test.mjs", "scripts/example.spec.js", "scripts/intelligence-example.mjs"]) {
+  for (const targetPath of ["scripts/example.test.mjs", "scripts/example.spec.js", "scripts/intelligence-github-native-queue.mjs"]) {
     const memory = makeGitHub("export const value = 1;\n");
     let aiCalls = 0;
     const result = await generateGithubNativePatchProposal({

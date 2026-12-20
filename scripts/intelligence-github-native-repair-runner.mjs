@@ -37,7 +37,7 @@ export function shouldUseGithubNativeRepairAI({ mission, baseSha, targetPaths, c
     });
     return proposal.ok !== true;
   }
-  if (targetPaths.length >= 2 && targetPaths.length <= 4) {
+  if (targetPaths.length >= 2 && targetPaths.length <= 240) {
     const proposal = buildDeterministicRepairBatch({
       ruleId, baseSha,
       files: targetPaths.map(targetPath => ({ targetPath, source: currentSources.get(targetPath) }))
@@ -313,7 +313,8 @@ export function isBoundedGithubNativeRepairMission(mission) {
     mission?.findings?.some(finding =>
       finding?.code === verification?.finding_code && finding?.targetPath === verification?.target_path
     ) &&
-    (verification?.finding_code !== "html_control_accessible_name_missing" || accessibleNameEvidence);
+    (verification?.finding_code !== "html_control_accessible_name_missing" ||
+      (targetPaths.length === 1 && accessibleNameEvidence));
   const aiVerifiedFindingCodes = new Set([
     "critical_source_syntax_invalid", "repository_json_invalid",
     "relative_import_target_missing", "python_relative_import_target_missing",
@@ -321,7 +322,7 @@ export function isBoundedGithubNativeRepairMission(mission) {
   ]);
   const batchEvidenceValid = createFileEvidence || legacySingleEvidence || (
     verifiedTargets.length === targetPaths.length &&
-    verifiedTargets.length >= 1 && verifiedTargets.length <= 4 &&
+    verifiedTargets.length >= 1 && verifiedTargets.length <= 240 &&
     verifiedTargets.every((target, index) => {
       const hasDeterministicRule = typeof target?.rule_id === "string" &&
         /^[a-z0-9-]{1,100}$/.test(target.rule_id) &&
@@ -345,7 +346,7 @@ export function isBoundedGithubNativeRepairMission(mission) {
     /^[a-f0-9]{40}$/.test(String(mission.base_sha || "")) &&
     verification.base_sha === mission.base_sha &&
     /^[a-f0-9]{64}$/.test(String(verification.digest || "")) &&
-    Array.isArray(targetPaths) && targetPaths.length >= 1 && targetPaths.length <= 4 &&
+    Array.isArray(targetPaths) && targetPaths.length >= 1 && targetPaths.length <= 240 &&
     new Set(targetPaths).size === targetPaths.length &&
     targetPaths.every(path => isAllowedGithubNativeRepairTarget(path, verification?.finding_code)) &&
     (verification?.finding_code !== "embedded_html_script_syntax_invalid" ||
@@ -356,7 +357,10 @@ export function isBoundedGithubNativeRepairMission(mission) {
        verifiedTargets[0]?.target_path === targetPaths[0] &&
        /^[a-f0-9]{64}$/.test(String(verifiedTargets[0]?.source_sha256 || "")))) &&
     batchEvidenceValid &&
-    (targetPaths.length === 1 || typeof mission.scope?.deterministic_rule_id === "string"));
+    (targetPaths.length === 1 || typeof mission.scope?.deterministic_rule_id === "string" ||
+      (mission.ai_required === true && mission.scope?.ai_patch_allowed === true &&
+       verifiedTargets.every(target => target?.rule_id === undefined &&
+         aiVerifiedFindingCodes.has(target?.finding_code)))));
 }
 
 export function assertNoSymlinkPathComponents(root, relativePath, { allowMissingLeaf = false } = {}) {
@@ -1059,46 +1063,74 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     let proposal;
     stage = "ai_proposal";
     if (aiRequired) {
-      if (mission.scope?.ai_patch_allowed !== true || targetPaths.length !== 1) {
+      if (mission.scope?.ai_patch_allowed !== true || (createFileOperation && targetPaths.length !== 1)) {
         throw new Error("ai_repair_scope_not_approved");
       }
       const createEvidence = mission.scope?.create_file_evidence;
-      const generated = await generateGithubNativeAIProposal({
-        baseSha, objective: mission.objective, targetPaths,
-        findingCode: mission.diagnostic_verification?.finding_code,
-        ...(createFileOperation ? { createFileEvidence: {
-          ownerPath: createEvidence.owner_path,
-          ownerSha256: createEvidence.owner_sha256,
-          referenceSource: createEvidence.reference_source,
-          referenceTag: createEvidence.reference_tag,
-          referenceAttribute: createEvidence.reference_attribute,
-          referenceIndex: createEvidence.reference_index,
-          ...(createEvidence.reference_kind === "import" ? {
-            referenceKind: "import",
-            ...(Number.isSafeInteger(createEvidence.inline_style_index)
-              ? { inlineStyleIndex: createEvidence.inline_style_index } : {})
-          } : {})
-        } } : {}),
-        attempt: Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0
-      });
-      if (!generated.ok) {
-        providerDiagnostic = safeWorkerDiagnostic(generated.diagnostic);
-        const error = new Error(generated.code);
-        error.code = generated.code;
-        error.deferred = generated.deferred === true;
-        error.advanceRequestId = generated.advanceRequestId === true;
-        error.diagnostic = providerDiagnostic;
-        throw error;
+      const attempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
+      const generatedFiles = [];
+      const generatedArtifacts = [];
+      // The Worker contract remains one-file-per-request. Compose independently
+      // verified, idempotent proposals into one atomic multi-file patch locally.
+      for (const path of targetPaths) {
+        const targetEvidence = Array.isArray(mission.diagnostic_verification?.targets)
+          ? mission.diagnostic_verification.targets.find(item => item?.target_path === path)
+          : null;
+        const generated = await generateGithubNativeAIProposal({
+          baseSha, objective: mission.objective, targetPaths: [path],
+          findingCode: targetEvidence?.finding_code || mission.diagnostic_verification?.finding_code,
+          ...(createFileOperation ? { createFileEvidence: {
+            ownerPath: createEvidence.owner_path,
+            ownerSha256: createEvidence.owner_sha256,
+            referenceSource: createEvidence.reference_source,
+            referenceTag: createEvidence.reference_tag,
+            referenceAttribute: createEvidence.reference_attribute,
+            referenceIndex: createEvidence.reference_index,
+            ...(createEvidence.reference_kind === "import" ? {
+              referenceKind: "import",
+              ...(Number.isSafeInteger(createEvidence.inline_style_index)
+                ? { inlineStyleIndex: createEvidence.inline_style_index } : {})
+            } : {})
+          } } : {}),
+          attempt
+        });
+        if (!generated.ok) {
+          providerDiagnostic = safeWorkerDiagnostic(generated.diagnostic);
+          const error = new Error(generated.code);
+          error.code = generated.code;
+          error.deferred = generated.deferred === true;
+          error.advanceRequestId = generated.advanceRequestId === true;
+          error.diagnostic = providerDiagnostic;
+          throw error;
+        }
+        if (generated.artifact?.targetPath !== path ||
+            (createFileOperation
+              ? generated.artifact?.schemaVersion !== 3 || generated.artifact?.operation !== "create_file"
+              : generated.artifact?.schemaVersion !== 1 || typeof generated.artifact?.diff !== "string")) {
+          throw new Error("ai_multi_file_artifact_target_mismatch");
+        }
+        generatedArtifacts.push(generated);
+        if (!createFileOperation) generatedFiles.push({ targetPath: path, diff: generated.artifact.diff });
       }
       proposal = {
         ok: true,
         operation: createFileOperation ? "create_file" : "patch",
-        summary: generated.artifact.summary,
-        ...(createFileOperation ? { createFile: generated.artifact.createFile } : { diff: generated.artifact.diff }),
-        artifact_sha256: generated.artifactSha256,
-        artifact_path: generated.artifactPath,
-        request_id: generated.requestId
+        summary: generatedArtifacts[0].artifact.summary,
+        ...(createFileOperation
+          ? { createFile: generatedArtifacts[0].artifact.createFile }
+          : { files: generatedFiles }),
+        artifact_sha256: targetPaths.length === 1
+          ? generatedArtifacts[0].artifactSha256
+          : createHash("sha256").update(JSON.stringify(
+              generatedArtifacts.map(item => item.artifactSha256)
+            )).digest("hex"),
+        artifact_path: targetPaths.length === 1
+          ? generatedArtifacts[0].artifactPath
+          : generatedArtifacts.map(item => item.artifactPath),
+        request_id: generatedArtifacts[0].requestId,
+        request_ids: generatedArtifacts.map(item => item.requestId)
       };
+      if (targetPaths.length === 1 && !createFileOperation) proposal.diff = generatedFiles[0].diff;
     } else if (route.mode === "deterministic_no_ai_batch" && route.repairRuleId) {
       proposal = buildDeterministicRepairBatch({
         ruleId: route.repairRuleId, baseSha,
@@ -1455,9 +1487,37 @@ export function buildGithubNativeRepairRunnerResult(reconciliation = {}, outcome
 if (process.argv[1]?.endsWith("intelligence-github-native-repair-runner.mjs")) {
   const baseSha = run("git", ["rev-parse", "HEAD"]).stdout.trim().toLowerCase();
   const reconciliation = reconcileAwaitingMergeMissions();
-  const outcome = await executeNextGithubNativeRepair({
-    baseSha, runId: process.env.GITHUB_RUN_ID || "",
-  });
-  // Emit one parseable JSON document for the workflow gate; preserve reconciliation alongside the mission result.
-  console.log(JSON.stringify(buildGithubNativeRepairRunnerResult(reconciliation, outcome), null, 2));
+  const completed = [];
+  let terminalOutcome = null;
+  // Drain all currently executable missions. Each mission still gets its own
+  // provenance checks, isolated tests, branch, and PR; the workflow timeout
+  // is the only operational stop, not an artificial one-mission-per-hour gate.
+  while (true) {
+    const outcome = await executeNextGithubNativeRepair({
+      baseSha, runId: process.env.GITHUB_RUN_ID || "",
+    });
+    if (outcome?.success === true) {
+      completed.push({
+        mission_id: outcome.mission_id,
+        mode: outcome.mode,
+        target_paths: outcome.target_paths || (outcome.target_path ? [outcome.target_path] : []),
+        pr_url: outcome.pr_url || null,
+        isolated_tests: outcome.isolated_tests || null
+      });
+      continue;
+    }
+    terminalOutcome = outcome;
+    break;
+  }
+  const aggregate = {
+    ...(terminalOutcome || {}),
+    ...(completed.length > 0 && terminalOutcome?.skipped === true &&
+        terminalOutcome?.deferred !== true && terminalOutcome?.queued !== true
+      ? { success: true, queue_drained: true } : {}),
+    processed_missions: completed.length,
+    mission_outcomes: completed
+  };
+  // Emit one parseable JSON document for the workflow gate, including every PR
+  // created in this drain cycle and the final empty/deferred/failed state.
+  console.log(JSON.stringify(buildGithubNativeRepairRunnerResult(reconciliation, aggregate), null, 2));
 }

@@ -18,6 +18,11 @@ const base = {
 test("accepts bounded application and Worker implementation paths while excluding confidential control surfaces", () => {
   assert.equal(validatePatchProposal(base).ok, true);
   assert.equal(isAllowedPatchPath("worker.js"), true);
+  assert.equal(isAllowedPatchPath("privacy.html"), true);
+  assert.equal(isAllowedPatchPath("terms.html"), true);
+  assert.equal(isAllowedPatchPath("ai-singer/server.py"), true);
+  assert.equal(isAllowedPatchPath("engine/preflight.py"), true);
+  assert.equal(isAllowedPatchPath("intelligence/github-native/queue/mission.json"), false);
   for (const path of ["wrangler.toml", "wrangler.jsonc", ".github/workflows/runner.yml", ".env", "scripts/secrets.json", "src/auth-session.js", "scripts/intelligence-patch-policy.mjs"]) {
     assert.equal(isAllowedPatchPath(path), false, path);
   }
@@ -87,7 +92,7 @@ test("HTML and CSS test fixtures are excluded from every automatic repair lane",
   assert.equal(isAllowedUIAIPatchTarget("assets/css/theme.css"), true);
 });
 
-test("AI patch targets exclude test fixtures and all Intelligence control-plane modules", () => {
+test("AI repair covers Intelligence modules while retaining test and trust-boundary exclusions", () => {
   assert.equal(isAllowedAIPatchTarget("scripts/example.mjs"), true);
   assert.equal(isAllowedAIPatchTarget("scripts/nested/example.js"), true);
   for (const path of [
@@ -98,7 +103,6 @@ test("AI patch targets exclude test fixtures and all Intelligence control-plane 
     "scripts/legacy_test.py",
     "scripts/nested/legacy_test.py",
     "scripts/nested/test-fixtures/example.js",
-    "scripts/intelligence-example.mjs",
     "scripts/../src/example.js",
     "src/auth-session.js",
     "scripts/secrets.json"
@@ -110,6 +114,7 @@ test("AI patch targets exclude test fixtures and all Intelligence control-plane 
     "components/card.js", "modules/core.py", "social/feed.js",
     "nexus/runtime.mjs", "ai/agent.js", "music-studio/player.js",
     "studio/editor.js", "assets/js/app.js", "public/js/app.js",
+    "ai-singer/server.py", "engine/preflight.py", "intelligence/runtime.mjs",
   ]) {
     assert.equal(isAllowedAIPatchTarget(path), true, path);
   }
@@ -132,7 +137,7 @@ test("AI patch target policy supports isolated Python and JSON source files with
   }
 });
 
-test("only explicitly selected diagnostic core modules enter the bounded AI repair allowlist", () => {
+test("all safe Intelligence orchestration modules are eligible while core trust boundaries stay protected", () => {
   const allowed = [
     "scripts/intelligence-diagnostic-clustering.mjs",
     "scripts/intelligence-executor-diagnostics.mjs",
@@ -147,11 +152,14 @@ test("only explicitly selected diagnostic core modules enter the bounded AI repa
     assert.equal(isAllowedPatchPath(path), true, path);
   }
   for (const path of [
-    "scripts/intelligence-github-native-queue.mjs",
-    "scripts/intelligence-github-native-repair-runner.mjs",
-    "scripts/intelligence-github-native-ai-transport.mjs",
+    "scripts/intelligence-agent.mjs",
+    "scripts/intelligence-capabilities.mjs",
+    "scripts/intelligence-self-improvement.mjs",
     "scripts/intelligence-patch-policy.mjs",
     "scripts/intelligence-patch-apply.mjs",
+    "scripts/intelligence-patch-artifact.mjs",
+    "scripts/intelligence-github-native-repair-runner.mjs",
+    "scripts/intelligence-github-native-ai-transport.mjs",
     "scripts/intelligence-ai-budget-policy.mjs",
     "scripts/intelligence-recovery-supervisor.cjs"
   ]) {

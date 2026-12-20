@@ -2,7 +2,7 @@ name: MEHRAN INTELLIGENCE bounded GitHub repair
 
 on:
   # Scheduled repair runs separately from the hourly diagnostics-only tick.
-  # Each run diagnoses first and may execute at most one allowlisted repair.
+  # Each run diagnoses first and drains all executable, independently verified repair missions.
   schedule:
     - cron: "40 * * * *"
   # A main-branch workflow/config change also kicks one bounded run immediately.
@@ -33,6 +33,14 @@ on:
       - "scripts/intelligence-github-native-policy.test.mjs"
       - "scripts/intelligence-github-native-repair-runner.mjs"
       - "scripts/intelligence-github-native-repair-runner.test.mjs"
+      - "scripts/intelligence-patch-policy.mjs"
+      - "scripts/intelligence-patch-policy.test.mjs"
+      - "scripts/intelligence-patch-apply.mjs"
+      - "scripts/intelligence-patch-apply.test.mjs"
+      - "scripts/intelligence-patch-artifact.mjs"
+      - "scripts/intelligence-patch-artifact.test.mjs"
+      - "scripts/intelligence-deterministic-repair-batch.mjs"
+      - "scripts/intelligence-deterministic-repair-batch.test.mjs"
       - "scripts/intelligence-css-create-file-validator.mjs"
       - "scripts/intelligence-create-file-contract.mjs"
       - "scripts/intelligence-create-file-contract.test.mjs"
@@ -263,7 +271,7 @@ jobs:
           node --check scripts/intelligence-patch-apply.mjs &&
           node --check scripts/intelligence-patch-policy.mjs
 
-      - name: Execute at most one bounded repair and open PR
+      - name: Drain all eligible repair missions and open verified PRs
         env:
           MEHRAN_WORKER_BASE_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}

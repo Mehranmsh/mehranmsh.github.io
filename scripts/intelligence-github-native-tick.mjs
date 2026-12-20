@@ -2216,10 +2216,10 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
   }
   const ruleId = ruleByCode[code];
   if (!ruleId) return null;
-  if (targetPaths.length < 1 || targetPaths.length > 4 ||
+  if (targetPaths.length < 1 || targetPaths.length > 240 ||
       new Set(targetPaths).size !== targetPaths.length ||
       targetPaths.some(path => typeof path !== "string" ||
-        !/^(?:scripts|src|tests)\/[A-Za-z0-9._/-]{1,180}$/.test(path) ||
+        !isAllowedDiagnosticSourcePath(path) ||
         path.split("/").some(part => !part || part === "." || part === ".."))) return null;
   const expectedDigest = createHash("sha256").update(JSON.stringify({
     baseSha, rootCauseKey, findingCodes, paths: targetPaths,

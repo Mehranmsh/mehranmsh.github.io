@@ -1163,18 +1163,23 @@ test("executes Python and JSON validators against valid and invalid files", t =>
 
 
 
-test("GitHub-native AI repair uses the authenticated Worker transport and keeps multi-file fallback blocked", () => {
+test("GitHub-native AI repair composes independently verified Worker patches for multi-file missions", () => {
   const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
   assert.match(source, /generateGithubNativeAIProposal/);
   assert.match(source, /delete childEnv\.MEHRAN_ORCHESTRATOR_TOKEN/);
   assert.match(source, /user\.name=github-actions\[bot\]/);
   assert.match(source, /41898282\+github-actions\[bot\]@users\.noreply\.github\.com/);
   assert.match(source, /ai_assisted_worker/);
+  assert.match(source, /for \(const path of targetPaths\)/);
+  assert.match(source, /targetEvidence\?\.finding_code/);
+  assert.match(source, /ai_multi_file_artifact_target_mismatch/);
+  assert.match(source, /while \(true\)/);
+  assert.match(source, /queue_drained/);
   assert.match(source, /multi_file_requires_manual_review/);
   assert.doesNotMatch(source, /ai_patch_provider_not_configured_github_only/);
 });
 
-test("multi-file repair missions are blocked until every target has independent verification", () => {
+test("multi-file repair missions accept expanded target sets only with independent verification for every target", () => {
   assert.equal(isBoundedGithubNativeRepairMission({
     mode: "bounded_app_repair", base_sha: "a".repeat(40),
     diagnostic_verification: {
@@ -1215,9 +1220,58 @@ test("accepts bounded deterministic repair only with independent provenance for 
   const wrongPath = structuredClone(mission);
   wrongPath.diagnostic_verification.targets[1].target_path = "scripts/outside.js";
   assert.equal(isBoundedGithubNativeRepairMission(wrongPath), false);
-  const overLimit = structuredClone(mission);
-  overLimit.scope.patch_target_paths.push("scripts/c.js", "scripts/d.js", "scripts/e.js");
-  assert.equal(isBoundedGithubNativeRepairMission(overLimit), false);
+  const expanded = structuredClone(mission);
+  for (let index = 2; index < 5; index++) {
+    const path = `scripts/expanded-${index}.js`;
+    expanded.scope.patch_target_paths.push(path);
+    expanded.diagnostic_verification.targets.push({
+      target_path: path, finding_code: "standalone_debugger_statement",
+      rule_id: "remove-standalone-debugger-v1", source_sha256: String(index + 1).repeat(64)
+    });
+    expanded.findings.push({ code: "standalone_debugger_statement", targetPath: path });
+  }
+  assert.equal(isBoundedGithubNativeRepairMission(expanded), true);
+  const incompleteEvidence = structuredClone(expanded);
+  incompleteEvidence.diagnostic_verification.targets.pop();
+  assert.equal(isBoundedGithubNativeRepairMission(incompleteEvidence), false);
+});
+
+test("admits explicitly authorized multi-file AI repairs with independent evidence for every target", () => {
+  const baseSha = "f".repeat(40);
+  const targetPaths = ["scripts/feature-a.mjs", "scripts/feature-b.mjs"];
+  const mission = {
+    mode: "bounded_app_repair",
+    base_sha: baseSha,
+    ai_required: true,
+    objective: "Repair the two independently diagnosed import failures",
+    scope: {
+      ai_patch_allowed: true,
+      patch_target_paths: targetPaths,
+      allowed_actions: ["propose_code_patch"]
+    },
+    diagnostic_verification: {
+      status: "confirmed",
+      base_sha: baseSha,
+      target_path: targetPaths[0],
+      finding_code: "relative_import_target_missing",
+      digest: "e".repeat(64),
+      targets: targetPaths.map((target_path, index) => ({
+        target_path,
+        finding_code: "relative_import_target_missing",
+        source_sha256: String(index + 1).repeat(64)
+      }))
+    },
+    findings: targetPaths.map(targetPath => ({
+      code: "relative_import_target_missing", targetPath
+    }))
+  };
+  assert.equal(isBoundedGithubNativeRepairMission(mission), true);
+  const unapproved = structuredClone(mission);
+  unapproved.scope.ai_patch_allowed = false;
+  assert.equal(isBoundedGithubNativeRepairMission(unapproved), false);
+  const missingEvidence = structuredClone(mission);
+  missingEvidence.diagnostic_verification.targets.pop();
+  assert.equal(isBoundedGithubNativeRepairMission(missingEvidence), false);
 });
 
 test("repair runner admits only evidence-bound create-file missions for missing local scripts", () => {
