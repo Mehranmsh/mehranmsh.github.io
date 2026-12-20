@@ -12,7 +12,7 @@ const STATE_DIRS = [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, G
 
 const MAX_TRANSIENT_RETRIES = 1;
 // Bump only when the bounded correction evidence contract materially changes.
-const TEST_AUTHORING_CORRECTION_VERSION = "failure-evidence-v2";
+const TEST_AUTHORING_CORRECTION_VERSION = "static-contract-v3";
 const TRANSIENT_RETRY_CODES = new Set([
   "ai_model_request_failed",
   "model_request_failed",
@@ -20,6 +20,7 @@ const TRANSIENT_RETRY_CODES = new Set([
   // final serialization may be retried once on a newer immutable base, without
   // reopening quota/authentication failures or retrying the same SHA.
   "model_output_not_json",
+  "generated_test_contract_invalid",
   "ai_provider_error",
   "ai_worker_unreachable",
   // A generated test can fail because the implementation or test contract
