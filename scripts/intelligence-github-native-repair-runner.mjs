@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
-import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
+import { buildDeterministicRepairPatch, listDeterministicRepairRules } from "./intelligence-deterministic-repair.mjs";
 import { buildDeterministicRepairBatch } from "./intelligence-deterministic-repair-batch.mjs";
 import { applyValidatedCreateFileInMemory, applyValidatedPatchInMemory, applyValidatedPatchesInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
@@ -335,7 +335,9 @@ export function isBoundedGithubNativeRepairMission(mission) {
     verifiedTargets.every((target, index) => {
       const hasDeterministicRule = typeof target?.rule_id === "string" &&
         /^[a-z0-9-]{1,100}$/.test(target.rule_id) &&
-        target.rule_id === mission?.scope?.deterministic_rule_id;
+        listDeterministicRepairRules().includes(target.rule_id) &&
+        (target.rule_id === mission?.scope?.deterministic_rule_id ||
+          (targetPaths.length === 1 && typeof mission?.scope?.deterministic_rule_id !== "string"));
       const isVerifiedAiFinding = target?.rule_id === undefined &&
         aiVerifiedFindingCodes.has(target?.finding_code);
       return target?.target_path === targetPaths[index] &&

@@ -590,6 +590,36 @@ test("batch repair rejects target evidence whose deterministic rule differs from
   assert.equal(isBoundedGithubNativeRepairMission(mismatchedRule), false);
 });
 
+test("single-target repair accepts a verified catalog rule carried by target evidence without a scope alias", () => {
+  const baseSha = "f".repeat(40);
+  const mission = {
+    mode: "bounded_app_repair",
+    base_sha: baseSha,
+    diagnostic_verification: {
+      status: "confirmed",
+      base_sha: baseSha,
+      target_path: "scripts/application.mjs",
+      finding_code: "standalone_debugger_statement",
+      digest: "d".repeat(64),
+      targets: [{
+        target_path: "scripts/application.mjs",
+        finding_code: "standalone_debugger_statement",
+        rule_id: "remove-standalone-debugger-v1",
+        source_sha256: "e".repeat(64)
+      }]
+    },
+    findings: [{ code: "standalone_debugger_statement", targetPath: "scripts/application.mjs" }],
+    scope: {
+      patch_target_path: "scripts/application.mjs",
+      allowed_actions: ["inspect_repository", "propose_code_patch"]
+    }
+  };
+  assert.equal(isBoundedGithubNativeRepairMission(mission), true);
+  const unknownRule = structuredClone(mission);
+  unknownRule.diagnostic_verification.targets[0].rule_id = "remove-arbitrary-code-v1";
+  assert.equal(isBoundedGithubNativeRepairMission(unknownRule), false);
+});
+
 test("batch repair rejects a target with a different finding code despite matching path and rule evidence", () => {
   const baseSha = "e".repeat(40);
   const targetPaths = ["scripts/one.mjs", "scripts/two.mjs"];
