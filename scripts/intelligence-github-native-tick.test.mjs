@@ -1147,3 +1147,13 @@ test("exact repair-test triage distinguishes a resolved historical failure from 
   assert.equal(resolveConfirmedGithubNativeDiagnostic(makeResult("test_failure_reproduced"), { baseSha })?.status, "test_failure_reproduced");
   assert.equal(resolveConfirmedGithubNativeDiagnostic(makeResult("not_reproduced"), { baseSha: "e".repeat(40) }), null);
 });
+
+
+test("bounded repair workflow gives exact repair-test triage priority over risk-only tasks", () => {
+  const workflow = readFileSync(".github/workflows/intelligence-github-native-bounded-repair.yml", "utf8");
+  assert.match(workflow, /repair_failure_triage_task_id/);
+  assert.match(workflow, /repair_failure_triage_status/);
+  assert.match(workflow, /const triagePending = typeof triageId === "string"/);
+  assert.match(workflow, /triagePending \? triageId/);
+  assert.match(workflow, /!triagePending && !genericPending/);
+});
