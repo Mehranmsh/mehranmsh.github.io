@@ -154,22 +154,43 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
 function runTests(baseSha) {
   const actualSha = checkedOutSha();
   if (actualSha && actualSha !== baseSha) throw new Error("checked_out_sha_mismatch");
+  // Discover every test under the allowlisted roots. Execute in bounded batches
+  // so large repositories are fully covered without exceeding OS argument limits.
   const testFiles = SAFE_ROOTS.flatMap(root => walk(resolve(ROOT(), root)))
-    .filter(path => /(?:^|\/)[^/]+\.test\.(?:mjs|js|cjs)$/.test(path))
-    .sort().slice(0, 40);
-  if (!testFiles.length) return { passed: false, error_code: "no_allowlisted_tests_found" };
+    .filter(path => /(?:^|\\/)[^/]+\\.test\\.(?:mjs|js|cjs)$/.test(path))
+    .sort();
+  if (!testFiles.length) return { passed: false, error_code: "no_allowlisted_tests_found", test_files: [] };
   const relativeFiles = testFiles.map(path => relative(ROOT(), path));
-  const result = spawnSync(process.execPath, ["--test", ...relativeFiles], {
-    cwd: ROOT(), encoding: "utf8", timeout: 8 * 60 * 1000,
-    maxBuffer: 2 * 1024 * 1024, env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
-  });
+  const batches = [];
+  let stdoutTail = "";
+  let stderrTail = "";
+  for (let offset = 0; offset < relativeFiles.length; offset += 40) {
+    const batchFiles = relativeFiles.slice(offset, offset + 40);
+    const result = spawnSync(process.execPath, ["--test", ...batchFiles], {
+      cwd: ROOT(), encoding: "utf8", timeout: 8 * 60 * 1000,
+      maxBuffer: 2 * 1024 * 1024, env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
+    });
+    const timedOut = result.error?.code === "ETIMEDOUT";
+    batches.push({
+      batch: batches.length + 1,
+      test_file_count: batchFiles.length,
+      passed: result.status === 0 && !result.error,
+      exit_code: result.status,
+      timed_out: timedOut,
+      runner_error: result.error && !timedOut ? String(result.error.code || "runner_error") : null
+    });
+    stdoutTail = (stdoutTail + String(result.stdout || "")).slice(-6000);
+    stderrTail = (stderrTail + String(result.stderr || "")).slice(-3000);
+  }
   return {
-    passed: result.status === 0,
-    exit_code: result.status,
-    timed_out: result.error?.code === "ETIMEDOUT",
+    passed: batches.every(batch => batch.passed),
+    exit_code: batches.every(batch => batch.passed) ? 0 : 1,
+    timed_out: batches.some(batch => batch.timed_out),
+    test_file_count: relativeFiles.length,
     test_files: relativeFiles,
-    stdout_tail: String(result.stdout || "").slice(-6000),
-    stderr_tail: String(result.stderr || "").slice(-3000)
+    test_batches: batches,
+    stdout_tail: stdoutTail,
+    stderr_tail: stderrTail
   };
 }
 export function executeGithubNativeTask(task) {
