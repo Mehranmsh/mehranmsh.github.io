@@ -98,7 +98,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       targets.some(item => typeof item?.code === "string" &&
         /^[a-z0-9_:-]{1,100}$/.test(item.code) &&
         ![...deterministicCodes, ...importRepairCodes, ...jsonRepairCodes, ...htmlCssRepairCodes,
-          "critical_source_syntax_invalid", htmlControlRepairCode].includes(item.code) &&
+          "critical_source_syntax_invalid", htmlControlRepairCode, "unknown"].includes(item.code) &&
         ["critical", "high"].includes(item.severity) &&
         typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
         !/\.test\.(?:mjs|js|cjs)$/i.test(item.targetPath));
@@ -155,7 +155,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const genericFindingCode = findingCodes.find(code =>
     /^[a-z0-9_:-]{1,100}$/.test(code) &&
     ![...deterministicCodes, ...importRepairCodes, ...jsonRepairCodes, ...htmlCssRepairCodes,
-      "critical_source_syntax_invalid", htmlControlRepairCode].includes(code) &&
+      "critical_source_syntax_invalid", htmlControlRepairCode, "unknown"].includes(code) &&
     (candidate.findingTargets || []).some(item => item?.code === code &&
       ["critical", "high"].includes(item.severity) &&
       typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
