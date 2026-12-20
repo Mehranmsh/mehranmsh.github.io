@@ -2467,7 +2467,6 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
   const taskResultPath = process.env.GITHUB_NATIVE_TASK_RESULT_PATH;
   if (taskResultPath) {
     if (!existsSync(taskResultPath)) {
-      console.warn("[github-native-tick] task result file is missing; same-SHA repair evidence will not be accepted.");
     } else {
       try {
         const rawTaskResult = readFileSync(taskResultPath, "utf8");
