@@ -181,27 +181,56 @@ test("does not enqueue test-authoring failures as application-source repair insp
     assert.equal(result.reason, "no_actionable_path_scoped_finding");
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
-test("queues up to four exact-path homogeneous deterministic findings as one bounded batch", () => {
+test("queues all 240 exact-path homogeneous deterministic findings as one bounded batch", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-deterministic-batch-"));
   try {
     process.chdir(root);
+    const targets = Array.from({ length: 240 }, (_, index) =>
+      "scripts/batch-" + String(index).padStart(3, "0") + ".js");
     const result = buildDiagnosticInspectionTask({ runId: "86420", diagnostics: {
       baseSha: "a".repeat(40),
       findingGroups: [{ rootCauseKey: "finding:standalone_debugger_statement",
         maxSeverity: "medium", findingCodes: ["standalone_debugger_statement"],
-        affectedTargets: ["scripts/a.js", "scripts/b.js"],
-        findingTargets: [
-          { code: "standalone_debugger_statement", targetPath: "scripts/a.js", severity: "medium" },
-          { code: "standalone_debugger_statement", targetPath: "scripts/b.js", severity: "medium" }
-        ] }]
+        affectedTargets: targets,
+        findingTargets: targets.map(targetPath => ({
+          code: "standalone_debugger_statement", targetPath, severity: "medium"
+        })) }]
     }});
     assert.equal(result.queued, true);
     const file = readdirSync("intelligence/github-native/tasks/queued")[0];
     const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
-    assert.deepEqual(task.payload.paths, ["scripts/a.js", "scripts/b.js"]);
-    assert.deepEqual(task.payload.diagnostic.targetPaths, ["scripts/a.js", "scripts/b.js"]);
+    assert.equal(task.payload.paths.length, 240);
+    assert.deepEqual(task.payload.paths, targets);
+    assert.deepEqual(task.payload.diagnostic.targetPaths, targets);
     assert.match(task.payload.diagnostic.digest, /^[a-f0-9]{64}$/);
+    assert.equal(result.total_batches, 1);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("splits 241 deterministic findings into two bounded batches without dropping targets", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-deterministic-batch-overflow-"));
+  try {
+    process.chdir(root);
+    const targets = Array.from({ length: 241 }, (_, index) =>
+      "scripts/batch-" + String(index).padStart(3, "0") + ".js");
+    const result = buildDiagnosticInspectionTask({ runId: "86421", diagnostics: {
+      baseSha: "a".repeat(40),
+      findingGroups: [{ rootCauseKey: "finding:standalone_debugger_statement",
+        maxSeverity: "medium", findingCodes: ["standalone_debugger_statement"],
+        affectedTargets: targets,
+        findingTargets: targets.map(targetPath => ({
+          code: "standalone_debugger_statement", targetPath, severity: "medium"
+        })) }]
+    }});
+    assert.equal(result.queued, true);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.equal(result.total_batches, 2);
+    assert.equal(result.selected_batch, 2);
+    assert.deepEqual(task.payload.paths, ["scripts/batch-240.js"]);
+    assert.equal(task.payload.diagnostic.targetPath, "scripts/batch-240.js");
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 

@@ -633,7 +633,7 @@ export function selectVerifiedExistingRepairPullRequest(stdout, expectedHeadBran
 }
 
 function createOrFindRepairPullRequest({ branch, missionId, baseSha, summary, targetPaths, aiRequired, testsPassed, expectedHeadSha }) {
-  const existing = run("gh", ["pr", "list", "--repo", REPOSITORY, "--head", branch,
+  const existing = run("gh", ["pr", "list", "--repo", REPOSITORY, "--head", REPOSITORY.split("/")[0] + ":" + branch,
     "--state", "all", "--json", "url,number,headRefName,headRefOid,baseRefName,state"], { timeout: 60000 });
   const found = selectVerifiedExistingRepairPullRequest(existing.stdout, branch, expectedHeadSha);
   let pr = found;

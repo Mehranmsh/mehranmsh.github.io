@@ -28,7 +28,7 @@ const SAFE_ROOT_HTML_FILES = new Set([
   "index.html", "social.html", "nexus.html", "ai.html", "services.html", "music-studio.html"
 ]);
 const MAX_FILE_BYTES = 256 * 1024;
-const MAX_FILES = 80;
+const MAX_FILES = 240;
 const SECRET_PATTERNS = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
   /\bgh[pousr]_[A-Za-z0-9]{30,}\b/,
@@ -237,7 +237,7 @@ export function executeGithubNativeTask(task) {
       if (deterministicRuleId) {
         const targetPaths = Array.isArray(task.payload.diagnostic?.targetPaths)
           ? task.payload.diagnostic.targetPaths : [task.payload.diagnostic?.targetPath];
-        const safeTargets = targetPaths.length >= 1 && targetPaths.length <= 4 &&
+        const safeTargets = targetPaths.length >= 1 && targetPaths.length <= 240 &&
           new Set(targetPaths).size === targetPaths.length &&
           targetPaths.every(path => typeof path === "string" && task.payload.paths.includes(path) &&
             inspected.files.some(file => file.path === path));

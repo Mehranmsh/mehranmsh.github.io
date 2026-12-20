@@ -517,3 +517,27 @@ test("legacy operational risk inspection reads only fixed files and returns hash
     payload: { riskCode: "legacy_worker_d1_binding_configured", path: "scripts/sample.mjs" }
   })), /invalid_legacy_operational_risk_scope/);
 }));
+
+test("deterministic diagnostic inspection verifies all 240 targets and rejects 241", () => isolated(() => {
+  const targetPaths = Array.from({ length: 240 }, (_, index) =>
+    "scripts/batch-" + String(index).padStart(3, "0") + ".mjs");
+  for (const path of targetPaths) writeFileSync(path, "export function value() {\n  debugger;\n  return true;\n}\n");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection",
+    payload: { paths: targetPaths, diagnostic: {
+      rootCauseKey: "standalone_debugger_statement",
+      findingCodes: ["standalone_debugger_statement"], severity: "medium",
+      targetPaths, digest: "c".repeat(64)
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.checks.length, 240);
+  assert.ok(result.evidence.verification.checks.every(check => check.passed && check.matchedCount === 1));
+  assert.throws(() => makeTask({ action_type: "diagnostic_finding_inspection",
+    payload: { paths: [...targetPaths, "scripts/batch-240.mjs"], diagnostic: {
+      rootCauseKey: "standalone_debugger_statement",
+      findingCodes: ["standalone_debugger_statement"], severity: "medium",
+      targetPaths: [...targetPaths, "scripts/batch-240.mjs"], digest: "d".repeat(64)
+    }}
+  }), /invalid_diagnostic_finding_payload/);
+}));
