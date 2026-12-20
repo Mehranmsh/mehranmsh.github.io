@@ -21,6 +21,7 @@ on:
       - "scripts/intelligence-github-native-scan-completeness.test.mjs"
       - "scripts/intelligence-github-native-failure-diagnostics.mjs"
       - "scripts/intelligence-github-native-failure-diagnostics.test.mjs"
+      - "scripts/intelligence-github-native-failure-base-sha.test.mjs"
       - "scripts/intelligence-github-native-patch-request-store.mjs"
       - "scripts/intelligence-github-native-patch-request-store.test.mjs"
       - "scripts/intelligence-github-native-patch-generation.mjs"
@@ -85,7 +86,7 @@ jobs:
       - name: Verify GitHub-native AI and D1 isolation
         env:
           MEHRAN_SKIP_FULL_REPOSITORY_SCAN_TEST: "true"
-        run: node --test scripts/intelligence-github-native-policy.test.mjs scripts/intelligence-github-native-html-script-assets.test.mjs scripts/intelligence-github-native-css-assets.test.mjs scripts/intelligence-github-native-html-media-assets.test.mjs scripts/intelligence-github-native-scan-completeness.test.mjs scripts/intelligence-github-native-patch-request-store.test.mjs scripts/intelligence-github-native-patch-generation.test.mjs scripts/intelligence-github-native-queue.test.mjs scripts/intelligence-github-native-repair-runner.test.mjs
+        run: node --test scripts/intelligence-github-native-policy.test.mjs scripts/intelligence-github-native-html-script-assets.test.mjs scripts/intelligence-github-native-css-assets.test.mjs scripts/intelligence-github-native-html-media-assets.test.mjs scripts/intelligence-github-native-scan-completeness.test.mjs scripts/intelligence-github-native-failure-base-sha.test.mjs scripts/intelligence-github-native-patch-request-store.test.mjs scripts/intelligence-github-native-patch-generation.test.mjs scripts/intelligence-github-native-queue.test.mjs scripts/intelligence-github-native-repair-runner.test.mjs
 
       - name: Assess application capabilities and self-evolution opportunities
         run: |

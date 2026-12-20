@@ -102,7 +102,7 @@ jobs:
 
       - name: Verify GitHub-native diagnostic queue and exact test execution
         timeout-minutes: 5
-        run: node --test scripts/intelligence-github-native-failure-diagnostics.test.mjs scripts/intelligence-diagnostic-clustering.test.mjs scripts/intelligence-github-native-diagnostic-bridge.test.mjs scripts/intelligence-github-native-task-queue.test.mjs scripts/intelligence-github-native-task-executor.test.mjs
+        run: node --test scripts/intelligence-github-native-failure-diagnostics.test.mjs scripts/intelligence-github-native-failure-base-sha.test.mjs scripts/intelligence-diagnostic-clustering.test.mjs scripts/intelligence-github-native-diagnostic-bridge.test.mjs scripts/intelligence-github-native-task-queue.test.mjs scripts/intelligence-github-native-task-executor.test.mjs
 
       # Keep PR feedback fast: the explicit focused test steps below still run on PRs.
       # Run the exhaustive discovery suite on main pushes and manual dispatches.
