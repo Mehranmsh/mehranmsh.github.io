@@ -3,7 +3,7 @@ const MAX_CHANGED_LINES = 160;
 // Patch proposals may update application code and the Worker implementation. Credential,
 // deployment, workflow, security-policy, and protected executor paths remain excluded.
 const ALLOWED_ROOT_FILES = new Set(["index.html","social.html","nexus.html","ai.html","services.html","music-studio.html","privacy.html","terms.html","instrument-sampler.js","worker.js"]);
-const ALLOWED_PREFIXES = Object.freeze(["scripts/","src/","api/","lib/","server/","services/","functions/","routes/","utils/","hooks/","store/","state/","config/","styles/","themes/","data/","locales/","i18n/","workers/","pages/","components/","modules/","social/","nexus/","ai/","music-studio/","studio/","assets/","public/","intelligence/"]);
+const ALLOWED_PREFIXES = Object.freeze(["scripts/","src/","api/","lib/","server/","services/","functions/","routes/","utils/","hooks/","store/","state/","config/","styles/","themes/","data/","locales/","i18n/","workers/","pages/","components/","modules/","social/","nexus/","ai/","music-studio/","studio/","assets/","public/","ai-singer/","engine/","intelligence/"]);
 const FORBIDDEN_PATH = /(?:^|\/)(?:\.env[^/]*|[^/]*(?:secret|credential|wallet|private[-_]?key|private[-_]?data|private|user[-_]?data|account[-_]?data)[^/]*|private(?:\.|\/$|$)|node_modules|\.github(?:\/|$)|vendor|dist|build|coverage|\.git|\.next|\.cache|migrations?|[^/]*(?:deploy|release|publish)[^/]*)\/?/i;
 const FORBIDDEN_PATCH_PATH = /(?:^|\/)(?:wrangler[^/]*|(?:auth|security|identity|wallet|payments?|transactions?|credentials?)(?:[-_.][^/]*)?)\/?/i;
 const PROTECTED_CONTROL_PLANE = /^scripts\/intelligence-(?:agent|capabilities|patch-policy|patch-apply|patch-artifact|patch-generation(?:-service)?|github-native-queue|github-native-repair-runner|github-native-ai-transport|private-patch-store|proposal-pr-runner|proposal-pr-integrity|ai-policy|ai-budget-policy|checkpoint|mission-generator-policy|self-improvement|html-inline-script-validator)\.mjs$/i;
@@ -88,7 +88,7 @@ export function isAllowedAIPatchTarget(path) {
   // are eligible; explicitly protected control-plane and trust-boundary modules
   // are denied by isAllowedPatchPath above.
   const scriptTarget = /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path);
-  const applicationTarget = /^(?:src|api|lib|server|services|functions|routes|utils|hooks|store|state|config|styles|themes|data|locales|i18n|workers|pages|components|modules|social|nexus|ai|music-studio|studio|assets\/(?:js|css)|public\/(?:js|css))\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path);
+  const applicationTarget = /^(?:src|api|lib|server|services|functions|routes|utils|hooks|store|state|config|styles|themes|data|locales|i18n|workers|pages|components|modules|social|nexus|ai|music-studio|studio|ai-singer|engine|intelligence|assets\/(?:js|css)|public\/(?:js|css))\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path);
   return scriptTarget || applicationTarget;
 }
 
