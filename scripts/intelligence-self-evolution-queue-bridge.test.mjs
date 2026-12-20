@@ -34,6 +34,35 @@ test("queues one allowlisted AI test-authoring mission and deduplicates by backl
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
+test("queues static source-contract tests for allowlisted modules without exports", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-static-contract-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const assessment = {
+      mode: "read_only_self_evolution_assessment", digest: "static-contract-assessment",
+      backlog: [{
+        id: "test_coverage_aaaaaaaaaaaa", priority: "medium", capability: "orchestration",
+        sourcePath: "scripts/intelligence-css-create-file-validator.mjs",
+        sourceHasExports: false,
+        targetPath: "scripts/intelligence-css-create-file-validator.test.mjs",
+        evidence: "CLI module has no paired test",
+        objective: "Add focused static source-contract tests for the CLI module."
+      }]
+    };
+    const result = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "c".repeat(40) });
+    assert.equal(result.queued, true);
+    assert.equal(result.target_path, "scripts/intelligence-css-create-file-validator.test.mjs");
+    const name = readdirSync("intelligence/github-native/queue")[0];
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", name), "utf8"));
+    assert.equal(saved.ai_required, true);
+    assert.equal(saved.mode, "bounded_test_authoring");
+    assert.equal(saved.scope.source_target_path, "scripts/intelligence-css-create-file-validator.mjs");
+    assert.equal(saved.scope.test_target_path, "scripts/intelligence-css-create-file-validator.test.mjs");
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
 test("does not enqueue candidates without an approved test path", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-invalid-"));
