@@ -74,8 +74,14 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
         objective: "Run only the allowlisted failing test file read-only at the exact diagnostic base SHA; distinguish a fixed historical failure from a reproducible failure.",
         action_type: "diagnostic_finding_inspection",
         payload: { paths: [testTargetPath], diagnostic: {
+          rootCauseKey,
           failureCodes: ["isolated_repair_tests_failed"],
-          findingCodes: [],
+          findingCodes: ["recent_github_native_mission_failure"],
+          severity: "medium",
+          digest: createHash("sha256").update(JSON.stringify({
+            baseSha, rootCauseKey, testTargetPath,
+            failureCodes: ["isolated_repair_tests_failed"]
+          })).digest("hex"),
           testTargetPath
         } },
         base_sha: baseSha,
