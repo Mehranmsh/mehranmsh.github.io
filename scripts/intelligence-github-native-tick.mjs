@@ -1898,7 +1898,28 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
   const verification = evidence?.verification;
   if (taskResult?.executed !== true || taskResult?.status !== "completed" ||
       taskResult?.result?.success !== true || evidence?.baseSha !== baseSha ||
-      verification?.status !== "confirmed" || !Array.isArray(verification.checks)) return null;
+      !Array.isArray(verification?.checks)) return null;
+  const failureCodes = diagnostic?.failureCodes;
+  if (Array.isArray(failureCodes) && failureCodes.includes("isolated_repair_tests_failed")) {
+    const testTargetPath = diagnostic.testTargetPath;
+    const exactCheck = verification.checks.length === 1 &&
+      verification.checks[0]?.path === testTargetPath &&
+      verification.checks[0]?.exitCode !== null &&
+      Number.isInteger(verification.checks[0]?.exitCode);
+    if (!exactCheck || typeof testTargetPath !== "string" ||
+        !isAllowedTestAuthoringTarget(testTargetPath)) return null;
+    if (verification.status === "not_reproduced") {
+      return { status: "not_reproduced", base_sha: baseSha,
+        test_target_path: testTargetPath, failure_code: "isolated_repair_tests_failed" };
+    }
+    if (verification.status === "test_failure_reproduced") {
+      return { status: "test_failure_reproduced", base_sha: baseSha,
+        test_target_path: testTargetPath, failure_code: "isolated_repair_tests_failed",
+        failure_class: verification.checks[0].failureClass || "test_failure_unclassified" };
+    }
+    return null;
+  }
+  if (verification.status !== "confirmed") return null;
   const ruleByCode = {
     standalone_debugger_statement: "remove-standalone-debugger-v1",
     single_trailing_whitespace_line: "trim-single-line-trailing-whitespace-v1",
@@ -2342,6 +2363,13 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     );
     if (!diagnosticVerification) {
       enqueueResult = { skipped: true, reason: "confirmed_same_sha_diagnostic_required" };
+    } else if (diagnosticVerification.status === "not_reproduced") {
+      enqueueResult = { skipped: true, reason: "historical_repair_test_failure_not_reproduced",
+        testTargetPath: diagnosticVerification.test_target_path };
+    } else if (diagnosticVerification.status === "test_failure_reproduced") {
+      enqueueResult = { skipped: true, reason: "exact_repair_test_failure_reproduced_requires_root_cause_analysis",
+        testTargetPath: diagnosticVerification.test_target_path,
+        failureClass: diagnosticVerification.failure_class };
     } else if (hasFailedGithubNativeRepairForDiagnostic(failedMissions, {
       baseSha, diagnosticVerification
     })) {
