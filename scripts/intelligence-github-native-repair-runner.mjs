@@ -1059,46 +1059,67 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     let proposal;
     stage = "ai_proposal";
     if (aiRequired) {
-      if (mission.scope?.ai_patch_allowed !== true || targetPaths.length !== 1) {
+      if (mission.scope?.ai_patch_allowed !== true || (createFileOperation && targetPaths.length !== 1)) {
         throw new Error("ai_repair_scope_not_approved");
       }
       const createEvidence = mission.scope?.create_file_evidence;
-      const generated = await generateGithubNativeAIProposal({
-        baseSha, objective: mission.objective, targetPaths,
-        findingCode: mission.diagnostic_verification?.finding_code,
-        ...(createFileOperation ? { createFileEvidence: {
-          ownerPath: createEvidence.owner_path,
-          ownerSha256: createEvidence.owner_sha256,
-          referenceSource: createEvidence.reference_source,
-          referenceTag: createEvidence.reference_tag,
-          referenceAttribute: createEvidence.reference_attribute,
-          referenceIndex: createEvidence.reference_index,
-          ...(createEvidence.reference_kind === "import" ? {
-            referenceKind: "import",
-            ...(Number.isSafeInteger(createEvidence.inline_style_index)
-              ? { inlineStyleIndex: createEvidence.inline_style_index } : {})
-          } : {})
-        } } : {}),
-        attempt: Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0
-      });
-      if (!generated.ok) {
-        providerDiagnostic = safeWorkerDiagnostic(generated.diagnostic);
-        const error = new Error(generated.code);
-        error.code = generated.code;
-        error.deferred = generated.deferred === true;
-        error.advanceRequestId = generated.advanceRequestId === true;
-        error.diagnostic = providerDiagnostic;
-        throw error;
+      const attempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
+      const generatedFiles = [];
+      const generatedArtifacts = [];
+      // The Worker contract remains one-file-per-request. Compose independently
+      // verified, idempotent proposals into one atomic multi-file patch locally.
+      for (const path of targetPaths) {
+        const generated = await generateGithubNativeAIProposal({
+          baseSha, objective: mission.objective, targetPaths: [path],
+          findingCode: mission.diagnostic_verification?.finding_code,
+          ...(createFileOperation ? { createFileEvidence: {
+            ownerPath: createEvidence.owner_path,
+            ownerSha256: createEvidence.owner_sha256,
+            referenceSource: createEvidence.reference_source,
+            referenceTag: createEvidence.reference_tag,
+            referenceAttribute: createEvidence.reference_attribute,
+            referenceIndex: createEvidence.reference_index,
+            ...(createEvidence.reference_kind === "import" ? {
+              referenceKind: "import",
+              ...(Number.isSafeInteger(createEvidence.inline_style_index)
+                ? { inlineStyleIndex: createEvidence.inline_style_index } : {})
+            } : {})
+          } } : {}),
+          attempt
+        });
+        if (!generated.ok) {
+          providerDiagnostic = safeWorkerDiagnostic(generated.diagnostic);
+          const error = new Error(generated.code);
+          error.code = generated.code;
+          error.deferred = generated.deferred === true;
+          error.advanceRequestId = generated.advanceRequestId === true;
+          error.diagnostic = providerDiagnostic;
+          throw error;
+        }
+        if (generated.artifact?.targetPath !== path ||
+            (createFileOperation
+              ? generated.artifact?.schemaVersion !== 3 || generated.artifact?.operation !== "create_file"
+              : generated.artifact?.schemaVersion !== 1 || typeof generated.artifact?.diff !== "string")) {
+          throw new Error("ai_multi_file_artifact_target_mismatch");
+        }
+        generatedArtifacts.push(generated);
+        if (!createFileOperation) generatedFiles.push({ targetPath: path, diff: generated.artifact.diff });
       }
       proposal = {
         ok: true,
         operation: createFileOperation ? "create_file" : "patch",
-        summary: generated.artifact.summary,
-        ...(createFileOperation ? { createFile: generated.artifact.createFile } : { diff: generated.artifact.diff }),
-        artifact_sha256: generated.artifactSha256,
-        artifact_path: generated.artifactPath,
-        request_id: generated.requestId
+        summary: generatedArtifacts[0].artifact.summary,
+        ...(createFileOperation
+          ? { createFile: generatedArtifacts[0].artifact.createFile }
+          : { files: generatedFiles }),
+        artifact_sha256: createHash("sha256").update(
+          JSON.stringify(generatedArtifacts.map(item => item.artifactSha256))
+        ).digest("hex"),
+        artifact_path: generatedArtifacts.map(item => item.artifactPath),
+        request_id: generatedArtifacts[0].requestId,
+        request_ids: generatedArtifacts.map(item => item.requestId)
       };
+      if (targetPaths.length === 1 && !createFileOperation) proposal.diff = generatedFiles[0].diff;
     } else if (route.mode === "deterministic_no_ai_batch" && route.repairRuleId) {
       proposal = buildDeterministicRepairBatch({
         ruleId: route.repairRuleId, baseSha,
