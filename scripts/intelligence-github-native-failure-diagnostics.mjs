@@ -163,8 +163,10 @@ function safeFailureEvidence(mission) {
   // Repair-suite failures may record the failing test location inside bounded
   // runner diagnostics even when the mission scope only names the source patch.
   // Extract only a repository-relative allowlisted test path; never expose raw output.
-  const embeddedTestTargetPath = Array.isArray(embeddedFailure?.failureDetails)
-    ? embeddedFailure.failureDetails.map(item => {
+  const failureDetails = Array.isArray(isolated?.failureDetails)
+    ? isolated.failureDetails : embeddedFailure?.failureDetails;
+  const embeddedTestTargetPath = Array.isArray(failureDetails)
+    ? failureDetails.map(item => {
         const diagnostic = typeof item?.diagnostic === "string" ? item.diagnostic : "";
         const match = /location:\s*['"](?:\/[^'"]*\/)?(scripts\/[A-Za-z0-9_./-]+\.test\.(?:mjs|js)):\d+:\d+/.exec(diagnostic);
         return match?.[1] || null;
