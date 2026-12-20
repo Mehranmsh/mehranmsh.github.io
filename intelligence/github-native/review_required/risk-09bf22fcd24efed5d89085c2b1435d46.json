@@ -5,20 +5,10 @@
   "risk_code": "legacy_worker_d1_binding_configured",
   "source_path": "wrangler.jsonc",
   "first_seen_at": "2026-12-19T18:28:18.263Z",
-  "last_seen_at": "2026-12-20T22:02:45.357Z",
-  "occurrences": 27,
-  "latest_base_sha": "6293cb40a91d9849c2ab8494e7bd9c0987a52df1",
+  "last_seen_at": "2026-12-20T22:14:12.195Z",
+  "occurrences": 28,
+  "latest_base_sha": "4f76397ee0b7ea3b918fee3fd967f9a64f5d87b8",
   "evidence": [
-    {
-      "base_sha": "f1003a584b80e3e5fd25b95b0bfdc1930fe3a502",
-      "observed_at": "2026-12-20T14:41:54.935Z",
-      "confirmed_d1_use": false,
-      "scheduling_disabled": false,
-      "trigger_activation_unknown": false,
-      "schedule": [],
-      "handler_modes": [],
-      "detail": "A legacy Cloudflare D1 binding remains configured. Its presence does not prove quota consumption, but it is an active configuration dependency that must be retired or explicitly isolated."
-    },
     {
       "base_sha": "b31049592a8a2b4a779c52674363e71a71203588",
       "observed_at": "2026-12-20T15:35:46.307Z",
@@ -202,6 +192,16 @@
     {
       "base_sha": "6293cb40a91d9849c2ab8494e7bd9c0987a52df1",
       "observed_at": "2026-12-20T22:02:45.357Z",
+      "confirmed_d1_use": false,
+      "scheduling_disabled": false,
+      "trigger_activation_unknown": false,
+      "schedule": [],
+      "handler_modes": [],
+      "detail": "A legacy Cloudflare D1 binding remains configured. Its presence does not prove quota consumption, but it is an active configuration dependency that must be retired or explicitly isolated."
+    },
+    {
+      "base_sha": "4f76397ee0b7ea3b918fee3fd967f9a64f5d87b8",
+      "observed_at": "2026-12-20T22:14:12.195Z",
       "confirmed_d1_use": false,
       "scheduling_disabled": false,
       "trigger_activation_unknown": false,
