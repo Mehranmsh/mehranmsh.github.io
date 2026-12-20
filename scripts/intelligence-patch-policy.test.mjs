@@ -105,10 +105,12 @@ test("AI repair covers Intelligence modules while retaining test and trust-bound
     assert.equal(isAllowedAIPatchTarget(path), false, path);
   }
   for (const path of [
+    "scripts/intelligence-agent.mjs", "scripts/intelligence-github-native-repair-runner.mjs",
     "src/example.js", "src/nested/module.mjs", "pages/home.js",
     "components/card.js", "modules/core.py", "social/feed.js",
     "nexus/runtime.mjs", "ai/agent.js", "music-studio/player.js",
     "studio/editor.js", "assets/js/app.js", "public/js/app.js",
+    "components/widget.tsx", "modules/state.ts", "src/view.jsx",
   ]) {
     assert.equal(isAllowedAIPatchTarget(path), true, path);
   }
