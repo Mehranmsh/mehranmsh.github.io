@@ -589,3 +589,18 @@ test("generic diagnostic inspection binds an unknown finding to the exact source
   assert.equal(mission.mission.scope.ai_patch_allowed, true);
   assert.equal(isBoundedGithubNativeRepairMission(mission.mission), true);
 }));
+
+test("repository test reproduction scans and executes every allowlisted test beyond 40 files", () => isolated(() => {
+  for (let index = 0; index < 41; index += 1) {
+    writeFileSync("scripts/repro-" + String(index).padStart(3, "0") + ".test.mjs",
+      'import test from "node:test"; test("reproduction ' + index + '", () => {});\n');
+  }
+  const task = makeTask({ action_type: "run_repository_tests", payload: { baseSha: sha } });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.test_file_count, 41);
+  assert.equal(result.evidence.test_files.length, 41);
+  assert.equal(result.evidence.test_batches.length, 2);
+  assert.deepEqual(result.evidence.test_batches.map(batch => batch.test_file_count), [40, 1]);
+  assert.equal(result.evidence.test_batches.every(batch => batch.passed), true);
+}));
