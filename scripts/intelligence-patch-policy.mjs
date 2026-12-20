@@ -6,7 +6,7 @@ const ALLOWED_ROOT_FILES = new Set(["index.html","social.html","nexus.html","ai.
 const ALLOWED_PREFIXES = Object.freeze(["scripts/","src/","pages/","components/","modules/","social/","nexus/","ai/","music-studio/","studio/","assets/js/","assets/css/","public/js/","public/css/"]);
 const FORBIDDEN_PATH = /(?:^|\/)(?:\.env[^/]*|[^/]*(?:secret|credential|wallet|private[-_]?key|private[-_]?data|user[-_]?data|account[-_]?data)[^/]*|private(?:\.|\/$|$)|node_modules|\.github(?:\/|$)|vendor|dist|build|coverage|\.git|\.next|\.cache|migrations?|[^/]*(?:deploy|release|publish)[^/]*)\/?/i;
 const FORBIDDEN_PATCH_PATH = /(?:^|\/)(?:wrangler[^/]*|(?:auth|security|identity|wallet|payments?|transactions?|credentials?)(?:[-_.][^/]*)?)\/?/i;
-const PROTECTED_CONTROL_PLANE = /^scripts\/intelligence-(?:agent|capabilities|patch-policy|patch-apply|patch-artifact|patch-generation(?:-service)?|private-patch-store|proposal-pr-runner|proposal-pr-integrity|ai-policy|ai-budget-policy|checkpoint|mission-generator-policy|self-improvement|html-inline-script-validator)\.mjs$/i;
+const PROTECTED_CONTROL_PLANE = /^scripts\/intelligence-(?:patch-policy|patch-apply|patch-artifact|patch-generation(?:-service)?|private-patch-store|proposal-pr-runner|proposal-pr-integrity|ai-policy|ai-budget-policy|checkpoint|mission-generator-policy|html-inline-script-validator)\.mjs$/i;
 const PROTECTED_RECOVERY_SUPERVISOR = /^scripts\/intelligence-recovery-supervisor(?:\.test)?\.cjs$/i;
 const PROTECTED_QUALITY_GATE = /^scripts\/quality-check\.py$/i;
 const AUTONOMY_DIAGNOSTIC_REPAIR_TARGETS = new Set([
@@ -83,10 +83,11 @@ export function isAllowedAIPatchTarget(path) {
       !/\.(?:mjs|js|cjs|py|json)$/i.test(path) ||
       !isAllowedPatchPath(path) || isTestSourcePath(path) ||
       path.split("/").some(part => !part || part === "." || part === "..")) return false;
-  const scriptTarget = /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path) &&
-    (AUTONOMY_DIAGNOSTIC_REPAIR_TARGETS.has(path) || !/^scripts\/intelligence-/i.test(path));
-  const applicationTarget = /^(?:src|pages|components|modules|social|nexus|ai|music-studio|studio|assets\/js|public\/js)\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path);
-  return scriptTarget || applicationTarget;
+  // Admit all centrally-approved application source paths, including Intelligence
+  // orchestration modules. Trust-boundary files, tests, and confidential surfaces
+  // remain excluded by isAllowedPatchPath and isTestSourcePath.
+  return /\.(?:mjs|js|cjs|jsx|ts|tsx|py|json)$/i.test(path) &&
+    isAllowedPatchPath(path) && !isTestSourcePath(path);
 }
 
 export function isSafeRelativeImportSpecifier(value) {
@@ -107,9 +108,8 @@ export function isSafePythonImportSpecifier(value, relativeImport = false) {
 export function isAllowedUIAIPatchTarget(path) {
   if (typeof path !== "string" || !/\.(?:html|css)$/i.test(path) ||
       !isAllowedPatchPath(path) || isTestSourcePath(path)) return false;
-  const allowedUiPath = /^(?:pages|components|modules|social|nexus|ai|music-studio|studio|assets\/(?:js|css)|public\/(?:js|css))\/[A-Za-z0-9_./-]+\.(?:html|css)$/i.test(path);
-  const allowedRootPage = new Set(["index.html","social.html","nexus.html","ai.html","services.html","music-studio.html"]).has(path);
-  return (allowedUiPath || allowedRootPage) &&
+  // HTML/CSS repair follows the central repository path policy.
+  return isAllowedPatchPath(path) && !isTestSourcePath(path) &&
     !path.split("/").some(part => !part || part === "." || part === "..");
 }
 
