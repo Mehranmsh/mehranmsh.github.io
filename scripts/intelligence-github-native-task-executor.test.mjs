@@ -521,7 +521,7 @@ test("legacy operational risk inspection reads only fixed files and returns hash
 test("deterministic diagnostic inspection verifies all 240 targets and rejects 241", () => isolated(() => {
   const targetPaths = Array.from({ length: 240 }, (_, index) =>
     "scripts/batch-" + String(index).padStart(3, "0") + ".mjs");
-  for (const path of targetPaths) writeFileSync(path, "export function value() { debugger; return true; }\n");
+  for (const path of targetPaths) writeFileSync(path, "export function value() {\n  debugger;\n  return true;\n}\n");
   const task = makeTask({ action_type: "diagnostic_finding_inspection",
     payload: { paths: targetPaths, diagnostic: {
       rootCauseKey: "standalone_debugger_statement",
