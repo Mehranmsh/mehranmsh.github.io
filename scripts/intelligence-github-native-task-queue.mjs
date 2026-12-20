@@ -59,7 +59,7 @@ function validatePayload(actionType, payload) {
   }
   if (actionType === "diagnostic_finding_inspection") {
     if (keys.length !== 2 || keys.some(key => !["paths", "diagnostic"].includes(key)) ||
-        !Array.isArray(payload.paths) || payload.paths.length < 1 || payload.paths.length > 6 ||
+        !Array.isArray(payload.paths) || payload.paths.length < 1 || payload.paths.length > 240 ||
         new Set(payload.paths).size !== payload.paths.length ||
         !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes("..")) ||
         !payload.diagnostic || typeof payload.diagnostic !== "object" || Array.isArray(payload.diagnostic) ||
@@ -92,11 +92,12 @@ function validatePayload(actionType, payload) {
     const importFinding = payload.diagnostic.findingCodes.length === 1 &&
       importFindingCodes.has(payload.diagnostic.findingCodes[0]);
     const deterministicFinding = payload.diagnostic.findingCodes.some(code => deterministicRuleCodes.has(code));
+    if (!deterministicFinding && payload.paths.length > 6) return "invalid_diagnostic_finding_payload";
     const batchTargets = Array.isArray(payload.diagnostic.targetPaths)
       ? payload.diagnostic.targetPaths
       : (typeof payload.diagnostic.targetPath === "string" ? [payload.diagnostic.targetPath] : []);
     if ((syntaxFinding || jsonFinding || importFinding || deterministicFinding) && (
-        batchTargets.length < 1 || batchTargets.length > (deterministicFinding ? 4 : 1) ||
+        batchTargets.length < 1 || batchTargets.length > (deterministicFinding ? 240 : 1) ||
         new Set(batchTargets).size !== batchTargets.length ||
         !batchTargets.every(path => typeof path === "string" && PATH.test(path) && payload.paths.includes(path)) ||
         payload.paths.length !== batchTargets.length ||
