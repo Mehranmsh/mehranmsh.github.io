@@ -603,6 +603,40 @@ test("does not use bounded-response correction recovery for unrelated or already
 });
 
 
+test("retries a model diff newline encoding failure once after normalization is deployed", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-diff-encoding-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const backlogId = "test_coverage_abcdef123456";
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: backlogId, priority: "high",
+        sourcePath: "scripts/sample.mjs", sourceHasExports: false, targetPath: "scripts/sample.test.mjs",
+        objective: "Add focused static source-contract tests for the sample module."
+      }]
+    };
+    writeFileSync("intelligence/github-native/failed/diff-encoding.json", JSON.stringify({
+      backlog_id: backlogId, base_sha: "a".repeat(40), ai_request_attempt: 1,
+      ai_correction_used: false, outcome: { error: "model_diff_encoding_invalid" }
+    }));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "a".repeat(40) }).queued, false);
+    const retry = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) });
+    assert.equal(retry.queued, true);
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
+    assert.equal(saved.ai_request_attempt, 2);
+    assert.equal(saved.base_sha, "b".repeat(40));
+    writeFileSync("intelligence/github-native/failed/diff-encoding-retry.json", JSON.stringify({
+      backlog_id: backlogId, base_sha: "b".repeat(40), ai_request_attempt: 2,
+      ai_correction_used: false, outcome: { error: "model_diff_encoding_invalid" }
+    }));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "c".repeat(40) }).queued, false);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+
 test("requeues an uncorrected syntax failure once after the immutable base advances", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-syntax-correction-"));

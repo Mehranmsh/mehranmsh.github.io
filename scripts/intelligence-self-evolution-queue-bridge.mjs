@@ -34,6 +34,7 @@ function persistedBacklogState(currentBaseSha) {
   const excluded = new Set();
   const transientFailures = new Map();
   const correctionRecoveryBacklogs = new Set();
+  const diffEncodingRecoveryAttempts = new Map();
   const correctionAlreadyUsedBacklogs = new Set();
   const nonFailedBacklogs = new Set();
   for (const directory of STATE_DIRS) {
@@ -100,6 +101,23 @@ function persistedBacklogState(currentBaseSha) {
           correctionRecoveryBacklogs.add(backlogId);
           continue;
         }
+        const missionAttempt = Number.isSafeInteger(mission?.ai_request_attempt) ? mission.ai_request_attempt : 0;
+        if (errorCode === "model_diff_encoding_invalid") {
+          const previousRecovery = diffEncodingRecoveryAttempts.get(backlogId);
+          if (mission?.ai_correction_used === true || missionAttempt >= 2) {
+            diffEncodingRecoveryAttempts.set(backlogId, { blocked: true, attempt: missionAttempt });
+            continue;
+          }
+          if (mission.base_sha !== currentBaseSha &&
+              (!previousRecovery || missionAttempt > previousRecovery.attempt)) {
+            // A malformed model newline encoding is safely normalized by the
+            // current generator. Permit one new request on a newer immutable SHA.
+            diffEncodingRecoveryAttempts.set(backlogId, {
+              blocked: false, attempt: missionAttempt, retryAttempt: Math.max(1, missionAttempt + 1)
+            });
+            continue;
+          }
+        }
         const syntaxCorrectionRecovery = errorCode === "isolated_new_test_not_verified_pass" &&
           mission?.outcome?.failure_evidence?.failureClass === "syntax" &&
           mission?.ai_correction_used !== true &&
@@ -149,6 +167,15 @@ function persistedBacklogState(currentBaseSha) {
     if (nonFailedBacklogs.has(backlogId) || correctionAlreadyUsedBacklogs.has(backlogId)) continue;
     excluded.delete(backlogId);
     retryAttempts.set(backlogId, 1);
+  }
+  for (const [backlogId, recovery] of diffEncodingRecoveryAttempts) {
+    if (nonFailedBacklogs.has(backlogId) || correctionAlreadyUsedBacklogs.has(backlogId)) continue;
+    if (recovery.blocked) {
+      excluded.add(backlogId);
+      continue;
+    }
+    excluded.delete(backlogId);
+    retryAttempts.set(backlogId, recovery.retryAttempt);
   }
   return { excludedBacklogIds: excluded, retryAttempts };
 }

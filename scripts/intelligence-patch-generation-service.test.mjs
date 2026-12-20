@@ -366,8 +366,8 @@ test("generated patch normalization converts CRLF and adds the required final ne
   assert.equal(normalizeGeneratedDiff("--- a/file\n+++ b/file\n"), "--- a/file\n+++ b/file\n");
 });
 
-test("generated patch normalization rejects bare carriage returns", () => {
-  assert.equal(normalizeGeneratedDiff("--- a/file\r+++ b/file"), null);
+test("generated patch normalization converts bare carriage returns to LF", () => {
+  assert.equal(normalizeGeneratedDiff("--- a/file\r+++ b/file"), "--- a/file\n+++ b/file\n");
 });
 
 test("hunk canonicalizer preserves malformed model coordinates instead of relocating edits", () => {
