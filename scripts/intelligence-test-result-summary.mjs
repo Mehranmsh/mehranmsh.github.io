@@ -72,7 +72,7 @@ function extractFailureDetails(output) {
       block.push(next);
     }
     const scalar = key => {
-      const match = block.join("\n").match(new RegExp("^[ \t]*" + key + ":\s*(.*)$", "m"));
+      const match = block.join("\n").match(new RegExp("^[ \t]*" + key + ":\\s*(.*)$", "m"));
       if (!match) return undefined;
       const value = match[1].replace(/^(['"])(.*)\1$/, "$2");
       return safeFailureValue(value);
