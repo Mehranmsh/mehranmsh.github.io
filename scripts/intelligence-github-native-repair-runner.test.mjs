@@ -103,8 +103,9 @@ test("isolated Docker test timeouts are separately classified and retain stage d
   assert.match(source, /failure_stage: String\(error\?\.stage \|\| stage\)/);
   assert.match(source, /spawn_error_code: test\.error\?\.code/);
   assert.match(source, /timeout: 900000, allowFailure: true/);
-  assert.match(source, /stdout_tail: safeFailureText\(test\.stdout\)/);
-  assert.match(source, /stderr_tail: safeFailureText\(test\.stderr \|\| test\.error\?\.message\)/);
+  assert.match(source, /stdoutTail: safeFailureText\(test\.stdout\)/);
+  assert.match(source, /stderrTail: safeFailureText\(test\.stderr\)/);
+  assert.doesNotMatch(source, /stdout_tail: safeFailureText\(test\.stdout\)/);
   assert.match(source, /--test-concurrency=2/);
   assert.match(source, /"--cpus", "2", "--tmpfs"/);
 });
@@ -1430,4 +1431,11 @@ test("relative import masking remains bounded for long comments and dense declar
     { target: "./existing-module.js", present: true },
     { target: "./existing-require.js", present: true }
   ]);
+});
+
+
+test("persists sanitized isolated test failure details in terminal mission outcomes", () => {
+  const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
+  assert.match(source, /failureDetails: Array\.isArray\(testEvidence\.failureDetails\)/);
+  assert.match(source, /failure_diagnostic: error\.diagnostic/);
 });

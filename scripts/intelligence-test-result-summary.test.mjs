@@ -52,7 +52,8 @@ test("preserves bounded TAP failure diagnostics for root-cause analysis",()=>{
     failureType:"testCodeFailure",
     code:"ERR_ASSERTION",
     operator:"strictEqual",
-    error:"AssertionError: expected 0 to equal 77"
+    error:"AssertionError: expected 0 to equal 77",
+    diagnostic:"duration_ms: 4 failureType: 'testCodeFailure' error: 'AssertionError: expected 0 to equal 77' code: 'ERR_ASSERTION' operator: 'strictEqual'"
   }]);
 });
 test("redacts credentials from preserved TAP failure diagnostics",()=>{
