@@ -361,7 +361,7 @@ test("retries a malformed model JSON response once only after the base SHA advan
 });
 
 
-test("does not queue test authoring for protected sources without verified exports", () => {
+test("queues static source-contract tests for protected non-exporting modules without modifying source", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-readonly-source-"));
   try {
@@ -372,19 +372,18 @@ test("does not queue test authoring for protected sources without verified expor
         id: "test_coverage_abcdef123456", priority: "high",
         sourcePath: "scripts/intelligence-agent.mjs", sourceHasExports: false,
         targetPath: "scripts/intelligence-agent.test.mjs",
-        objective: "Add tests without changing the protected source module."
+        objective: "Add static source-contract tests without importing or executing the protected source module."
       }] },
       baseSha: "d".repeat(40)
     });
-    assert.equal(result.queued, false);
-    assert.equal(result.reason, "no_eligible_test_authoring_candidate");
-    assert.equal(result.eligibility.backlog_items, 1);
-    assert.equal(result.eligibility.test_coverage_candidates, 1);
-    assert.equal(result.eligibility.eligible_candidates, 0);
-    assert.equal(result.eligibility.rejected[0].source_has_exports, false);
-    assert.equal(result.eligibility.rejected[0].source_path_allowed, true);
-    assert.equal(result.eligibility.rejected[0].target_path_allowed, true);
-    assert.equal(readdirSync("intelligence/github-native/queue").length, 0);
+    assert.equal(result.queued, true);
+    assert.equal(result.target_path, "scripts/intelligence-agent.test.mjs");
+    assert.equal(result.eligibility, undefined);
+    assert.equal(readdirSync("intelligence/github-native/queue").length, 1);
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
+    assert.equal(saved.ai_required, true);
+    assert.equal(saved.scope.source_target_path, "scripts/intelligence-agent.mjs");
+    assert.equal(saved.scope.test_target_path, "scripts/intelligence-agent.test.mjs");
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
