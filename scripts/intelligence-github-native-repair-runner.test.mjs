@@ -26,6 +26,7 @@ import {
   validateHtmlControlAccessibleNamePatch,
   reconcileAwaitingMergeMissions,
   buildGithubNativeRepairRunnerResult,
+  hasQueuedGithubNativeRepairMission,
   validateRepairCommitEvidence,
   shouldUseGithubNativeRepairAI
 } from "./intelligence-github-native-repair-runner.mjs";
@@ -149,6 +150,42 @@ test("repair PR recovery fails closed on malformed lookup results and unverified
     "https://github.com/Mehranmsh/mehranmsh.github.io/pull/not-a-number",
     "https://github.com/Mehranmsh/mehranmsh.github.io/pull/12?tab=files"
   ]) assert.throws(() => parseVerifiedRepairPullRequestUrl(url), /pull_request_url_unverified/);
+});
+
+test("bounded repair continuation detects remaining eligible queued missions without claiming them", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-continuation-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "completed", "awaiting_merge", "failed"]) {
+      mkdirSync(join("intelligence/github-native", dir), { recursive: true });
+    }
+    assert.equal(hasQueuedGithubNativeRepairMission(), false);
+    const baseSha = "a".repeat(40);
+    const mission = {
+      id: "continuation-mission",
+      mode: "bounded_app_repair",
+      base_sha: baseSha,
+      objective: "Remove a confirmed standalone debugger statement",
+      diagnostic_verification: {
+        status: "confirmed", base_sha: baseSha, target_path: "scripts/example.js",
+        finding_code: "standalone_debugger_statement", digest: "d".repeat(64)
+      },
+      findings: [{ code: "standalone_debugger_statement", targetPath: "scripts/example.js" }],
+      scope: {
+        mode: "bounded_app_repair",
+        patch_target_paths: ["scripts/example.js"],
+        allowed_actions: ["propose_code_patch"]
+      },
+      status: "queued"
+    };
+    writeFileSync("intelligence/github-native/queue/mission.json", JSON.stringify(mission));
+    assert.equal(hasQueuedGithubNativeRepairMission(), true);
+    assert.deepEqual(readdirSync("intelligence/github-native/queue"), ["mission.json"]);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("repair runner combines reconciliation and mission outcome into one parseable JSON document", () => {
@@ -1173,7 +1210,9 @@ test("GitHub-native AI repair composes independently verified Worker patches for
   assert.match(source, /for \(const path of targetPaths\)/);
   assert.match(source, /targetEvidence\?\.finding_code/);
   assert.match(source, /ai_multi_file_artifact_target_mismatch/);
-  assert.match(source, /while \(true\)/);
+  assert.match(source, /const maxMissionsPerRun = 1/);
+  assert.match(source, /hasQueuedGithubNativeRepairMission/);
+  assert.match(source, /continuation_required/);
   assert.match(source, /queue_drained/);
   assert.match(source, /multi_file_requires_manual_review/);
   assert.doesNotMatch(source, /ai_patch_provider_not_configured_github_only/);

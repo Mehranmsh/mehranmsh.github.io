@@ -407,6 +407,7 @@ jobs:
           echo "Dispatched exact-SHA verifier for test-authoring PR #$PR_NUMBER ($EXPECTED_HEAD_SHA)."
 
       - name: Persist durable queue and repair outcomes
+        id: persist_durable_state
         if: always() && steps.checkout_main.outcome == 'success' && steps.restore_queue_state.outcome == 'success'
         env:
           STATE_BRANCH: intelligence-state
@@ -516,6 +517,31 @@ jobs:
           done
           echo "Unable to persist mission state after 3 optimistic retries." >&2
           exit 1
+
+      - name: Continue remaining queued repair missions
+        if: always() && steps.persist_durable_state.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPAIR_RESULT_PATH: ${{ runner.temp }}/github-native-repair.json
+        run: |
+          set -euo pipefail
+          if [ ! -s "$REPAIR_RESULT_PATH" ]; then
+            echo "No repair result; continuation is not applicable."
+            exit 0
+          fi
+          CONTINUE="$(node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const result = JSON.parse(readFileSync(process.env.REPAIR_RESULT_PATH, "utf8"));
+            process.stdout.write(result.continuation_required === true ? "yes" : "no");
+          ')"
+          if [ "$CONTINUE" != "yes" ]; then
+            echo "No remaining eligible repair mission; no continuation dispatched."
+            exit 0
+          fi
+          gh workflow run intelligence-github-native-bounded-repair.yml \
+            --repo "$GITHUB_REPOSITORY" --ref main \
+            -f "confirm_bounded_repair=true"
+          echo "A serialized continuation run was queued for the remaining durable repair missions."
 
       - name: Upload bounded repair evidence
         if: always()
