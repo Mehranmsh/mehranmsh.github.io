@@ -613,8 +613,15 @@ test("repair-test triage runs only the exact test target and reports a fixed fai
     idempotency_key: "repair-test-triage",
     action_type: "diagnostic_finding_inspection",
     payload: { paths: ["scripts/example.test.mjs"], diagnostic: {
+      rootCauseKey: "repair_test_verification",
       failureCodes: ["isolated_repair_tests_failed"],
-      findingCodes: [],
+      findingCodes: ["recent_github_native_mission_failure"],
+      severity: "medium",
+      digest: createHash("sha256").update(JSON.stringify({
+        baseSha: sha, rootCauseKey: "repair_test_verification",
+        testTargetPath: "scripts/example.test.mjs",
+        failureCodes: ["isolated_repair_tests_failed"]
+      })).digest("hex"),
       testTargetPath: "scripts/example.test.mjs"
     } }
   });
