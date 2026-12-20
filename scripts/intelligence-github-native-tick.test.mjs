@@ -9,6 +9,39 @@ test("bounded repair workflow dispatches leased operational-risk tasks through l
   assert.match(executor, /taskId \? "requested_task_not_queued" : "queue_empty"/);
 });
 
+test("does not mark isolated GitHub-native quota paths as blocking legacy risks", async () => {
+  const { inspectLegacyIndependenceConfiguration } = await import("./intelligence-github-native-tick.mjs");
+  const wrangler = {
+    vars: { MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" },
+    d1_databases: [{ binding: "DB", database_name: "legacy-app-db" }]
+  };
+  const isolated = inspectLegacyIndependenceConfiguration(wrangler, {
+    referencesD1: true, schedulingDisabled: true
+  }, {
+    routineInferenceBlocked: true,
+    complexInferenceAllowed: true
+  });
+  assert.deepEqual(isolated, []);
+  const unguardedAi = inspectLegacyIndependenceConfiguration(wrangler, {
+    referencesD1: true, schedulingDisabled: true
+  }, {
+    routineInferenceBlocked: false,
+    complexInferenceAllowed: true
+  });
+  assert.deepEqual(unguardedAi.map(item => item.code), [
+    "legacy_worker_automatic_ai_enabled_in_config"
+  ]);
+  const unguardedScheduler = inspectLegacyIndependenceConfiguration({
+    d1_databases: [{ binding: "DB" }]
+  }, { referencesD1: true, schedulingDisabled: false }, {
+    routineInferenceBlocked: true,
+    complexInferenceAllowed: true
+  });
+  assert.deepEqual(unguardedScheduler.map(item => item.code), [
+    "legacy_worker_scheduled_handler_d1_dependency"
+  ]);
+});
+
 test("preserves legacy risk inspection as read-only evidence, never confirmed repair evidence", async () => {
   const { resolveReadOnlyOperationalRiskInspection, resolveConfirmedGithubNativeDiagnostic } =
     await import("./intelligence-github-native-tick.mjs");
