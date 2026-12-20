@@ -59,7 +59,11 @@ export function parseSingleFileModelOutput(raw) {
   // text. Scan only within the hard response ceiling, then enforce the original
   // strict JSON payload ceiling before parsing or validating any generated diff.
   const jsonText = extractJsonObject(raw);
-  if (!jsonText) return fail("model_output_not_json");
+  if (!jsonText) {
+    const rawDiff = extractUnifiedDiffText(raw);
+    if (rawDiff) return { ok: true, generated: { summary: "Generated bounded patch", diff: rawDiff } };
+    return fail("model_output_not_json");
+  }
   if (jsonText.length > MAX_MODEL_JSON_CHARS) return {
     ok: false,
     code: "model_output_invalid",
@@ -73,7 +77,11 @@ export function parseSingleFileModelOutput(raw) {
   };
   let generated;
   try { generated = JSON.parse(jsonText); }
-  catch { return fail("model_output_not_json"); }
+  catch {
+    const rawDiff = extractUnifiedDiffText(raw);
+    if (rawDiff) return { ok: true, generated: { summary: "Generated bounded patch", diff: rawDiff } };
+    return fail("model_output_not_json");
+  }
   if (!generated || typeof generated !== "object" || Array.isArray(generated) ||
       typeof generated.summary !== "string" || typeof generated.diff !== "string") {
     return fail("model_output_schema_invalid");
@@ -82,6 +90,23 @@ export function parseSingleFileModelOutput(raw) {
   // Ignore all unconsumed fields; only the two required strings reach validation
   // and artifact creation. The downstream diff/path/size checks remain strict.
   return { ok: true, generated: { summary: generated.summary, diff: generated.diff } };
+}
+
+function extractUnifiedDiffText(raw) {
+  if (typeof raw !== "string" || raw.length > MAX_MODEL_RESPONSE_CHARS) return "";
+  const text = raw.trim()
+    .replace(/^\\`\\`\\`(?:diff|patch)?\\s*/i, "")
+    .replace(/\\s*\\`\\`\\`$/, "")
+    .trim();
+  if (!text) return "";
+  const lines = text.split(/\\r\\n?|\\n/);
+  const start = lines.findIndex((line, index) =>
+    /^--- a\\/[^\\s]+$/.test(line) && /^\\+\\+\\+ b\\/[^\\s]+$/.test(lines[index + 1] || "")
+  );
+  if (start < 0) return "";
+  const candidate = lines.slice(start).join("\\n");
+  if (!/^@@ -\\d+(?:,\\d+)? \\+\\d+(?:,\\d+)? @@/m.test(candidate)) return "";
+  return normalizeGeneratedDiff(candidate) || "";
 }
 
 function extractJsonObject(raw) {
