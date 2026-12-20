@@ -1072,9 +1072,12 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       // The Worker contract remains one-file-per-request. Compose independently
       // verified, idempotent proposals into one atomic multi-file patch locally.
       for (const path of targetPaths) {
+        const targetEvidence = Array.isArray(mission.diagnostic_verification?.targets)
+          ? mission.diagnostic_verification.targets.find(item => item?.target_path === path)
+          : null;
         const generated = await generateGithubNativeAIProposal({
           baseSha, objective: mission.objective, targetPaths: [path],
-          findingCode: mission.diagnostic_verification?.finding_code,
+          findingCode: targetEvidence?.finding_code || mission.diagnostic_verification?.finding_code,
           ...(createFileOperation ? { createFileEvidence: {
             ownerPath: createEvidence.owner_path,
             ownerSha256: createEvidence.owner_sha256,
