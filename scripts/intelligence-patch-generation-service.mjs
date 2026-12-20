@@ -270,6 +270,44 @@ function testAuthoringImportSpecifier(sourcePath, targetPath) {
   return relative.startsWith(".") ? relative : "./" + relative;
 }
 
+export function ensureStaticSourceReadContract({ content, diff, sourcePath, targetPath } = {}) {
+  if (typeof content !== "string" || typeof diff !== "string" ||
+      typeof sourcePath !== "string" || typeof targetPath !== "string") {
+    return { ok: false, code: "generated_test_contract_invalid",
+      diagnostic: { stage: "generated_test_contract", reason: "static_source_read_input_invalid" } };
+  }
+  const importSpecifier = testAuthoringImportSpecifier(sourcePath, targetPath);
+  if (!importSpecifier) return { ok: false, code: "generated_test_contract_invalid",
+    diagnostic: { stage: "generated_test_contract", reason: "static_source_read_path_invalid" } };
+  const hasReadFileImport = /^\\s*import\\s+\\{\\s*readFileSync\\s*\\}\\s+from\\s*(['"])node:fs\\1\\s*;?\\s*$/m.test(content);
+  const exactDoubleQuotedUrl = "new URL(\"" + importSpecifier + "\", import.meta.url)";
+  const exactSingleQuotedUrl = "new URL('" + importSpecifier + "', import.meta.url)";
+  const hasExactSourceRead = content.includes(exactDoubleQuotedUrl) || content.includes(exactSingleQuotedUrl);
+  const sourceSpecifierPattern = importSpecifier.replace(/[.*+?^\${}()|[\\]\\\\]/g, "\\\\export function validateGeneratedTestContent({ content, source, sourcePath, targetPath } = {}) {");
+  const forbiddenSourceLoad = new RegExp(
+    "(?:from\\\\s*|import\\\\s*\\\\(|require\\\\s*\\\\()\\\\s*(['\"])"+ sourceSpecifierPattern +"\\\\1"
+  );
+  if (forbiddenSourceLoad.test(content)) {
+    return { ok: false, code: "generated_test_contract_invalid",
+      diagnostic: { stage: "generated_test_contract", reason: "non_export_source_must_not_be_imported" } };
+  }
+  const additions = [];
+  if (!hasReadFileImport) additions.push('+import { readFileSync } from "node:fs";');
+  if (!hasExactSourceRead) {
+    additions.push('+void readFileSync(new URL(' + JSON.stringify(importSpecifier) + ', import.meta.url), "utf8");');
+  }
+  if (!additions.length) return { ok: true, diff, changed: false };
+  const normalized = normalizeGeneratedDiff(diff);
+  if (normalized === null) return { ok: false, code: "model_diff_encoding_invalid" };
+  const lines = normalized.split("\\n");
+  const hunkIndex = lines.findIndex(line => /^@@ -0,0 \\+\\d+(?:,\\d+)? @@/.test(line));
+  if (hunkIndex < 0) return { ok: false, code: "generated_test_contract_invalid",
+    diagnostic: { stage: "generated_test_contract", reason: "new_file_hunk_missing_for_static_source_read" } };
+  lines.splice(hunkIndex + 1, 0, ...additions);
+  const augmentedDiff = canonicalizeAppendOnlyHunkHeader(lines.join("\\n"), 0, targetPath);
+  return { ok: true, diff: augmentedDiff, changed: true };
+}
+
 export function validateGeneratedTestContent({ content, source, sourcePath, targetPath } = {}) {
   if (typeof content !== "string" || typeof source !== "string" ||
       typeof sourcePath !== "string" || typeof targetPath !== "string") {
@@ -863,6 +901,21 @@ export async function generatePatchArtifact({
   }
 
   if (allowTestAuthoring) {
+    const sourceHasExports = source.split("\\n").some(line => {
+      const trimmed = line.trimStart();
+      return trimmed.startsWith("export ") || trimmed.startsWith("export{") || trimmed.startsWith("export*");
+    });
+    if (!sourceHasExports) {
+      const staticContract = ensureStaticSourceReadContract({
+        content: validated.content, diff: canonicalDiff, sourcePath, targetPath
+      });
+      if (!staticContract.ok) return staticContract;
+      if (staticContract.changed) {
+        canonicalDiff = staticContract.diff;
+        validated = validateNewTestFileDiff({ baseSha, targetPath, summary: generated.summary, diff: canonicalDiff });
+        if (!validated.ok) return validated;
+      }
+    }
     const contract = validateGeneratedTestContent({
       content: validated.content, source, sourcePath, targetPath
     });
