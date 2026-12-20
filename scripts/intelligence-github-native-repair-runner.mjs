@@ -1286,7 +1286,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       exitCode: Number.isInteger(test.status) ? test.status : 1
     });
     if (!testEvidence.valid || !testEvidence.passed || !testEvidence.summary?.total) {
-      const safeFailureText = value => String(value || "").slice(-700)
+      const safeFailureText = value => String(value || "").slice(-6000)
         .replace(/(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]")
         .replace(/(authorization\\s*:\\s*bearer\\s+)[^\\s]+/gi, "$1[redacted]")
         .replace(/(token|secret|password)(\\s*[:=]\\s*)[^\\s,;]+/gi, "$1$2[redacted]");
