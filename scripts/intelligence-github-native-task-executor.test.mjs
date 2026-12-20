@@ -47,6 +47,17 @@ test("executor inspects only allowlisted source and returns SHA-bound evidence",
   assert.equal(result.evidence.files[0].path, "scripts/sample.mjs");
 }));
 
+test("source security audit scans beyond the former 240-file discovery cap", () => isolated(() => {
+  for (let index = 0; index < 245; index += 1) {
+    writeFileSync("scripts/audit-" + String(index).padStart(3, "0") + ".mjs", "export const value = " + index + ";\\n");
+  }
+  const task = makeTask({ action_type: "source_security_audit", payload: {} });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.files_scanned, 246);
+  assert.equal(result.evidence.findings.length, 0);
+}));
+
 test("executor rejects a task pinned to a different checked-out SHA", () => isolated(() => {
   assert.throws(() => executeGithubNativeTask(makeTask({ base_sha: "b".repeat(40), payload: { paths: ["scripts/sample.mjs"] } })), /task_base_sha_mismatch/);
 }));
