@@ -154,7 +154,7 @@ test("automatic selection rejects overlapping deterministic rules instead of cho
   );
 });
 
-test("deterministic batch accepts 2-4 files only when every target matches the same rule", async () => {
+test("deterministic batch accepts 2-240 files only when every target matches the same rule", async () => {
   const { buildDeterministicRepairBatch } = await import("./intelligence-deterministic-repair-batch.mjs");
   const baseSha = "d".repeat(40);
   const result = buildDeterministicRepairBatch({ ruleId: "remove-standalone-debugger-v1", baseSha, files: [
@@ -171,5 +171,8 @@ test("deterministic batch accepts 2-4 files only when every target matches the s
   assert.equal(partialFailure.ok, false);
   assert.equal(partialFailure.targetPath, "scripts/two.mjs");
   assert.equal(buildDeterministicRepairBatch({ ruleId: "remove-standalone-debugger-v1", baseSha, files: [] }).code, "invalid_batch_file_count");
-  assert.equal(buildDeterministicRepairBatch({ ruleId: "remove-standalone-debugger-v1", baseSha, files: Array.from({length:5},(_,i)=>({targetPath:"scripts/"+i+".mjs",source:"debugger;\n"})) }).code, "invalid_batch_file_count");
+  const maximumBatch = buildDeterministicRepairBatch({ ruleId: "remove-standalone-debugger-v1", baseSha, files: Array.from({length:240},(_,i)=>({targetPath:"scripts/"+i+".mjs",source:"debugger;\n"})) });
+  assert.equal(maximumBatch.ok, true);
+  assert.equal(maximumBatch.files.length, 240);
+  assert.equal(buildDeterministicRepairBatch({ ruleId: "remove-standalone-debugger-v1", baseSha, files: Array.from({length:241},(_,i)=>({targetPath:"scripts/"+i+".mjs",source:"debugger;\n"})) }).code, "invalid_batch_file_count");
 });
