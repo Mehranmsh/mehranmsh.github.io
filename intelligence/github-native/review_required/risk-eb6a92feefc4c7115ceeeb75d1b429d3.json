@@ -5,9 +5,9 @@
   "risk_code": "legacy_worker_automatic_ai_enabled_in_config",
   "source_path": "wrangler.jsonc",
   "first_seen_at": "2026-12-19T18:28:18.263Z",
-  "last_seen_at": "2026-12-20T18:12:29.942Z",
-  "occurrences": 13,
-  "latest_base_sha": "bfed2c26c771c1e63c6b07fe0a9f51787aa8f39d",
+  "last_seen_at": "2026-12-20T18:29:40.401Z",
+  "occurrences": 14,
+  "latest_base_sha": "9c33df626fb930225e245c9f8b3c560a59440ad8",
   "evidence": [
     {
       "base_sha": "ddb5266bce360ea755642b4a6b593865df9c71bb",
@@ -132,6 +132,16 @@
     {
       "base_sha": "bfed2c26c771c1e63c6b07fe0a9f51787aa8f39d",
       "observed_at": "2026-12-20T18:12:29.942Z",
+      "confirmed_d1_use": false,
+      "scheduling_disabled": false,
+      "trigger_activation_unknown": false,
+      "schedule": [],
+      "handler_modes": [],
+      "detail": "Legacy Worker configuration enables automatic AI. This GitHub-native tick does not invoke it, but the setting conflicts with the GitHub-only operating policy."
+    },
+    {
+      "base_sha": "9c33df626fb930225e245c9f8b3c560a59440ad8",
+      "observed_at": "2026-12-20T18:29:40.401Z",
       "confirmed_d1_use": false,
       "scheduling_disabled": false,
       "trigger_activation_unknown": false,

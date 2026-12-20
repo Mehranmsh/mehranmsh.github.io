@@ -82,21 +82,28 @@
       "targetPath": "scripts/intelligence-github-native-tick.mjs"
     }
   ],
-  "status": "queued",
+  "status": "awaiting_merge",
   "d1_required": false,
   "ai_required": false,
-  "repair_checkpoint": {
-    "status": "branch_pushed",
-    "branch": "intelligence/github-native-eb8a1a99-514e-4ac5-8844-88272612793f",
-    "base_sha": "bfed2c26c771c1e63c6b07fe0a9f51787aa8f39d",
-    "branch_commit_sha": "717217636e1ceb4f0bd62570d3a04f174f14b5bc",
+  "outcome": {
+    "success": true,
+    "proposal_created": true,
+    "mission_id": "eb8a1a99-514e-4ac5-8844-88272612793f",
+    "mode": "github_native_deterministic_repair",
+    "d1_required": false,
+    "ai_required": false,
+    "target_path": "scripts/intelligence-github-native-tick.mjs",
     "target_paths": [
       "scripts/intelligence-github-native-tick.mjs"
     ],
-    "summary": "Remove one explicit standalone console.warn statement",
-    "ai_required": false,
-    "tests_passed": 1605,
-    "test_summary": {
+    "branch": "intelligence/github-native-eb8a1a99-514e-4ac5-8844-88272612793f",
+    "branch_commit_sha": "717217636e1ceb4f0bd62570d3a04f174f14b5bc",
+    "base_ref": "main",
+    "head_repository": "Mehranmsh/mehranmsh.github.io",
+    "base_sha": "bfed2c26c771c1e63c6b07fe0a9f51787aa8f39d",
+    "pr_url": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1101",
+    "pr_number": 1101,
+    "isolated_tests": {
       "total": 1605,
       "suites": 0,
       "passed": 1605,
@@ -105,7 +112,12 @@
       "skipped": 0,
       "todo": 0
     },
+    "auto_merge_queued": false,
+    "repair_status": "pr_created_pending_merge",
+    "repair_merged": false,
     "run_id": "50661364293",
-    "started_at": "2026-12-20T18:12:41.118Z"
+    "started_at": "2026-12-20T18:12:41.118Z",
+    "finished_at": "2026-12-20T18:29:54.639Z",
+    "recovered_after_branch_push": true
   }
 }
