@@ -5,20 +5,10 @@
   "risk_code": "legacy_worker_scheduled_handler_d1_dependency",
   "source_path": "worker.js",
   "first_seen_at": "2026-12-19T18:28:18.263Z",
-  "last_seen_at": "2026-12-20T21:31:50.834Z",
-  "occurrences": 25,
-  "latest_base_sha": "5237b26834dcc9ebfdcc571955b9cf1407373c9d",
+  "last_seen_at": "2026-12-20T21:35:05.462Z",
+  "occurrences": 26,
+  "latest_base_sha": "31e60fd113a81d4d95ba97650550427fb1d2f256",
   "evidence": [
-    {
-      "base_sha": "9005520a49f1434510f38bca8cff84013c9ac470",
-      "observed_at": "2026-12-19T21:24:14.454Z",
-      "confirmed_d1_use": false,
-      "scheduling_disabled": true,
-      "trigger_activation_unknown": true,
-      "schedule": [],
-      "handler_modes": [],
-      "detail": "The legacy scheduled Worker handler still contains D1-backed operations, although its in-code guard currently disables execution."
-    },
     {
       "base_sha": "de7bbe50cf2c3fd5d1d41d9af2e5686f564b61a4",
       "observed_at": "2026-12-20T14:15:09.261Z",
@@ -202,6 +192,16 @@
     {
       "base_sha": "5237b26834dcc9ebfdcc571955b9cf1407373c9d",
       "observed_at": "2026-12-20T21:31:50.834Z",
+      "confirmed_d1_use": false,
+      "scheduling_disabled": true,
+      "trigger_activation_unknown": true,
+      "schedule": [],
+      "handler_modes": [],
+      "detail": "The legacy scheduled Worker handler still contains D1-backed operations, although its in-code guard currently disables execution."
+    },
+    {
+      "base_sha": "31e60fd113a81d4d95ba97650550427fb1d2f256",
+      "observed_at": "2026-12-20T21:35:05.462Z",
       "confirmed_d1_use": false,
       "scheduling_disabled": true,
       "trigger_activation_unknown": true,
