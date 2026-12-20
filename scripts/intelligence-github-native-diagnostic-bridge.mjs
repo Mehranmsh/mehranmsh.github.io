@@ -99,6 +99,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
         /^[a-z0-9_:-]{1,100}$/.test(item.code) &&
         ![...deterministicCodes, ...importRepairCodes, ...jsonRepairCodes, ...htmlCssRepairCodes,
           "critical_source_syntax_invalid", htmlControlRepairCode].includes(item.code) &&
+        ["critical", "high"].includes(item.severity) &&
         typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
         !/\.test\.(?:mjs|js|cjs)$/i.test(item.targetPath));
     return hasSyntax || hasJson || hasImport || hasHtmlControl || hasHtmlCss || hasDeterministic || hasGenericPathFinding;
@@ -156,6 +157,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     ![...deterministicCodes, ...importRepairCodes, ...jsonRepairCodes, ...htmlCssRepairCodes,
       "critical_source_syntax_invalid", htmlControlRepairCode].includes(code) &&
     (candidate.findingTargets || []).some(item => item?.code === code &&
+      ["critical", "high"].includes(item.severity) &&
       typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
       !/\.test\.(?:mjs|js|cjs)$/i.test(item.targetPath)));
   const testAuthoringFailure = failureCodes.includes("isolated_test_authoring_failed");
