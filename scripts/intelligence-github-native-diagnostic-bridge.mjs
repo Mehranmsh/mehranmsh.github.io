@@ -148,7 +148,6 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const deterministicCode = findingCodes.find(code => [
     "standalone_debugger_statement", "single_trailing_whitespace_line",
     "single_standalone_console_debug", "single_standalone_console_log",
-    "single_standalone_console_info", "single_standalone_console_log",
     "single_standalone_console_info", "single_standalone_console_warn",
     "single_standalone_console_error"
   ].includes(code) && hasExactTarget(candidate, code));
