@@ -61,7 +61,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     const rootCauseKey = /^[a-z0-9_:-]{1,100}$/.test(repairFailureCandidate.rootCauseKey || "")
       ? repairFailureCandidate.rootCauseKey : "isolated_repair_tests_failed";
     const testTargetPath = repairFailureCandidate.findingTargets
-      .map(item => item?.testTargetPath)
+      .filter(item => item?.targetKind === "test")
+      .map(item => item?.targetPath)
       .find(path => typeof path === "string" && isQueueInspectionPath(path) &&
         /^scripts\/.+\.test\.(?:mjs|js)$/.test(path));
     if (testTargetPath) {
