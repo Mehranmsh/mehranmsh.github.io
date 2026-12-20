@@ -163,7 +163,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     operational_risk_statuses: riskResults.map(result => result.status),
     repair_failure_triage_queued: Boolean(repairFailureTriage?.created),
     repair_failure_triage_duplicate: Boolean(repairFailureTriage?.duplicate),
-    repair_failure_triage_task_id: repairFailureTriage?.taskId || null
+    repair_failure_triage_task_id: repairFailureTriage?.taskId || null,
+    repair_failure_triage_status: repairFailureTriage?.status || null
   };
   const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
   const failureCodes = [...new Set((candidate.failureCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
