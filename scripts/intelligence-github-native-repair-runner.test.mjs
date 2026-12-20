@@ -1235,6 +1235,44 @@ test("accepts bounded deterministic repair only with independent provenance for 
   assert.equal(isBoundedGithubNativeRepairMission(incompleteEvidence), false);
 });
 
+test("admits explicitly authorized multi-file AI repairs with independent evidence for every target", () => {
+  const baseSha = "f".repeat(40);
+  const targetPaths = ["scripts/feature-a.mjs", "scripts/feature-b.mjs"];
+  const mission = {
+    mode: "bounded_app_repair",
+    base_sha: baseSha,
+    ai_required: true,
+    objective: "Repair the two independently diagnosed import failures",
+    scope: {
+      ai_patch_allowed: true,
+      patch_target_paths: targetPaths,
+      allowed_actions: ["propose_code_patch"]
+    },
+    diagnostic_verification: {
+      status: "confirmed",
+      base_sha: baseSha,
+      target_path: targetPaths[0],
+      finding_code: "relative_import_target_missing",
+      digest: "e".repeat(64),
+      targets: targetPaths.map((target_path, index) => ({
+        target_path,
+        finding_code: "relative_import_target_missing",
+        source_sha256: String(index + 1).repeat(64)
+      }))
+    },
+    findings: targetPaths.map(targetPath => ({
+      code: "relative_import_target_missing", targetPath
+    }))
+  };
+  assert.equal(isBoundedGithubNativeRepairMission(mission), true);
+  const unapproved = structuredClone(mission);
+  unapproved.scope.ai_patch_allowed = false;
+  assert.equal(isBoundedGithubNativeRepairMission(unapproved), false);
+  const missingEvidence = structuredClone(mission);
+  missingEvidence.diagnostic_verification.targets.pop();
+  assert.equal(isBoundedGithubNativeRepairMission(missingEvidence), false);
+});
+
 test("repair runner admits only evidence-bound create-file missions for missing local scripts", () => {
   const baseSha = "a".repeat(40);
   const targetPath = "assets/js/missing-entry.js";
