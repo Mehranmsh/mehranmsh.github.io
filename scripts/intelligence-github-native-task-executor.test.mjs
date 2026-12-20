@@ -604,3 +604,22 @@ test("repository test reproduction scans and executes every allowlisted test bey
   assert.deepEqual(result.evidence.test_batches.map(batch => batch.test_file_count), [40, 1]);
   assert.equal(result.evidence.test_batches.every(batch => batch.passed), true);
 }));
+
+
+test("repair-test triage runs only the exact test target and reports a fixed failure as not reproduced", () => isolated(() => {
+  writeFileSync("scripts/example.test.mjs", 'import test from "node:test";\ntest("passes", () => {});\n');
+  const task = makeTask({
+    id: "repair-test-triage",
+    idempotency_key: "repair-test-triage",
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/example.test.mjs"], diagnostic: {
+      failureCodes: ["isolated_repair_tests_failed"],
+      findingCodes: [],
+      testTargetPath: "scripts/example.test.mjs"
+    } }
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "not_reproduced");
+  assert.equal(result.evidence.verification.checks[0].path, "scripts/example.test.mjs");
+}));
