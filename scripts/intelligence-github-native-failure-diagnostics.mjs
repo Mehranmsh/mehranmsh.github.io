@@ -8,7 +8,6 @@ import { join } from "node:path";
 import { isAllowedInspectionPath, isAllowedPatchPath, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provider-diagnostics.mjs";
 
-const MAX_RECORDS = 50;
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 const ALLOWED_PATHS = new Set([
   "worker.js",
@@ -241,7 +240,7 @@ export function analyzeRecentGithubNativeFailures(records, {
   let recordsFutureDated = 0;
   let recordsWithoutRecognizedFailure = 0;
   let historicalRecordsWithoutRecognizedFailure = 0;
-  for (const record of (Array.isArray(records) ? records : []).slice(0, MAX_RECORDS)) {
+  for (const record of (Array.isArray(records) ? records : [])) {
     const mission = record?.mission;
     // Failed missions are aged by when the failure completed, not when the
     // mission was originally enqueued. Fall back to creation only for legacy records.
@@ -313,7 +312,7 @@ export function analyzeRecentGithubNativeFailures(records, {
   }
   return {
     windowHours: Math.round(Math.min(Math.max(1, windowMs), WINDOW_MS) / 3600000),
-    recordsInspected: Math.min(Array.isArray(records) ? records.length : 0, MAX_RECORDS),
+    recordsInspected: Array.isArray(records) ? records.length : 0,
     recordsInvalidTimestamp,
     recordsOutsideWindow,
     recordsFutureDated,
@@ -357,7 +356,7 @@ export function readRecentGithubNativeFailures(root = "intelligence/github-nativ
     return { ...analyzeRecentGithubNativeFailures([], options), recordsDiscovered: null,
       inventoryTruncated: false, readErrors: readErrors.slice(0, 20), readErrorsTruncated: 0 };
   }
-  const selected = names.slice(-MAX_RECORDS);
+  const selected = names;
   const records = [];
   for (const name of selected) {
     const path = join(root, name);
@@ -371,7 +370,7 @@ export function readRecentGithubNativeFailures(root = "intelligence/github-nativ
   return {
     ...analyzeRecentGithubNativeFailures(records, options),
     recordsDiscovered: names.length,
-    inventoryTruncated: names.length > MAX_RECORDS,
+    inventoryTruncated: false,
     readErrors: readErrors.slice(0, 20),
     readErrorsTruncated: Math.max(0, readErrors.length - 20)
   };

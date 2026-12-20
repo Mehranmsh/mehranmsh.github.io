@@ -186,7 +186,7 @@ test("failed-mission reader reports unreadable and malformed records without dro
   assert.equal(JSON.stringify(result).includes("private-path"), false);
 });
 
-test("failed-mission reader reports inventory truncation instead of silently hiding older records", () => {
+test("failed-mission reader inspects every discovered record without an arbitrary inventory cap", () => {
   const result = readRecentGithubNativeFailures("failed", {
     nowMs: Date.parse("2026-12-10T12:00:00.000Z"),
     pathExists: () => true,
@@ -197,8 +197,9 @@ test("failed-mission reader reports inventory truncation instead of silently hid
     })
   });
   assert.equal(result.recordsDiscovered, 53);
-  assert.equal(result.recordsInspected, 50);
-  assert.equal(result.inventoryTruncated, true);
+  assert.equal(result.recordsInspected, 53);
+  assert.equal(result.inventoryTruncated, false);
+  assert.equal(result.failures.length, 53);
 });
 
 test("failed-mission reader reports directory read failures", () => {
