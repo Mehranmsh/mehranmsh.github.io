@@ -1463,7 +1463,7 @@ export function createBoundedDiagnosticSourceReader({
   };
 }
 
-export function observeGithubNativeFindings() {
+export function observeGithubNativeFindings(options = {}) {
   const findings = [];
   const criticalPaths = [
     "worker.js", "wrangler.jsonc",
@@ -1854,6 +1854,7 @@ export function observeGithubNativeFindings() {
 
   const queueIntegrity = inspectQueueIntegrity(findings, "intelligence/github-native", 100, onScanReadError);
   const recentMissionFailures = readRecentGithubNativeFailures("intelligence/github-native/failed", {
+    currentBaseSha: options.baseSha,
     onReadError: onScanReadError
   });
   findings.push(...recentMissionFailures.findings);
@@ -2320,7 +2321,9 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     return { success: false, mode: "github_native", reason: "invalid_base_sha",
       startedAt, finishedAt: new Date().toISOString() };
   }
-  const observed = typeof options.observeFindings === "function" ? options.observeFindings() : observeGithubNativeFindings();
+  const observed = typeof options.observeFindings === "function"
+    ? options.observeFindings({ baseSha })
+    : observeGithubNativeFindings({ baseSha });
   const findingGroups = () => groupDiagnosticFindings(observed.findings);
   observed.findingGroups = findingGroups();
   if (options.diagnosticsOnly === true) {
