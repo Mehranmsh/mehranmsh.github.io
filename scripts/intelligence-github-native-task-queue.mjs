@@ -122,7 +122,8 @@ function validatePayload(actionType, payload) {
       }
     }
     if (deterministicFinding && payload.diagnostic.severity !== "medium") return "invalid_deterministic_finding_severity";
-    const genericFinding = !syntaxFinding && !jsonFinding && !importFinding && !deterministicFinding &&
+    const genericFinding = payload.diagnostic.findingCodes.length === 1 &&
+      !syntaxFinding && !jsonFinding && !importFinding && !deterministicFinding &&
       !htmlCssFinding && !htmlControlFinding &&
       typeof payload.diagnostic.findingCodes[0] === "string" &&
       /^[a-z0-9_:-]{1,100}$/.test(payload.diagnostic.findingCodes[0]) &&
