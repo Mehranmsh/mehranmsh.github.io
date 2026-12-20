@@ -263,7 +263,20 @@ export function executeGithubNativeTask(task) {
             ? { status: "confirmed", checks }
             : { status: "inconclusive", checks, reason: "batch_preflight_failed" };
         } else {
-          verification = { status: "inconclusive", checks: [], reason: "batch_targets_missing_unsafe_or_uninspected" };
+          const missingTargets = targetPaths.filter(path =>
+            typeof path !== "string" || !task.payload.paths.includes(path) ||
+            !inspected.files.some(file => file.path === path));
+          verification = {
+            status: "inconclusive", checks: [],
+            reason: "batch_targets_missing_unsafe_or_uninspected",
+            diagnostics: {
+              requested_target_count: targetPaths.length,
+              payload_path_count: task.payload.paths.length,
+              inspected_file_count: inspected.files.length,
+              missing_target_count: missingTargets.length,
+              missing_targets: missingTargets.slice(0, 12)
+            }
+          };
         }
       } else if (codes.length === 1 && codes[0] === "relative_import_target_missing") {
         const targetPath = task.payload.diagnostic?.targetPath;
