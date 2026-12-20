@@ -1172,6 +1172,8 @@ test("GitHub-native AI repair composes independently verified Worker patches for
   assert.match(source, /ai_assisted_worker/);
   assert.match(source, /for \(const path of targetPaths\)/);
   assert.match(source, /ai_multi_file_artifact_target_mismatch/);
+  assert.match(source, /while \(true\)/);
+  assert.match(source, /queue_drained/);
   assert.match(source, /multi_file_requires_manual_review/);
   assert.doesNotMatch(source, /ai_patch_provider_not_configured_github_only/);
 });
