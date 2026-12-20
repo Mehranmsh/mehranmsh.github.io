@@ -29,8 +29,8 @@ test("extracts indented nested TAP failures without weakening footer validation"
   assert.equal(r.failedTestsTruncated,0);
 });
 test("reports why a structurally incomplete TAP stream is rejected",()=>{
-  const malformed=success.replace("ok 2 - second test","not ok 2 - second test");
+  const malformed=success.replace("# pass 2","# pass 1");
   const r=summarizeIntelligenceTestOutput({stdout:malformed,exitCode:1});
   assert.equal(r.valid,false);
-  assert.equal(r.parseDiagnostic.reason,"assertion_footer_count_mismatch");
+  assert.equal(r.parseDiagnostic.reason,"footer_count_inconsistent");
 });
