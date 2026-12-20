@@ -82,7 +82,7 @@ jobs:
       actions: write
     if: (github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_bounded_repair == true)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: "true"
       GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"
