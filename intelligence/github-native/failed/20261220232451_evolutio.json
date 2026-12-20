@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "evolution-7d5fb5bb3c82212b",
+  "backlog_id": "test_coverage_7f34d0435ec9",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-20T23:24:51.862Z",
+  "base_sha": "1f9681b50818e9e1bfe456bcd562bdcf3c5fa54a",
+  "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_correction_version": "failure-evidence-v2",
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/intelligence-css-create-file-validator.mjs",
+    "test_target_path": "scripts/intelligence-css-create-file-validator.test.mjs",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "outcome": {
+    "success": false,
+    "error": "legacy_test_authoring_lane_retired",
+    "retired_at": "2026-12-20T23:25:05.515Z"
+  }
+}
