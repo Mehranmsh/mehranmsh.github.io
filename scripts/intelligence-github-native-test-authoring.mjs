@@ -178,6 +178,11 @@ export function buildAssertionCorrectionObjective(objective, evidence = {}) {
   return instructions + (prefix ? " " + prefix.slice(0, Math.max(0, 780 - instructions.length - 1)) : "");
 }
 
+export function shouldAttemptSyntaxCorrection({ evidence = {}, correctionUsed = false } = {}) {
+  return !correctionUsed && evidence.valid !== true && evidence.passed !== true &&
+    !evidence.summary?.total && evidence.failureClass === "syntax";
+}
+
 export function shouldAttemptTestAuthoringCorrection(evidence = {}) {
   if (evidence.failureClass === "assertion") return true;
   // This known runtime error came from the generated "valid response" fixture
@@ -425,8 +430,7 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     // Syntax errors are defects in the model-authored file, not repository failures.
     // Permit exactly one quota-gated correction on the same immutable base, then re-run
     // the same network-isolated verifier. Assertions/runtime failures are never retried.
-    if ((!evidence.valid || !evidence.passed || !evidence.summary?.total) &&
-        evidence.failureClass === "syntax" && !correctionUsed && generationAttempt === 0) {
+    if (shouldAttemptSyntaxCorrection({ evidence, correctionUsed })) {
       correctionUsed = true;
       mission.ai_correction_used = true;
       mission.ai_correction_version = TEST_AUTHORING_CORRECTION_VERSION;
