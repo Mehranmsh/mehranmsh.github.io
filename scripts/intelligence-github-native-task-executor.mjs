@@ -598,6 +598,35 @@ export function executeGithubNativeTask(task) {
         // Reproduce only against the exact test artifact; missing artifacts stay inconclusive.
         verification = verifyExactTestTarget(
           task.payload.diagnostic?.testTargetPath, task.payload.paths, task.base_sha);
+      } else if (codes.length === 1 &&
+          !["critical_source_syntax_invalid", "repository_json_invalid",
+            "relative_import_target_missing", "python_relative_import_target_missing",
+            "python_absolute_import_target_missing", "html_control_accessible_name_missing",
+            "css_asset_target_missing", "html_media_target_missing",
+            "html_script_target_missing", "embedded_html_script_syntax_invalid"].includes(codes[0]) &&
+          !deterministicRuleByCode[codes[0]]) {
+        // Generic lane: bind the scanner's exact finding to one inspected source
+        // snapshot. The resolver separately requires the same finding in the
+        // current diagnostic report and verifies this exact source hash.
+        const targetPath = task.payload.diagnostic?.targetPath;
+        const candidate = task.payload.paths.length === 1 &&
+          task.payload.paths[0] === targetPath
+          ? inspected.files.find(file => file.path === targetPath) : null;
+        if (candidate && /^[a-z0-9_:-]{1,100}$/.test(String(codes[0] || "")) &&
+            ["critical", "high"].includes(task.payload.diagnostic?.severity)) {
+          const source = readFileSync(safeFile(targetPath));
+          const sourceSha256 = createHash("sha256").update(source).digest("hex");
+          verification = sourceSha256 === candidate.sha256 ? {
+            status: "confirmed",
+            checks: [{
+              path: targetPath, findingCode: codes[0],
+              sourceSha256, passed: true,
+              verifier: "same_sha_source_identity"
+            }]
+          } : { status: "inconclusive", checks: [], reason: "generic_source_sha_mismatch" };
+        } else {
+          verification = { status: "inconclusive", checks: [], reason: "generic_exact_target_missing_or_unsafe" };
+        }
       }
       const verificationAccepted = Boolean(
         (verification.status === "confirmed" && !isTestAuthoringFailure) ||
