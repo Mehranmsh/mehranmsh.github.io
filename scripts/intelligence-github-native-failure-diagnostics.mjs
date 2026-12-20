@@ -110,7 +110,11 @@ function safeFailureEvidence(mission) {
     "test_failure_unclassified", "tap_summary_missing_or_invalid",
     "test_output_unverified", "runner_exit_nonzero", "none"
   ]);
-  const embeddedFailurePrefixes = ["isolated_new_test_not_verified_pass:", "isolated_test_suite_not_verified_pass:"];
+  const embeddedFailurePrefixes = [
+    "isolated_new_test_not_verified_pass:",
+    "isolated_test_suite_not_verified_pass:",
+    "isolated_repository_tests_not_verified_pass:"
+  ];
   const embeddedFailurePrefix = typeof outcome.error === "string"
     ? embeddedFailurePrefixes.find(prefix => outcome.error.startsWith(prefix)) : null;
   let embeddedFailure = null;
