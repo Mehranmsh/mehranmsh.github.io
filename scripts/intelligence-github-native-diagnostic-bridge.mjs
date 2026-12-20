@@ -60,18 +60,28 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   if (repairFailureCandidate) {
     const rootCauseKey = /^[a-z0-9_:-]{1,100}$/.test(repairFailureCandidate.rootCauseKey || "")
       ? repairFailureCandidate.rootCauseKey : "isolated_repair_tests_failed";
-    const task = createGithubNativeTask({
-      id: "repair-failure-repro-" + runId,
-      idempotency_key: "repair-failure-reproduction:" + baseSha + ":" +
-        createHash("sha256").update(rootCauseKey).digest("hex").slice(0, 20),
-      title: "Reproduce isolated repair-test failure",
-      objective: "Run the allowlisted repository test suite read-only at the exact diagnostic base SHA and preserve bounded failure evidence.",
-      action_type: "run_repository_tests",
-      payload: { baseSha },
-      base_sha: baseSha,
-      max_attempts: 1
-    });
-    repairFailureTriage = enqueueGithubNativeTask(task);
+    const testTargetPath = repairFailureCandidate.findingTargets
+      .map(item => item?.testTargetPath)
+      .find(path => typeof path === "string" && isQueueInspectionPath(path) &&
+        /^scripts\/.+\.test\.(?:mjs|js)$/.test(path));
+    if (testTargetPath) {
+      const task = createGithubNativeTask({
+        id: "repair-failure-repro-" + runId,
+        idempotency_key: "repair-failure-reproduction:" + baseSha + ":" +
+          createHash("sha256").update(rootCauseKey + ":" + testTargetPath).digest("hex").slice(0, 20),
+        title: "Reproduce exact isolated repair-test failure",
+        objective: "Run only the allowlisted failing test file read-only at the exact diagnostic base SHA; distinguish a fixed historical failure from a reproducible failure.",
+        action_type: "diagnostic_finding_inspection",
+        payload: { paths: [testTargetPath], diagnostic: {
+          failureCodes: ["isolated_repair_tests_failed"],
+          findingCodes: [],
+          testTargetPath
+        } },
+        base_sha: baseSha,
+        max_attempts: 1
+      });
+      repairFailureTriage = enqueueGithubNativeTask(task);
+    }
   }
   const deterministicCodes = new Set([
     "standalone_debugger_statement", "single_trailing_whitespace_line",
