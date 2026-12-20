@@ -1112,10 +1112,14 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         ...(createFileOperation
           ? { createFile: generatedArtifacts[0].artifact.createFile }
           : { files: generatedFiles }),
-        artifact_sha256: createHash("sha256").update(
-          JSON.stringify(generatedArtifacts.map(item => item.artifactSha256))
-        ).digest("hex"),
-        artifact_path: generatedArtifacts.map(item => item.artifactPath),
+        artifact_sha256: targetPaths.length === 1
+          ? generatedArtifacts[0].artifactSha256
+          : createHash("sha256").update(JSON.stringify(
+              generatedArtifacts.map(item => item.artifactSha256)
+            )).digest("hex"),
+        artifact_path: targetPaths.length === 1
+          ? generatedArtifacts[0].artifactPath
+          : generatedArtifacts.map(item => item.artifactPath),
         request_id: generatedArtifacts[0].requestId,
         request_ids: generatedArtifacts.map(item => item.requestId)
       };
