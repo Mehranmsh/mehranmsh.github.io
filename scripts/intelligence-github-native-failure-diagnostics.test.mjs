@@ -664,3 +664,27 @@ test("failed test-authoring missions do not promote their source target into a r
   assert.equal(result.findings[0].testTargetKind, "test");
   assert.equal(result.findings[0].detail.includes("src/application.js"), false);
 });
+
+
+test("extracts bounded failure classification from embedded isolated repair-test JSON", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "repair-evidence-01",
+      created_at: "2026-12-20T21:00:00.000Z",
+      scope: { patch_target_path: "scripts/intelligence-github-native-tick.mjs" },
+      outcome: {
+        error: 'isolated_repository_tests_not_verified_pass:{"exitCode":1,"valid":true,"passed":false,"failureClass":"test_failure_unclassified","summary":{"total":420,"passed":419,"failed":1},"failedTests":["private test name"],"stderrTail":"AssertionError: expected true to equal false","stdoutTail":"private output","private":"must-not-leak"}'
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-20T22:00:00.000Z") });
+
+  assert.equal(result.recordsWithoutRecognizedFailure, 0);
+  assert.deepEqual(result.failures[0].failedChecks, ["isolated_repair_tests_failed"]);
+  assert.equal(result.failures[0].failureClass, "assertion");
+  assert.deepEqual(result.failures[0].isolatedTestFailure.summary, { total: 420, passed: 419, failed: 1 });
+  assert.equal(result.failures[0].isolatedTestFailure.failedTestCount, 1);
+  assert.equal(result.findings[0].targetPath, "scripts/intelligence-github-native-tick.mjs");
+  assert.equal(JSON.stringify(result).includes("private test name"), false);
+  assert.equal(JSON.stringify(result).includes("private output"), false);
+  assert.equal(JSON.stringify(result).includes("must-not-leak"), false);
+});
