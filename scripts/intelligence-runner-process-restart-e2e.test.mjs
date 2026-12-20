@@ -107,6 +107,9 @@ test("the production runner process restarts after a durable checkpoint and comp
     'import { readFileSync, writeFileSync } from "node:fs";\n(' +
     installMockWorker.toString() + ')();\n'
   );
+  // Run the extracted production runner inside the temporary Git worktree.
+  // The runner's imports are absolute URLs, so cwd can safely be the isolated repo;
+  // this avoids relying on ambient GIT_DIR/GIT_WORK_TREE overrides in the test container.
   const commonEnv = {
     ...process.env,
     MEHRAN_AGENT_URL: "https://mock.worker.invalid",
@@ -121,13 +124,11 @@ test("the production runner process restarts after a durable checkpoint and comp
     GITHUB_RUN_ATTEMPT: "1",
     GITHUB_OUTPUT: outputPath,
     RUNNER_TEMP: runnerTemp,
-    MOCK_STATE_PATH: statePath,
-    GIT_DIR: join(temp, ".git"),
-    GIT_WORK_TREE: temp
+    MOCK_STATE_PATH: statePath
   };
   try {
     const first = spawnSync(process.execPath, ["--import", preloadPath, runnerPath], {
-      cwd: root, env: { ...commonEnv, MOCK_PHASE: "crash-after-checkpoint" },
+      cwd: temp, env: { ...commonEnv, MOCK_PHASE: "crash-after-checkpoint" },
       encoding: "utf8", timeout: 30000, maxBuffer: 2 * 1024 * 1024
     });
     assert.equal(first.status, 77, "first runner process must stop immediately after durable checkpoint persistence; stderr: " + first.stderr + "; stdout: " + first.stdout);
@@ -137,7 +138,7 @@ test("the production runner process restarts after a durable checkpoint and comp
     assert.equal(persisted.resultWrites, 0, "crash must happen before result commit");
 
     const second = spawnSync(process.execPath, ["--import", preloadPath, runnerPath], {
-      cwd: root, env: { ...commonEnv, MOCK_PHASE: "restart-from-checkpoint" },
+      cwd: temp, env: { ...commonEnv, MOCK_PHASE: "restart-from-checkpoint" },
       encoding: "utf8", timeout: 30000, maxBuffer: 2 * 1024 * 1024
     });
     assert.equal(second.status, 0, "restarted production runner must finish; stderr: " + second.stderr);
