@@ -2,13 +2,14 @@ const MAX_PATCH_BYTES = 16384;
 const MAX_CHANGED_LINES = 160;
 // Patch proposals may update application code and the Worker implementation. Credential,
 // deployment, workflow, security-policy, and protected executor paths remain excluded.
-const ALLOWED_ROOT_FILES = new Set(["index.html","social.html","nexus.html","ai.html","services.html","music-studio.html","instrument-sampler.js","worker.js"]);
-const ALLOWED_PREFIXES = Object.freeze(["scripts/","src/","api/","lib/","server/","services/","functions/","routes/","utils/","hooks/","store/","state/","config/","styles/","themes/","data/","locales/","i18n/","workers/","pages/","components/","modules/","social/","nexus/","ai/","music-studio/","studio/","assets/js/","assets/css/","public/"]);
+const ALLOWED_ROOT_FILES = new Set(["index.html","social.html","nexus.html","ai.html","services.html","music-studio.html","privacy.html","terms.html","instrument-sampler.js","worker.js"]);
+const ALLOWED_PREFIXES = Object.freeze(["scripts/","src/","api/","lib/","server/","services/","functions/","routes/","utils/","hooks/","store/","state/","config/","styles/","themes/","data/","locales/","i18n/","workers/","pages/","components/","modules/","social/","nexus/","ai/","music-studio/","studio/","assets/","public/","ai-singer/","engine/","intelligence/"]);
 const FORBIDDEN_PATH = /(?:^|\/)(?:\.env[^/]*|[^/]*(?:secret|credential|wallet|private[-_]?key|private[-_]?data|user[-_]?data|account[-_]?data)[^/]*|private(?:\.|\/$|$)|node_modules|\.github(?:\/|$)|vendor|dist|build|coverage|\.git|\.next|\.cache|migrations?|[^/]*(?:deploy|release|publish)[^/]*)\/?/i;
 const FORBIDDEN_PATCH_PATH = /(?:^|\/)(?:wrangler[^/]*|(?:auth|security|identity|wallet|payments?|transactions?|credentials?)(?:[-_.][^/]*)?)\/?/i;
 const PROTECTED_CONTROL_PLANE = /^scripts\/intelligence-(?:patch-policy|patch-apply|patch-artifact|patch-generation(?:-service)?|github-native-repair-runner|github-native-ai-transport|private-patch-store|proposal-pr-runner|proposal-pr-integrity|ai-policy|ai-budget-policy|checkpoint|mission-generator-policy|html-inline-script-validator)\.mjs$/i;
 const PROTECTED_RECOVERY_SUPERVISOR = /^scripts\/intelligence-recovery-supervisor(?:\.test)?\.cjs$/i;
 const PROTECTED_QUALITY_GATE = /^scripts\/quality-check\.py$/i;
+const PROTECTED_DURABLE_STATE = /^intelligence\/github-native(?:\/|$)/i;
 const AUTONOMY_DIAGNOSTIC_REPAIR_TARGETS = new Set([
   "scripts/intelligence-diagnostic-clustering.mjs",
   "scripts/intelligence-executor-diagnostics.mjs",
@@ -36,7 +37,7 @@ function fail(code) { return { ok: false, code }; }
 export function isAllowedPatchPath(path) {
   if (typeof path !== "string" || !path || path.length > 240 || path.startsWith("/") || !/^[A-Za-z0-9_./-]+$/.test(path) ||
       path.includes("\\") || path.split("/").some(part => !part || part === "." || part === "..") ||
-      FORBIDDEN_PATH.test(path) || FORBIDDEN_PATCH_PATH.test(path) || PROTECTED_CONTROL_PLANE.test(path) || PROTECTED_RECOVERY_SUPERVISOR.test(path) || PROTECTED_QUALITY_GATE.test(path) ||
+      FORBIDDEN_PATH.test(path) || FORBIDDEN_PATCH_PATH.test(path) || PROTECTED_CONTROL_PLANE.test(path) || PROTECTED_RECOVERY_SUPERVISOR.test(path) || PROTECTED_QUALITY_GATE.test(path) || PROTECTED_DURABLE_STATE.test(path) ||
       !/\.(?:mjs|js|jsx|ts|tsx|html|css|json|py)$/i.test(path)) return false;
   return ALLOWED_ROOT_FILES.has(path) || ALLOWED_PREFIXES.some(prefix => path.startsWith(prefix));
 }
