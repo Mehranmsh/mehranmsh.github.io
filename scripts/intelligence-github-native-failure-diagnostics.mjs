@@ -175,11 +175,11 @@ function safeFailureEvidence(mission) {
   ];
   const structuredTestTargetPath = failureDetails.map(item => {
     const diagnostic = typeof item?.diagnostic === "string" ? item.diagnostic : "";
-    const match = /location:\\s*['"][^'"]*?(scripts\\/[A-Za-z0-9_./-]+\\.test\\.(?:mjs|js|cjs)):\\d+:\\d+/.exec(diagnostic);
+    const match = /location:\s*['"][^'"]*?(scripts\/[A-Za-z0-9_./-]+\.test\.(?:mjs|js|cjs)):\d+:\d+/.exec(diagnostic);
     return match?.[1] || null;
   }).find(path => typeof path === "string" && isAllowedTestAuthoringTarget(path));
   const rawErrorTestTargetPath = typeof outcome.error === "string"
-    ? /location:\\s*['"][^'"]*?(scripts\\/[A-Za-z0-9_./-]+\\.test\\.(?:mjs|js|cjs)):\\d+:\\d+/.exec(outcome.error)?.[1] || null
+    ? /location:\s*['"][^'"]*?(scripts\/[A-Za-z0-9_./-]+\.test\.(?:mjs|js|cjs)):\d+:\d+/.exec(outcome.error)?.[1] || null
     : null;
   const embeddedTestTargetPath = structuredTestTargetPath ||
     (rawErrorTestTargetPath && isAllowedTestAuthoringTarget(rawErrorTestTargetPath) ? rawErrorTestTargetPath : null);
