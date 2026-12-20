@@ -37,7 +37,7 @@ export function shouldUseGithubNativeRepairAI({ mission, baseSha, targetPaths, c
     });
     return proposal.ok !== true;
   }
-  if (targetPaths.length >= 2 && targetPaths.length <= 4) {
+  if (targetPaths.length >= 2 && targetPaths.length <= 240) {
     const proposal = buildDeterministicRepairBatch({
       ruleId, baseSha,
       files: targetPaths.map(targetPath => ({ targetPath, source: currentSources.get(targetPath) }))
@@ -321,7 +321,7 @@ export function isBoundedGithubNativeRepairMission(mission) {
   ]);
   const batchEvidenceValid = createFileEvidence || legacySingleEvidence || (
     verifiedTargets.length === targetPaths.length &&
-    verifiedTargets.length >= 1 && verifiedTargets.length <= 4 &&
+    verifiedTargets.length >= 1 && verifiedTargets.length <= 240 &&
     verifiedTargets.every((target, index) => {
       const hasDeterministicRule = typeof target?.rule_id === "string" &&
         /^[a-z0-9-]{1,100}$/.test(target.rule_id) &&
@@ -345,7 +345,7 @@ export function isBoundedGithubNativeRepairMission(mission) {
     /^[a-f0-9]{40}$/.test(String(mission.base_sha || "")) &&
     verification.base_sha === mission.base_sha &&
     /^[a-f0-9]{64}$/.test(String(verification.digest || "")) &&
-    Array.isArray(targetPaths) && targetPaths.length >= 1 && targetPaths.length <= 4 &&
+    Array.isArray(targetPaths) && targetPaths.length >= 1 && targetPaths.length <= 240 &&
     new Set(targetPaths).size === targetPaths.length &&
     targetPaths.every(path => isAllowedGithubNativeRepairTarget(path, verification?.finding_code)) &&
     (verification?.finding_code !== "embedded_html_script_syntax_invalid" ||
