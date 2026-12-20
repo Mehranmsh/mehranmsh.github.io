@@ -1135,10 +1135,16 @@ test("exact repair-test triage distinguishes a resolved historical failure from 
   const { resolveConfirmedGithubNativeDiagnostic } = await import("./intelligence-github-native-tick.mjs");
   const baseSha = "f".repeat(40);
   const testTargetPath = "scripts/example.test.mjs";
+  const rootCauseKey = "repair_test_verification";
+  const failureCodes = ["isolated_repair_tests_failed"];
+  const digest = (await import("node:crypto")).createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, testTargetPath, failureCodes
+  })).digest("hex");
   const makeResult = status => ({
     executed: true, status: "completed", result: { success: true, evidence: {
       baseSha,
-      diagnostic: { failureCodes: ["isolated_repair_tests_failed"], testTargetPath },
+      diagnostic: { rootCauseKey, failureCodes, findingCodes: ["recent_github_native_mission_failure"],
+        severity: "medium", digest, testTargetPath },
       verification: { status, checks: [{ path: testTargetPath, exitCode: status === "not_reproduced" ? 0 : 1,
         failureClass: "assertion" }] }
     } }
