@@ -41,7 +41,8 @@ on:
       - "wrangler.jsonc"
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
 
 concurrency:
   group: mehran-intelligence-diagnostic-repair
