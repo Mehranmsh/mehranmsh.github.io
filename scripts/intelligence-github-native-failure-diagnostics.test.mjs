@@ -688,3 +688,21 @@ test("extracts bounded failure classification from embedded isolated repair-test
   assert.equal(JSON.stringify(result).includes("private output"), false);
   assert.equal(JSON.stringify(result).includes("must-not-leak"), false);
 });
+
+
+test("extracts only an allowlisted exact test path from repair failure diagnostics", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "repairpath01",
+      created_at: "2026-12-20T17:37:56.371Z",
+      scope: { patch_target_path: "scripts/intelligence-github-native-tick.mjs" },
+      outcome: {
+        error: 'isolated_repository_tests_not_verified_pass:{"exitCode":1,"valid":true,"passed":false,"failureClass":"test_failure_unclassified","summary":{"total":1604,"passed":1603,"failed":1},"failedTests":["private title"],"failureDetails":[{"test":"private title","diagnostic":"location: \'/workspace/scripts/intelligence-runner-process-restart-e2e.test.mjs:88:1\' AssertionError"}]}'
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-20T18:00:00.000Z") });
+  assert.equal(result.findings[0].testTargetPath, "scripts/intelligence-runner-process-restart-e2e.test.mjs");
+  assert.equal(result.findings[0].testTargetKind, "test");
+  assert.equal(result.findings[0].targetPath, "scripts/intelligence-github-native-tick.mjs");
+  assert.equal(JSON.stringify(result).includes("private title"), false);
+});
