@@ -261,14 +261,14 @@ test("Python relative import diagnostics resolve package and parent-package targ
   assert.deepEqual(rootLevelRelative.map(item => item.present), [false]);
 });
 
-test("diagnostic source scope excludes protected, test, Python, and non-allowlisted files", () => {
+test("diagnostic source scope excludes protected and test files while covering expanded application roots", () => {
   assert.equal(isAllowedDiagnosticSourcePath("scripts/app.mjs"), true);
   assert.equal(isAllowedDiagnosticSourcePath("src/app.js"), true);
   assert.equal(isAllowedDiagnosticSourcePath("worker.js"), false);
   assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-github-native-tick.mjs"), true);
   assert.equal(isAllowedDiagnosticSourcePath("scripts/app.test.mjs"), false);
   assert.equal(isAllowedDiagnosticSourcePath("scripts/test-fixture.js"), false);
-  assert.equal(isAllowedDiagnosticSourcePath("ai-singer/pkg/worker.py"), false);
+  assert.equal(isAllowedDiagnosticSourcePath("ai-singer/pkg/worker.py"), true);
   assert.equal(isAllowedDiagnosticSourcePath("docs/readme.md"), false);
 });
 
@@ -293,7 +293,7 @@ test("import diagnostics cover all non-test JavaScript and Python sources indepe
 
 
 
-test("controlled fault injection detects missing imports in protected application sources without granting repair access", () => {
+test("controlled fault injection detects missing imports in expanded application sources with explicit repair eligibility", () => {
   const jsPath = "worker.js";
   const jsChecks = inspectJavaScriptRelativeImports(jsPath,
     'import missingRuntime from "./fault-injected-missing-module.js";',
@@ -312,7 +312,7 @@ test("controlled fault injection detects missing imports in protected applicatio
     new Set()
   );
   assert.equal(isImportDiagnosticSourcePath(pyPath), true);
-  assert.equal(isAllowedDiagnosticSourcePath(pyPath), false);
+  assert.equal(isAllowedDiagnosticSourcePath(pyPath), true);
   assert.deepEqual(pyChecks.map(item => ({ target: item.target, present: item.present })), [
     { target: "injected_missing_package", present: false }
   ]);
