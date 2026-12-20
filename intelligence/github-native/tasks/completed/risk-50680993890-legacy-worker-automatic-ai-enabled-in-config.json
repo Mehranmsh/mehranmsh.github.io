@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "risk-50680993890-legacy-worker-automatic-ai-enabled-in-config",
+  "idempotency_key": "risk:fb669c955483b777ec3c6fe7c0cb9d9732713062:96985fc0f4b1ae9e",
+  "title": "Inspect legacy operational risk legacy_worker_automatic_ai_enabled_in_config",
+  "objective": "Read-only inspection of a fixed legacy configuration risk at the exact base SHA.",
+  "action_type": "inspect_legacy_operational_risk",
+  "payload": {
+    "riskCode": "legacy_worker_automatic_ai_enabled_in_config",
+    "path": "wrangler.jsonc"
+  },
+  "base_sha": "fb669c955483b777ec3c6fe7c0cb9d9732713062",
+  "requires_ai": false,
+  "requires_d1": false,
+  "created_at": "2026-12-20T21:17:12.168Z",
+  "status": "completed",
+  "attempts": 1,
+  "max_attempts": 2,
+  "lease_token": null,
+  "lease_started_at": "2026-12-20T21:17:12.381Z",
+  "lease_expires_at": null,
+  "result": {
+    "success": true,
+    "evidence": {
+      "verified": true,
+      "inspectionOnly": true,
+      "baseSha": "fb669c955483b777ec3c6fe7c0cb9d9732713062",
+      "riskCode": "legacy_worker_automatic_ai_enabled_in_config",
+      "observation": "read_only_configuration_evidence",
+      "path": "wrangler.jsonc",
+      "bytes": 462,
+      "sourceSha256": "30a394c4f6e8b74a721c546dd038d45af6f2e8a3ea2845c752ed9497fcbf9c2c",
+      "automaticAiEnabled": true,
+      "d1BindingConfigured": true
+    }
+  },
+  "finished_at": "2026-12-20T21:17:12.387Z"
+}
