@@ -174,7 +174,7 @@ export function listGithubNativeMissions(status = "queued") {
 }
 
 export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], runId = "", diagnosticVerification = null } = {}) {
-  const actionable = findings.filter(item => item?.severity === "high" || item?.severity === "medium");
+  const actionable = findings.filter(item => ["critical", "high", "medium"].includes(String(item?.severity || "").toLowerCase()));
   if (!actionable.length) return { skipped: true, reason: "no_actionable_findings" };
 
   const repairability = summarizeGithubNativeRepairability(actionable);
