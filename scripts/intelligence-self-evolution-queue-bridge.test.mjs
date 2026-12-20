@@ -167,6 +167,39 @@ test("retries one transient AI failure only after the base SHA changes", () => {
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
+test("retries a generated test contract failure once after the immutable base advances", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-contract-retry-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: "test_coverage_abcdef123456", priority: "high",
+        sourcePath: "scripts/sample.mjs", sourceHasExports: false, targetPath: "scripts/sample.test.mjs",
+        objective: "Add focused static source-contract tests for the sample module."
+      }]
+    };
+    writeFileSync("intelligence/github-native/failed/contract.json", JSON.stringify({
+      backlog_id: "test_coverage_abcdef123456", base_sha: "a".repeat(40),
+      ai_request_attempt: 0, outcome: { error: "generated_test_contract_invalid" }
+    }));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "a".repeat(40) }).queued, false);
+    const retry = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) });
+    assert.equal(retry.queued, true);
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
+    assert.equal(saved.ai_request_attempt, 1);
+    assert.equal(saved.ai_correction_version, "static-contract-v3");
+    assert.equal(saved.base_sha, "b".repeat(40));
+    writeFileSync("intelligence/github-native/failed/contract-retry.json", JSON.stringify({
+      backlog_id: "test_coverage_abcdef123456", base_sha: "b".repeat(40),
+      ai_request_attempt: 1, outcome: { error: "generated_test_contract_invalid" }
+    }));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "c".repeat(40) }).queued, false);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
 test("does not retry quota, authentication, or invalid-output failures", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-no-retry-"));
