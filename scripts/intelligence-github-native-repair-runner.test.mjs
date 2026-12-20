@@ -26,6 +26,7 @@ import {
   validateHtmlControlAccessibleNamePatch,
   reconcileAwaitingMergeMissions,
   buildGithubNativeRepairRunnerResult,
+  isCompletedGithubNativeRepairOutcome,
   hasQueuedGithubNativeRepairMission,
   validateRepairCommitEvidence,
   shouldUseGithubNativeRepairAI
@@ -1531,4 +1532,30 @@ test("persists sanitized isolated test failure details in terminal mission outco
   const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
   assert.match(source, /failureDetails: Array\.isArray\(testEvidence\.failureDetails\)/);
   assert.match(source, /failure_diagnostic: error\.diagnostic/);
+});
+
+
+test("does not count a successful no-op skip as a completed repair mission", () => {
+  assert.equal(isCompletedGithubNativeRepairOutcome({
+    success: true, skipped: true, reason: "no_bounded_repair_mission"
+  }), false);
+  assert.equal(isCompletedGithubNativeRepairOutcome({
+    success: true, skipped: true, mission_id: "", target_paths: [], pr_url: null
+  }), false);
+});
+
+test("counts only a completed repair with mission, target, and PR provenance", () => {
+  assert.equal(isCompletedGithubNativeRepairOutcome({
+    success: true, proposal_created: true, mission_id: "repair-123",
+    target_paths: ["scripts/example.mjs"],
+    pr_url: "https://github.com/Mehranmsh/mehranmsh.github.io/pull/123"
+  }), true);
+  assert.equal(isCompletedGithubNativeRepairOutcome({
+    success: true, proposal_created: true, mission_id: "repair-123",
+    target_paths: [], pr_url: "https://github.com/Mehranmsh/mehranmsh.github.io/pull/123"
+  }), false);
+  assert.equal(isCompletedGithubNativeRepairOutcome({
+    success: true, proposal_created: true, mission_id: "repair-123",
+    target_paths: ["scripts/example.mjs"], pr_url: null
+  }), false);
 });
