@@ -51,30 +51,30 @@ function classifyFailure(output) {
 function safeFailureValue(value, max = 360) {
   const text = String(value || "")
     .replace(/\\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\\b/gi, "[redacted]")
-    .replace(/\\bBearer\\s+[^\\s,;]+/gi, "Bearer [redacted]")
-    .replace(/(token|secret|password|authorization)\\s*[:=]\\s*[^\\s,;]+/gi, "$1=[redacted]");
+    .replace(/\\bBearer\s+[^\s,;]+/gi, "Bearer [redacted]")
+    .replace(/(token|secret|password|authorization)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]");
   if (/(?:credential|wallet|authorization|bearer)/i.test(text)) return "[redacted]";
   return boundedText(text, max);
 }
 function extractFailureDetails(output) {
-  const lines = String(output || "").replace(/\\r\\n/g, "\\n").split("\\n");
+  const lines = String(output || "").replace(/\r\n/g, "\n").split("\n");
   const details = [];
   for (let i = 0; i < lines.length && details.length < MAX_FAILURES; i++) {
-    const failed = lines[i].match(/^([ \\t]*)not ok [0-9]+ - ([^\\n]{1,500})[ \\t]*$/);
+    const failed = lines[i].match(/^([ \t]*)not ok [0-9]+ - ([^\n]{1,500})[ \t]*$/);
     if (!failed) continue;
     const indent = failed[1].length;
     const block = [];
     for (let j = i + 1; j < lines.length; j++) {
       const next = lines[j];
-      const nextAssertion = next.match(/^([ \\t]*)(?:ok|not ok) [0-9]+(?:\\s|$)/);
+      const nextAssertion = next.match(/^([ \t]*)(?:ok|not ok) [0-9]+(?:\s|$)/);
       if (nextAssertion && nextAssertion[1].length <= indent) break;
       if (/^# tests [0-9]+$/.test(next)) break;
       block.push(next);
     }
     const scalar = key => {
-      const match = block.join("\\n").match(new RegExp("^[ \\t]*" + key + ":\\s*(.*)$", "m"));
+      const match = block.join("\n").match(new RegExp("^[ \t]*" + key + ":\s*(.*)$", "m"));
       if (!match) return undefined;
-      const value = match[1].replace(/^(['"])(.*)\\1$/, "$2");
+      const value = match[1].replace(/^(['"])(.*)\1$/, "$2");
       return safeFailureValue(value);
     };
     const detail = {
