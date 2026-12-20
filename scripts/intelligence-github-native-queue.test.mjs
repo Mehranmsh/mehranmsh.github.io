@@ -980,7 +980,15 @@ test("unknown path-scoped findings enter the quota-gated generic repair lane", a
   assert.equal(classification.lane, "generic_ai_assisted");
   assert.equal(classification.automated, true);
   const result = buildGithubNativeSelfRepairMission({
-    baseSha: "a".repeat(40), findings: [finding]
+    baseSha: "a".repeat(40), findings: [finding],
+    diagnosticVerification: {
+      status: "confirmed", base_sha: "a".repeat(40),
+      target_path: finding.targetPath, finding_code: finding.code,
+      verification_method: "same_sha_source_identity",
+      digest: "b".repeat(64),
+      targets: [{ target_path: finding.targetPath, finding_code: finding.code,
+        source_sha256: "c".repeat(64) }]
+    }
   });
   assert.equal(result.skipped, false);
   assert.equal(result.mission.mode, "bounded_app_repair");
