@@ -123,6 +123,10 @@ export function extractSafeIsolatedTestFailureEvidence(error) {
   } catch { return null; }
 }
 
+export function canAttemptSyntaxCorrection({ evidence = {}, correctionUsed = false } = {}) {
+  return evidence?.failureClass === "syntax" && correctionUsed !== true;
+}
+
 export function buildSyntaxCorrectionObjective(objective, evidence = {}) {
   // Bound untrusted context first so mandatory syntax and safety instructions
   // cannot be truncated by a long mission objective or verifier output.
@@ -426,7 +430,7 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     // Permit exactly one quota-gated correction on the same immutable base, then re-run
     // the same network-isolated verifier. Assertions/runtime failures are never retried.
     if ((!evidence.valid || !evidence.passed || !evidence.summary?.total) &&
-        evidence.failureClass === "syntax" && !correctionUsed && generationAttempt === 0) {
+        canAttemptSyntaxCorrection({ evidence, correctionUsed })) {
       correctionUsed = true;
       mission.ai_correction_used = true;
       mission.ai_correction_version = TEST_AUTHORING_CORRECTION_VERSION;
