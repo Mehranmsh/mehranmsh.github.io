@@ -1174,7 +1174,7 @@ test("GitHub-native AI repair uses the authenticated Worker transport and keeps 
   assert.doesNotMatch(source, /ai_patch_provider_not_configured_github_only/);
 });
 
-test("multi-file repair missions are blocked until every target has independent verification", () => {
+test("multi-file repair missions accept expanded target sets only with independent verification for every target", () => {
   assert.equal(isBoundedGithubNativeRepairMission({
     mode: "bounded_app_repair", base_sha: "a".repeat(40),
     diagnostic_verification: {
@@ -1215,9 +1215,20 @@ test("accepts bounded deterministic repair only with independent provenance for 
   const wrongPath = structuredClone(mission);
   wrongPath.diagnostic_verification.targets[1].target_path = "scripts/outside.js";
   assert.equal(isBoundedGithubNativeRepairMission(wrongPath), false);
-  const overLimit = structuredClone(mission);
-  overLimit.scope.patch_target_paths.push("scripts/c.js", "scripts/d.js", "scripts/e.js");
-  assert.equal(isBoundedGithubNativeRepairMission(overLimit), false);
+  const expanded = structuredClone(mission);
+  for (let index = 2; index < 5; index++) {
+    const path = `scripts/expanded-${index}.js`;
+    expanded.scope.patch_target_paths.push(path);
+    expanded.diagnostic_verification.targets.push({
+      target_path: path, finding_code: "standalone_debugger_statement",
+      rule_id: "remove-standalone-debugger-v1", source_sha256: String(index + 1).repeat(64)
+    });
+    expanded.findings.push({ code: "standalone_debugger_statement", targetPath: path });
+  }
+  assert.equal(isBoundedGithubNativeRepairMission(expanded), true);
+  const incompleteEvidence = structuredClone(expanded);
+  incompleteEvidence.diagnostic_verification.targets.pop();
+  assert.equal(isBoundedGithubNativeRepairMission(incompleteEvidence), false);
 });
 
 test("repair runner admits only evidence-bound create-file missions for missing local scripts", () => {
