@@ -6,7 +6,7 @@ import { join } from "node:path";
 import {
   applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission,
   buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence, attachSafeIsolatedTestOutput, normalizeNodeTestImports,
-  executeNextGithubNativeTestAuthoring, buildSyntaxCorrectionObjective, buildAssertionCorrectionObjective, shouldAttemptTestAuthoringCorrection, canAttemptBoundedTestCorrection
+  executeNextGithubNativeTestAuthoring, buildSyntaxCorrectionObjective, buildAssertionCorrectionObjective, shouldAttemptSyntaxCorrection, shouldAttemptTestAuthoringCorrection, canAttemptBoundedTestCorrection
 } from "./intelligence-github-native-test-authoring.mjs";
 
 const sha = "a".repeat(40);
@@ -250,6 +250,20 @@ test("allows one correction for the known bounded-response test fixture failure 
     failureClass: "syntax",
     stderrTail: "SyntaxError"
   }), false);
+});
+
+test("syntax correction remains available after a cross-SHA generation retry", () => {
+  const evidence = {
+    valid: false, passed: false, summary: null, failureClass: "syntax",
+    stderrTail: "scripts/example.test.mjs:50\\nSyntaxError: Unexpected token 'try'"
+  };
+  assert.equal(shouldAttemptSyntaxCorrection({ evidence, correctionUsed: false }), true,
+    "the cross-SHA request attempt counter must not consume the independent syntax-correction budget");
+  assert.equal(shouldAttemptSyntaxCorrection({ evidence, correctionUsed: true }), false,
+    "a correction already used under the current policy must never repeat");
+  assert.equal(shouldAttemptSyntaxCorrection({
+    evidence: { ...evidence, failureClass: "assertion" }, correctionUsed: false
+  }), false, "syntax correction must not mask assertion failures");
 });
 
 test("builds a bounded syntax-only correction objective without exposing arbitrary output", () => {
