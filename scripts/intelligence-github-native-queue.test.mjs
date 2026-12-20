@@ -969,6 +969,35 @@ test("same-code deterministic findings in a 240-file batch are retained without 
 });
 
 
+
+test("critical-severity findings are retained when building verified repair missions", () => {
+  const baseSha = "9".repeat(40);
+  const finding = {
+    severity: "critical", code: "custom_critical_invariant_failed",
+    targetPath: "scripts/example.mjs",
+    detail: "A critical repository invariant failed."
+  };
+  const verification = {
+    status: "confirmed", base_sha: baseSha,
+    target_path: finding.targetPath, finding_code: finding.code,
+    verification_method: "same_sha_source_identity",
+    digest: "8".repeat(64),
+    targets: [{ target_path: finding.targetPath, finding_code: finding.code,
+      source_sha256: "7".repeat(64) }]
+  };
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [finding], diagnosticVerification: verification
+  });
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(result.mission.scope.patch_target_path, finding.targetPath);
+  assert.equal(result.mission.ai_required, true);
+  assert.equal(result.mission.scope.ai_patch_allowed, true);
+  assert.equal(result.mission.findings[0].severity, "high");
+  assert.equal(result.mission.d1_required, false);
+  assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
+});
+
 test("unknown path-scoped findings enter the quota-gated generic repair lane", async () => {
   const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
   const finding = {
