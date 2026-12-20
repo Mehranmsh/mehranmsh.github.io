@@ -1090,3 +1090,42 @@ test("same-base failed repair identity blocks duplicate intake but a new base ca
     }
   }), false);
 });
+
+
+test("resolves an unknown finding only with exact same-SHA source identity and matching scanner finding", async () => {
+  const { createHash } = await import("node:crypto");
+  const { resolveConfirmedGithubNativeDiagnostic } = await import("./intelligence-github-native-tick.mjs");
+  const baseSha = "6".repeat(40);
+  const code = "custom_runtime_invariant_failed";
+  const targetPath = "scripts/example.mjs";
+  const rootCauseKey = "custom_runtime_invariant";
+  const findingCodes = [code];
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+  })).digest("hex");
+  const sourceSha256 = "d".repeat(64);
+  const taskResult = {
+    executed: true, status: "completed",
+    result: { success: true, evidence: {
+      baseSha,
+      files: [{ path: targetPath, sha256: sourceSha256 }],
+      diagnostic: { rootCauseKey, findingCodes, targetPath, severity: "high", digest },
+      verification: { status: "confirmed", checks: [{
+        path: targetPath, findingCode: code, sourceSha256,
+        verifier: "same_sha_source_identity", passed: true
+      }] }
+    } }
+  };
+  const findings = [{ code, targetPath, severity: "high", detail: "Custom invariant failed." }];
+  const result = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+  assert.equal(result?.status, "confirmed");
+  assert.equal(result?.verification_method, "same_sha_source_identity");
+  assert.equal(result?.finding_code, code);
+  const wrongHash = structuredClone(taskResult);
+  wrongHash.result.evidence.files[0].sha256 = "e".repeat(64);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(wrongHash, { baseSha, findings }), null);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings: [] }), null);
+  const wrongTarget = structuredClone(taskResult);
+  wrongTarget.result.evidence.diagnostic.targetPath = "worker.js";
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(wrongTarget, { baseSha, findings }), null);
+});
