@@ -1497,6 +1497,19 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
   }
 }
 
+/** A repair counts as processed only after a verified PR proposal exists. */
+export function isCompletedGithubNativeRepairOutcome(outcome = {}) {
+  const missionId = typeof outcome?.mission_id === "string" ? outcome.mission_id : "";
+  const targetPaths = Array.isArray(outcome?.target_paths)
+    ? outcome.target_paths
+    : (typeof outcome?.target_path === "string" ? [outcome.target_path] : []);
+  return outcome?.success === true && outcome?.proposal_created === true &&
+    /^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/.test(missionId) &&
+    targetPaths.length >= 1 && targetPaths.every(path => typeof path === "string" && path.length > 0) &&
+    typeof outcome?.pr_url === "string" &&
+    /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[1-9][0-9]*$/.test(outcome.pr_url);
+}
+
 export function buildGithubNativeRepairRunnerResult(reconciliation = {}, outcome = {}) {
   const safeReconciliation = reconciliation && typeof reconciliation === "object" && !Array.isArray(reconciliation)
     ? reconciliation : {};
@@ -1518,7 +1531,7 @@ if (process.argv[1]?.endsWith("intelligence-github-native-repair-runner.mjs")) {
     const outcome = await executeNextGithubNativeRepair({
       baseSha, runId: process.env.GITHUB_RUN_ID || "",
     });
-    if (outcome?.success === true) {
+    if (isCompletedGithubNativeRepairOutcome(outcome)) {
       completed.push({
         mission_id: outcome.mission_id,
         mode: outcome.mode,
