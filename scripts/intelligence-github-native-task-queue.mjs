@@ -123,6 +123,7 @@ function validatePayload(actionType, payload) {
     }
     if (deterministicFinding && payload.diagnostic.severity !== "medium") return "invalid_deterministic_finding_severity";
     const genericFinding = payload.diagnostic.findingCodes.length === 1 &&
+      typeof payload.diagnostic.targetPath === "string" &&
       !syntaxFinding && !jsonFinding && !importFinding && !deterministicFinding &&
       !htmlCssFinding && !htmlControlFinding &&
       typeof payload.diagnostic.findingCodes[0] === "string" &&
