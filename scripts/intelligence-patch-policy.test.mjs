@@ -110,7 +110,7 @@ test("AI repair covers Intelligence modules while retaining test and trust-bound
     assert.equal(isAllowedAIPatchTarget(path), false, path);
   }
   for (const path of [
-    "scripts/intelligence-agent.mjs",     "src/example.js", "src/nested/module.mjs", "pages/home.js",
+    "src/example.js", "src/nested/module.mjs", "pages/home.js",
     "components/card.js", "modules/core.py", "social/feed.js",
     "nexus/runtime.mjs", "ai/agent.js", "music-studio/player.js",
     "studio/editor.js", "assets/js/app.js", "public/js/app.js",
@@ -152,6 +152,9 @@ test("all safe Intelligence orchestration modules are eligible while core trust 
     assert.equal(isAllowedPatchPath(path), true, path);
   }
   for (const path of [
+    "scripts/intelligence-agent.mjs",
+    "scripts/intelligence-capabilities.mjs",
+    "scripts/intelligence-self-improvement.mjs",
     "scripts/intelligence-patch-policy.mjs",
     "scripts/intelligence-patch-apply.mjs",
     "scripts/intelligence-patch-artifact.mjs",
