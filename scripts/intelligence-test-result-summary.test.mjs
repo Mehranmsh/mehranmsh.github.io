@@ -44,7 +44,7 @@ test("preserves bounded TAP failure diagnostics for root-cause analysis",()=>{
     "  code: 'ERR_ASSERTION'","  operator: 'strictEqual'","  ...",
     "# tests 2","# suites 0","# pass 1","# fail 1","# cancelled 0",
     "# skipped 0","# todo 0","# duration_ms 12.5",""
-  ].join("\\n");
+  ].join("\n");
   const r=summarizeIntelligenceTestOutput({stdout:output,exitCode:1});
   assert.equal(r.valid,true);
   assert.deepEqual(r.failureDetails,[{
@@ -62,7 +62,7 @@ test("redacts credentials from preserved TAP failure diagnostics",()=>{
     "  code: 'ERR_ASSERTION'","  ...",
     "# tests 1","# suites 0","# pass 0","# fail 1","# cancelled 0",
     "# skipped 0","# todo 0","# duration_ms 1",""
-  ].join("\\n");
+  ].join("\n");
   const r=summarizeIntelligenceTestOutput({stdout:output,exitCode:1});
   assert.equal(r.valid,true);
   assert.equal(r.failureDetails[0].error,"request failed token=[redacted]");
