@@ -533,12 +533,11 @@ test("deterministic diagnostic inspection verifies all 240 targets and rejects 2
   assert.equal(result.success, true);
   assert.equal(result.evidence.verification.checks.length, 240);
   assert.ok(result.evidence.verification.checks.every(check => check.passed && check.matchedCount === 1));
-  const tooMany = makeTask({ action_type: "diagnostic_finding_inspection",
+  assert.throws(() => makeTask({ action_type: "diagnostic_finding_inspection",
     payload: { paths: [...targetPaths, "scripts/batch-240.mjs"], diagnostic: {
       rootCauseKey: "standalone_debugger_statement",
       findingCodes: ["standalone_debugger_statement"], severity: "medium",
       targetPaths: [...targetPaths, "scripts/batch-240.mjs"], digest: "d".repeat(64)
     }}
-  });
-  assert.equal(executeGithubNativeTask(tooMany).evidence.verification.status, "inconclusive");
+  }), /invalid_diagnostic_finding_payload/);
 }));
