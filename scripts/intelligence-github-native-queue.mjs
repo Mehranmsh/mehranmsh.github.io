@@ -181,7 +181,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     single_standalone_console_warn: "remove-standalone-console-warn-v1",
     single_standalone_console_error: "remove-standalone-console-error-v1"
   };
-  const batchCode = actionable.length >= 2 && actionable.length <= 4 &&
+  const batchCode = actionable.length >= 2 && actionable.length <= 240 &&
     actionable.every(item => item.code === actionable[0].code) &&
     new Set(actionable.map(item => item.targetPath)).size === actionable.length &&
     actionable.every(item => classifyGithubNativeFinding(item).lane === "deterministic" &&
@@ -287,7 +287,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   // when earlier, non-repairable findings precede it in the diagnostic list.
   const missionFindingItems = selected
     ? [selected, ...actionable.filter(item => item !== selected).slice(0, 4)]
-    : actionable.slice(0, 5);
+    : actionable.slice(0, batchRuleId ? 240 : 5);
 
   const mission = {
     schema_version: 1,
