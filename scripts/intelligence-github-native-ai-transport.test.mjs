@@ -410,7 +410,8 @@ test("test-authoring lane rejects production targets and ordinary repair rejects
 
 test("safe Worker diagnostics retain diff structure without leaking generated content", () => {
   const diagnostic = safeWorkerDiagnostic({
-    stage: "generated_diff_validation",
+    stage: "generated_test_contract",
+    reason: "static_source_read_contract_required",
     canonicalizerApplied: false,
     shape: {
       reason: "path_mismatch", lineCount: 9, exactPath: false,
@@ -425,6 +426,7 @@ test("safe Worker diagnostics retain diff structure without leaking generated co
     thirdLineLooksLikeHunk: true, additions: 5, deletions: 0,
     contexts: 0, blankPayloadLines: 1, metadataLines: 0, unprefixedPayloadLines: 1
   });
+  assert.equal(diagnostic.reason, "static_source_read_contract_required");
   assert.equal(diagnostic.canonicalizerApplied, false);
   assert.doesNotMatch(JSON.stringify(diagnostic), /PRIVATE_CONTENT_MUST_NOT_ESCAPE|SECRET_RESPONSE_MUST_NOT_ESCAPE|rawDiff/);
 });
