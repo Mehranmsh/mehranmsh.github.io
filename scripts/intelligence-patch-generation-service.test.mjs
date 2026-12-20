@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, generateCreateFileArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff, validateGeneratedTestContent } from "./intelligence-patch-generation-service.mjs";
+import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, generateCreateFileArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff, validateGeneratedTestContent, buildNewTestFilePrompt } from "./intelligence-patch-generation-service.mjs";
 import { buildPatchGenerationPrompt, MAX_PATCH_GENERATION_INPUT_CHARS, PATCH_GENERATION_POLICY } from "./intelligence-patch-generation.mjs";
 import { planIntelligenceAIBudget } from "./intelligence-ai-budget-policy.mjs";
 
@@ -279,12 +279,12 @@ test("test-authoring prompt requires explicit node:test imports and forbids impl
 });
 
 test("non-exporting test-authoring prompt gives the exact static source-read contract", () => {
-  const prompt = buildPatchGenerationPrompt({
+  const prompt = buildNewTestFilePrompt({
     baseSha,
     objective: "Add static source-contract tests for a CLI module",
     source: "const cliMode = true;\\n",
-    targetPath: "scripts/example.test.mjs",
-    testAuthoring: true
+    sourcePath: "scripts/example.mjs",
+    targetPath: "scripts/example.test.mjs"
   });
   assert.equal(prompt.ok, true);
   assert.ok(prompt.system.includes('import { readFileSync } from "node:fs";'));
