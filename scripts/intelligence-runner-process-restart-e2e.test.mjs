@@ -134,6 +134,7 @@ test("the production runner process restarts after a durable checkpoint and comp
       cwd: root, env: { ...commonEnv, MOCK_PHASE: "restart-from-checkpoint" },
       encoding: "utf8", timeout: 30000, maxBuffer: 2 * 1024 * 1024
     });
+    console.error("[runner-process-restart-e2e-debug] " + JSON.stringify({ secondStatus: second.status, secondSignal: second.signal, secondError: second.error?.message || null, persisted: JSON.parse(readFileSync(statePath, "utf8")), stdout: second.stdout.slice(-12000), stderr: second.stderr.slice(-12000) }));
     assert.equal(second.status, 0, "restarted production runner must finish; stderr: " + second.stderr);
     persisted = JSON.parse(readFileSync(statePath, "utf8"));
     assert.equal(persisted.healthCalls, 1, "restart must reuse the checkpoint instead of repeating the action");
