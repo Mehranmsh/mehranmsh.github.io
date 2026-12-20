@@ -82,7 +82,7 @@
       "targetPath": "scripts/intelligence-github-native-tick.mjs"
     }
   ],
-  "status": "queued",
+  "status": "failed",
   "d1_required": false,
   "ai_required": false,
   "last_deferred_failure": {
@@ -101,5 +101,15 @@
       "test_failure_class": "test_failure_unclassified"
     },
     "recorded_at": "2026-12-20T15:42:57.810Z"
+  },
+  "outcome": {
+    "success": false,
+    "mission_id": "301da3f8-2774-4880-b82f-ae1839b522a2",
+    "mode": "github_native_deterministic_repair",
+    "d1_required": false,
+    "ai_required": false,
+    "error": "isolated_repository_tests_not_verified_pass:{\"exitCode\":1,\"spawnError\":null,\"spawnErrorMessage\":\"\",\"spawnErrorPath\":\"\",\"spawnErrorSyscall\":\"\",\"signal\":null,\"valid\":true,\"passed\":false,\"summary\":{\"total\":1602,\"suites\":0,\"passed\":1601,\"failed\":1,\"cancelled\":0,\"skipped\":0,\"todo\":0},\"failureClass\":\"test_failure_unclassified\",\"failedTests\":[\"the production runner process restarts after a durable checkpoint and completes without repeating the action\"],\"stderrTail\":\"\",\"stdoutTail\":\"deployment watches the autonomous self-improvement runtime module\\n  ---\\n  duration_ms: 0.724808\\n  type: 'test'\\n  ...\\n# Subtest: self-repair planner runs once per chain and skips bounded continuation ticks\\nok 1601 - self-repair planner runs once per chain and skips bounded continuation ticks\\n  ---\\n  duration_ms: 0.21352\\n  type: 'test'\\n  ...\\n# Subtest: one-time runner recovery workflow uses supported permissions and stays branch-scoped\\nok 1602 - one-time runner recovery workflow uses supported permissions",
+    "started_at": "2026-12-20T16:25:03.393Z",
+    "finished_at": "2026-12-20T16:31:37.874Z"
   }
 }
