@@ -129,6 +129,7 @@ function safeFailureEvidence(mission) {
           failureClass: typeof parsed.failureClass === "string" ? parsed.failureClass : null,
           summary: parsed.summary && typeof parsed.summary === "object" ? parsed.summary : null,
           failedTests: Array.isArray(parsed.failedTests) ? parsed.failedTests.slice(0, 8) : [],
+          failureDetails: Array.isArray(parsed.failureDetails) ? parsed.failureDetails.slice(0, 8) : [],
           stderrTail: typeof parsed.stderrTail === "string" ? parsed.stderrTail : "",
           stdoutTail: typeof parsed.stdoutTail === "string" ? parsed.stdoutTail : ""
         };
@@ -159,9 +160,20 @@ function safeFailureEvidence(mission) {
       : (!isAllowedInspectionPath(targetPath) || !isAllowedPatchPath(targetPath))
         ? "invalid_or_unknown" : "valid_non_test_source";
   // Test names and raw output may contain private data. Expose only bounded taxonomy and counts.
-  const validatedTestTargetPath = typeof mission?.scope?.test_target_path === "string" &&
+  // Repair-suite failures may record the failing test location inside bounded
+  // runner diagnostics even when the mission scope only names the source patch.
+  // Extract only a repository-relative allowlisted test path; never expose raw output.
+  const embeddedTestTargetPath = Array.isArray(embeddedFailure?.failureDetails)
+    ? embeddedFailure.failureDetails.map(item => {
+        const diagnostic = typeof item?.diagnostic === "string" ? item.diagnostic : "";
+        const match = /location:\s*['"](?:\/[^'"]*\/)?(scripts\/[A-Za-z0-9_./-]+\.test\.(?:mjs|js)):\d+:\d+/.exec(diagnostic);
+        return match?.[1] || null;
+      }).find(path => typeof path === "string" && isAllowedTestAuthoringTarget(path))
+    : null;
+  const scopedTestTargetPath = typeof mission?.scope?.test_target_path === "string" &&
     isAllowedTestAuthoringTarget(mission.scope.test_target_path)
     ? mission.scope.test_target_path : null;
+  const validatedTestTargetPath = scopedTestTargetPath || embeddedTestTargetPath || null;
   const isolatedTestFailure = isolatedFailureClass ? {
     failureClass: isolatedFailureClass,
     exitCode: Number.isInteger(isolated.exitCode) ? isolated.exitCode : 1,
