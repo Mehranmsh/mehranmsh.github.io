@@ -1129,3 +1129,37 @@ test("resolves an unknown finding only with exact same-SHA source identity and m
   wrongTarget.result.evidence.diagnostic.targetPath = "worker.js";
   assert.equal(resolveConfirmedGithubNativeDiagnostic(wrongTarget, { baseSha, findings }), null);
 });
+
+
+test("exact repair-test triage distinguishes a resolved historical failure from a reproducible one", async () => {
+  const { resolveConfirmedGithubNativeDiagnostic } = await import("./intelligence-github-native-tick.mjs");
+  const baseSha = "f".repeat(40);
+  const testTargetPath = "scripts/example.test.mjs";
+  const rootCauseKey = "repair_test_verification";
+  const failureCodes = ["isolated_repair_tests_failed"];
+  const digest = (await import("node:crypto")).createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, testTargetPath, failureCodes
+  })).digest("hex");
+  const makeResult = status => ({
+    executed: true, status: "completed", result: { success: true, evidence: {
+      baseSha,
+      diagnostic: { rootCauseKey, failureCodes, findingCodes: ["recent_github_native_mission_failure"],
+        severity: "medium", digest, testTargetPath },
+      verification: { status, checks: [{ path: testTargetPath, exitCode: status === "not_reproduced" ? 0 : 1,
+        failureClass: "assertion" }] }
+    } }
+  });
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(makeResult("not_reproduced"), { baseSha })?.status, "not_reproduced");
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(makeResult("test_failure_reproduced"), { baseSha })?.status, "test_failure_reproduced");
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(makeResult("not_reproduced"), { baseSha: "e".repeat(40) }), null);
+});
+
+
+test("bounded repair workflow gives exact repair-test triage priority over risk-only tasks", () => {
+  const workflow = readFileSync(".github/workflows/intelligence-github-native-bounded-repair.yml", "utf8");
+  assert.match(workflow, /repair_failure_triage_task_id/);
+  assert.match(workflow, /repair_failure_triage_status/);
+  assert.match(workflow, /const triagePending = typeof triageId === "string"/);
+  assert.match(workflow, /triagePending \? triageId/);
+  assert.match(workflow, /!triagePending && !genericPending/);
+});

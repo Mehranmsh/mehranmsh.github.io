@@ -129,6 +129,7 @@ function safeFailureEvidence(mission) {
           failureClass: typeof parsed.failureClass === "string" ? parsed.failureClass : null,
           summary: parsed.summary && typeof parsed.summary === "object" ? parsed.summary : null,
           failedTests: Array.isArray(parsed.failedTests) ? parsed.failedTests.slice(0, 8) : [],
+          failureDetails: Array.isArray(parsed.failureDetails) ? parsed.failureDetails.slice(0, 8) : [],
           stderrTail: typeof parsed.stderrTail === "string" ? parsed.stderrTail : "",
           stdoutTail: typeof parsed.stdoutTail === "string" ? parsed.stdoutTail : ""
         };
@@ -159,9 +160,22 @@ function safeFailureEvidence(mission) {
       : (!isAllowedInspectionPath(targetPath) || !isAllowedPatchPath(targetPath))
         ? "invalid_or_unknown" : "valid_non_test_source";
   // Test names and raw output may contain private data. Expose only bounded taxonomy and counts.
-  const validatedTestTargetPath = typeof mission?.scope?.test_target_path === "string" &&
+  // Repair-suite failures may record the failing test location inside bounded
+  // runner diagnostics even when the mission scope only names the source patch.
+  // Extract only a repository-relative allowlisted test path; never expose raw output.
+  const failureDetails = Array.isArray(isolated?.failureDetails)
+    ? isolated.failureDetails : embeddedFailure?.failureDetails;
+  const embeddedTestTargetPath = Array.isArray(failureDetails)
+    ? failureDetails.map(item => {
+        const diagnostic = typeof item?.diagnostic === "string" ? item.diagnostic : "";
+        const match = /location:\s*['"](?:\/[^'"]*\/)?(scripts\/[A-Za-z0-9_./-]+\.test\.(?:mjs|js)):\d+:\d+/.exec(diagnostic);
+        return match?.[1] || null;
+      }).find(path => typeof path === "string" && isAllowedTestAuthoringTarget(path))
+    : null;
+  const scopedTestTargetPath = typeof mission?.scope?.test_target_path === "string" &&
     isAllowedTestAuthoringTarget(mission.scope.test_target_path)
     ? mission.scope.test_target_path : null;
+  const validatedTestTargetPath = scopedTestTargetPath || embeddedTestTargetPath || null;
   const isolatedTestFailure = isolatedFailureClass ? {
     failureClass: isolatedFailureClass,
     exitCode: Number.isInteger(isolated.exitCode) ? isolated.exitCode : 1,
@@ -263,8 +277,11 @@ export function analyzeRecentGithubNativeFailures(records, {
         code: "recent_github_native_mission_failure",
         failureCode,
         ...(evidence.repairTargetPath ? { targetPath: evidence.repairTargetPath, targetKind: "source" } : {}),
-        ...(failureCode === "isolated_test_authoring_failed" && evidence.testTargetPath
-          ? { testTargetPath: evidence.testTargetPath, testTargetKind: "test" } : {}),
+        ...(failureCode === "isolated_test_authoring_failed" ||
+            failureCode === "isolated_repair_tests_failed"
+          ? (evidence.testTargetPath
+            ? { testTargetPath: evidence.testTargetPath, testTargetKind: "test" } : {})
+          : {}),
         detail: id + targetHint + ": " + failureCode + evidenceHint
       });
     }

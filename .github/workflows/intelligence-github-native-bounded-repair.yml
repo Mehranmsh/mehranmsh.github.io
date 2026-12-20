@@ -172,6 +172,10 @@ jobs:
           const result = JSON.parse(readFileSync(process.argv[2], "utf8"));
           const genericId = result.task_ids?.[0];
           const genericStatus = result.statuses?.[0];
+          const triageId = result.repair_failure_triage_task_id;
+          const triageStatus = result.repair_failure_triage_status;
+          const triagePending = typeof triageId === "string" &&
+            ["queued", "leased", "completed"].includes(triageStatus);
           const riskIds = result.operational_risk_task_ids || [];
           const riskStatuses = result.operational_risk_statuses || [];
           const queuedRiskIndex = riskStatuses.findIndex(status => status === "queued");
@@ -181,17 +185,16 @@ jobs:
             : leasedRiskIndex >= 0 ? leasedRiskIndex : completedRiskIndex;
           const riskId = selectedRiskIndex >= 0 ? riskIds[selectedRiskIndex] : undefined;
           const riskStatus = selectedRiskIndex >= 0 ? riskStatuses[selectedRiskIndex] : undefined;
-          // Confirmed source-finding inspections feed the repair runner, so they
-          // take priority over read-only legacy-risk inspections. Risk tasks still
-          // progress whenever no actionable generic task is pending.
+          // Exact failed-test reproduction takes priority so read-only risk
+          // inspections cannot consume the one task execution slot and starve triage.
           const genericPending = typeof genericId === "string" &&
             ["queued", "leased", "completed"].includes(genericStatus);
-          const useRiskTask = !genericPending && (
+          const useRiskTask = !triagePending && !genericPending && (
             queuedRiskIndex >= 0 || leasedRiskIndex >= 0 ||
             (typeof genericId !== "string" && completedRiskIndex >= 0)
           );
-          const id = useRiskTask ? riskId : genericId;
-          const status = useRiskTask ? riskStatus : genericStatus;
+          const id = triagePending ? triageId : useRiskTask ? riskId : genericId;
+          const status = triagePending ? triageStatus : useRiskTask ? riskStatus : genericStatus;
           if (typeof id === "string" && ["queued", "leased", "completed"].includes(status)) {
             process.stdout.write(JSON.stringify({ id, status }));
           }

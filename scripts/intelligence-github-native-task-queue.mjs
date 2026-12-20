@@ -69,7 +69,8 @@ function validatePayload(actionType, payload) {
         !payload.diagnostic.findingCodes.every(code => /^[a-z0-9_:-]{1,100}$/.test(code)) ||
         (payload.diagnostic.failureCodes !== undefined && (!Array.isArray(payload.diagnostic.failureCodes) ||
           payload.diagnostic.failureCodes.length < 1 || payload.diagnostic.failureCodes.length > 5 ||
-          !payload.diagnostic.failureCodes.every(code => code === "isolated_test_authoring_failed"))) ||
+          !payload.diagnostic.failureCodes.every(code =>
+            ["isolated_test_authoring_failed", "isolated_repair_tests_failed"].includes(code)))) ||
         !["critical", "high", "medium", "low", "info"].includes(payload.diagnostic.severity) ||
         !/^[a-f0-9]{64}$/.test(payload.diagnostic.digest || "")) return "invalid_diagnostic_finding_payload";
     const htmlCssFindingCodes = new Set(["css_asset_target_missing", "html_media_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid"]);
@@ -189,7 +190,8 @@ function validatePayload(actionType, payload) {
     if (htmlCssFinding && ["referenceSource", "referenceTag", "referenceAttribute"].some(key =>
         payload.diagnostic[key] !== undefined && (typeof payload.diagnostic[key] !== "string" || payload.diagnostic[key].length > 240))) return "invalid_reference_metadata";
     if (payload.diagnostic.testTargetPath !== undefined &&
-        (!payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") ||
+        (!payload.diagnostic.failureCodes?.some(code =>
+           ["isolated_test_authoring_failed", "isolated_repair_tests_failed"].includes(code)) ||
          typeof payload.diagnostic.testTargetPath !== "string" ||
          !/^scripts\/[A-Za-z0-9_./-]{1,180}\.test\.(?:mjs|js)$/.test(payload.diagnostic.testTargetPath) ||
          (payload.diagnostic.sourceTargetPath === undefined &&
@@ -200,7 +202,8 @@ function validatePayload(actionType, payload) {
          !/^scripts\/[A-Za-z0-9_./-]{1,180}\.(?:mjs|js|cjs)$/.test(payload.diagnostic.sourceTargetPath) ||
          /\.test\.(?:mjs|js|cjs)$/.test(payload.diagnostic.sourceTargetPath) ||
          payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.sourceTargetPath)) return "invalid_exact_test_source_target_path";
-    if (payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") &&
+    if (payload.diagnostic.failureCodes?.some(code =>
+        ["isolated_test_authoring_failed", "isolated_repair_tests_failed"].includes(code)) &&
         payload.diagnostic.testTargetPath === undefined) return "missing_exact_test_target_path";
     return null;
   }
