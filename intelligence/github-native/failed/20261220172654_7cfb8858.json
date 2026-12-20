@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "id": "7cfb8858-be6a-4af5-8c42-1743eaa2f57c",
+  "source": "github_native_self_repair",
+  "created_at": "2026-12-20T17:26:54.703Z",
+  "base_sha": "6901d373e182f1317ee347116a5bae74957dcd2f",
+  "run_id": "50656526420",
+  "objective": "Remove the single confirmed standalone console.warn statement.",
+  "mode": "bounded_app_repair",
+  "scope": {
+    "allowed_actions": [
+      "inspect_repository",
+      "repository_quality_check",
+      "source_security_audit",
+      "run_repository_tests",
+      "propose_code_patch"
+    ],
+    "patch_target_path": "scripts/intelligence-github-native-tick.mjs",
+    "deterministic_rule_id": "remove-standalone-console-warn-v1",
+    "forbidden": [
+      "direct_source_writes",
+      "production_patch_application",
+      "unisolated_branch_creation",
+      "unverified_pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "credential_or_token_output",
+      "wallet_data_access",
+      "wallet_operations",
+      "financial_operations",
+      "arbitrary_shell",
+      "changes_to_production_state",
+      "ai_inference"
+    ],
+    "inspect_paths": [
+      "scripts/intelligence-github-native-tick.mjs"
+    ]
+  },
+  "repairability": {
+    "total": 1,
+    "deterministic": 1,
+    "ai_assisted": 0,
+    "create_file": 0,
+    "manual_review": 0,
+    "blocked": 0,
+    "findings": [
+      {
+        "code": "single_standalone_console_warn",
+        "lane": "deterministic",
+        "automated": true,
+        "reason": "allowlisted_single_source_cleanup"
+      }
+    ]
+  },
+  "diagnostic_verification": {
+    "status": "confirmed",
+    "base_sha": "6901d373e182f1317ee347116a5bae74957dcd2f",
+    "target_path": "scripts/intelligence-github-native-tick.mjs",
+    "finding_code": "single_standalone_console_warn",
+    "digest": "268bf8bc195738285872661ae7d0ea616dcac370b2d475683eabb83adcca51db",
+    "targets": [
+      {
+        "target_path": "scripts/intelligence-github-native-tick.mjs",
+        "finding_code": "single_standalone_console_warn",
+        "rule_id": "remove-standalone-console-warn-v1",
+        "source_sha256": "22a0d8fa9c9bb4b26098c5ba2fc35ad3aa2b9e3566cb75417aa21d68b6002bf4"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "repairability": {
+        "code": "single_standalone_console_warn",
+        "lane": "deterministic",
+        "automated": true,
+        "reason": "allowlisted_single_source_cleanup"
+      },
+      "severity": "medium",
+      "code": "single_standalone_console_warn",
+      "detail": "One simple standalone console.warn statement detected.",
+      "targetPath": "scripts/intelligence-github-native-tick.mjs"
+    }
+  ],
+  "status": "failed",
+  "d1_required": false,
+  "ai_required": false,
+  "outcome": {
+    "success": false,
+    "mission_id": "7cfb8858-be6a-4af5-8c42-1743eaa2f57c",
+    "mode": "github_native_deterministic_repair",
+    "d1_required": false,
+    "ai_required": false,
+    "error": "isolated_repository_tests_not_verified_pass:{\"exitCode\":1,\"spawnError\":null,\"spawnErrorMessage\":\"\",\"spawnErrorPath\":\"\",\"spawnErrorSyscall\":\"\",\"signal\":null,\"valid\":true,\"passed\":false,\"summary\":{\"total\":1603,\"suites\":0,\"passed\":1602,\"failed\":1,\"cancelled\":0,\"skipped\":0,\"todo\":0},\"failureClass\":\"test_failure_unclassified\",\"failedTests\":[\"the production runner process restarts after a durable checkpoint and completes without repeating the action\"],\"stderrTail\":\"\",\"stdoutTail\":\"nded patch targets cover safe application modules but reject private and deployment paths\\n  ---\\n  duration_ms: 0.403454\\n  type: 'test'\\n  ...\\n# Subtest: active quarantine records are excluded from task selection and the atomic claim update\\nok 1579 - active quarantine records are excluded from task selection and the atomic claim update\\n  ---\\n  duration_ms: 0.236983\\n  type: 'test'\\n  ...\\n# Subtest: automatic self-repair uses the immutable runner SHA before remote GitHub lookup\\nok 1580 - automatic self-repai",
+    "started_at": "2026-12-20T17:27:04.471Z",
+    "finished_at": "2026-12-20T17:27:20.168Z"
+  }
+}
