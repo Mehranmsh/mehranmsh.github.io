@@ -668,7 +668,7 @@ function validateRepairCheckpoint(entry, checkpoint) {
       (typeof entry.mission?.base_sha === "string" && checkpoint.base_sha !== entry.mission.base_sha) ||
       !/^[a-f0-9]{40}$/.test(String(checkpoint.branch_commit_sha || "")) ||
       !Array.isArray(checkpoint.target_paths) || checkpoint.target_paths.length < 1 ||
-      checkpoint.target_paths.length > 4 ||
+      checkpoint.target_paths.length > 240 ||
       !checkpoint.target_paths.every(path => isAllowedGithubNativeRepairTarget(path, entry.mission?.diagnostic_verification?.finding_code)) ||
       (Array.isArray(entry.mission?.scope?.patch_target_paths) &&
         (checkpoint.target_paths.length !== entry.mission.scope.patch_target_paths.length ||
@@ -752,7 +752,7 @@ export function validateRepairCommitEvidence({ baseSha, commitSha, parentShas, c
       !/^[a-f0-9]{40}$/.test(String(commitSha || "")) || commitSha === baseSha ||
       !Array.isArray(parentShas) || parentShas.length !== 1 ||
       parentShas[0] !== baseSha ||
-      expected.length < 1 || expected.length > 4 ||
+      expected.length < 1 || expected.length > 240 ||
       new Set(expected).size !== expected.length ||
       changed.length !== expected.length ||
       new Set(changed).size !== changed.length ||
@@ -945,7 +945,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
   const boundedCandidates = queuedEntries
     .filter(entry => isBoundedGithubNativeRepairMission(entry.mission) &&
       (Array.isArray(entry.mission.scope?.patch_target_paths)
-        ? entry.mission.scope.patch_target_paths.length >= 1 && entry.mission.scope.patch_target_paths.length <= 4 && entry.mission.scope.patch_target_paths.every(path => isAllowedGithubNativeRepairTarget(path, entry.mission.diagnostic_verification?.finding_code))
+        ? entry.mission.scope.patch_target_paths.length >= 1 && entry.mission.scope.patch_target_paths.length <= 240 && entry.mission.scope.patch_target_paths.every(path => isAllowedGithubNativeRepairTarget(path, entry.mission.diagnostic_verification?.finding_code))
         : isAllowedGithubNativeRepairTarget(entry.mission.scope?.patch_target_path, entry.mission.diagnostic_verification?.finding_code)));
   // Stale bounded missions have already been retired; only current-base
   // executable repair missions can remain eligible here.
@@ -967,10 +967,10 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     if (mission.base_sha !== baseSha) throw new Error("stale_mission_base_sha");
     const targetPaths = Array.isArray(mission.scope?.patch_target_paths)
       ? mission.scope.patch_target_paths : [mission.scope?.patch_target_path];
-    if (!Array.isArray(targetPaths) || targetPaths.length < 1 || targetPaths.length > 4 ||
+    if (!Array.isArray(targetPaths) || targetPaths.length < 1 || targetPaths.length > 240 ||
         new Set(targetPaths).size !== targetPaths.length ||
         !targetPaths.every(path => isAllowedGithubNativeRepairTarget(path, mission.diagnostic_verification?.finding_code))) {
-      throw new Error("repair_requires_one_to_four_allowlisted_target_paths");
+      throw new Error("repair_requires_one_to_240_allowlisted_target_paths");
     }
     const targetPath = targetPaths[0];
     const createFileOperation = mission.scope?.operation === "create_file";
