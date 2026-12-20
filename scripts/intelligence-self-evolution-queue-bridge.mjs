@@ -20,6 +20,7 @@ const TRANSIENT_RETRY_CODES = new Set([
   // final serialization may be retried once on a newer immutable base, without
   // reopening quota/authentication failures or retrying the same SHA.
   "model_output_not_json",
+  "generated_test_contract_invalid",
   "ai_provider_error",
   "ai_worker_unreachable",
   // A generated test can fail because the implementation or test contract
