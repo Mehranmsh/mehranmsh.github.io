@@ -5,9 +5,9 @@
   "risk_code": "legacy_worker_scheduled_handler_d1_dependency",
   "source_path": "worker.js",
   "first_seen_at": "2026-12-19T18:28:18.263Z",
-  "last_seen_at": "2026-12-20T20:15:54.412Z",
-  "occurrences": 19,
-  "latest_base_sha": "f101571274d27a7795abfffadf9f626c57740778",
+  "last_seen_at": "2026-12-20T20:27:11.546Z",
+  "occurrences": 20,
+  "latest_base_sha": "73b913144330bd730e6e754a9b5a10b962eace2b",
   "evidence": [
     {
       "base_sha": "ddb5266bce360ea755642b4a6b593865df9c71bb",
@@ -192,6 +192,16 @@
     {
       "base_sha": "f101571274d27a7795abfffadf9f626c57740778",
       "observed_at": "2026-12-20T20:15:54.412Z",
+      "confirmed_d1_use": false,
+      "scheduling_disabled": true,
+      "trigger_activation_unknown": true,
+      "schedule": [],
+      "handler_modes": [],
+      "detail": "The legacy scheduled Worker handler still contains D1-backed operations, although its in-code guard currently disables execution."
+    },
+    {
+      "base_sha": "73b913144330bd730e6e754a9b5a10b962eace2b",
+      "observed_at": "2026-12-20T20:27:11.546Z",
       "confirmed_d1_use": false,
       "scheduling_disabled": true,
       "trigger_activation_unknown": true,
