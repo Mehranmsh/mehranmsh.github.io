@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "id": "ea7daf37-4a7c-4782-92d1-d6e9ff001ca2",
+  "source": "github_native_self_repair",
+  "created_at": "2026-12-20T17:37:29.968Z",
+  "base_sha": "37d00af4a80271a66ca8cf23ad3342bf75e916bd",
+  "run_id": "50657679217",
+  "objective": "Remove the single confirmed standalone console.warn statement.",
+  "mode": "bounded_app_repair",
+  "scope": {
+    "allowed_actions": [
+      "inspect_repository",
+      "repository_quality_check",
+      "source_security_audit",
+      "run_repository_tests",
+      "propose_code_patch"
+    ],
+    "patch_target_path": "scripts/intelligence-github-native-tick.mjs",
+    "deterministic_rule_id": "remove-standalone-console-warn-v1",
+    "forbidden": [
+      "direct_source_writes",
+      "production_patch_application",
+      "unisolated_branch_creation",
+      "unverified_pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "credential_or_token_output",
+      "wallet_data_access",
+      "wallet_operations",
+      "financial_operations",
+      "arbitrary_shell",
+      "changes_to_production_state",
+      "ai_inference"
+    ],
+    "inspect_paths": [
+      "scripts/intelligence-github-native-tick.mjs"
+    ]
+  },
+  "repairability": {
+    "total": 1,
+    "deterministic": 1,
+    "ai_assisted": 0,
+    "create_file": 0,
+    "manual_review": 0,
+    "blocked": 0,
+    "findings": [
+      {
+        "code": "single_standalone_console_warn",
+        "lane": "deterministic",
+        "automated": true,
+        "reason": "allowlisted_single_source_cleanup"
+      }
+    ]
+  },
+  "diagnostic_verification": {
+    "status": "confirmed",
+    "base_sha": "37d00af4a80271a66ca8cf23ad3342bf75e916bd",
+    "target_path": "scripts/intelligence-github-native-tick.mjs",
+    "finding_code": "single_standalone_console_warn",
+    "digest": "988a1b1e7eef83cd778d41c7813432254efeade9472e83d15d83eda3b1477721",
+    "targets": [
+      {
+        "target_path": "scripts/intelligence-github-native-tick.mjs",
+        "finding_code": "single_standalone_console_warn",
+        "rule_id": "remove-standalone-console-warn-v1",
+        "source_sha256": "22a0d8fa9c9bb4b26098c5ba2fc35ad3aa2b9e3566cb75417aa21d68b6002bf4"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "repairability": {
+        "code": "single_standalone_console_warn",
+        "lane": "deterministic",
+        "automated": true,
+        "reason": "allowlisted_single_source_cleanup"
+      },
+      "severity": "medium",
+      "code": "single_standalone_console_warn",
+      "detail": "One simple standalone console.warn statement detected.",
+      "targetPath": "scripts/intelligence-github-native-tick.mjs"
+    }
+  ],
+  "status": "failed",
+  "d1_required": false,
+  "ai_required": false,
+  "outcome": {
+    "success": false,
+    "mission_id": "ea7daf37-4a7c-4782-92d1-d6e9ff001ca2",
+    "mode": "github_native_deterministic_repair",
+    "d1_required": false,
+    "ai_required": false,
+    "error": "isolated_repository_tests_not_verified_pass:{\"exitCode\":1,\"spawnError\":null,\"spawnErrorMessage\":\"\",\"spawnErrorPath\":\"\",\"spawnErrorSyscall\":\"\",\"signal\":null,\"valid\":true,\"passed\":false,\"summary\":{\"total\":1604,\"suites\":0,\"passed\":1603,\"failed\":1,\"cancelled\":0,\"skipped\":0,\"todo\":0},\"failureClass\":\"test_failure_unclassified\",\"failedTests\":[\"the production runner process restarts after a durable checkpoint and completes without repeating the action\"],\"failureDetails\":[{\"test\":\"the production runner process restarts after a durable checkpoint and completes without repeating the action\",\"failureType\":\"testCodeFailure\",\"code\":\"ERR_ASSERTION\",\"operator\":\"strictEqual\",\"error\":\"|-\",\"diagnostic\":\"duration_ms: 68.960477 type: 'test' location: '/workspace/scripts/intelligence-runner-process-restart-e2e.test.mjs:88:1' failureType: 'testCodeFailure' error: |- first runner process must stop immediately after durable checkpoint persistence; stderr: fatal: not a git repository: (null) node:internal/error",
+    "failure_stage": "isolated_docker_tests",
+    "failure_command": "docker",
+    "failure_diagnostic": {
+      "stage": "isolated_docker_tests",
+      "command": "docker",
+      "timeout_ms": 900000,
+      "spawn_error_code": null,
+      "spawn_error_name": null,
+      "signal": null,
+      "exit_code": 1,
+      "test_output_valid": true,
+      "test_failure_class": "test_failure_unclassified",
+      "failure_details": [
+        {
+          "test": "the production runner process restarts after a durable checkpoint and completes without repeating the action",
+          "failureType": "testCodeFailure",
+          "code": "ERR_ASSERTION",
+          "operator": "strictEqual",
+          "error": "|-",
+          "diagnostic": "duration_ms: 68.960477 type: 'test' location: '/workspace/scripts/intelligence-runner-process-restart-e2e.test.mjs:88:1' failureType: 'testCodeFailure' error: |- first runner process must stop immediately after durable checkpoint persistence; stderr: fatal: not a git repository: (null) node:internal/errors:983 const err = new Error(message); ^ Error: Command failed: git rev-parse HEAD fatal: not a git repository: (null) at genericNodeError (node:internal/errors:983:15) at wrappedFn (node:internal/errors:537:14) at checkExecSyncError (node:child_process:916:11) at execFileSync (node:child_process:952:15) at file:///tmp/mehran-runner-process-e2e-efNKjN/.intelligence-runner-e2e-1170.mjs:41:27 at ModuleJob.run (node:internal/modules/esm/module_job:343:25) at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5) { status: 128, signal: null, output: [ null, '', 'fatal: not a git repository: (null)\\n' ], pid: 1191, stdout: '', stderr: 'fatal: not a git repository: (null)\\n' } Node.js v22.23.5 ; stdout: 1 !== 77 code: 'ERR_ASSERTION' name: 'AssertionError' expected: 77 actual: 1 operator: 'strictEqual' stack: |- genericNodeError (node:internal/errors:983:15) wrappedFn (node:internal/errors:537:14) checkExecSyncError (node:child_process:916:11) execFileSync (node:child_process:952:15) file:///tmp/mehran-runner-process-e2e-efNKjN/.intelligence-runner-e2e-1170.mjs:41:27 ModuleJob.run (node:internal/modules/esm/module_job:343:25) async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5) { TestContext.<anonymous> (file:///workspace/scripts/intelligence-runner-process-restart-e2e.te"
+        }
+      ]
+    },
+    "started_at": "2026-12-20T17:37:42.885Z",
+    "finished_at": "2026-12-20T17:37:56.371Z"
+  }
+}
