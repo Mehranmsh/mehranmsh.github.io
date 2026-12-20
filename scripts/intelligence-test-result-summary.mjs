@@ -82,7 +82,8 @@ function extractFailureDetails(output) {
       ...(scalar("failureType") ? { failureType: scalar("failureType") } : {}),
       ...(scalar("code") ? { code: scalar("code") } : {}),
       ...(scalar("operator") ? { operator: scalar("operator") } : {}),
-      ...(scalar("error") ? { error: scalar("error") } : {})
+      ...(scalar("error") ? { error: scalar("error") } : {}),
+      diagnostic: safeFailureValue(block.join("\n"), 1800)
     };
     details.push(detail);
   }
