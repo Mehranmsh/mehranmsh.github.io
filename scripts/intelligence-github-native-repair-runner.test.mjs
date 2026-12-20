@@ -7,6 +7,7 @@ import { delimiter } from "node:path";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { inspectJavaScriptRelativeImports } from "./intelligence-github-native-tick.mjs";
 import {
   isBoundedGithubNativeRepairMission,
   isRetryableRepairInfrastructureFailure,
@@ -1406,4 +1407,27 @@ test("repair recovery requires a single-parent commit directly on the diagnostic
     baseSha, commitSha, parentShas: [baseSha],
     changedPaths: ["src/new-repair.mjs"], changeStatuses: ["A"], targetPaths: ["src/new-repair.mjs"]
   }), true);
+});
+
+
+test("relative import masking remains bounded for long comments and dense declarations", () => {
+  const longComment = "/*" + "x".repeat(160000) + "*/";
+  const declarations = Array.from({ length: 700 }, (_, index) =>
+    "function helper" + index + "(){ const value" + index + " = \"literal" + index + "\"; }\n" +
+    "class Helper" + index + " { method" + index + "(){ return \"" + index + "\"; } }"
+  ).join("\n");
+  const source = "import " + longComment + " \"./existing-module.js\";\n" +
+    "const resolved = require " + longComment + ".resolve(\"./existing-require.js\");\n" +
+    declarations;
+  const existing = new Set([
+    "scripts/existing-module.js",
+    "scripts/existing-require.js"
+  ]);
+  const checks = inspectJavaScriptRelativeImports(
+    "scripts/worker.js", source, path => existing.has(path)
+  );
+  assert.deepEqual(checks.map(({ target, present }) => ({ target, present })), [
+    { target: "./existing-module.js", present: true },
+    { target: "./existing-require.js", present: true }
+  ]);
 });
