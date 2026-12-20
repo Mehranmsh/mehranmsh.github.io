@@ -278,6 +278,20 @@ test("test-authoring prompt requires explicit node:test imports and forbids impl
   assert.match(prompt.system, /Never call global/);
 });
 
+test("non-exporting test-authoring prompt gives the exact static source-read contract", () => {
+  const prompt = buildPatchGenerationPrompt({
+    baseSha,
+    objective: "Add static source-contract tests for a CLI module",
+    source: "const cliMode = true;\\n",
+    targetPath: "scripts/example.test.mjs",
+    testAuthoring: true
+  });
+  assert.equal(prompt.ok, true);
+  assert.ok(prompt.system.includes('import { readFileSync } from "node:fs";'));
+  assert.ok(prompt.system.includes('readFileSync(new URL("./example.mjs", import.meta.url), "utf8")'));
+  assert.match(prompt.system, /Do NOT import or execute it/);
+});
+
 test("patch prompt rejects oversized single-line source when no safe bounded excerpt can be built", () => {
   const prompt = buildPatchGenerationPrompt({
     baseSha,
