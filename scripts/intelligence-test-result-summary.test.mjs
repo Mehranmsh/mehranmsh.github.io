@@ -34,3 +34,36 @@ test("reports why a structurally incomplete TAP stream is rejected",()=>{
   assert.equal(r.valid,false);
   assert.equal(r.parseDiagnostic.reason,"footer_count_inconsistent");
 });
+
+test("preserves bounded TAP failure diagnostics for root-cause analysis",()=>{
+  const output=[
+    "TAP version 13","1..2","ok 1 - first test",
+    "not ok 2 - process restart recovers checkpoint","  ---",
+    "  duration_ms: 4","  failureType: 'testCodeFailure'",
+    "  error: 'AssertionError: expected 0 to equal 77'",
+    "  code: 'ERR_ASSERTION'","  operator: 'strictEqual'","  ...",
+    "# tests 2","# suites 0","# pass 1","# fail 1","# cancelled 0",
+    "# skipped 0","# todo 0","# duration_ms 12.5",""
+  ].join("\n");
+  const r=summarizeIntelligenceTestOutput({stdout:output,exitCode:1});
+  assert.equal(r.valid,true);
+  assert.deepEqual(r.failureDetails,[{
+    test:"process restart recovers checkpoint",
+    failureType:"testCodeFailure",
+    code:"ERR_ASSERTION",
+    operator:"strictEqual",
+    error:"AssertionError: expected 0 to equal 77"
+  }]);
+});
+test("redacts credentials from preserved TAP failure diagnostics",()=>{
+  const output=[
+    "TAP version 13","1..1","not ok 1 - safe test","  ---",
+    "  error: 'request failed token=ghp_abcdefghijklmnopqrstuvwxyz123456'",
+    "  code: 'ERR_ASSERTION'","  ...",
+    "# tests 1","# suites 0","# pass 0","# fail 1","# cancelled 0",
+    "# skipped 0","# todo 0","# duration_ms 1",""
+  ].join("\n");
+  const r=summarizeIntelligenceTestOutput({stdout:output,exitCode:1});
+  assert.equal(r.valid,true);
+  assert.equal(r.failureDetails[0].error,"request failed token=[redacted]");
+});
