@@ -28,12 +28,22 @@ function classifyCandidate(item) {
         reason: "test_authoring_target_missing_or_disallowed"
       };
     }
+    if (item.sourceHasExports === false) {
+      // The test-authoring generator has a separate static-contract mode for
+      // non-exporting modules: it reads source text but never imports or runs it.
+      return {
+        lane: "ai_assisted",
+        requiresAI: true,
+        executable: false,
+        reason: "bounded_worker_ai_static_source_contract_test_authoring_lane_available_plan_remains_non_executable"
+      };
+    }
     if (item.sourceHasExports !== true) {
       return {
         lane: "manual_review",
         requiresAI: false,
         executable: false,
-        reason: "test_authoring_source_has_no_verified_exports_requires_manual_review"
+        reason: "test_authoring_source_export_metadata_missing_requires_manual_review"
       };
     }
     return {
