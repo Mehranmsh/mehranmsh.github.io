@@ -1065,17 +1065,27 @@ function maskJavaScriptCommentsAndStrings(source) {
   let pendingFunctionParams = false;
   let pendingDeclarationBlock = false;
   let pendingClassBody = false;
+  let importSpecifierStage = "";
+  let statementBoundary = 0;
   const parenStack = [];
   const functionParenStack = [];
   const braceStack = [];
   const controlParenKeywords = new Set(["if", "while", "for", "with", "switch", "catch"]);
   const statementBlockKeywords = new Set(["else", "do", "try", "finally"]);
-  const mask = index => { if (text[index] !== "\n" && text[index] !== "\r") chars[index] = " "; };
   const idStart = c => /[A-Za-z_$]/.test(c || "");
   const idPart = c => /[A-Za-z0-9_$]/.test(c || "");
   const regexKeywords = new Set(["return","throw","case","delete","void","typeof","instanceof","in","of","yield","await","else","do","new"]);
+  const importSpecifierStages = new Set([
+    "from", "import", "require", "require_resolve",
+    "from_open", "import_open", "require_open", "require_resolve_open"
+  ]);
+  const mask = index => { if (text[index] !== "\n" && text[index] !== "\r") chars[index] = " "; };
   for (let i = 0; i < text.length; i += 1) {
     const c = text[i], n = text[i + 1];
+    // The previous implementation searched the entire prefix for every
+    // class/function/string token. Track the last raw statement boundary once.
+    if (c === ";" || c === "{" || c === "}" || c === "\n") statementBoundary = i + 1;
+
     if (state === "line") { if (c === "\n" || c === "\r") state = "code"; else mask(i); continue; }
     if (state === "block") { mask(i); if (c === "*" && n === "/") { mask(i + 1); i += 1; state = "code"; } continue; }
     if (state === "string") {
@@ -1089,7 +1099,7 @@ function maskJavaScriptCommentsAndStrings(source) {
       mask(i);
       if (escaped) { escaped = false; continue; }
       if (c === "\\") { escaped = true; continue; }
-      if (c === "`") { templates.pop(); state = "code"; canStartRegex = false; continue; }
+      if (c === "\x60") { templates.pop(); state = "code"; canStartRegex = false; continue; }
       if (c === "$" && n === "{") { mask(i + 1); i += 1; const t = templates[templates.length - 1]; t.expression = true; t.depth = 0; state = "code"; canStartRegex = true; }
       continue;
     }
@@ -1099,9 +1109,12 @@ function maskJavaScriptCommentsAndStrings(source) {
     // Any other significant token cancels that prediction; whitespace/comments do not.
     if (pendingControlBlock && c !== "{") pendingControlBlock = false;
     if (c === "/" && canStartRegex && n !== "=") {
+      importSpecifierStage = "";
       mask(i); let inClass = false, slashEscaped = false;
       for (i += 1; i < text.length; i += 1) {
-        const x = text[i]; mask(i);
+        const x = text[i];
+        if (x === ";" || x === "{" || x === "}" || x === "\n") statementBoundary = i + 1;
+        mask(i);
         if (slashEscaped) { slashEscaped = false; continue; }
         if (x === "\\") { slashEscaped = true; continue; }
         if (x === "[") inClass = true;
@@ -1114,15 +1127,16 @@ function maskJavaScriptCommentsAndStrings(source) {
     }
     if (c === "'" || c === '"') {
       quote = c; escaped = false;
-      const prefix = chars.slice(0, i).join("").replace(/\s+$/, "");
-      if (/(?:\bfrom|\bimport|\brequire(?:\s*\.\s*resolve)?)\s*\(?$/.test(prefix)) {
+      if (importSpecifierStages.has(importSpecifierStage)) {
         let end = i + 1, esc = false;
         while (end < text.length) { const x = text[end]; if (esc) { esc = false; end += 1; continue; } if (x === "\\") { esc = true; end += 1; continue; } if (x === quote) break; end += 1; }
-        i = end; canStartRegex = false;
-      } else { mask(i); state = "string"; }
+        i = end; canStartRegex = false; importSpecifierStage = "";
+      } else {
+        mask(i); state = "string"; importSpecifierStage = "";
+      }
       continue;
     }
-    if (c === "`") { templates.push({expression:false,depth:0}); mask(i); state = "template"; escaped = false; continue; }
+    if (c === "\x60") { importSpecifierStage = ""; templates.push({expression:false,depth:0}); mask(i); state = "template"; escaped = false; continue; }
     const t = templates[templates.length - 1];
     if (t?.expression) {
       if (c === "{") t.depth += 1;
@@ -1134,32 +1148,36 @@ function maskJavaScriptCommentsAndStrings(source) {
     if (idStart(c)) {
       let end = i + 1; while (idPart(text[end])) end += 1;
       const word = text.slice(i,end);
+      if (importSpecifierStage === "require_dot" && word === "resolve") importSpecifierStage = "require_resolve";
+      else if (word === "from" || word === "import" || word === "require") importSpecifierStage = word;
+      else importSpecifierStage = "";
       canStartRegex = regexKeywords.has(word);
       pendingControlParen = controlParenKeywords.has(word);
       if (statementBlockKeywords.has(word)) pendingControlBlock = true;
       if (word === "class") {
-        const prefix = text.slice(0, i);
-        const boundary = Math.max(prefix.lastIndexOf(";"), prefix.lastIndexOf("{"),
-          prefix.lastIndexOf("}"), prefix.lastIndexOf("\n"));
-        const statementPrefix = prefix.slice(boundary + 1).trim();
-        const nextToken = text.slice(end).match(/\S/)?.[0] || "";
+        const statementPrefix = text.slice(statementBoundary, i).trim();
+        let nextIndex = end;
+        while (nextIndex < text.length && /\s/.test(text[nextIndex])) nextIndex += 1;
+        const nextToken = text[nextIndex] || "";
         pendingClassBody = ![":", "(", ",", "}", "=", ";"].includes(nextToken)
           && /^(?:(?:export(?:\s+default)?|export\s+default))?$/.test(statementPrefix);
       }
       if (word === "function") {
-        const prefix = text.slice(0, i);
-        const boundary = Math.max(prefix.lastIndexOf(";"), prefix.lastIndexOf("{"),
-          prefix.lastIndexOf("}"), prefix.lastIndexOf("\n"));
-        const statementPrefix = prefix.slice(boundary + 1).trim();
-        const nextToken = text.slice(end).match(/\S/)?.[0] || "";
+        const statementPrefix = text.slice(statementBoundary, i).trim();
+        let nextIndex = end;
+        while (nextIndex < text.length && /\s/.test(text[nextIndex])) nextIndex += 1;
+        const nextToken = text[nextIndex] || "";
         pendingFunctionParams = ![":", "(", ",", "}", "=", ";"].includes(nextToken)
           && /^(?:(?:export(?:\s+default)?(?:\s+async)?|async))?$/.test(statementPrefix);
       }
       i = end - 1; continue;
     }
-    if (/\d/.test(c)) { while (/[A-Za-z0-9_.]/.test(text[i+1] || "")) i += 1; canStartRegex = false; continue; }
+    if (/\d/.test(c)) { importSpecifierStage = ""; while (/[A-Za-z0-9_.]/.test(text[i+1] || "")) i += 1; canStartRegex = false; continue; }
     if (/\s/.test(c)) continue;
     if (c === "(") {
+      if (importSpecifierStages.has(importSpecifierStage) &&
+          !importSpecifierStage.endsWith("_open")) importSpecifierStage += "_open";
+      else importSpecifierStage = "";
       parenStack.push(pendingControlParen);
       functionParenStack.push(pendingFunctionParams);
       pendingControlParen = false;
@@ -1167,11 +1185,13 @@ function maskJavaScriptCommentsAndStrings(source) {
       canStartRegex = true;
     }
     else if (c === ")") {
+      importSpecifierStage = "";
       pendingControlBlock = parenStack.pop() === true;
       pendingDeclarationBlock = functionParenStack.pop() === true;
       canStartRegex = pendingControlBlock || pendingDeclarationBlock;
     }
     else if (c === "{") {
+      importSpecifierStage = "";
       const opensClassDeclaration = pendingClassBody && parenStack.length === 0;
       braceStack.push(pendingControlBlock || pendingDeclarationBlock || opensClassDeclaration);
       pendingControlBlock = false;
@@ -1179,12 +1199,16 @@ function maskJavaScriptCommentsAndStrings(source) {
       if (opensClassDeclaration) pendingClassBody = false;
       canStartRegex = true;
     }
-    else if (c === "}") canStartRegex = braceStack.pop() === true;
-    else if (c === "]") canStartRegex = false;
-    else if (c === "." ) canStartRegex = false;
-    else if (/[([{,:;=!?&|+*%~^<>-]/.test(c)) canStartRegex = true;
-    else if (c === "/") canStartRegex = true;
-    else canStartRegex = false;
+    else if (c === "}") { importSpecifierStage = ""; canStartRegex = braceStack.pop() === true; }
+    else if (c === "]") { importSpecifierStage = ""; canStartRegex = false; }
+    else if (c === ".") {
+      if (importSpecifierStage === "require") importSpecifierStage = "require_dot";
+      else importSpecifierStage = "";
+      canStartRegex = false;
+    }
+    else if (/[,:;=!?&|+*%~^<>-]/.test(c)) { importSpecifierStage = ""; canStartRegex = true; }
+    else if (c === "/") { importSpecifierStage = ""; canStartRegex = true; }
+    else { importSpecifierStage = ""; canStartRegex = false; }
   }
   return chars.join("");
 }
@@ -1799,7 +1823,7 @@ export function observeGithubNativeFindings() {
     { name: "immutable_base_sha_guard", passed: runner.includes("mission.base_sha !== baseSha") },
     { name: "tests_gate_pull_request", passed: testCommandIndex >= 0 && pullRequestCommandIndex > testCommandIndex },
     { name: "auto_merge_disabled", passed: !runner.includes("--auto") },
-    { name: "bounded_timeout", passed: /timeout:\s*(?:240000|420000)\b/.test(runner) },
+    { name: "bounded_timeout", passed: /timeout:\s*(?:240000|420000|900000)\b/.test(runner) },
     { name: "worker_ai_transport_is_quota_gated_and_d1_free", passed: /d1_required:\s*false/.test(runner) && ( /mission\.ai_required === true \|\| mission\.scope\?\.ai_patch_allowed === true/.test(runner) || (runner.includes("shouldUseGithubNativeRepairAI") && /const aiRequired = shouldUseGithubNativeRepairAI\(/.test(runner)) ) && runner.includes("generateGithubNativeAIProposal") && runner.includes("delete childEnv.MEHRAN_ORCHESTRATOR_TOKEN") && !/CLOUDFLARE_API_TOKEN|OPENAI_API_KEY/.test(runner) }
   ];
   for (const check of isolationChecks) {

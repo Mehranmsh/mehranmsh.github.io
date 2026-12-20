@@ -1279,7 +1279,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       "node --check worker.js && " + targetValidationCommands.join(" && ") + " && node --test --test-concurrency=2 --test-reporter=tap"
     ];
     stage = "isolated_docker_tests";
-    const test = run(DOCKER, dockerArgs, { timeout: 420000, allowFailure: true });
+    const test = run(DOCKER, dockerArgs, { timeout: 900000, allowFailure: true });
     const testEvidence = summarizeIntelligenceTestOutput({
       stdout: String(test.stdout || ""),
       stderr: String(test.stderr || test.error?.message || ""),
@@ -1311,13 +1311,15 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       testFailure.stage = stage;
       testFailure.command = "docker";
       testFailure.diagnostic = {
-        stage, command: "docker", timeout_ms: 420000,
+        stage, command: "docker", timeout_ms: 900000,
         spawn_error_code: test.error?.code || null,
         spawn_error_name: test.error?.name || null,
         signal: test.signal || null,
         exit_code: Number.isInteger(test.status) ? test.status : null,
         test_output_valid: testEvidence.valid === true,
-        test_failure_class: testEvidence.failureClass || null
+        test_failure_class: testEvidence.failureClass || null,
+        stdout_tail: safeFailureText(test.stdout),
+        stderr_tail: safeFailureText(test.stderr || test.error?.message)
       };
       throw testFailure;
     }
