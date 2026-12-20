@@ -2,7 +2,7 @@ name: MEHRAN INTELLIGENCE bounded GitHub repair
 
 on:
   # Scheduled repair runs separately from the hourly diagnostics-only tick.
-  # Execute at most one bounded repair and open PR. Each run diagnoses first and drains all executable, independently verified repair missions.
+  # Each run diagnoses first and drains all executable, independently verified repair missions.
   schedule:
     - cron: "40 * * * *"
   # A main-branch workflow/config change also kicks one bounded run immediately.
