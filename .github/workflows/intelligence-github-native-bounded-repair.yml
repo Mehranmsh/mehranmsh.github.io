@@ -27,6 +27,8 @@ on:
       - "scripts/intelligence-github-native-queue.test.mjs"
       - "scripts/intelligence-github-native-failure-diagnostics.mjs"
       - "scripts/intelligence-github-native-failure-diagnostics.test.mjs"
+      - "scripts/intelligence-test-result-summary.mjs"
+      - "scripts/intelligence-test-result-summary.test.mjs"
       - "scripts/intelligence-github-native-queue.test.mjs"
       - "scripts/intelligence-github-native-policy.test.mjs"
       - "scripts/intelligence-github-native-repair-runner.mjs"
