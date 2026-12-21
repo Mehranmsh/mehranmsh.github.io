@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T14:41:13.189Z",
+  "updatedAt": "2026-12-21T14:41:53.350Z",
   "missions": [
     {
       "missionId": "evolution-4941c013799072d1",
@@ -10,9 +10,14 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-agent.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-agent.mjs",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-21T14:41:13.189Z"
+      "queuedAt": "2026-12-21T14:41:13.189Z",
+      "updatedAt": "2026-12-21T14:41:53.349Z",
+      "leaseToken": "2c63c11c-ad4e-41d4-a1b3-f5dbec3b34fd",
+      "leaseRunId": "50824886902",
+      "leaseStartedAt": "2026-12-21T14:41:53.348Z",
+      "leaseExpiresAt": "2026-12-21T15:16:53.348Z"
     }
   ],
   "history": [
