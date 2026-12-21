@@ -35,6 +35,7 @@ function persistedBacklogState(currentBaseSha) {
   const transientFailures = new Map();
   const correctionRecoveryBacklogs = new Set();
   const assertionCorrectionRecoveryBacklogs = new Set();
+  const assertionCorrectionAlreadyUsedBacklogs = new Set();
   const syntaxEvidenceBacklogs = new Set();
   const diffEncodingRecoveryAttempts = new Map();
   const staticSourceContractRecoveryAttempts = new Map();
@@ -126,6 +127,9 @@ function persistedBacklogState(currentBaseSha) {
         }
         if (mission?.ai_correction_used === true &&
             mission?.ai_correction_version === TEST_AUTHORING_CORRECTION_VERSION) correctionAlreadyUsedBacklogs.add(backlogId);
+        if (mission?.ai_assertion_correction_used === true) {
+          assertionCorrectionAlreadyUsedBacklogs.add(backlogId);
+        }
         const error = String(mission?.outcome?.error || "");
         const errorCode = error.split(":", 1)[0];
         // One narrowly scoped recovery is allowed for the known bounded-response
@@ -150,6 +154,7 @@ function persistedBacklogState(currentBaseSha) {
           mission?.ai_correction_used === true &&
           mission?.ai_correction_version === TEST_AUTHORING_CORRECTION_VERSION &&
           mission?.ai_assertion_correction_used !== true &&
+          !assertionCorrectionAlreadyUsedBacklogs.has(backlogId) &&
           syntaxEvidenceBacklogs.has(backlogId) &&
           mission.base_sha !== currentBaseSha;
         if (assertionCorrectionRecovery) {
@@ -283,7 +288,7 @@ function persistedBacklogState(currentBaseSha) {
     retryAttempts.set(backlogId, 1);
   }
   for (const backlogId of assertionCorrectionRecoveryBacklogs) {
-    if (nonFailedBacklogs.has(backlogId)) continue;
+    if (nonFailedBacklogs.has(backlogId) || assertionCorrectionAlreadyUsedBacklogs.has(backlogId)) continue;
     excluded.delete(backlogId);
     retryAttempts.set(backlogId, 1);
   }
