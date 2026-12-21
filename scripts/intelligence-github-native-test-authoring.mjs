@@ -168,14 +168,19 @@ function extractAssertionFailureDetails(value) {
 }
 
 export function buildAssertionCorrectionObjective(objective, evidence = {}) {
-  // Preserve the actual failing assertions; a tail-only summary hides the root cause.
-  const safeObjective = safeFailureText(objective).trim().slice(0, 45);
+  // Preserve the actual failing assertions and derive execution semantics from this source.
+  const safeObjective = safeFailureText(objective).trim().slice(0, 120);
   const failureDetails = extractAssertionFailureDetails(evidence.stderrTail || evidence.stdoutTail || "");
+  const source = safeFailureText(evidence.sourceContent || "").slice(0, 12000);
+  const cliReportsExitStatus = /\\bprocess\\.exitCode\\s*=|\\bprocess\\.stderr\\.write\\s*\\(/.test(source);
   const instructions = [
-    "One correction only. Inspect source and failures; edit only the new test file, never source.",
-    "Async tests and await calls are required; assert.rejects checks Promise rejection, not assert.throws.",
-    "Valid readBoundedResponse fixture: UTF-8 body bytes = Content-Length <= maxBytes. Oversized responses reject.",
-    "Keep meaningful assertions; never weaken, delete, skip, or replace with smoke tests. If source is defective, keep a failing assertion. Return complete Node tests."
+    "One bounded assertion-correction attempt only. Inspect the source and exact failures; edit only the new test file, never source.",
+    "Derive expected behavior from the supplied source; do not assume unrelated helpers, fixtures, or APIs.",
+    cliReportsExitStatus
+      ? "This source reports CLI failures through stderr and process.exitCode. Test it as a child process and assert its exit status and stderr; do not expect importing or calling it to throw."
+      : "Choose the test invocation from the source contract; do not assume a function throws when the source reports errors another way.",
+    "For asynchronous behavior use await and assert.rejects; use assert.throws only for synchronous throws.",
+    "Keep meaningful assertions; never weaken, delete, skip, or replace them with smoke tests. If source is defective, retain a failing assertion. Return a complete Node.js test file."
   ].join(" ");
   const prefix = [safeObjective ? "Objective: " + safeObjective : "",
     failureDetails ? "Observed failures: " + failureDetails : ""].filter(Boolean).join(" ");
@@ -197,8 +202,11 @@ export function canAttemptBoundedTestCorrection({
   mission = {}, evidence = {}, correctionUsed = false,
   correctionVersion = TEST_AUTHORING_CORRECTION_VERSION
 } = {}) {
-  const alreadyUsedForCurrentVersion = mission.ai_correction_used === true &&
-    mission.ai_correction_version === correctionVersion;
+  const hasTypedCorrectionBudget = typeof mission.ai_syntax_correction_used === "boolean" ||
+    typeof mission.ai_assertion_correction_used === "boolean";
+  const alreadyUsedForCurrentVersion = mission.ai_assertion_correction_used === true ||
+    (!hasTypedCorrectionBudget && mission.ai_correction_used === true &&
+      mission.ai_correction_version === correctionVersion);
   return correctionUsed !== true && !alreadyUsedForCurrentVersion &&
     shouldAttemptTestAuthoringCorrection(evidence);
 }
@@ -358,8 +366,14 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     if (!targetCheck.ok) throw new Error(targetCheck.code);
 
     let generationAttempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
-    let correctionUsed = mission.ai_correction_used === true &&
-      mission.ai_correction_version === TEST_AUTHORING_CORRECTION_VERSION;
+    const hasTypedCorrectionBudget = typeof mission.ai_syntax_correction_used === "boolean" ||
+      typeof mission.ai_assertion_correction_used === "boolean";
+    let syntaxCorrectionUsed = mission.ai_syntax_correction_used === true ||
+      (!hasTypedCorrectionBudget && mission.ai_correction_used === true &&
+        mission.ai_correction_version === TEST_AUTHORING_CORRECTION_VERSION);
+    let assertionCorrectionUsed = mission.ai_assertion_correction_used === true ||
+      (!hasTypedCorrectionBudget && mission.ai_correction_used === true &&
+        mission.ai_correction_version === TEST_AUTHORING_CORRECTION_VERSION);
     const generateTest = async (objective, attempt) => {
       const result = await generateGithubNativeAIProposal({
         baseSha, objective, targetPaths: [targetPath], attempt, lane: "test_authoring"
@@ -430,8 +444,9 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     // Permit exactly one quota-gated correction on the same immutable base, then re-run
     // the same network-isolated verifier. Assertions/runtime failures are never retried.
     if ((!evidence.valid || !evidence.passed || !evidence.summary?.total) &&
-        canAttemptSyntaxCorrection({ evidence, correctionUsed })) {
-      correctionUsed = true;
+        canAttemptSyntaxCorrection({ evidence, correctionUsed: syntaxCorrectionUsed })) {
+      syntaxCorrectionUsed = true;
+      mission.ai_syntax_correction_used = true;
       mission.ai_correction_used = true;
       mission.ai_correction_version = TEST_AUTHORING_CORRECTION_VERSION;
       const correctionObjective = buildSyntaxCorrectionObjective(mission.objective, evidence);
@@ -452,11 +467,14 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     // on the same immutable SHA; the model must preserve meaningful assertions
     // and may edit only the newly generated test file. Never loop or patch source.
     if ((!evidence.valid || !evidence.passed || !evidence.summary?.total) &&
-        canAttemptBoundedTestCorrection({ mission, evidence, correctionUsed })) {
-      correctionUsed = true;
+        canAttemptBoundedTestCorrection({ mission, evidence, correctionUsed: assertionCorrectionUsed })) {
+      assertionCorrectionUsed = true;
+      mission.ai_assertion_correction_used = true;
       mission.ai_correction_used = true;
       mission.ai_correction_version = TEST_AUTHORING_CORRECTION_VERSION;
-      const correctionObjective = buildAssertionCorrectionObjective(mission.objective, evidence);
+      const correctionObjective = buildAssertionCorrectionObjective(mission.objective, {
+        ...evidence, sourceContent
+      });
       generationAttempt += 1;
       mission.ai_request_attempt = generationAttempt;
       writeFileSync(entry.path, JSON.stringify({ ...mission, status: "queued" }, null, 2) + "\n");
