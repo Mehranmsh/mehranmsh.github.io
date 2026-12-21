@@ -387,6 +387,23 @@ test("test-authoring prompt requires explicit node:test imports and forbids impl
   assert.match(prompt.system, /Never call global/);
 });
 
+
+test("test-authoring prompt enforces static-only reads when implementation source has no exports", () => {
+  const prompt = buildPatchGenerationPrompt({
+    baseSha,
+    objective: "Add regression coverage for the internal source validation rules.",
+    source: "function privateHelper(value) { return value; }\\nconst ready = true;\\n",
+    targetPath: "scripts/example.test.mjs",
+    testAuthoring: true
+  });
+  assert.equal(prompt.ok, true);
+  assert.match(prompt.system, /STATIC-ONLY SOURCE ACCESS/);
+  assert.match(prompt.system, /Do NOT import, dynamically import, require, or execute/);
+  assert.match(prompt.system, /readFileSync\(new URL\(\.\/example\.mjs, import\.meta\.url\), \\"utf8\\"\)/);
+  assert.match(prompt.system, /Do not call ANY function, method, helper, or symbol declared in the implementation source/);
+  assert.doesNotMatch(prompt.system, /STATIC-ONLY SOURCE ACCESS/);
+});
+
 test("adds a deterministic static source-read anchor without importing the source module", () => {
   const content = [
     'import test from "node:test";',
