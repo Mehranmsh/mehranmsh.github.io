@@ -408,15 +408,20 @@ export function ensureStaticSourceReadContract({ content, diff, sourcePath, targ
 function findNonExportedSourceFunctionCalls(content, source) {
   const names = new Set();
   const declarationPatterns = [
-    /(?:^|\\n)\\s*(?:async\\s+)?function\\s+([A-Za-z_$][\\w$]*)\\s*\\(/g,
-    /(?:^|\\n)\\s*(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*(?:async\\s*)?(?:function\\b|\\([^)]*\\)\\s*=>|[A-Za-z_$][\\w$]*\\s*=>)/g
+    /(?:^|\n)\s*(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/g,
+    /(?:^|\n)\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)/g
   ];
   for (const pattern of declarationPatterns) {
     for (const match of source.matchAll(pattern)) names.add(match[1]);
   }
   const calls = [];
   for (const name of names) {
-    const escaped = name.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\export function validateGeneratedTestContent({ content, source, sourcePath, targetPath } = {}) {");
+    if (new RegExp("\\b" + name + "\\s*\\(").test(content)) calls.push(name);
+  }
+  return calls.sort();
+}
+
+export function validateGeneratedTestContent({ content, source, sourcePath, targetPath } = {}) {");
     if (new RegExp("\\\\b" + escaped + "\\\\s*\\\\(").test(content)) calls.push(name);
   }
   return calls.sort();
