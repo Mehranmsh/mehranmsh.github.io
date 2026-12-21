@@ -172,7 +172,7 @@ export function buildAssertionCorrectionObjective(objective, evidence = {}) {
   const safeObjective = safeFailureText(objective).trim().slice(0, 120);
   const failureDetails = extractAssertionFailureDetails(evidence.stderrTail || evidence.stdoutTail || "");
   const source = safeFailureText(evidence.sourceContent || "").slice(0, 12000);
-  const cliReportsExitStatus = /\\bprocess\\.exitCode\\s*=|\\bprocess\\.stderr\\.write\\s*\\(/.test(source);
+  const cliReportsExitStatus = /\bprocess\.exitCode\s*=|\bprocess\.stderr\.write\s*\(/.test(source);
   const instructions = [
     "One bounded assertion-correction attempt only. Inspect the source and exact failures; edit only the new test file, never source.",
     "Derive expected behavior from the supplied source; do not assume unrelated helpers, fixtures, or APIs.",
