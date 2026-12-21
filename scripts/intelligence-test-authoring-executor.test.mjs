@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assertActiveTestAuthoringLease, rollbackUnpublishedTestAuthoringClaim, buildTestContent, normalizeDuplicateStaticImports, buildIsolatedTestDiagnostics, classifyTestAuthoringFailure, isDockerInfrastructureFailure, persistTestAuthoringQueueAtomically, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence, recoverExpiredTestAuthoringLeases, reconcileAndPersistMissionLifecycle } from "./intelligence-test-authoring-executor.mjs";
+import { assertActiveTestAuthoringLease, rollbackUnpublishedTestAuthoringClaim, buildTestContent, normalizeDuplicateStaticImports, buildIsolatedTestDiagnostics, buildCommandFailureDiagnostics, classifyTestAuthoringFailure, isDockerInfrastructureFailure, persistTestAuthoringQueueAtomically, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence, recoverExpiredTestAuthoringLeases, reconcileAndPersistMissionLifecycle } from "./intelligence-test-authoring-executor.mjs";
 import { compactTestAuthoringQueue } from "./intelligence-test-authoring-queue-bridge.mjs";
 
 const SHA="b".repeat(40);
@@ -220,6 +220,17 @@ test("does not retry a real regression-test failure as infrastructure",()=>{
   const result={status:1,signal:null,stdout:"not ok 1 - regression",stderr:"AssertionError: expected true"};
   assert.equal(isDockerInfrastructureFailure(result),false);
   assert.equal(classifyTestAuthoringFailure({error:{deferred:isDockerInfrastructureFailure(result)}}).nextStatus,"failed");
+});
+test("captures sanitized PR-creation command failure diagnostics",()=>{
+  const diagnostics=buildCommandFailureDiagnostics({
+    status:1,signal:null,
+    stdout:"remote response: denied",
+    stderr:"HTTP 403: token=ghp_abcdefghijklmnopqrstuvwxyz1234567890 Bearer abc.def.ghi"
+  });
+  assert.equal(diagnostics.exitCode,1);
+  assert.match(diagnostics.stderrExcerpt,/HTTP 403/);
+  assert.doesNotMatch(diagnostics.stderrExcerpt,/ghp_abcdefghijklmnopqrstuvwxyz/);
+  assert.doesNotMatch(diagnostics.stderrExcerpt,/abc\.def\.ghi/);
 });
 test("records Docker spawn failures and timeout signals",()=>{
   const diagnostics=buildIsolatedTestDiagnostics({
