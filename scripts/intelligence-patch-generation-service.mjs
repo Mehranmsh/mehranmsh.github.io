@@ -570,8 +570,8 @@ function buildDeterministicStaticSourceTest({ source, sourcePath, targetPath } =
   for (const { name, kind } of declarations.slice(0, 8)) {
     const escaped = name.replace(/\$/g, "\\$");
     const pattern = kind === "function"
-      ? "/(?:async\\s+)?function\\s+" + escaped + "\\s*\\("
-      : "/\\b(?:const|let|var)\\s+" + escaped + "\\s*=";
+      ? "/(?:async\\s+)?function\\s+" + escaped + "\\s*\\(/"
+      : "/\\b(?:const|let|var)\\s+" + escaped + "\\s*=/";
     lines.push("test(" + JSON.stringify("source declares " + name) +
       ", () => assert.match(sourceText, " + pattern + "));");
   }
