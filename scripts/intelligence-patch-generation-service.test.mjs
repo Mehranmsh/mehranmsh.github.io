@@ -14,6 +14,23 @@ test("Workers AI JSON Mode object responses are normalized into JSON text", () =
   assert.equal(extractPatchModelText({ response: payload }), JSON.stringify(payload));
 });
 
+test("accepts a raw unified diff when the model omits its JSON envelope", async () => {
+  const raw = [
+    "```diff",
+    "--- a/scripts/example.test.mjs",
+    "+++ b/scripts/example.test.mjs",
+    "@@ -0,0 +1,2 @@",
+    '+import test from "node:test";',
+    '+test("raw diff", () => {});',
+    "```"
+  ].join("\n");
+  const parsed = (await import("./intelligence-patch-generation-service.mjs")).parseSingleFileModelOutput(raw);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.generated.summary, "Generated bounded patch");
+  assert.ok(parsed.generated.diff.startsWith("--- a/scripts/example.test.mjs\n+++ b/scripts/example.test.mjs\n"));
+  assert.ok(parsed.generated.diff.endsWith("\n"));
+});
+
 test("bounded model response extraction accepts compact JSON inside a bounded oversized envelope", async () => {
   const payload = {
     summary: "Add a bounded test",
