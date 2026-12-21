@@ -149,7 +149,7 @@ function persistedBacklogState(currentBaseSha) {
             continue;
           }
         }
-        const syntaxCorrectionRecovery = errorCode === "isolated_new_test_not_verified_pass" &&
+        const syntaxCorrectionRecovery = ["isolated_new_test_not_verified_pass", "isolated_test_suite_failed"].includes(errorCode) &&
           mission?.outcome?.failure_evidence?.failureClass === "syntax" &&
           mission?.ai_correction_used !== true &&
           mission.base_sha !== currentBaseSha;
