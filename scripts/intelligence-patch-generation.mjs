@@ -93,6 +93,15 @@ export function buildPatchGenerationPrompt({ baseSha, objective, source, targetP
   if (testAuthoring ? !isAllowedTestAuthoringTarget(targetPath) : !isAllowedPatchPath(targetPath)) return fail("path_not_allowed");
   if (typeof source !== "string" || !source.trim() || new TextEncoder().encode(source).byteLength > 128 * 1024) return fail("invalid_source");
   const system = [
+  const sourceHasExports = source.split("\n").some(line => {
+    const trimmed = line.trimStart();
+    return trimmed.startsWith("export ") || trimmed.startsWith("export{") || trimmed.startsWith("export*");
+  });
+  const targetName = targetPath.split("/").pop();
+  const sourceName = targetName.replace(/\.(?:test|spec)(?=\.(?:mjs|cjs|js)$)/, "");
+  const sourceAccessRule = !testAuthoring ? "" : sourceHasExports
+    ? " SOURCE ACCESS: import the implementation module only through its explicit exports actually declared in the supplied source. Never invent or call non-exported helpers."
+    : " STATIC-ONLY SOURCE ACCESS: this implementation has no export declarations and may execute side effects at module load. Never import, dynamically import, require, or execute the implementation module. The test MUST read it as inert text using exactly `import { readFileSync } from \"node:fs\";` and `const sourceText = readFileSync(new URL(" + JSON.stringify("./" + sourceName) + ", import.meta.url), \"utf8\");`. All assertions must inspect sourceText only. Do not call ANY function, method, helper, or symbol declared in the implementation source, including private functions, even if its name appears in the objective. Never invoke implementation code through eval, Function, child processes, or indirect wrappers.";
     testAuthoring
       ? "You generate one bounded unified diff that adds or improves regression tests in a single allowlisted MEHRAN MSH test file only."
       : "You generate one bounded unified diff for a single allowlisted MEHRAN MSH application source file.",
