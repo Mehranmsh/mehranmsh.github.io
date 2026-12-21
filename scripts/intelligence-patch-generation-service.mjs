@@ -371,6 +371,64 @@ function hasForbiddenSourceModuleLoad(content, importSpecifier) {
   return needles.some(needle => content.includes(needle));
 }
 
+function readFileSyncImportBinding(line) {
+  const match = /^\s*import\s*\{([^}]+)\}\s*from\s*(['"])node:fs\2\s*;?\s*$/.exec(line);
+  if (!match) return null;
+  for (const specifier of match[1].split(",").map(value => value.trim())) {
+    if (specifier === "readFileSync") return "readFileSync";
+    const alias = /^readFileSync\s+as\s+([A-Za-z_][A-Za-z0-9_]*)$/.exec(specifier);
+    if (alias) return alias[1];
+  }
+  return null;
+}
+
+function sanitizeStaticSourceReadImports(content, diff) {
+  const removeCounts = new Map();
+  const markForRemoval = line => {
+    const key = line.trim();
+    removeCounts.set(key, (removeCounts.get(key) || 0) + 1);
+  };
+  const cleanedContent = [];
+  const seenBindings = new Set();
+  let binding = null;
+  let changed = false;
+  for (const line of content.split("\n")) {
+    const incomplete = /^\s*import\s*\{\s*readFileSync(?:\s+as\s+[A-Za-z_][A-Za-z0-9_]*)?\s*\}\s*from\s*$/.test(line);
+    if (incomplete) {
+      markForRemoval(line);
+      changed = true;
+      continue;
+    }
+    const importedBinding = readFileSyncImportBinding(line);
+    if (importedBinding) {
+      if (seenBindings.has(importedBinding)) {
+        markForRemoval(line);
+        changed = true;
+        continue;
+      }
+      seenBindings.add(importedBinding);
+      if (!binding) binding = importedBinding;
+    }
+    cleanedContent.push(line);
+  }
+  const normalized = normalizeGeneratedDiff(diff);
+  if (normalized === null) return { ok: false, code: "model_diff_encoding_invalid" };
+  const filteredDiff = normalized.split("\n").filter(line => {
+    if (!line.startsWith("+") || line.startsWith("+++")) return true;
+    const key = line.slice(1).trim();
+    const count = removeCounts.get(key) || 0;
+    if (!count) return true;
+    if (count === 1) removeCounts.delete(key);
+    else removeCounts.set(key, count - 1);
+    return false;
+  }).join("\n");
+  if ([...removeCounts.values()].some(count => count > 0)) {
+    return { ok: false, code: "generated_test_contract_invalid",
+      diagnostic: { stage: "generated_test_contract", reason: "read_file_sync_import_diff_mismatch" } };
+  }
+  return { ok: true, content: cleanedContent.join("\n"), diff: filteredDiff, binding, changed };
+}
+
 export function ensureStaticSourceReadContract({ content, diff, sourcePath, targetPath } = {}) {
   if (typeof content !== "string" || typeof diff !== "string" ||
       typeof sourcePath !== "string" || typeof targetPath !== "string") {
@@ -384,19 +442,21 @@ export function ensureStaticSourceReadContract({ content, diff, sourcePath, targ
     return { ok: false, code: "generated_test_contract_invalid",
       diagnostic: { stage: "generated_test_contract", reason: "non_export_source_must_not_be_imported" } };
   }
-  const hasReadFileImport = /^\s*import\s+\{\s*readFileSync\s*\}\s+from\s*(['"])node:fs\1\s*;?\s*$/m.test(content);
+  const sanitized = sanitizeStaticSourceReadImports(content, diff);
+  if (!sanitized.ok) return sanitized;
+  const sourceContent = sanitized.content;
+  const binding = sanitized.binding || "readFileSync";
   const exactDoubleQuotedUrl = "new URL(\"" + importSpecifier + "\", import.meta.url)";
   const exactSingleQuotedUrl = "new URL('" + importSpecifier + "', import.meta.url)";
-  const hasExactSourceRead = content.includes(exactDoubleQuotedUrl) || content.includes(exactSingleQuotedUrl);
+  const hasExactSourceRead = (sourceContent.includes(exactDoubleQuotedUrl) || sourceContent.includes(exactSingleQuotedUrl)) &&
+    new RegExp("\\b" + binding + "\\s*\\(\\s*new URL\\(").test(sourceContent);
   const additions = [];
-  if (!hasReadFileImport) additions.push('+import { readFileSync } from "node:fs";');
+  if (!sanitized.binding) additions.push('+import { readFileSync } from "node:fs";');
   if (!hasExactSourceRead) {
-    additions.push('+void readFileSync(new URL(' + JSON.stringify(importSpecifier) + ', import.meta.url), "utf8");');
+    additions.push('+void ' + binding + '(new URL(' + JSON.stringify(importSpecifier) + ', import.meta.url), "utf8");');
   }
-  if (!additions.length) return { ok: true, diff, changed: false };
-  const normalized = normalizeGeneratedDiff(diff);
-  if (normalized === null) return { ok: false, code: "model_diff_encoding_invalid" };
-  const lines = normalized.split("\n");
+  if (!additions.length && !sanitized.changed) return { ok: true, diff, changed: false };
+  const lines = sanitized.diff.split("\n");
   const hunkIndex = lines.findIndex(line => /^@@ -0,0 \+\d+(?:,\d+)? @@/.test(line));
   if (hunkIndex < 0) return { ok: false, code: "generated_test_contract_invalid",
     diagnostic: { stage: "generated_test_contract", reason: "new_file_hunk_missing_for_static_source_read" } };
@@ -404,7 +464,6 @@ export function ensureStaticSourceReadContract({ content, diff, sourcePath, targ
   const augmentedDiff = canonicalizeAppendOnlyHunkHeader(lines.join("\n"), 0, targetPath);
   return { ok: true, diff: augmentedDiff, changed: true };
 }
-
 export function validateGeneratedTestContent({ content, source, sourcePath, targetPath } = {}) {
   if (typeof content !== "string" || typeof source !== "string" ||
       typeof sourcePath !== "string" || typeof targetPath !== "string") {
@@ -434,12 +493,19 @@ export function validateGeneratedTestContent({ content, source, sourcePath, targ
       return { ok: false, code: "generated_test_contract_invalid",
         diagnostic: { stage: "generated_test_contract", reason: "non_export_source_must_not_be_imported" } };
     }
-    const hasReadFileImport = /^\s*import\s+\{\s*readFileSync\s*\}\s+from\s*(['"])node:fs\1\s*;?\s*$/m.test(content);
+    const readFileBinding = content.split("\n").map(readFileSyncImportBinding).find(Boolean);
     const exactDoubleQuotedUrl = "new URL(\"" + importSpecifier + "\", import.meta.url)";
     const exactSingleQuotedUrl = "new URL('" + importSpecifier + "', import.meta.url)";
-    if (!hasReadFileImport || (!content.includes(exactDoubleQuotedUrl) && !content.includes(exactSingleQuotedUrl))) {
+    const hasExactSourceRead = readFileBinding &&
+      (content.includes(exactDoubleQuotedUrl) || content.includes(exactSingleQuotedUrl)) &&
+      new RegExp("\\b" + readFileBinding + "\\s*\\(\\s*new URL\\(").test(content);
+    if (!readFileBinding || !hasExactSourceRead) {
       return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "static_source_read_contract_required" } };
     }
+  }
+  if (!/\btest\s*\(/.test(content)) {
+    return { ok: false, code: "generated_test_contract_invalid",
+      diagnostic: { stage: "generated_test_contract", reason: "test_case_missing" } };
   }
   return { ok: true, importSpecifier, sourceAccessMode: sourceHasExports ? "module_import" : "static_source_read" };
 }
@@ -1078,9 +1144,80 @@ export async function generatePatchArtifact({
         if (!validated.ok) return validated;
       }
     }
-    const contract = validateGeneratedTestContent({
+    let contract = validateGeneratedTestContent({
       content: validated.content, source, sourcePath, targetPath
     });
+    if (!contract.ok && contract.diagnostic?.reason === "test_case_missing" &&
+        typeof runAI === "function") {
+      const correctionMessages = [
+        {
+          role: "system",
+          content: prompt.system +
+            " CRITICAL TEST-COMPLETENESS CORRECTION: your previous output contained no test() invocation and was incomplete. Regenerate the complete new test file with at least one real, deterministic test() case that asserts a source-proven contract. Keep the exact static source-read contract for non-exporting sources. Do not leave partial imports or duplicate bindings. Return one complete JSON object and one complete new-file diff."
+        },
+        {
+          role: "user",
+          content: prompt.user +
+            "\n\nThe previous test file was incomplete because it contained no test() case. Regenerate the complete file and include at least one meaningful test() invocation. Keep all required imports valid and complete; do not leave a trailing or partial import declaration."
+        }
+      ];
+      let correction;
+      try {
+        correction = await runAI({
+          messages: correctionMessages,
+          maxTokens: 3600,
+          temperature: 0.1
+        });
+      } catch {
+        return fail("model_request_failed");
+      }
+      if (!correction?.ok) return {
+        ok: false,
+        code: correction?.code || "model_request_failed",
+        ...(correction?.diagnostic && typeof correction.diagnostic === "object"
+          ? { diagnostic: correction.diagnostic } : {})
+      };
+      const correctedParsed = parseSingleFileModelOutput(correction.text);
+      if (!correctedParsed.ok) return correctedParsed;
+      const correctedDiff = normalizeGeneratedDiff(correctedParsed.generated.diff);
+      if (correctedDiff === null) return fail("model_diff_encoding_invalid");
+      const correctedCanonicalDiff = canonicalizeAppendOnlyHunkHeader(correctedDiff, 0, targetPath);
+      let correctedValidation = validateNewTestFileDiff({
+        baseSha, targetPath, summary: correctedParsed.generated.summary, diff: correctedCanonicalDiff
+      });
+      if (!correctedValidation.ok) return correctedValidation;
+      const correctedSourceHasExports = source.split("\n").some(line => {
+        const trimmed = line.trimStart();
+        return trimmed.startsWith("export ") || trimmed.startsWith("export{") || trimmed.startsWith("export*");
+      });
+      if (!correctedSourceHasExports) {
+        const correctedStaticContract = ensureStaticSourceReadContract({
+          content: correctedValidation.content,
+          diff: correctedCanonicalDiff,
+          sourcePath,
+          targetPath
+        });
+        if (!correctedStaticContract.ok) return correctedStaticContract;
+        correctedValidation = validateNewTestFileDiff({
+          baseSha,
+          targetPath,
+          summary: correctedParsed.generated.summary,
+          diff: correctedStaticContract.diff
+        });
+        if (!correctedValidation.ok) return correctedValidation;
+      }
+      const correctedContract = validateGeneratedTestContent({
+        content: correctedValidation.content,
+        source,
+        sourcePath,
+        targetPath
+      });
+      if (!correctedContract.ok) return correctedContract;
+      generated = correctedParsed.generated;
+      canonicalDiff = correctedValidation.diff;
+      validated = correctedValidation;
+      contract = correctedContract;
+    }
     if (!contract.ok) return contract;
     validated.testContentContract = contract;
   }
