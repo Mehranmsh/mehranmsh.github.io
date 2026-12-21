@@ -262,7 +262,7 @@ function persistedBacklogState(currentBaseSha) {
     excluded.delete(backlogId);
     retryAttempts.set(backlogId, recovery.retryAttempt);
   }
-  return { excludedBacklogIds: excluded, retryAttempts };
+  return { excludedBacklogIds: excluded, retryAttempts, correctionRecoveryBacklogs };
 }
 
 function summarizeCandidateEligibility(backlog = []) {
