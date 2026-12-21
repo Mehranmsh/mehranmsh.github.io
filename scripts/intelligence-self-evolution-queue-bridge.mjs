@@ -36,6 +36,7 @@ function persistedBacklogState(currentBaseSha) {
   const correctionRecoveryBacklogs = new Set();
   const diffEncodingRecoveryAttempts = new Map();
   const staticSourceContractRecoveryAttempts = new Map();
+  const modelOutputFormatRecoveryAttempts = new Map();
   const correctionAlreadyUsedBacklogs = new Set();
   const nonFailedBacklogs = new Set();
   for (const directory of STATE_DIRS) {
@@ -103,6 +104,20 @@ function persistedBacklogState(currentBaseSha) {
           continue;
         }
         const missionAttempt = Number.isSafeInteger(mission?.ai_request_attempt) ? mission.ai_request_attempt : 0;
+        if (errorCode === "model_output_not_json") {
+          const previousRecovery = modelOutputFormatRecoveryAttempts.get(backlogId);
+          if (mission?.ai_correction_used === true || missionAttempt >= 4) {
+            modelOutputFormatRecoveryAttempts.set(backlogId, { blocked: true, attempt: missionAttempt });
+            continue;
+          }
+          if (mission.base_sha !== currentBaseSha &&
+              (!previousRecovery || missionAttempt > previousRecovery.attempt)) {
+            modelOutputFormatRecoveryAttempts.set(backlogId, {
+              blocked: false, attempt: missionAttempt, retryAttempt: missionAttempt + 1
+            });
+            continue;
+          }
+        }
         if (errorCode === "generated_test_contract_invalid" &&
             mission?.outcome?.provider_diagnostic?.reason === "static_source_read_contract_required") {
           const previousRecovery = staticSourceContractRecoveryAttempts.get(backlogId);
@@ -194,6 +209,15 @@ function persistedBacklogState(currentBaseSha) {
     retryAttempts.set(backlogId, recovery.retryAttempt);
   }
   for (const [backlogId, recovery] of staticSourceContractRecoveryAttempts) {
+    if (nonFailedBacklogs.has(backlogId) || correctionAlreadyUsedBacklogs.has(backlogId)) continue;
+    if (recovery.blocked) {
+      excluded.add(backlogId);
+      continue;
+    }
+    excluded.delete(backlogId);
+    retryAttempts.set(backlogId, recovery.retryAttempt);
+  }
+  for (const [backlogId, recovery] of modelOutputFormatRecoveryAttempts) {
     if (nonFailedBacklogs.has(backlogId) || correctionAlreadyUsedBacklogs.has(backlogId)) continue;
     if (recovery.blocked) {
       excluded.add(backlogId);
