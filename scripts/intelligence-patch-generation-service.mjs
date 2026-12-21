@@ -469,7 +469,7 @@ export function validateGeneratedTestContent({ content, source, sourcePath, targ
         diagnostic: { stage: "generated_test_contract", reason: "non_export_source_private_function_called",
           symbols: privateFunctionCalls.slice(0, 12) } };
     }
-  const hasReadFileImport = hasReadFileSyncImport(content);
+    const hasReadFileImport = hasReadFileSyncImport(content);
     const exactDoubleQuotedUrl = "new URL(\"" + importSpecifier + "\", import.meta.url)";
     const exactSingleQuotedUrl = "new URL('" + importSpecifier + "', import.meta.url)";
     if (!hasReadFileImport || (!content.includes(exactDoubleQuotedUrl) && !content.includes(exactSingleQuotedUrl))) {
