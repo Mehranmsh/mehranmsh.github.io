@@ -45,6 +45,10 @@ function safeFailedChecks(mission) {
   // Map only exact known codes; never surface raw error text or provider payloads.
   const repairErrorCodes = new Map([
     ["model_request_failed", "ai_model_request_failed"],
+    ["generated_test_contract_invalid", "isolated_test_authoring_failed"],
+    ["model_diff_encoding_invalid", "ai_model_output_invalid"],
+    // This is a known legacy queue retirement, not a current code defect.
+    ["legacy_test_authoring_lane_retired", "legacy_test_authoring_lane_retired"],
     ["model_output_not_json", "ai_model_output_invalid"],
     ["model_output_invalid", "ai_model_output_invalid"],
     ["stale_base_sha", "test_authoring_stale_base_sha"],
@@ -302,6 +306,7 @@ export function analyzeRecentGithubNativeFailures(records, {
     const safeTargetPath = evidence.repairTargetPath || isolated?.targetPath || "";
     const targetHint = safeTargetPath ? " @ " + safeTargetPath : "";
     for (const failureCode of codes) {
+      if (failureCode === "legacy_test_authoring_lane_retired") continue;
       findings.push({
         severity: [ "critical_path_missing", "wrangler_config_parse_failed", "repair_branch_integrity_conflict" ].includes(failureCode) ? "high" : "medium",
         code: "recent_github_native_mission_failure",
