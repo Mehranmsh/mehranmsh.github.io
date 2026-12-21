@@ -1,0 +1,56 @@
+name: MEHRAN INTELLIGENCE independent repository test lanes
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - "engine/**"
+      - "worker.js"
+      - "scripts/intelligence-github-native-repair-runner.Dockerfile"
+      - ".github/workflows/intelligence-repository-test-suite.yml"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - "engine/**"
+      - "worker.js"
+      - "scripts/intelligence-github-native-repair-runner.Dockerfile"
+      - ".github/workflows/intelligence-repository-test-suite.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mehran-independent-repository-tests-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  repository-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out exact triggering commit without credentials
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up pinned Node.js runtime
+        uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "22.14.0"
+
+      - name: Run every first-party scripts Node.js test independently
+        timeout-minutes: 18
+        run: |
+          set -euo pipefail
+          set -- scripts/*.test.mjs scripts/*.test.cjs scripts/*.test.js
+          node --test "$@"
+
+      - name: Run Python engine unit tests independently
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s engine -p 'test_*.py' -v
