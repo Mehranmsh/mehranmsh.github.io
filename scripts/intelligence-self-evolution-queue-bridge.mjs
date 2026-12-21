@@ -57,6 +57,7 @@ function persistedBacklogState(currentBaseSha) {
             }
             continue;
           }
+          excluded.add(backlogId);
           if (mission.ai_correction_used === true ||
               mission.aiCorrectionUsed === true) {
             correctionAlreadyUsedBacklogs.add(backlogId);
