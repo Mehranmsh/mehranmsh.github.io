@@ -108,6 +108,10 @@ export function buildExcludedSelfEvolutionBacklogIds(missions = [], currentBaseS
     if (queueStatus !== "failed" && mission.status !== "failed") continue;
     const error = String(mission.queueLastError || mission.lastError || "").split(":", 1)[0];
     if (STALE_BASE_FAILURES.has(error)) continue;
+    // A patch-encoding failure from an older immutable base must not blacklist
+    // the backlog forever after the canonicalizer changes on main. On the same
+    // base it remains terminal, preventing a blind retry loop.
+    if (error === "patch_encoding_invalid" && !sameBase) continue;
     if (!TRANSIENT_TEST_AUTHORING_FAILURES.has(error)) {
       excluded.add(mission.backlogId);
       continue;

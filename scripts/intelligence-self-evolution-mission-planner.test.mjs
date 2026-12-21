@@ -190,10 +190,18 @@ test("completed work remains excluded across base changes and stale-base failure
   const completedId = "test_coverage_cccccccccccc";
   const staleId = "test_coverage_dddddddddddd";
   const retiredId = "test_coverage_eeeeeeeeeeee";
+  const encodingId = "test_coverage_ffffffffffff";
   const missions = [
     {backlogId: completedId, baseSha: "a".repeat(40), status: "superseded", queueStatus: "completed"},
     {backlogId: staleId, baseSha: "a".repeat(40), status: "superseded", queueStatus: "failed", queueLastError: "stale_mission_base_sha"},
-    {backlogId: retiredId, baseSha: "a".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "legacy_test_authoring_lane_retired"}
+    {backlogId: retiredId, baseSha: "a".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "legacy_test_authoring_lane_retired"},
+    {backlogId: encodingId, baseSha: "a".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "patch_encoding_invalid"}
   ];
   assert.deepEqual(buildExcludedSelfEvolutionBacklogIds(missions, "b".repeat(40)), [completedId]);
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([
+    {backlogId: encodingId, baseSha: "a".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "patch_encoding_invalid"}
+  ], "b".repeat(40)), []);
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([
+    {backlogId: encodingId, baseSha: "b".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "patch_encoding_invalid"}
+  ], "b".repeat(40)), [encodingId]);
 });
