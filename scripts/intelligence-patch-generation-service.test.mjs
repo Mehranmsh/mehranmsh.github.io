@@ -1580,3 +1580,73 @@ test("removes a truncated readFileSync import before adding the static source-re
   assert.equal((result.diff.match(/^\+import \{ readFileSync \} from\s*$/gm) || []).length, 0);
   assert.equal((result.diff.match(/^\+void readFileSync\(new URL\("\.\/example\.mjs", import\.meta\.url\), "utf8"\);$/gm) || []).length, 1);
 });
+
+
+test("regenerates an incomplete static test file that contains no test case", async () => {
+  const targetPath = "scripts/example.test.mjs";
+  const sourcePath = "scripts/example.mjs";
+  const source = 'const marker = "marker";\n';
+  const incompleteDiff = [
+    "--- a/scripts/example.test.mjs",
+    "+++ b/scripts/example.test.mjs",
+    "@@ -0,0 +1,3 @@",
+    '+import test from "node:test";',
+    '+import assert from "node:assert/strict";',
+    '+import { readFileSync } from ',
+    ""
+  ].join("\n");
+  const correctedDiff = [
+    "--- a/scripts/example.test.mjs",
+    "+++ b/scripts/example.test.mjs",
+    "@@ -0,0 +1,5 @@",
+    '+import test from "node:test";',
+    '+import assert from "node:assert/strict";',
+    '+import { readFileSync } from "node:fs";',
+    '+const sourceText = readFileSync(new URL("./example.mjs", import.meta.url), "utf8");',
+    '+test("source contains the marker", () => assert.match(sourceText, /marker/));',
+    ""
+  ].join("\n");
+  let aiCalls = 0;
+  let correctionSystem = "";
+  const result = await generatePatchArtifact({
+    env: null,
+    baseSha,
+    targetPath,
+    objective: "Add focused static source tests for the marker contract.",
+    allowTestAuthoring: true,
+    allowAiFallback: true,
+    runAI: async ({ messages }) => {
+      aiCalls++;
+      if (aiCalls === 1) return {
+        ok: true,
+        text: JSON.stringify({ summary: "Add static source test", diff: incompleteDiff }),
+        model: "test-model",
+        provider: "test"
+      };
+      correctionSystem = messages[0].content;
+      return {
+        ok: true,
+        text: JSON.stringify({ summary: "Add static source test", diff: correctedDiff }),
+        model: "test-model",
+        provider: "test"
+      };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.endsWith("/" + sourcePath)) return new Response(source, { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true, result.code);
+  assert.equal(aiCalls, 2);
+  assert.match(correctionSystem, /CRITICAL TEST-COMPLETENESS CORRECTION/);
+  assert.match(result.artifact.diff, /test\("source contains the marker"/);
+  assert.equal((result.artifact.diff.match(/^\+import \{ readFileSync \} from "node:fs";$/gm) || []).length, 1);
+  assert.doesNotMatch(result.artifact.diff, /from\s*$/m);
+});
