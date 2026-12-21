@@ -5,8 +5,8 @@ const API_ROOT = "https://api.github.com";
 const MAX_ARTIFACT_BYTES = 40 * 1024;
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-function fail(code) {
-  return { stored: false, code };
+function fail(code, httpStatus = null) {
+  return { stored: false, code, ...(Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599 ? { httpStatus } : {}) };
 }
 
 function encodeBase64Utf8(value) {
@@ -97,32 +97,56 @@ export async function storePrivatePatchArtifact({
     const verifiedExisting = await verifyExisting(existing, artifactSha256, path);
     return verifiedExisting.stored && verifiedExisting.path === path ? verifiedExisting : fail("artifact_id_conflict");
   }
-  if (existing.status !== 404) return fail("artifact_lookup_failed");
+  if (existing.status !== 404) return fail("artifact_lookup_failed", existing.status);
 
+  const putArtifact = () => fetchImpl(url, {
+    method: "PUT",
+    headers: headers(token.trim(), true),
+    body: JSON.stringify({
+      message: `Store INTELLIGENCE patch proposal ${artifact.proposalId}`,
+      content: encodeBase64Utf8(serialized)
+    })
+  });
   let write;
-  try {
-    write = await fetchImpl(url, {
-      method: "PUT",
-      headers: headers(token.trim(), true),
-      body: JSON.stringify({
-        message: `Store INTELLIGENCE patch proposal ${artifact.proposalId}`,
-        content: encodeBase64Utf8(serialized)
-      })
-    });
-  } catch { return fail("artifact_write_failed"); }
+  try { write = await putArtifact(); }
+  catch { return fail("artifact_write_failed"); }
   if (write.ok) {
     return { stored: true, alreadyExists: false, path, artifactSha256 };
   }
-  if (write.status === 422) {
-    let raced;
-    try { raced = await fetchImpl(url, { method: "GET", headers: requestHeaders }); }
-    catch { return fail("artifact_lookup_failed"); }
-    if (raced.ok) {
-      const verifiedRace = await verifyExisting(raced, artifactSha256, path);
-      return verifiedRace.stored && verifiedRace.path === path ? verifiedRace : fail("artifact_id_conflict");
+  // GitHub Contents writes can race with concurrent request-ledger/budget commits
+  // on the same private repository. Re-read the exact path before deciding whether
+  // the write was lost, already committed, or needs one bounded retry.
+  const reconcileAmbiguousWrite = async response => {
+    let current;
+    try { current = await fetchImpl(url, { method: "GET", headers: requestHeaders }); }
+    catch { return { stored: false, code: "artifact_lookup_failed" }; }
+    if (current.ok) {
+      const verifiedCurrent = await verifyExisting(current, artifactSha256, path);
+      return verifiedCurrent.stored && verifiedCurrent.path === path
+        ? verifiedCurrent : fail("artifact_id_conflict");
+    }
+    if (current.status !== 404) return fail("artifact_lookup_failed", current.status);
+    return { stored: false, code: "artifact_not_found", httpStatus: 404,
+      retryable: response.status === 409 || response.status === 408 ||
+        [500, 502, 503, 504].includes(response.status) };
+  };
+  if (write.status === 409 || write.status === 422 || write.status === 408 ||
+      [500, 502, 503, 504].includes(write.status)) {
+    const reconciled = await reconcileAmbiguousWrite(write);
+    if (reconciled.stored) return reconciled;
+    if (reconciled.code !== "artifact_not_found") return reconciled;
+    if (reconciled.retryable) {
+      let retry;
+      try { retry = await putArtifact(); }
+      catch { return fail("artifact_write_failed"); }
+      if (retry.ok) return { stored: true, alreadyExists: false, path, artifactSha256 };
+      const afterRetry = await reconcileAmbiguousWrite(retry);
+      if (afterRetry.stored) return afterRetry;
+      if (afterRetry.code !== "artifact_not_found") return afterRetry;
+      return fail("artifact_write_failed", retry.status);
     }
   }
-  return fail("artifact_write_failed");
+  return fail("artifact_write_failed", write.status);
 }
 
 export async function verifyPrivatePatchArtifactAtPath({

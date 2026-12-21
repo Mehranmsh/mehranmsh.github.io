@@ -15,6 +15,9 @@ export function safeWorkerDiagnostic(value) {
     const item = value[key];
     if (typeof item === "string" && /^[A-Za-z0-9_.-]{1,120}$/.test(item)) output[key] = item;
   }
+  if (Number.isInteger(value.httpStatus) && value.httpStatus >= 100 && value.httpStatus <= 599) {
+    output.httpStatus = value.httpStatus;
+  }
   if (Array.isArray(value.providerAttempts)) {
     output.providerAttempts = sanitizeIntelligenceProviderAttempts(value.providerAttempts);
   }

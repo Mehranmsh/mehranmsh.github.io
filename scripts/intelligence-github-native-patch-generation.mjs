@@ -169,7 +169,10 @@ export async function generateGithubNativePatchProposal({
       token, requestId: body.requestId, failureCode: "private_artifact_store_failed",
       fetchImpl, now: now()
     });
-    return fail("private_artifact_store_failed", { code: stored.code });
+    return fail("private_artifact_store_failed", {
+      code: stored.code,
+      ...(Number.isInteger(stored.httpStatus) ? { httpStatus: stored.httpStatus } : {})
+    });
   }
   const finalized = await finalizeGithubNativePatchRequest({
     token, requestId: body.requestId, artifactPath,
