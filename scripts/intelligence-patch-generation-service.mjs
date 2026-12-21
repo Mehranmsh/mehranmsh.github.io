@@ -418,6 +418,107 @@ export function ensureStaticSourceReadContract({ content, diff, sourcePath, targ
   return { ok: true, diff: augmentedDiff, changed: true };
 }
 
+function maskNonCodeForCallDetection(content) {
+  const input = String(content ?? "");
+  const output = input.split("");
+  const blank = index => { if (input[index] !== "\n" && input[index] !== "\r") output[index] = " "; };
+  const templateExpressions = [];
+  let mode = "code";
+  let quote = "";
+  let escaped = false;
+  let regexClass = false;
+
+  for (let index = 0; index < input.length; index++) {
+    const char = input[index];
+    const next = input[index + 1];
+
+    if (mode === "single" || mode === "double") {
+      blank(index);
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if ((mode === "single" && char === "'") || (mode === "double" && char === '"')) mode = "code";
+      continue;
+    }
+    if (mode === "line_comment") {
+      if (char === "\n" || char === "\r") mode = "code";
+      else blank(index);
+      continue;
+    }
+    if (mode === "block_comment") {
+      blank(index);
+      if (char === "*" && next === "/") { blank(index + 1); index++; mode = "code"; }
+      continue;
+    }
+    if (mode === "template") {
+      blank(index);
+      if (escaped) { escaped = false; continue; }
+      if (char === "\\") { escaped = true; continue; }
+      if (char === "`") { mode = "code"; continue; }
+      if (char === "$" && next === "{") {
+        blank(index + 1);
+        index++;
+        templateExpressions.push({ depth: 1 });
+        mode = "code";
+      }
+      continue;
+    }
+    if (mode === "regex") {
+      blank(index);
+      if (escaped) { escaped = false; continue; }
+      if (char === "\\") { escaped = true; continue; }
+      if (char === "[") regexClass = true;
+      else if (char === "]") regexClass = false;
+      else if (char === "/" && !regexClass) {
+        mode = "code";
+        while (/[A-Za-z]/.test(input[index + 1] || "")) { blank(index + 1); index++; }
+      }
+      continue;
+    }
+
+    if (char === "'" || char === '"') {
+      blank(index);
+      mode = char === "'" ? "single" : "double";
+      escaped = false;
+      continue;
+    }
+    if (char === "`") { blank(index); mode = "template"; escaped = false; continue; }
+    if (char === "/" && next === "/") {
+      blank(index); blank(index + 1); index++; mode = "line_comment"; continue;
+    }
+    if (char === "/" && next === "*") {
+      blank(index); blank(index + 1); index++; mode = "block_comment"; continue;
+    }
+    if (char === "/") {
+      const prefix = input.slice(0, index);
+      const previous = prefix.match(/(?:^|\s|^)([^\s])\s*$/)?.[1] || "";
+      const previousWord = prefix.match(/([A-Za-z_$][\w$]*)\s*$/)?.[1] || "";
+      if (!previous || "=(:,[!&|?{};".includes(previous) ||
+          ["return", "throw", "case", "delete", "void", "typeof", "instanceof", "in", "of", "yield", "await"].includes(previousWord) ||
+          /=>\s*$/.test(prefix)) {
+        blank(index);
+        mode = "regex";
+        escaped = false;
+        regexClass = false;
+        continue;
+      }
+    }
+    const templateExpression = templateExpressions[templateExpressions.length - 1];
+    if (templateExpression) {
+      if (char === "{") templateExpression.depth++;
+      else if (char === "}") {
+        templateExpression.depth--;
+        if (templateExpression.depth === 0) {
+          templateExpressions.pop();
+          blank(index);
+          mode = "template";
+          continue;
+        }
+      }
+    }
+  }
+  return output.join("");
+}
+
 function findNonExportedSourceFunctionCalls(content, source) {
   const names = new Set();
   const declarationPatterns = [
@@ -427,9 +528,10 @@ function findNonExportedSourceFunctionCalls(content, source) {
   for (const pattern of declarationPatterns) {
     for (const match of source.matchAll(pattern)) names.add(match[1]);
   }
+  const executableContent = maskNonCodeForCallDetection(content);
   const calls = [];
   for (const name of names) {
-    if (new RegExp("\\b" + name + "\\s*\\(").test(content)) calls.push(name);
+    if (new RegExp("(?<![.$\\w])" + name + "\\s*\\(").test(executableContent)) calls.push(name);
   }
   return calls.sort();
 }
