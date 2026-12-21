@@ -412,6 +412,11 @@ test("safe Worker diagnostics retain diff structure without leaking generated co
   const diagnostic = safeWorkerDiagnostic({
     stage: "generated_test_contract",
     reason: "static_source_read_contract_required",
+    responseLength: 2048,
+    containsUnifiedDiffHeader: true,
+    startsWithJson: false,
+    startsWithCodeFence: true,
+    hasDiffField: false,
     canonicalizerApplied: false,
     shape: {
       reason: "path_mismatch", lineCount: 9, exactPath: false,
@@ -427,6 +432,11 @@ test("safe Worker diagnostics retain diff structure without leaking generated co
     contexts: 0, blankPayloadLines: 1, metadataLines: 0, unprefixedPayloadLines: 1
   });
   assert.equal(diagnostic.reason, "static_source_read_contract_required");
+  assert.equal(diagnostic.responseLength, 2048);
+  assert.equal(diagnostic.containsUnifiedDiffHeader, true);
+  assert.equal(diagnostic.startsWithJson, false);
+  assert.equal(diagnostic.startsWithCodeFence, true);
+  assert.equal(diagnostic.hasDiffField, false);
   assert.equal(diagnostic.canonicalizerApplied, false);
   assert.doesNotMatch(JSON.stringify(diagnostic), /PRIVATE_CONTENT_MUST_NOT_ESCAPE|SECRET_RESPONSE_MUST_NOT_ESCAPE|rawDiff/);
 });

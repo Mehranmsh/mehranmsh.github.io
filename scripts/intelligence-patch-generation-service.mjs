@@ -62,7 +62,7 @@ export function parseSingleFileModelOutput(raw) {
   if (!jsonText) {
     const rawDiff = extractUnifiedDiffText(raw);
     if (rawDiff) return { ok: true, generated: { summary: "Generated bounded patch", diff: rawDiff } };
-    return fail("model_output_not_json");
+    return modelOutputNotJson(raw);
   }
   if (jsonText.length > MAX_MODEL_JSON_CHARS) return {
     ok: false,
@@ -80,18 +80,35 @@ export function parseSingleFileModelOutput(raw) {
   catch {
     const rawDiff = extractUnifiedDiffText(raw);
     if (rawDiff) return { ok: true, generated: { summary: "Generated bounded patch", diff: rawDiff } };
-    return fail("model_output_not_json");
+    return modelOutputNotJson(raw);
   }
   if (!generated || typeof generated !== "object" || Array.isArray(generated) ||
       typeof generated.summary !== "string" || typeof generated.diff !== "string") {
     const rawDiff = extractUnifiedDiffText(raw);
     if (rawDiff) return { ok: true, generated: { summary: "Generated bounded patch", diff: rawDiff } };
-    return fail("model_output_schema_invalid");
+    return { ok: false, code: "model_output_schema_invalid",
+      diagnostic: { stage: "model_response_extraction", responseLength: raw.length, containsUnifiedDiffHeader: raw.includes("--- a/") } };
   }
   // Some Workers AI JSON-mode responses include extra descriptive properties.
   // Ignore all unconsumed fields; only the two required strings reach validation
   // and artifact creation. The downstream diff/path/size checks remain strict.
   return { ok: true, generated: { summary: generated.summary, diff: generated.diff } };
+}
+
+function modelOutputNotJson(raw) {
+  const text = typeof raw === "string" ? raw.trim() : "";
+  return {
+    ok: false,
+    code: "model_output_not_json",
+    diagnostic: {
+      stage: "model_response_extraction",
+      responseLength: typeof raw === "string" ? raw.length : 0,
+      containsUnifiedDiffHeader: typeof raw === "string" && raw.includes("--- a/"),
+      startsWithJson: text.startsWith("{"),
+      startsWithCodeFence: text.startsWith("```"),
+      hasDiffField: /["']diff["']\\s*:/.test(text)
+    }
+  };
 }
 
 function extractUnifiedDiffText(raw) {
@@ -102,12 +119,46 @@ function extractUnifiedDiffText(raw) {
     .trim();
   if (!text) return "";
   const lines = text.split(/\r\n?|\n/);
-  const start = lines.findIndex((line, index) =>
-    /^--- a\/[^\s]+$/.test(line) && /^\+\+\+ b\/[^\s]+$/.test(lines[index + 1] || "")
-  );
+  const wrappedJsonLike = /["']diff["']\s*:/.test(text);
+  let start = -1;
+  let headerOffset = 0;
+  for (let index = 0; index < lines.length - 1; index++) {
+    const offset = lines[index].indexOf("--- a/");
+    if (offset < 0) continue;
+    const firstHeader = lines[index].slice(offset).trimEnd();
+    const secondHeader = (lines[index + 1] || "").trimEnd();
+    if (/^--- a\/[^\s]+$/.test(firstHeader) && /^\+\+\+ b\/[^\s]+$/.test(secondHeader)) {
+      start = index;
+      headerOffset = offset;
+      break;
+    }
+  }
   if (start < 0) return "";
-  const candidate = lines.slice(start).join("\n");
-  if (!/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/m.test(candidate)) return "";
+  const diffLines = [lines[start].slice(headerOffset)];
+  let hunkSeen = false;
+  for (let index = start + 1; index < lines.length; index++) {
+    const line = lines[index];
+    if (/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/.test(line)) {
+      hunkSeen = true;
+      diffLines.push(line);
+      continue;
+    }
+    if (!hunkSeen) {
+      if (/^\+\+\+ b\//.test(line)) { diffLines.push(line); continue; }
+      return "";
+    }
+    if (/^[ +\-\\]/.test(line)) {
+      diffLines.push(line);
+      continue;
+    }
+    break;
+  }
+  if (!hunkSeen) return "";
+  if (wrappedJsonLike && diffLines.length) {
+    const last = diffLines.length - 1;
+    diffLines[last] = diffLines[last].replace(/",?\s*}\s*;?\s*$/, "").replace(/",?\s*$/, "");
+  }
+  const candidate = diffLines.join("\n");
   return normalizeGeneratedDiff(candidate) || "";
 }
 

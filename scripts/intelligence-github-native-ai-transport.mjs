@@ -11,7 +11,7 @@ const DEFERRED_HTTP = new Set([401, 403, 408, 425, 429, 500, 502, 503, 504]);
 export function safeWorkerDiagnostic(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const output = {};
-  for (const key of ["stage", "code", "reason", "provider", "model", "resultType", "responseType", "outputTextType", "errorName"]) {
+  for (const key of ["stage", "code", "reason", "provider", "model", "resultType", "responseType", "outputTextType", "errorName", "responseLength", "responseLimit", "jsonLength", "jsonLimit", "containsUnifiedDiffHeader", "startsWithJson", "startsWithCodeFence", "hasDiffField"]) {
     const item = value[key];
     if (typeof item === "string" && /^[A-Za-z0-9_.-]{1,120}$/.test(item)) output[key] = item;
   }
@@ -23,9 +23,12 @@ export function safeWorkerDiagnostic(value) {
       .filter(item => typeof item === "string" && /^[A-Za-z0-9_]{1,48}$/.test(item))
       .slice(0, 12);
   }
-  for (const key of ["responseLength", "outputTextLength"]) {
+  for (const key of ["responseLength", "responseLimit", "jsonLength", "jsonLimit", "outputTextLength"]) {
     const item = value[key];
     if (Number.isSafeInteger(item) && item >= 0 && item <= 10000000) output[key] = item;
+  }
+  for (const key of ["containsUnifiedDiffHeader", "startsWithJson", "startsWithCodeFence", "hasDiffField"]) {
+    if (typeof value[key] === "boolean") output[key] = value[key];
   }
   if (value.shape && typeof value.shape === "object" && !Array.isArray(value.shape)) {
     const shape = {};
