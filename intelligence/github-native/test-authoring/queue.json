@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T13:05:49.490Z",
-  "missions": [
-    {
-      "missionId": "evolution-8aee5402653d06be",
-      "backlogId": "test_coverage_7f34d0435ec9",
-      "baseSha": "8964f690191f0f3aba51b1f26122fcd359737e05",
-      "targetPath": "scripts/intelligence-css-create-file-validator.test.mjs",
-      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
-      "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-21T13:05:09.089Z",
-      "updatedAt": "2026-12-21T13:05:49.489Z",
-      "leaseToken": "fedd643a-677a-4f99-b9aa-bd3b4110dd53",
-      "leaseRunId": "50807004360",
-      "leaseStartedAt": "2026-12-21T13:05:49.489Z",
-      "leaseExpiresAt": "2026-12-21T13:40:49.489Z"
-    }
-  ],
+  "updatedAt": "2026-12-21T13:06:14.774Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -1321,6 +1303,41 @@
         "reason": "non_export_source_private_function_called"
       },
       "finishedAt": "2026-12-21T12:46:29.325Z"
+    },
+    {
+      "missionId": "evolution-8aee5402653d06be",
+      "backlogId": "test_coverage_7f34d0435ec9",
+      "baseSha": "8964f690191f0f3aba51b1f26122fcd359737e05",
+      "targetPath": "scripts/intelligence-css-create-file-validator.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-21T13:05:09.089Z",
+      "updatedAt": "2026-12-21T13:06:14.773Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "new_test_file_must_be_additive_from_line_one",
+      "lastDiagnostics": {
+        "stage": "generated_diff_validation",
+        "shape": {
+          "reason": "contains_non_addition",
+          "lineCount": 84,
+          "additions": 80,
+          "deletions": 1,
+          "contexts": 0,
+          "blankPayloadLines": 0,
+          "metadataLines": 0,
+          "unprefixedPayloadLines": 0,
+          "exactPath": true,
+          "thirdLineLooksLikeHunk": true
+        },
+        "canonicalizerApplied": false
+      },
+      "finishedAt": "2026-12-21T13:06:14.773Z"
     }
   ]
 }
