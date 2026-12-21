@@ -156,7 +156,7 @@ function extractUnifiedDiffText(raw) {
   if (!hunkSeen) return "";
   if (wrappedJsonLike && diffLines.length) {
     const last = diffLines.length - 1;
-    diffLines[last] = diffLines[last].replace(/",\s*$/, "").replace(/"\s*}\s*$/, "");
+    diffLines[last] = diffLines[last].replace(/",?\s*}\s*;?\s*$/, "").replace(/",?\s*$/, "");
   }
   const candidate = diffLines.join("\n");
   return normalizeGeneratedDiff(candidate) || "";
