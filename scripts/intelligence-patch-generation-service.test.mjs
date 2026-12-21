@@ -1765,6 +1765,8 @@ test("test-authoring uses deterministic static assertions when the corrective re
   assert.equal(result.validation.testContentContract.deterministicStaticFallbackApplied, true);
   assert.match(result.artifact.diff, /source declares privateHelper/);
   assert.match(result.artifact.diff, /source declares secondHelper/);
+  assert.ok(result.artifact.diff.includes(String.raw`function\\s+privateHelper\\s*\\(/`));
+  assert.ok(result.artifact.diff.includes(String.raw`function\\s+secondHelper\\s*\\(/`));
   assert.doesNotMatch(result.artifact.diff, /privateHelper\(1\)|secondHelper\(1\)/);
 });
 
