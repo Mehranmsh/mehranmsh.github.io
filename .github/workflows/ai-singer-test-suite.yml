@@ -1,0 +1,55 @@
+name: MEHRAN AI Singer independent test lane
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "ai-singer/**"
+      - ".github/workflows/ai-singer-test-suite.yml"
+  push:
+    branches: [main]
+    paths:
+      - "ai-singer/**"
+      - ".github/workflows/ai-singer-test-suite.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-singer-tests-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  ai-singer-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out exact triggering commit without credentials
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up Python runtime
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ai-singer/requirements.txt
+
+      - name: Install AI Singer runtime dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r ai-singer/requirements.txt
+
+      - name: Run AI Singer Python unit tests
+        env:
+          PYTHONPATH: ai-singer
+        timeout-minutes: 18
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s ai-singer/tests -p 'test_*.py' -v
+
+      - name: Run AI Singer Studio JavaScript parser tests
+        run: node --test ai-singer/tests/*.js
