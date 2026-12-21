@@ -1296,7 +1296,7 @@ export async function generatePatchArtifact({
             symbolList +
             ". Regenerate the complete test file as a STATIC SOURCE-TEXT test. Do not call, import, dynamically import, require, evaluate, or otherwise execute ANY identifier/function declared in the implementation source. Do not call the listed symbols. Use only sourceText read through readFileSync(new URL(" +
             JSON.stringify(testAuthoringImportSpecifier(sourcePath, targetPath)) +
-            ', import.meta.url), "utf8"). Assertions must inspect sourceText with literal strings or regular expressions only; never invoke implementation functions. Keep node:test and node:assert/strict imports. Return one complete, line-count-correct new-file diff."
+            ", import.meta.url), \"utf8\"). Assertions must inspect sourceText with literal strings or regular expressions only; never invoke implementation functions. Keep node:test and node:assert/strict imports. Return one complete, line-count-correct new-file diff."
         },
         {
           role: "user",
