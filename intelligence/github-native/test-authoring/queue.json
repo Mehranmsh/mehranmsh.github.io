@@ -1,26 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T17:00:48.934Z",
-  "missions": [
-    {
-      "missionId": "evolution-2ef4d13b5cf5d774",
-      "backlogId": "test_coverage_aa8994d41d0c",
-      "baseSha": "89783c9f9f303b172de9539e22c71aa95aa42e7a",
-      "targetPath": "scripts/intelligence-agent.test.mjs",
-      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-agent.mjs.",
-      "evidence": "No conventionally paired test file was found for scripts/intelligence-agent.mjs",
-      "priority": "medium",
-      "status": "queued",
-      "attempts": 1,
-      "queuedAt": "2026-12-21T16:59:17.106Z",
-      "updatedAt": "2026-12-21T17:00:48.932Z",
-      "leaseToken": null,
-      "leaseRunId": null,
-      "leaseStartedAt": null,
-      "leaseExpiresAt": null,
-      "lastError": "test_authoring_pr_creation_deferred"
-    }
-  ],
+  "updatedAt": "2026-12-21T17:30:44.181Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -1485,6 +1466,33 @@
         ]
       },
       "finishedAt": "2026-12-21T15:13:56.817Z"
+    },
+    {
+      "missionId": "evolution-2ef4d13b5cf5d774",
+      "backlogId": "test_coverage_aa8994d41d0c",
+      "baseSha": "89783c9f9f303b172de9539e22c71aa95aa42e7a",
+      "targetPath": "scripts/intelligence-agent.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-agent.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-agent.mjs",
+      "priority": "medium",
+      "status": "completed",
+      "attempts": 1,
+      "queuedAt": "2026-12-21T16:59:17.106Z",
+      "updatedAt": "2026-12-21T17:30:44.179Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "test_authoring_pr_creation_deferred",
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1154",
+      "prNumber": 1154,
+      "prHeadSha": "e4742859327a337d6e15b0510f7432b13556f499",
+      "recoveredExistingPrAt": "2026-12-21T17:30:44.179Z",
+      "reconciliationRequired": false,
+      "lastReconcileError": null,
+      "mergedAt": "2026-12-21T17:30:10Z",
+      "mergedHeadSha": "e4742859327a337d6e15b0510f7432b13556f499",
+      "finishedAt": "2026-12-21T17:30:10Z"
     }
   ]
 }
