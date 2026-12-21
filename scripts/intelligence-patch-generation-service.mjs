@@ -541,6 +541,50 @@ function findNonExportedSourceFunctionCalls(content, source) {
   return calls.sort();
 }
 
+function buildDeterministicStaticSourceTest({ source, sourcePath, targetPath } = {}) {
+  if (typeof source !== "string" || typeof sourcePath !== "string" || typeof targetPath !== "string") {
+    return fail("static_source_fallback_input_invalid");
+  }
+  const importSpecifier = testAuthoringImportSpecifier(sourcePath, targetPath);
+  const declarations = [];
+  const seen = new Set();
+  const patterns = [
+    { kind: "function", pattern: /(?:^|\n)\s*(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/g },
+    { kind: "binding", pattern: /(?:^|\n)\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)/g }
+  ];
+  for (const { kind, pattern } of patterns) {
+    for (const match of source.matchAll(pattern)) {
+      if (!seen.has(match[1])) {
+        seen.add(match[1]);
+        declarations.push({ name: match[1], kind });
+      }
+    }
+  }
+  const lines = [
+    'import test from "node:test";',
+    'import assert from "node:assert/strict";',
+    'import { readFileSync } from "node:fs";',
+    'const sourceText = readFileSync(new URL(' + JSON.stringify(importSpecifier) + ', import.meta.url), "utf8");',
+    'test("implementation source is non-empty", () => assert.match(sourceText, /[\s\S]/));'
+  ];
+  for (const { name, kind } of declarations.slice(0, 8)) {
+    const escaped = name.replace(/\$/g, "\\$");
+    const pattern = kind === "function"
+      ? "/(?:async\\s+)?function\\s+" + escaped + "\\s*\\("
+      : "/\\b(?:const|let|var)\\s+" + escaped + "\\s*=";
+    lines.push("test(" + JSON.stringify("source declares " + name) +
+      ", () => assert.match(sourceText, " + pattern + "));");
+  }
+  const diff = [
+    "--- a/" + targetPath,
+    "+++ b/" + targetPath,
+    "@@ -0,0 +1," + lines.length + " @@",
+    ...lines.map(line => "+" + line),
+    ""
+  ].join("\n");
+  return { ok: true, summary: "Add deterministic static source contract tests", diff };
+}
+
 export function validateGeneratedTestContent({ content, source, sourcePath, targetPath } = {}) {
   if (typeof content !== "string" || typeof source !== "string" ||
       typeof sourcePath !== "string" || typeof targetPath !== "string") {
@@ -1343,14 +1387,50 @@ export async function generatePatchArtifact({
         baseSha, targetPath, summary: correctedParsed.generated.summary, diff: finalCorrectedDiff
       });
       if (!finalCorrectedValidation.ok) return finalCorrectedValidation;
-      const correctedContract = validateGeneratedTestContent({
+      let correctedContract = validateGeneratedTestContent({
         content: finalCorrectedValidation.content, source, sourcePath, targetPath
       });
-      if (!correctedContract.ok) return correctedContract;
-      generated = correctedParsed.generated;
-      canonicalDiff = finalCorrectedDiff;
-      validated = finalCorrectedValidation;
-      contract = correctedContract;
+      if (!correctedContract.ok &&
+          correctedContract.diagnostic?.reason === "non_export_source_private_function_called") {
+        // If the single corrective model response still executes private code,
+        // stop spending inference calls and fall back to deterministic source-text
+        // assertions. The same strict diff and static-source validators still run.
+        const fallback = buildDeterministicStaticSourceTest({ source, sourcePath, targetPath });
+        if (!fallback.ok) return fallback;
+        const fallbackNormalized = normalizeGeneratedDiff(fallback.diff);
+        if (fallbackNormalized === null) return fail("model_diff_encoding_invalid");
+        const fallbackCanonical = canonicalizeAppendOnlyHunkHeader(fallbackNormalized, 0, targetPath);
+        const fallbackValidation = validateNewTestFileDiff({
+          baseSha, targetPath, summary: fallback.summary, diff: fallbackCanonical
+        });
+        if (!fallbackValidation.ok) return fallbackValidation;
+        const fallbackStaticContract = ensureStaticSourceReadContract({
+          content: fallbackValidation.content,
+          diff: fallbackCanonical,
+          sourcePath,
+          targetPath
+        });
+        if (!fallbackStaticContract.ok) return fallbackStaticContract;
+        const finalFallbackDiff = fallbackStaticContract.diff;
+        const finalFallbackValidation = validateNewTestFileDiff({
+          baseSha, targetPath, summary: fallback.summary, diff: finalFallbackDiff
+        });
+        if (!finalFallbackValidation.ok) return finalFallbackValidation;
+        correctedContract = validateGeneratedTestContent({
+          content: finalFallbackValidation.content, source, sourcePath, targetPath
+        });
+        if (!correctedContract.ok) return correctedContract;
+        generated = { summary: fallback.summary, diff: fallback.diff };
+        canonicalDiff = finalFallbackDiff;
+        validated = finalFallbackValidation;
+        contract = { ...correctedContract, deterministicStaticFallbackApplied: true };
+      } else {
+        if (!correctedContract.ok) return correctedContract;
+        generated = correctedParsed.generated;
+        canonicalDiff = finalCorrectedDiff;
+        validated = finalCorrectedValidation;
+        contract = correctedContract;
+      }
     }
     if (!contract.ok) return contract;
     validated.testContentContract = contract;

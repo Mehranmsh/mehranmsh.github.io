@@ -1711,11 +1711,11 @@ test("create-file generation requires the exact parsed script src occurrence", a
 });
 
 
-test("test-authoring retries once when a static-only test calls a private source function", async () => {
+test("test-authoring uses deterministic static assertions when the corrective response still calls a private source function", async () => {
   const targetPath = "scripts/example.test.mjs";
   const sourcePath = "scripts/example.mjs";
-  const source = "function privateHelper(value) { return value + 1; }\n";
-  const invalidDiff = [
+  const source = "function privateHelper(value) { return value + 1; }\nfunction secondHelper(value) { return value * 2; }\n";
+  const makeDiff = expression => [
     "--- a/scripts/example.test.mjs",
     "+++ b/scripts/example.test.mjs",
     "@@ -0,0 +1,5 @@",
@@ -1723,30 +1723,19 @@ test("test-authoring retries once when a static-only test calls a private source
     '+import assert from "node:assert/strict";',
     '+import { readFileSync } from "node:fs";',
     '+const sourceText = readFileSync(new URL("./example.mjs", import.meta.url), "utf8");',
-    '+test("private helper returns the next value", () => assert.equal(privateHelper(1), 2));',
-    ""
-  ].join("\n");
-  const correctedDiff = [
-    "--- a/scripts/example.test.mjs",
-    "+++ b/scripts/example.test.mjs",
-    "@@ -0,0 +1,5 @@",
-    '+import test from "node:test";',
-    '+import assert from "node:assert/strict";',
-    '+import { readFileSync } from "node:fs";',
-    '+const sourceText = readFileSync(new URL("./example.mjs", import.meta.url), "utf8");',
-    '+test("source contains the private helper declaration", () => assert.match(sourceText, /function privateHelper\\(/));',
+    '+test("private helper behavior", () => assert.equal(' + expression + ', 2));',
     ""
   ].join("\n");
   let aiCalls = 0;
   let correctionSystem = "";
   const result = await generatePatchArtifact({
     env: null, baseSha, targetPath,
-    objective: "Add safe static source coverage for the private helper declaration.",
+    objective: "Add safe static source coverage for private helper declarations.",
     allowTestAuthoring: true, allowAiFallback: true,
     runAI: async ({ messages }) => {
       aiCalls++;
       if (aiCalls === 1) return {
-        ok: true, text: JSON.stringify({ summary: "Add static source test", diff: invalidDiff }),
+        ok: true, text: JSON.stringify({ summary: "Add static source test", diff: makeDiff("privateHelper(1)") }),
         model: "test-model", provider: "test"
       };
       correctionSystem = messages[0].content;
@@ -1754,7 +1743,7 @@ test("test-authoring retries once when a static-only test calls a private source
       assert.match(correctionSystem, /privateHelper/);
       assert.match(messages[1].content, /Replace those behavioral calls with static assertions/);
       return {
-        ok: true, text: JSON.stringify({ summary: "Add static source test", diff: correctedDiff }),
+        ok: true, text: JSON.stringify({ summary: "Add corrected static source test", diff: makeDiff("secondHelper(1)") }),
         model: "test-model", provider: "test"
       };
     },
@@ -1773,8 +1762,10 @@ test("test-authoring retries once when a static-only test calls a private source
   assert.equal(result.ok, true, result.code);
   assert.equal(aiCalls, 2);
   assert.equal(result.validation.testContentContract.sourceAccessMode, "static_source_read");
-  assert.match(result.artifact.diff, /assert\.match\(sourceText, \/function privateHelper/);
-  assert.doesNotMatch(result.artifact.diff, /privateHelper\(1\)/);
+  assert.equal(result.validation.testContentContract.deterministicStaticFallbackApplied, true);
+  assert.match(result.artifact.diff, /source declares privateHelper/);
+  assert.match(result.artifact.diff, /source declares secondHelper/);
+  assert.doesNotMatch(result.artifact.diff, /privateHelper\(1\)|secondHelper\(1\)/);
 });
 
 test("test-authoring makes one explicit static-source correction when the model imports a non-exporting module", async () => {
