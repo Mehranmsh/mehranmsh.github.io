@@ -102,12 +102,46 @@ function extractUnifiedDiffText(raw) {
     .trim();
   if (!text) return "";
   const lines = text.split(/\r\n?|\n/);
-  const start = lines.findIndex((line, index) =>
-    /^--- a\/[^\s]+$/.test(line) && /^\+\+\+ b\/[^\s]+$/.test(lines[index + 1] || "")
-  );
+  const wrappedJsonLike = /["']diff["']\s*:/.test(text);
+  let start = -1;
+  let headerOffset = 0;
+  for (let index = 0; index < lines.length - 1; index++) {
+    const offset = lines[index].indexOf("--- a/");
+    if (offset < 0) continue;
+    const firstHeader = lines[index].slice(offset).trimEnd();
+    const secondHeader = (lines[index + 1] || "").trimEnd();
+    if (/^--- a\/[^\s]+$/.test(firstHeader) && /^\+\+\+ b\/[^\s]+$/.test(secondHeader)) {
+      start = index;
+      headerOffset = offset;
+      break;
+    }
+  }
   if (start < 0) return "";
-  const candidate = lines.slice(start).join("\n");
-  if (!/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/m.test(candidate)) return "";
+  const diffLines = [lines[start].slice(headerOffset)];
+  let hunkSeen = false;
+  for (let index = start + 1; index < lines.length; index++) {
+    const line = lines[index];
+    if (/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/.test(line)) {
+      hunkSeen = true;
+      diffLines.push(line);
+      continue;
+    }
+    if (!hunkSeen) {
+      if (/^\+\+\+ b\//.test(line)) { diffLines.push(line); continue; }
+      return "";
+    }
+    if (/^[ +\-\\]/.test(line)) {
+      diffLines.push(line);
+      continue;
+    }
+    break;
+  }
+  if (!hunkSeen) return "";
+  if (wrappedJsonLike && diffLines.length) {
+    const last = diffLines.length - 1;
+    diffLines[last] = diffLines[last].replace(/",\s*$/, "").replace(/"\s*}\s*$/, "");
+  }
+  const candidate = diffLines.join("\n");
   return normalizeGeneratedDiff(candidate) || "";
 }
 
