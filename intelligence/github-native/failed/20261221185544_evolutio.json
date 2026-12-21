@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "id": "evolution-5e07f40d704a22ce",
+  "backlog_id": "test_coverage_7f34d0435ec9",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-21T18:55:44.047Z",
+  "base_sha": "db842f23148fc12f290c8c07e3039e281a0000a3",
+  "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_correction_version": "failure-evidence-v2",
+  "ai_correction_used": true,
+  "ai_request_attempt": 1,
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/intelligence-css-create-file-validator.mjs",
+    "test_target_path": "scripts/intelligence-css-create-file-validator.test.mjs",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-5e07f40d704a22ce",
+    "backlog_id": "test_coverage_7f34d0435ec9",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "isolated_new_test_not_verified_pass:assertion",
+    "failure_evidence": {
+      "exitCode": 1,
+      "spawnError": null,
+      "valid": true,
+      "passed": false,
+      "summary": {
+        "total": 3,
+        "passed": 0,
+        "failed": 3
+      },
+      "failureClass": "assertion",
+      "failedTests": [
+        "css_import_validation_arguments_invalid",
+        "exact_css_import_not_found",
+        "created_css_content_invalid"
+      ],
+      "stderrTail": "",
+      "stdoutTail": "ss-create-file-validator.test.mjs:23:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    Expected values to be strictly equal:\n    + actual - expected\n    \n    + 'Expected an error'\n    - 'exact_css_import_not_found'\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: 'exact_css_import_not_found'\n  actual: 'Expected an error'\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (file:///workspace/scripts/intelligence-css-create-file-validator.test.mjs:35:12)\n    Test.runInAsyncScope (node:async_hooks:214:14)\n    Test.run (node:internal/test_runner/test:1047:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:744:18)\n    Test.postRun (node:internal/test_runner/test:1173:19)\n    Test.run (node:internal/test_runner/test:1101:12)\n    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)\n  ...\n# Subtest: created_css_content_invalid\nnot ok 3 - created_css_content_invalid\n  ---\n  duration_ms: 0.191601\n  type: 'test'\n  location: '/workspace/scripts/intelligence-css-create-file-validator.test.mjs:39:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    Expected values to be strictly equal:\n    + actual - expected\n    \n    + 'Expected an error'\n    - 'created_css_content_invalid'\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: 'created_css_content_invalid'\n  actual: 'Expected an error'\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (file:///workspace/scripts/intelligence-css-create-file-validator.test.mjs:51:12)\n    Test.runInAsyncScope (node:async_hooks:214:14)\n    Test.run (node:internal/test_runner/test:1047:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:744:18)\n    Test.postRun (node:internal/test_runner/test:1173:19)\n    Test.run (node:internal/test_runner/test:1101:12)\n    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)\n  ...\n1..3\n# tests 3\n# suites 0\n# pass 0\n# fail 3\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 55.594458\n"
+    },
+    "started_at": "2026-12-21T18:56:01.497Z",
+    "finished_at": "2026-12-21T18:56:12.412Z"
+  }
+}
