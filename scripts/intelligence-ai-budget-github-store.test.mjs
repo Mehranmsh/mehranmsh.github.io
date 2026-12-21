@@ -28,6 +28,8 @@ function createGitHubHarness(options = {}) {
   const calls = [];
   let version = 0;
   let conflictNextPut = options.conflictNextPut === true;
+  let transientPutStatus = Number(options.transientPutStatus) || 0;
+  let commitThenFailFirstPut = options.commitThenFailFirstPut === true;
   globalThis.fetch = async (url, init = {}) => {
     const method = init.method || "GET";
     const marker = "/contents/";
@@ -60,6 +62,16 @@ function createGitHubHarness(options = {}) {
     }
     const text = decode(payload.content);
     files.set(path, { sha: "sha-" + (++version), text });
+    if (transientPutStatus) {
+      const status = transientPutStatus;
+      transientPutStatus = 0;
+      if (!commitThenFailFirstPut) files.delete(path);
+      return new Response("temporary upstream failure", { status });
+    }
+    if (commitThenFailFirstPut) {
+      commitThenFailFirstPut = false;
+      return new Response("temporary upstream failure after commit", { status: 500 });
+    }
     return new Response(JSON.stringify({ content: { sha: "sha-" + version } }), {
       status: existing ? 200 : 201,
       headers: { "Content-Type": "application/json" }
@@ -74,6 +86,37 @@ function envWithNoDatabase() {
     get DB() { throw new Error("D1 must not be accessed by the AI budget store"); }
   };
 }
+
+test("transient GitHub ledger 500 retries safely without losing a reservation", async t => {
+  const previous = globalThis.fetch;
+  t.after(() => { globalThis.fetch = previous; });
+  const harness = createGitHubHarness({ transientPutStatus: 500 });
+  const result = await reserveWorkersAIBudget(envWithNoDatabase(), 200, "intelligence", { dailyCreditCap: 4500 });
+  assert.equal(result.allowed, true);
+  assert.equal(result.reservedCredits, 200);
+  assert.equal(result.requestCount, 1);
+  const ledger = JSON.parse([...harness.files.values()][0].text);
+  assert.equal(ledger.intelligence_reserved, 200);
+  assert.equal(ledger.total_reserved, 200);
+  assert.equal(ledger.request_count, 1);
+  assert.equal(Object.keys(ledger.reservations).length, 1);
+  assert.equal(harness.calls.filter(call => call.method === "PUT").length, 2);
+});
+
+test("ambiguous GitHub 500 after commit is reconciled without a duplicate reservation", async t => {
+  const previous = globalThis.fetch;
+  t.after(() => { globalThis.fetch = previous; });
+  const harness = createGitHubHarness({ commitThenFailFirstPut: true });
+  const result = await reserveWorkersAIBudget(envWithNoDatabase(), 200, "intelligence", { dailyCreditCap: 4500 });
+  assert.equal(result.allowed, true);
+  assert.equal(result.requestCount, 1);
+  const ledger = JSON.parse([...harness.files.values()][0].text);
+  assert.equal(ledger.intelligence_reserved, 200);
+  assert.equal(ledger.total_reserved, 200);
+  assert.equal(ledger.request_count, 1);
+  assert.equal(Object.keys(ledger.reservations).length, 1);
+  assert.equal(harness.calls.filter(call => call.method === "PUT").length, 1);
+});
 
 test("normal Intelligence reservations use the GitHub ledger and preserve the critical reserve", async t => {
   const previous = globalThis.fetch;
