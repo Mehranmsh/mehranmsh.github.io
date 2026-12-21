@@ -95,17 +95,17 @@ export function parseSingleFileModelOutput(raw) {
 function extractUnifiedDiffText(raw) {
   if (typeof raw !== "string" || raw.length > MAX_MODEL_RESPONSE_CHARS) return "";
   const text = raw.trim()
-    .replace(/^\\`\\`\\`(?:diff|patch)?\\s*/i, "")
-    .replace(/\\s*\\`\\`\\`$/, "")
+    .replace(/^[\x60]{3}(?:diff|patch)?\s*/i, "")
+    .replace(/\s*[\x60]{3}$/, "")
     .trim();
   if (!text) return "";
-  const lines = text.split(/\\r\\n?|\\n/);
+  const lines = text.split(/\r\n?|\n/);
   const start = lines.findIndex((line, index) =>
-    /^--- a\\/[^\\s]+$/.test(line) && /^\\+\\+\\+ b\\/[^\\s]+$/.test(lines[index + 1] || "")
+    /^--- a\/[^\s]+$/.test(line) && /^\+\+\+ b\/[^\s]+$/.test(lines[index + 1] || "")
   );
   if (start < 0) return "";
-  const candidate = lines.slice(start).join("\\n");
-  if (!/^@@ -\\d+(?:,\\d+)? \\+\\d+(?:,\\d+)? @@/m.test(candidate)) return "";
+  const candidate = lines.slice(start).join("\n");
+  if (!/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/m.test(candidate)) return "";
   return normalizeGeneratedDiff(candidate) || "";
 }
 
