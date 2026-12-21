@@ -74,6 +74,7 @@ const TRANSIENT_TEST_AUTHORING_FAILURES = new Set([
   "model_diff_encoding_invalid",
   "ai_provider_error", "ai_worker_unreachable",
   "isolated_new_test_not_verified_pass", "isolated_test_suite_not_verified_pass",
+  "isolated_test_suite_failed",
   "generated_test_contract_invalid"
 ]);
 const STALE_BASE_FAILURES = new Set([
