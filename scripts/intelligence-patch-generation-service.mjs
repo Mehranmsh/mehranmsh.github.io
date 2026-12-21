@@ -474,6 +474,10 @@ export function validateGeneratedTestContent({ content, source, sourcePath, targ
   if (!hasTestImport) {
     return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "node_test_import_missing_or_invalid" } };
   }
+  if (!/\btest\s*\(/.test(content)) {
+    return { ok: false, code: "generated_test_contract_invalid",
+      diagnostic: { stage: "generated_test_contract", reason: "test_case_missing" } };
+  }
   const hasCallableAssertImport = /^\s*import\s+assert\s+from\s*(['"])node:assert\/strict\1\s*;?\s*$/m.test(content);
   if (!hasCallableAssertImport) {
     return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "callable_assert_default_import_required" } };
