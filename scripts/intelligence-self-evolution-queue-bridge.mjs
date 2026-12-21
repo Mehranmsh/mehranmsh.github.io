@@ -40,6 +40,7 @@ function persistedBacklogState(currentBaseSha) {
   const diffEncodingRecoveryAttempts = new Map();
   const staticSourceContractRecoveryAttempts = new Map();
   const modelOutputFormatRecoveryAttempts = new Map();
+  const nodeTestImportRecoveryAttempts = new Map();
   const correctionAlreadyUsedBacklogs = new Set();
   const nonFailedBacklogs = new Set();
   // Test-authoring failures are reconciled into this durable mission ledger,
@@ -165,6 +166,24 @@ function persistedBacklogState(currentBaseSha) {
           continue;
         }
         const missionAttempt = Number.isSafeInteger(mission?.ai_request_attempt) ? mission.ai_request_attempt : 0;
+        if (errorCode === "generated_test_contract_invalid" &&
+            mission?.outcome?.provider_diagnostic?.reason === "node_test_import_missing_or_invalid") {
+          const previousRecovery = nodeTestImportRecoveryAttempts.get(backlogId);
+          if (mission?.ai_node_test_import_recovery_used === true || missionAttempt >= 3) {
+            nodeTestImportRecoveryAttempts.set(backlogId, { blocked: true, attempt: missionAttempt });
+            continue;
+          }
+          if (mission.base_sha !== currentBaseSha &&
+              (!previousRecovery || missionAttempt > previousRecovery.attempt)) {
+            // A missing/invalid Node test import is a generator contract failure,
+            // not evidence that the source is broken. Permit one exact-base
+            // regeneration on a newer SHA with an explicit import contract.
+            nodeTestImportRecoveryAttempts.set(backlogId, {
+              blocked: false, attempt: missionAttempt, retryAttempt: missionAttempt + 1
+            });
+            continue;
+          }
+        }
         if (errorCode === "model_output_not_json") {
           const previousRecovery = modelOutputFormatRecoveryAttempts.get(backlogId);
           if (mission?.ai_correction_used === true || missionAttempt > 4) {
@@ -281,6 +300,15 @@ function persistedBacklogState(currentBaseSha) {
     excluded.delete(backlogId);
     retryAttempts.set(backlogId, recovery.retryAttempt);
   }
+  for (const [backlogId, recovery] of nodeTestImportRecoveryAttempts) {
+    if (nonFailedBacklogs.has(backlogId)) continue;
+    if (recovery.blocked) {
+      excluded.add(backlogId);
+      continue;
+    }
+    excluded.delete(backlogId);
+    retryAttempts.set(backlogId, recovery.retryAttempt);
+  }
   for (const backlogId of correctionRecoveryBacklogs) {
     // Never resurrect completed/active work or a correction that was already used.
     if (nonFailedBacklogs.has(backlogId) || correctionAlreadyUsedBacklogs.has(backlogId)) continue;
@@ -296,7 +324,9 @@ function persistedBacklogState(currentBaseSha) {
     excludedBacklogIds: excluded,
     retryAttempts,
     correctionRecoveryBacklogs,
-    assertionCorrectionRecoveryBacklogs
+    assertionCorrectionRecoveryBacklogs,
+    nodeTestImportRecoveryBacklogs: new Set([...nodeTestImportRecoveryAttempts]
+      .filter(([, recovery]) => !recovery.blocked).map(([backlogId]) => backlogId))
   };
 }
 
@@ -364,6 +394,15 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
     base_sha: baseSha, objective: selected.objective, mode: "bounded_test_authoring",
     ai_required: true, d1_required: false,
     ai_correction_version: TEST_AUTHORING_CORRECTION_VERSION,
+    ...(persisted.nodeTestImportRecoveryBacklogs.has(selected.backlogId)
+      ? {
+          ai_request_attempt: persisted.retryAttempts.get(selected.backlogId),
+          ai_correction_used: false,
+          ai_syntax_correction_used: false,
+          ai_assertion_correction_used: false,
+          ai_node_test_import_recovery_used: true
+        }
+      : {}),
     ...(persisted.correctionRecoveryBacklogs.has(selected.backlogId) ||
         persisted.assertionCorrectionRecoveryBacklogs.has(selected.backlogId)
       ? {
