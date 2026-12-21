@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T21:44:00.095Z",
-  "missions": [
-    {
-      "missionId": "evolution-ca455ae16b72774b",
-      "backlogId": "test_coverage_7f34d0435ec9",
-      "baseSha": "cbfefe100aae8aab707aa9a9b27039722af8b5d2",
-      "targetPath": "scripts/intelligence-css-create-file-validator.test.mjs",
-      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
-      "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-21T21:43:06.606Z",
-      "updatedAt": "2026-12-21T21:44:00.092Z",
-      "leaseToken": "9f788a56-e0b2-4df9-84ae-5c623247d875",
-      "leaseRunId": "50906159291",
-      "leaseStartedAt": "2026-12-21T21:44:00.092Z",
-      "leaseExpiresAt": "2026-12-21T22:19:00.092Z"
-    }
-  ],
+  "updatedAt": "2026-12-21T21:44:32.187Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -1654,6 +1636,41 @@
         "stderrExcerpt": ""
       },
       "finishedAt": "2026-12-21T21:39:20.743Z"
+    },
+    {
+      "missionId": "evolution-ca455ae16b72774b",
+      "backlogId": "test_coverage_7f34d0435ec9",
+      "baseSha": "cbfefe100aae8aab707aa9a9b27039722af8b5d2",
+      "targetPath": "scripts/intelligence-css-create-file-validator.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-21T21:43:06.606Z",
+      "updatedAt": "2026-12-21T21:44:32.186Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "patch_encoding_invalid",
+      "lastDiagnostics": {
+        "stage": "generated_diff_validation",
+        "shape": {
+          "reason": "contains_non_addition",
+          "lineCount": 66,
+          "additions": 62,
+          "deletions": 0,
+          "contexts": 0,
+          "blankPayloadLines": 0,
+          "metadataLines": 0,
+          "unprefixedPayloadLines": 1,
+          "exactPath": true,
+          "thirdLineLooksLikeHunk": true
+        },
+        "canonicalizerApplied": false
+      },
+      "finishedAt": "2026-12-21T21:44:32.186Z"
     }
   ]
 }
