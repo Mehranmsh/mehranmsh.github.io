@@ -1,7 +1,20 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T14:32:33.821Z",
-  "missions": [],
+  "updatedAt": "2026-12-21T14:33:08.693Z",
+  "missions": [
+    {
+      "missionId": "evolution-83d21d3b3b7ed360",
+      "backlogId": "test_coverage_aa8994d41d0c",
+      "baseSha": "7e155d773817fff2d673777ee01cd3ddbc1517c7",
+      "targetPath": "scripts/intelligence-agent.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-agent.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-agent.mjs",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-21T14:33:08.693Z"
+    }
+  ],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
