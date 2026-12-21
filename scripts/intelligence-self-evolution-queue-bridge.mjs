@@ -230,12 +230,6 @@ function persistedBacklogState(currentBaseSha) {
       excluded.add(backlogId);
     }
   }
-  for (const backlogId of correctionRecoveryBacklogs) {
-    // Never resurrect completed/active work or a correction that was already used.
-    if (nonFailedBacklogs.has(backlogId) || correctionAlreadyUsedBacklogs.has(backlogId)) continue;
-    excluded.delete(backlogId);
-    retryAttempts.set(backlogId, 1);
-  }
   for (const [backlogId, recovery] of diffEncodingRecoveryAttempts) {
     if (nonFailedBacklogs.has(backlogId) || correctionAlreadyUsedBacklogs.has(backlogId)) continue;
     if (recovery.blocked) {
@@ -262,6 +256,12 @@ function persistedBacklogState(currentBaseSha) {
     }
     excluded.delete(backlogId);
     retryAttempts.set(backlogId, recovery.retryAttempt);
+  }
+  for (const backlogId of correctionRecoveryBacklogs) {
+    // Never resurrect completed/active work or a correction that was already used.
+    if (nonFailedBacklogs.has(backlogId) || correctionAlreadyUsedBacklogs.has(backlogId)) continue;
+    excluded.delete(backlogId);
+    retryAttempts.set(backlogId, 1);
   }
   return { excludedBacklogIds: excluded, retryAttempts, correctionRecoveryBacklogs };
 }
