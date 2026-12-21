@@ -236,8 +236,9 @@ export function isBoundedTestAuthoringMission(mission) {
 
 /** Repair one omitted '+' marker only when the complete diff proves a pure new-file addition. */
 export function canonicalizeSingleUnprefixedTestAddition(diff, targetPath) {
-  if (typeof diff !== "string" || !diff.endsWith("\n") || diff.includes("\r") || diff.includes("\u0000")) return { ok: false, code: "patch_encoding_invalid" };
-  const lines = diff.slice(0, -1).split("\n");
+  if (typeof diff !== "string" || diff.includes("\r") || diff.includes("\u0000")) return { ok: false, code: "patch_encoding_invalid" };
+  // Provider output may omit only the terminal newline; canonicalize it before strict re-validation.
+  const lines = (diff.endsWith("\n") ? diff.slice(0, -1) : diff).split("\n");
   if (lines.length < 4 || lines[0] !== "--- a/" + targetPath || lines[1] !== "+++ b/" + targetPath) {
     return { ok: false, code: "patch_path_mismatch" };
   }
