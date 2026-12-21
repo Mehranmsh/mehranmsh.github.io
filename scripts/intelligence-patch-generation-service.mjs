@@ -84,6 +84,8 @@ export function parseSingleFileModelOutput(raw) {
   }
   if (!generated || typeof generated !== "object" || Array.isArray(generated) ||
       typeof generated.summary !== "string" || typeof generated.diff !== "string") {
+    const rawDiff = extractUnifiedDiffText(raw);
+    if (rawDiff) return { ok: true, generated: { summary: "Generated bounded patch", diff: rawDiff } };
     return fail("model_output_schema_invalid");
   }
   // Some Workers AI JSON-mode responses include extra descriptive properties.
