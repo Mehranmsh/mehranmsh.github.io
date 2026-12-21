@@ -997,8 +997,10 @@ test("prioritizes the one-shot syntax correction over exhausted generic model-ou
     assert.equal(retry.queued, true);
     const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
     assert.equal(saved.backlog_id, backlogId);
-    assert.equal(saved.ai_correction_used, true);
+    assert.equal(saved.ai_correction_used, false);
     assert.equal(saved.ai_correction_version, "failure-evidence-v2");
+    assert.equal(saved.ai_syntax_correction_used, false);
+    assert.equal(saved.ai_assertion_correction_used, false);
     assert.equal(saved.base_sha, "c".repeat(40));
     assert.equal(saved.ai_request_attempt, 1);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
