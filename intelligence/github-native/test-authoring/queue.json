@@ -1,33 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T23:07:44.733Z",
-  "missions": [
-    {
-      "missionId": "evolution-20eb9acbea1d7800",
-      "backlogId": "test_coverage_7f34d0435ec9",
-      "baseSha": "e7baddcdd7e14f39f569de834cf75f4ad6d4e5c8",
-      "targetPath": "scripts/intelligence-css-create-file-validator.test.mjs",
-      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
-      "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
-      "priority": "medium",
-      "status": "queued",
-      "attempts": 1,
-      "queuedAt": "2026-12-21T23:04:10.179Z",
-      "updatedAt": "2026-12-21T23:05:53.640Z",
-      "leaseToken": null,
-      "leaseRunId": null,
-      "leaseStartedAt": null,
-      "leaseExpiresAt": null,
-      "lastError": "test_authoring_pr_creation_deferred",
-      "lastDiagnostics": {
-        "exitCode": 1,
-        "signal": null,
-        "spawnError": null,
-        "stdoutExcerpt": "",
-        "stderrExcerpt": "pull request create failed: GraphQL: GitHub Actions is not permitted to create or approve pull requests (createPullRequest)"
-      }
-    }
-  ],
+  "updatedAt": "2026-12-21T23:09:22.573Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -1716,6 +1690,32 @@
       "leaseExpiresAt": null,
       "lastError": "patch_encoding_invalid",
       "finishedAt": "2026-12-21T22:55:18.320Z"
+    },
+    {
+      "missionId": "evolution-20eb9acbea1d7800",
+      "backlogId": "test_coverage_7f34d0435ec9",
+      "baseSha": "e7baddcdd7e14f39f569de834cf75f4ad6d4e5c8",
+      "targetPath": "scripts/intelligence-css-create-file-validator.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 1,
+      "queuedAt": "2026-12-21T23:04:10.179Z",
+      "updatedAt": "2026-12-21T23:09:22.571Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "stale_mission_base_sha",
+      "lastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "stdoutExcerpt": "",
+        "stderrExcerpt": "pull request create failed: GraphQL: GitHub Actions is not permitted to create or approve pull requests (createPullRequest)"
+      },
+      "finishedAt": "2026-12-21T23:09:22.571Z"
     }
   ]
 }
