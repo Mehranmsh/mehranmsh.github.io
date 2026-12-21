@@ -268,7 +268,7 @@ export function applyValidatedNewTestFilePatch({ baseSha, expectedBaseSha, targe
   let candidateDiff = diff;
   let checked = validatePatchProposal({ baseSha, targetPaths: [targetPath], summary, diff: candidateDiff });
   let canonicalizedLines = 0;
-  if (!checked.ok && checked.code === "contains_non_addition") {
+  if (!checked.ok && ["contains_non_addition", "invalid_hunk_line"].includes(checked.code)) {
     const normalized = canonicalizeSingleUnprefixedTestAddition(candidateDiff, targetPath);
     if (!normalized.ok) return checked;
     candidateDiff = normalized.diff;
