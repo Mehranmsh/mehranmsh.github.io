@@ -421,12 +421,6 @@ function findNonExportedSourceFunctionCalls(content, source) {
   return calls.sort();
 }
 
-export function validateGeneratedTestContent({ content, source, sourcePath, targetPath } = {}) {");
-    if (new RegExp("\\\\b" + escaped + "\\\\s*\\\\(").test(content)) calls.push(name);
-  }
-  return calls.sort();
-}
-
 export function validateGeneratedTestContent({ content, source, sourcePath, targetPath } = {}) {
   if (typeof content !== "string" || typeof source !== "string" ||
       typeof sourcePath !== "string" || typeof targetPath !== "string") {
