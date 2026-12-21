@@ -880,6 +880,8 @@ test("recovers syntax failures from the reconciled mission ledger exactly once",
     const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
     assert.equal(saved.ai_correction_used, true);
     assert.equal(saved.ai_correction_version, "failure-evidence-v2");
+    assert.equal(saved.ai_syntax_correction_used, true);
+    assert.equal(saved.ai_assertion_correction_used, false);
     assert.equal(saved.base_sha, "b".repeat(40));
     ledger.missions.push({
       id: saved.id, backlogId, baseSha: "b".repeat(40), status: "failed",
@@ -889,6 +891,76 @@ test("recovers syntax failures from the reconciled mission ledger exactly once",
     });
     writeFileSync("intelligence/self-evolution/missions.json", JSON.stringify(ledger));
     assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "c".repeat(40) }).queued, false);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("reopens only the assertion correction budget after a syntax-corrected mission fails assertions", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-assertion-recovery-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    mkdirSync("intelligence/self-evolution", { recursive: true });
+    const backlogId = "test_coverage_abcdef123456";
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: backlogId, priority: "high",
+        sourcePath: "scripts/intelligence-css-create-file-validator.mjs",
+        sourceHasExports: false,
+        targetPath: "scripts/intelligence-css-create-file-validator.test.mjs",
+        objective: "Add focused tests for the CSS validator CLI."
+      }]
+    };
+    writeFileSync("intelligence/self-evolution/missions.json", JSON.stringify({
+      schemaVersion: 1,
+      missions: [{
+        id: "evolution-prior-syntax", backlogId, baseSha: "a".repeat(40), status: "failed",
+        queueLastError: "isolated_test_suite_failed",
+        queueLastDiagnostics: { evidence: { failureClass: "syntax" } }
+      }]
+    }));
+    writeFileSync("intelligence/github-native/failed/syntax-corrected-assertion-failed.json", JSON.stringify({
+      backlog_id: backlogId,
+      base_sha: "b".repeat(40),
+      ai_request_attempt: 1,
+      ai_correction_used: true,
+      ai_correction_version: "failure-evidence-v2",
+      mode: "bounded_test_authoring",
+      scope: {
+        source_target_path: "scripts/intelligence-css-create-file-validator.mjs",
+        test_target_path: "scripts/intelligence-css-create-file-validator.test.mjs"
+      },
+      outcome: {
+        error: "isolated_new_test_not_verified_pass:assertion",
+        failure_evidence: { failureClass: "assertion" }
+      }
+    }));
+    const retry = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "c".repeat(40) });
+    assert.equal(retry.queued, true);
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
+    assert.equal(saved.backlog_id, backlogId);
+    assert.equal(saved.ai_correction_used, true);
+    assert.equal(saved.ai_syntax_correction_used, true);
+    assert.equal(saved.ai_assertion_correction_used, false);
+    assert.equal(saved.base_sha, "c".repeat(40));
+
+    const queuedPath = join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]);
+    rmSync(queuedPath);
+    writeFileSync("intelligence/github-native/failed/assertion-correction-consumed.json", JSON.stringify({
+      backlog_id: backlogId,
+      base_sha: "c".repeat(40),
+      ai_correction_used: true,
+      ai_correction_version: "failure-evidence-v2",
+      ai_syntax_correction_used: true,
+      ai_assertion_correction_used: true,
+      outcome: {
+        error: "isolated_new_test_not_verified_pass:assertion",
+        failure_evidence: { failureClass: "assertion" }
+      }
+    }));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "d".repeat(40) }).queued, false);
+    assert.equal(readdirSync("intelligence/github-native/queue").length, 0);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 

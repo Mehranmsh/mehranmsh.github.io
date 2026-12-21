@@ -34,6 +34,9 @@ function persistedBacklogState(currentBaseSha) {
   const excluded = new Set();
   const transientFailures = new Map();
   const correctionRecoveryBacklogs = new Set();
+  const assertionCorrectionRecoveryBacklogs = new Set();
+  const assertionCorrectionAlreadyUsedBacklogs = new Set();
+  const syntaxEvidenceBacklogs = new Set();
   const diffEncodingRecoveryAttempts = new Map();
   const staticSourceContractRecoveryAttempts = new Map();
   const modelOutputFormatRecoveryAttempts = new Map();
@@ -66,11 +69,13 @@ function persistedBacklogState(currentBaseSha) {
           const failureClass = mission.queueLastDiagnostics?.evidence?.failureClass;
           if (errorCode === "isolated_test_suite_failed" &&
               failureClass === "syntax" &&
-              mission.ai_correction_used !== true &&
-              mission.aiCorrectionUsed !== true &&
               typeof mission.baseSha === "string" &&
               mission.baseSha !== currentBaseSha) {
-            correctionRecoveryBacklogs.add(backlogId);
+            syntaxEvidenceBacklogs.add(backlogId);
+            if (mission.ai_correction_used !== true &&
+                mission.aiCorrectionUsed !== true) {
+              correctionRecoveryBacklogs.add(backlogId);
+            }
           }
         }
       }
@@ -122,6 +127,9 @@ function persistedBacklogState(currentBaseSha) {
         }
         if (mission?.ai_correction_used === true &&
             mission?.ai_correction_version === TEST_AUTHORING_CORRECTION_VERSION) correctionAlreadyUsedBacklogs.add(backlogId);
+        if (mission?.ai_assertion_correction_used === true) {
+          assertionCorrectionAlreadyUsedBacklogs.add(backlogId);
+        }
         const error = String(mission?.outcome?.error || "");
         const errorCode = error.split(":", 1)[0];
         // One narrowly scoped recovery is allowed for the known bounded-response
@@ -138,6 +146,22 @@ function persistedBacklogState(currentBaseSha) {
           // generation retry. Record it independently so an older attempt=1
           // failure for the same backlog cannot suppress the correction recovery.
           correctionRecoveryBacklogs.add(backlogId);
+          continue;
+        }
+        const failureClass = mission?.outcome?.failure_evidence?.failureClass;
+        const assertionCorrectionRecovery = errorCode === "isolated_new_test_not_verified_pass" &&
+          failureClass === "assertion" &&
+          mission?.ai_correction_used === true &&
+          mission?.ai_correction_version === TEST_AUTHORING_CORRECTION_VERSION &&
+          mission?.ai_assertion_correction_used !== true &&
+          !assertionCorrectionAlreadyUsedBacklogs.has(backlogId) &&
+          syntaxEvidenceBacklogs.has(backlogId) &&
+          mission.base_sha !== currentBaseSha;
+        if (assertionCorrectionRecovery) {
+          // Older executor versions shared one correction flag, so a syntax
+          // recovery could suppress the separate assertion correction. Re-open
+          // only that second, evidence-backed one-shot budget.
+          assertionCorrectionRecoveryBacklogs.add(backlogId);
           continue;
         }
         const missionAttempt = Number.isSafeInteger(mission?.ai_request_attempt) ? mission.ai_request_attempt : 0;
@@ -263,7 +287,17 @@ function persistedBacklogState(currentBaseSha) {
     excluded.delete(backlogId);
     retryAttempts.set(backlogId, 1);
   }
-  return { excludedBacklogIds: excluded, retryAttempts, correctionRecoveryBacklogs };
+  for (const backlogId of assertionCorrectionRecoveryBacklogs) {
+    if (nonFailedBacklogs.has(backlogId) || assertionCorrectionAlreadyUsedBacklogs.has(backlogId)) continue;
+    excluded.delete(backlogId);
+    retryAttempts.set(backlogId, 1);
+  }
+  return {
+    excludedBacklogIds: excluded,
+    retryAttempts,
+    correctionRecoveryBacklogs,
+    assertionCorrectionRecoveryBacklogs
+  };
 }
 
 function summarizeCandidateEligibility(backlog = []) {
@@ -330,7 +364,14 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
     base_sha: baseSha, objective: selected.objective, mode: "bounded_test_authoring",
     ai_required: true, d1_required: false,
     ai_correction_version: TEST_AUTHORING_CORRECTION_VERSION,
-    ...(persisted.correctionRecoveryBacklogs.has(selected.backlogId) ? { ai_correction_used: true } : {}),
+    ...(persisted.correctionRecoveryBacklogs.has(selected.backlogId) ||
+        persisted.assertionCorrectionRecoveryBacklogs.has(selected.backlogId)
+      ? {
+          ai_correction_used: true,
+          ai_syntax_correction_used: true,
+          ai_assertion_correction_used: false
+        }
+      : {}),
     ...(persisted.retryAttempts.has(selected.backlogId)
       ? { ai_request_attempt: persisted.retryAttempts.get(selected.backlogId) }
       : {}),
