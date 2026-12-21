@@ -5,8 +5,8 @@ const API_ROOT = "https://api.github.com";
 const MAX_ARTIFACT_BYTES = 40 * 1024;
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-function fail(code) {
-  return { stored: false, code };
+function fail(code, httpStatus = null) {
+  return { stored: false, code, ...(Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599 ? { httpStatus } : {}) };
 }
 
 function encodeBase64Utf8(value) {
@@ -97,7 +97,7 @@ export async function storePrivatePatchArtifact({
     const verifiedExisting = await verifyExisting(existing, artifactSha256, path);
     return verifiedExisting.stored && verifiedExisting.path === path ? verifiedExisting : fail("artifact_id_conflict");
   }
-  if (existing.status !== 404) return fail("artifact_lookup_failed");
+  if (existing.status !== 404) return fail("artifact_lookup_failed", existing.status);
 
   let write;
   try {
@@ -122,7 +122,7 @@ export async function storePrivatePatchArtifact({
       return verifiedRace.stored && verifiedRace.path === path ? verifiedRace : fail("artifact_id_conflict");
     }
   }
-  return fail("artifact_write_failed");
+  return fail("artifact_write_failed", write.status);
 }
 
 export async function verifyPrivatePatchArtifactAtPath({
