@@ -459,3 +459,21 @@ test("preserves safe request-ledger finalization codes without exposing raw diag
   assert.deepEqual(unsafe, { stage: "patch_request_finalization" });
   assert.doesNotMatch(JSON.stringify(diagnostic), /PRIVATE_CONTENT_MUST_NOT_ESCAPE|secret-token/);
 });
+
+
+test("retains only a bounded numeric private artifact HTTP status", () => {
+  assert.deepEqual(safeWorkerDiagnostic({
+    code: "artifact_write_failed",
+    httpStatus: 403,
+    responseBody: "secret provider payload"
+  }), {
+    code: "artifact_write_failed",
+    httpStatus: 403
+  });
+  assert.deepEqual(safeWorkerDiagnostic({
+    code: "artifact_write_failed",
+    httpStatus: 999
+  }), {
+    code: "artifact_write_failed"
+  });
+});
