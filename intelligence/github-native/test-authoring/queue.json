@@ -1,26 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T00:01:22.162Z",
-  "missions": [
-    {
-      "missionId": "evolution-66ebb1a5ea690ff1",
-      "backlogId": "test_coverage_7f34d0435ec9",
-      "baseSha": "b3c64e955b137aa08de6ace4dc2419a0e65c86e3",
-      "targetPath": "scripts/intelligence-css-create-file-validator.test.mjs",
-      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
-      "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
-      "priority": "medium",
-      "status": "queued",
-      "attempts": 1,
-      "queuedAt": "2026-12-21T00:00:21.131Z",
-      "updatedAt": "2026-12-21T00:01:22.160Z",
-      "leaseToken": null,
-      "leaseRunId": null,
-      "leaseStartedAt": null,
-      "leaseExpiresAt": null,
-      "lastError": "request_ledger_write_failed"
-    }
-  ],
+  "updatedAt": "2026-12-21T00:04:59.813Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -976,6 +957,25 @@
         "code": "model_output_not_json"
       },
       "finishedAt": "2026-12-20T23:54:18.908Z"
+    },
+    {
+      "missionId": "evolution-66ebb1a5ea690ff1",
+      "backlogId": "test_coverage_7f34d0435ec9",
+      "baseSha": "b3c64e955b137aa08de6ace4dc2419a0e65c86e3",
+      "targetPath": "scripts/intelligence-css-create-file-validator.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
+      "priority": "medium",
+      "status": "superseded",
+      "attempts": 1,
+      "queuedAt": "2026-12-21T00:00:21.131Z",
+      "updatedAt": "2026-12-21T00:04:59.749Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "request_ledger_write_failed",
+      "finishedAt": "2026-12-21T00:04:18.269Z"
     }
   ]
 }
