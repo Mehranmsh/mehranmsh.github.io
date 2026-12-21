@@ -825,58 +825,6 @@ async function generateMultiFilePatchArtifact({
       typeof generated.summary !== "string" || !Array.isArray(generated.files) ||
       generated.files.length !== targetPaths.length) return fail("model_output_schema_invalid");
 
-  let additiveRetryAttempted = false;
-  if (allowTestAuthoring && !validated.ok &&
-      validated.code === "new_test_file_must_be_additive_from_line_one" &&
-      typeof runAI === "function") {
-    const failedShape = inspectGeneratedDiffShape(canonicalDiff, targetPath);
-    if (failedShape.exactPath === true && failedShape.deletions > 0 &&
-        failedShape.contexts === 0 && failedShape.blankPayloadLines === 0 &&
-        failedShape.metadataLines === 0 && failedShape.unprefixedPayloadLines === 0) {
-      // One additional, tightly bounded correction handles providers that keep
-      // emitting a bare deletion marker for a new file after the first retry.
-      // The validator remains strict: only a complete all-addition diff passes.
-      additiveRetryAttempted = true;
-      const additiveCorrectionMessages = [
-        {
-          role: "system",
-          content: prompt.system +
-            " FINAL ADDITIVE-ONLY CORRECTION: the target is a new file and your previous response contained a line beginning with '-' which is a deletion. Emit ZERO payload lines beginning with '-'. Every source line, including a source line whose first character is '-', must be prefixed with '+'; represent that latter case as '+-...'. Do not include any deletion, context, blank unprefixed line, second hunk, or metadata. Return exactly one complete new-file diff with @@ -0,0 +1,N @@ and N equal to the exact number of following + lines."
-        },
-        {
-          role: "user",
-          content: prompt.user +
-            "\n\nFinal correction: the previous diff was rejected because it contained a deletion line. Rebuild the entire new test file from scratch. Every payload line must begin with +; there must be no payload line beginning with -. If the source code line itself begins with '-', encode it as '+-'. Return the complete file and exact line count."
-        }
-      ];
-      let additiveInference;
-      try {
-        additiveInference = await runAI({
-          messages: additiveCorrectionMessages,
-          maxTokens: 3600,
-          temperature: 0.1
-        });
-      } catch {
-        return fail("model_request_failed");
-      }
-      if (!additiveInference?.ok) return {
-        ok: false,
-        code: additiveInference?.code || "model_request_failed",
-        ...(additiveInference?.diagnostic && typeof additiveInference.diagnostic === "object"
-          ? { diagnostic: additiveInference.diagnostic } : {})
-      };
-      const additiveParsed = parseSingleFileModelOutput(additiveInference.text);
-      if (!additiveParsed.ok) return additiveParsed;
-      generated = additiveParsed.generated;
-      normalizedDiff = normalizeGeneratedDiff(generated.diff);
-      if (normalizedDiff === null) return fail("model_diff_encoding_invalid");
-      canonicalDiff = canonicalizeAppendOnlyHunkHeader(normalizedDiff, 0, targetPath);
-      validated = validateNewTestFileDiff({
-        baseSha, targetPath, summary: generated.summary, diff: canonicalDiff
-      });
-    }
-  }
-
   const finalMainCommit = await fetchCurrentMainCommit(fetchImpl);
   if (!finalMainCommit.ok) return fail("main_commit_recheck_failed");
   if (finalMainCommit.sha !== baseSha) return fail("stale_base_sha");
@@ -1179,6 +1127,59 @@ export async function generatePatchArtifact({
           baseSha, targetPath, summary: generated.summary, source, sourceLineCount, diff: canonicalDiff
         });
   }
+
+  let additiveRetryAttempted = false;
+  if (allowTestAuthoring && !validated.ok &&
+      validated.code === "new_test_file_must_be_additive_from_line_one" &&
+      typeof runAI === "function") {
+    const failedShape = inspectGeneratedDiffShape(canonicalDiff, targetPath);
+    if (failedShape.exactPath === true && failedShape.deletions > 0 &&
+        failedShape.contexts === 0 && failedShape.blankPayloadLines === 0 &&
+        failedShape.metadataLines === 0 && failedShape.unprefixedPayloadLines === 0) {
+      // One additional, tightly bounded correction handles providers that keep
+      // emitting a bare deletion marker for a new file after the first retry.
+      // The validator remains strict: only a complete all-addition diff passes.
+      additiveRetryAttempted = true;
+      const additiveCorrectionMessages = [
+        {
+          role: "system",
+          content: prompt.system +
+            " FINAL ADDITIVE-ONLY CORRECTION: the target is a new file and your previous response contained a line beginning with '-' which is a deletion. Emit ZERO payload lines beginning with '-'. Every source line, including a source line whose first character is '-', must be prefixed with '+'; represent that latter case as '+-...'. Do not include any deletion, context, blank unprefixed line, second hunk, or metadata. Return exactly one complete new-file diff with @@ -0,0 +1,N @@ and N equal to the exact number of following + lines."
+        },
+        {
+          role: "user",
+          content: prompt.user +
+            "\n\nFinal correction: the previous diff was rejected because it contained a deletion line. Rebuild the entire new test file from scratch. Every payload line must begin with +; there must be no payload line beginning with -. If the source code line itself begins with '-', encode it as '+-'. Return the complete file and exact line count."
+        }
+      ];
+      let additiveInference;
+      try {
+        additiveInference = await runAI({
+          messages: additiveCorrectionMessages,
+          maxTokens: 3600,
+          temperature: 0.1
+        });
+      } catch {
+        return fail("model_request_failed");
+      }
+      if (!additiveInference?.ok) return {
+        ok: false,
+        code: additiveInference?.code || "model_request_failed",
+        ...(additiveInference?.diagnostic && typeof additiveInference.diagnostic === "object"
+          ? { diagnostic: additiveInference.diagnostic } : {})
+      };
+      const additiveParsed = parseSingleFileModelOutput(additiveInference.text);
+      if (!additiveParsed.ok) return additiveParsed;
+      generated = additiveParsed.generated;
+      normalizedDiff = normalizeGeneratedDiff(generated.diff);
+      if (normalizedDiff === null) return fail("model_diff_encoding_invalid");
+      canonicalDiff = canonicalizeAppendOnlyHunkHeader(normalizedDiff, 0, targetPath);
+      validated = validateNewTestFileDiff({
+        baseSha, targetPath, summary: generated.summary, diff: canonicalDiff
+      });
+    }
+  }
+
 
   const finalMainCommit = await fetchCurrentMainCommit(fetchImpl);
   if (!finalMainCommit.ok) return fail("main_commit_recheck_failed");
