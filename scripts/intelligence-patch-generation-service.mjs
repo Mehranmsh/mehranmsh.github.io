@@ -371,6 +371,64 @@ function hasForbiddenSourceModuleLoad(content, importSpecifier) {
   return needles.some(needle => content.includes(needle));
 }
 
+function readFileSyncImportBinding(line) {
+  const match = /^\s*import\s*\{([^}]+)\}\s*from\s*(['"])node:fs\2\s*;?\s*$/.exec(line);
+  if (!match) return null;
+  for (const specifier of match[1].split(",").map(value => value.trim())) {
+    if (specifier === "readFileSync") return "readFileSync";
+    const alias = /^readFileSync\s+as\s+([A-Za-z_][A-Za-z0-9_]*)$/.exec(specifier);
+    if (alias) return alias[1];
+  }
+  return null;
+}
+
+function sanitizeStaticSourceReadImports(content, diff) {
+  const removeCounts = new Map();
+  const markForRemoval = line => {
+    const key = line.trim();
+    removeCounts.set(key, (removeCounts.get(key) || 0) + 1);
+  };
+  const cleanedContent = [];
+  const seenBindings = new Set();
+  let binding = null;
+  let changed = false;
+  for (const line of content.split("\n")) {
+    const incomplete = /^\s*import\s*\{\s*readFileSync(?:\s+as\s+[A-Za-z_][A-Za-z0-9_]*)?\s*\}\s*from\s*$/.test(line);
+    if (incomplete) {
+      markForRemoval(line);
+      changed = true;
+      continue;
+    }
+    const importedBinding = readFileSyncImportBinding(line);
+    if (importedBinding) {
+      if (seenBindings.has(importedBinding)) {
+        markForRemoval(line);
+        changed = true;
+        continue;
+      }
+      seenBindings.add(importedBinding);
+      if (!binding) binding = importedBinding;
+    }
+    cleanedContent.push(line);
+  }
+  const normalized = normalizeGeneratedDiff(diff);
+  if (normalized === null) return { ok: false, code: "model_diff_encoding_invalid" };
+  const filteredDiff = normalized.split("\n").filter(line => {
+    if (!line.startsWith("+") || line.startsWith("+++")) return true;
+    const key = line.slice(1).trim();
+    const count = removeCounts.get(key) || 0;
+    if (!count) return true;
+    if (count === 1) removeCounts.delete(key);
+    else removeCounts.set(key, count - 1);
+    return false;
+  }).join("\n");
+  if ([...removeCounts.values()].some(count => count > 0)) {
+    return { ok: false, code: "generated_test_contract_invalid",
+      diagnostic: { stage: "generated_test_contract", reason: "read_file_sync_import_diff_mismatch" } };
+  }
+  return { ok: true, content: cleanedContent.join("\n"), diff: filteredDiff, binding, changed };
+}
+
 export function ensureStaticSourceReadContract({ content, diff, sourcePath, targetPath } = {}) {
   if (typeof content !== "string" || typeof diff !== "string" ||
       typeof sourcePath !== "string" || typeof targetPath !== "string") {
@@ -384,19 +442,21 @@ export function ensureStaticSourceReadContract({ content, diff, sourcePath, targ
     return { ok: false, code: "generated_test_contract_invalid",
       diagnostic: { stage: "generated_test_contract", reason: "non_export_source_must_not_be_imported" } };
   }
-  const hasReadFileImport = /^\s*import\s+\{\s*readFileSync\s*\}\s+from\s*(['"])node:fs\1\s*;?\s*$/m.test(content);
+  const sanitized = sanitizeStaticSourceReadImports(content, diff);
+  if (!sanitized.ok) return sanitized;
+  const sourceContent = sanitized.content;
+  const binding = sanitized.binding || "readFileSync";
   const exactDoubleQuotedUrl = "new URL(\"" + importSpecifier + "\", import.meta.url)";
   const exactSingleQuotedUrl = "new URL('" + importSpecifier + "', import.meta.url)";
-  const hasExactSourceRead = content.includes(exactDoubleQuotedUrl) || content.includes(exactSingleQuotedUrl);
+  const hasExactSourceRead = (sourceContent.includes(exactDoubleQuotedUrl) || sourceContent.includes(exactSingleQuotedUrl)) &&
+    new RegExp("\\b" + binding + "\\s*\\(\\s*new URL\\(").test(sourceContent);
   const additions = [];
-  if (!hasReadFileImport) additions.push('+import { readFileSync } from "node:fs";');
+  if (!sanitized.binding) additions.push('+import { readFileSync } from "node:fs";');
   if (!hasExactSourceRead) {
-    additions.push('+void readFileSync(new URL(' + JSON.stringify(importSpecifier) + ', import.meta.url), "utf8");');
+    additions.push('+void ' + binding + '(new URL(' + JSON.stringify(importSpecifier) + ', import.meta.url), "utf8");');
   }
-  if (!additions.length) return { ok: true, diff, changed: false };
-  const normalized = normalizeGeneratedDiff(diff);
-  if (normalized === null) return { ok: false, code: "model_diff_encoding_invalid" };
-  const lines = normalized.split("\n");
+  if (!additions.length && !sanitized.changed) return { ok: true, diff, changed: false };
+  const lines = sanitized.diff.split("\n");
   const hunkIndex = lines.findIndex(line => /^@@ -0,0 \+\d+(?:,\d+)? @@/.test(line));
   if (hunkIndex < 0) return { ok: false, code: "generated_test_contract_invalid",
     diagnostic: { stage: "generated_test_contract", reason: "new_file_hunk_missing_for_static_source_read" } };
@@ -404,7 +464,6 @@ export function ensureStaticSourceReadContract({ content, diff, sourcePath, targ
   const augmentedDiff = canonicalizeAppendOnlyHunkHeader(lines.join("\n"), 0, targetPath);
   return { ok: true, diff: augmentedDiff, changed: true };
 }
-
 export function validateGeneratedTestContent({ content, source, sourcePath, targetPath } = {}) {
   if (typeof content !== "string" || typeof source !== "string" ||
       typeof sourcePath !== "string" || typeof targetPath !== "string") {
@@ -434,10 +493,13 @@ export function validateGeneratedTestContent({ content, source, sourcePath, targ
       return { ok: false, code: "generated_test_contract_invalid",
         diagnostic: { stage: "generated_test_contract", reason: "non_export_source_must_not_be_imported" } };
     }
-    const hasReadFileImport = /^\s*import\s+\{\s*readFileSync\s*\}\s+from\s*(['"])node:fs\1\s*;?\s*$/m.test(content);
+    const readFileBinding = content.split("\n").map(readFileSyncImportBinding).find(Boolean);
     const exactDoubleQuotedUrl = "new URL(\"" + importSpecifier + "\", import.meta.url)";
     const exactSingleQuotedUrl = "new URL('" + importSpecifier + "', import.meta.url)";
-    if (!hasReadFileImport || (!content.includes(exactDoubleQuotedUrl) && !content.includes(exactSingleQuotedUrl))) {
+    const hasExactSourceRead = readFileBinding &&
+      (content.includes(exactDoubleQuotedUrl) || content.includes(exactSingleQuotedUrl)) &&
+      new RegExp("\\b" + readFileBinding + "\\s*\\(\\s*new URL\\(").test(content);
+    if (!readFileBinding || !hasExactSourceRead) {
       return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "static_source_read_contract_required" } };
     }
   }
