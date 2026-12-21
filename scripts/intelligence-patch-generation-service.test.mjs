@@ -411,6 +411,37 @@ test("adds a deterministic static source-read anchor without importing the sourc
   assert.match(result.diff, /^\+void readFileSync\(new URL\("\.\/example\.mjs", import\.meta\.url\), "utf8"\);$/m);
 });
 
+test("static source contract recognizes multiline default-plus-named node:fs imports", () => {
+  const content = [
+    'import test from "node:test";',
+    'import assert from "node:assert/strict";',
+    'import fs, {',
+    '  readFileSync,',
+    '  statSync',
+    '} from "node:fs";',
+    'const sourceText = readFileSync(new URL("./example.mjs", import.meta.url), "utf8");'
+  ].join("\n");
+  const diff = [
+    "--- a/scripts/example.test.mjs",
+    "+++ b/scripts/example.test.mjs",
+    "@@ -0,0 +1,7 @@",
+    '+import test from "node:test";',
+    '+import assert from "node:assert/strict";',
+    '+import fs, {',
+    '+  readFileSync,',
+    '+  statSync',
+    '+} from "node:fs";',
+    '+const sourceText = readFileSync(new URL("./example.mjs", import.meta.url), "utf8");',
+    ""
+  ].join("\n");
+  const result = ensureStaticSourceReadContract({
+    content, diff, sourcePath: "scripts/example.mjs", targetPath: "scripts/example.test.mjs"
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.changed, false);
+  assert.equal((result.diff.match(/readFileSync/g) || []).length, 2);
+});
+
 test("static source contract recognizes multiline readFileSync imports without adding a duplicate binding", () => {
   const content = [
     'import test from "node:test";',

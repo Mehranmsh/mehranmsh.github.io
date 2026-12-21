@@ -356,9 +356,14 @@ function testAuthoringImportSpecifier(sourcePath, targetPath) {
 }
 
 function hasReadFileSyncImport(content) {
-  const imports = content.matchAll(/\bimport\s*\{([^{}]*)\}\s*from\s*(['"])node:fs\2\s*;?/g);
+  // Support both named-only and default-plus-named imports, including multiline
+  // clauses. Stop at the next static import so a missing node:fs import cannot
+  // borrow a readFileSync binding from an unrelated later declaration.
+  const imports = content.matchAll(/\bimport\s+((?:(?!\bimport\b)[\s\S])*?)\s+from\s+(['"])node:fs\2\s*;?/g);
   for (const match of imports) {
-    for (const specifier of match[1].split(",")) {
+    const namedClause = match[1].match(/\{([^{}]*)\}/);
+    if (!namedClause) continue;
+    for (const specifier of namedClause[1].split(",")) {
       const parts = specifier.trim().split(/\s+as\s+/);
       const imported = parts[0]?.trim();
       const local = (parts[1] || parts[0] || "").trim();
