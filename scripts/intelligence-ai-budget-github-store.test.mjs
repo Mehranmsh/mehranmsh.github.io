@@ -65,7 +65,10 @@ function createGitHubHarness(options = {}) {
     if (transientPutStatus) {
       const status = transientPutStatus;
       transientPutStatus = 0;
-      if (!commitThenFailFirstPut) files.delete(path);
+      if (!commitThenFailFirstPut) {
+        if (existing) files.set(path, existing);
+        else files.delete(path);
+      }
       return new Response("temporary upstream failure", { status });
     }
     if (commitThenFailFirstPut) {
