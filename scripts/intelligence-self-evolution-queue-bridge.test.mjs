@@ -944,6 +944,23 @@ test("reopens only the assertion correction budget after a syntax-corrected miss
     assert.equal(saved.ai_syntax_correction_used, true);
     assert.equal(saved.ai_assertion_correction_used, false);
     assert.equal(saved.base_sha, "c".repeat(40));
+
+    const queuedPath = join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]);
+    rmSync(queuedPath);
+    writeFileSync("intelligence/github-native/failed/assertion-correction-consumed.json", JSON.stringify({
+      backlog_id: backlogId,
+      base_sha: "c".repeat(40),
+      ai_correction_used: true,
+      ai_correction_version: "failure-evidence-v2",
+      ai_syntax_correction_used: true,
+      ai_assertion_correction_used: true,
+      outcome: {
+        error: "isolated_new_test_not_verified_pass:assertion",
+        failure_evidence: { failureClass: "assertion" }
+      }
+    }));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "d".repeat(40) }).queued, false);
+    assert.equal(readdirSync("intelligence/github-native/queue").length, 0);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
