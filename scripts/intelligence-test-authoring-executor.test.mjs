@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assertActiveTestAuthoringLease, rollbackUnpublishedTestAuthoringClaim, buildTestContent, buildIsolatedTestDiagnostics, classifyTestAuthoringFailure, isDockerInfrastructureFailure, persistTestAuthoringQueueAtomically, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence, recoverExpiredTestAuthoringLeases, reconcileAndPersistMissionLifecycle } from "./intelligence-test-authoring-executor.mjs";
+import { assertActiveTestAuthoringLease, rollbackUnpublishedTestAuthoringClaim, buildTestContent, normalizeDuplicateStaticImports, buildIsolatedTestDiagnostics, classifyTestAuthoringFailure, isDockerInfrastructureFailure, persistTestAuthoringQueueAtomically, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence, recoverExpiredTestAuthoringLeases, reconcileAndPersistMissionLifecycle } from "./intelligence-test-authoring-executor.mjs";
 import { compactTestAuthoringQueue } from "./intelligence-test-authoring-queue-bridge.mjs";
 
 const SHA="b".repeat(40);
@@ -140,6 +140,24 @@ test("creates a missing allowlisted test file from a line-one additive hunk",()=
   ].join("\n");
   const content=buildTestContent({baseSha:SHA,targetPath:PATH,summary:SUMMARY,diff,source:null});
   assert.equal(content,'import test from "node:test";\ntest("regression",()=>{});\n');
+});
+
+test("deduplicates repeated static imports in newly generated test files",()=>{
+  const diff=[
+    "--- a/"+PATH,
+    "+++ b/"+PATH,
+    "@@ -0,0 +1,4 @@",
+    "+import { readFileSync } from \"node:fs\";",
+    "+import { readFileSync, writeFileSync } from \"node:fs\";",
+    "+import { join } from \"node:path\";",
+    "+test(\"regression\",()=>{});",
+    ""
+  ].join("\n");
+  const content=buildTestContent({baseSha:SHA,targetPath:PATH,summary:SUMMARY,diff,source:null});
+  assert.equal((content.match(/\\breadFileSync\\b/g)||[]).length,1);
+  assert.match(content,/writeFileSync/);
+  assert.match(content,/import \\{ join \\} from "node:path";/);
+  assert.equal(normalizeDuplicateStaticImports(content),content);
 });
 
 test("rejects deletion or replacement hunks for a new test file",()=>{
