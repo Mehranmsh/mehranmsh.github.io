@@ -1,27 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T00:33:51.785Z",
+  "updatedAt": "2026-12-21T00:35:22.166Z",
   "missions": [
     {
-      "missionId": "evolution-eb0bbb10dc76fe20",
+      "missionId": "evolution-5fb7159c0d19e9c3",
       "backlogId": "test_coverage_7f34d0435ec9",
-      "baseSha": "a88ccc7e909ff9ee1787120f9f2f3d72ebae9eac",
+      "baseSha": "a7ce69e000f0dd9817dde2063ce9a1846df57c07",
       "targetPath": "scripts/intelligence-css-create-file-validator.test.mjs",
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
       "priority": "medium",
       "status": "queued",
-      "attempts": 1,
-      "queuedAt": "2026-12-21T00:24:07.488Z",
-      "updatedAt": "2026-12-21T00:25:30.441Z",
-      "leaseToken": null,
-      "leaseRunId": null,
-      "leaseStartedAt": null,
-      "leaseExpiresAt": null,
-      "lastError": "private_artifact_store_failed",
-      "lastDiagnostics": {
-        "code": "artifact_write_failed"
-      }
+      "attempts": 0,
+      "queuedAt": "2026-12-21T00:35:22.166Z"
     }
   ],
   "history": [
@@ -1063,6 +1054,28 @@
         "hasDiffField": false
       },
       "finishedAt": "2026-12-21T00:18:16.416Z"
+    },
+    {
+      "missionId": "evolution-eb0bbb10dc76fe20",
+      "backlogId": "test_coverage_7f34d0435ec9",
+      "baseSha": "a88ccc7e909ff9ee1787120f9f2f3d72ebae9eac",
+      "targetPath": "scripts/intelligence-css-create-file-validator.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
+      "priority": "medium",
+      "status": "superseded",
+      "attempts": 1,
+      "queuedAt": "2026-12-21T00:24:07.488Z",
+      "updatedAt": "2026-12-21T00:35:22.166Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "private_artifact_store_failed",
+      "lastDiagnostics": {
+        "code": "artifact_write_failed"
+      },
+      "finishedAt": "2026-12-21T00:34:14.466Z"
     }
   ]
 }
