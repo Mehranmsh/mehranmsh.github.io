@@ -1,7 +1,20 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T12:45:10.217Z",
-  "missions": [],
+  "updatedAt": "2026-12-21T12:45:33.800Z",
+  "missions": [
+    {
+      "missionId": "evolution-ff48bae2492f64f3",
+      "backlogId": "test_coverage_7f34d0435ec9",
+      "baseSha": "defd8003dd612e047453641355a6c0ff3cab13a6",
+      "targetPath": "scripts/intelligence-css-create-file-validator.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-21T12:45:33.800Z"
+    }
+  ],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
