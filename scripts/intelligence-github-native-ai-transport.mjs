@@ -23,9 +23,12 @@ export function safeWorkerDiagnostic(value) {
       .filter(item => typeof item === "string" && /^[A-Za-z0-9_]{1,48}$/.test(item))
       .slice(0, 12);
   }
-  for (const key of ["responseLength", "outputTextLength"]) {
+  for (const key of ["responseLength", "responseLimit", "jsonLength", "jsonLimit", "outputTextLength"]) {
     const item = value[key];
     if (Number.isSafeInteger(item) && item >= 0 && item <= 10000000) output[key] = item;
+  }
+  for (const key of ["containsUnifiedDiffHeader", "startsWithJson", "startsWithCodeFence", "hasDiffField"]) {
+    if (typeof value[key] === "boolean") output[key] = value[key];
   }
   if (value.shape && typeof value.shape === "object" && !Array.isArray(value.shape)) {
     const shape = {};
