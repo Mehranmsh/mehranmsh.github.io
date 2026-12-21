@@ -197,14 +197,14 @@ test("reattaches redacted Docker output after the metadata-only test summary", (
 
 test("passes concrete TAP assertion failures into the bounded correction objective", () => {
   const tap = [
-    "# Subtest: readBoundedResponse: valid response",
-    "not ok 1 - readBoundedResponse: valid response",
+    "# Subtest: exact_css_import_not_found",
+    "not ok 1 - exact_css_import_not_found",
     "  failureType: 'testCodeFailure'",
-    "  error: 'Response exceeded the configured byte limit.'",
-    "# Subtest: readBoundedResponse: invalid maxBytes",
-    "not ok 2 - readBoundedResponse: invalid maxBytes",
+    "  error: 'Expected an error'",
+    "# Subtest: created_css_content_invalid",
+    "not ok 2 - created_css_content_invalid",
     "  failureType: 'testCodeFailure'",
-    "  error: 'Missing expected exception (RangeError).'",
+    "  error: 'Expected an error'",
     "1..2", "# tests 2", "# pass 0", "# fail 2", "# cancelled 0", "# skipped 0",
     "# todo 0", "# duration_ms 12"
   ].join("\n");
