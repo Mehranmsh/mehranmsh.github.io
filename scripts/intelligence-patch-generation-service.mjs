@@ -405,6 +405,23 @@ export function ensureStaticSourceReadContract({ content, diff, sourcePath, targ
   return { ok: true, diff: augmentedDiff, changed: true };
 }
 
+function findNonExportedSourceFunctionCalls(content, source) {
+  const names = new Set();
+  const declarationPatterns = [
+    /(?:^|\\n)\\s*(?:async\\s+)?function\\s+([A-Za-z_$][\\w$]*)\\s*\\(/g,
+    /(?:^|\\n)\\s*(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*(?:async\\s*)?(?:function\\b|\\([^)]*\\)\\s*=>|[A-Za-z_$][\\w$]*\\s*=>)/g
+  ];
+  for (const pattern of declarationPatterns) {
+    for (const match of source.matchAll(pattern)) names.add(match[1]);
+  }
+  const calls = [];
+  for (const name of names) {
+    const escaped = name.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\export function validateGeneratedTestContent({ content, source, sourcePath, targetPath } = {}) {");
+    if (new RegExp("\\\\b" + escaped + "\\\\s*\\\\(").test(content)) calls.push(name);
+  }
+  return calls.sort();
+}
+
 export function validateGeneratedTestContent({ content, source, sourcePath, targetPath } = {}) {
   if (typeof content !== "string" || typeof source !== "string" ||
       typeof sourcePath !== "string" || typeof targetPath !== "string") {
@@ -433,6 +450,12 @@ export function validateGeneratedTestContent({ content, source, sourcePath, targ
     if (hasForbiddenSourceModuleLoad(content, importSpecifier)) {
       return { ok: false, code: "generated_test_contract_invalid",
         diagnostic: { stage: "generated_test_contract", reason: "non_export_source_must_not_be_imported" } };
+    }
+    const privateFunctionCalls = findNonExportedSourceFunctionCalls(content, source);
+    if (privateFunctionCalls.length) {
+      return { ok: false, code: "generated_test_contract_invalid",
+        diagnostic: { stage: "generated_test_contract", reason: "non_export_source_private_function_called",
+          symbols: privateFunctionCalls.slice(0, 12) } };
     }
     const hasReadFileImport = /^\s*import\s+\{\s*readFileSync\s*\}\s+from\s*(['"])node:fs\1\s*;?\s*$/m.test(content);
     const exactDoubleQuotedUrl = "new URL(\"" + importSpecifier + "\", import.meta.url)";
