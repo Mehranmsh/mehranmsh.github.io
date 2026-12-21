@@ -1275,9 +1275,83 @@ export async function generatePatchArtifact({
         if (!validated.ok) return validated;
       }
     }
-    const contract = validateGeneratedTestContent({
+    let contract = validateGeneratedTestContent({
       content: validated.content, source, sourcePath, targetPath
     });
+    if (!contract.ok && !sourceHasExports &&
+        contract.diagnostic?.reason === "non_export_source_private_function_called" &&
+        typeof runAI === "function") {
+      // A static-only test can still accidentally call a private identifier
+      // while trying to cover it. Regenerate once as source-text assertions;
+      // never relax the independent private-call validator.
+      const rejectedSymbols = Array.isArray(contract.diagnostic.symbols)
+        ? contract.diagnostic.symbols.filter(name => typeof name === "string").slice(0, 12)
+        : [];
+      const symbolList = rejectedSymbols.length ? rejectedSymbols.join(", ") : "one or more private source functions";
+      const privateCallCorrectionMessages = [
+        {
+          role: "system",
+          content: prompt.system +
+            " CRITICAL PRIVATE-CALL CORRECTION: this source has NO exports. Your previous test attempted to execute private implementation function(s): " +
+            symbolList +
+            ". Regenerate the complete test file as a STATIC SOURCE-TEXT test. Do not call, import, dynamically import, require, evaluate, or otherwise execute ANY identifier/function declared in the implementation source. Do not call the listed symbols. Use only sourceText read through readFileSync(new URL(" +
+            JSON.stringify(testAuthoringImportSpecifier(sourcePath, targetPath)) +
+            ', import.meta.url), "utf8"). Assertions must inspect sourceText with literal strings or regular expressions only; never invoke implementation functions. Keep node:test and node:assert/strict imports. Return one complete, line-count-correct new-file diff."
+        },
+        {
+          role: "user",
+          content: prompt.user +
+            "\n\nThe previous test was rejected because it called private implementation function(s): " +
+            symbolList +
+            ". Replace those behavioral calls with static assertions against sourceText. Do not invoke any function or symbol declared in the implementation source. Preserve the exact static source-read contract and return the complete new test file."
+        }
+      ];
+      let privateCallCorrection;
+      try {
+        privateCallCorrection = await runAI({
+          messages: privateCallCorrectionMessages,
+          maxTokens: 3600,
+          temperature: 0.1
+        });
+      } catch {
+        return fail("model_request_failed");
+      }
+      if (!privateCallCorrection?.ok) return {
+        ok: false,
+        code: privateCallCorrection?.code || "model_request_failed",
+        ...(privateCallCorrection?.diagnostic && typeof privateCallCorrection.diagnostic === "object"
+          ? { diagnostic: privateCallCorrection.diagnostic } : {})
+      };
+      const correctedParsed = parseSingleFileModelOutput(privateCallCorrection.text);
+      if (!correctedParsed.ok) return correctedParsed;
+      const correctedDiff = normalizeGeneratedDiff(correctedParsed.generated.diff);
+      if (correctedDiff === null) return fail("model_diff_encoding_invalid");
+      const correctedCanonicalDiff = canonicalizeAppendOnlyHunkHeader(correctedDiff, 0, targetPath);
+      const correctedValidation = validateNewTestFileDiff({
+        baseSha, targetPath, summary: correctedParsed.generated.summary, diff: correctedCanonicalDiff
+      });
+      if (!correctedValidation.ok) return correctedValidation;
+      const correctedStaticContract = ensureStaticSourceReadContract({
+        content: correctedValidation.content,
+        diff: correctedCanonicalDiff,
+        sourcePath,
+        targetPath
+      });
+      if (!correctedStaticContract.ok) return correctedStaticContract;
+      const finalCorrectedDiff = correctedStaticContract.diff;
+      const finalCorrectedValidation = validateNewTestFileDiff({
+        baseSha, targetPath, summary: correctedParsed.generated.summary, diff: finalCorrectedDiff
+      });
+      if (!finalCorrectedValidation.ok) return finalCorrectedValidation;
+      const correctedContract = validateGeneratedTestContent({
+        content: finalCorrectedValidation.content, source, sourcePath, targetPath
+      });
+      if (!correctedContract.ok) return correctedContract;
+      generated = correctedParsed.generated;
+      canonicalDiff = finalCorrectedDiff;
+      validated = finalCorrectedValidation;
+      contract = correctedContract;
+    }
     if (!contract.ok) return contract;
     validated.testContentContract = contract;
   }
