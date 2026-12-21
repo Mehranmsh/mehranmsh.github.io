@@ -62,7 +62,7 @@ export function parseSingleFileModelOutput(raw) {
   if (!jsonText) {
     const rawDiff = extractUnifiedDiffText(raw);
     if (rawDiff) return { ok: true, generated: { summary: "Generated bounded patch", diff: rawDiff } };
-    return fail("model_output_not_json");
+    return modelOutputNotJson(raw);
   }
   if (jsonText.length > MAX_MODEL_JSON_CHARS) return {
     ok: false,
@@ -80,18 +80,35 @@ export function parseSingleFileModelOutput(raw) {
   catch {
     const rawDiff = extractUnifiedDiffText(raw);
     if (rawDiff) return { ok: true, generated: { summary: "Generated bounded patch", diff: rawDiff } };
-    return fail("model_output_not_json");
+    return modelOutputNotJson(raw);
   }
   if (!generated || typeof generated !== "object" || Array.isArray(generated) ||
       typeof generated.summary !== "string" || typeof generated.diff !== "string") {
     const rawDiff = extractUnifiedDiffText(raw);
     if (rawDiff) return { ok: true, generated: { summary: "Generated bounded patch", diff: rawDiff } };
-    return fail("model_output_schema_invalid");
+    return { ok: false, code: "model_output_schema_invalid",
+      diagnostic: { stage: "model_response_extraction", responseLength: raw.length, containsUnifiedDiffHeader: raw.includes("--- a/") } };
   }
   // Some Workers AI JSON-mode responses include extra descriptive properties.
   // Ignore all unconsumed fields; only the two required strings reach validation
   // and artifact creation. The downstream diff/path/size checks remain strict.
   return { ok: true, generated: { summary: generated.summary, diff: generated.diff } };
+}
+
+function modelOutputNotJson(raw) {
+  const text = typeof raw === "string" ? raw.trim() : "";
+  return {
+    ok: false,
+    code: "model_output_not_json",
+    diagnostic: {
+      stage: "model_response_extraction",
+      responseLength: typeof raw === "string" ? raw.length : 0,
+      containsUnifiedDiffHeader: typeof raw === "string" && raw.includes("--- a/"),
+      startsWithJson: text.startsWith("{"),
+      startsWithCodeFence: text.startsWith("```"),
+      hasDiffField: /["']diff["']\\s*:/.test(text)
+    }
+  };
 }
 
 function extractUnifiedDiffText(raw) {
