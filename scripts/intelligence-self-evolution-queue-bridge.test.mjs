@@ -1005,3 +1005,41 @@ test("prioritizes the one-shot syntax correction over exhausted generic model-ou
     assert.equal(saved.ai_request_attempt, 1);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("recovers one invalid Node.js test-import contract on a newer base and never loops", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-node-import-recovery-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    const backlogId = "test_coverage_abcdef123456";
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: backlogId, priority: "high",
+        sourcePath: "scripts/sample.mjs", sourceHasExports: false, targetPath: "scripts/sample.test.mjs",
+        objective: "Add static source-contract tests for the sample CLI module."
+      }]
+    };
+    writeFileSync("intelligence/github-native/failed/invalid-import.json", JSON.stringify({
+      backlog_id: backlogId, base_sha: "a".repeat(40), ai_request_attempt: 1,
+      ai_correction_used: true, ai_correction_version: "failure-evidence-v2",
+      outcome: {
+        error: "generated_test_contract_invalid",
+        provider_diagnostic: { reason: "node_test_import_missing_or_invalid" }
+      }
+    }));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "a".repeat(40) }).queued, false);
+    const recovered = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) });
+    assert.equal(recovered.queued, true);
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
+    assert.equal(saved.ai_request_attempt, 2);
+    assert.equal(saved.ai_node_test_import_recovery_used, true);
+    assert.equal(saved.ai_correction_used, false);
+    assert.equal(saved.ai_syntax_correction_used, false);
+    assert.equal(saved.ai_assertion_correction_used, false);
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "c".repeat(40) }).queued, false,
+      "a failed recovery must not create a second import-contract recovery");
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
