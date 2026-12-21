@@ -522,8 +522,8 @@ function maskNonCodeForCallDetection(content) {
 function findNonExportedSourceFunctionCalls(content, source) {
   const names = new Set();
   const declarationPatterns = [
-    /(?:^|\\n)\\s*(?:async\\s+)?function\\s+([A-Za-z_$][\\w$]*)\\s*\\(/g,
-    /(?:^|\\n)\\s*(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*(?:async\\s*)?(?:function\\b|\\([^)]*\\)\\s*=>|[A-Za-z_$][\\w$]*\\s*=>)/g
+    /(?:^|\n)\s*(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/g,
+    /(?:^|\n)\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)/g
   ];
   for (const pattern of declarationPatterns) {
     for (const match of source.matchAll(pattern)) names.add(match[1]);
@@ -531,7 +531,7 @@ function findNonExportedSourceFunctionCalls(content, source) {
   const executableContent = maskNonCodeForCallDetection(content);
   const calls = [];
   for (const name of names) {
-    if (new RegExp("(?<![.$\\\\w])" + name + "\\\\s*\\\\(").test(executableContent)) calls.push(name);
+    if (new RegExp("(?<![.$\\w])" + name + "\\s*\\(").test(executableContent)) calls.push(name);
   }
   return calls.sort();
 }
