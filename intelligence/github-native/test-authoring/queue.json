@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T01:05:40.178Z",
-  "missions": [
-    {
-      "missionId": "evolution-e843299e2034f227",
-      "backlogId": "test_coverage_aa8994d41d0c",
-      "baseSha": "9d964cce16caf7b765a83b666b45effa35b5e842",
-      "targetPath": "scripts/intelligence-agent.test.mjs",
-      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-agent.mjs.",
-      "evidence": "No conventionally paired test file was found for scripts/intelligence-agent.mjs",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-21T01:04:42.104Z",
-      "updatedAt": "2026-12-21T01:05:40.177Z",
-      "leaseToken": "8a854b17-ee52-4423-8bc3-e91fb214a285",
-      "leaseRunId": "50705045906",
-      "leaseStartedAt": "2026-12-21T01:05:40.177Z",
-      "leaseExpiresAt": "2026-12-21T01:40:40.177Z"
-    }
-  ],
+  "updatedAt": "2026-12-21T01:05:55.346Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -1128,6 +1110,59 @@
         "stderrExcerpt": ""
       },
       "finishedAt": "2026-12-21T00:36:56.276Z"
+    },
+    {
+      "missionId": "evolution-e843299e2034f227",
+      "backlogId": "test_coverage_aa8994d41d0c",
+      "baseSha": "9d964cce16caf7b765a83b666b45effa35b5e842",
+      "targetPath": "scripts/intelligence-agent.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-agent.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-agent.mjs",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-21T01:04:42.104Z",
+      "updatedAt": "2026-12-21T01:05:55.345Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "isolated_test_suite_failed",
+      "lastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "evidence": {
+          "valid": true,
+          "passed": false,
+          "summary": {
+            "total": 7,
+            "suites": 0,
+            "passed": 0,
+            "failed": 7,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "failureClass": "test_failure_unclassified",
+          "failedTests": [
+            "requestFailureStage returns correct stage for /agent/v1/tasks/next",
+            "requestFailureStage returns correct stage for /agent/v1/patch-proposals/generate",
+            "requestFailureStage returns correct stage for /agent/v1/tasks/<commit_id>/result",
+            "requestFailureStage returns correct stage for unknown path",
+            "runQualityChecks returns completed status",
+            "runRepositoryTests returns completed status",
+            "generatePatchProposal returns blocked status"
+          ]
+        },
+        "stdoutHead": "TAP version 13 # Subtest: requestFailureStage returns correct stage for /agent/v1/tasks/next not ok 1 - requestFailureStage returns correct stage for /agent/v1/tasks/next --- duration_ms: 0.644619 type: 'test' location: '/workspace/scripts/intelligence-agent.test.mjs:7:1' failureType: 'testCodeFailure' error: 'requestFailureStage is not defined' code: 'ERR_TEST_FAILURE' name: 'ReferenceError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-agent.test.mjs:9:17) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.start (node:internal/test_runner/test:944:17) startSubtestAfterBootstrap (node:internal/test_runner/harness",
+        "stdoutTail": "elligence-agent.test.mjs:42:1' failureType: 'testCodeFailure' error: 'generatePatchProposal is not defined' code: 'ERR_TEST_FAILURE' name: 'ReferenceError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-agent.test.mjs:45:18) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.processPendingSubtests (node:internal/test_runner/test:744:18) Test.postRun (node:internal/test_runner/test:1173:19) Test.run (node:internal/test_runner/test:1101:12) async Test.processPendingSubtests (node:internal/test_runner/test:744:7) ... 1..7 # tests 7 # suites 0 # pass 0 # fail 7 # cancelled 0 # skipped 0 # todo 0 # duration_ms 55.532863",
+        "stderrHead": "",
+        "stderrTail": "",
+        "stdoutExcerpt": "TAP version 13 # Subtest: requestFailureStage returns correct stage for /agent/v1/tasks/next not ok 1 - requestFailureStage returns correct stage for /agent/v1/tasks/next --- duration_ms: 0.644619 type: 'test' location: '/workspace/scripts/intelligence-agent.test.mjs:7:1' failureType: 'testCodeFailure' error: 'requestFailureStage is not defined' code: 'ERR_TEST_FAILURE' name: 'ReferenceError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-agent.test.mjs:9:17) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.start (node:internal/test_runner/test:944:17) startSubtestAfterBootstrap (node:internal/test_runner/harness …[middle omitted]… elligence-agent.test.mjs:42:1' failureType: 'testCodeFailure' error: 'generatePatchProposal is not defined' code: 'ERR_TEST_FAILURE' name: 'ReferenceError' stack: |- TestContext.<anonymous> (file:///workspace/scripts/intelligence-agent.test.mjs:45:18) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.processPendingSubtests (node:internal/test_runner/test:744:18) Test.postRun (node:internal/test_runner/test:1173:19) Test.run (node:internal/test_runner/test:1101:12) async Test.processPendingSubtests (node:internal/test_runner/test:744:7) ... 1..7 # tests 7 # suites 0 # pass 0 # fail 7 # cancelled 0 # skipped 0 # todo 0 # duration_ms 55.532863",
+        "stderrExcerpt": ""
+      },
+      "finishedAt": "2026-12-21T01:05:55.345Z"
     }
   ]
 }
