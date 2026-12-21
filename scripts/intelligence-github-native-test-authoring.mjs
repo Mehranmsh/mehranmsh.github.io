@@ -266,10 +266,10 @@ export function applyValidatedNewTestFilePatch({ baseSha, expectedBaseSha, targe
   }
   if (!isAllowedTestAuthoringTarget(targetPath)) return { ok: false, code: "test_target_not_allowlisted" };
   if (typeof diff !== "string" || Buffer.byteLength(diff, "utf8") > 16384) return { ok: false, code: "patch_size_invalid" };
-  if (diff.includes("\\r") || diff.includes("\\u0000")) return { ok: false, code: "patch_encoding_invalid" };
+  if (diff.includes("\r") || diff.includes("\u0000")) return { ok: false, code: "patch_encoding_invalid" };
   // Artifact transport may omit only the final newline. Restore that delimiter
   // before strict validation; all path, hunk, count, and add-only checks remain.
-  let candidateDiff = diff.endsWith("\\n") ? diff : diff + "\\n";
+  let candidateDiff = diff.endsWith("\n") ? diff : diff + "\n";
   let checked = validatePatchProposal({ baseSha, targetPaths: [targetPath], summary, diff: candidateDiff });
   let canonicalizedLines = 0;
   if (!checked.ok && ["contains_non_addition", "invalid_hunk_line"].includes(checked.code)) {
