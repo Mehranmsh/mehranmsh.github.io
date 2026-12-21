@@ -1725,7 +1725,7 @@ test("test-authoring retries once when a static-only test calls a private source
     '+const sourceText = readFileSync(new URL("./example.mjs", import.meta.url), "utf8");',
     '+test("private helper returns the next value", () => assert.equal(privateHelper(1), 2));',
     ""
-  ].join("\\n");
+  ].join("\n");
   const correctedDiff = [
     "--- a/scripts/example.test.mjs",
     "+++ b/scripts/example.test.mjs",
@@ -1736,7 +1736,7 @@ test("test-authoring retries once when a static-only test calls a private source
     '+const sourceText = readFileSync(new URL("./example.mjs", import.meta.url), "utf8");',
     '+test("source contains the private helper declaration", () => assert.match(sourceText, /function privateHelper\\(/));',
     ""
-  ].join("\\n");
+  ].join("\n");
   let aiCalls = 0;
   let correctionSystem = "";
   const result = await generatePatchArtifact({
