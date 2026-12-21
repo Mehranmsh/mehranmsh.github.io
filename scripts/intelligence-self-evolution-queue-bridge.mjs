@@ -106,11 +106,11 @@ function persistedBacklogState(currentBaseSha) {
         const missionAttempt = Number.isSafeInteger(mission?.ai_request_attempt) ? mission.ai_request_attempt : 0;
         if (errorCode === "model_output_not_json") {
           const previousRecovery = modelOutputFormatRecoveryAttempts.get(backlogId);
-          if (mission?.ai_correction_used === true || missionAttempt >= 4) {
+          if (mission?.ai_correction_used === true || missionAttempt > 3) {
             modelOutputFormatRecoveryAttempts.set(backlogId, { blocked: true, attempt: missionAttempt });
             continue;
           }
-          if (mission.base_sha !== currentBaseSha &&
+          if (missionAttempt === 3 && mission.base_sha !== currentBaseSha &&
               (!previousRecovery || missionAttempt > previousRecovery.attempt)) {
             modelOutputFormatRecoveryAttempts.set(backlogId, {
               blocked: false, attempt: missionAttempt, retryAttempt: missionAttempt + 1
