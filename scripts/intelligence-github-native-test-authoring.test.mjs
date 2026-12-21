@@ -340,7 +340,7 @@ test("repairs exactly one omitted addition marker without relaxing add-only vali
   assert.equal(result.canonicalizedLines, 1);
   assert.match(result.content, /test\("example contract"/);
   assert.equal(result.additions, 3);
-  const noTerminalNewline = malformed.replace(/\\n$/, "");
+  const noTerminalNewline = malformed.replace(/\n$/, "");
   const noTerminalNewlineResult = applyValidatedNewTestFilePatch({ baseSha: sha, expectedBaseSha: sha, targetPath: target, summary, diff: noTerminalNewline });
   assert.equal(noTerminalNewlineResult.ok, true, "a missing terminal newline is normalized only after exact single-line add-only validation");
   assert.equal(noTerminalNewlineResult.canonicalizedLines, 1);
