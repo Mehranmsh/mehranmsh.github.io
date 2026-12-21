@@ -852,12 +852,13 @@ test("does not repeat a bounded-response correction already used under the curre
 });
 
 
-test("requeues an uncorrected isolated suite syntax failure once after the immutable base advances", () => {
+test("recovers syntax failures from the reconciled mission ledger exactly once", () => {
   const previous = process.cwd();
-  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-syntax-correction-"));
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-ledger-syntax-"));
   try {
     process.chdir(root);
     for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    mkdirSync("intelligence/self-evolution", { recursive: true });
     const backlogId = "test_coverage_abcdef123456";
     const assessment = {
       mode: "read_only_self_evolution_assessment",
@@ -867,29 +868,26 @@ test("requeues an uncorrected isolated suite syntax failure once after the immut
         objective: "Add focused static source-contract tests for the sample module."
       }]
     };
-    writeFileSync("intelligence/github-native/failed/syntax.json", JSON.stringify({
-      backlog_id: backlogId, base_sha: "a".repeat(40), ai_request_attempt: 1,
-      ai_correction_used: false,
-      outcome: {
-        error: "isolated_test_suite_failed",
-        failure_evidence: { failureClass: "syntax" }
-      }
-    }));
+    const ledger = { schemaVersion: 1, missions: [{
+      id: "evolution-prior-syntax", backlogId, baseSha: "a".repeat(40), status: "failed",
+      queueLastError: "isolated_test_suite_failed",
+      queueLastDiagnostics: { evidence: { failureClass: "syntax" } }
+    }] };
+    writeFileSync("intelligence/self-evolution/missions.json", JSON.stringify(ledger));
     assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "a".repeat(40) }).queued, false);
     const retry = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) });
     assert.equal(retry.queued, true);
     const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
-    assert.equal(saved.ai_request_attempt, 1);
+    assert.equal(saved.ai_correction_used, true);
     assert.equal(saved.ai_correction_version, "failure-evidence-v2");
     assert.equal(saved.base_sha, "b".repeat(40));
-    writeFileSync("intelligence/github-native/failed/syntax-corrected.json", JSON.stringify({
-      backlog_id: backlogId, base_sha: "b".repeat(40), ai_request_attempt: 2,
-      ai_correction_used: true, ai_correction_version: "failure-evidence-v2",
-      outcome: {
-        error: "isolated_new_test_not_verified_pass:syntax",
-        failure_evidence: { failureClass: "syntax" }
-      }
-    }));
+    ledger.missions.push({
+      id: saved.id, backlogId, baseSha: "b".repeat(40), status: "failed",
+      ai_correction_used: true,
+      queueLastError: "isolated_test_suite_failed",
+      queueLastDiagnostics: { evidence: { failureClass: "syntax" } }
+    });
+    writeFileSync("intelligence/self-evolution/missions.json", JSON.stringify(ledger));
     assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "c".repeat(40) }).queued, false);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
