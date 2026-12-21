@@ -234,17 +234,51 @@ export function isBoundedTestAuthoringMission(mission) {
     sourcePath.startsWith("scripts/") && isAllowedInspectionPath(sourcePath) && !isTestSourcePath(sourcePath));
 }
 
+/** Repair one omitted '+' marker only when the complete diff proves a pure new-file addition. */
+export function canonicalizeSingleUnprefixedTestAddition(diff, targetPath) {
+  if (typeof diff !== "string" || !diff.endsWith("\n") || diff.includes("\r") || diff.includes("\u0000")) return { ok: false, code: "patch_encoding_invalid" };
+  const lines = diff.slice(0, -1).split("\n");
+  if (lines.length < 4 || lines[0] !== "--- a/" + targetPath || lines[1] !== "+++ b/" + targetPath) {
+    return { ok: false, code: "patch_path_mismatch" };
+  }
+  const hunk = /^@@ -0,0 \+1,(\d+) @@$/.exec(lines[2]);
+  if (!hunk || Number(hunk[1]) < 1 || Number(hunk[1]) > 100 || lines.length !== 3 + Number(hunk[1])) {
+    return { ok: false, code: "new_file_hunk_must_add_only" };
+  }
+  let missingMarkerCount = 0;
+  const payload = lines.slice(3).map(line => {
+    if (line.startsWith("+") && !line.startsWith("+++")) return line;
+    if (line.startsWith("-") || line.startsWith(" ") || line.startsWith("\\") ||
+        /^(?:diff --git |index |GIT binary patch|Binary files |rename |copy |(?:old|new) mode |deleted file mode |new file mode |similarity index |\\ No newline)/.test(line) ||
+        !line.trim()) return line;
+    missingMarkerCount++;
+    return "+" + line;
+  });
+  if (missingMarkerCount !== 1) return { ok: false, code: "contains_non_addition" };
+  return { ok: true, diff: [lines[0], lines[1], lines[2], ...payload, ""].join("\n"), canonicalizedLines: 1 };
+}
+
 /** Accept only a pure add-file unified diff with no context or deletion lines. */
 export function applyValidatedNewTestFilePatch({ baseSha, expectedBaseSha, targetPath, summary, diff } = {}) {
   if (typeof expectedBaseSha !== "string" || !/^[a-f0-9]{40}$/.test(expectedBaseSha) || baseSha !== expectedBaseSha) {
     return { ok: false, code: "stale_base_sha" };
   }
   if (!isAllowedTestAuthoringTarget(targetPath)) return { ok: false, code: "test_target_not_allowlisted" };
-  const checked = validatePatchProposal({ baseSha, targetPaths: [targetPath], summary, diff });
+  if (typeof diff !== "string" || Buffer.byteLength(diff, "utf8") > 16384) return { ok: false, code: "patch_size_invalid" };
+  let candidateDiff = diff;
+  let checked = validatePatchProposal({ baseSha, targetPaths: [targetPath], summary, diff: candidateDiff });
+  let canonicalizedLines = 0;
+  if (!checked.ok && checked.code === "contains_non_addition") {
+    const normalized = canonicalizeSingleUnprefixedTestAddition(candidateDiff, targetPath);
+    if (!normalized.ok) return checked;
+    candidateDiff = normalized.diff;
+    canonicalizedLines = normalized.canonicalizedLines;
+    checked = validatePatchProposal({ baseSha, targetPaths: [targetPath], summary, diff: candidateDiff });
+  }
   if (!checked.ok) return checked;
-  const lines = diff.slice(0, -1).split("\n");
+  const lines = candidateDiff.slice(0, -1).split("\n");
   const header = /^@@ -0,0 \+1,(\d+) @@$/.exec(lines[2]);
-  if (!header || Number(header[1]) < 1 || Number(header[1]) > 100 || Buffer.byteLength(diff, "utf8") > 16384 || lines.length !== 3 + Number(header[1])) {
+  if (!header || Number(header[1]) < 1 || Number(header[1]) > 100 || Buffer.byteLength(candidateDiff, "utf8") > 16384 || lines.length !== 3 + Number(header[1])) {
     return { ok: false, code: "new_file_hunk_must_add_only" };
   }
   const contentLines = [];
@@ -254,7 +288,7 @@ export function applyValidatedNewTestFilePatch({ baseSha, expectedBaseSha, targe
   }
   const content = contentLines.join("\n") + "\n";
   if (!content.trim() || Buffer.byteLength(content, "utf8") > 128 * 1024) return { ok: false, code: "new_test_content_invalid" };
-  return { ok: true, content, targetPath, baseSha, additions: checked.additions, deletions: 0 };
+  return { ok: true, content, targetPath, baseSha, additions: checked.additions, deletions: 0, canonicalizedLines };
 }
 
 export function validateNewTestTarget(root, targetPath) {
