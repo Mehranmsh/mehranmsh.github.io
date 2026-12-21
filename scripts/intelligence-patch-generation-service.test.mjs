@@ -1711,6 +1711,72 @@ test("create-file generation requires the exact parsed script src occurrence", a
 });
 
 
+test("test-authoring retries once when a static-only test calls a private source function", async () => {
+  const targetPath = "scripts/example.test.mjs";
+  const sourcePath = "scripts/example.mjs";
+  const source = "function privateHelper(value) { return value + 1; }\n";
+  const invalidDiff = [
+    "--- a/scripts/example.test.mjs",
+    "+++ b/scripts/example.test.mjs",
+    "@@ -0,0 +1,5 @@",
+    '+import test from "node:test";',
+    '+import assert from "node:assert/strict";',
+    '+import { readFileSync } from "node:fs";',
+    '+const sourceText = readFileSync(new URL("./example.mjs", import.meta.url), "utf8");',
+    '+test("private helper returns the next value", () => assert.equal(privateHelper(1), 2));',
+    ""
+  ].join("\n");
+  const correctedDiff = [
+    "--- a/scripts/example.test.mjs",
+    "+++ b/scripts/example.test.mjs",
+    "@@ -0,0 +1,5 @@",
+    '+import test from "node:test";',
+    '+import assert from "node:assert/strict";',
+    '+import { readFileSync } from "node:fs";',
+    '+const sourceText = readFileSync(new URL("./example.mjs", import.meta.url), "utf8");',
+    '+test("source contains the private helper declaration", () => assert.match(sourceText, /function privateHelper\\(/));',
+    ""
+  ].join("\n");
+  let aiCalls = 0;
+  let correctionSystem = "";
+  const result = await generatePatchArtifact({
+    env: null, baseSha, targetPath,
+    objective: "Add safe static source coverage for the private helper declaration.",
+    allowTestAuthoring: true, allowAiFallback: true,
+    runAI: async ({ messages }) => {
+      aiCalls++;
+      if (aiCalls === 1) return {
+        ok: true, text: JSON.stringify({ summary: "Add static source test", diff: invalidDiff }),
+        model: "test-model", provider: "test"
+      };
+      correctionSystem = messages[0].content;
+      assert.match(correctionSystem, /CRITICAL PRIVATE-CALL CORRECTION/);
+      assert.match(correctionSystem, /privateHelper/);
+      assert.match(messages[1].content, /Replace those behavioral calls with static assertions/);
+      return {
+        ok: true, text: JSON.stringify({ summary: "Add static source test", diff: correctedDiff }),
+        model: "test-model", provider: "test"
+      };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.endsWith("/" + sourcePath)) return new Response(source, { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true, result.code);
+  assert.equal(aiCalls, 2);
+  assert.equal(result.validation.testContentContract.sourceAccessMode, "static_source_read");
+  assert.match(result.artifact.diff, /assert\.match\(sourceText, \/function privateHelper/);
+  assert.doesNotMatch(result.artifact.diff, /privateHelper\(1\)/);
+});
+
 test("test-authoring makes one explicit static-source correction when the model imports a non-exporting module", async () => {
   const targetPath = "scripts/example.test.mjs";
   const sourcePath = "scripts/example.mjs";
