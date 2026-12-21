@@ -271,6 +271,62 @@ test("generated test contract accepts exact relative imports and static-only sou
   assert.equal(staticRead.sourceAccessMode, "static_source_read");
 });
 
+test("non-export source call detection ignores function-like text in strings and comments", () => {
+  const result = validateGeneratedTestContent({
+    content: [
+      'import test from "node:test";',
+      'import assert from "node:assert/strict";',
+      'import { readFileSync } from "node:fs";',
+      'const sourceText = readFileSync(new URL("./agent.mjs", import.meta.url), "utf8");',
+      'test("documents private helper syntax", () => {',
+      '  assert.match(sourceText, /safeRegularFile\\(/);',
+      '  assert.equal("safeRegularFile(root, path)", "safeRegularFile(root, path)");',
+      '  // safeRegularFile(root, path) is intentionally only documentation.',
+      '});'
+    ].join("\n"),
+    source: "function safeRegularFile(root, path) { return path; }",
+    sourcePath: "scripts/agent.mjs",
+    targetPath: "scripts/agent.test.mjs"
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.sourceAccessMode, "static_source_read");
+});
+
+test("non-export source call detection still rejects executable private calls", () => {
+  const result = validateGeneratedTestContent({
+    content: [
+      'import test from "node:test";',
+      'import assert from "node:assert/strict";',
+      'import { readFileSync } from "node:fs";',
+      'const sourceText = readFileSync(new URL("./agent.mjs", import.meta.url), "utf8");',
+      'test("does not execute private helpers", () => safeRegularFile(sourceText, "agent.mjs"));'
+    ].join("\n"),
+    source: "function safeRegularFile(root, path) { return path; }",
+    sourcePath: "scripts/agent.mjs",
+    targetPath: "scripts/agent.test.mjs"
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.diagnostic.reason, "non_export_source_private_function_called");
+  assert.deepEqual(result.diagnostic.symbols, ["safeRegularFile"]);
+});
+
+test("non-export source call detection inspects template interpolation code", () => {
+  const result = validateGeneratedTestContent({
+    content: [
+      'import test from "node:test";',
+      'import assert from "node:assert/strict";',
+      'import { readFileSync } from "node:fs";',
+      'const sourceText = readFileSync(new URL("./agent.mjs", import.meta.url), "utf8");',
+      'test("does not execute private helpers", () => assert.equal(`${safeRegularFile(sourceText, "agent.mjs")}`, "agent.mjs"));'
+    ].join("\n"),
+    source: "function safeRegularFile(root, path) { return path; }",
+    sourcePath: "scripts/agent.mjs",
+    targetPath: "scripts/agent.test.mjs"
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.diagnostic.reason, "non_export_source_private_function_called");
+});
+
 test("rejects direct calls to private functions in non-exporting source tests", () => {
   const result = validateGeneratedTestContent({
     content: [
