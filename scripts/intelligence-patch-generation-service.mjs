@@ -1144,9 +1144,80 @@ export async function generatePatchArtifact({
         if (!validated.ok) return validated;
       }
     }
-    const contract = validateGeneratedTestContent({
+    let contract = validateGeneratedTestContent({
       content: validated.content, source, sourcePath, targetPath
     });
+    if (!contract.ok && contract.diagnostic?.reason === "test_case_missing" &&
+        typeof runAI === "function") {
+      const correctionMessages = [
+        {
+          role: "system",
+          content: prompt.system +
+            " CRITICAL TEST-COMPLETENESS CORRECTION: your previous output contained no test() invocation and was incomplete. Regenerate the complete new test file with at least one real, deterministic test() case that asserts a source-proven contract. Keep the exact static source-read contract for non-exporting sources. Do not leave partial imports or duplicate bindings. Return one complete JSON object and one complete new-file diff."
+        },
+        {
+          role: "user",
+          content: prompt.user +
+            "\n\nThe previous test file was incomplete because it contained no test() case. Regenerate the complete file and include at least one meaningful test() invocation. Keep all required imports valid and complete; do not leave a trailing or partial import declaration."
+        }
+      ];
+      let correction;
+      try {
+        correction = await runAI({
+          messages: correctionMessages,
+          maxTokens: 3600,
+          temperature: 0.1
+        });
+      } catch {
+        return fail("model_request_failed");
+      }
+      if (!correction?.ok) return {
+        ok: false,
+        code: correction?.code || "model_request_failed",
+        ...(correction?.diagnostic && typeof correction.diagnostic === "object"
+          ? { diagnostic: correction.diagnostic } : {})
+      };
+      const correctedParsed = parseSingleFileModelOutput(correction.text);
+      if (!correctedParsed.ok) return correctedParsed;
+      const correctedDiff = normalizeGeneratedDiff(correctedParsed.generated.diff);
+      if (correctedDiff === null) return fail("model_diff_encoding_invalid");
+      const correctedCanonicalDiff = canonicalizeAppendOnlyHunkHeader(correctedDiff, 0, targetPath);
+      let correctedValidation = validateNewTestFileDiff({
+        baseSha, targetPath, summary: correctedParsed.generated.summary, diff: correctedCanonicalDiff
+      });
+      if (!correctedValidation.ok) return correctedValidation;
+      const correctedSourceHasExports = source.split("\n").some(line => {
+        const trimmed = line.trimStart();
+        return trimmed.startsWith("export ") || trimmed.startsWith("export{") || trimmed.startsWith("export*");
+      });
+      if (!correctedSourceHasExports) {
+        const correctedStaticContract = ensureStaticSourceReadContract({
+          content: correctedValidation.content,
+          diff: correctedCanonicalDiff,
+          sourcePath,
+          targetPath
+        });
+        if (!correctedStaticContract.ok) return correctedStaticContract;
+        correctedValidation = validateNewTestFileDiff({
+          baseSha,
+          targetPath,
+          summary: correctedParsed.generated.summary,
+          diff: correctedStaticContract.diff
+        });
+        if (!correctedValidation.ok) return correctedValidation;
+      }
+      const correctedContract = validateGeneratedTestContent({
+        content: correctedValidation.content,
+        source,
+        sourcePath,
+        targetPath
+      });
+      if (!correctedContract.ok) return correctedContract;
+      generated = correctedParsed.generated;
+      canonicalDiff = correctedValidation.diff;
+      validated = correctedValidation;
+      contract = correctedContract;
+    }
     if (!contract.ok) return contract;
     validated.testContentContract = contract;
   }
