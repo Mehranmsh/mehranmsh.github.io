@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T00:35:22.166Z",
+  "updatedAt": "2026-12-21T00:36:24.630Z",
   "missions": [
     {
       "missionId": "evolution-5fb7159c0d19e9c3",
@@ -10,9 +10,14 @@
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-21T00:35:22.166Z"
+      "queuedAt": "2026-12-21T00:35:22.166Z",
+      "updatedAt": "2026-12-21T00:36:24.629Z",
+      "leaseToken": "9ae1ba3e-6d2c-4c26-872c-94ccda31e7b4",
+      "leaseRunId": "50701838691",
+      "leaseStartedAt": "2026-12-21T00:36:24.629Z",
+      "leaseExpiresAt": "2026-12-21T01:11:24.629Z"
     }
   ],
   "history": [
