@@ -399,9 +399,11 @@ test("test-authoring prompt enforces static-only reads when implementation sourc
   assert.equal(prompt.ok, true);
   assert.match(prompt.system, /STATIC-ONLY SOURCE ACCESS/);
   assert.match(prompt.system, /Do NOT import, dynamically import, require, or execute/);
-  assert.match(prompt.system, /readFileSync\(new URL\(\.\/example\.mjs, import\.meta\.url\), \\"utf8\\"\)/);
+  assert.ok(prompt.system.includes('new URL("./example.mjs", import.meta.url)'));
   assert.match(prompt.system, /Do not call ANY function, method, helper, or symbol declared in the implementation source/);
-  assert.doesNotMatch(prompt.system, /STATIC-ONLY SOURCE ACCESS/);
+  const exportedPrompt = buildPatchGenerationPrompt({ baseSha, objective: "Add tests for the exported helper contract.", source: "export function publicHelper(value) { return value; }", targetPath: "scripts/example.test.mjs", testAuthoring: true });
+  assert.equal(exportedPrompt.ok, true);
+  assert.doesNotMatch(exportedPrompt.system, /STATIC-ONLY SOURCE ACCESS/);
 });
 
 test("adds a deterministic static source-read anchor without importing the source module", () => {
