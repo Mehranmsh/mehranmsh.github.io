@@ -11,7 +11,7 @@ const DEFERRED_HTTP = new Set([401, 403, 408, 425, 429, 500, 502, 503, 504]);
 export function safeWorkerDiagnostic(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const output = {};
-  for (const key of ["stage", "code", "reason", "provider", "model", "resultType", "responseType", "outputTextType", "errorName"]) {
+  for (const key of ["stage", "code", "reason", "provider", "model", "resultType", "responseType", "outputTextType", "errorName", "responseLength", "responseLimit", "jsonLength", "jsonLimit", "containsUnifiedDiffHeader", "startsWithJson", "startsWithCodeFence", "hasDiffField"]) {
     const item = value[key];
     if (typeof item === "string" && /^[A-Za-z0-9_.-]{1,120}$/.test(item)) output[key] = item;
   }
