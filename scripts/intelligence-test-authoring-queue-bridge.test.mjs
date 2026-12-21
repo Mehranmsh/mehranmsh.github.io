@@ -74,6 +74,22 @@ test("selects only the first eligible mission per invocation", () => withQueue(p
 }));
 
 
+test("requeues isolated_test_suite_failed once after a corrected generator contract", () => withQueue(path => {
+  const prior = mission({ retryCount: 0 });
+  const state = { schemaVersion: 1, missions: [prior] };
+  writeFileSync(path, JSON.stringify({ schemaVersion: 1, missions: [], history: [{
+    missionId: prior.id, backlogId: prior.backlogId, baseSha: SHA, targetPath: prior.targetPath,
+    status: "failed", lastError: "isolated_test_suite_failed", attempts: 1
+  }]}));
+  const result = enqueueNextTestAuthoringMission({ missionState: state, queuePath: path, currentBaseSha: SHA });
+  const queue = JSON.parse(readFileSync(path, "utf8"));
+  assert.equal(result.enqueued, true);
+  assert.equal(prior.status, "queued");
+  assert.equal(prior.retryCount, 1);
+  assert.equal(queue.missions[0].missionId, prior.id);
+  assert.equal(validateTestAuthoringCrossStoreState(state, queue).valid, true);
+}));
+
 test("requeues one transient failure once on the same immutable mission", () => withQueue(path => {
   const prior = mission({ retryCount: 0 });
   const state = { schemaVersion: 1, missions: [prior] };

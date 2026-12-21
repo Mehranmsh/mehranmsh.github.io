@@ -158,9 +158,10 @@ test("one transient failure remains eligible for a same-base retry while active 
 
 test("transient failures on older base SHAs do not block planning on the current base", () => {
   const backlogId = "test_coverage_bbbbbbbbbbbb";
-  const transient = sha => ({backlogId, baseSha: sha, status: "superseded", queueStatus: "failed", queueLastError: "model_request_failed"});
+  const transient = (sha, error = "model_request_failed") => ({backlogId, baseSha: sha, status: "superseded", queueStatus: "failed", queueLastError: error});
   const repeated = [transient("a".repeat(40)), transient("b".repeat(40))];
   assert.deepEqual(buildExcludedSelfEvolutionBacklogIds(repeated, "c".repeat(40)), []);
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([transient("a".repeat(40), "isolated_test_suite_failed")], "c".repeat(40)), []);
   const permanent = {...transient("a".repeat(40)), queueLastError: "invalid_hunk_header"};
   assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([permanent], "c".repeat(40)), [backlogId]);
 });
