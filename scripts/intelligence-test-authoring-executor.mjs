@@ -137,6 +137,19 @@ export function buildIsolatedTestDiagnostics({test={},evidence={}}={}) {
     stderrExcerpt:diagnosticExcerpt(test.stderr)
   };
 }
+export function buildCommandFailureDiagnostics(result={}) {
+  return {
+    exitCode:Number.isInteger(result.status)?result.status:null,
+    signal:diagnosticTail(result.signal||"")||null,
+    spawnError:result.error?{
+      code:diagnosticTail(result.error.code||""),
+      syscall:diagnosticTail(result.error.syscall||""),
+      message:diagnosticTail(result.error.message||"")
+    }:null,
+    stdoutExcerpt:diagnosticExcerpt(result.stdout||""),
+    stderrExcerpt:diagnosticExcerpt(result.stderr||"")
+  };
+}
 export function normalizeDuplicateStaticImports(source) {
   const lines = String(source ?? "").split("\n");
   const seenByModule = new Map();
@@ -728,7 +741,13 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
         "- Worker owns AI quota; no D1 used; Docker network disabled.",
         "- Auto-merge is disabled; independent exact-SHA verification and required checks remain mandatory."
       ].join("\n")],{timeout:60000,allowFailure:true});
-    if(pr.status!==0) { const deferred=new Error("test_authoring_pr_creation_deferred"); deferred.code=deferred.message; deferred.deferred=true; throw deferred; }
+    if(pr.status!==0) {
+      const deferred=new Error("test_authoring_pr_creation_deferred");
+      deferred.code=deferred.message;
+      deferred.deferred=true;
+      deferred.diagnostics=buildCommandFailureDiagnostics(pr);
+      throw deferred;
+    }
     const url=String(pr.stdout||"").trim();
     if(!/^https:\/\/github\.com\/Mehranmsh\/mehranmsh\.github\.io\/pull\/\d+$/.test(url)) { const deferred=new Error("test_authoring_pr_url_invalid"); deferred.code=deferred.message; deferred.deferred=true; throw deferred; }
     assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
