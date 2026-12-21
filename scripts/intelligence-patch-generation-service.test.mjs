@@ -420,7 +420,7 @@ test("static source contract recognizes multiline default-plus-named node:fs imp
     '  statSync',
     '} from "node:fs";',
     'const sourceText = readFileSync(new URL("./example.mjs", import.meta.url), "utf8");'
-  ].join("\\n");
+  ].join("\n");
   const diff = [
     "--- a/scripts/example.test.mjs",
     "+++ b/scripts/example.test.mjs",
@@ -433,7 +433,7 @@ test("static source contract recognizes multiline default-plus-named node:fs imp
     '+} from "node:fs";',
     '+const sourceText = readFileSync(new URL("./example.mjs", import.meta.url), "utf8");',
     ""
-  ].join("\\n");
+  ].join("\n");
   const result = ensureStaticSourceReadContract({
     content, diff, sourcePath: "scripts/example.mjs", targetPath: "scripts/example.test.mjs"
   });
