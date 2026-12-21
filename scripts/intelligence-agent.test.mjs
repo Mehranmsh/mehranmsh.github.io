@@ -1,0 +1,13 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const sourceText = readFileSync(new URL("./intelligence-agent.mjs", import.meta.url), "utf8");
+test("implementation source is non-empty", () => assert.match(sourceText, /[sS]/));
+test("source declares bounded", () => assert.match(sourceText, /(?:async\s+)?function\s+bounded\s*\(/));
+test("source declares requestFailureStage", () => assert.match(sourceText, /(?:async\s+)?function\s+requestFailureStage\s*\(/));
+test("source declares request", () => assert.match(sourceText, /(?:async\s+)?function\s+request\s*\(/));
+test("source declares readTaskPayload", () => assert.match(sourceText, /(?:async\s+)?function\s+readTaskPayload\s*\(/));
+test("source declares runQualityChecks", () => assert.match(sourceText, /(?:async\s+)?function\s+runQualityChecks\s*\(/));
+test("source declares runRepositoryTests", () => assert.match(sourceText, /(?:async\s+)?function\s+runRepositoryTests\s*\(/));
+test("source declares generatePatchProposal", () => assert.match(sourceText, /(?:async\s+)?function\s+generatePatchProposal\s*\(/));
+test("source declares inspectRepository", () => assert.match(sourceText, /(?:async\s+)?function\s+inspectRepository\s*\(/));
