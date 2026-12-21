@@ -3,23 +3,10 @@ name: MEHRAN INTELLIGENCE self-evolution mission planning
 on:
   schedule:
     - cron: "50 * * * *"
-  # Kick planning after relevant main-branch workflow or planner changes.
+  # Re-plan on every main update so durable missions never stay pinned
+  # to an obsolete SHA after unrelated code or configuration changes.
   push:
     branches: [main]
-    paths:
-      - ".github/workflows/intelligence-self-evolution-planner.yml"
-      - ".github/workflows/intelligence-test-authoring-queue-bridge.yml"
-      - ".github/workflows/intelligence-test-authoring-executor.yml"
-      - "scripts/intelligence-test-authoring-executor.mjs"
-      - "scripts/intelligence-test-authoring-queue-bridge.mjs"
-      - "scripts/intelligence-test-authoring-queue-bridge.test.mjs"
-      - "scripts/intelligence-self-evolution-engine.mjs"
-      - "scripts/intelligence-self-evolution-mission-planner.mjs"
-      - "scripts/intelligence-self-evolution-mission-store.mjs"
-      - "scripts/intelligence-patch-generation-service.mjs"
-      - "scripts/intelligence-patch-generation-service.test.mjs"
-      - "scripts/intelligence-github-native-patch-generation.mjs"
-      - "scripts/intelligence-github-native-patch-generation.test.mjs"
   workflow_dispatch:
 
 permissions:
