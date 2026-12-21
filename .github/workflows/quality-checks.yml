@@ -11,6 +11,7 @@ on:
       - "worker.js"
       - "scripts/**"
       - "engine/**"
+      - "ai-singer/**"
       - "instrument-sampler.js"
       - "assets/instruments/**"
       - ".github/workflows/quality-checks.yml"
@@ -304,3 +305,15 @@ jobs:
 
       - name: Run local Music Studio control-plane tests
         run: python -m unittest discover -s engine -p 'test_*.py' -v
+
+      - name: Install AI Singer runtime dependencies
+        run: python -m pip install -r ai-singer/requirements.txt
+
+      - name: Run AI Singer Python unit tests
+        env:
+          PYTHONPATH: ai-singer
+        timeout-minutes: 18
+        run: python -m unittest discover -s ai-singer/tests -p 'test_*.py' -v
+
+      - name: Run AI Singer Studio JavaScript parser tests
+        run: node --test ai-singer/tests/*.js
