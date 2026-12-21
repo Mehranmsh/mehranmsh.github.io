@@ -115,6 +115,51 @@ test("finalization retries one transient GitHub Contents conflict after re-readi
   assert.equal(memory.writes, 2);
 });
 
+test("reservation exposes actionable GitHub permission and configuration failures", async () => {
+  for (const [status, code] of [
+    [401, "request_ledger_unauthorized"],
+    [403, "request_ledger_forbidden_or_rate_limited"],
+    [404, "request_ledger_repository_or_path_not_found"]
+  ]) {
+    const fetchImpl = async (_url, options = {}) => options.method === "GET"
+      ? new Response("{}", { status: 404 })
+      : new Response("{}", { status });
+    const result = await reserveGithubNativePatchRequest({ ...request(), fetchImpl });
+    assert.deepEqual(result, { ok: false, code });
+  }
+});
+
+test("reservation retries a transient GitHub 5xx after confirming no record was created", async () => {
+  let puts = 0;
+  const memory = makeMemoryGitHub();
+  const fetchImpl = async (url, options = {}) => {
+    if (options.method === "PUT" && ++puts === 1) return new Response("{}", { status: 503 });
+    return memory.fetchImpl(url, options);
+  };
+  const result = await reserveGithubNativePatchRequest({ ...request(), fetchImpl });
+  assert.equal(result.ok, true);
+  assert.equal(result.reserved, true);
+  assert.equal(result.recoveredAfterRetry, true);
+  assert.equal(puts, 2);
+});
+
+test("reservation reconciles an ambiguous network failure when GitHub created the record", async () => {
+  const memory = makeMemoryGitHub();
+  let firstPut = true;
+  const fetchImpl = async (url, options = {}) => {
+    const result = await memory.fetchImpl(url, options);
+    if (options.method === "PUT" && firstPut) {
+      firstPut = false;
+      throw new Error("connection closed after remote commit");
+    }
+    return result;
+  };
+  const result = await reserveGithubNativePatchRequest({ ...request(), fetchImpl });
+  assert.equal(result.ok, true);
+  assert.equal(result.inProgress, true);
+  assert.equal(memory.writes, 1);
+});
+
 test("failed requests remain terminal and cannot be silently retried", async () => {
   const memory = makeMemoryGitHub();
   await reserveGithubNativePatchRequest({ ...request(), fetchImpl: memory.fetchImpl });
