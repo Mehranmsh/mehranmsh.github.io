@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T22:54:58.303Z",
-  "missions": [
-    {
-      "missionId": "evolution-dfef9686bb36b5c2",
-      "backlogId": "test_coverage_7f34d0435ec9",
-      "baseSha": "e447cf4956dd079735ddc69dcc2c89ae61e2ac6b",
-      "targetPath": "scripts/intelligence-css-create-file-validator.test.mjs",
-      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
-      "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-21T22:54:18.462Z",
-      "updatedAt": "2026-12-21T22:54:58.301Z",
-      "leaseToken": "172da493-6400-4a9d-88c3-a03df4a1875f",
-      "leaseRunId": "50919314066",
-      "leaseStartedAt": "2026-12-21T22:54:58.301Z",
-      "leaseExpiresAt": "2026-12-21T23:29:58.301Z"
-    }
-  ],
+  "updatedAt": "2026-12-21T22:55:18.321Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -1689,6 +1671,25 @@
         "canonicalizerApplied": false
       },
       "finishedAt": "2026-12-21T21:44:32.186Z"
+    },
+    {
+      "missionId": "evolution-dfef9686bb36b5c2",
+      "backlogId": "test_coverage_7f34d0435ec9",
+      "baseSha": "e447cf4956dd079735ddc69dcc2c89ae61e2ac6b",
+      "targetPath": "scripts/intelligence-css-create-file-validator.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-21T22:54:18.462Z",
+      "updatedAt": "2026-12-21T22:55:18.320Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "patch_encoding_invalid",
+      "finishedAt": "2026-12-21T22:55:18.320Z"
     }
   ]
 }
