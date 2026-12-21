@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T00:07:27.707Z",
-  "missions": [
-    {
-      "missionId": "evolution-3cb124e72cfb6304",
-      "backlogId": "test_coverage_7f34d0435ec9",
-      "baseSha": "c284afdd5779980d46efd22bed0b2160a27bfdb0",
-      "targetPath": "scripts/intelligence-css-create-file-validator.test.mjs",
-      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
-      "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-21T00:06:48.455Z",
-      "updatedAt": "2026-12-21T00:07:27.706Z",
-      "leaseToken": "020560cf-dc78-404d-a5ae-33ba119a68d7",
-      "leaseRunId": "50698680487",
-      "leaseStartedAt": "2026-12-21T00:07:27.705Z",
-      "leaseExpiresAt": "2026-12-21T00:42:27.705Z"
-    }
-  ],
+  "updatedAt": "2026-12-21T00:07:39.363Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -994,6 +976,29 @@
       "leaseExpiresAt": null,
       "lastError": "request_ledger_write_failed",
       "finishedAt": "2026-12-21T00:04:18.269Z"
+    },
+    {
+      "missionId": "evolution-3cb124e72cfb6304",
+      "backlogId": "test_coverage_7f34d0435ec9",
+      "baseSha": "c284afdd5779980d46efd22bed0b2160a27bfdb0",
+      "targetPath": "scripts/intelligence-css-create-file-validator.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-21T00:06:48.455Z",
+      "updatedAt": "2026-12-21T00:07:39.362Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "generated_test_contract_invalid",
+      "lastDiagnostics": {
+        "stage": "generated_test_contract",
+        "reason": "non_export_source_must_not_be_imported"
+      },
+      "finishedAt": "2026-12-21T00:07:39.362Z"
     }
   ]
 }
