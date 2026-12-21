@@ -1039,6 +1039,15 @@ test("recovers one invalid Node.js test-import contract on a newer base and neve
     assert.equal(saved.ai_correction_used, false);
     assert.equal(saved.ai_syntax_correction_used, false);
     assert.equal(saved.ai_assertion_correction_used, false);
+    const queuedName = readdirSync("intelligence/github-native/queue")[0];
+    rmSync(join("intelligence/github-native/queue", queuedName));
+    writeFileSync("intelligence/github-native/failed/recovery-failed.json", JSON.stringify({
+      ...saved, status: "failed",
+      outcome: {
+        error: "generated_test_contract_invalid",
+        provider_diagnostic: { reason: "node_test_import_missing_or_invalid" }
+      }
+    }));
     assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "c".repeat(40) }).queued, false,
       "a failed recovery must not create a second import-contract recovery");
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
