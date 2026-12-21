@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T12:32:35.738Z",
-  "missions": [
-    {
-      "missionId": "evolution-d248fa949d7e3973",
-      "backlogId": "test_coverage_7f34d0435ec9",
-      "baseSha": "ad39387c711b1cee95c252a3bba27df4fe236b67",
-      "targetPath": "scripts/intelligence-css-create-file-validator.test.mjs",
-      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
-      "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-21T12:31:58.447Z",
-      "updatedAt": "2026-12-21T12:32:35.738Z",
-      "leaseToken": "f4f77b62-124c-49b3-b6fc-a95f2cdc93e1",
-      "leaseRunId": "50801318472",
-      "leaseStartedAt": "2026-12-21T12:32:35.737Z",
-      "leaseExpiresAt": "2026-12-21T13:07:35.737Z"
-    }
-  ],
+  "updatedAt": "2026-12-21T12:33:03.714Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -1228,6 +1210,29 @@
         "stderrExcerpt": ""
       },
       "finishedAt": "2026-12-21T01:21:56.049Z"
+    },
+    {
+      "missionId": "evolution-d248fa949d7e3973",
+      "backlogId": "test_coverage_7f34d0435ec9",
+      "baseSha": "ad39387c711b1cee95c252a3bba27df4fe236b67",
+      "targetPath": "scripts/intelligence-css-create-file-validator.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-css-create-file-validator.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-css-create-file-validator.mjs",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-21T12:31:58.447Z",
+      "updatedAt": "2026-12-21T12:33:03.713Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "generated_test_contract_invalid",
+      "lastDiagnostics": {
+        "stage": "generated_test_contract",
+        "reason": "non_export_source_private_function_called"
+      },
+      "finishedAt": "2026-12-21T12:33:03.713Z"
     }
   ]
 }
