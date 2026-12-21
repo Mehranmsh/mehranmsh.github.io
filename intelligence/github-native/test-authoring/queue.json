@@ -1,42 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T15:08:04.804Z",
-  "missions": [
-    {
-      "missionId": "evolution-5d098b62c83a5173",
-      "backlogId": "test_coverage_aa8994d41d0c",
-      "baseSha": "51137ecc3e87af7705c6e523dff3dbe468cf7e8d",
-      "targetPath": "scripts/intelligence-agent.test.mjs",
-      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-agent.mjs.",
-      "evidence": "No conventionally paired test file was found for scripts/intelligence-agent.mjs",
-      "priority": "medium",
-      "status": "queued",
-      "attempts": 1,
-      "queuedAt": "2026-12-21T14:48:40.860Z",
-      "updatedAt": "2026-12-21T14:49:43.288Z",
-      "leaseToken": null,
-      "leaseRunId": null,
-      "leaseStartedAt": null,
-      "leaseExpiresAt": null,
-      "lastError": "model_request_failed",
-      "lastDiagnostics": {
-        "stage": "patch_generation_provider",
-        "providerAttempts": [
-          {
-            "provider": "cloudflare",
-            "reason": "budget_reservation_error",
-            "stage": "budget_reservation",
-            "status": null,
-            "errorName": "Error",
-            "errorCode": "",
-            "errorMessage": "GitHub AI budget ledger write failed (HTTP 500).",
-            "causeName": "",
-            "causeMessage": ""
-          }
-        ]
-      }
-    }
-  ],
+  "updatedAt": "2026-12-21T15:13:56.818Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -1466,6 +1431,41 @@
         "stderrExcerpt": ""
       },
       "finishedAt": "2026-12-21T14:42:16.044Z"
+    },
+    {
+      "missionId": "evolution-5d098b62c83a5173",
+      "backlogId": "test_coverage_aa8994d41d0c",
+      "baseSha": "51137ecc3e87af7705c6e523dff3dbe468cf7e8d",
+      "targetPath": "scripts/intelligence-agent.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-agent.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-agent.mjs",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 1,
+      "queuedAt": "2026-12-21T14:48:40.860Z",
+      "updatedAt": "2026-12-21T15:13:56.817Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "stale_mission_base_sha",
+      "lastDiagnostics": {
+        "stage": "patch_generation_provider",
+        "providerAttempts": [
+          {
+            "provider": "cloudflare",
+            "reason": "budget_reservation_error",
+            "stage": "budget_reservation",
+            "status": null,
+            "errorName": "Error",
+            "errorCode": "",
+            "errorMessage": "GitHub AI budget ledger write failed (HTTP 500).",
+            "causeName": "",
+            "causeMessage": ""
+          }
+        ]
+      },
+      "finishedAt": "2026-12-21T15:13:56.817Z"
     }
   ]
 }
