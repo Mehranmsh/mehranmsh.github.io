@@ -106,7 +106,7 @@ function modelOutputNotJson(raw) {
       containsUnifiedDiffHeader: typeof raw === "string" && raw.includes("--- a/"),
       startsWithJson: text.startsWith("{"),
       startsWithCodeFence: text.startsWith("```"),
-      hasDiffField: /["']diff["']\\s*:/.test(text)
+      hasDiffField: /["']diff["']\s*:/.test(text)
     }
   };
 }
@@ -118,50 +118,56 @@ function extractUnifiedDiffText(raw) {
     .replace(/\s*[\x60]{3}$/, "")
     .trim();
   if (!text) return "";
-  const lines = text.split(/\r\n?|\n/);
   const wrappedJsonLike = /["']diff["']\s*:/.test(text);
-  let start = -1;
-  let headerOffset = 0;
-  for (let index = 0; index < lines.length - 1; index++) {
-    const offset = lines[index].indexOf("--- a/");
-    if (offset < 0) continue;
-    const firstHeader = lines[index].slice(offset).trimEnd();
-    const secondHeader = (lines[index + 1] || "").trimEnd();
-    if (/^--- a\/[^\s]+$/.test(firstHeader) && /^\+\+\+ b\/[^\s]+$/.test(secondHeader)) {
-      start = index;
-      headerOffset = offset;
+  const candidates = [text];
+  // Recover JSON-escaped line separators from malformed provider envelopes.
+  // The downstream exact-path, hunk, and append-only validators still apply.
+  if (wrappedJsonLike && !/(?:^|\n)\+\+\+ b\//m.test(text)) {
+    const decoded = text.replace(/\\r\\n|\\n|\\r/g, "\n");
+    if (decoded !== text) candidates.push(decoded);
+  }
+  for (const candidateText of candidates) {
+    const lines = candidateText.split(/\r\n?|\n/);
+    let start = -1;
+    let headerOffset = 0;
+    for (let index = 0; index < lines.length - 1; index++) {
+      const offset = lines[index].indexOf("--- a/");
+      if (offset < 0) continue;
+      const firstHeader = lines[index].slice(offset).trimEnd();
+      const secondHeader = (lines[index + 1] || "").trimEnd();
+      if (/^--- a\/[^\s]+$/.test(firstHeader) && /^\+\+\+ b\/[^\s]+$/.test(secondHeader)) {
+        start = index;
+        headerOffset = offset;
+        break;
+      }
+    }
+    if (start < 0) continue;
+    const diffLines = [lines[start].slice(headerOffset)];
+    let hunkSeen = false;
+    for (let index = start + 1; index < lines.length; index++) {
+      const line = lines[index];
+      if (/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/.test(line)) {
+        hunkSeen = true;
+        diffLines.push(line);
+        continue;
+      }
+      if (!hunkSeen) {
+        if (/^\+\+\+ b\//.test(line)) { diffLines.push(line); continue; }
+        break;
+      }
+      if (/^[ +\-\\]/.test(line)) { diffLines.push(line); continue; }
       break;
     }
-  }
-  if (start < 0) return "";
-  const diffLines = [lines[start].slice(headerOffset)];
-  let hunkSeen = false;
-  for (let index = start + 1; index < lines.length; index++) {
-    const line = lines[index];
-    if (/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/.test(line)) {
-      hunkSeen = true;
-      diffLines.push(line);
-      continue;
+    if (!hunkSeen) continue;
+    if (wrappedJsonLike && diffLines.length) {
+      const last = diffLines.length - 1;
+      diffLines[last] = diffLines[last].replace(/",?\s*}\s*;?\s*$/, "").replace(/",?\s*$/, "");
     }
-    if (!hunkSeen) {
-      if (/^\+\+\+ b\//.test(line)) { diffLines.push(line); continue; }
-      return "";
-    }
-    if (/^[ +\-\\]/.test(line)) {
-      diffLines.push(line);
-      continue;
-    }
-    break;
+    const extracted = normalizeGeneratedDiff(diffLines.join("\n"));
+    if (extracted) return extracted;
   }
-  if (!hunkSeen) return "";
-  if (wrappedJsonLike && diffLines.length) {
-    const last = diffLines.length - 1;
-    diffLines[last] = diffLines[last].replace(/",?\s*}\s*;?\s*$/, "").replace(/",?\s*$/, "");
-  }
-  const candidate = diffLines.join("\n");
-  return normalizeGeneratedDiff(candidate) || "";
+  return "";
 }
-
 function extractJsonObject(raw) {
   if (typeof raw !== "string") return "";
   const text = raw.trim().replace(/^\`\`\`(?:json)?\s*/i, "").replace(/\s*\`\`\`$/, "").trim();
