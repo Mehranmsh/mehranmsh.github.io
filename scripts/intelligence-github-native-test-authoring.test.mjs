@@ -332,3 +332,20 @@ test("allows one bounded correction after a cross-SHA retry and persists its ind
     }, evidence
   }), false, "the assertion-correction budget remains one-shot");
 });
+
+test("repairs exactly one omitted addition marker without relaxing add-only validation", () => {
+  const malformed = diff.replace("+test(", "test(");
+  const result = applyValidatedNewTestFilePatch({ baseSha: sha, expectedBaseSha: sha, targetPath: target, summary, diff: malformed });
+  assert.equal(result.ok, true);
+  assert.equal(result.canonicalizedLines, 1);
+  assert.match(result.content, /test\("example contract"/);
+  assert.equal(result.additions, 3);
+  const twoMissing = malformed.replace("+import assert", "import assert");
+  assert.equal(applyValidatedNewTestFilePatch({ baseSha: sha, expectedBaseSha: sha, targetPath: target, summary, diff: twoMissing }).ok, false);
+  const context = malformed.replace("test(\"example contract", " test(\"example contract");
+  assert.equal(applyValidatedNewTestFilePatch({ baseSha: sha, expectedBaseSha: sha, targetPath: target, summary, diff: context }).ok, false);
+  const deletion = malformed.replace("test(\"example contract", "-test(\"example contract");
+  assert.equal(applyValidatedNewTestFilePatch({ baseSha: sha, expectedBaseSha: sha, targetPath: target, summary, diff: deletion }).ok, false);
+  const wrongCount = malformed.replace("@@ -0,0 +1,3 @@", "@@ -0,0 +1,4 @@");
+  assert.equal(applyValidatedNewTestFilePatch({ baseSha: sha, expectedBaseSha: sha, targetPath: target, summary, diff: wrongCount }).ok, false);
+});
