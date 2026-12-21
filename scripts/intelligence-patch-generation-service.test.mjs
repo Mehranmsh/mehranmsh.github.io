@@ -271,6 +271,28 @@ test("generated test contract accepts exact relative imports and static-only sou
   assert.equal(staticRead.sourceAccessMode, "static_source_read");
 });
 
+test("rejects direct calls to private functions in non-exporting source tests", () => {
+  const result = validateGeneratedTestContent({
+    content: [
+      'import test from "node:test";',
+      'import assert from "node:assert/strict";',
+      'import { readFileSync } from "node:fs";',
+      'const sourceText = readFileSync(new URL("./agent.mjs", import.meta.url), "utf8");',
+      'test("checks request stage", () => assert.equal(requestFailureStage("/agent/v1/tasks/next"), "task_claim"));'
+    ].join("\\n"),
+    source: [
+      'function requestFailureStage(path) { return path === "/agent/v1/tasks/next" ? "task_claim" : "unknown"; }',
+      'async function runQualityChecks() { return { status: "completed" }; }'
+    ].join("\\n"),
+    sourcePath: "scripts/agent.mjs",
+    targetPath: "scripts/agent.test.mjs"
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "generated_test_contract_invalid");
+  assert.equal(result.diagnostic.reason, "non_export_source_private_function_called");
+  assert.deepEqual(result.diagnostic.symbols, ["requestFailureStage"]);
+});
+
 test("test-authoring prompt requires source-proven assertions and deterministic time-dependent fixtures", () => {
   const prompt = buildPatchGenerationPrompt({
     baseSha,
