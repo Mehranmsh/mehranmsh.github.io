@@ -1553,3 +1553,30 @@ test("extracts a unified diff whose malformed JSON envelope uses escaped line se
   assert.ok(parsed.generated.diff.startsWith("--- a/scripts/example.test.mjs\n+++ b/scripts/example.test.mjs\n"));
   assert.ok(parsed.generated.diff.includes('+test("escaped diff", () => {});'));
 });
+
+
+test("removes a truncated readFileSync import before adding the static source-read contract", () => {
+  const targetPath = "scripts/example.test.mjs";
+  const content = [
+    'import test from "node:test";',
+    'import assert from "node:assert/strict";',
+    'import { readFileSync } from '
+  ].join("\n");
+  const diff = [
+    "--- a/" + targetPath,
+    "+++ b/" + targetPath,
+    "@@ -0,0 +1,3 @@",
+    '+import test from "node:test";',
+    '+import assert from "node:assert/strict";',
+    '+import { readFileSync } from ',
+    ""
+  ].join("\n");
+  const result = ensureStaticSourceReadContract({
+    content, diff, sourcePath: "scripts/example.mjs", targetPath
+  });
+  assert.equal(result.ok, true, result.code);
+  assert.equal(result.changed, true);
+  assert.equal((result.diff.match(/^\+import \{ readFileSync \} from "node:fs";$/gm) || []).length, 1);
+  assert.equal((result.diff.match(/^\+import \{ readFileSync \} from\s*$/gm) || []).length, 0);
+  assert.equal((result.diff.match(/^\+void readFileSync\(new URL\("\.\/example\.mjs", import\.meta\.url\), "utf8"\);$/gm) || []).length, 1);
+});
