@@ -724,3 +724,43 @@ test("recovers an allowlisted exact test path when the embedded failure JSON is 
   assert.equal(result.findings[0].testTargetKind, "test");
   assert.equal(result.findings[0].targetPath, "scripts/intelligence-github-native-tick.mjs");
 });
+
+
+test("known test-authoring failure outcomes are classified without promoting legacy retirement", () => {
+  const result = analyzeRecentGithubNativeFailures([
+    { mission: {
+      id: "generated-contract",
+      created_at: "2026-12-21T00:10:00.000Z",
+      scope: {
+        source_target_path: "scripts/intelligence-css-create-file-validator.mjs",
+        test_target_path: "scripts/intelligence-css-create-file-validator.test.mjs"
+      },
+      outcome: { success: false, error: "generated_test_contract_invalid" }
+    } },
+    { mission: {
+      id: "diff-encoding",
+      created_at: "2026-12-21T00:11:00.000Z",
+      outcome: { success: false, error: "model_diff_encoding_invalid" }
+    } },
+    { mission: {
+      id: "legacy-retired",
+      created_at: "2026-12-21T00:12:00.000Z",
+      outcome: { success: false, error: "legacy_test_authoring_lane_retired" }
+    } }
+  ], { nowMs: Date.parse("2026-12-21T00:20:00.000Z") });
+
+  assert.equal(result.recordsWithoutRecognizedFailure, 0);
+  assert.equal(result.recordsWithRecognizedFailure, 3);
+  assert.deepEqual(result.failures.map(item => item.failedChecks), [
+    ["isolated_test_authoring_failed"],
+    ["ai_model_output_invalid"],
+    ["legacy_test_authoring_lane_retired"]
+  ]);
+  assert.deepEqual(result.findings.map(item => item.failureCode), [
+    "isolated_test_authoring_failed",
+    "ai_model_output_invalid"
+  ]);
+  assert.equal(result.findings[0].testTargetPath, "scripts/intelligence-css-create-file-validator.test.mjs");
+  assert.equal(JSON.stringify(result).includes("legacy_test_authoring_lane_retired:"), false);
+});
+
