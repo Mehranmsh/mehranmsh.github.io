@@ -163,7 +163,7 @@ function extractUnifiedDiffText(raw) {
       const last = diffLines.length - 1;
       diffLines[last] = diffLines[last].replace(/",?\s*}\s*;?\s*$/, "").replace(/",?\s*$/, "");
     }
-    const normalizedLines = wrappedJsonLike ? diffLines.map(line => line.replace(/\\\"/g, \"\"\").replace(/\\\\\\\\/g, \"\\\\\")) : diffLines;\n    const extracted = normalizeGeneratedDiff(normalizedLines.join("\n"));
+    const normalizedLines = wrappedJsonLike ? diffLines.map(line => line.replace(/\\"/g, '"').replace(/\\\\/g, '\\')) : diffLines;
     if (extracted) return extracted;
   }
   return "";
