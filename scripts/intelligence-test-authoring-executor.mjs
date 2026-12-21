@@ -142,7 +142,7 @@ export function normalizeDuplicateStaticImports(source) {
   const seenByModule = new Map();
   const output = [];
   for (const line of lines) {
-    const match = /^(\\s*)import\\s+(.+?)\\s+from\\s+([\"'])([^\"']+)\\3\\s*;?\\s*$/.exec(line);
+    const match = /^(\s*)import\s+(.+?)\s+from\s+([\"'])([^\"']+)\3\s*;?\s*$/.exec(line);
     if (!match) { output.push(line); continue; }
     const [, indent, clause, quote, moduleName] = match;
     const seen = seenByModule.get(moduleName) || new Set();
@@ -163,7 +163,7 @@ export function normalizeDuplicateStaticImports(source) {
       if (part.startsWith("{") && part.endsWith("}")) {
         const names = part.slice(1, -1).split(",").map(value => value.trim()).filter(Boolean);
         const unique = names.filter(name => {
-          const pieces = name.split(/\\s+as\\s+/);
+          const pieces = name.split(/\s+as\s+/);
           const local = (pieces[1] || pieces[0]).trim();
           if (seen.has(local)) return false;
           seen.add(local);
@@ -172,8 +172,8 @@ export function normalizeDuplicateStaticImports(source) {
         if (unique.length) kept.push("{ " + unique.join(", ") + " }");
         continue;
       }
-      const namespace = /^\\*\\s+as\\s+([A-Za-z_$][\\w$]*)$/.exec(part);
-      const local = namespace ? namespace[1] : /^([A-Za-z_$][\\w$]*)$/.exec(part)?.[1];
+      const namespace = /^\*\s+as\s+([A-Za-z_$][\w$]*)$/.exec(part);
+      const local = namespace ? namespace[1] : /^([A-Za-z_$][\w$]*)$/.exec(part)?.[1];
       if (!local || seen.has(local)) continue;
       seen.add(local);
       kept.push(part);
