@@ -607,6 +607,7 @@ export function buildNewTestFilePrompt({ baseSha, objective, source, sourcePath,
     "Return exactly one JSON object with string fields summary and diff.",
     "Create exactly this new test file: " + targetPath + ". The unified diff must begin with --- a/" + targetPath + " and +++ b/" + targetPath + ".",
     "This target file does not exist yet. Use exactly one new-file hunk with header @@ -0,0 +1,N @@. Every hunk payload line must be an addition beginning with +; do not include context or deletion lines.",
+    "Never emit any hunk payload line whose first character is -. If a source-code line itself begins with -, encode it as an addition beginning with +- (the plus is the diff marker). A bare - payload line is always a deletion and is forbidden.",
     "Write complete, executable Node.js tests using node:test and node:assert/strict. Required imports are exactly: import test from 'node:test'; and import assert from 'node:assert/strict';. Use test('name', () => ...) for each test. Never call describe(), it(), test(), before(), after(), beforeEach(), or afterEach() as globals: every Node test API must be explicitly imported from node:test. Prefer test() only; do not use describe/it unless you explicitly import them. Always import the callable assertion function exactly as: import assert from 'node:assert/strict';. Never use a named import such as { assert } from node:assert/strict; never use a named assert export, because assert must be callable. " + sourceAccessRule,
     "Tests must be deterministic, offline, bounded, and must not call live services or require credentials. Prefer public contracts and edge cases that can be asserted from the supplied source.",
     "SOURCE-GROUNDED ASSERTION POLICY: The immutable implementation source is the sole authority for expected behavior. Before writing any behavioral assertion, trace the exact input through the complete relevant function body and every helper/constant it uses in the supplied context. Assert only outcomes that are directly proven by those statements; never infer behavior from a function name, comment, objective wording, or conventional expectation.",
@@ -1127,6 +1128,59 @@ export async function generatePatchArtifact({
         });
   }
 
+  let additiveRetryAttempted = false;
+  if (allowTestAuthoring && !validated.ok &&
+      validated.code === "new_test_file_must_be_additive_from_line_one" &&
+      typeof runAI === "function") {
+    const failedShape = inspectGeneratedDiffShape(canonicalDiff, targetPath);
+    if (failedShape.exactPath === true && failedShape.deletions > 0 &&
+        failedShape.contexts === 0 && failedShape.blankPayloadLines === 0 &&
+        failedShape.metadataLines === 0 && failedShape.unprefixedPayloadLines === 0) {
+      // One additional, tightly bounded correction handles providers that keep
+      // emitting a bare deletion marker for a new file after the first retry.
+      // The validator remains strict: only a complete all-addition diff passes.
+      additiveRetryAttempted = true;
+      const additiveCorrectionMessages = [
+        {
+          role: "system",
+          content: prompt.system +
+            " FINAL ADDITIVE-ONLY CORRECTION: the target is a new file and your previous response contained a line beginning with '-' which is a deletion. Emit ZERO payload lines beginning with '-'. Every source line, including a source line whose first character is '-', must be prefixed with '+'; represent that latter case as '+-...'. Do not include any deletion, context, blank unprefixed line, second hunk, or metadata. Return exactly one complete new-file diff with @@ -0,0 +1,N @@ and N equal to the exact number of following + lines."
+        },
+        {
+          role: "user",
+          content: prompt.user +
+            "\n\nFinal correction: the previous diff was rejected because it contained a deletion line. Rebuild the entire new test file from scratch. Every payload line must begin with +; there must be no payload line beginning with -. If the source code line itself begins with '-', encode it as '+-'. Return the complete file and exact line count."
+        }
+      ];
+      let additiveInference;
+      try {
+        additiveInference = await runAI({
+          messages: additiveCorrectionMessages,
+          maxTokens: 3600,
+          temperature: 0.1
+        });
+      } catch {
+        return fail("model_request_failed");
+      }
+      if (!additiveInference?.ok) return {
+        ok: false,
+        code: additiveInference?.code || "model_request_failed",
+        ...(additiveInference?.diagnostic && typeof additiveInference.diagnostic === "object"
+          ? { diagnostic: additiveInference.diagnostic } : {})
+      };
+      const additiveParsed = parseSingleFileModelOutput(additiveInference.text);
+      if (!additiveParsed.ok) return additiveParsed;
+      generated = additiveParsed.generated;
+      normalizedDiff = normalizeGeneratedDiff(generated.diff);
+      if (normalizedDiff === null) return fail("model_diff_encoding_invalid");
+      canonicalDiff = canonicalizeAppendOnlyHunkHeader(normalizedDiff, 0, targetPath);
+      validated = validateNewTestFileDiff({
+        baseSha, targetPath, summary: generated.summary, diff: canonicalDiff
+      });
+    }
+  }
+
+
   const finalMainCommit = await fetchCurrentMainCommit(fetchImpl);
   if (!finalMainCommit.ok) return fail("main_commit_recheck_failed");
   if (finalMainCommit.sha !== baseSha) return fail("stale_base_sha");
@@ -1138,7 +1192,8 @@ export async function generatePatchArtifact({
         stage: "generated_diff_validation",
         shape: inspectGeneratedDiffShape(canonicalDiff, targetPath),
         canonicalizerApplied: canonicalDiff !== normalizedDiff,
-        correctiveRetryAttempted
+        correctiveRetryAttempted,
+        additiveRetryAttempted
       }
     };
   }

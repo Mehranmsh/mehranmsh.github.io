@@ -528,6 +528,8 @@ test("non-exporting test-authoring prompt gives the exact static source-read con
   assert.ok(prompt.system.includes('import { readFileSync } from "node:fs";'));
   assert.ok(prompt.system.includes('readFileSync(new URL("./example.mjs", import.meta.url), "utf8")'));
   assert.match(prompt.system, /Do NOT import or execute it/);
+  assert.match(prompt.system, /Never emit any hunk payload line whose first character is -/);
+  assert.match(prompt.system, /encode it as an addition beginning with \+\-/);
 });
 
 test("patch prompt rejects oversized single-line source when no safe bounded excerpt can be built", () => {
@@ -1475,6 +1477,76 @@ test("test-authoring normalizes exact-path Git new-file metadata", async () => {
   assert.equal(result.validation.additions, 4);
 });
 
+
+test("test-authoring retries once more when the corrective new-file diff still contains a deletion", async () => {
+  const targetPath = "scripts/example.test.mjs";
+  const sourcePath = "scripts/example.mjs";
+  const source = "export function add(left, right) { return left + right; }\n";
+  const invalidDiff = [
+    "--- a/scripts/example.test.mjs",
+    "+++ b/scripts/example.test.mjs",
+    "@@ -0,0 +1,5 @@",
+    '+import test from "node:test";',
+    '-const stale = true;',
+    '+import assert from "node:assert/strict";',
+    '+import { add } from "./example.mjs";',
+    '+test("add sums values", () => assert.equal(add(2, 3), 5));',
+    ""
+  ].join("\n");
+  const validDiff = [
+    "--- a/scripts/example.test.mjs",
+    "+++ b/scripts/example.test.mjs",
+    "@@ -0,0 +1,4 @@",
+    '+import test from "node:test";',
+    '+import assert from "node:assert/strict";',
+    '+import { add } from "./example.mjs";',
+    '+test("add sums values", () => assert.equal(add(2, 3), 5));',
+    ""
+  ].join("\n");
+  let calls = 0;
+  let finalSystem = "";
+  const result = await generatePatchArtifact({
+    env: null, baseSha, targetPath,
+    objective: "Add focused tests for the exported add function.",
+    allowTestAuthoring: true, allowAiFallback: true,
+    runAI: async ({ messages }) => {
+      calls++;
+      if (calls === 1) return {
+        ok: true, text: JSON.stringify({ summary: "Add tests for add", diff: invalidDiff }),
+        model: "test-model", provider: "test"
+      };
+      if (calls === 2) {
+        assert.match(messages[0].content, /NEW-FILE HUNK CORRECTION/);
+        return {
+          ok: true, text: JSON.stringify({ summary: "Add tests for add", diff: invalidDiff }),
+          model: "test-model", provider: "test"
+        };
+      }
+      finalSystem = messages[0].content;
+      assert.match(finalSystem, /FINAL ADDITIVE-ONLY CORRECTION/);
+      assert.match(finalSystem, /ZERO payload lines beginning with '-'/);
+      assert.match(messages[1].content, /Rebuild the entire new test file from scratch/);
+      return {
+        ok: true, text: JSON.stringify({ summary: "Add tests for add", diff: validDiff }),
+        model: "test-model", provider: "test"
+      };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>", { status: 200 }
+      );
+      if (value.endsWith("/" + sourcePath)) return new Response(source, { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true, result.code);
+  assert.equal(result.validation.mode, "new_test_file_validate_only");
+  assert.equal(result.validation.additions, 4);
+  assert.equal(calls, 3);
+});
 
 test("test-authoring still rejects unified-diff context and deletion lines", async () => {
   const targetPath = "scripts/example.test.mjs";
