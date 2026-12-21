@@ -208,27 +208,26 @@ test("passes concrete TAP assertion failures into the bounded correction objecti
     "1..2", "# tests 2", "# pass 0", "# fail 2", "# cancelled 0", "# skipped 0",
     "# todo 0", "# duration_ms 12"
   ].join("\n");
-  const objective = buildAssertionCorrectionObjective("Cover the source contract", {
-    failedTests: ["readBoundedResponse: valid response", "readBoundedResponse: invalid maxBytes"],
-    stdoutTail: tap
+  const objective = buildAssertionCorrectionObjective("Cover the CSS validator CLI contract", {
+    failedTests: ["exact_css_import_not_found", "created_css_content_invalid"],
+    stdoutTail: tap,
+    sourceContent: 'function fail(code) { process.stderr.write(code + "\\n"); process.exitCode = 1; }'
   });
   assert.ok(objective.length <= 780);
-  assert.match(objective, /inspect source and failures/i);
+  assert.match(objective, /inspect the source and exact failures/i);
   assert.match(objective, /edit only the new test file/i);
   assert.match(objective, /never source/);
-  assert.match(objective, /Async tests and await calls are required/);
-  assert.ok(objective.includes("assert.rejects checks Promise rejection"));
-  assert.ok(objective.includes("not assert.throws."));
-  assert.match(objective, /Response exceeded the configured byte limit/);
-  assert.ok(objective.includes("Missing expected exception (RangeError)."));
-  assert.match(objective, /UTF-8 body bytes = Content-Length <= maxBytes/);
-  
+  assert.match(objective, /process\.exitCode/);
+  assert.match(objective, /child process/i);
+  assert.match(objective, /exit status and stderr/i);
+  assert.ok(objective.includes("assert.rejects"));
   assert.match(objective, /never weaken, delete, skip/);
+  assert.doesNotMatch(objective, /readBoundedResponse/);
+  assert.doesNotMatch(objective, /Content-Length <= maxBytes/);
 
   const longObjective = buildAssertionCorrectionObjective("x".repeat(800), {});
   assert.ok(longObjective.length <= 780);
-  assert.match(longObjective, /Async tests and await calls are required/);
-  assert.ok(longObjective.includes("assert.rejects checks Promise rejection"));
+  assert.match(longObjective, /derive expected behavior from the supplied source/i);
   assert.match(longObjective, /never source/);
   assert.match(longObjective, /never weaken, delete, skip/);
 });
@@ -313,5 +312,23 @@ test("allows one bounded correction after a cross-SHA retry and persists its ind
   }), true, "a correction consumed under an older evidence policy must not block the new policy budget");
   assert.equal(canAttemptBoundedTestCorrection({
     mission: { ai_request_attempt: 0 }, evidence, correctionUsed: true
-  }), false, "syntax correction and failure correction share one bounded budget");
+  }), false, "an active assertion correction cannot be replayed");
+  assert.equal(canAttemptBoundedTestCorrection({
+    mission: {
+      ai_request_attempt: 1,
+      ai_correction_used: true,
+      ai_correction_version: "failure-evidence-v2",
+      ai_syntax_correction_used: true,
+      ai_assertion_correction_used: false
+    }, evidence
+  }), true, "a syntax correction must not consume the separate assertion-correction budget");
+  assert.equal(canAttemptBoundedTestCorrection({
+    mission: {
+      ai_request_attempt: 2,
+      ai_correction_used: true,
+      ai_correction_version: "failure-evidence-v2",
+      ai_syntax_correction_used: true,
+      ai_assertion_correction_used: true
+    }, evidence
+  }), false, "the assertion-correction budget remains one-shot");
 });
