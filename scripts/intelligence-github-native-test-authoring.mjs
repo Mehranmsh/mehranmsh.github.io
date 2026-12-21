@@ -127,6 +127,19 @@ export function canAttemptSyntaxCorrection({ evidence = {}, correctionUsed = fal
   return evidence?.failureClass === "syntax" && correctionUsed !== true;
 }
 
+export function buildNodeTestImportRecoveryObjective(objective) {
+  const safeObjective = safeFailureText(objective).trim().slice(0, 180);
+  return [
+    safeObjective,
+    "The previous generated test was rejected because its Node.js test imports were missing or invalid.",
+    "Return one complete, syntactically valid .mjs test file. Declare each import exactly once at the top.",
+    'Use `import test from "node:test";` and, when assertions are used, `import assert from "node:assert/strict";`.',
+    "Do not redeclare imported identifiers, use unsupported test frameworks, or import a source module that has no exports.",
+    "For a non-exporting CLI/source-contract target, read the source as text and assert its observable contracts; do not import or execute private functions.",
+    "Preserve meaningful assertions and all scope restrictions. Edit only the new test file."
+  ].join(" ");
+}
+
 export function buildSyntaxCorrectionObjective(objective, evidence = {}) {
   // Bound untrusted context first so mandatory syntax and safety instructions
   // cannot be truncated by a long mission objective or verifier output.
@@ -395,7 +408,10 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
       return { generated: result, applied: patch };
     };
 
-    let { generated, applied } = await generateTest(mission.objective, generationAttempt);
+    const initialObjective = mission.ai_node_test_import_recovery_used === true
+      ? buildNodeTestImportRecoveryObjective(mission.objective)
+      : mission.objective;
+    let { generated, applied } = await generateTest(initialObjective, generationAttempt);
     tempRoot = mkdtempSync(join(tmpdir(), "mehran-test-authoring-"));
     workspace = join(tempRoot, "repo");
     run("git", ["worktree", "add", "--detach", workspace, baseSha]);
