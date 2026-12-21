@@ -95,8 +95,18 @@ async function writeRecord({ token, path, record, sha = null, fetchImpl, message
         ...(sha ? { sha } : {})
       })
     });
-  } catch { return fail("request_ledger_write_failed"); }
-  if (!response.ok) return fail(response.status === 409 || response.status === 422 ? "request_ledger_conflict" : "request_ledger_write_failed");
+  } catch {
+    return { ...fail("request_ledger_transport_error"), retryable: true };
+  }
+  if (!response.ok) {
+    if (response.status === 409 || response.status === 422) return fail("request_ledger_conflict");
+    if (response.status === 401) return fail("request_ledger_unauthorized");
+    if (response.status === 403) return fail("request_ledger_forbidden_or_rate_limited");
+    if (response.status === 404) return fail("request_ledger_repository_or_path_not_found");
+    if (response.status === 429) return { ...fail("request_ledger_rate_limited"), retryable: true };
+    if (response.status >= 500) return { ...fail("request_ledger_github_unavailable"), retryable: true };
+    return fail("request_ledger_http_error");
+  }
   return { ok: true };
 }
 
@@ -137,19 +147,37 @@ export async function reserveGithubNativePatchRequest(input = {}) {
     token, path: current.path, record, fetchImpl,
     message: "Reserve GitHub-native AI patch request " + input.requestId.slice(0, 12)
   });
-  if (!written.ok && written.code === "request_ledger_conflict") {
-    const raced = await readRecord({ token, requestId: input.requestId, fetchImpl });
-    if (raced.ok && raced.exists && raced.record.baseSha === input.baseSha &&
-        raced.record.objectiveSha256 === input.objectiveSha256 &&
-        JSON.stringify(raced.record.targetPaths) === JSON.stringify(input.targetPaths)) {
-      return raced.record.status === "prepared"
-        ? { ok: true, reserved: false, prepared: true, record: raced.record }
-        : raced.record.status === "processing"
-          ? { ok: true, reserved: false, inProgress: true, record: raced.record }
-          : { ok: true, reserved: false, failed: true, record: raced.record };
+  const matchingReservation = raced => Boolean(raced?.ok && raced.exists &&
+    raced.record.baseSha === input.baseSha &&
+    raced.record.objectiveSha256 === input.objectiveSha256 &&
+    JSON.stringify(raced.record.targetPaths) === JSON.stringify(input.targetPaths));
+  const classifyReservation = raced => raced.record.status === "prepared"
+    ? { ok: true, reserved: false, prepared: true, record: raced.record }
+    : raced.record.status === "processing"
+      ? { ok: true, reserved: false, inProgress: true, record: raced.record }
+      : { ok: true, reserved: false, failed: true, record: raced.record };
+
+  if (!written.ok) {
+    // A timed-out PUT may have reached GitHub. Always reconcile before retrying
+    // so a successful create is never mistaken for a failed reservation.
+    let raced = await readRecord({ token, requestId: input.requestId, fetchImpl });
+    if (matchingReservation(raced)) return classifyReservation(raced);
+    if (!raced.ok) return raced;
+    if (written.code === "request_ledger_conflict") return written;
+
+    if (written.retryable) {
+      const retried = await writeRecord({
+        token, path: current.path, record, fetchImpl,
+        message: "Retry reservation for GitHub-native AI patch request " + input.requestId.slice(0, 12)
+      });
+      if (retried.ok) return { ok: true, reserved: true, record, recoveredAfterRetry: true };
+      raced = await readRecord({ token, requestId: input.requestId, fetchImpl });
+      if (matchingReservation(raced)) return classifyReservation(raced);
+      if (!raced.ok) return raced;
+      return retried;
     }
+    return written;
   }
-  if (!written.ok) return written;
   return { ok: true, reserved: true, record };
 }
 
