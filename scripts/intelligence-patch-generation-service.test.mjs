@@ -387,6 +387,25 @@ test("test-authoring prompt requires explicit node:test imports and forbids impl
   assert.match(prompt.system, /Never call global/);
 });
 
+
+test("test-authoring prompt enforces static-only reads when implementation source has no exports", () => {
+  const prompt = buildPatchGenerationPrompt({
+    baseSha,
+    objective: "Add regression coverage for the internal source validation rules.",
+    source: "function privateHelper(value) { return value; }\nconst ready = true;\n",
+    targetPath: "scripts/example.test.mjs",
+    testAuthoring: true
+  });
+  assert.equal(prompt.ok, true);
+  assert.match(prompt.system, /STATIC-ONLY SOURCE ACCESS/);
+  assert.match(prompt.system, /Never import, dynamically import, require, or execute/);
+  assert.ok(prompt.system.includes('new URL("./example.mjs", import.meta.url)'));
+  assert.match(prompt.system, /Do not call ANY function, method, helper, or symbol declared in the implementation source/);
+  const exportedPrompt = buildPatchGenerationPrompt({ baseSha, objective: "Add tests for the exported helper contract.", source: "export function publicHelper(value) { return value; }", targetPath: "scripts/example.test.mjs", testAuthoring: true });
+  assert.equal(exportedPrompt.ok, true);
+  assert.doesNotMatch(exportedPrompt.system, /STATIC-ONLY SOURCE ACCESS/);
+});
+
 test("adds a deterministic static source-read anchor without importing the source module", () => {
   const content = [
     'import test from "node:test";',
@@ -501,7 +520,7 @@ test("non-exporting test-authoring prompt gives the exact static source-read con
   const prompt = buildNewTestFilePrompt({
     baseSha,
     objective: "Add static source-contract tests for a CLI module",
-    source: "const cliMode = true;\\n",
+    source: "const cliMode = true;\n",
     sourcePath: "scripts/example.mjs",
     targetPath: "scripts/example.test.mjs"
   });
@@ -1687,7 +1706,7 @@ test("test-authoring makes one explicit static-source correction when the model 
 
 
 test("extracts a unified diff whose malformed JSON envelope uses escaped line separators", async () => {
-  const raw = "{\"summary\":\"Generated test\",\"diff\":\"--- a/scripts/example.test.mjs\\n+++ b/scripts/example.test.mjs\\n@@ -0,0 +1,2 @@\\n+import test from \\\"node:test\\\";\\n+test(\\\"escaped diff\\\", () => {});\\n\",}";
+  const raw = "{\"summary\":\"Generated test\",\"diff\":\"--- a/scripts/example.test.mjs\n+++ b/scripts/example.test.mjs\n@@ -0,0 +1,2 @@\n+import test from \\\"node:test\\\";\n+test(\\\"escaped diff\\\", () => {});\n\",}";
   const parsed = (await import("./intelligence-patch-generation-service.mjs")).parseSingleFileModelOutput(raw);
   assert.equal(parsed.ok, true, parsed.code);
   assert.ok(parsed.generated.diff.startsWith("--- a/scripts/example.test.mjs\n+++ b/scripts/example.test.mjs\n"));
