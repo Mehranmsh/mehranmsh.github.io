@@ -1714,7 +1714,7 @@ test("create-file generation requires the exact parsed script src occurrence", a
 test("test-authoring retries once when a static-only test calls a private source function", async () => {
   const targetPath = "scripts/example.test.mjs";
   const sourcePath = "scripts/example.mjs";
-  const source = "function privateHelper(value) { return value + 1; }\\n";
+  const source = "function privateHelper(value) { return value + 1; }\n";
   const invalidDiff = [
     "--- a/scripts/example.test.mjs",
     "+++ b/scripts/example.test.mjs",
@@ -1773,8 +1773,8 @@ test("test-authoring retries once when a static-only test calls a private source
   assert.equal(result.ok, true, result.code);
   assert.equal(aiCalls, 2);
   assert.equal(result.validation.testContentContract.sourceAccessMode, "static_source_read");
-  assert.match(result.artifact.diff, /assert\\.match\\(sourceText, \/function privateHelper/);
-  assert.doesNotMatch(result.artifact.diff, /privateHelper\\(1\\)/);
+  assert.match(result.artifact.diff, /assert\.match\(sourceText, \/function privateHelper/);
+  assert.doesNotMatch(result.artifact.diff, /privateHelper\(1\)/);
 });
 
 test("test-authoring makes one explicit static-source correction when the model imports a non-exporting module", async () => {
