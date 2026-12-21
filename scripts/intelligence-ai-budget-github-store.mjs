@@ -159,15 +159,43 @@ async function writeContentsFile(env, path, text, sha, message) {
     content: encodeBase64Utf8(text),
     ...(sha ? { sha } : {})
   };
-  const response = await fetch(API_ROOT + encodedPath(path), {
-    method: "PUT",
-    headers: { ...headers(token), "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(12000)
-  });
-  if (response.ok) return true;
-  if (response.status === 409 || response.status === 422) return false;
-  throw new Error("GitHub AI budget ledger write failed (HTTP " + response.status + ").");
+  const expectedText = text;
+  const maxAttempts = 3;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const response = await fetch(API_ROOT + encodedPath(path), {
+      method: "PUT",
+      headers: { ...headers(token), "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(12000)
+    });
+    if (response.ok) return true;
+    if (response.status === 409 || response.status === 422) return false;
+    if (response.status !== 429 && response.status < 500) {
+      throw new Error("GitHub AI budget ledger write failed (HTTP " + response.status + ").");
+    }
+
+    // GitHub may commit a Contents API write and still return a transient 5xx.
+    // Read back before retrying so a successful reservation is never duplicated.
+    let current;
+    try {
+      current = await readContentsFile(env, path);
+    } catch {
+      throw new Error("GitHub AI budget ledger write outcome is unknown after HTTP " + response.status + ".");
+    }
+    if (current.exists && current.text === expectedText) return true;
+
+    // Retry only while the original base is still current. If another writer
+    // moved the file, return a conflict so mutateLedger reloads and re-evaluates
+    // the budget decision against the latest ledger.
+    const baseStillCurrent = sha
+      ? current.exists && current.sha === sha
+      : !current.exists;
+    if (!baseStillCurrent) return false;
+    if (attempt === maxAttempts - 1) {
+      throw new Error("GitHub AI budget ledger write failed after bounded transient retries (HTTP " + response.status + ").");
+    }
+  }
+  return false;
 }
 
 async function loadLedger(env, dayKey) {
