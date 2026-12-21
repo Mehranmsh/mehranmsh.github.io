@@ -1000,9 +1000,70 @@ export async function generatePatchArtifact({
       return trimmed.startsWith("export ") || trimmed.startsWith("export{") || trimmed.startsWith("export*");
     });
     if (!sourceHasExports) {
-      const staticContract = ensureStaticSourceReadContract({
+      let staticContract = ensureStaticSourceReadContract({
         content: validated.content, diff: canonicalDiff, sourcePath, targetPath
       });
+      if (!staticContract.ok &&
+          staticContract.diagnostic?.reason === "non_export_source_must_not_be_imported" &&
+          typeof runAI === "function") {
+        // The model sometimes ignores the no-import rule for non-exporting
+        // modules. Correct the complete new test once, rather than repeatedly
+        // enqueueing the same rejected contract or weakening the validator.
+        const contractCorrectionMessages = [
+          {
+            role: "system",
+            content: prompt.system +
+              " CRITICAL STATIC-SOURCE CONTRACT CORRECTION: the implementation module has NO exports. Your previous test illegally imported or loaded it. Regenerate the complete test file. Do not use any static import, dynamic import, or require for the implementation module, and do not reference bindings from it. Instead include exactly: import { readFileSync } from \"node:fs\"; and read the source as text with readFileSync(new URL(" +
+              JSON.stringify(testAuthoringImportSpecifier(sourcePath, targetPath)) +
+              ", import.meta.url), \"utf8\"). Write assertions against that source text only. Keep node:test and node:assert/strict imports. Return only the required JSON object and one complete new-file diff."
+          },
+          {
+            role: "user",
+            content: prompt.user +
+              "\n\nThe previous test violated the non-exporting source contract by importing the implementation. Replace it with a static source-text test. Remove every implementation-module import/load and every reference to imported implementation bindings. Read the exact source file with readFileSync(new URL(" +
+              JSON.stringify(testAuthoringImportSpecifier(sourcePath, targetPath)) +
+              ", import.meta.url), \"utf8\"). Return a complete, line-count-correct new-file diff."
+          }
+        ];
+        let contractCorrection;
+        try {
+          contractCorrection = await runAI({
+            messages: contractCorrectionMessages,
+            maxTokens: 3600,
+            temperature: 0.1
+          });
+        } catch {
+          return fail("model_request_failed");
+        }
+        if (!contractCorrection?.ok) return {
+          ok: false,
+          code: contractCorrection?.code || "model_request_failed",
+          ...(contractCorrection?.diagnostic && typeof contractCorrection.diagnostic === "object"
+            ? { diagnostic: contractCorrection.diagnostic } : {})
+        };
+        const correctedParsed = parseSingleFileModelOutput(contractCorrection.text);
+        if (!correctedParsed.ok) return correctedParsed;
+        const correctedDiff = normalizeGeneratedDiff(correctedParsed.generated.diff);
+        if (correctedDiff === null) return fail("model_diff_encoding_invalid");
+        const correctedCanonicalDiff = canonicalizeAppendOnlyHunkHeader(correctedDiff, 0, targetPath);
+        const correctedValidation = validateNewTestFileDiff({
+          baseSha, targetPath, summary: correctedParsed.generated.summary, diff: correctedCanonicalDiff
+        });
+        if (!correctedValidation.ok) return correctedValidation;
+        staticContract = ensureStaticSourceReadContract({
+          content: correctedValidation.content,
+          diff: correctedCanonicalDiff,
+          sourcePath,
+          targetPath
+        });
+        if (!staticContract.ok) return staticContract;
+        generated = correctedParsed.generated;
+        canonicalDiff = staticContract.diff;
+        validated = validateNewTestFileDiff({
+          baseSha, targetPath, summary: generated.summary, diff: canonicalDiff
+        });
+        if (!validated.ok) return validated;
+      }
       if (!staticContract.ok) return staticContract;
       if (staticContract.changed) {
         canonicalDiff = staticContract.diff;

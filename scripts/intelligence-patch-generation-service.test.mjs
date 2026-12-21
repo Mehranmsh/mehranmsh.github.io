@@ -1478,3 +1478,69 @@ test("create-file generation requires the exact parsed script src occurrence", a
   assert.equal(rejected.code, "create_file_reference_evidence_mismatch");
   assert.equal(rejectedAiCalls, 0);
 });
+
+
+test("test-authoring makes one explicit static-source correction when the model imports a non-exporting module", async () => {
+  const targetPath = "scripts/example.test.mjs";
+  const sourcePath = "scripts/example.mjs";
+  const source = 'const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;\nif (!accountId) throw new Error("missing account");\n';
+  const invalidDiff = [
+    "--- a/scripts/example.test.mjs",
+    "+++ b/scripts/example.test.mjs",
+    "@@ -0,0 +1,4 @@",
+    '+import test from "node:test";',
+    '+import assert from "node:assert/strict";',
+    '+import source from "./example.mjs";',
+    '+test("source has account guard", () => assert.ok(source));',
+    ""
+  ].join("\n");
+  const correctedDiff = [
+    "--- a/scripts/example.test.mjs",
+    "+++ b/scripts/example.test.mjs",
+    "@@ -0,0 +1,5 @@",
+    '+import test from "node:test";',
+    '+import assert from "node:assert/strict";',
+    '+import { readFileSync } from "node:fs";',
+    '+const source = readFileSync(new URL("./example.mjs", import.meta.url), "utf8");',
+    '+test("source has account guard", () => assert.match(source, /CLOUDFLARE_ACCOUNT_ID/));',
+    ""
+  ].join("\n");
+  let aiCalls = 0;
+  let correctionSystem = "";
+  const result = await generatePatchArtifact({
+    env: null, baseSha, targetPath,
+    objective: "Add safe static regression coverage for the module source and its environment guard.",
+    allowTestAuthoring: true, allowAiFallback: true,
+    runAI: async ({ messages }) => {
+      aiCalls++;
+      if (aiCalls === 1) return {
+        ok: true,
+        text: JSON.stringify({ summary: "Add static source test", diff: invalidDiff }),
+        model: "test-model", provider: "test"
+      };
+      correctionSystem = messages[0].content;
+      return {
+        ok: true,
+        text: JSON.stringify({ summary: "Add static source test", diff: correctedDiff }),
+        model: "test-model", provider: "test"
+      };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.endsWith("/" + sourcePath)) return new Response(source, { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true, result.code);
+  assert.equal(aiCalls, 2);
+  assert.match(correctionSystem, /CRITICAL STATIC-SOURCE CONTRACT CORRECTION/);
+  assert.match(correctionSystem, /Do not use any static import, dynamic import, or require/);
+  assert.match(result.artifact.diff, /readFileSync\(new URL\("\.\/example\.mjs", import\.meta\.url\), "utf8"\)/);
+  assert.doesNotMatch(result.artifact.diff, /from ["']\.\/example\.mjs["']/);
+});
