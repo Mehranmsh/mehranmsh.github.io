@@ -1544,3 +1544,12 @@ test("test-authoring makes one explicit static-source correction when the model 
   assert.match(result.artifact.diff, /readFileSync\(new URL\("\.\/example\.mjs", import\.meta\.url\), "utf8"\)/);
   assert.doesNotMatch(result.artifact.diff, /from ["']\.\/example\.mjs["']/);
 });
+
+
+test("extracts a unified diff whose malformed JSON envelope uses escaped line separators", async () => {
+  const raw = "{\"summary\":\"Generated test\",\"diff\":\"--- a/scripts/example.test.mjs\\n+++ b/scripts/example.test.mjs\\n@@ -0,0 +1,2 @@\\n+import test from \\\"node:test\\\";\\n+test(\\\"escaped diff\\\", () => {});\\n\",}";
+  const parsed = (await import("./intelligence-patch-generation-service.mjs")).parseSingleFileModelOutput(raw);
+  assert.equal(parsed.ok, true, parsed.code);
+  assert.ok(parsed.generated.diff.startsWith("--- a/scripts/example.test.mjs\n+++ b/scripts/example.test.mjs\n"));
+  assert.ok(parsed.generated.diff.includes('+test("escaped diff", () => {});'));
+});
