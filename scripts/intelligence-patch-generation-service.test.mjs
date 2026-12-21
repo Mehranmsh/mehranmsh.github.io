@@ -285,7 +285,7 @@ test("generated test contract accepts valid multiline and aliased node:test impo
       "  describe",
       '} from "node:test";',
       ...common
-    ].join("\\n"),
+    ].join("\n"),
     source,
     sourcePath: "scripts/example.mjs",
     targetPath: "scripts/example.test.mjs"
@@ -297,7 +297,7 @@ test("generated test contract accepts valid multiline and aliased node:test impo
       'import assert from "node:assert/strict";',
       'import { add } from "./example.mjs";',
       'runTest("adds values", () => assert.equal(add(1, 2), 3));'
-    ].join("\\n"),
+    ].join("\n"),
     source,
     sourcePath: "scripts/example.mjs",
     targetPath: "scripts/example.test.mjs"
