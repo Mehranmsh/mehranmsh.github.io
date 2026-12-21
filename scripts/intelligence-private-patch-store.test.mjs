@@ -41,6 +41,7 @@ test("reports the safe GitHub HTTP status when private artifact writes are rejec
     createdAt: "2026-12-21T00:00:00.000Z",
     baseSha: "a".repeat(40),
     targetPath: "worker.js",
+    targetPaths: ["worker.js"],
     summary: "Add a focused regression test",
     diff: `--- a/worker.js
 +++ b/worker.js
@@ -66,6 +67,7 @@ test("does not expose response bodies when reporting private artifact write fail
     createdAt: "2026-12-21T00:00:00.000Z",
     baseSha: "b".repeat(40),
     targetPath: "worker.js",
+    targetPaths: ["worker.js"],
     summary: "Add a focused regression test",
     diff: `--- a/worker.js
 +++ b/worker.js
