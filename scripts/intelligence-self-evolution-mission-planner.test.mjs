@@ -162,6 +162,7 @@ test("transient failures on older base SHAs do not block planning on the current
   const repeated = [transient("a".repeat(40)), transient("b".repeat(40))];
   assert.deepEqual(buildExcludedSelfEvolutionBacklogIds(repeated, "c".repeat(40)), []);
   assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([transient("a".repeat(40), "isolated_test_suite_failed")], "c".repeat(40)), []);
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([transient("a".repeat(40), "new_test_file_must_be_additive_from_line_one")], "c".repeat(40)), [], "an old malformed additive-only diff must not permanently suppress current-base replanning");
   const permanent = {...transient("a".repeat(40)), queueLastError: "invalid_hunk_header"};
   assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([permanent], "c".repeat(40)), [backlogId]);
 });

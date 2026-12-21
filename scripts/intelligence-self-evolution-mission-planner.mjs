@@ -75,7 +75,8 @@ const TRANSIENT_TEST_AUTHORING_FAILURES = new Set([
   "ai_provider_error", "ai_worker_unreachable",
   "isolated_new_test_not_verified_pass", "isolated_test_suite_not_verified_pass",
   "isolated_test_suite_failed",
-  "generated_test_contract_invalid"
+  "generated_test_contract_invalid",
+  "new_test_file_must_be_additive_from_line_one"
 ]);
 const STALE_BASE_FAILURES = new Set([
   "stale_mission_base_sha", "stale_base_sha", "invalid_checked_out_base_sha",
