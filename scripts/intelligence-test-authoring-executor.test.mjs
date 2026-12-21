@@ -154,9 +154,9 @@ test("deduplicates repeated static imports in newly generated test files",()=>{
     ""
   ].join("\n");
   const content=buildTestContent({baseSha:SHA,targetPath:PATH,summary:SUMMARY,diff,source:null});
-  assert.equal((content.match(/\\breadFileSync\\b/g)||[]).length,1);
+  assert.equal((content.match(/\breadFileSync\b/g)||[]).length,1);
   assert.match(content,/writeFileSync/);
-  assert.match(content,/import \\{ join \\} from "node:path";/);
+  assert.match(content,/import \{ join \} from "node:path";/);
   assert.equal(normalizeDuplicateStaticImports(content),content);
 });
 
