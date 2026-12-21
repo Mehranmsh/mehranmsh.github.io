@@ -367,10 +367,8 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
     ...(persisted.correctionRecoveryBacklogs.has(selected.backlogId) ||
         persisted.assertionCorrectionRecoveryBacklogs.has(selected.backlogId)
       ? {
-          // A new immutable-base mission gets fresh, independently bounded
-          // correction opportunities. Prior mission markers remain in history.
-          ai_correction_used: false,
-          ai_syntax_correction_used: false,
+          ai_correction_used: true,
+          ai_syntax_correction_used: true,
           ai_assertion_correction_used: false
         }
       : {}),
