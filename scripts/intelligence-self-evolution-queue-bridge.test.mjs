@@ -632,6 +632,8 @@ test("retries a model output format failure once after raw diff fallback is depl
     const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
     assert.equal(saved.ai_request_attempt, 4);
     assert.equal(saved.base_sha, "b".repeat(40));
+    rmSync("intelligence/github-native/queue", { recursive: true, force: true });
+    mkdirSync("intelligence/github-native/queue", { recursive: true });
     writeFileSync("intelligence/github-native/failed/model-format-retry.json", JSON.stringify({
       backlog_id: backlogId, base_sha: "b".repeat(40), ai_request_attempt: 4,
       ai_correction_used: false,
@@ -644,6 +646,8 @@ test("retries a model output format failure once after raw diff fallback is depl
     assert.equal(finalRetry.queued, true);
     const finalSaved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue").sort().at(-1)), "utf8"));
     assert.equal(finalSaved.ai_request_attempt, 5);
+    rmSync("intelligence/github-native/queue", { recursive: true, force: true });
+    mkdirSync("intelligence/github-native/queue", { recursive: true });
     writeFileSync("intelligence/github-native/failed/model-format-final.json", JSON.stringify({
       backlog_id: backlogId, base_sha: "c".repeat(40), ai_request_attempt: 5,
       ai_correction_used: false,
