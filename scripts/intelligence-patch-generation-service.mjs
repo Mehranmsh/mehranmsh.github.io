@@ -397,7 +397,7 @@ export function ensureStaticSourceReadContract({ content, diff, sourcePath, targ
     return { ok: false, code: "generated_test_contract_invalid",
       diagnostic: { stage: "generated_test_contract", reason: "non_export_source_must_not_be_imported" } };
   }
-  const hasReadFileImport = /^\s*import\s+\{\s*readFileSync\s*\}\s+from\s*(['"])node:fs\1\s*;?\s*$/m.test(content);
+  const hasReadFileImport = hasReadFileSyncImport(content);
   const exactDoubleQuotedUrl = "new URL(\"" + importSpecifier + "\", import.meta.url)";
   const exactSingleQuotedUrl = "new URL('" + importSpecifier + "', import.meta.url)";
   const hasExactSourceRead = content.includes(exactDoubleQuotedUrl) || content.includes(exactSingleQuotedUrl);
@@ -469,7 +469,7 @@ export function validateGeneratedTestContent({ content, source, sourcePath, targ
         diagnostic: { stage: "generated_test_contract", reason: "non_export_source_private_function_called",
           symbols: privateFunctionCalls.slice(0, 12) } };
     }
-    const hasReadFileImport = /^\s*import\s+\{\s*readFileSync\s*\}\s+from\s*(['"])node:fs\1\s*;?\s*$/m.test(content);
+  const hasReadFileImport = hasReadFileSyncImport(content);
     const exactDoubleQuotedUrl = "new URL(\"" + importSpecifier + "\", import.meta.url)";
     const exactSingleQuotedUrl = "new URL('" + importSpecifier + "', import.meta.url)";
     if (!hasReadFileImport || (!content.includes(exactDoubleQuotedUrl) && !content.includes(exactSingleQuotedUrl))) {
