@@ -146,6 +146,7 @@ export function normalizeDuplicateStaticImports(source) {
     if (!match) { output.push(line); continue; }
     const [, indent, clause, quote, moduleName] = match;
     const seen = seenByModule.get(moduleName) || new Set();
+    seenByModule.set(moduleName, seen);
     const parts = [];
     let depth = 0, start = 0;
     for (let i = 0; i < clause.length; i++) {
