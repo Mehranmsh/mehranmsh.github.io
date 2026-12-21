@@ -279,11 +279,11 @@ test("rejects direct calls to private functions in non-exporting source tests", 
       'import { readFileSync } from "node:fs";',
       'const sourceText = readFileSync(new URL("./agent.mjs", import.meta.url), "utf8");',
       'test("checks request stage", () => assert.equal(requestFailureStage("/agent/v1/tasks/next"), "task_claim"));'
-    ].join("\\n"),
+    ].join("\n"),
     source: [
       'function requestFailureStage(path) { return path === "/agent/v1/tasks/next" ? "task_claim" : "unknown"; }',
       'async function runQualityChecks() { return { status: "completed" }; }'
-    ].join("\\n"),
+    ].join("\n"),
     sourcePath: "scripts/agent.mjs",
     targetPath: "scripts/agent.test.mjs"
   });
