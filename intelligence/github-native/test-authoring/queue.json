@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T14:33:52.810Z",
-  "missions": [
-    {
-      "missionId": "evolution-83d21d3b3b7ed360",
-      "backlogId": "test_coverage_aa8994d41d0c",
-      "baseSha": "7e155d773817fff2d673777ee01cd3ddbc1517c7",
-      "targetPath": "scripts/intelligence-agent.test.mjs",
-      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-agent.mjs.",
-      "evidence": "No conventionally paired test file was found for scripts/intelligence-agent.mjs",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-21T14:33:08.693Z",
-      "updatedAt": "2026-12-21T14:33:52.809Z",
-      "leaseToken": "1e2ffe31-b615-4f59-a788-f0b496e4bffb",
-      "leaseRunId": "50823341077",
-      "leaseStartedAt": "2026-12-21T14:33:52.808Z",
-      "leaseExpiresAt": "2026-12-21T15:08:52.808Z"
-    }
-  ],
+  "updatedAt": "2026-12-21T14:34:12.807Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -1379,6 +1361,29 @@
         "reason": "non_export_source_private_function_called"
       },
       "finishedAt": "2026-12-21T13:26:05.950Z"
+    },
+    {
+      "missionId": "evolution-83d21d3b3b7ed360",
+      "backlogId": "test_coverage_aa8994d41d0c",
+      "baseSha": "7e155d773817fff2d673777ee01cd3ddbc1517c7",
+      "targetPath": "scripts/intelligence-agent.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-agent.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-agent.mjs",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-21T14:33:08.693Z",
+      "updatedAt": "2026-12-21T14:34:12.806Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "generated_test_contract_invalid",
+      "lastDiagnostics": {
+        "stage": "generated_test_contract",
+        "reason": "non_export_source_private_function_called"
+      },
+      "finishedAt": "2026-12-21T14:34:12.806Z"
     }
   ]
 }
