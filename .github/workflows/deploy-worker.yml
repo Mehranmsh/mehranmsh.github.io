@@ -11,6 +11,11 @@ on:
     paths:
       - ".github/workflows/deploy-worker.yml"
       - "worker.js"
+      # Worker statically imports the intelligence runtime modules below; keep all of them deploy-triggering.
+      - "scripts/intelligence-*.mjs"
+      # Test-only modules do not change the Worker bundle.
+      - "!scripts/intelligence-*.test.mjs"
+      - "!scripts/intelligence-*.spec.mjs"
       - "scripts/intelligence-patch-generation.mjs"
       - "scripts/intelligence-patch-generation-service.mjs"
       - "scripts/intelligence-repair-routing.mjs"
