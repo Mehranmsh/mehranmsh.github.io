@@ -37,43 +37,20 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
-      - name: Build pinned Node and Python test runtime
-        run: docker build --file scripts/intelligence-github-native-repair-runner.Dockerfile --tag mehran-independent-test-runtime:${{ github.sha }} .
+      - name: Set up pinned Node.js runtime
+        uses: actions/setup-node@49933ea5288caeda8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.14.0"
 
       - name: Run every first-party scripts Node.js test independently
         timeout-minutes: 18
         run: |
           set -euo pipefail
-          docker run --rm \
-            --network none \
-            --read-only \
-            --cap-drop ALL \
-            --security-opt no-new-privileges \
-            --pids-limit 128 \
-            --memory 2g \
-            --cpus 2 \
-            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=512m \
-            --mount "type=bind,src=${GITHUB_WORKSPACE},dst=/workspace,readonly" \
-            --workdir /workspace \
-            --env HOME=/tmp \
-            mehran-independent-test-runtime:${{ github.sha }} \
-            sh -euc 'set -- scripts/*.test.mjs scripts/*.test.cjs scripts/*.test.js; node --test "$@"'
+          set -- scripts/*.test.mjs scripts/*.test.cjs scripts/*.test.js
+          node --test "$@"
 
       - name: Run Python engine unit tests independently
         timeout-minutes: 5
         run: |
           set -euo pipefail
-          docker run --rm \
-            --network none \
-            --read-only \
-            --cap-drop ALL \
-            --security-opt no-new-privileges \
-            --pids-limit 64 \
-            --memory 768m \
-            --cpus 1 \
-            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m \
-            --mount "type=bind,src=${GITHUB_WORKSPACE},dst=/workspace,readonly" \
-            --workdir /workspace \
-            --env HOME=/tmp \
-            mehran-independent-test-runtime:${{ github.sha }} \
-            python3 -m unittest discover -s engine -p 'test_*.py' -v
+          python3 -m unittest discover -s engine -p 'test_*.py' -v
