@@ -355,6 +355,19 @@ function testAuthoringImportSpecifier(sourcePath, targetPath) {
   return relative.startsWith(".") ? relative : "./" + relative;
 }
 
+function hasReadFileSyncImport(content) {
+  const imports = content.matchAll(/\\bimport\\s*\\{([\\s\\S]*?)\\}\\s*from\\s*(['"])node:fs\\2\\s*;?/g);
+  for (const match of imports) {
+    for (const specifier of match[1].split(",")) {
+      const parts = specifier.trim().split(/\\s+as\\s+/);
+      const imported = parts[0]?.trim();
+      const local = (parts[1] || parts[0] || "").trim();
+      if (imported === "readFileSync" && local === "readFileSync") return true;
+    }
+  }
+  return false;
+}
+
 function hasForbiddenSourceModuleLoad(content, importSpecifier) {
   const needles = [
     "from \"" + importSpecifier + "\"",
