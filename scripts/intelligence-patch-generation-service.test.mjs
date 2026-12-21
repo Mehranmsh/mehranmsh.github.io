@@ -254,7 +254,7 @@ test("generated test contract rejects repository-prefixed source imports", () =>
 
 test("generated test contract accepts exact relative imports and static-only source reads", () => {
   const imported = validateGeneratedTestContent({
-    content: 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { add } from "./example.mjs";\n',
+    content: 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { add } from "./example.mjs";\ntest("add works", () => assert.equal(add(1, 2), 3));\n',
     source: "export function add(a, b) { return a + b; }",
     sourcePath: "scripts/example.mjs",
     targetPath: "scripts/example.test.mjs"
@@ -262,7 +262,7 @@ test("generated test contract accepts exact relative imports and static-only sou
   assert.equal(imported.ok, true);
   assert.equal(imported.importSpecifier, "./example.mjs");
   const staticRead = validateGeneratedTestContent({
-    content: 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { readFileSync } from "node:fs";\nconst source = readFileSync(new URL("./example.mjs", import.meta.url), "utf8");\n',
+    content: 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { readFileSync } from "node:fs";\nconst source = readFileSync(new URL("./example.mjs", import.meta.url), "utf8");\ntest("source is read as text", () => assert.match(source, /secret/));\n',
     source: "const secret = process.env.SECRET;",
     sourcePath: "scripts/example.mjs",
     targetPath: "scripts/example.test.mjs"
