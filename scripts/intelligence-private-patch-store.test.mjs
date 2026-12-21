@@ -40,15 +40,15 @@ test("reports the safe GitHub HTTP status when private artifact writes are rejec
     proposalId: "423e4567-e89b-42d3-a456-426614174000",
     createdAt: "2026-12-21T00:00:00.000Z",
     baseSha: "a".repeat(40),
-    targetPath: "scripts/intelligence-answer-quality.mjs",
+    targetPath: "worker.js",
     summary: "Add a focused regression test",
-    diff: `--- a/scripts/intelligence-answer-quality.mjs
-+++ b/scripts/intelligence-answer-quality.mjs
+    diff: `--- a/worker.js
++++ b/worker.js
 @@ -10,0 +11,1 @@
 +test("artifact regression", () => {});
 `
   });
-  assert.equal(created.ok, true);
+  assert.equal(created.ok, true, JSON.stringify(created));
   const result = await storePrivatePatchArtifact({
     token: "t".repeat(40),
     artifact: created.artifact,
@@ -65,15 +65,15 @@ test("does not expose response bodies when reporting private artifact write fail
     proposalId: "523e4567-e89b-42d3-a456-426614174000",
     createdAt: "2026-12-21T00:00:00.000Z",
     baseSha: "b".repeat(40),
-    targetPath: "scripts/intelligence-answer-quality.mjs",
+    targetPath: "worker.js",
     summary: "Add a focused regression test",
-    diff: `--- a/scripts/intelligence-answer-quality.mjs
-+++ b/scripts/intelligence-answer-quality.mjs
+    diff: `--- a/worker.js
++++ b/worker.js
 @@ -10,0 +11,1 @@
 +test("artifact regression", () => {});
 `
   });
-  assert.equal(created.ok, true);
+  assert.equal(created.ok, true, JSON.stringify(created));
   const result = await storePrivatePatchArtifact({
     token: "t".repeat(40),
     artifact: created.artifact,
