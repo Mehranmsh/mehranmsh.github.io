@@ -137,6 +137,52 @@ export function buildIsolatedTestDiagnostics({test={},evidence={}}={}) {
     stderrExcerpt:diagnosticExcerpt(test.stderr)
   };
 }
+export function normalizeDuplicateStaticImports(source) {
+  const lines = String(source ?? "").split("\n");
+  const seenByModule = new Map();
+  const output = [];
+  for (const line of lines) {
+    const match = /^(\\s*)import\\s+(.+?)\\s+from\\s+([\"'])([^\"']+)\\3\\s*;?\\s*$/.exec(line);
+    if (!match) { output.push(line); continue; }
+    const [, indent, clause, quote, moduleName] = match;
+    const seen = seenByModule.get(moduleName) || new Set();
+    const parts = [];
+    let depth = 0, start = 0;
+    for (let i = 0; i < clause.length; i++) {
+      if (clause[i] === "{") depth++;
+      else if (clause[i] === "}") depth--;
+      else if (clause[i] === "," && depth === 0) {
+        parts.push(clause.slice(start, i).trim());
+        start = i + 1;
+      }
+    }
+    parts.push(clause.slice(start).trim());
+    const kept = [];
+    for (const part of parts) {
+      if (!part) continue;
+      if (part.startsWith("{") && part.endsWith("}")) {
+        const names = part.slice(1, -1).split(",").map(value => value.trim()).filter(Boolean);
+        const unique = names.filter(name => {
+          const pieces = name.split(/\\s+as\\s+/);
+          const local = (pieces[1] || pieces[0]).trim();
+          if (seen.has(local)) return false;
+          seen.add(local);
+          return true;
+        });
+        if (unique.length) kept.push("{ " + unique.join(", ") + " }");
+        continue;
+      }
+      const namespace = /^\\*\\s+as\\s+([A-Za-z_$][\\w$]*)$/.exec(part);
+      const local = namespace ? namespace[1] : /^([A-Za-z_$][\\w$]*)$/.exec(part)?.[1];
+      if (!local || seen.has(local)) continue;
+      seen.add(local);
+      kept.push(part);
+    }
+    if (kept.length) output.push(indent + "import " + kept.join(", ") + " from " + quote + moduleName + quote + ";");
+  }
+  return output.join("\n");
+}
+
 export function buildTestContent({baseSha,targetPath,summary,diff,source}) {
   if(!isAllowedTestAuthoringTarget(targetPath)) throw new Error("test_authoring_target_rejected");
   if(source!==null) {
@@ -147,7 +193,7 @@ export function buildTestContent({baseSha,targetPath,summary,diff,source}) {
   }
   const checked=validateNewTestFileDiff({baseSha,targetPath,summary,diff});
   if(!checked.ok) throw new Error("new_test_patch_invalid:"+checked.code);
-  return checked.content;
+  return normalizeDuplicateStaticImports(checked.content);
 }
 export function classifyTestAuthoringFailure({error,prCreationAttempted=false,branchPushAttempted=false,itemStatus=""}={}) {
   const preservePrState=itemStatus==="awaiting_merge" || itemStatus==="completed";
