@@ -39,6 +39,43 @@ function persistedBacklogState(currentBaseSha) {
   const modelOutputFormatRecoveryAttempts = new Map();
   const correctionAlreadyUsedBacklogs = new Set();
   const nonFailedBacklogs = new Set();
+  // Test-authoring failures are reconciled into this durable mission ledger,
+  // not individual files under GITHUB_NATIVE_FAILED_DIR. Read that ledger too;
+  // otherwise syntax evidence recorded by the queue bridge is invisible here.
+  const selfEvolutionStatePath = join("intelligence", "self-evolution", "missions.json");
+  if (existsSync(selfEvolutionStatePath)) {
+    try {
+      const stateStat = lstatSync(selfEvolutionStatePath);
+      if (stateStat.isFile() && !stateStat.isSymbolicLink() && stateStat.size <= 2 * 1024 * 1024) {
+        const state = JSON.parse(readFileSync(selfEvolutionStatePath, "utf8"));
+        for (const mission of Array.isArray(state?.missions) ? state.missions : []) {
+          const backlogId = mission?.backlogId;
+          if (typeof backlogId !== "string") continue;
+          if (mission.status !== "failed") {
+            if (["queued", "running", "awaiting_merge", "completed", "manual_review"].includes(mission.status)) {
+              nonFailedBacklogs.add(backlogId);
+            }
+            continue;
+          }
+          excluded.add(backlogId);
+          if (mission.ai_correction_used === true ||
+              mission.aiCorrectionUsed === true) {
+            correctionAlreadyUsedBacklogs.add(backlogId);
+          }
+          const errorCode = String(mission.queueLastError || "").split(":", 1)[0];
+          const failureClass = mission.queueLastDiagnostics?.evidence?.failureClass;
+          if (errorCode === "isolated_test_suite_failed" &&
+              failureClass === "syntax" &&
+              mission.ai_correction_used !== true &&
+              mission.aiCorrectionUsed !== true &&
+              typeof mission.baseSha === "string" &&
+              mission.baseSha !== currentBaseSha) {
+            correctionRecoveryBacklogs.add(backlogId);
+          }
+        }
+      }
+    } catch {}
+  }
   for (const directory of STATE_DIRS) {
     if (!existsSync(directory)) continue;
     for (const name of readdirSync(directory).filter(value => value.endsWith(".json"))) {
@@ -226,7 +263,7 @@ function persistedBacklogState(currentBaseSha) {
     excluded.delete(backlogId);
     retryAttempts.set(backlogId, recovery.retryAttempt);
   }
-  return { excludedBacklogIds: excluded, retryAttempts };
+  return { excludedBacklogIds: excluded, retryAttempts, correctionRecoveryBacklogs };
 }
 
 function summarizeCandidateEligibility(backlog = []) {
@@ -293,6 +330,7 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
     base_sha: baseSha, objective: selected.objective, mode: "bounded_test_authoring",
     ai_required: true, d1_required: false,
     ai_correction_version: TEST_AUTHORING_CORRECTION_VERSION,
+    ...(persisted.correctionRecoveryBacklogs.has(selected.backlogId) ? { ai_correction_used: true } : {}),
     ...(persisted.retryAttempts.has(selected.backlogId)
       ? { ai_request_attempt: persisted.retryAttempts.get(selected.backlogId) }
       : {}),
