@@ -30,6 +30,10 @@ const TRANSIENT_RETRY_CODES = new Set([
   "isolated_test_suite_not_verified_pass"
 ]);
 
+// This failure came from a Worker version that lacked Python target mapping.
+// Retry it once only after the corrected Worker is deployed and main advances.
+const DEPLOYED_WORKER_FIX_RETRY_CODES = new Set(["test_authoring_source_mapping_invalid"]);
+
 function persistedBacklogState(currentBaseSha) {
   const excluded = new Set();
   const transientFailures = new Map();
@@ -61,12 +65,26 @@ function persistedBacklogState(currentBaseSha) {
             }
             continue;
           }
+          const errorCode = String(mission.queueLastError || "").split(":", 1)[0];
+          if (DEPLOYED_WORKER_FIX_RETRY_CODES.has(errorCode)) {
+            const attempt = Math.max(
+              Number.isSafeInteger(mission.retryCount) ? mission.retryCount : 0,
+              Number.isSafeInteger(mission.queueAttempts) ? mission.queueAttempts : 0,
+              Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0
+            );
+            if (/^[a-f0-9]{40}$/.test(String(mission.baseSha || "")) &&
+                mission.baseSha !== currentBaseSha && attempt < MAX_TRANSIENT_RETRIES) {
+              const previous = transientFailures.get(backlogId) || [];
+              previous.push({ baseSha: mission.baseSha, attempt });
+              transientFailures.set(backlogId, previous);
+              continue;
+            }
+          }
           excluded.add(backlogId);
           if (mission.ai_correction_used === true ||
               mission.aiCorrectionUsed === true) {
             correctionAlreadyUsedBacklogs.add(backlogId);
           }
-          const errorCode = String(mission.queueLastError || "").split(":", 1)[0];
           const failureClass = mission.queueLastDiagnostics?.evidence?.failureClass;
           if (errorCode === "isolated_test_suite_failed" &&
               failureClass === "syntax" &&

@@ -1052,3 +1052,59 @@ test("recovers one invalid Node.js test-import contract on a newer base and neve
       "a failed recovery must not create a second import-contract recovery");
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("retries a durable Python source-mapping failure once after the Worker fix is deployed", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-worker-fix-retry-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) {
+      mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    }
+    mkdirSync("intelligence/self-evolution", { recursive: true });
+    const backlogId = "test_coverage_abcdef123456";
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: backlogId, priority: "medium",
+        sourcePath: "scripts/import-vocalset.py",
+        sourceHasExports: false,
+        targetPath: "scripts/test_import_vocalset.py",
+        objective: "Add focused tests for scripts/import-vocalset.py."
+      }]
+    };
+    const failedMission = {
+      id: "evolution-0123456789abcdef",
+      backlogId,
+      status: "failed",
+      baseSha: "a".repeat(40),
+      queueLastError: "test_authoring_source_mapping_invalid",
+      queueAttempts: 0
+    };
+    writeFileSync(
+      "intelligence/self-evolution/missions.json",
+      JSON.stringify({ schemaVersion: 1, missions: [failedMission] })
+    );
+
+    const sameBase = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "a".repeat(40) });
+    assert.equal(sameBase.queued, false, "never retry against the same immutable base");
+
+    const fixedBase = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) });
+    assert.equal(fixedBase.queued, true);
+    const savedName = readdirSync("intelligence/github-native/queue")[0];
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", savedName), "utf8"));
+    assert.equal(saved.base_sha, "b".repeat(40));
+    assert.equal(saved.ai_request_attempt, 1);
+
+    writeFileSync(
+      "intelligence/self-evolution/missions.json",
+      JSON.stringify({ schemaVersion: 1, missions: [{
+        ...failedMission, baseSha: "b".repeat(40), queueAttempts: 1
+      }] })
+    );
+    rmSync(join("intelligence/github-native/queue", savedName), { force: true });
+    const exhausted = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "c".repeat(40) });
+    assert.equal(exhausted.queued, false, "never exceed the one-retry cap");
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
