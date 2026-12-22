@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, generateCreateFileArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff, validateGeneratedTestContent, buildNewTestFilePrompt, ensureStaticSourceReadContract, testAuthoringSourcePath } from "./intelligence-patch-generation-service.mjs";
+import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, generateCreateFileArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff, validateGeneratedTestContent, buildNewTestFilePrompt, ensureStaticSourceReadContract, testAuthoringSourcePath, MAX_TEST_AUTHORING_SOURCE_BYTES } from "./intelligence-patch-generation-service.mjs";
 import { buildPatchGenerationPrompt, MAX_PATCH_GENERATION_INPUT_CHARS, PATCH_GENERATION_POLICY } from "./intelligence-patch-generation.mjs";
 import { planIntelligenceAIBudget } from "./intelligence-ai-budget-policy.mjs";
 
@@ -19,6 +19,24 @@ test("test-authoring source mapping supports Python targets and preserves JavaSc
   assert.equal(testAuthoringSourcePath("scripts/test_Invalid-name.py"), null);
   assert.equal(testAuthoringSourcePath("src/test_example.py"), null);
   assert.equal(testAuthoringSourcePath("scripts/example.py"), null);
+});
+
+test("Python test authoring accepts bounded source files above the general patch limit", () => {
+  const source = Array.from({ length: 7000 }, (_, index) =>
+    "def contract_" + index + "():\n    return " + index
+  ).join("\n");
+  assert.ok(source.length > 128 * 1024);
+  assert.ok(source.length < MAX_TEST_AUTHORING_SOURCE_BYTES);
+  const prompt = buildNewTestFilePrompt({
+    baseSha,
+    objective: "Add focused tests for the visible source contract.",
+    source,
+    sourcePath: "scripts/browser-smoke.py",
+    targetPath: "scripts/test_browser_smoke.py"
+  });
+  assert.equal(prompt.ok, true);
+  assert.equal(prompt.sourceContextTruncated, true);
+  assert.match(prompt.system, /Python 3 tests using only the standard-library unittest framework/);
 });
 
 test("Python test-authoring prompts request offline unittest tests and static source reads", () => {
