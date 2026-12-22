@@ -10,6 +10,15 @@ const PROTECTED_CONTROL_PLANE = /^scripts\/intelligence-(?:agent|capabilities|pa
 const PROTECTED_RECOVERY_SUPERVISOR = /^scripts\/intelligence-recovery-supervisor(?:\.test)?\.cjs$/i;
 const PROTECTED_QUALITY_GATE = /^scripts\/quality-check\.py$/i;
 const PROTECTED_DURABLE_STATE = /^intelligence\/github-native(?:\/|$)/i;
+const CONTROL_PLANE_RECOVERY_TARGETS = new Set([
+  "scripts/intelligence-github-native-queue.mjs",
+  "scripts/intelligence-github-native-repair-runner.mjs",
+  "scripts/intelligence-github-native-ai-transport.mjs",
+  "scripts/intelligence-github-native-patch-generation.mjs",
+  "scripts/intelligence-patch-generation-service.mjs",
+  "scripts/intelligence-patch-artifact.mjs",
+  "scripts/intelligence-patch-apply.mjs"
+]);
 const AUTONOMY_DIAGNOSTIC_REPAIR_TARGETS = new Set([
   "scripts/intelligence-diagnostic-clustering.mjs",
   "scripts/intelligence-executor-diagnostics.mjs",
@@ -34,6 +43,17 @@ export function isTestSourcePath(path) {
 }
 
 function fail(code) { return { ok: false, code }; }
+/**
+ * Exact, one-file recovery allowlist for the repair control plane.
+ * Auth, credentials, policy, verifier, workflow, durable-state, and deployment
+ * code are intentionally not eligible for this lane.
+ */
+export function isAllowedControlPlaneRecoveryTarget(path) {
+  return typeof path === "string" &&
+    CONTROL_PLANE_RECOVERY_TARGETS.has(path) &&
+    /^scripts\/intelligence-[a-z0-9-]+\.mjs$/i.test(path) &&
+    !isTestSourcePath(path);
+}
 export function isAllowedPatchPath(path) {
   if (typeof path !== "string" || !path || path.length > 240 || path.startsWith("/") || !/^[A-Za-z0-9_./-]+$/.test(path) ||
       path.includes("\\") || path.split("/").some(part => !part || part === "." || part === "..") ||
@@ -45,13 +65,13 @@ function count(value) {
   if (value === undefined) return 1;
   const n=Number(value); return Number.isSafeInteger(n)&&n>=0&&n<=MAX_CHANGED_LINES? n:null;
 }
-export function validatePatchProposal(input) {
+export function validatePatchProposal(input, options = {}) {\n  const lane = options?.lane ?? "repair";\n  if (!["repair", "control_plane_recovery"].includes(lane)) return fail("invalid_patch_lane");
   if (!input || typeof input !== "object" || Array.isArray(input)) return fail("invalid_input");
   const {baseSha,targetPaths,diff,summary}=input;
   if (typeof baseSha!=="string" || !/^[a-f0-9]{40}$/.test(baseSha)) return fail("invalid_base_sha");
   if (typeof summary!=="string" || summary.trim().length<12 || summary.length>500) return fail("invalid_summary");
   if (!Array.isArray(targetPaths)||targetPaths.length!==1) return fail("invalid_target_count");
-  const targetPath=targetPaths[0]; if(!isAllowedPatchPath(targetPath)) return fail("path_not_allowed");
+  const targetPath=targetPaths[0];\n  const targetAllowed = lane === "control_plane_recovery"\n    ? isAllowedControlPlaneRecoveryTarget(targetPath)\n    : isAllowedPatchPath(targetPath);\n  if(!targetAllowed) return fail("path_not_allowed");
   if(typeof diff!=="string"||diff.length<20||new TextEncoder().encode(diff).byteLength>MAX_PATCH_BYTES) return fail("patch_size_invalid");
   if(diff.includes("\u0000")||diff.includes("\r")||!diff.endsWith("\n")) return fail("patch_encoding_invalid");
   const lines=diff.slice(0,-1).split("\n");
@@ -92,7 +112,7 @@ export function isAllowedAIPatchTarget(path) {
   return scriptTarget || applicationTarget;
 }
 
-export function isSafeRelativeImportSpecifier(value) {
+export function validateControlPlaneRecoveryPatchProposal(input) {\n  return validatePatchProposal(input, { lane: "control_plane_recovery" });\n}\n\nexport function isSafeRelativeImportSpecifier(value) {
   return typeof value === "string" && value.length > 2 && value.length <= 180 &&
     /^(?:\.\.\/|\.\/)/.test(value) &&
     /^[^\u0000-\u001f\u007f]+$/u.test(value) && !value.includes("\\") &&
