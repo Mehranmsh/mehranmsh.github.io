@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T14:14:48.257Z",
+  "updatedAt": "2026-12-22T14:18:50.044Z",
   "missions": [
     {
       "missionId": "evolution-ba00dcbdd9cbd280",
@@ -10,10 +10,10 @@
       "objective": "Add focused tests for the observed public contracts of scripts/browser-smoke.py.",
       "evidence": "No conventionally paired test file was found for scripts/browser-smoke.py",
       "priority": "medium",
-      "status": "queued",
+      "status": "awaiting_merge",
       "attempts": 1,
       "queuedAt": "2026-12-22T14:13:26.059Z",
-      "updatedAt": "2026-12-22T14:14:48.254Z",
+      "updatedAt": "2026-12-22T14:18:49.634Z",
       "leaseToken": null,
       "leaseRunId": null,
       "leaseStartedAt": null,
@@ -25,7 +25,13 @@
         "spawnError": null,
         "stdoutExcerpt": "",
         "stderrExcerpt": "pull request create failed: GraphQL: GitHub Actions is not permitted to create or approve pull requests (createPullRequest)"
-      }
+      },
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1188",
+      "prNumber": 1188,
+      "prHeadSha": "5bb276fd07b3270e858aa55f5b64c14242021e1c",
+      "recoveredExistingPrAt": "2026-12-22T14:18:49.634Z",
+      "reconciliationRequired": false,
+      "lastReconcileError": null
     }
   ],
   "history": [
