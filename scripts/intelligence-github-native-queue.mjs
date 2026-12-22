@@ -269,7 +269,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         ". Preserve the owner HTML unchanged and implement the required entry point; do not create a placeholder.").slice(0, 780);
   } else if (aiTarget) {
     const specifier = String(selected.missingSpecifier || "").replace(/[^a-zA-Z0-9._/@+-]/g, "").slice(0, 120);
-    if (classification?.lane === "generic_ai_assisted") {
+    if (classification?.lane === "generic_ai_assisted" || classification?.lane === "control_plane_recovery") {
       repairObjective = ("Investigate and repair the independently confirmed repository finding " +
         selected.code + " in " + aiTarget + ". Root cause evidence: " +
         String(selected.detail || selected.evidenceSummary || "See verified diagnostic evidence.") +
