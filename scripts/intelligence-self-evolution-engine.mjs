@@ -57,7 +57,7 @@ export function testTargetPathForSource(path) {
   const extension = extname(path).toLowerCase();
   if (extension === ".py") {
     const filename = basename(path);
-    return "scripts/test-" + filename;
+    return "scripts/test_" + filename.replace(/-/g, "_");
   }
   if (![".mjs", ".js", ".cjs"].includes(extension)) return null;
   return path.slice(0, -extension.length) + ".test" + extension;
