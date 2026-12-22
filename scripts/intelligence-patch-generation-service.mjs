@@ -1032,6 +1032,7 @@ export async function generatePatchArtifact({
   allowControlPlaneRecovery = false
 } = {}) {
   const deterministicMode = typeof deterministicRuleId === "string" && deterministicRuleId.length > 0;
+  if (allowControlPlaneRecovery && (Array.isArray(targetPaths) || allowTestAuthoring)) return fail("invalid_patch_lane");
   if (Array.isArray(targetPaths)) {
     if (!allowAiFallback) return fail("ai_patch_generation_disabled_by_owner_policy");
     if (deterministicMode) return fail("multi_file_deterministic_unsupported");

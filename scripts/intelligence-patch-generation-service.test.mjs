@@ -2129,4 +2129,17 @@ test("control-plane recovery lane rejects non-allowlisted targets and ordinary l
   assert.equal(ordinary.ok, false);
   assert.equal(ordinary.code, "path_not_allowed");
   assert.equal(aiCalls, 0);
+
+  const multi = await generatePatchArtifact({
+    env: {}, baseSha,
+    objective: "Repair a verified control-plane issue with one exact protected target.",
+    targetPath: "scripts/intelligence-github-native-queue.mjs",
+    targetPaths: ["scripts/intelligence-github-native-queue.mjs", "scripts/intelligence-github-native-repair-runner.mjs"],
+    allowAiFallback: true,
+    allowControlPlaneRecovery: true,
+    runAI: async () => { aiCalls++; return { ok: true, text: "{}" }; }
+  });
+  assert.equal(multi.ok, false);
+  assert.equal(multi.code, "invalid_patch_lane");
+  assert.equal(aiCalls, 0);
 });

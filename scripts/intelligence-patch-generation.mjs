@@ -88,6 +88,7 @@ export function buildBoundedPatchSourceContext({ source, objective, maxChars = M
 }
 
 export function buildPatchGenerationPrompt({ baseSha, objective, source, targetPath = "scripts/intelligence-capabilities.test.mjs", testAuthoring = false, controlPlaneRecovery = false }) {
+  if (testAuthoring && controlPlaneRecovery) return fail("invalid_patch_lane");
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) return fail("invalid_base_sha");
   if (typeof objective !== "string" || objective.trim().length < 12 || objective.length > MAX_OBJECTIVE_LENGTH) return fail("invalid_objective");
   if (testAuthoring ? !isAllowedTestAuthoringTarget(targetPath) : controlPlaneRecovery ? !isAllowedControlPlaneRecoveryTarget(targetPath) : !isAllowedPatchPath(targetPath)) return fail("path_not_allowed");
