@@ -306,7 +306,7 @@ test("generated Python tests are validated against the unittest and static-sourc
     "",
     "class TestQualityCheck(unittest.TestCase):",
     "    def test_source_contains_main(self):",
-    '        source_text = pathlib.Path(__file__).with_name("quality-check.py").read_text(encoding="utf-8")',
+    '        source_text = pathlib.Path(__file__).with_name("quality-check.py").read_text(encoding='utf-8')',
     '        self.assertIn("def main", source_text)'
   ].join("\n");
   const result = validateGeneratedTestContent({
@@ -326,7 +326,7 @@ test("generated Python tests reject missing unittest, source imports, and unsafe
     "import unittest",
     "class TestQualityCheck(unittest.TestCase):",
     "    def test_source(self):",
-    '        source_text = pathlib.Path(__file__).with_name("quality-check.py").read_text(encoding="utf-8")',
+    '        source_text = pathlib.Path(__file__).with_name("quality-check.py").read_text(encoding='utf-8')',
     '        self.assertIn("def main", source_text)'
   ];
   const check = content => validateGeneratedTestContent({
