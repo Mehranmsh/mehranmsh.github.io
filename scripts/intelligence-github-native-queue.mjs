@@ -35,7 +35,6 @@ export function classifyGithubNativeFinding(finding = {}, { baseSha = "", diagno
   const code = String(finding?.failureCode || finding?.code || "unknown");
   const targetPath = typeof finding?.targetPath === "string" ? finding.targetPath : "";
   const allowed = isAllowedPatchPath(targetPath) && !isTestSourcePath(targetPath);
-  if (BLOCKED_REPAIR_CODES.has(code)) return { code, lane: "blocked", automated: false, reason: "integrity_or_infrastructure_recovery_required" };
   const verifiedRecoveryTarget = Array.isArray(diagnosticVerification?.targets)
     ? diagnosticVerification.targets.find(item => item?.target_path === targetPath && item?.finding_code === code)
     : null;
@@ -51,6 +50,7 @@ export function classifyGithubNativeFinding(finding = {}, { baseSha = "", diagno
     return { code, lane: "control_plane_recovery", automated: true,
       reason: "exact_allowlisted_control_plane_target_with_same_sha_source_identity" };
   }
+  if (BLOCKED_REPAIR_CODES.has(code)) return { code, lane: "blocked", automated: false, reason: "integrity_or_infrastructure_recovery_required" };
   if (["standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error"].includes(code) && allowed) return { code, lane: "deterministic", automated: true, reason: "allowlisted_single_source_cleanup" };
   if (["critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid"].includes(code) && isAllowedAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "bounded_worker_ai_patch_with_cloudflare_quota_gate" };
   if (code === "embedded_html_script_syntax_invalid" && /\.html$/i.test(targetPath) && isAllowedUIAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "verified_embedded_script_syntax_repair_with_quota_gate" };
