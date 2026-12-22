@@ -69,10 +69,11 @@ function persistedBacklogState(currentBaseSha) {
           }
           const errorCode = String(mission.queueLastError || "").split(":", 1)[0];
           if (DEPLOYED_WORKER_FIX_RETRY_CODES.has(errorCode)) {
+            const aiAttempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
             const attempt = Math.max(
               Number.isSafeInteger(mission.retryCount) ? mission.retryCount : 0,
               Number.isSafeInteger(mission.queueAttempts) ? mission.queueAttempts : 0,
-              Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0
+              errorCode === "test_authoring_source_mapping_invalid" ? Math.max(0, aiAttempt - 1) : aiAttempt
             );
             if (/^[a-f0-9]{40}$/.test(String(mission.baseSha || "")) &&
                 mission.baseSha !== currentBaseSha && attempt < MAX_TRANSIENT_RETRIES) {
@@ -270,7 +271,9 @@ function persistedBacklogState(currentBaseSha) {
           const previous = transientFailures.get(backlogId) || [];
           previous.push({
             baseSha: String(mission.base_sha || ""),
-            attempt: Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0
+            attempt: errorCode === "test_authoring_source_mapping_invalid"
+              ? Math.max(0, (Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0) - 1)
+              : (Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0)
           });
           transientFailures.set(backlogId, previous);
           continue;
