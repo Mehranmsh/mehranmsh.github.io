@@ -1,5 +1,5 @@
 import { generateCreateFileArtifact, generatePatchArtifact } from "./intelligence-patch-generation-service.mjs";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedControlPlaneRecoveryTarget } from "./intelligence-patch-policy.mjs";
 import {
   getPrivatePatchArtifactPath,
   getVerifiedPrivatePatchArtifactAtPath,
@@ -29,7 +29,7 @@ function validBody(body) {
   const createFile = keys === "baseSha,createFileEvidence,objective,requestId,targetPath";
   if (!single && !multi && !createFile) return false;
   const paths = single || createFile ? [body.targetPath] : body.targetPaths;
-  const laneValid = body.lane === undefined || body.lane === "test_authoring";
+  const laneValid = body.lane === undefined || body.lane === "test_authoring" || body.lane === "control_plane_recovery";
   const evidence = body.createFileEvidence;
   const evidenceValid = !createFile || (
     evidence && typeof evidence === "object" && !Array.isArray(evidence) &&
@@ -78,15 +78,18 @@ export async function generateGithubNativePatchProposal({
   const targetPaths = Array.isArray(body.targetPaths) ? [...body.targetPaths] : [body.targetPath];
   const objective = body.objective.trim();
   const testAuthoring = body.lane === "test_authoring";
+  const controlPlaneRecovery = body.lane === "control_plane_recovery";
   const createFileRequest = body.createFileEvidence !== undefined;
   const targetAllowed = createFileRequest
     ? targetPaths.length === 1 && targetPaths.every(path =>
         body.createFileEvidence?.referenceKind === "import"
           ? isAllowedPatchPath(path) && /\.css$/i.test(path)
           : isAllowedAIPatchTarget(path))
-    : (testAuthoring
-      ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
-      : targetPaths.every(isAllowedAIPatchTarget));
+    : (controlPlaneRecovery
+      ? targetPaths.length === 1 && targetPaths.every(isAllowedControlPlaneRecoveryTarget)
+      : testAuthoring
+        ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
+        : targetPaths.every(isAllowedAIPatchTarget));
   if (!targetAllowed) return fail(testAuthoring ? "test_authoring_target_not_allowed" : "ai_patch_target_not_allowed");
   const objectiveIdentity = createFileRequest
     ? JSON.stringify({ objective, createFileEvidence: body.createFileEvidence })
@@ -120,9 +123,11 @@ export async function generateGithubNativePatchProposal({
           body.createFileEvidence?.referenceKind === "import"
             ? isAllowedPatchPath(path) && /\.css$/i.test(path)
             : isAllowedAIPatchTarget(path))
-      : (testAuthoring
-        ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
-        : targetPaths.every(isAllowedAIPatchTarget));
+      : (controlPlaneRecovery
+        ? targetPaths.length === 1 && targetPaths.every(isAllowedControlPlaneRecoveryTarget)
+        : testAuthoring
+          ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
+          : targetPaths.every(isAllowedAIPatchTarget));
     if (!stillAllowed) return fail(testAuthoring ? "test_authoring_target_not_allowed" : "ai_patch_target_not_allowed");
     return runAI(input);
   };
@@ -140,6 +145,7 @@ export async function generateGithubNativePatchProposal({
         ...(Array.isArray(body.targetPaths) ? { targetPaths } : {}),
         allowAiFallback,
         allowTestAuthoring: testAuthoring,
+        allowControlPlaneRecovery: controlPlaneRecovery,
         runAI: guardedRunAI,
         fetchImpl,
         now

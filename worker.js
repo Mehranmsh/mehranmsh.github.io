@@ -6,7 +6,7 @@ import { buildCreateFileResponseSchema, buildPatchGenerationResponseSchema } fro
 import { generateGithubNativePatchProposal } from "./scripts/intelligence-github-native-patch-generation.mjs";
 import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";
 import { selectDeterministicRepairRuleForObjective } from "./scripts/intelligence-repair-routing.mjs";
-import { isAllowedPatchPath, isAllowedTestAuthoringTarget, isAllowedInspectionPath, normalizeInspectionPaths } from "./scripts/intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedTestAuthoringTarget, isAllowedControlPlaneRecoveryTarget, isAllowedInspectionPath, normalizeInspectionPaths } from "./scripts/intelligence-patch-policy.mjs";
 import { validatePrivateIntelligenceMission, classifyPrivateIntelligenceMission, resolvePrivateIntelligenceInspectionPaths } from "./scripts/intelligence-inbox-schema.mjs";
 import { selectMemoryContext } from "./scripts/intelligence-memory-ranking.mjs";
 // Shared owner-scoped feedback analysis; Worker persists proposals but never applies them.
@@ -8466,6 +8466,7 @@ export default {
           const requestKeys = body && Object.keys(body).sort().join(",");
           const singleRequest = requestKeys === "baseSha,objective,requestId,targetPath";
           const testAuthoringRequest = requestKeys === "baseSha,lane,objective,requestId,targetPath" && body?.lane === "test_authoring";
+          const controlPlaneRecoveryRequest = requestKeys === "baseSha,lane,objective,requestId,targetPath" && body?.lane === "control_plane_recovery";
           const multiRequest = requestKeys === "baseSha,objective,requestId,targetPaths";
           const createFileRequest = requestKeys === "baseSha,createFileEvidence,objective,requestId,targetPath";
           const targetPaths = Array.isArray(body?.targetPaths) ? body.targetPaths : [body?.targetPath];
@@ -8492,10 +8493,12 @@ export default {
           const targetPolicyValid = createFileRequest
             ? targetPaths.length === 1 && targetPaths.every(target => isAllowedPatchPath(target) &&
                 (createEvidence?.referenceKind === "import" ? /\.css$/i.test(target) : /\.(?:mjs|js)$/i.test(target)))
-            : (testAuthoringRequest
-              ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
-              : targetPaths.every(isAllowedPatchPath));
-          if (!body || (!singleRequest && !testAuthoringRequest && !multiRequest && !createFileRequest) ||
+            : (controlPlaneRecoveryRequest
+              ? targetPaths.length === 1 && targetPaths.every(isAllowedControlPlaneRecoveryTarget)
+              : testAuthoringRequest
+                ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
+                : targetPaths.every(isAllowedPatchPath));
+          if (!body || (!singleRequest && !testAuthoringRequest && !controlPlaneRecoveryRequest && !multiRequest && !createFileRequest) ||
               !createEvidenceValid ||
               typeof body.baseSha !== "string" || !/^[a-f0-9]{40}$/.test(body.baseSha) ||
               typeof body.requestId !== "string" || !/^[a-f0-9]{64}$/.test(body.requestId) ||

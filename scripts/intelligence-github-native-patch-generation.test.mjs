@@ -214,6 +214,9 @@ test("Worker patch-generation endpoint bypasses all D1 initialization", () => {
   assert.match(worker, /path === "\/agent\/v1\/github-native\/patch-proposals\/generate" && method === "POST"/);
   assert.equal(worker.slice(routeIndex, d1Initialization).includes("env.DB"), false);
   assert.match(worker, /MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED/);
+  assert.match(worker, /controlPlaneRecoveryRequest/);
+  assert.match(worker, /isAllowedControlPlaneRecoveryTarget/);
+  assert.match(worker, /allowControlPlaneRecovery/);
 });
 
 
@@ -432,4 +435,63 @@ test("create-file generation rejects mismatched HTML evidence before inference o
   assert.equal(result.code, "create_file_reference_evidence_mismatch");
   assert.equal(aiCalls, 0);
   assert.equal(memory.files.size, 1); // only the failed request ledger is retained
+});
+
+
+test("authenticated Worker generation path accepts only the explicit one-file control-plane recovery lane", async () => {
+  const targetPath = "scripts/intelligence-github-native-queue.mjs";
+  const memory = makeGitHub('export const recoveryFlag = false;\\n');
+  let aiCalls = 0;
+  const result = await generateGithubNativePatchProposal({
+    ...request({
+      body: {
+        baseSha: BASE_SHA,
+        lane: "control_plane_recovery",
+        objective: "Repair the independently verified control-plane recovery gate in the queue module.",
+        requestId: "7".repeat(64),
+        targetPath
+      }
+    }),
+    runAI: async () => {
+      aiCalls++;
+      return {
+        ok: true, provider: "cloudflare", model: "test-model",
+        text: JSON.stringify({
+          summary: "Repair the verified recovery gate",
+          diff: [
+            "--- a/" + targetPath,
+            "+++ b/" + targetPath,
+            "@@ -1,1 +1,1 @@",
+            "+export const recoveryFlag = true;",
+            "-export const recoveryFlag = false;",
+            ""
+          ].join("\\n")
+        })
+      };
+    },
+    fetchImpl: memory.fetchImpl
+  });
+  assert.equal(result.ok, true, result.code);
+  assert.equal(result.artifact.schemaVersion, 4);
+  assert.equal(result.artifact.lane, "control_plane_recovery");
+  assert.equal(result.artifact.targetPath, targetPath);
+  assert.equal(aiCalls, 1);
+
+  let rejectedCalls = 0;
+  const rejected = await generateGithubNativePatchProposal({
+    ...request({
+      body: {
+        baseSha: BASE_SHA,
+        lane: "control_plane_recovery",
+        objective: "Repair a protected file outside the explicit recovery target list.",
+        requestId: "8".repeat(64),
+        targetPath: "scripts/intelligence-patch-policy.mjs"
+      }
+    }),
+    runAI: async () => { rejectedCalls++; return { ok: true, text: "{}" }; },
+    fetchImpl: memory.fetchImpl
+  });
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.code, "ai_patch_target_not_allowed");
+  assert.equal(rejectedCalls, 0);
 });
