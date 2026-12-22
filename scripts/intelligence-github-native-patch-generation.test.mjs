@@ -216,7 +216,7 @@ test("Worker patch-generation endpoint bypasses all D1 initialization", () => {
   assert.match(worker, /MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED/);
   assert.match(worker, /controlPlaneRecoveryRequest/);
   assert.match(worker, /isAllowedControlPlaneRecoveryTarget/);
-  assert.match(worker, /allowControlPlaneRecovery/);
+  assert.match(worker, /generateGithubNativePatchProposal/);
 });
 
 

@@ -1,4 +1,4 @@
-import { isAllowedPatchPath } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedControlPlaneRecoveryTarget } from "./intelligence-patch-policy.mjs";
 
 const REPORTS_REPOSITORY = "Mehranmsh/mehran-intelligence-reports";
 const API_ROOT = "https://api.github.com";
@@ -26,13 +26,18 @@ function requestPath(requestId) {
   return REQUEST_ROOT + "/" + requestId.slice(0, 2) + "/" + requestId + ".json";
 }
 function validInput(input) {
+  const lane = input?.lane || "repair";
+  const targetAllowed = lane === "repair"
+    ? Array.isArray(input?.targetPaths) && input.targetPaths.every(isAllowedPatchPath)
+    : lane === "control_plane_recovery" && Array.isArray(input?.targetPaths) &&
+      input.targetPaths.length === 1 && input.targetPaths.every(isAllowedControlPlaneRecoveryTarget);
   return typeof input?.token === "string" && input.token.trim().length >= 40 &&
     typeof input.requestId === "string" && REQUEST_ID.test(input.requestId) &&
     typeof input.baseSha === "string" && SHA.test(input.baseSha) &&
     typeof input.objectiveSha256 === "string" && DIGEST.test(input.objectiveSha256) &&
+    ["repair", "control_plane_recovery"].includes(lane) &&
     Array.isArray(input.targetPaths) && input.targetPaths.length >= 1 && input.targetPaths.length <= 4 &&
-    new Set(input.targetPaths).size === input.targetPaths.length &&
-    input.targetPaths.every(isAllowedPatchPath);
+    new Set(input.targetPaths).size === input.targetPaths.length && targetAllowed;
 }
 function headers(token, json = false) {
   return {
@@ -44,12 +49,18 @@ function headers(token, json = false) {
   };
 }
 function validateRecord(record, requestId) {
+  const lane = record?.schemaVersion === 2 ? record?.lane : "repair";
+  const schemaValid = (record?.schemaVersion === 1 && record?.lane === undefined) ||
+    (record?.schemaVersion === 2 && record?.lane === "control_plane_recovery");
+  const targetAllowed = lane === "repair"
+    ? Array.isArray(record?.targetPaths) && record.targetPaths.every(isAllowedPatchPath)
+    : lane === "control_plane_recovery" && Array.isArray(record?.targetPaths) &&
+      record.targetPaths.length === 1 && record.targetPaths.every(isAllowedControlPlaneRecoveryTarget);
   return Boolean(record && typeof record === "object" && !Array.isArray(record) &&
-    record.schemaVersion === 1 && record.requestId === requestId &&
+    schemaValid && targetAllowed && record.requestId === requestId &&
     SHA.test(record.baseSha || "") && DIGEST.test(record.objectiveSha256 || "") &&
     Array.isArray(record.targetPaths) && record.targetPaths.length >= 1 && record.targetPaths.length <= 4 &&
     new Set(record.targetPaths).size === record.targetPaths.length &&
-    record.targetPaths.every(isAllowedPatchPath) &&
     ["processing", "prepared", "failed"].includes(record.status) &&
     typeof record.createdAt === "string" && Number.isFinite(Date.parse(record.createdAt)) &&
     typeof record.updatedAt === "string" && Number.isFinite(Date.parse(record.updatedAt)) &&
@@ -119,6 +130,7 @@ export async function reserveGithubNativePatchRequest(input = {}) {
   if (current.exists) {
     const record = current.record;
     if (record.baseSha !== input.baseSha ||
+        (record.lane || "repair") !== (input.lane || "repair") ||
         record.objectiveSha256 !== input.objectiveSha256 ||
         JSON.stringify(record.targetPaths) !== JSON.stringify(input.targetPaths)) {
       return fail("request_id_conflict");
@@ -128,8 +140,10 @@ export async function reserveGithubNativePatchRequest(input = {}) {
     return { ok: true, reserved: false, failed: true, record };
   }
   const timestamp = (input.now instanceof Date ? input.now : new Date(input.now || Date.now())).toISOString();
+  const lane = input.lane || "repair";
   const record = {
-    schemaVersion: 1,
+    schemaVersion: lane === "control_plane_recovery" ? 2 : 1,
+    ...(lane === "control_plane_recovery" ? { lane } : {}),
     requestId: input.requestId,
     baseSha: input.baseSha,
     objectiveSha256: input.objectiveSha256,
@@ -149,6 +163,7 @@ export async function reserveGithubNativePatchRequest(input = {}) {
   });
   const matchingReservation = raced => Boolean(raced?.ok && raced.exists &&
     raced.record.baseSha === input.baseSha &&
+    (raced.record.lane || "repair") === (input.lane || "repair") &&
     raced.record.objectiveSha256 === input.objectiveSha256 &&
     JSON.stringify(raced.record.targetPaths) === JSON.stringify(input.targetPaths));
   const classifyReservation = raced => raced.record.status === "prepared"
