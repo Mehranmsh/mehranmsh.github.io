@@ -11,6 +11,7 @@ const REPOSITORY = "Mehranmsh/mehranmsh.github.io";
 
 const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const MAX_SOURCE_BYTES = 128 * 1024;
+export const MAX_TEST_AUTHORING_SOURCE_BYTES = 512 * 1024;
 
 async function digestText(value) {
   return createHash("sha256").update(String(value), "utf8").digest("hex");
@@ -636,7 +637,7 @@ export function validateGeneratedTestContent({ content, source, sourcePath, targ
 }
 
 export function buildNewTestFilePrompt({ baseSha, objective, source, sourcePath, targetPath }) {
-  if (typeof source !== "string" || !source.trim() || new TextEncoder().encode(source).byteLength > MAX_SOURCE_BYTES) return fail("invalid_source");
+  if (typeof source !== "string" || !source.trim() || new TextEncoder().encode(source).byteLength > MAX_TEST_AUTHORING_SOURCE_BYTES) return fail("invalid_source");
   const context = buildBoundedPatchSourceContext({ source, objective });
   if (!context.ok) return context;
   const importSpecifier = testAuthoringImportSpecifier(sourcePath, targetPath);
@@ -972,7 +973,7 @@ export async function generatePatchArtifact({
     return fail("source_fetch_network_failed");
   }
   if (!sourceResponse.ok) return fail([429, 502, 503, 504].includes(sourceResponse.status) ? "source_fetch_upstream_failed" : "source_fetch_failed");
-  const source = await readBoundedText(sourceResponse, MAX_SOURCE_BYTES);
+  const source = await readBoundedText(sourceResponse, allowTestAuthoring ? MAX_TEST_AUTHORING_SOURCE_BYTES : MAX_SOURCE_BYTES);
   if (source === null || !source.trim()) return fail("source_size_invalid");
 
   // Route every single-file request through deterministic rules first.
