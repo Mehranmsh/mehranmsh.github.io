@@ -55,8 +55,10 @@ function isTestFile(path) {
 export function testTargetPathForSource(path) {
   if (typeof path !== "string" || !path.startsWith("scripts/")) return null;
   const extension = extname(path).toLowerCase();
-  // The current isolated executor runs Node's test runner. Python targets remain
-  // manual-review until a Python-specific isolated test lane exists.
+  if (extension === ".py") {
+    const filename = basename(path);
+    return "scripts/test-" + filename;
+  }
   if (![".mjs", ".js", ".cjs"].includes(extension)) return null;
   return path.slice(0, -extension.length) + ".test" + extension;
 }
