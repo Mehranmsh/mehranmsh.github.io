@@ -1,39 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T15:49:16.344Z",
-  "missions": [
-    {
-      "missionId": "evolution-ba00dcbdd9cbd280",
-      "backlogId": "test_coverage_841932034ef3",
-      "baseSha": "a1962236c143e79d437cb0be58879e2af57f7655",
-      "targetPath": "scripts/test_browser_smoke.py",
-      "objective": "Add focused tests for the observed public contracts of scripts/browser-smoke.py.",
-      "evidence": "No conventionally paired test file was found for scripts/browser-smoke.py",
-      "priority": "medium",
-      "status": "awaiting_merge",
-      "attempts": 1,
-      "queuedAt": "2026-12-22T14:13:26.059Z",
-      "updatedAt": "2026-12-22T14:18:49.634Z",
-      "leaseToken": null,
-      "leaseRunId": null,
-      "leaseStartedAt": null,
-      "leaseExpiresAt": null,
-      "lastError": "test_authoring_pr_creation_deferred",
-      "lastDiagnostics": {
-        "exitCode": 1,
-        "signal": null,
-        "spawnError": null,
-        "stdoutExcerpt": "",
-        "stderrExcerpt": "pull request create failed: GraphQL: GitHub Actions is not permitted to create or approve pull requests (createPullRequest)"
-      },
-      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1188",
-      "prNumber": 1188,
-      "prHeadSha": "5bb276fd07b3270e858aa55f5b64c14242021e1c",
-      "recoveredExistingPrAt": "2026-12-22T14:18:49.634Z",
-      "reconciliationRequired": false,
-      "lastReconcileError": null
-    }
-  ],
+  "updatedAt": "2026-12-22T15:51:32.331Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -1978,6 +1946,40 @@
         "stderrExcerpt": ""
       },
       "finishedAt": "2026-12-22T14:08:41.456Z"
+    },
+    {
+      "missionId": "evolution-ba00dcbdd9cbd280",
+      "backlogId": "test_coverage_841932034ef3",
+      "baseSha": "a1962236c143e79d437cb0be58879e2af57f7655",
+      "targetPath": "scripts/test_browser_smoke.py",
+      "objective": "Add focused tests for the observed public contracts of scripts/browser-smoke.py.",
+      "evidence": "No conventionally paired test file was found for scripts/browser-smoke.py",
+      "priority": "medium",
+      "status": "completed",
+      "attempts": 1,
+      "queuedAt": "2026-12-22T14:13:26.059Z",
+      "updatedAt": "2026-12-22T15:51:32.326Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "test_authoring_pr_creation_deferred",
+      "lastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "stdoutExcerpt": "",
+        "stderrExcerpt": "pull request create failed: GraphQL: GitHub Actions is not permitted to create or approve pull requests (createPullRequest)"
+      },
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1188",
+      "prNumber": 1188,
+      "prHeadSha": "5bb276fd07b3270e858aa55f5b64c14242021e1c",
+      "recoveredExistingPrAt": "2026-12-22T14:18:49.634Z",
+      "reconciliationRequired": false,
+      "lastReconcileError": null,
+      "mergedAt": "2026-12-22T15:49:59Z",
+      "mergedHeadSha": "5bb276fd07b3270e858aa55f5b64c14242021e1c",
+      "finishedAt": "2026-12-22T15:49:59Z"
     }
   ]
 }
