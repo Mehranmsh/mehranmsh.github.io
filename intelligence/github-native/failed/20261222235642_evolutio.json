@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "id": "evolution-b61bd0cc8a93c892",
+  "backlog_id": "test_coverage_4247fff93303",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-22T23:56:42.996Z",
+  "base_sha": "c96224b6e3c77cc70d3fbf34f5543a258c8a44e1",
+  "objective": "Add focused tests for the observed public contracts of scripts/import-vocalset.py.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_correction_version": "failure-evidence-v2",
+  "ai_request_attempt": 1,
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/import-vocalset.py",
+    "test_target_path": "scripts/test_import_vocalset.py",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-b61bd0cc8a93c892",
+    "backlog_id": "test_coverage_4247fff93303",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "generated_test_contract_invalid",
+    "provider_diagnostic": {
+      "stage": "generated_test_contract",
+      "reason": "python_behavioral_test_required"
+    },
+    "started_at": "2026-12-22T23:56:59.150Z",
+    "finished_at": "2026-12-22T23:57:07.190Z"
+  }
+}
