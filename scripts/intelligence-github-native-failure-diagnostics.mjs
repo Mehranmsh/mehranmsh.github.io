@@ -74,7 +74,14 @@ function safeFailedChecks(mission) {
     ? [...repairErrorCodes.keys()].find(code => repairError === code || repairError.startsWith(code + ":"))
     : null;
   if (repairErrorCode) mappedChecks.push(repairErrorCodes.get(repairErrorCode));
-  if (repairError === "main_commit_recheck_failed" && mission?.mode === "github_native_ai_test_authoring") {
+  const testAuthoringMission = mission?.mode === "github_native_ai_test_authoring" ||
+    mission?.mode === "bounded_test_authoring" ||
+    mission?.outcome?.mode === "github_native_ai_test_authoring";
+  const normalizedRepairError = String(repairError || "");
+  if (testAuthoringMission && (
+      normalizedRepairError === "main_commit_recheck_failed" ||
+      normalizedRepairError.startsWith("pull request create failed:")
+  )) {
     mappedChecks.push("isolated_test_authoring_failed");
   }
   const attempts = sanitizeIntelligenceProviderAttempts(mission?.outcome?.provider_diagnostic?.providerAttempts);
