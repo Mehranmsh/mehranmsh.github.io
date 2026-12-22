@@ -1224,7 +1224,8 @@ export async function generatePatchArtifact({
   let validated = allowTestAuthoring
     ? validateNewTestFileDiff({ baseSha, targetPath, summary: generated.summary, diff: canonicalDiff })
     : validateGeneratedPatch({
-        baseSha, targetPath, summary: generated.summary, source, sourceLineCount, diff: canonicalDiff
+        baseSha, targetPath, summary: generated.summary, source, sourceLineCount, diff: canonicalDiff,
+        lane: allowControlPlaneRecovery ? "control_plane_recovery" : "repair"
       });
   let correctiveRetryAttempted = false;
   if (!validated.ok && typeof runAI === "function" && typeof generated.diff === "string" && generated.diff.trim()) {
@@ -1272,7 +1273,8 @@ export async function generatePatchArtifact({
     validated = allowTestAuthoring
       ? validateNewTestFileDiff({ baseSha, targetPath, summary: generated.summary, diff: canonicalDiff })
       : validateGeneratedPatch({
-          baseSha, targetPath, summary: generated.summary, source, sourceLineCount, diff: canonicalDiff
+          baseSha, targetPath, summary: generated.summary, source, sourceLineCount, diff: canonicalDiff,
+        lane: allowControlPlaneRecovery ? "control_plane_recovery" : "repair"
         });
   }
 
