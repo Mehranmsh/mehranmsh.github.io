@@ -74,6 +74,7 @@ test("maps Node source gaps to a separate test-authoring target", () => {
   assert.equal(testTargetPathForSource("scripts/example.mjs"), "scripts/example.test.mjs");
   assert.equal(testTargetPathForSource("scripts/example.js"), "scripts/example.test.js");
   assert.equal(testTargetPathForSource("scripts/example.cjs"), "scripts/example.test.cjs");
-  assert.equal(testTargetPathForSource("scripts/example.py"), null);
+  assert.equal(testTargetPathForSource("scripts/example.py"), "scripts/test-example.py");
+  assert.equal(testTargetPathForSource("scripts/import-additional-instruments.py"), "scripts/test-import-additional-instruments.py");
   assert.equal(testTargetPathForSource("src/example.mjs"), null);
 });
