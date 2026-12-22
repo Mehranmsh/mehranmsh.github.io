@@ -15,7 +15,7 @@ import { planIntelligenceRepairRoute } from "./intelligence-repair-routing.mjs";
 import { buildDeterministicRepairPatch, listDeterministicRepairRules } from "./intelligence-deterministic-repair.mjs";
 import { buildDeterministicRepairBatch } from "./intelligence-deterministic-repair-batch.mjs";
 import { applyValidatedCreateFileInMemory, applyValidatedPatchInMemory, applyValidatedPatchesInMemory } from "./intelligence-patch-apply.mjs";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedControlPlaneRecoveryTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { validateInlineHtmlScriptPatch } from "./intelligence-html-inline-script-validator.mjs";
 import { extractExternalHtmlScripts, extractCssAssetReferences, extractInlineHtmlStyles } from "./intelligence-github-native-tick.mjs";
 import { generateGithubNativeAIProposal, safeWorkerDiagnostic } from "./intelligence-github-native-ai-transport.mjs";
@@ -77,7 +77,8 @@ export function isRetryableRepairInfrastructureFailure(error, { branchPushed = f
   return /cannot connect to the docker daemon|docker daemon is not running|could not resolve host|connection timed out|connection reset by peer|failed to connect to .* port \d+|remote end hung up unexpectedly/i.test(message);
 }
 
-export function isAllowedGithubNativeRepairTarget(path, findingCode) {
+export function isAllowedGithubNativeRepairTarget(path, findingCode, lane = "repair") {
+  if (lane !== "repair") return lane === "control_plane_recovery" && isAllowedControlPlaneRecoveryTarget(path);
   // HTML is admitted only for the exact embedded-script syntax finding. A
   // missing external script may target only an allowlisted JS/MJS create path.
   const verifiedAccessibleNameHtmlTarget = findingCode === "html_control_accessible_name_missing" &&
@@ -213,9 +214,9 @@ export function validateHtmlControlAccessibleNamePatch(originalHtml, patchedHtml
 
 export function buildRepairTargetValidationCommand(targetPath, {
   findingCode, inlineScriptIndex, scriptModule, createFileOwnerPath,
-  createFileReferenceSource, createFileReferenceIndex, createFileInlineStyleIndex
+  createFileReferenceSource, createFileReferenceIndex, createFileInlineStyleIndex, lane = "repair"
 } = {}) {
-  if (!isAllowedGithubNativeRepairTarget(targetPath, findingCode)) return null;
+  if (!isAllowedGithubNativeRepairTarget(targetPath, findingCode, lane)) return null;
   const extension = targetPath.slice(targetPath.lastIndexOf(".")).toLowerCase();
   if (extension === ".css") {
     const htmlOwner = typeof createFileOwnerPath === "string" && /\.html?$/i.test(createFileOwnerPath);
@@ -252,6 +253,9 @@ export function buildRepairTargetValidationCommand(targetPath, {
 export function isBoundedGithubNativeRepairMission(mission) {
   const verification = mission?.diagnostic_verification;
   const targetPath = mission?.scope?.patch_target_path;
+  const patchLane = mission?.scope?.patch_lane ?? "repair";
+  const recoveryLane = patchLane === "control_plane_recovery";
+  const laneValid = ["repair", "control_plane_recovery"].includes(patchLane);
   const targetPaths = Array.isArray(mission?.scope?.patch_target_paths)
     ? mission.scope.patch_target_paths : (typeof targetPath === "string" ? [targetPath] : []);
   const verifiedTargets = Array.isArray(verification?.targets) ? verification.targets : [{
@@ -359,7 +363,8 @@ export function isBoundedGithubNativeRepairMission(mission) {
     /^[a-f0-9]{64}$/.test(String(verification.digest || "")) &&
     Array.isArray(targetPaths) && targetPaths.length >= 1 && targetPaths.length <= 240 &&
     new Set(targetPaths).size === targetPaths.length &&
-    targetPaths.every(path => isAllowedGithubNativeRepairTarget(path, verification?.finding_code)) &&
+    laneValid && (!recoveryLane || targetPaths.length === 1) &&
+    targetPaths.every(path => isAllowedGithubNativeRepairTarget(path, verification?.finding_code, patchLane)) &&
     (verification?.finding_code !== "embedded_html_script_syntax_invalid" ||
       (targetPaths.length === 1 && Number.isSafeInteger(verification.inline_script_index) &&
        verification.inline_script_index >= 1 && /^[a-f0-9]{64}$/.test(String(verification.inline_script_sha256 || "")) &&
@@ -368,6 +373,12 @@ export function isBoundedGithubNativeRepairMission(mission) {
        verifiedTargets[0]?.target_path === targetPaths[0] &&
        /^[a-f0-9]{64}$/.test(String(verifiedTargets[0]?.source_sha256 || "")))) &&
     batchEvidenceValid &&
+    (!recoveryLane || (targetPaths.length === 1 && mission.ai_required === true &&
+      mission.scope?.ai_patch_allowed === true && !createEvidence &&
+      verification?.verification_method === "same_sha_source_identity" &&
+      verifiedTargets.length === 1 && verifiedTargets[0]?.target_path === targetPaths[0] &&
+      verifiedTargets[0]?.finding_code === verification?.finding_code &&
+      /^[a-f0-9]{64}$/.test(String(verifiedTargets[0]?.source_sha256 || "")))) &&
     (targetPaths.length === 1 || typeof mission.scope?.deterministic_rule_id === "string" ||
       (mission.ai_required === true && mission.scope?.ai_patch_allowed === true &&
        verifiedTargets.every(target => target?.rule_id === undefined &&
@@ -680,7 +691,7 @@ function validateRepairCheckpoint(entry, checkpoint) {
       !/^[a-f0-9]{40}$/.test(String(checkpoint.branch_commit_sha || "")) ||
       !Array.isArray(checkpoint.target_paths) || checkpoint.target_paths.length < 1 ||
       checkpoint.target_paths.length > 240 ||
-      !checkpoint.target_paths.every(path => isAllowedGithubNativeRepairTarget(path, entry.mission?.diagnostic_verification?.finding_code)) ||
+      !checkpoint.target_paths.every(path => isAllowedGithubNativeRepairTarget(path, entry.mission?.diagnostic_verification?.finding_code, entry.mission?.scope?.patch_lane)) ||
       (Array.isArray(entry.mission?.scope?.patch_target_paths) &&
         (checkpoint.target_paths.length !== entry.mission.scope.patch_target_paths.length ||
          checkpoint.target_paths.some((path, index) => path !== entry.mission.scope.patch_target_paths[index]))) ||
@@ -905,7 +916,7 @@ export function hasQueuedGithubNativeRepairMission() {
     const targetPaths = Array.isArray(mission.scope?.patch_target_paths)
       ? mission.scope.patch_target_paths : [mission.scope?.patch_target_path];
     return targetPaths.length >= 1 && targetPaths.length <= 240 &&
-      targetPaths.every(path => isAllowedGithubNativeRepairTarget(path, mission.diagnostic_verification?.finding_code));
+      targetPaths.every(path => isAllowedGithubNativeRepairTarget(path, mission.diagnostic_verification?.finding_code, mission.scope?.patch_lane));
   });
 }
 
@@ -953,8 +964,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
   const boundedCandidates = queuedEntries
     .filter(entry => isBoundedGithubNativeRepairMission(entry.mission) &&
       (Array.isArray(entry.mission.scope?.patch_target_paths)
-        ? entry.mission.scope.patch_target_paths.length >= 1 && entry.mission.scope.patch_target_paths.length <= 240 && entry.mission.scope.patch_target_paths.every(path => isAllowedGithubNativeRepairTarget(path, entry.mission.diagnostic_verification?.finding_code))
-        : isAllowedGithubNativeRepairTarget(entry.mission.scope?.patch_target_path, entry.mission.diagnostic_verification?.finding_code)));
+        ? entry.mission.scope.patch_target_paths.length >= 1 && entry.mission.scope.patch_target_paths.length <= 240 && entry.mission.scope.patch_target_paths.every(path => isAllowedGithubNativeRepairTarget(path, entry.mission.diagnostic_verification?.finding_code, entry.mission.scope?.patch_lane))
+        : isAllowedGithubNativeRepairTarget(entry.mission.scope?.patch_target_path, entry.mission.diagnostic_verification?.finding_code, entry.mission.scope?.patch_lane)));
   // Stale bounded missions have already been retired; only current-base
   // executable repair missions can remain eligible here.
   const currentBaseCandidates = boundedCandidates.filter(entry => entry.mission.base_sha === baseSha);
@@ -977,7 +988,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       ? mission.scope.patch_target_paths : [mission.scope?.patch_target_path];
     if (!Array.isArray(targetPaths) || targetPaths.length < 1 || targetPaths.length > 240 ||
         new Set(targetPaths).size !== targetPaths.length ||
-        !targetPaths.every(path => isAllowedGithubNativeRepairTarget(path, mission.diagnostic_verification?.finding_code))) {
+        !targetPaths.every(path => isAllowedGithubNativeRepairTarget(path, mission.diagnostic_verification?.finding_code, mission.scope?.patch_lane))) {
       throw new Error("repair_requires_one_to_240_allowlisted_target_paths");
     }
     const targetPath = targetPaths[0];
@@ -1086,6 +1097,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
           : null;
         const generated = await generateGithubNativeAIProposal({
           baseSha, objective: mission.objective, targetPaths: [path],
+          lane: mission.scope?.patch_lane || "repair",
           findingCode: targetEvidence?.finding_code || mission.diagnostic_verification?.finding_code,
           ...(createFileOperation ? { createFileEvidence: {
             ownerPath: createEvidence.owner_path,
@@ -1114,7 +1126,9 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         if (generated.artifact?.targetPath !== path ||
             (createFileOperation
               ? generated.artifact?.schemaVersion !== 3 || generated.artifact?.operation !== "create_file"
-              : generated.artifact?.schemaVersion !== 1 || typeof generated.artifact?.diff !== "string")) {
+              : mission.scope?.patch_lane === "control_plane_recovery"
+                ? generated.artifact?.schemaVersion !== 4 || generated.artifact?.lane !== "control_plane_recovery" || typeof generated.artifact?.diff !== "string"
+                : generated.artifact?.schemaVersion !== 1 || typeof generated.artifact?.diff !== "string")) {
           throw new Error("ai_multi_file_artifact_target_mismatch");
         }
         generatedArtifacts.push(generated);
@@ -1183,7 +1197,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
           })
         : applyValidatedPatchInMemory({
             baseSha, expectedBaseSha: baseSha, source: currentSource, targetPath,
-            summary: proposal.summary, diff: proposal.diff
+            summary: proposal.summary, diff: proposal.diff,
+            lane: mission.scope?.patch_lane || "repair"
           }));
     const batchApplicationMatchesTargets = targetPaths.length === 1 ||
       (Array.isArray(applied.files) && applied.files.length === targetPaths.length &&
@@ -1303,7 +1318,8 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       createFileOwnerPath: mission.scope?.create_file_evidence?.owner_path,
       createFileReferenceSource: mission.scope?.create_file_evidence?.reference_source,
       createFileReferenceIndex: mission.scope?.create_file_evidence?.reference_index,
-      createFileInlineStyleIndex: mission.scope?.create_file_evidence?.inline_style_index
+      createFileInlineStyleIndex: mission.scope?.create_file_evidence?.inline_style_index,
+      lane: mission.scope?.patch_lane || "repair"
     }));
     if (targetValidationCommands.some(command => typeof command !== "string")) {
       throw new Error("repair_target_validator_unavailable");
