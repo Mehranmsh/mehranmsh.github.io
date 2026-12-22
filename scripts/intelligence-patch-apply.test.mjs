@@ -163,7 +163,7 @@ test("applies a create-file proposal only when the target is absent", async () =
 
 test("applies a control-plane recovery patch only when the explicit recovery lane is supplied", () => {
   const recoveryPath = "scripts/intelligence-github-native-queue.mjs";
-  const recoverySource = "const queued = true;\\n";
+  const recoverySource = "const queued = true;\n";
   const recoveryDiff = `--- a/${recoveryPath}
 +++ b/${recoveryPath}
 @@ -1,1 +1,1 @@
@@ -184,7 +184,7 @@ test("applies a control-plane recovery patch only when the explicit recovery lan
     diff: recoveryDiff, lane: "control_plane_recovery"
   });
   assert.equal(recovered.ok, true);
-  assert.equal(recovered.content, "const queued = false;\\n");
+  assert.equal(recovered.content, "const queued = false;\n");
   assert.equal(recovered.mode, "in_memory_only");
 });
 
