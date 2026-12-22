@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T18:15:22.254Z",
+  "updatedAt": "2026-12-22T18:15:44.862Z",
   "missions": [
     {
       "missionId": "evolution-67bad757d1b3ea54",
@@ -36,14 +36,23 @@
       "objective": "Add focused tests for the observed public contracts of scripts/quality-check.py.",
       "evidence": "No conventionally paired test file was found for scripts/quality-check.py",
       "priority": "medium",
-      "status": "leased",
+      "status": "awaiting_merge",
       "attempts": 0,
       "queuedAt": "2026-12-22T18:14:42.346Z",
-      "updatedAt": "2026-12-22T18:15:22.252Z",
-      "leaseToken": "1219d295-4aba-4f5f-85bc-60b90111abcc",
-      "leaseRunId": "51133348816",
-      "leaseStartedAt": "2026-12-22T18:15:22.252Z",
-      "leaseExpiresAt": "2026-12-22T18:50:22.252Z"
+      "updatedAt": "2026-12-22T18:15:44.859Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1203",
+      "prNumber": 1203,
+      "prHeadSha": "9e7ab8ff148af12c2c8e7b4034c6b07004eaaf65",
+      "isolatedTests": {
+        "passed": 1,
+        "failed": 0
+      },
+      "proposalSha256": "45419941364f9dbe28f82a3d4907a70627550cb4887115027d82b716938b7df6",
+      "finishedAt": "2026-12-22T18:15:44.859Z"
     }
   ],
   "history": [
