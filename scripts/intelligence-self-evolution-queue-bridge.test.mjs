@@ -1086,6 +1086,15 @@ test("retries a durable Python source-mapping failure once after the Worker fix 
       "intelligence/self-evolution/missions.json",
       JSON.stringify({ schemaVersion: 1, missions: [failedMission] })
     );
+    writeFileSync(
+      "intelligence/github-native/failed/python-source-mapping.json",
+      JSON.stringify({
+        backlog_id: backlogId,
+        base_sha: "a".repeat(40),
+        ai_request_attempt: 0,
+        outcome: { error: "test_authoring_source_mapping_invalid" }
+      })
+    );
 
     const sameBase = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "a".repeat(40) });
     assert.equal(sameBase.queued, false, "never retry against the same immutable base");
