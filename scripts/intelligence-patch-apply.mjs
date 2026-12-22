@@ -5,7 +5,7 @@ export function applyValidatedPatchInMemory(input = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return { ok: false, code: "invalid_input" };
   }
-  const { baseSha, expectedBaseSha, source, targetPath, summary, diff } = input;
+  const { baseSha, expectedBaseSha, source, targetPath, summary, diff, lane = "repair" } = input;
   if (typeof expectedBaseSha !== "string" || !/^[a-f0-9]{40}$/.test(expectedBaseSha) ||
       baseSha !== expectedBaseSha) {
     return { ok: false, code: "stale_base_sha" };
@@ -19,7 +19,7 @@ export function applyValidatedPatchInMemory(input = {}) {
   const sourceLineCount = sourceLines.length - (hasFinalNewline ? 1 : 0);
   if (sourceLineCount > 20000) return { ok: false, code: "invalid_source" };
 
-  const checked = validatePatchProposal({ baseSha, targetPaths: [targetPath], summary, diff });
+  const checked = validatePatchProposal({ baseSha, targetPaths: [targetPath], summary, diff }, { lane });
   if (!checked.ok) return checked;
   const patch = diff.slice(0, -1).split("\n");
   const src = hasFinalNewline ? sourceLines.slice(0, -1) : sourceLines;
@@ -69,9 +69,10 @@ export function applyValidatedPatchesInMemory(input = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return { ok: false, code: "invalid_input" };
   }
-  const { baseSha, expectedBaseSha, files, summary } = input;
+  const { baseSha, expectedBaseSha, files, summary, lane = "repair" } = input;
   if (typeof expectedBaseSha !== "string" || !/^[a-f0-9]{40}$/.test(expectedBaseSha) ||
       baseSha !== expectedBaseSha) return { ok: false, code: "stale_base_sha" };
+  if (lane !== "repair") return { ok: false, code: "invalid_patch_lane" };
   if (!Array.isArray(files) || files.length < 2 || files.length > 240) {
     return { ok: false, code: "invalid_file_count" };
   }
