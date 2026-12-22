@@ -1593,3 +1593,49 @@ test("counts only a completed repair with mission, target, and PR provenance", (
     target_paths: ["scripts/example.mjs"], pr_url: null
   }), false);
 });
+
+
+test("control-plane recovery missions require one exact allowlisted target and same-SHA source evidence", () => {
+  const baseSha = "a".repeat(40);
+  const targetPath = "scripts/intelligence-github-native-queue.mjs";
+  const findingCode = "unknown_control_plane_regression";
+  const mission = {
+    mode: "bounded_app_repair",
+    base_sha: baseSha,
+    ai_required: true,
+    findings: [{ code: findingCode, targetPath, severity: "high" }],
+    diagnostic_verification: {
+      status: "confirmed",
+      verification_method: "same_sha_source_identity",
+      base_sha: baseSha,
+      target_path: targetPath,
+      finding_code: findingCode,
+      digest: "b".repeat(64),
+      targets: [{ target_path: targetPath, finding_code: findingCode, source_sha256: "c".repeat(64) }]
+    },
+    scope: {
+      patch_lane: "control_plane_recovery",
+      patch_target_path: targetPath,
+      ai_patch_allowed: true,
+      allowed_actions: ["inspect_repository", "propose_code_patch"]
+    }
+  };
+  assert.equal(isAllowedGithubNativeRepairTarget(targetPath), false);
+  assert.equal(isAllowedGithubNativeRepairTarget(targetPath, findingCode, "control_plane_recovery"), true);
+  assert.equal(buildRepairTargetValidationCommand(targetPath, { findingCode }), null);
+  assert.equal(buildRepairTargetValidationCommand(targetPath, { findingCode, lane: "control_plane_recovery" }), "node --check " + targetPath);
+  assert.equal(isBoundedGithubNativeRepairMission(mission), true);
+  const multi = structuredClone(mission);
+  multi.scope.patch_target_path = undefined;
+  multi.scope.patch_target_paths = [targetPath, "scripts/intelligence-github-native-repair-runner.mjs"];
+  assert.equal(isBoundedGithubNativeRepairMission(multi), false);
+  const weakEvidence = structuredClone(mission);
+  weakEvidence.diagnostic_verification.verification_method = "unverified";
+  assert.equal(isBoundedGithubNativeRepairMission(weakEvidence), false);
+  const wrongTarget = structuredClone(mission);
+  wrongTarget.scope.patch_target_path = "scripts/intelligence-patch-policy.mjs";
+  wrongTarget.diagnostic_verification.target_path = "scripts/intelligence-patch-policy.mjs";
+  wrongTarget.diagnostic_verification.targets[0].target_path = "scripts/intelligence-patch-policy.mjs";
+  wrongTarget.findings[0].targetPath = "scripts/intelligence-patch-policy.mjs";
+  assert.equal(isBoundedGithubNativeRepairMission(wrongTarget), false);
+});

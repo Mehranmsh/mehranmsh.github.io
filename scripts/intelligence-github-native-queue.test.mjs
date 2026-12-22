@@ -1105,7 +1105,8 @@ test("control-plane recovery missions fail closed without exact same-SHA evidenc
     { ...valid, base_sha: "a".repeat(40) },
     { ...valid, target_path: "scripts/intelligence-github-native-queue.mjs" },
     { ...valid, digest: "invalid" },
-    { ...valid, targets: [{ ...valid.targets[0], source_sha256: "" }] }
+    { ...valid, targets: [{ ...valid.targets[0], source_sha256: "" }] },
+    { ...valid, targets: [valid.targets[0], { ...valid.targets[0], target_path: "scripts/intelligence-github-native-repair-runner.mjs" }] }
   ]) {
     const result = buildGithubNativeSelfRepairMission({
       baseSha, findings: [finding], diagnosticVerification
@@ -1114,4 +1115,36 @@ test("control-plane recovery missions fail closed without exact same-SHA evidenc
     assert.equal(result.mission.scope.patch_lane, undefined);
     assert.equal(result.mission.ai_required, false);
   }
+});
+
+
+test("same-SHA verified scanner-limit findings in recovery targets are not blocked by the legacy classifier", () => {
+  const baseSha = "b".repeat(40);
+  const targetPath = "scripts/intelligence-github-native-queue.mjs";
+  const finding = {
+    severity: "high",
+    code: "queue_scan_limit_exceeded",
+    targetPath,
+    detail: "The source scanner stopped before all repair candidates were examined."
+  };
+  const diagnosticVerification = {
+    status: "confirmed",
+    verification_method: "same_sha_source_identity",
+    base_sha: baseSha,
+    target_path: targetPath,
+    finding_code: finding.code,
+    digest: "c".repeat(64),
+    targets: [{ target_path: targetPath, finding_code: finding.code, source_sha256: "d".repeat(64) }]
+  };
+  const classification = classifyGithubNativeFinding(finding, { baseSha, diagnosticVerification });
+  assert.equal(classification.lane, "control_plane_recovery");
+  assert.equal(classification.automated, true);
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [finding], diagnosticVerification
+  });
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(result.mission.scope.patch_lane, "control_plane_recovery");
+  assert.equal(result.mission.scope.patch_target_path, targetPath);
+  assert.equal(result.mission.ai_required, true);
 });
