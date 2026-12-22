@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T16:19:15.221Z",
+  "updatedAt": "2026-12-22T16:19:54.271Z",
   "missions": [
     {
       "missionId": "evolution-c6a94e9e73095c57",
@@ -10,9 +10,14 @@
       "objective": "Add focused tests for the observed public contracts of scripts/quality-check.py.",
       "evidence": "No conventionally paired test file was found for scripts/quality-check.py",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-22T16:19:15.221Z"
+      "queuedAt": "2026-12-22T16:19:15.221Z",
+      "updatedAt": "2026-12-22T16:19:54.269Z",
+      "leaseToken": "04db5483-b182-4a25-bd13-e2b879885135",
+      "leaseRunId": "51107693560",
+      "leaseStartedAt": "2026-12-22T16:19:54.268Z",
+      "leaseExpiresAt": "2026-12-22T16:54:54.268Z"
     }
   ],
   "history": [
