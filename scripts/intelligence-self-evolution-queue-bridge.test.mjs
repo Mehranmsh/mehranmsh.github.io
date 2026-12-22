@@ -1118,3 +1118,54 @@ test("retries a durable Python source-mapping failure once after the Worker fix 
     assert.equal(exhausted.queued, false, "never exceed the one-retry cap");
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("a newer-base one-shot retry supersedes an older PR-permission failure for the same backlog", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-pr-permission-retry-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) {
+      mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    }
+    mkdirSync("intelligence/self-evolution", { recursive: true });
+    const backlogId = "test_coverage_4247fff93303";
+    const oldBase = "a".repeat(40);
+    const currentBase = "b".repeat(40);
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: backlogId, priority: "medium",
+        sourcePath: "scripts/import-vocalset.py", sourceHasExports: false,
+        targetPath: "scripts/test_import_vocalset.py",
+        objective: "Add focused static source-contract tests for scripts/import-vocalset.py."
+      }]
+    };
+    writeFileSync("intelligence/self-evolution/missions.json", JSON.stringify({
+      schemaVersion: 1,
+      missions: [{
+        id: "evolution-source-map-failed", backlogId, status: "failed",
+        baseSha: oldBase, queueLastError: "test_authoring_source_mapping_invalid",
+        queueAttempts: 0, ai_request_attempt: 1
+      }]
+    }));
+    writeFileSync("intelligence/github-native/failed/pr-create-failed.json", JSON.stringify({
+      backlog_id: backlogId, base_sha: oldBase, ai_request_attempt: 1,
+      outcome: { error: "pull request create failed: GraphQL: GitHub Actions is not permitted to create or approve pull requests (createPullRequest)" }
+    }));
+
+    const sameBase = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: oldBase });
+    assert.equal(sameBase.queued, false, "do not retry the same immutable base");
+
+    const recovered = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: currentBase });
+    assert.equal(recovered.queued, true);
+    assert.equal(recovered.backlog_id, backlogId);
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
+    assert.equal(saved.base_sha, currentBase);
+    assert.equal(saved.ai_request_attempt, 1);
+    assert.equal(saved.mode, "bounded_test_authoring");
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
