@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T13:30:07.667Z",
-  "missions": [
-    {
-      "missionId": "evolution-7e4ee20a4293cb6f",
-      "backlogId": "test_coverage_841932034ef3",
-      "baseSha": "3d21e04970c4d9f59c1e7c7653024c655fcfcf3e",
-      "targetPath": "scripts/test_browser_smoke.py",
-      "objective": "Add focused tests for the observed public contracts of scripts/browser-smoke.py.",
-      "evidence": "No conventionally paired test file was found for scripts/browser-smoke.py",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-22T13:29:13.151Z",
-      "updatedAt": "2026-12-22T13:30:07.661Z",
-      "leaseToken": "faefadf4-85b2-41d9-968f-32a9dcf3ee8d",
-      "leaseRunId": "51069725331",
-      "leaseStartedAt": "2026-12-22T13:30:07.660Z",
-      "leaseExpiresAt": "2026-12-22T14:05:07.660Z"
-    }
-  ],
+  "updatedAt": "2026-12-22T13:30:16.409Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -1791,6 +1773,25 @@
       "leaseExpiresAt": null,
       "lastError": "test_authoring_source_mapping_invalid",
       "finishedAt": "2026-12-22T12:57:33.267Z"
+    },
+    {
+      "missionId": "evolution-7e4ee20a4293cb6f",
+      "backlogId": "test_coverage_841932034ef3",
+      "baseSha": "3d21e04970c4d9f59c1e7c7653024c655fcfcf3e",
+      "targetPath": "scripts/test_browser_smoke.py",
+      "objective": "Add focused tests for the observed public contracts of scripts/browser-smoke.py.",
+      "evidence": "No conventionally paired test file was found for scripts/browser-smoke.py",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-22T13:29:13.151Z",
+      "updatedAt": "2026-12-22T13:30:16.408Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "source_size_invalid",
+      "finishedAt": "2026-12-22T13:30:16.408Z"
     }
   ]
 }
