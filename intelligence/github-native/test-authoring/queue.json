@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T18:14:20.696Z",
+  "updatedAt": "2026-12-22T18:14:42.346Z",
   "missions": [
     {
       "missionId": "evolution-67bad757d1b3ea54",
@@ -27,6 +27,18 @@
       },
       "proposalSha256": "de0008a728b5cce926b54099b143f2819e659e1d4f2992862f3d6a2b6b5aac85",
       "finishedAt": "2026-12-22T17:58:33.329Z"
+    },
+    {
+      "missionId": "evolution-14c6b952ceaebb9f",
+      "backlogId": "test_coverage_c72f4fc068c7",
+      "baseSha": "c632d804e7bb972242b005ccd3e3479b2f185a36",
+      "targetPath": "scripts/test_quality_check.py",
+      "objective": "Add focused tests for the observed public contracts of scripts/quality-check.py.",
+      "evidence": "No conventionally paired test file was found for scripts/quality-check.py",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-22T18:14:42.346Z"
     }
   ],
   "history": [
