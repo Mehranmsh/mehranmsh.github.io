@@ -1,33 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T15:53:18.597Z",
-  "missions": [
-    {
-      "missionId": "evolution-7c2eaaa1c766270d",
-      "backlogId": "test_coverage_c72f4fc068c7",
-      "baseSha": "b0dfb6d976a6949c7ddd9be3ee19e8ddc8b10812",
-      "targetPath": "scripts/test_quality_check.py",
-      "objective": "Add focused tests for the observed public contracts of scripts/quality-check.py.",
-      "evidence": "No conventionally paired test file was found for scripts/quality-check.py",
-      "priority": "medium",
-      "status": "queued",
-      "attempts": 1,
-      "queuedAt": "2026-12-22T15:51:55.352Z",
-      "updatedAt": "2026-12-22T15:53:18.595Z",
-      "leaseToken": null,
-      "leaseRunId": null,
-      "leaseStartedAt": null,
-      "leaseExpiresAt": null,
-      "lastError": "test_authoring_pr_creation_deferred",
-      "lastDiagnostics": {
-        "exitCode": 1,
-        "signal": null,
-        "spawnError": null,
-        "stdoutExcerpt": "",
-        "stderrExcerpt": "pull request create failed: GraphQL: GitHub Actions is not permitted to create or approve pull requests (createPullRequest)"
-      }
-    }
-  ],
+  "updatedAt": "2026-12-22T16:03:08.231Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -2006,6 +1980,32 @@
       "mergedAt": "2026-12-22T15:49:59Z",
       "mergedHeadSha": "5bb276fd07b3270e858aa55f5b64c14242021e1c",
       "finishedAt": "2026-12-22T15:49:59Z"
+    },
+    {
+      "missionId": "evolution-7c2eaaa1c766270d",
+      "backlogId": "test_coverage_c72f4fc068c7",
+      "baseSha": "b0dfb6d976a6949c7ddd9be3ee19e8ddc8b10812",
+      "targetPath": "scripts/test_quality_check.py",
+      "objective": "Add focused tests for the observed public contracts of scripts/quality-check.py.",
+      "evidence": "No conventionally paired test file was found for scripts/quality-check.py",
+      "priority": "medium",
+      "status": "superseded",
+      "attempts": 1,
+      "queuedAt": "2026-12-22T15:51:55.352Z",
+      "updatedAt": "2026-12-22T16:03:08.144Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "test_authoring_pr_creation_deferred",
+      "lastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "stdoutExcerpt": "",
+        "stderrExcerpt": "pull request create failed: GraphQL: GitHub Actions is not permitted to create or approve pull requests (createPullRequest)"
+      },
+      "finishedAt": "2026-12-22T16:02:21.697Z"
     }
   ]
 }
