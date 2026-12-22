@@ -177,6 +177,20 @@ export function buildSourceSyntaxFinding(path, detail) {
   };
 }
 
+export function buildRelativeImportFinding(path, missingSpecifier) {
+  const ordinaryRepairTarget = isAllowedDiagnosticSourcePath(path);
+  const recoveryTarget = isAllowedControlPlaneRecoveryTarget(path);
+  return {
+    severity: "high",
+    code: ordinaryRepairTarget
+      ? "relative_import_target_missing"
+      : "protected_relative_import_target_missing",
+    detail: String(path) + " -> " + String(missingSpecifier || ""),
+    ...(ordinaryRepairTarget || recoveryTarget ? { targetPath: path } : {}),
+    missingSpecifier: String(missingSpecifier || "")
+  };
+}
+
 /**
  * Static-only inventory of Worker D1 references. This never opens a D1
  * connection; it makes remaining legacy dependencies visible to GitHub-native
@@ -1623,11 +1637,11 @@ export function observeGithubNativeFindings(options = {}) {
     for (const check of inspectJavaScriptRelativeImports(sourcePath, source)) {
       importChecks.push({ ...check, source: check.source || sourcePath });
       if (!check.present) {
-        const repairEligible = isAllowedDiagnosticSourcePath(sourcePath);
-        addFinding(findings, "high",
-          repairEligible ? "relative_import_target_missing" : "protected_relative_import_target_missing",
-          sourcePath + " -> " + check.target,
-          repairEligible ? { targetPath: sourcePath, missingSpecifier: check.target } : { missingSpecifier: check.target });
+        const finding = buildRelativeImportFinding(sourcePath, check.target);
+        addFinding(findings, finding.severity, finding.code, finding.detail, {
+          ...(finding.targetPath ? { targetPath: finding.targetPath } : {}),
+          missingSpecifier: finding.missingSpecifier
+        });
       }
     }
   }

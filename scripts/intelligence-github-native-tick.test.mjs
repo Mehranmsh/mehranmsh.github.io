@@ -1348,3 +1348,18 @@ test("queue integrity scans every mission by default and tags explicit truncatio
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("protected relative imports expose a target only for the exact recovery allowlist", async () => {
+  const { buildRelativeImportFinding } = await import("./intelligence-github-native-tick.mjs");
+  const recoveryPath = "scripts/intelligence-github-native-queue.mjs";
+  const recovery = buildRelativeImportFinding(recoveryPath, "./missing-recovery-module.mjs");
+  assert.equal(recovery.code, "protected_relative_import_target_missing");
+  assert.equal(recovery.targetPath, recoveryPath);
+  assert.equal(recovery.missingSpecifier, "./missing-recovery-module.mjs");
+
+  const protectedPath = "scripts/intelligence-patch-policy.mjs";
+  const protectedFinding = buildRelativeImportFinding(protectedPath, "./missing-policy-helper.mjs");
+  assert.equal(protectedFinding.code, "protected_relative_import_target_missing");
+  assert.equal(protectedFinding.targetPath, undefined);
+});
