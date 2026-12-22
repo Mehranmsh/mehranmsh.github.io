@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T14:07:17.012Z",
+  "updatedAt": "2026-12-22T14:08:05.034Z",
   "missions": [
     {
       "missionId": "evolution-ddd91e4b48969a8f",
@@ -10,9 +10,14 @@
       "objective": "Add focused tests for the observed public contracts of scripts/browser-smoke.py.",
       "evidence": "No conventionally paired test file was found for scripts/browser-smoke.py",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-22T14:07:17.012Z"
+      "queuedAt": "2026-12-22T14:07:17.012Z",
+      "updatedAt": "2026-12-22T14:08:05.031Z",
+      "leaseToken": "06e7428d-e677-4a20-be6d-aa45bcfe42e2",
+      "leaseRunId": "51077773156",
+      "leaseStartedAt": "2026-12-22T14:08:05.031Z",
+      "leaseExpiresAt": "2026-12-22T14:43:05.031Z"
     }
   ],
   "history": [
