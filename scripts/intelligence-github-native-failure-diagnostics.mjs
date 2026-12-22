@@ -74,6 +74,9 @@ function safeFailedChecks(mission) {
     ? [...repairErrorCodes.keys()].find(code => repairError === code || repairError.startsWith(code + ":"))
     : null;
   if (repairErrorCode) mappedChecks.push(repairErrorCodes.get(repairErrorCode));
+  if (repairError === "main_commit_recheck_failed" && mission?.mode === "github_native_ai_test_authoring") {
+    mappedChecks.push("isolated_test_authoring_failed");
+  }
   const attempts = sanitizeIntelligenceProviderAttempts(mission?.outcome?.provider_diagnostic?.providerAttempts);
   const providerReasonCodes = new Map([
     ["daily_quota", "ai_provider_daily_quota"],
