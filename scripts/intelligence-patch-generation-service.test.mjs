@@ -365,7 +365,7 @@ test("generated Python tests are validated against the unittest and static-sourc
   ].join("\n");
   const result = validateGeneratedTestContent({
     content,
-    source: "def main():\n    return 0\n",
+    source: "def main():\\n    return 0\\n",
     sourcePath: "scripts/quality-check.py",
     targetPath: "scripts/test_quality_check.py"
   });
