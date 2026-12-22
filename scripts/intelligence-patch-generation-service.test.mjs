@@ -386,7 +386,7 @@ test("generated Python tests accept double-quoted UTF-8 source reads", () => {
   ].join("\n");
   const result = validateGeneratedTestContent({
     content,
-    source: "def main():\\n    return 0\\n",
+    source: "def main():\n    return 0\n",
     sourcePath: "scripts/quality-check.py",
     targetPath: "scripts/test_quality_check.py"
   });
@@ -396,7 +396,7 @@ test("generated Python tests accept double-quoted UTF-8 source reads", () => {
 test("Python test authoring rejects invalid model output instead of publishing declaration-only tests", async () => {
   const targetPath = "scripts/test_example.py";
   const sourcePath = "scripts/example.py";
-  const source = "def main():\\n    return 0\\n\\nclass Runner:\\n    pass\\n";
+  const source = "def main():\n    return 0\n\nclass Runner:\n    pass\n";
   const invalidDiff = [
     "--- a/" + targetPath,
     "+++ b/" + targetPath,
@@ -406,7 +406,7 @@ test("Python test authoring rejects invalid model output instead of publishing d
     "+    def test_source(self):",
     "+        self.assertTrue(True)",
     ""
-  ].join("\\n");
+  ].join("\n");
   let aiCalls = 0;
   const result = await generatePatchArtifact({
     env: null,
