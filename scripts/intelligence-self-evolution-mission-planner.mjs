@@ -74,7 +74,8 @@ function classifyCandidate(item) {
 
 const TRANSIENT_TEST_AUTHORING_FAILURES = new Set([
   "ai_model_request_failed", "model_request_failed", "model_output_not_json",
-  "model_diff_encoding_invalid",
+  "model_diff_encoding_invalid", "main_commit_recheck_failed",
+  "source_size_invalid", "source_target_exceeds_test_authoring_limit",
   "ai_provider_error", "ai_worker_unreachable",
   "isolated_new_test_not_verified_pass", "isolated_test_suite_not_verified_pass",
   "isolated_test_suite_failed",

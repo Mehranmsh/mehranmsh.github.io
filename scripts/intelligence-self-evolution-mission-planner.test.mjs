@@ -176,6 +176,28 @@ test("one transient failure remains eligible for a same-base retry while active 
   assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([{...failed, retryCount: 1}, failed], "a".repeat(40)), [backlogId]);
 });
 
+test("transient source and main-ref lookup failures receive one bounded retry", () => {
+  const baseSha = "a".repeat(40);
+  for (const [index, error] of [
+    "main_commit_recheck_failed",
+    "source_size_invalid",
+    "source_target_exceeds_test_authoring_limit"
+  ].entries()) {
+    const backlogId = "test_coverage_123456789ab" + index;
+    const failed = {
+      backlogId,
+      baseSha,
+      status: "failed",
+      queueStatus: "failed",
+      queueLastError: error,
+      retryCount: 0
+    };
+    assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([failed], baseSha), [], error);
+    assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([{ ...failed, retryCount: 1 }], baseSha), [backlogId], error);
+    assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([failed], "b".repeat(40)), [], error);
+  }
+});
+
 test("transient failures on older base SHAs do not block planning on the current base", () => {
   const backlogId = "test_coverage_bbbbbbbbbbbb";
   const transient = (sha, error = "model_request_failed") => ({backlogId, baseSha: sha, status: "superseded", queueStatus: "failed", queueLastError: error});
