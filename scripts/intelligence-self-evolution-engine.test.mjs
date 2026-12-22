@@ -19,6 +19,8 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
       "scripts/test-intelligence-helper.mjs",
       "scripts/test-staging-ui.py",
       "scripts/intelligence-covered.mjs",
+      "scripts/example-module.py",
+      "scripts/test_example_module.py",
       "scripts/aggregate-contract.test.mjs",
       ".github/workflows/intelligence-github-native-pr-verifier.yml",
       ".github/workflows/intelligence-github-native-bounded-repair.yml",
@@ -37,12 +39,13 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
     const report = buildIntelligenceSelfEvolutionAssessment({ root });
     assert.equal(report.mode, "read_only_self_evolution_assessment");
     assert.equal(report.summary.missingCoreComponents, 0);
-    assert.equal(report.summary.sourceFiles, 6);
+    assert.equal(report.summary.sourceFiles, 7);
     assert.ok(report.capabilities.orchestration >= 1);
     assert.ok(report.backlog.some(item => item.evidence.includes("scripts/intelligence-new-capability.mjs")));
     assert.ok(report.backlog.some(item => item.targetPath === "scripts/intelligence-new-capability.test.mjs" && item.sourceHasExports === true));
     assert.ok(report.backlog.some(item => item.sourcePath === "scripts/intelligence-agent.mjs" && item.sourceHasExports === false));
     assert.equal(report.backlog.some(item => item.sourcePath === "scripts/intelligence-covered.mjs"), false);
+    assert.equal(report.backlog.some(item => item.sourcePath === "scripts/example-module.py"), false);
     assert.equal(report.backlog.some(item => item.sourcePath.startsWith("scripts/test-")), false);
     assert.equal(report.guardrails.sourceMutation, false);
     assert.equal(report.guardrails.secretAccess, false);
@@ -74,6 +77,7 @@ test("maps Node source gaps to a separate test-authoring target", () => {
   assert.equal(testTargetPathForSource("scripts/example.mjs"), "scripts/example.test.mjs");
   assert.equal(testTargetPathForSource("scripts/example.js"), "scripts/example.test.js");
   assert.equal(testTargetPathForSource("scripts/example.cjs"), "scripts/example.test.cjs");
-  assert.equal(testTargetPathForSource("scripts/example.py"), null);
+  assert.equal(testTargetPathForSource("scripts/example.py"), "scripts/test_example.py");
+  assert.equal(testTargetPathForSource("scripts/import-additional-instruments.py"), "scripts/test_import_additional_instruments.py");
   assert.equal(testTargetPathForSource("src/example.mjs"), null);
 });

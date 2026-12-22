@@ -3,12 +3,20 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assertActiveTestAuthoringLease, rollbackUnpublishedTestAuthoringClaim, buildTestContent, normalizeDuplicateStaticImports, buildIsolatedTestDiagnostics, buildCommandFailureDiagnostics, classifyTestAuthoringFailure, isDockerInfrastructureFailure, persistTestAuthoringQueueAtomically, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence, recoverExpiredTestAuthoringLeases, reconcileAndPersistMissionLifecycle } from "./intelligence-test-authoring-executor.mjs";
+import { assertActiveTestAuthoringLease, rollbackUnpublishedTestAuthoringClaim, buildTestContent, buildIsolatedTestCommand, normalizeDuplicateStaticImports, buildIsolatedTestDiagnostics, buildCommandFailureDiagnostics, classifyTestAuthoringFailure, isDockerInfrastructureFailure, persistTestAuthoringQueueAtomically, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence, recoverExpiredTestAuthoringLeases, reconcileAndPersistMissionLifecycle } from "./intelligence-test-authoring-executor.mjs";
 import { compactTestAuthoringQueue } from "./intelligence-test-authoring-queue-bridge.mjs";
 
 const SHA="b".repeat(40);
 const PATH="scripts/example.test.mjs";
 const SUMMARY="Add focused regression coverage for the module.";
+
+test("builds an isolated Python unittest command and rejects production targets", () => {
+  const command = buildIsolatedTestCommand("scripts/test_import_additional_instruments.py");
+  assert.ok(command.startsWith('python3 -m unittest discover -s scripts -p "test_import_additional_instruments.py"'));
+  assert.ok(command.includes("grep -Eq 'Ran [1-9][0-9]* tests?'"));
+  assert.match(command, /TAP version 13\\n1\.\.1/);
+  assert.throws(() => buildIsolatedTestCommand("scripts/import-additional-instruments.py"), /test_authoring_target_rejected/);
+});
 
 test("persists PR lifecycle reconciliation to both queue and self-evolution mission state", () => {
   const root = mkdtempSync(join(tmpdir(), "mehran-pr-lifecycle-cross-store-"));
