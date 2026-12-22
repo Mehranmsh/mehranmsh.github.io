@@ -299,6 +299,50 @@ test("generated test contract rejects repository-prefixed source imports", () =>
   assert.equal(result.diagnostic.reason, "exact_relative_source_import_required");
 });
 
+test("generated Python tests are validated against the unittest and static-source contract", () => {
+  const content = [
+    "import pathlib",
+    "import unittest",
+    "",
+    "class TestQualityCheck(unittest.TestCase):",
+    "    def test_source_contains_main(self):",
+    `        source_text = pathlib.Path(__file__).with_name("quality-check.py").read_text(encoding='utf-8')`,
+    '        self.assertIn("def main", source_text)'
+  ].join("\n");
+  const result = validateGeneratedTestContent({
+    content,
+    source: "def main():\n    return 0\n",
+    sourcePath: "scripts/quality-check.py",
+    targetPath: "scripts/test_quality_check.py"
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.sourceAccessMode, "static_source_read");
+  assert.equal(result.testFramework, "python_unittest");
+});
+
+test("generated Python tests reject missing unittest, source imports, and unsafe runtimes", () => {
+  const base = [
+    "import pathlib",
+    "import unittest",
+    "class TestQualityCheck(unittest.TestCase):",
+    "    def test_source(self):",
+    `        source_text = pathlib.Path(__file__).with_name("quality-check.py").read_text(encoding='utf-8')`,
+    '        self.assertIn("def main", source_text)'
+  ];
+  const check = content => validateGeneratedTestContent({
+    content,
+    source: "def main():\n    return 0\n",
+    sourcePath: "scripts/quality-check.py",
+    targetPath: "scripts/test_quality_check.py"
+  });
+  assert.equal(check(base.filter(line => line !== "import unittest").join("\n")).diagnostic.reason,
+    "python_unittest_import_missing_or_invalid");
+  assert.equal(check([...base, "import quality_check"].join("\n")).diagnostic.reason,
+    "python_test_uses_forbidden_runtime_or_source_import");
+  assert.equal(check(base.filter(line => !line.includes("pathlib.Path")).join("\n")).diagnostic.reason,
+    "python_static_source_read_contract_required");
+});
+
 test("generated test contract accepts exact relative imports and static-only source reads", () => {
   const imported = validateGeneratedTestContent({
     content: 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { add } from "./example.mjs";\n',
