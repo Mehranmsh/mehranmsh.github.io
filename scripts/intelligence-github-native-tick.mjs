@@ -982,11 +982,11 @@ export function findSingleTrailingWhitespaceLines(sourceFiles, readSource = path
 /** Resolve explicit Python relative imports without importing or executing modules. */
 /** True only for application source files eligible for diagnostic repair routing. */
 export function isAllowedDiagnosticSourcePath(path) {
-  // Keep diagnosis and repair admission aligned: every source accepted here
-  // must have an isolated validator and pass either the ordinary or exact recovery allowlist.
+  // Keep ordinary diagnostic admission aligned with the ordinary AI patch allowlist.
+  // The exact recovery lane is admitted separately by resolveConfirmedGithubNativeDiagnostic.
   return typeof path === "string" &&
     /\.(?:mjs|js|cjs|py)$/i.test(path) &&
-    (isAllowedAIPatchTarget(path) || isAllowedControlPlaneRecoveryTarget(path));
+    isAllowedAIPatchTarget(path);
 }
 
 /** Import diagnostics cover every scanned application source; repair eligibility stays separate. */
@@ -2261,7 +2261,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     const targetPath = targetPaths.length === 1 ? targetPaths[0] : null;
     const recoveryTarget = typeof targetPath === "string" && isAllowedControlPlaneRecoveryTarget(targetPath);
     if (knownSpecializedCodes.has(code) || typeof targetPath !== "string" ||
-        (!isAllowedAIPatchTarget(targetPath) && !recoveryTarget) || !isAllowedDiagnosticSourcePath(targetPath) ||
+        (!isAllowedAIPatchTarget(targetPath) && !recoveryTarget) || (!isAllowedDiagnosticSourcePath(targetPath) && !recoveryTarget) ||
         targetPath.split("/").some(part => !part || part === "." || part === "..")) return null;
     const finding = findings.find(item =>
       item?.code === code && item?.targetPath === targetPath &&

@@ -136,7 +136,7 @@ test("resolves exact same-SHA CSS @import evidence into a runner-eligible create
     referencedTargetPath, referenceSource, referenceKind: "import",
     referenceIndex: 2, detail: "missing exact local CSS import"
   }];
-  assert.equal(isAllowedDiagnosticSourcePath(targetPath), true);
+  assert.equal(isAllowedDiagnosticSourcePath(targetPath), false);
   const verification = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
   assert.equal(verification?.status, "confirmed");
   assert.equal(verification?.reference_kind, "import");
