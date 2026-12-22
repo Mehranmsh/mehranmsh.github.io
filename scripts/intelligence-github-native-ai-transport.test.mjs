@@ -477,3 +477,26 @@ test("retains only a bounded numeric private artifact HTTP status", () => {
     code: "artifact_write_failed"
   });
 });
+
+test("recovery lane is part of request identity and only an allowlisted single target is sent", async () => {
+  const recoveryTarget = "scripts/intelligence-github-native-queue.mjs";
+  const recoveryId = buildGithubNativeAIRequestId({ baseSha: BASE, objective: OBJECTIVE, targetPaths: [recoveryTarget], lane: "control_plane_recovery" });
+  assert.notEqual(recoveryId, buildGithubNativeAIRequestId({ baseSha: BASE, objective: OBJECTIVE, targetPaths: [recoveryTarget], lane: "repair" }));
+  let sent;
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [recoveryTarget], lane: "control_plane_recovery",
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async (_url, options) => { sent = JSON.parse(options.body); return Response.json({ ok: false, error: "test_stop" }, { status: 422 }); }
+  });
+  assert.equal(result.ok, false);
+  assert.equal(sent.lane, "control_plane_recovery");
+  assert.equal(sent.requestId, recoveryId);
+  let calls = 0;
+  const rejected = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: ["scripts/worker-auth.mjs"], lane: "control_plane_recovery",
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async () => { calls++; throw new Error("must not call"); }
+  });
+  assert.equal(rejected.code, "ai_patch_target_not_allowed");
+  assert.equal(calls, 0);
+});
