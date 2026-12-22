@@ -1427,29 +1427,17 @@ export async function generatePatchArtifact({
       content: validated.content, source, sourcePath, targetPath
     });
     if (!contract.ok && isPythonTestAuthoring) {
-      // Keep Python test generation resilient without relaxing its contract:
-      // replace invalid model output with deterministic static source assertions.
-      // The implementation is read as text only and is never imported or executed.
-      const fallback = buildDeterministicPythonStaticSourceTest({ source, sourcePath, targetPath });
-      if (!fallback.ok) return fallback;
-      const fallbackNormalized = normalizeGeneratedDiff(fallback.diff);
-      if (fallbackNormalized === null) return fail("model_diff_encoding_invalid");
-      const fallbackCanonical = canonicalizeAppendOnlyHunkHeader(fallbackNormalized, 0, targetPath);
-      const fallbackValidation = validateNewTestFileDiff({
-        baseSha, targetPath, summary: fallback.summary, diff: fallbackCanonical
-      });
-      if (!fallbackValidation.ok) return fallbackValidation;
-      const fallbackContract = validateGeneratedTestContent({
-        content: fallbackValidation.content, source, sourcePath, targetPath
-      });
-      if (!fallbackContract.ok) return fallbackContract;
-      generated = { summary: fallback.summary, diff: fallback.diff };
-      canonicalDiff = fallbackCanonical;
-      validated = fallbackValidation;
-      contract = {
-        ...fallbackContract,
-        deterministicStaticFallbackApplied: true,
-        modelContractFailureReason: contract.diagnostic?.reason || "generated_test_contract_invalid"
+      // A declaration-only source scan is not a regression test: it can pass
+      // while every implementation behavior is broken. Reject invalid model
+      // output instead of silently publishing structural placeholder tests.
+      return {
+        ok: false,
+        code: "generated_test_contract_invalid",
+        diagnostic: {
+          stage: "generated_test_contract",
+          reason: "python_behavioral_test_required",
+          modelContractFailureReason: contract.diagnostic?.reason || "generated_test_contract_invalid"
+        }
       };
     }
     if (!contract.ok && !sourceHasExports &&

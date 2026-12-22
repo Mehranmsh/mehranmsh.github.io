@@ -365,7 +365,7 @@ test("generated Python tests are validated against the unittest and static-sourc
   ].join("\n");
   const result = validateGeneratedTestContent({
     content,
-    source: "def main():\n    return 0\n",
+    source: "def main():\\n    return 0\\n",
     sourcePath: "scripts/quality-check.py",
     targetPath: "scripts/test_quality_check.py"
   });
@@ -386,14 +386,14 @@ test("generated Python tests accept double-quoted UTF-8 source reads", () => {
   ].join("\n");
   const result = validateGeneratedTestContent({
     content,
-    source: "def main():\\n    return 0\\n",
+    source: "def main():\n    return 0\n",
     sourcePath: "scripts/quality-check.py",
     targetPath: "scripts/test_quality_check.py"
   });
   assert.equal(result.ok, true);
   assert.equal(result.testFramework, "python_unittest");
 });
-test("Python test authoring falls back to deterministic static source assertions when model output violates the contract", async () => {
+test("Python test authoring rejects invalid model output instead of publishing declaration-only tests", async () => {
   const targetPath = "scripts/test_example.py";
   const sourcePath = "scripts/example.py";
   const source = "def main():\n    return 0\n\nclass Runner:\n    pass\n";
@@ -412,7 +412,7 @@ test("Python test authoring falls back to deterministic static source assertions
     env: null,
     baseSha,
     targetPath,
-    objective: "Add focused static source contract tests for the Python implementation",
+    objective: "Add focused behavioral regression tests for the Python implementation",
     allowTestAuthoring: true,
     allowAiFallback: true,
     runAI: async () => {
@@ -436,16 +436,12 @@ test("Python test authoring falls back to deterministic static source assertions
       return new Response("not found", { status: 404 });
     }
   });
-  assert.equal(result.ok, true, result.code);
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "generated_test_contract_invalid");
+  assert.equal(result.diagnostic.reason, "python_behavioral_test_required");
+  assert.equal(result.diagnostic.modelContractFailureReason, "python_static_source_read_contract_required");
   assert.equal(aiCalls, 1);
-  assert.equal(result.validation.testContentContract.deterministicStaticFallbackApplied, true);
-  assert.equal(result.validation.testContentContract.modelContractFailureReason,
-    "python_static_source_read_contract_required");
-  assert.match(result.artifact.diff, /pathlib\.Path\(__file__\)\.with_name\("example\.py"\)\.read_text/);
-  assert.match(result.artifact.diff, /test_source_declares_main/);
-  assert.match(result.artifact.diff, /test_source_declares_Runner/);
-  assert.ok(result.artifact.diff.split("\n").filter(line => line.includes("self.assertRegex")).every(line => line.trimEnd().endsWith(")")));
-  assert.doesNotMatch(result.artifact.diff, /import example|from example/);
+  assert.equal(result.artifact, undefined);
 });
 
 test("generated Python tests reject missing unittest, source imports, and unsafe runtimes", () => {
