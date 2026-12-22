@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T12:18:21.105Z",
-  "missions": [
-    {
-      "missionId": "evolution-6fa1c515217fb1f6",
-      "backlogId": "test_coverage_4247fff93303",
-      "baseSha": "73ec7aa72d600bb9115b78b5e88ce290769cc739",
-      "targetPath": "scripts/test_import_vocalset.py",
-      "objective": "Add focused tests for the observed public contracts of scripts/import-vocalset.py.",
-      "evidence": "No conventionally paired test file was found for scripts/import-vocalset.py",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-22T12:17:38.165Z",
-      "updatedAt": "2026-12-22T12:18:21.103Z",
-      "leaseToken": "a6261610-4e2c-4f14-9e72-03060cf9d3cf",
-      "leaseRunId": "51055385289",
-      "leaseStartedAt": "2026-12-22T12:18:21.103Z",
-      "leaseExpiresAt": "2026-12-22T12:53:21.103Z"
-    }
-  ],
+  "updatedAt": "2026-12-22T12:18:30.519Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -1753,6 +1735,25 @@
       "leaseExpiresAt": null,
       "lastError": "test_authoring_source_mapping_invalid",
       "finishedAt": "2026-12-22T11:59:50.287Z"
+    },
+    {
+      "missionId": "evolution-6fa1c515217fb1f6",
+      "backlogId": "test_coverage_4247fff93303",
+      "baseSha": "73ec7aa72d600bb9115b78b5e88ce290769cc739",
+      "targetPath": "scripts/test_import_vocalset.py",
+      "objective": "Add focused tests for the observed public contracts of scripts/import-vocalset.py.",
+      "evidence": "No conventionally paired test file was found for scripts/import-vocalset.py",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-22T12:17:38.165Z",
+      "updatedAt": "2026-12-22T12:18:30.517Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "test_authoring_source_mapping_invalid",
+      "finishedAt": "2026-12-22T12:18:30.517Z"
     }
   ]
 }
