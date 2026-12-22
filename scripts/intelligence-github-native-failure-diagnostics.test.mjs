@@ -790,3 +790,25 @@ test("classifies known Python test-authoring source failures as stale test-lane 
   assert.equal(result.findings.some(item => item.code === "failed_mission_outcome_unrecognized"), false);
   assert.equal(result.findings.length, 0, "old test-authoring failures must not become live source-repair findings");
 });
+
+
+test("classifies main-commit recheck failures from the test-authoring lane", () => {
+  const result = analyzeRecentGithubNativeFailures([
+    { mission: {
+      id: "python-main-recheck",
+      mode: "github_native_ai_test_authoring",
+      created_at: "2026-12-22T13:28:01.000Z",
+      base_sha: "a".repeat(40),
+      outcome: { success: false, error: "main_commit_recheck_failed" }
+    } }
+  ], {
+    nowMs: Date.parse("2026-12-22T16:07:00.000Z"),
+    currentBaseSha: "b".repeat(40)
+  });
+
+  assert.equal(result.recordsWithoutRecognizedFailure, 0);
+  assert.equal(result.recordsStaleBaseSha, 1);
+  assert.deepEqual(result.staleBaseFailureCountsByCode, { isolated_test_authoring_failed: 1 });
+  assert.equal(result.findings.some(item => item.code === "failed_mission_outcome_unrecognized"), false);
+  assert.equal(result.findings.length, 0, "a stale test-authoring failure must not be treated as a live source defect");
+});
