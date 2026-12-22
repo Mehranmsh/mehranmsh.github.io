@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T13:42:35.092Z",
-  "missions": [
-    {
-      "missionId": "evolution-4cc8462e391b838b",
-      "backlogId": "test_coverage_841932034ef3",
-      "baseSha": "fd4b18f449d83af5111bcfae2c95ba78cb0354ba",
-      "targetPath": "scripts/test_browser_smoke.py",
-      "objective": "Add focused tests for the observed public contracts of scripts/browser-smoke.py.",
-      "evidence": "No conventionally paired test file was found for scripts/browser-smoke.py",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-22T13:41:32.917Z",
-      "updatedAt": "2026-12-22T13:42:35.090Z",
-      "leaseToken": "3d310c66-2067-4c5a-99df-42c7f8ad9ad0",
-      "leaseRunId": "51072331202",
-      "leaseStartedAt": "2026-12-22T13:42:35.089Z",
-      "leaseExpiresAt": "2026-12-22T14:17:35.089Z"
-    }
-  ],
+  "updatedAt": "2026-12-22T13:43:03.040Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -1829,6 +1811,29 @@
       "leaseExpiresAt": null,
       "lastError": "main_commit_recheck_failed",
       "finishedAt": "2026-12-22T13:34:16.107Z"
+    },
+    {
+      "missionId": "evolution-4cc8462e391b838b",
+      "backlogId": "test_coverage_841932034ef3",
+      "baseSha": "fd4b18f449d83af5111bcfae2c95ba78cb0354ba",
+      "targetPath": "scripts/test_browser_smoke.py",
+      "objective": "Add focused tests for the observed public contracts of scripts/browser-smoke.py.",
+      "evidence": "No conventionally paired test file was found for scripts/browser-smoke.py",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-22T13:41:32.917Z",
+      "updatedAt": "2026-12-22T13:43:03.038Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "generated_test_contract_invalid",
+      "lastDiagnostics": {
+        "stage": "generated_test_contract",
+        "reason": "node_test_import_missing_or_invalid"
+      },
+      "finishedAt": "2026-12-22T13:43:03.038Z"
     }
   ]
 }
