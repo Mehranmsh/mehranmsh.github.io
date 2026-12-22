@@ -365,7 +365,7 @@ test("generated Python tests are validated against the unittest and static-sourc
   ].join("\n");
   const result = validateGeneratedTestContent({
     content,
-    source: "def main():\\n    return 0\\n",
+    source: "def main():\n    return 0\n",
     sourcePath: "scripts/quality-check.py",
     targetPath: "scripts/test_quality_check.py"
   });
@@ -2057,4 +2057,89 @@ test("extracts a unified diff whose malformed JSON envelope uses escaped line se
   assert.equal(parsed.ok, true, parsed.code);
   assert.ok(parsed.generated.diff.startsWith("--- a/scripts/example.test.mjs\n+++ b/scripts/example.test.mjs\n"));
   assert.ok(parsed.generated.diff.includes('+test("escaped diff", () => {});'));
+});
+
+
+test("explicit control-plane recovery lane validates and persists one allowlisted protected source patch", async () => {
+  const targetPath = "scripts/intelligence-github-native-queue.mjs";
+  const source = 'export const recoveryMode = "off";\n';
+  let aiCalls = 0;
+  const result = await generatePatchArtifact({
+    env: {},
+    baseSha,
+    objective: "Repair the verified recovery-lane classification gate without changing unrelated mission behavior.",
+    targetPath,
+    allowAiFallback: true,
+    allowControlPlaneRecovery: true,
+    runAI: async () => {
+      aiCalls++;
+      return {
+        ok: true,
+        provider: "test",
+        model: "test-model",
+        text: JSON.stringify({
+          summary: "Enable the verified recovery classification path",
+          diff: [
+            "--- a/" + targetPath,
+            "+++ b/" + targetPath,
+            "@@ -1,1 +1,1 @@",
+            '-export const recoveryMode = "off";',
+            '+export const recoveryMode = "on";',
+            ""
+          ].join("\n")
+        })
+      };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("raw.githubusercontent.com")) return new Response(source, { status: 200 });
+      throw new Error("unexpected fetch " + value);
+    }
+  });
+  assert.equal(result.ok, true, result.code);
+  assert.equal(result.artifact.schemaVersion, 4);
+  assert.equal(result.artifact.lane, "control_plane_recovery");
+  assert.equal(result.artifact.targetPath, targetPath);
+  assert.equal(result.validation.ok, true);
+  assert.equal(aiCalls, 1);
+});
+
+test("control-plane recovery lane rejects non-allowlisted targets and ordinary lane remains closed", async () => {
+  let aiCalls = 0;
+  const rejected = await generatePatchArtifact({
+    env: {}, baseSha,
+    objective: "Repair a verified protected control-plane defect with a narrow patch.",
+    targetPath: "scripts/intelligence-patch-policy.mjs",
+    allowAiFallback: true,
+    allowControlPlaneRecovery: true,
+    runAI: async () => { aiCalls++; return { ok: true, text: "{}" }; }
+  });
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.code, "path_not_allowed");
+  assert.equal(aiCalls, 0);
+  const ordinary = await generatePatchArtifact({
+    env: {}, baseSha,
+    objective: "Repair a verified protected control-plane defect with a narrow patch.",
+    targetPath: "scripts/intelligence-github-native-queue.mjs",
+    allowAiFallback: true,
+    runAI: async () => { aiCalls++; return { ok: true, text: "{}" }; }
+  });
+  assert.equal(ordinary.ok, false);
+  assert.equal(ordinary.code, "path_not_allowed");
+  assert.equal(aiCalls, 0);
+
+  const multi = await generatePatchArtifact({
+    env: {}, baseSha,
+    objective: "Repair a verified control-plane issue with one exact protected target.",
+    targetPath: "scripts/intelligence-github-native-queue.mjs",
+    targetPaths: ["scripts/intelligence-github-native-queue.mjs", "scripts/intelligence-github-native-repair-runner.mjs"],
+    allowAiFallback: true,
+    allowControlPlaneRecovery: true,
+    runAI: async () => { aiCalls++; return { ok: true, text: "{}" }; }
+  });
+  assert.equal(multi.ok, false);
+  assert.equal(multi.code, "invalid_patch_lane");
+  assert.equal(aiCalls, 0);
 });
