@@ -81,11 +81,13 @@ function persistedBacklogState(currentBaseSha) {
                 ? Math.max(0, aiAttempt - 1) : aiAttempt
             );
             if (/^[a-f0-9]{40}$/.test(String(mission.baseSha || "")) &&
-                mission.baseSha !== currentBaseSha && attempt < MAX_TRANSIENT_RETRIES) {
+                mission.baseSha !== currentBaseSha) {
+              // Retain exhausted attempts too: an older retryable failure must
+              // never outvote a newer-base failure that already consumed budget.
               const previous = transientFailures.get(backlogId) || [];
               previous.push({ baseSha: mission.baseSha, attempt });
               transientFailures.set(backlogId, previous);
-              continue;
+              if (attempt < MAX_TRANSIENT_RETRIES) continue;
             }
           }
           excluded.add(backlogId);
