@@ -180,7 +180,7 @@ test("bounded repair Worker transport is recognized only behind the explicit quo
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runGithubNativeIntelligenceTick, resolveConfirmedGithubNativeDiagnostic, resolveCachedGithubNativeDiagnostics, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage, hasFailedGithubNativeRepairForDiagnostic } from "./intelligence-github-native-tick.mjs";
+import { runGithubNativeIntelligenceTick, resolveConfirmedGithubNativeDiagnostic, resolveCachedGithubNativeDiagnostics, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage, hasFailedGithubNativeRepairForDiagnostic, isAllowedDiagnosticSourcePath } from "./intelligence-github-native-tick.mjs";
 
 test("queued test-authoring missions do not block bounded repair intake", () => {
   const testMission = {
@@ -1238,6 +1238,8 @@ test("resolves verified scanner-limit findings on the exact recovery allowlist i
   };
   const findings = [{ code, targetPath, severity: "medium",
     detail: "The scanner reached its configured limit before all findings were examined." }];
+  assert.equal(isAllowedDiagnosticSourcePath(targetPath), true);
+  assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-patch-policy.mjs"), false);
   const verification = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
   assert.equal(verification?.status, "confirmed");
   assert.equal(verification?.verification_method, "same_sha_source_identity");
