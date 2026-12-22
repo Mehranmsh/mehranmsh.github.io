@@ -19,6 +19,26 @@ test("mission planner selects one highest-priority evidence-backed candidate", (
   assert.equal(plan.guardrails.queueMutation, false);
 });
 
+test("Python test-authoring candidates match the isolated unittest filename convention", () => {
+  const plan = planNextSelfEvolutionMission([
+    {
+      id: "test_coverage_123456789abc",
+      priority: "high",
+      evidence: "Python module has no paired unittest file",
+      objective: "Add focused Python contract tests.",
+      sourcePath: "scripts/import-additional-instruments.py",
+      targetPath: "scripts/test_import_additional_instruments.py",
+      sourceHasExports: false
+    }
+  ], { baseSha: "a".repeat(40) });
+  assert.equal(plan.selected.lane, "ai_assisted");
+  assert.equal(plan.selected.requiresAI, true);
+  assert.equal(plan.selected.targetPath, "scripts/test_import_additional_instruments.py");
+  assert.equal(plan.selected.sourcePath, "scripts/import-additional-instruments.py");
+  assert.equal(plan.selected.executable, false);
+  assert.match(plan.selected.reason, /static_source_contract_test_authoring_lane/);
+});
+
 test("focused test-authoring candidates use the bounded Worker AI lane", () => {
   const plan = planNextSelfEvolutionMission([
     { id: "test_coverage_0123456789ab", priority: "high", evidence: "test gap", objective: "Add tests.", sourcePath: "scripts/example.mjs", targetPath: "scripts/example.test.mjs", sourceHasExports: true }
