@@ -127,7 +127,8 @@ jobs:
         id: deterministic_repair
         env:
           # Prefer the dedicated repository-capable token; fall back to the legacy automation token.
-          GH_TOKEN: ${{ github.token }}
+          # The repository Actions policy blocks PR creation by GITHUB_TOKEN.
+          GH_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER: "true"
