@@ -23,6 +23,8 @@ const TRANSIENT_RETRY_CODES = new Set([
   "generated_test_contract_invalid",
   "ai_provider_error",
   "ai_worker_unreachable",
+  // The Worker source-mapping defect was fixed and deployed; retry only on a newer SHA.
+  "test_authoring_source_mapping_invalid",
   // A generated test can fail because the implementation or test contract
   // changed. Retry once after the repository base advances; never loop on one SHA.
   "isolated_new_test_not_verified_pass",
