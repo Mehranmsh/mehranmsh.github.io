@@ -7,7 +7,8 @@ const dispatcher = readFileSync(".github/workflows/intelligence-github-native-bo
 const autonomy = readFileSync(".github/workflows/intelligence-github-native.yml", "utf8");
 const rules = readFileSync(".github/workflows/quality-checks.yml", "utf8");
 
-test("verifier is manually dispatched with narrow write permissions", () => {
+test("verifier starts automatically for every repair PR and supports controlled dispatch", () => {
+  assert.match(verifier, /pull_request:\s*[\s\S]*types: \[opened, synchronize, reopened, ready_for_review\]/);
   assert.match(verifier, /workflow_dispatch:/);
   assert.match(verifier, /DISPATCH_PR_NUMBER:\s*\$\{\{\s*inputs\.pr_number\s*\}\}/);
   assert.match(verifier, /DISPATCH_EXPECTED_HEAD_SHA:\s*\$\{\{\s*inputs\.expected_head_sha\s*\}\}/);
@@ -53,12 +54,13 @@ test("verifier emits the required check from the configured GitHub Actions integ
   assert.match(verifier, /status: "completed", conclusion/);
 });
 
-test("verifier runs isolated full-SHA tests and never merges automatically", () => {
+test("verifier runs isolated full-SHA tests and merges only after exact identity revalidation", () => {
   assert.match(verifier, /--network none --read-only --cap-drop ALL/);
   assert.match(verifier, /node --test --test-reporter=tap/);
-  assert.match(verifier, /Record successful exact-SHA verification without merging/);
+  assert.match(verifier, /Record successful exact-SHA verification before automatic merge/);
   assert.ok(verifier.includes("p.head?.sha !== process.env.EXPECTED_HEAD_SHA"));
-  assert.doesNotMatch(verifier, /gh pr merge|--auto --squash/);
+  assert.match(verifier, /github\.rest\.pulls\.merge/);
+  assert.match(verifier, /sha: process\.env\.EXPECTED_HEAD_SHA/);
 });
 test("bounded repair is scheduled on main and remains single-run, allowlisted, and verifier-gated", () => {
   assert.match(dispatcher, /schedule:\s*[\s\S]*cron: "40 \* \* \* \*"/);
