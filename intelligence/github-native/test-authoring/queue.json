@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T16:08:19.233Z",
-  "missions": [
-    {
-      "missionId": "evolution-fbef5ccefb181dd3",
-      "backlogId": "test_coverage_c72f4fc068c7",
-      "baseSha": "7bce0f1b9236f89f8923cf4752aa5bb3ee3b6245",
-      "targetPath": "scripts/test_quality_check.py",
-      "objective": "Add focused tests for the observed public contracts of scripts/quality-check.py.",
-      "evidence": "No conventionally paired test file was found for scripts/quality-check.py",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-22T16:07:27.169Z",
-      "updatedAt": "2026-12-22T16:08:19.231Z",
-      "leaseToken": "3860da03-6dae-40f6-a412-e02c1d83e97d",
-      "leaseRunId": "51104961649",
-      "leaseStartedAt": "2026-12-22T16:08:19.231Z",
-      "leaseExpiresAt": "2026-12-22T16:43:19.231Z"
-    }
-  ],
+  "updatedAt": "2026-12-22T16:08:28.328Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -2050,6 +2032,25 @@
         "stderrExcerpt": "pull request create failed: GraphQL: GitHub Actions is not permitted to create or approve pull requests (createPullRequest)"
       },
       "finishedAt": "2026-12-22T16:05:44.498Z"
+    },
+    {
+      "missionId": "evolution-fbef5ccefb181dd3",
+      "backlogId": "test_coverage_c72f4fc068c7",
+      "baseSha": "7bce0f1b9236f89f8923cf4752aa5bb3ee3b6245",
+      "targetPath": "scripts/test_quality_check.py",
+      "objective": "Add focused tests for the observed public contracts of scripts/quality-check.py.",
+      "evidence": "No conventionally paired test file was found for scripts/quality-check.py",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-22T16:07:27.169Z",
+      "updatedAt": "2026-12-22T16:08:28.327Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "stale_base_sha",
+      "finishedAt": "2026-12-22T16:08:28.327Z"
     }
   ]
 }
