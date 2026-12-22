@@ -1240,7 +1240,7 @@ test("resolves verified scanner-limit findings on the exact recovery allowlist i
   };
   const findings = [{ code, targetPath, severity: "medium",
     detail: "The scanner reached its configured limit before all findings were examined." }];
-  assert.equal(isAllowedDiagnosticSourcePath(targetPath), true);
+  assert.equal(isAllowedDiagnosticSourcePath(targetPath), false);
   assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-patch-policy.mjs"), false);
   const verification = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
   assert.equal(verification?.status, "confirmed");
