@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T16:04:21.420Z",
+  "updatedAt": "2026-12-22T16:04:58.705Z",
   "missions": [
     {
       "missionId": "evolution-a4fad455215b02f0",
@@ -10,14 +10,22 @@
       "objective": "Add focused tests for the observed public contracts of scripts/quality-check.py.",
       "evidence": "No conventionally paired test file was found for scripts/quality-check.py",
       "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
+      "status": "queued",
+      "attempts": 1,
       "queuedAt": "2026-12-22T16:03:36.330Z",
-      "updatedAt": "2026-12-22T16:04:21.417Z",
-      "leaseToken": "b2ec5d32-516c-498f-b10b-13365c1cf3e0",
-      "leaseRunId": "51104065180",
-      "leaseStartedAt": "2026-12-22T16:04:21.417Z",
-      "leaseExpiresAt": "2026-12-22T16:39:21.417Z"
+      "updatedAt": "2026-12-22T16:04:58.702Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "test_authoring_pr_creation_deferred",
+      "lastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "stdoutExcerpt": "",
+        "stderrExcerpt": "pull request create failed: GraphQL: GitHub Actions is not permitted to create or approve pull requests (createPullRequest)"
+      }
     }
   ],
   "history": [
