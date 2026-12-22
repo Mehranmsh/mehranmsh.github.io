@@ -333,11 +333,16 @@ export function inspectGeneratedDiffShape(diff, targetPath = "scripts/intelligen
 
 
 
-function testAuthoringSourcePath(targetPath) {
+export function testAuthoringSourcePath(targetPath) {
   if (typeof targetPath !== "string" || !targetPath.startsWith("scripts/")) return null;
   for (const extension of [".mjs", ".cjs", ".js"]) {
     if (targetPath.endsWith(".test" + extension)) return targetPath.slice(0, -(".test" + extension).length) + extension;
     if (targetPath.endsWith(".spec" + extension)) return targetPath.slice(0, -(".spec" + extension).length) + extension;
+  }
+  if (targetPath.startsWith("scripts/test_") && targetPath.endsWith(".py")) {
+    const stem = targetPath.slice("scripts/test_".length, -".py".length);
+    if (!/^[a-z0-9_]+$/.test(stem)) return null;
+    return "scripts/" + stem.replace(/_/g, "-") + ".py";
   }
   return null;
 }
