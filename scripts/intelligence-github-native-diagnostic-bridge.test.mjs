@@ -93,11 +93,27 @@ test("refuses syntax diagnosis when the exact finding-to-path link is missing", 
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
-test("does not enqueue low severity or unscoped findings", () => {
-  assert.equal(buildDiagnosticInspectionTask({ runId: "1", diagnostics: {
-    baseSha: "a".repeat(40), findingGroups: [{ rootCauseKey: "x", maxSeverity: "low",
-      findingCodes: ["minor"], affectedTargets: ["scripts/a.mjs"] }]
-  }}).reason, "no_actionable_path_scoped_finding");
+test("queues low-severity unknown findings when an exact source path is linked, but rejects unscoped findings", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-low-severity-generic-bridge-"));
+  try {
+    process.chdir(root);
+    const code = "minor_runtime_invariant_failed";
+    const targetPath = "scripts/a.mjs";
+    const result = buildDiagnosticInspectionTask({ runId: "1", diagnostics: {
+      baseSha: "a".repeat(40), findingGroups: [{
+        rootCauseKey: "minor_runtime_invariant", maxSeverity: "low",
+        findingCodes: [code], affectedTargets: [targetPath],
+        findingTargets: [{ code, targetPath, severity: "low", detail: "Low-severity source finding." }]
+      }]
+    }});
+    assert.equal(result.queued, true);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.deepEqual(task.payload.paths, [targetPath]);
+    assert.equal(task.payload.diagnostic.severity, "low");
+    assert.deepEqual(task.payload.diagnostic.findingCodes, [code]);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
   assert.equal(buildDiagnosticInspectionTask({ runId: "2", diagnostics: {
     baseSha: "b".repeat(40), findingGroups: [{ rootCauseKey: "html_asset", maxSeverity: "high",
       findingCodes: ["missing_asset"], affectedTargets: ["pages/index.html"] }]

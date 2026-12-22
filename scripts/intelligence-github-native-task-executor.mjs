@@ -635,7 +635,7 @@ export function executeGithubNativeTask(task) {
           task.payload.paths[0] === targetPath
           ? inspected.files.find(file => file.path === targetPath) : null;
         if (candidate && /^[a-z0-9_:-]{1,100}$/.test(String(codes[0] || "")) &&
-            ["critical", "high"].includes(task.payload.diagnostic?.severity)) {
+            ["critical", "high", "medium", "low"].includes(task.payload.diagnostic?.severity)) {
           const source = readFileSync(safeFile(targetPath));
           const sourceSha256 = createHash("sha256").update(source).digest("hex");
           verification = sourceSha256 === candidate.sha256 ? {

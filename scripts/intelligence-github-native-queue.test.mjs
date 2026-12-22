@@ -1027,6 +1027,20 @@ test("unknown path-scoped findings enter the quota-gated generic repair lane", a
   assert.match(result.mission.objective, /custom_runtime_invariant_failed/);
   assert.equal(result.mission.d1_required, false);
   assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
+  const lowFinding = { ...finding, severity: "low", code: "custom_low_severity_issue" };
+  assert.equal(classifyGithubNativeFinding(lowFinding).lane, "generic_ai_assisted");
+  const lowMission = buildGithubNativeSelfRepairMission({
+    baseSha: "a".repeat(40), findings: [lowFinding],
+    diagnosticVerification: {
+      status: "confirmed", base_sha: "a".repeat(40),
+      target_path: lowFinding.targetPath, finding_code: lowFinding.code,
+      verification_method: "same_sha_source_identity", digest: "d".repeat(64),
+      targets: [{ target_path: lowFinding.targetPath, finding_code: lowFinding.code, source_sha256: "e".repeat(64) }]
+    }
+  });
+  assert.equal(lowMission.mission.mode, "bounded_app_repair");
+  assert.equal(lowMission.mission.ai_required, true);
+  assert.equal(isBoundedGithubNativeRepairMission(lowMission.mission), true);
   assert.equal(classifyGithubNativeFinding({
     ...finding, targetPath: "worker.js"
   }).lane, "manual_review");
