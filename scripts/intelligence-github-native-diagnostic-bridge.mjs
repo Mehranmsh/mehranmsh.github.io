@@ -115,6 +115,10 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       isQueueInspectionPath(item.targetPath) &&
       (!extensionPattern || extensionPattern.test(item.targetPath)));
   const candidateGroups = eligibleGroups.filter(group => {
+    // Isolated repair-test failures have a dedicated exact-test reproduction lane.
+    // Avoid enqueueing the same source finding a second time as a generic repair task.
+    if (Array.isArray(group.failureCodes) &&
+        group.failureCodes.includes("isolated_repair_tests_failed")) return false;
     const codes = Array.isArray(group.findingCodes) ? group.findingCodes : [];
     const targets = Array.isArray(group.findingTargets) ? group.findingTargets : [];
     const hasSyntax = codes.includes("critical_source_syntax_invalid") &&
