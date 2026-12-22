@@ -1271,3 +1271,54 @@ test("resolves verified scanner-limit findings on the exact recovery allowlist i
     baseSha, findings: [{ ...findings[0], targetPath: protectedPath }]
   }), null);
 });
+
+
+test("protected syntax and relative-import findings are repairable only through exact same-SHA recovery evidence", async () => {
+  const { createHash } = await import("node:crypto");
+  const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
+  const baseSha = "6".repeat(40);
+  const targetPath = "scripts/intelligence-github-native-queue.mjs";
+  const sourceSha256 = "5".repeat(64);
+  const cases = [
+    {
+      code: "protected_source_syntax_invalid",
+      rootCauseKey: "source_syntax",
+      severity: "high",
+      check: { path: targetPath, passed: false, error_code: null, exit_code: 1,
+        sourceSha256, stderr: "SyntaxError: Unexpected token" }
+    },
+    {
+      code: "protected_relative_import_target_missing",
+      rootCauseKey: "module_resolution",
+      severity: "high",
+      missingSpecifier: "./missing-recovery-module.mjs",
+      check: { path: targetPath, findingCode: "protected_relative_import_target_missing",
+        missingSpecifier: "./missing-recovery-module.mjs", missing: true, passed: true, sourceSha256 }
+    }
+  ];
+  for (const item of cases) {
+    const findingCodes = [item.code];
+    const digest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey: item.rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+      ...(item.missingSpecifier ? { missingSpecifier: item.missingSpecifier } : {})
+    })).digest("hex");
+    const taskResult = { executed: true, status: "completed", result: { success: true, evidence: {
+      baseSha, files: [{ path: targetPath, sha256: sourceSha256 }],
+      diagnostic: { rootCauseKey: item.rootCauseKey, findingCodes, targetPath, digest,
+        ...(item.missingSpecifier ? { missingSpecifier: item.missingSpecifier } : {}) },
+      verification: { status: "confirmed", checks: [item.check] }
+    } } };
+    const findings = [{ code: item.code, targetPath, severity: item.severity,
+      ...(item.missingSpecifier ? { missingSpecifier: item.missingSpecifier } : {}) }];
+    const verification = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+    assert.equal(verification?.status, "confirmed", item.code);
+    assert.equal(verification?.verification_method, "same_sha_source_identity", item.code);
+    const planned = buildGithubNativeSelfRepairMission({
+      baseSha, findings, diagnosticVerification: verification
+    });
+    assert.equal(planned.skipped, false, item.code);
+    assert.equal(planned.mission.scope.patch_lane, "control_plane_recovery", item.code);
+    assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true, item.code);
+  }
+});

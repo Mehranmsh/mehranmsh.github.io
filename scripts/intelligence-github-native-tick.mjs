@@ -1951,6 +1951,28 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
   const code = findingCodes[0];
   const targetPaths = Array.isArray(diagnostic.targetPaths)
     ? diagnostic.targetPaths : [diagnostic.targetPath];
+  if (code === "protected_source_syntax_invalid") {
+    const targetPath = targetPaths.length === 1 ? targetPaths[0] : null;
+    if (typeof targetPath !== "string" || !isAllowedControlPlaneRecoveryTarget(targetPath)) return null;
+    const finding = findings.find(item => item?.code === code &&
+      item?.targetPath === targetPath && ["critical", "high"].includes(String(item?.severity || "").toLowerCase()));
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    const check = verification.checks.find(item =>
+      item?.path === targetPath && item.passed === false &&
+      item.error_code === null && item.exit_code === 1 &&
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspected?.sha256 === item.sourceSha256 &&
+      /(?:(?:SyntaxError|IndentationError|TabError):|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(String(item.stderr || "")));
+    if (!finding || !inspected || !check) return null;
+    const expectedDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+    })).digest("hex");
+    if (diagnostic.digest !== expectedDigest) return null;
+    return { status: "confirmed", verification_method: "same_sha_source_identity",
+      base_sha: baseSha, target_path: targetPath, finding_code: code, digest: diagnostic.digest,
+      targets: [{ target_path: targetPath, finding_code: code, source_sha256: check.sourceSha256 }] };
+  }
   if (code === "critical_source_syntax_invalid") {
     if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
         !isAllowedDiagnosticSourcePath(targetPaths[0])) return null;
@@ -2221,6 +2243,33 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       missing_specifier: diagnostic.missingSpecifier,
       targets: [{ target_path: targetPath, finding_code: code, source_sha256: check.sourceSha256 }] };
   }
+  if (code === "protected_relative_import_target_missing") {
+    const targetPath = targetPaths.length === 1 ? targetPaths[0] : null;
+    if (typeof targetPath !== "string" || !isAllowedControlPlaneRecoveryTarget(targetPath) ||
+        targetPath.split("/").some(part => !part || part === "." || part === "..") ||
+        typeof diagnostic.missingSpecifier !== "string" ||
+        !isSafeRelativeImportSpecifier(diagnostic.missingSpecifier)) return null;
+    const finding = findings.find(item => (item?.code === code || item?.failureCode === code) &&
+      item?.targetPath === targetPath && ["critical", "high"].includes(String(item?.severity || "").toLowerCase()) &&
+      item?.missingSpecifier === diagnostic.missingSpecifier);
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    const check = verification.checks.find(item =>
+      item?.path === targetPath && item.findingCode === code &&
+      item.missingSpecifier === diagnostic.missingSpecifier &&
+      item.missing === true && item.passed === true &&
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspected?.sha256 === item.sourceSha256);
+    const expectedDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+      missingSpecifier: diagnostic.missingSpecifier
+    })).digest("hex");
+    if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
+    return { status: "confirmed", verification_method: "same_sha_source_identity",
+      base_sha: baseSha, target_path: targetPath, finding_code: code, digest: diagnostic.digest,
+      missing_specifier: diagnostic.missingSpecifier,
+      targets: [{ target_path: targetPath, finding_code: code, source_sha256: check.sourceSha256 }] };
+  }
   if (code === "relative_import_target_missing") {
     if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
         !isAllowedDiagnosticSourcePath(targetPaths[0]) ||
@@ -2252,7 +2301,8 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
   const ruleId = ruleByCode[code];
   if (!ruleId) {
     const knownSpecializedCodes = new Set([
-      "critical_source_syntax_invalid", "html_control_accessible_name_missing",
+      "critical_source_syntax_invalid", "protected_source_syntax_invalid",
+      "protected_relative_import_target_missing", "html_control_accessible_name_missing",
       "css_asset_target_missing", "html_media_target_missing",
       "html_script_target_missing", "embedded_html_script_syntax_invalid",
       "repository_json_invalid", "python_relative_import_target_missing",
