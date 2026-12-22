@@ -620,8 +620,8 @@ function validateGeneratedPythonTestContent({ content, sourcePath } = {}) {
     "Path(__file__).parent.joinpath(" + filenameDouble + ")"
   ];
   const hasSourceFilePath = sourcePathExpressions.some(expression => content.includes(expression));
-  const hasUtf8Read = /\\.read_text\\(\\s*encoding\\s*=\\s*(['\"])utf-8\\1\\s*\\)/m.test(content);
-  const hasPathlibImport = /^\\s*(?:import\\s+pathlib\\b|from\\s+pathlib\\s+import\\s+Path\\b)/m.test(content);
+  const hasUtf8Read = /\.read_text\(\s*encoding\s*=\s*(['"])utf-8\1\s*\)/m.test(content);
+  const hasPathlibImport = /^\s*(?:import\s+pathlib\b|from\s+pathlib\s+import\s+Path\b)/m.test(content);
   if (!hasPathlibImport || !hasSourceFilePath || !hasUtf8Read) {
     return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "python_static_source_read_contract_required" } };
   }
