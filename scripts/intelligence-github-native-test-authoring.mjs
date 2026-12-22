@@ -9,6 +9,7 @@ import { dirname, join, sep } from "node:path";
 import { validatePatchProposal, isAllowedInspectionPath, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { generateGithubNativeAIProposal, safeWorkerDiagnostic } from "./intelligence-github-native-ai-transport.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
+import { MAX_TEST_AUTHORING_SOURCE_BYTES } from "./intelligence-patch-generation-service.mjs";
 
 const ROOT = "intelligence/github-native";
 const QUEUE = join(ROOT, "queue");
@@ -417,7 +418,7 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     if (!sourceStat.isFile() || sourceStat.isSymbolicLink() ||
         !realpathSync(sourceAbsolute).startsWith(checkoutRoot + sep)) throw new Error("source_target_must_be_regular_file");
     const sourceContent = readFileSync(sourceAbsolute, "utf8");
-    if (Buffer.byteLength(sourceContent, "utf8") > 64 * 1024) throw new Error("source_target_exceeds_test_authoring_limit");
+    if (Buffer.byteLength(sourceContent, "utf8") > MAX_TEST_AUTHORING_SOURCE_BYTES) throw new Error("source_target_exceeds_test_authoring_limit");
     const targetCheck = validateNewTestTarget(process.cwd(), targetPath);
     if (!targetCheck.ok) throw new Error(targetCheck.code);
 
