@@ -630,7 +630,7 @@ function buildDeterministicPythonStaticSourceTest({ source, sourcePath, targetPa
       "",
       "    def " + methodName + "(self):",
       "        source_text = pathlib.Path(__file__).with_name(" + JSON.stringify(sourceFilename) + ").read_text(encoding='utf-8')",
-      "        self.assertRegex(source_text, " + "r" + JSON.stringify(pattern)
+      "        self.assertRegex(source_text, " + JSON.stringify(pattern)
     );
   }
   const diff = [
