@@ -339,6 +339,22 @@ test("generated Python tests accept double-quoted UTF-8 source reads", () => {
   assert.equal(result.ok, true);
   assert.equal(result.testFramework, "python_unittest");
 });
+test("generated Python tests accept static source paths via with_name and parent joins", () => {
+  const variants = [
+    { importLine: "import pathlib", pathLines: ["        source_text = pathlib.Path(__file__).with_name(\"quality-check.py\").read_text(encoding=\"utf-8\")"] },
+    { importLine: "from pathlib import Path", pathLines: ["        source_path = Path(__file__).resolve().parent / \"quality-check.py\"", "        source_text = source_path.read_text(encoding=\"utf-8\")"] }
+  ];
+  for (const variant of variants) {
+    const content = [variant.importLine, "import unittest", "class TestQualityCheck(unittest.TestCase):", "    def test_source(self):", ...variant.pathLines, "        self.assertIn(\"def main\", source_text)"].join("\n");
+    const result = validateGeneratedTestContent({
+      content,
+      source: "def main():\\n    return 0\\n",
+      sourcePath: "scripts/quality-check.py",
+      targetPath: "scripts/test_quality_check.py"
+    });
+    assert.equal(result.ok, true);
+  }
+});
 test("generated Python tests reject missing unittest, source imports, and unsafe runtimes", () => {
   const base = [
     "import pathlib",
