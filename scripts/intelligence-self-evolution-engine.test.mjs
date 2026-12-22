@@ -39,7 +39,7 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
     const report = buildIntelligenceSelfEvolutionAssessment({ root });
     assert.equal(report.mode, "read_only_self_evolution_assessment");
     assert.equal(report.summary.missingCoreComponents, 0);
-    assert.equal(report.summary.sourceFiles, 6);
+    assert.equal(report.summary.sourceFiles, 7);
     assert.ok(report.capabilities.orchestration >= 1);
     assert.ok(report.backlog.some(item => item.evidence.includes("scripts/intelligence-new-capability.mjs")));
     assert.ok(report.backlog.some(item => item.targetPath === "scripts/intelligence-new-capability.test.mjs" && item.sourceHasExports === true));
