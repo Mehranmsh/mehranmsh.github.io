@@ -111,6 +111,19 @@ test("accepts only explicitly scoped test-authoring missions", () => {
   assert.equal(isBoundedTestAuthoringMission({ ...mission, status: "awaiting_merge" }), false);
   assert.equal(isBoundedTestAuthoringMission({ ...mission, scope: { ...mission.scope, source_target_path: "scripts/other.mjs" } }), false);
   assert.equal(isBoundedTestAuthoringMission({ ...mission, scope: { ...mission.scope, source_target_path: "scripts/intelligence-agent.mjs", test_target_path: "scripts/intelligence-agent.test.mjs" } }), true);
+  const pythonMission = {
+    ...mission,
+    scope: {
+      ...mission.scope,
+      test_target_path: "scripts/test_import_additional_instruments.py",
+      source_target_path: "scripts/import-additional-instruments.py"
+    }
+  };
+  assert.equal(isBoundedTestAuthoringMission(pythonMission), true);
+  assert.equal(isBoundedTestAuthoringMission({
+    ...pythonMission,
+    scope: { ...pythonMission.scope, source_target_path: "scripts/import-recorded-instruments.py" }
+  }), false);
 });
 
 
