@@ -6,7 +6,8 @@ import { buildCreateFileResponseSchema, buildPatchGenerationResponseSchema } fro
 import { generateGithubNativePatchProposal } from "./scripts/intelligence-github-native-patch-generation.mjs";
 import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";
 import { selectDeterministicRepairRuleForObjective } from "./scripts/intelligence-repair-routing.mjs";
-import { isAllowedPatchPath, isAllowedTestAuthoringTarget, isAllowedControlPlaneRecoveryTarget, isAllowedInspectionPath, normalizeInspectionPaths } from "./scripts/intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedTestAuthoringTarget, isAllowedInspectionPath, normalizeInspectionPaths } from "./scripts/intelligence-patch-policy.mjs";
+import { isAllowedControlPlaneRecoveryTarget } from "./scripts/intelligence-patch-policy.mjs";
 import { validatePrivateIntelligenceMission, classifyPrivateIntelligenceMission, resolvePrivateIntelligenceInspectionPaths } from "./scripts/intelligence-inbox-schema.mjs";
 import { selectMemoryContext } from "./scripts/intelligence-memory-ranking.mjs";
 // Shared owner-scoped feedback analysis; Worker persists proposals but never applies them.
