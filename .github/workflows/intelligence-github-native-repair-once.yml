@@ -100,6 +100,7 @@ jobs:
         if: steps.mission.outputs.eligible == 'true'
         env:
           MEHRAN_AGENT_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
+          GH_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
         run: |
           set -euo pipefail
