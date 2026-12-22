@@ -11,7 +11,7 @@ test("verifier starts automatically for every repair PR and supports controlled 
   assert.match(verifier, /pull_request:\s*[\s\S]*types: \[opened, synchronize, reopened, ready_for_review\]/);
   assert.match(verifier, /workflow_dispatch:/);
   assert.match(verifier, /DISPATCH_PR_NUMBER:\s*\$\{\{\s*inputs\.pr_number\s*\|\|\s*github\.event\.pull_request\.number\s*\}\}/);
-  assert.match(verifier, /DISPATCH_EXPECTED_HEAD_SHA:\s*\$\{\{\s*inputs\.expected_head_sha\s*\}\}/);
+  assert.match(verifier, /DISPATCH_EXPECTED_HEAD_SHA:\s*\$\{\{\s*inputs\.expected_head_sha\s*\|\|\s*github\.event\.pull_request\.head\.sha\s*\}\}/);
   assert.match(verifier, /Number\(process\.env\.DISPATCH_PR_NUMBER\)/);
   assert.match(verifier, /String\(process\.env\.DISPATCH_EXPECTED_HEAD_SHA\s*\|\|\s*""\)\.trim\(\)\.toLowerCase\(\)/);
   assert.doesNotMatch(verifier, /context\.payload\.inputs/);
