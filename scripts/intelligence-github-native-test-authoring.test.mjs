@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { MAX_TEST_AUTHORING_SOURCE_BYTES } from "./intelligence-patch-generation-service.mjs";
 import { join } from "node:path";
 import {
   applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission,
@@ -18,6 +19,11 @@ const diff = [
   "+test(\"example contract\", () => assert.equal(1, 1));", ""
 ].join("\n");
 
+
+test("test-authoring source ceiling covers the largest first-party Python source", () => {
+  assert.equal(MAX_TEST_AUTHORING_SOURCE_BYTES, 512 * 1024);
+  assert.ok(MAX_TEST_AUTHORING_SOURCE_BYTES > 264916);
+});
 
 test("preserves bounded failure evidence while redacting credentials", () => {
   const evidence = buildSafeIsolatedTestFailureEvidence({
