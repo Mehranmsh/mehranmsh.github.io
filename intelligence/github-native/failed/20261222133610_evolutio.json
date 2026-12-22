@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "id": "evolution-860d4c67ae8ac594",
+  "backlog_id": "test_coverage_c72f4fc068c7",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-22T13:36:10.881Z",
+  "base_sha": "8ca42b72e615e90552fec0031fd75b062c506f69",
+  "objective": "Add focused tests for the observed public contracts of scripts/quality-check.py.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_correction_version": "failure-evidence-v2",
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/quality-check.py",
+    "test_target_path": "scripts/test_quality_check.py",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-860d4c67ae8ac594",
+    "backlog_id": "test_coverage_c72f4fc068c7",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "generated_test_contract_invalid",
+    "provider_diagnostic": {
+      "stage": "generated_test_contract",
+      "reason": "node_test_import_missing_or_invalid"
+    },
+    "started_at": "2026-12-22T13:36:31.212Z",
+    "finished_at": "2026-12-22T13:36:54.599Z"
+  }
+}
