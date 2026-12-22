@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { verifyPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
 import { getPrivatePatchArtifactPath } from "./intelligence-private-patch-store.mjs";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedControlPlaneRecoveryTarget } from "./intelligence-patch-policy.mjs";
 import { sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provider-diagnostics.mjs";
 
 const ENDPOINT = "/agent/v1/github-native/patch-proposals/generate";
@@ -66,7 +66,7 @@ export function buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, 
     objective: String(objective || "").trim(),
     targetPaths,
     attempt: safeAttempt,
-    ...(lane === "test_authoring" ? { lane } : {}),
+    ...(lane !== "repair" ? { lane } : {}),
     ...(createFileEvidence ? { createFileEvidence } : {})
   };
   const identity = JSON.stringify(identityInput);
@@ -138,7 +138,8 @@ export async function generateGithubNativeAIProposal({
   if (!/^[a-f0-9]{40}$/.test(String(baseSha || "")) ||
       typeof objective !== "string" || objective.trim().length < 12 || objective.length > 800 ||
       !Array.isArray(targetPaths) || targetPaths.length !== 1 ||
-      !["repair", "test_authoring"].includes(lane) ||
+      !["repair", "test_authoring", "control_plane_recovery"].includes(lane) ||
+      (lane === "control_plane_recovery" && !isAllowedControlPlaneRecoveryTarget(targetPaths[0])) ||
       (createFileEvidence !== undefined && !["html_script_target_missing", "css_asset_target_missing"].includes(findingCode)) ||
       (createFileEvidence !== undefined && (!createFileEvidence || typeof createFileEvidence !== "object" ||
         Array.isArray(createFileEvidence) ||
@@ -193,7 +194,7 @@ export async function generateGithubNativeAIProposal({
         "Content-Type": "application/json",
         Authorization: "Bearer " + token
       },
-      body: JSON.stringify({ baseSha, ...(lane === "test_authoring" ? { lane } : {}), requestId, objective: objective.trim(), targetPath: targetPaths[0], ...(createFileEvidence ? { createFileEvidence } : {}) }),
+      body: JSON.stringify({ baseSha, ...(lane !== "repair" ? { lane } : {}), requestId, objective: objective.trim(), targetPath: targetPaths[0], ...(createFileEvidence ? { createFileEvidence } : {}) }),
       signal
     });
   } catch (error) {
