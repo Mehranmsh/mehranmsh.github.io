@@ -462,8 +462,8 @@ test("authenticated Worker generation path accepts only the explicit one-file co
             "--- a/" + targetPath,
             "+++ b/" + targetPath,
             "@@ -1,1 +1,1 @@",
-            "+export const recoveryFlag = true;",
             "-export const recoveryFlag = false;",
+            "+export const recoveryFlag = true;",
             ""
           ].join("\\n")
         })
