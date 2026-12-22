@@ -276,6 +276,7 @@ jobs:
 
       - name: Drain all eligible repair missions and open verified PRs
         env:
+          GH_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
           MEHRAN_WORKER_BASE_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
         run: |
@@ -298,6 +299,7 @@ jobs:
       - name: Execute one bounded test-authoring mission
         if: always() && steps.checkout_main.outcome == 'success' && steps.self_evolution.outcome == 'success' && steps.restore_queue_state.outcome == 'success' && steps.enqueue_self_evolution.outcome == 'success' && steps.build_repair_image.outcome == 'success' && steps.certify_lanes.outcome == 'success'
         env:
+          GH_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
           MEHRAN_WORKER_BASE_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
         run: |
