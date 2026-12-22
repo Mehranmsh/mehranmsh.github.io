@@ -1080,7 +1080,8 @@ test("retries a durable Python source-mapping failure once after the Worker fix 
       status: "failed",
       baseSha: "a".repeat(40),
       queueLastError: "test_authoring_source_mapping_invalid",
-      queueAttempts: 0
+      queueAttempts: 0,
+      ai_request_attempt: 1
     };
     writeFileSync(
       "intelligence/self-evolution/missions.json",
@@ -1091,7 +1092,7 @@ test("retries a durable Python source-mapping failure once after the Worker fix 
       JSON.stringify({
         backlog_id: backlogId,
         base_sha: "a".repeat(40),
-        ai_request_attempt: 0,
+        ai_request_attempt: 1,
         outcome: { error: "test_authoring_source_mapping_invalid" }
       })
     );
@@ -1109,7 +1110,7 @@ test("retries a durable Python source-mapping failure once after the Worker fix 
     writeFileSync(
       "intelligence/self-evolution/missions.json",
       JSON.stringify({ schemaVersion: 1, missions: [{
-        ...failedMission, baseSha: "b".repeat(40), queueAttempts: 1
+        ...failedMission, baseSha: "b".repeat(40), queueAttempts: 1, ai_request_attempt: 2
       }] })
     );
     rmSync(join("intelligence/github-native/queue", savedName), { force: true });
