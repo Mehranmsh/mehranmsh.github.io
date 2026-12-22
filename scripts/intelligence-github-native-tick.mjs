@@ -983,10 +983,10 @@ export function findSingleTrailingWhitespaceLines(sourceFiles, readSource = path
 /** True only for application source files eligible for diagnostic repair routing. */
 export function isAllowedDiagnosticSourcePath(path) {
   // Keep diagnosis and repair admission aligned: every source accepted here
-  // must also have an isolated validator and pass the central patch allowlist.
+  // must have an isolated validator and pass either the ordinary or exact recovery allowlist.
   return typeof path === "string" &&
     /\.(?:mjs|js|cjs|py)$/i.test(path) &&
-    isAllowedAIPatchTarget(path);
+    (isAllowedAIPatchTarget(path) || isAllowedControlPlaneRecoveryTarget(path));
 }
 
 /** Import diagnostics cover every scanned application source; repair eligibility stays separate. */

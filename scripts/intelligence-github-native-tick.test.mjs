@@ -100,6 +100,7 @@ test("confirms exact-path deterministic findings only with same-SHA rule evidenc
 test("resolves exact same-SHA CSS @import evidence into a runner-eligible create-file mission", async () => {
   const { createHash } = await import("node:crypto");
   const { resolveConfirmedGithubNativeDiagnostic } = await import("./intelligence-github-native-tick.mjs");
+  const { isAllowedDiagnosticSourcePath } = await import("./intelligence-github-native-tick.mjs");
   const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
   const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
   const baseSha = "f".repeat(40);
@@ -135,6 +136,7 @@ test("resolves exact same-SHA CSS @import evidence into a runner-eligible create
     referencedTargetPath, referenceSource, referenceKind: "import",
     referenceIndex: 2, detail: "missing exact local CSS import"
   }];
+  assert.equal(isAllowedDiagnosticSourcePath(targetPath), true);
   const verification = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
   assert.equal(verification?.status, "confirmed");
   assert.equal(verification?.reference_kind, "import");
