@@ -1,13 +1,25 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, generateCreateFileArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff, validateGeneratedTestContent, buildNewTestFilePrompt, ensureStaticSourceReadContract } from "./intelligence-patch-generation-service.mjs";
+import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, generateCreateFileArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff, validateGeneratedTestContent, buildNewTestFilePrompt, ensureStaticSourceReadContract, testAuthoringSourcePath } from "./intelligence-patch-generation-service.mjs";
 import { buildPatchGenerationPrompt, MAX_PATCH_GENERATION_INPUT_CHARS, PATCH_GENERATION_POLICY } from "./intelligence-patch-generation.mjs";
 import { planIntelligenceAIBudget } from "./intelligence-ai-budget-policy.mjs";
 
 const baseSha = "a".repeat(40);
 const currentSha = "b".repeat(40);
 const env = { AI: { run: async () => { throw new Error("AI must not run in lookup tests"); } } };
+
+test("test-authoring source mapping supports Python targets and preserves JavaScript mappings", () => {
+  assert.equal(testAuthoringSourcePath("scripts/example.test.mjs"), "scripts/example.mjs");
+  assert.equal(testAuthoringSourcePath("scripts/example.spec.cjs"), "scripts/example.cjs");
+  assert.equal(testAuthoringSourcePath("scripts/example.test.js"), "scripts/example.js");
+  assert.equal(testAuthoringSourcePath("scripts/test_import_vocalset.py"), "scripts/import-vocalset.py");
+  assert.equal(testAuthoringSourcePath("scripts/test_import_additional_instruments.py"), "scripts/import-additional-instruments.py");
+  assert.equal(testAuthoringSourcePath("scripts/test_example_2.py"), "scripts/example-2.py");
+  assert.equal(testAuthoringSourcePath("scripts/test_Invalid-name.py"), null);
+  assert.equal(testAuthoringSourcePath("src/test_example.py"), null);
+  assert.equal(testAuthoringSourcePath("scripts/example.py"), null);
+});
 
 test("Workers AI JSON Mode object responses are normalized into JSON text", () => {
   const payload = { summary: "Add a regression test", diff: "--- a/file\n+++ b/file\n" };
