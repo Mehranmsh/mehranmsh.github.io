@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T11:59:41.402Z",
-  "missions": [
-    {
-      "missionId": "evolution-ed2171f3b926c193",
-      "backlogId": "test_coverage_0a4ad60e2144",
-      "baseSha": "060b4532da0fd213f82f83d99a6c40953994feeb",
-      "targetPath": "scripts/test_import_additional_instruments.py",
-      "objective": "Add focused tests for the observed public contracts of scripts/import-additional-instruments.py.",
-      "evidence": "No conventionally paired test file was found for scripts/import-additional-instruments.py",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-22T11:58:57.737Z",
-      "updatedAt": "2026-12-22T11:59:41.399Z",
-      "leaseToken": "1b5e5b8d-5592-4ad9-8bd8-938db90bbfaf",
-      "leaseRunId": "51051732894",
-      "leaseStartedAt": "2026-12-22T11:59:41.399Z",
-      "leaseExpiresAt": "2026-12-22T12:34:41.399Z"
-    }
-  ],
+  "updatedAt": "2026-12-22T11:59:50.289Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -1734,6 +1716,25 @@
         "stderrExcerpt": "pull request create failed: GraphQL: GitHub Actions is not permitted to create or approve pull requests (createPullRequest)"
       },
       "finishedAt": "2026-12-21T23:09:22.571Z"
+    },
+    {
+      "missionId": "evolution-ed2171f3b926c193",
+      "backlogId": "test_coverage_0a4ad60e2144",
+      "baseSha": "060b4532da0fd213f82f83d99a6c40953994feeb",
+      "targetPath": "scripts/test_import_additional_instruments.py",
+      "objective": "Add focused tests for the observed public contracts of scripts/import-additional-instruments.py.",
+      "evidence": "No conventionally paired test file was found for scripts/import-additional-instruments.py",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-22T11:58:57.737Z",
+      "updatedAt": "2026-12-22T11:59:50.287Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "test_authoring_source_mapping_invalid",
+      "finishedAt": "2026-12-22T11:59:50.287Z"
     }
   ]
 }
