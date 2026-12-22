@@ -204,19 +204,21 @@ jobs:
           EXPECTED_CHANGED_PATHS: ${{ steps.create_check.outputs.expected_changed_paths }}
         run: |
           set -euo pipefail
-          PR_JSON="$(gh pr view "$PR_NUMBER" --repo "${GITHUB_REPOSITORY}" --json state,baseRefName,headRefName,headRefOid,headRepository,author,files)"
+          PR_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"
+          FILES_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files?per_page=100")"
           node -e '
             const p = JSON.parse(process.argv[1]);
+            const files = JSON.parse(process.argv[2]);
             const expectedPaths = JSON.parse(process.env.EXPECTED_CHANGED_PATHS || "[]").sort();
-            const actualPaths = Array.isArray(p.files) ? p.files.map(file => file.path).sort() : [];
-            if (p.state !== "OPEN" || p.baseRefName !== "main" ||
-                p.headRefName !== process.env.EXPECTED_HEAD_BRANCH ||
-                p.headRefOid !== process.env.EXPECTED_HEAD_SHA ||
-                p.headRepository?.nameWithOwner !== process.env.EXPECTED_HEAD_REPOSITORY ||
-                p.author?.login !== process.env.EXPECTED_AUTHOR ||
+            const actualPaths = Array.isArray(files) ? files.map(file => file.filename).sort() : [];
+            if (p.state !== "open" || p.base?.ref !== "main" ||
+                p.head?.ref !== process.env.EXPECTED_HEAD_BRANCH ||
+                p.head?.sha !== process.env.EXPECTED_HEAD_SHA ||
+                p.head?.repo?.full_name !== process.env.EXPECTED_HEAD_REPOSITORY ||
+                p.user?.login !== process.env.EXPECTED_AUTHOR ||
                 expectedPaths.length < 1 || actualPaths.length !== expectedPaths.length ||
                 actualPaths.some((path, index) => path !== expectedPaths[index])) {
               throw new Error("PR identity or changed paths altered during verification; verified status not recorded");
             }
-          ' "$PR_JSON"
+          ' "$PR_JSON" "$FILES_JSON"
           echo "Exact SHA verified; merge intentionally not performed."

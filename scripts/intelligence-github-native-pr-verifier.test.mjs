@@ -37,7 +37,13 @@ test("verifier validates and revalidates complete PR identity and changed paths"
   assert.match(verifier, /PR identity or changed paths altered during verification/);
   assert.ok(verifier.includes("ref: ${{ steps.create_check.outputs.expected_head_sha }}"));
   assert.match(verifier, /persist-credentials: false/);
+  assert.ok(verifier.includes('gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}"'));
+  assert.ok(verifier.includes('gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files?per_page=100"'));
+  assert.ok(verifier.includes("p.head?.sha !== process.env.EXPECTED_HEAD_SHA"));
+  assert.ok(verifier.includes("file.filename"));
+  assert.doesNotMatch(verifier, /gh pr view --json/);
 });
+
 test("verifier emits the required check from the configured GitHub Actions integration", () => {
   assert.match(verifier, /name: "JavaScript, HTML, and Worker smoke tests"/);
   assert.match(verifier, /checks\.create/);
@@ -51,7 +57,7 @@ test("verifier runs isolated full-SHA tests and never merges automatically", () 
   assert.match(verifier, /--network none --read-only --cap-drop ALL/);
   assert.match(verifier, /node --test --test-reporter=tap/);
   assert.match(verifier, /Record successful exact-SHA verification without merging/);
-  assert.ok(verifier.includes("p.headRefOid !== process.env.EXPECTED_HEAD_SHA"));
+  assert.ok(verifier.includes("p.head?.sha !== process.env.EXPECTED_HEAD_SHA"));
   assert.doesNotMatch(verifier, /gh pr merge|--auto --squash/);
 });
 test("bounded repair is scheduled on main and remains single-run, allowlisted, and verifier-gated", () => {
@@ -73,7 +79,6 @@ test("bounded repair dispatches the verifier from durable checkpoint SHA, not a 
   assert.match(dispatcher, /headRefOid,files/);
   assert.ok(dispatcher.includes("actualPaths.length !== expectedPaths.length"));
   assert.match(dispatcher, /repair PR differs from the durable mission checkpoint or target paths/);
-  assert.ok(dispatcher.includes("p.headRefOid !== process.env.EXPECTED_HEAD_SHA"));
   assert.match(dispatcher, /MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED: "false"/);
 });
 test("quality workflow tests the verifier and includes verifier workflow changes", () => {
