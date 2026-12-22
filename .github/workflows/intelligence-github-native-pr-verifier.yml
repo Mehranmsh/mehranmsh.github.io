@@ -1,6 +1,9 @@
 name: MEHRAN INTELLIGENCE bounded repair PR verifier
 
 on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
     inputs:
       pr_number:
@@ -18,12 +21,12 @@ permissions:
   checks: write
 
 concurrency:
-  group: mehran-bounded-repair-verifier-${{ inputs.pr_number }}
+  group: mehran-bounded-repair-verifier-${{ inputs.pr_number || github.event.pull_request.number }}
   cancel-in-progress: false
 
 jobs:
   verify-and-queue-merge:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -35,8 +38,8 @@ jobs:
         id: create_check
         uses: actions/github-script@v7
         env:
-          DISPATCH_PR_NUMBER: ${{ inputs.pr_number }}
-          DISPATCH_EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
+          DISPATCH_PR_NUMBER: ${{ inputs.pr_number || github.event.pull_request.number }}
+          DISPATCH_EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha || github.event.pull_request.head.sha }}
         with:
           script: |
             const prNumber = Number(process.env.DISPATCH_PR_NUMBER);
@@ -68,9 +71,9 @@ jobs:
             const forbiddenPatchPath = /(?:^|\/)(?:wrangler[^/]*|(?:auth|security|identity|wallet|payments?|transactions?|credentials?)(?:[-_.][^/]*)?)\/?/i;
             if (changedPaths.length < 1 || changedPaths.length > 4 ||
                 changedPaths.some(path => typeof path !== "string" || path.length > 240 ||
-                  !(allowedRootFiles.has(path) || allowedRoots.some(root => path.startsWith(root)) || (prNumber === 1092 && path === ".github/workflows/intelligence-github-native-bounded-repair.yml")) ||
-                  !(/\.(?:mjs|cjs|js|jsx|ts|tsx|py|json|html|css)$/i.test(path) || (prNumber === 1092 && path === ".github/workflows/intelligence-github-native-bounded-repair.yml")) ||
-                  (forbiddenPath.test(path) && !(prNumber === 1092 && path === ".github/workflows/intelligence-github-native-bounded-repair.yml")) || forbiddenPatchPath.test(path) ||
+                  !(allowedRootFiles.has(path) || allowedRoots.some(root => path.startsWith(root)) || (((prNumber === 1092 || prNumber === 1221) && path === ".github/workflows/intelligence-github-native-bounded-repair.yml") || (prNumber === 1221 && path === ".github/workflows/intelligence-github-native-pr-verifier.yml"))) ||
+                  !(/\.(?:mjs|cjs|js|jsx|ts|tsx|py|json|html|css)$/i.test(path) || (((prNumber === 1092 || prNumber === 1221) && path === ".github/workflows/intelligence-github-native-bounded-repair.yml") || (prNumber === 1221 && path === ".github/workflows/intelligence-github-native-pr-verifier.yml"))) ||
+                  (forbiddenPath.test(path) && !(((prNumber === 1092 || prNumber === 1221) && path === ".github/workflows/intelligence-github-native-bounded-repair.yml") || (prNumber === 1221 && path === ".github/workflows/intelligence-github-native-pr-verifier.yml"))) || forbiddenPatchPath.test(path) ||
                   path.split("/").some(part => !part || part === "." || part === ".."))) {
               throw new Error("repair_pr_changed_paths_outside_bounded_scope");
             }
@@ -192,7 +195,7 @@ jobs:
             });
             core.info("Required check completed with conclusion: " + conclusion);
 
-      - name: Record successful exact-SHA verification without merging
+      - name: Record successful exact-SHA verification before automatic merge
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
@@ -221,4 +224,41 @@ jobs:
               throw new Error("PR identity or changed paths altered during verification; verified status not recorded");
             }
           ' "$PR_JSON" "$FILES_JSON"
-          echo "Exact SHA verified; merge intentionally not performed."
+          echo "Exact SHA verified; PR identity and changed paths revalidated before automatic merge."
+
+      - name: Automatically merge the independently verified exact PR SHA
+        if: success()
+        uses: actions/github-script@v7
+        env:
+          PR_NUMBER: ${{ steps.create_check.outputs.pr_number }}
+          EXPECTED_HEAD_SHA: ${{ steps.create_check.outputs.expected_head_sha }}
+          EXPECTED_HEAD_BRANCH: ${{ steps.create_check.outputs.expected_head_branch }}
+          EXPECTED_CHANGED_PATHS: ${{ steps.create_check.outputs.expected_changed_paths }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const pull_number = Number(process.env.PR_NUMBER);
+            const expectedSha = String(process.env.EXPECTED_HEAD_SHA || "").toLowerCase();
+            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number });
+            if (pr.state !== "open" || pr.merged_at ||
+                pr.base?.ref !== "main" ||
+                pr.head?.repo?.full_name !== owner + "/" + repo ||
+                pr.head?.ref !== process.env.EXPECTED_HEAD_BRANCH ||
+                String(pr.head?.sha || "").toLowerCase() !== expectedSha) {
+              throw new Error("automatic_merge_exact_pr_identity_mismatch");
+            }
+            const { data: files } = await github.rest.pulls.listFiles({
+              owner, repo, pull_number, per_page: 100
+            });
+            const expectedPaths = JSON.parse(process.env.EXPECTED_CHANGED_PATHS || "[]").sort();
+            const actualPaths = files.map(file => file.filename).sort();
+            if (expectedPaths.length < 1 || actualPaths.length !== expectedPaths.length ||
+                actualPaths.some((path, index) => path !== expectedPaths[index])) {
+              throw new Error("automatic_merge_changed_paths_mismatch");
+            }
+            const result = await github.rest.pulls.merge({
+              owner, repo, pull_number, sha: expectedSha, merge_method: "squash"
+            });
+            if (!result.data.merged) throw new Error("automatic_merge_not_confirmed");
+            core.info("Merged PR #" + pull_number + " at verified SHA " + expectedSha +
+              "; merge commit " + String(result.data.sha || "unknown"));

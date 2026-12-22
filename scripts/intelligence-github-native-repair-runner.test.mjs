@@ -27,6 +27,7 @@ import {
   reconcileAwaitingMergeMissions,
   buildGithubNativeRepairRunnerResult,
   isCompletedGithubNativeRepairOutcome,
+  shouldContinueGithubNativeRepairQueue,
   hasQueuedGithubNativeRepairMission,
   validateRepairCommitEvidence,
   shouldUseGithubNativeRepairAI
@@ -1638,4 +1639,29 @@ test("control-plane recovery missions require one exact allowlisted target and s
   wrongTarget.diagnostic_verification.targets[0].target_path = "scripts/intelligence-patch-policy.mjs";
   wrongTarget.findings[0].targetPath = "scripts/intelligence-patch-policy.mjs";
   assert.equal(isBoundedGithubNativeRepairMission(wrongTarget), false);
+});
+
+
+test("continues the durable repair queue after terminal failures but not deferred retries", () => {
+  assert.equal(shouldContinueGithubNativeRepairQueue({
+    completedCount: 1, maxMissions: 1, hasQueued: true
+  }), true);
+  assert.equal(shouldContinueGithubNativeRepairQueue({
+    completedCount: 0, maxMissions: 1,
+    terminalOutcome: { success: false, error: "patch_validation_failed" },
+    hasQueued: true
+  }), true);
+  assert.equal(shouldContinueGithubNativeRepairQueue({
+    completedCount: 0, maxMissions: 1,
+    terminalOutcome: { success: false, deferred: true, queued: true },
+    hasQueued: true
+  }), false);
+  assert.equal(shouldContinueGithubNativeRepairQueue({
+    completedCount: 0, maxMissions: 1,
+    terminalOutcome: { success: false, queued: true },
+    hasQueued: true
+  }), false);
+  assert.equal(shouldContinueGithubNativeRepairQueue({
+    completedCount: 1, maxMissions: 1, hasQueued: false
+  }), false);
 });
