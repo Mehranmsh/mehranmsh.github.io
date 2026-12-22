@@ -339,6 +339,60 @@ test("generated Python tests accept double-quoted UTF-8 source reads", () => {
   assert.equal(result.ok, true);
   assert.equal(result.testFramework, "python_unittest");
 });
+test("Python test authoring falls back to deterministic static source assertions when model output violates the contract", async () => {
+  const targetPath = "scripts/test_example.py";
+  const sourcePath = "scripts/example.py";
+  const source = "def main():\n    return 0\n\nclass Runner:\n    pass\n";
+  const invalidDiff = [
+    "--- a/" + targetPath,
+    "+++ b/" + targetPath,
+    "@@ -0,0 +1,4 @@",
+    "+import unittest",
+    "+class TestExample(unittest.TestCase):",
+    "+    def test_source(self):",
+    "+        self.assertTrue(True)",
+    ""
+  ].join("\n");
+  let aiCalls = 0;
+  const result = await generatePatchArtifact({
+    env: null,
+    baseSha,
+    targetPath,
+    objective: "Add focused static source contract tests for the Python implementation",
+    allowTestAuthoring: true,
+    allowAiFallback: true,
+    runAI: async () => {
+      aiCalls++;
+      return {
+        ok: true,
+        text: JSON.stringify({ summary: "Add Python tests", diff: invalidDiff }),
+        model: "test-model",
+        provider: "test"
+      };
+    },
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.endsWith("/" + sourcePath)) return new Response(source, { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true, result.code);
+  assert.equal(aiCalls, 1);
+  assert.equal(result.validation.testContentContract.deterministicStaticFallbackApplied, true);
+  assert.equal(result.validation.testContentContract.modelContractFailureReason,
+    "python_static_source_read_contract_required");
+  assert.match(result.artifact.diff, /pathlib\.Path\(__file__\)\.with_name\("example\.py"\)\.read_text/);
+  assert.match(result.artifact.diff, /test_source_declares_main/);
+  assert.match(result.artifact.diff, /test_source_declares_Runner/);
+  assert.doesNotMatch(result.artifact.diff, /import example|from example/);
+});
+
 test("generated Python tests reject missing unittest, source imports, and unsafe runtimes", () => {
   const base = [
     "import pathlib",
