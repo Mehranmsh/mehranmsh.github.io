@@ -191,6 +191,15 @@ test("queued test-authoring missions do not block bounded repair intake", () => 
     }
   };
   assert.equal(isBlockingGithubNativeRepairWorkPackage({ mission: testMission }), false);
+  const pythonMission = {
+    ...testMission,
+    scope: {
+      ...testMission.scope,
+      source_target_path: "scripts/import-vocalset.py",
+      test_target_path: "scripts/test_import_vocalset.py"
+    }
+  };
+  assert.equal(isBlockingGithubNativeRepairWorkPackage({ mission: pythonMission }), false);
   // Test authoring reads protected production sources but writes only the
   // separately allowlisted test target. Such missions must not block repair intake.
   for (const sourcePath of ["scripts/intelligence-ai-quota.mjs", "scripts/intelligence-agent.mjs"]) {
