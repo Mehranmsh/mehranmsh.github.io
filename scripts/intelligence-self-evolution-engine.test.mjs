@@ -19,6 +19,8 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
       "scripts/test-intelligence-helper.mjs",
       "scripts/test-staging-ui.py",
       "scripts/intelligence-covered.mjs",
+      "scripts/example-module.py",
+      "scripts/test_example_module.py",
       "scripts/aggregate-contract.test.mjs",
       ".github/workflows/intelligence-github-native-pr-verifier.yml",
       ".github/workflows/intelligence-github-native-bounded-repair.yml",
@@ -43,6 +45,7 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
     assert.ok(report.backlog.some(item => item.targetPath === "scripts/intelligence-new-capability.test.mjs" && item.sourceHasExports === true));
     assert.ok(report.backlog.some(item => item.sourcePath === "scripts/intelligence-agent.mjs" && item.sourceHasExports === false));
     assert.equal(report.backlog.some(item => item.sourcePath === "scripts/intelligence-covered.mjs"), false);
+    assert.equal(report.backlog.some(item => item.sourcePath === "scripts/example-module.py"), false);
     assert.equal(report.backlog.some(item => item.sourcePath.startsWith("scripts/test-")), false);
     assert.equal(report.guardrails.sourceMutation, false);
     assert.equal(report.guardrails.secretAccess, false);
