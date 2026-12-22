@@ -605,8 +605,10 @@ function validateGeneratedPythonTestContent({ content, sourcePath } = {}) {
   if (!/^\s+def\s+test_[A-Za-z0-9_]+\s*\(\s*self\s*\)\s*:/m.test(content)) {
     return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "python_unittest_test_method_missing" } };
   }
-  const expectedRead = "pathlib.Path(__file__).with_name(" + JSON.stringify(sourceFilename) + ").read_text(encoding='utf-8')";
-  if (!content.includes(expectedRead)) {
+  const expectedReadPrefix = "pathlib.Path(__file__).with_name(" + JSON.stringify(sourceFilename) + ").read_text(encoding=";
+  const hasExpectedRead = content.includes(expectedReadPrefix + "'utf-8')") ||
+    content.includes(expectedReadPrefix + "\"utf-8\")");
+  if (!hasExpectedRead) {
     return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "python_static_source_read_contract_required" } };
   }
   const sourceImport = new RegExp("^\\s*(?:from\\s+" + sourceModuleName + "\\s+import|import\\s+" + sourceModuleName + "(?:\\s|$))", "m");
