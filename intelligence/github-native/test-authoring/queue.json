@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T14:14:05.067Z",
+  "updatedAt": "2026-12-22T14:14:48.257Z",
   "missions": [
     {
       "missionId": "evolution-ba00dcbdd9cbd280",
@@ -10,14 +10,22 @@
       "objective": "Add focused tests for the observed public contracts of scripts/browser-smoke.py.",
       "evidence": "No conventionally paired test file was found for scripts/browser-smoke.py",
       "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
+      "status": "queued",
+      "attempts": 1,
       "queuedAt": "2026-12-22T14:13:26.059Z",
-      "updatedAt": "2026-12-22T14:14:05.065Z",
-      "leaseToken": "7788096a-f6ef-49b9-9554-412c9215f08b",
-      "leaseRunId": "51079112580",
-      "leaseStartedAt": "2026-12-22T14:14:05.065Z",
-      "leaseExpiresAt": "2026-12-22T14:49:05.065Z"
+      "updatedAt": "2026-12-22T14:14:48.254Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "test_authoring_pr_creation_deferred",
+      "lastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "stdoutExcerpt": "",
+        "stderrExcerpt": "pull request create failed: GraphQL: GitHub Actions is not permitted to create or approve pull requests (createPullRequest)"
+      }
     }
   ],
   "history": [
