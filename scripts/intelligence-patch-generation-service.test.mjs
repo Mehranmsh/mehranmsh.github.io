@@ -323,7 +323,7 @@ test("generated Python tests are validated against the unittest and static-sourc
 test("Python test authoring falls back to deterministic static source assertions when model output violates the contract", async () => {
   const targetPath = "scripts/test_example.py";
   const sourcePath = "scripts/example.py";
-  const source = "def main():\\n    return 0\\n\\nclass Runner:\\n    pass\\n";
+  const source = "def main():\n    return 0\n\nclass Runner:\n    pass\n";
   const invalidDiff = [
     "--- a/" + targetPath,
     "+++ b/" + targetPath,
@@ -333,7 +333,7 @@ test("Python test authoring falls back to deterministic static source assertions
     "+    def test_source(self):",
     "+        self.assertTrue(True)",
     ""
-  ].join("\\n");
+  ].join("\n");
   let aiCalls = 0;
   const result = await generatePatchArtifact({
     env: null,
