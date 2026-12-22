@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T13:48:45.250Z",
-  "missions": [
-    {
-      "missionId": "evolution-b279637aa6726cae",
-      "backlogId": "test_coverage_841932034ef3",
-      "baseSha": "bd1a9d2392f904ab8d50b57891ebce5fd4f2b603",
-      "targetPath": "scripts/test_browser_smoke.py",
-      "objective": "Add focused tests for the observed public contracts of scripts/browser-smoke.py.",
-      "evidence": "No conventionally paired test file was found for scripts/browser-smoke.py",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-22T13:48:00.516Z",
-      "updatedAt": "2026-12-22T13:48:45.248Z",
-      "leaseToken": "7d503c06-301d-47bc-8e12-d7b2f28cea88",
-      "leaseRunId": "51073679270",
-      "leaseStartedAt": "2026-12-22T13:48:45.248Z",
-      "leaseExpiresAt": "2026-12-22T14:23:45.248Z"
-    }
-  ],
+  "updatedAt": "2026-12-22T13:49:00.499Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -1852,6 +1834,29 @@
         "reason": "node_test_import_missing_or_invalid"
       },
       "finishedAt": "2026-12-22T13:43:03.038Z"
+    },
+    {
+      "missionId": "evolution-b279637aa6726cae",
+      "backlogId": "test_coverage_841932034ef3",
+      "baseSha": "bd1a9d2392f904ab8d50b57891ebce5fd4f2b603",
+      "targetPath": "scripts/test_browser_smoke.py",
+      "objective": "Add focused tests for the observed public contracts of scripts/browser-smoke.py.",
+      "evidence": "No conventionally paired test file was found for scripts/browser-smoke.py",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-22T13:48:00.516Z",
+      "updatedAt": "2026-12-22T13:49:00.497Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "generated_test_contract_invalid",
+      "lastDiagnostics": {
+        "stage": "generated_test_contract",
+        "reason": "python_static_source_read_contract_required"
+      },
+      "finishedAt": "2026-12-22T13:49:00.497Z"
     }
   ]
 }
