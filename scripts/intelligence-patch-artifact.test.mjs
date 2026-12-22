@@ -161,3 +161,67 @@ test("create-file artifacts reject a forged owner reference or stale base", asyn
   assert.equal((await createPatchArtifactRecord({ ...base, baseSha: "not-a-commit-sha" })).code,
     "stale_base_sha");
 });
+
+
+test("persists and verifies the explicit single-file control-plane recovery lane", async () => {
+  const recoveryPath = "scripts/intelligence-github-native-queue.mjs";
+  const recoveryInput = {
+    ...validInput,
+    lane: "control_plane_recovery",
+    targetPath: recoveryPath,
+    targetPaths: [recoveryPath],
+    diff: `--- a/${recoveryPath}
++++ b/${recoveryPath}
+@@ -10,0 +11,1 @@
++// verified recovery-lane artifact
+`
+  };
+  const created = await createPatchArtifactRecord(recoveryInput);
+  assert.equal(created.ok, true);
+  assert.equal(created.artifact.schemaVersion, 4);
+  assert.equal(created.artifact.lane, "control_plane_recovery");
+  const verified = await verifyPatchArtifactRecord(created.artifact, created.artifactSha256);
+  assert.equal(verified.ok, true);
+  assert.equal(verified.lane, "control_plane_recovery");
+  assert.deepEqual(verified.targetPaths, [recoveryPath]);
+});
+
+test("recovery artifacts reject forged lanes, unlisted targets, and multi-file proposals", async () => {
+  const recoveryPath = "scripts/intelligence-github-native-queue.mjs";
+  const created = await createPatchArtifactRecord({
+    ...validInput,
+    lane: "control_plane_recovery",
+    targetPath: recoveryPath,
+    targetPaths: [recoveryPath],
+    diff: `--- a/${recoveryPath}
++++ b/${recoveryPath}
+@@ -10,0 +11,1 @@
++// verified recovery-lane artifact
+`
+  });
+  assert.equal(created.ok, true);
+  assert.equal((await verifyPatchArtifactRecord({
+    ...created.artifact, lane: "repair"
+  }, created.artifactSha256)).code, "artifact_schema_mismatch");
+  const unlisted = {
+    ...created.artifact,
+    targetPath: "scripts/worker-auth.mjs",
+    diff: created.artifact.diff.replaceAll(recoveryPath, "scripts/worker-auth.mjs")
+  };
+  unlisted.diffSha256 = created.artifact.diffSha256;
+  assert.equal((await verifyPatchArtifactRecord(unlisted, created.artifactSha256)).code, "path_not_allowed");
+  const multi = await createPatchArtifactRecord({
+    ...validInput,
+    lane: "control_plane_recovery",
+    files: multiFileInput.files
+  });
+  assert.equal(multi.ok, false);
+  assert.equal(multi.code, "invalid_patch_lane");
+});
+
+test("ordinary repair artifacts retain the version-one schema", async () => {
+  const created = await createPatchArtifactRecord(validInput);
+  assert.equal(created.ok, true);
+  assert.equal(created.artifact.schemaVersion, 1);
+  assert.equal(Object.hasOwn(created.artifact, "lane"), false);
+});
