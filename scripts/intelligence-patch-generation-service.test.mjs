@@ -303,7 +303,7 @@ test("main SHA verification authenticates GitHub REST reads with the existing ru
   const token = "ghp_" + "x".repeat(36);
   const targetPath = "scripts/test_example.py";
   const sourcePath = "scripts/example.py";
-  const source = "def main():\\n    return 0\\n";
+  const source = "def main():\n    return 0\n";
   const diff = [
     "--- a/" + targetPath,
     "+++ b/" + targetPath,
@@ -315,7 +315,7 @@ test("main SHA verification authenticates GitHub REST reads with the existing ru
     '+        source_text = pathlib.Path(__file__).with_name("example.py").read_text(encoding="utf-8")',
     '+        self.assertIn("def main", source_text)',
     ""
-  ].join("\\n");
+  ].join("\n");
   const requests = [];
   const result = await generatePatchArtifact({
     env: { ...env, MEHRAN_RUNNER_GITHUB_TOKEN: token },
