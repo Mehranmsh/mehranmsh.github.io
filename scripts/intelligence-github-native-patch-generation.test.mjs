@@ -440,7 +440,7 @@ test("create-file generation rejects mismatched HTML evidence before inference o
 
 test("authenticated Worker generation path accepts only the explicit one-file control-plane recovery lane", async () => {
   const targetPath = "scripts/intelligence-github-native-queue.mjs";
-  const memory = makeGitHub('export const recoveryFlag = false;\\n');
+  const memory = makeGitHub('export const recoveryFlag = false;\n');
   let aiCalls = 0;
   const result = await generateGithubNativePatchProposal({
     ...request({
@@ -465,7 +465,7 @@ test("authenticated Worker generation path accepts only the explicit one-file co
             "-export const recoveryFlag = false;",
             "+export const recoveryFlag = true;",
             ""
-          ].join("\\n")
+          ].join("\n")
         })
       };
     },

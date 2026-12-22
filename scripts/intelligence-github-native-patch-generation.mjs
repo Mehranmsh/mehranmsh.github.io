@@ -97,7 +97,7 @@ export async function generateGithubNativePatchProposal({
   const objectiveSha256 = await digestText(`${body.lane || "repair"}\n${objectiveIdentity}`);
   const reservation = await reserveGithubNativePatchRequest({
     token, requestId: body.requestId, baseSha: body.baseSha,
-    objectiveSha256, targetPaths, lane: body.lane || "repair", fetchImpl, now: now()
+    objectiveSha256, targetPaths, lane: body.lane === "control_plane_recovery" ? "control_plane_recovery" : "repair", fetchImpl, now: now()
   });
   if (!reservation.ok) return reservation;
   if (reservation.prepared) {
