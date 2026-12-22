@@ -365,7 +365,7 @@ test("generated Python tests are validated against the unittest and static-sourc
   ].join("\n");
   const result = validateGeneratedTestContent({
     content,
-    source: "def main():\\n    return 0\\n",
+    source: "def main():\n    return 0\n",
     sourcePath: "scripts/quality-check.py",
     targetPath: "scripts/test_quality_check.py"
   });
@@ -2062,7 +2062,7 @@ test("extracts a unified diff whose malformed JSON envelope uses escaped line se
 
 test("explicit control-plane recovery lane validates and persists one allowlisted protected source patch", async () => {
   const targetPath = "scripts/intelligence-github-native-queue.mjs";
-  const source = 'export const recoveryMode = "off";\\n';
+  const source = 'export const recoveryMode = "off";\n';
   let aiCalls = 0;
   const result = await generatePatchArtifact({
     env: {},
@@ -2086,7 +2086,7 @@ test("explicit control-plane recovery lane validates and persists one allowliste
             '-export const recoveryMode = "off";',
             '+export const recoveryMode = "on";',
             ""
-          ].join("\\n")
+          ].join("\n")
         })
       };
     },

@@ -990,7 +990,7 @@ async function generateMultiFilePatchArtifact({
     const canonicalDiff = canonicalizeAppendOnlyHunkHeader(normalized, sourceLineCount, sourceFile.targetPath);
     const checked = validateGeneratedPatch({
       baseSha, targetPath: sourceFile.targetPath, summary: generated.summary,
-      source: sourceFile.source, sourceLineCount, diff: canonicalDiff, lane: allowControlPlaneRecovery ? "control_plane_recovery" : "repair"
+      source: sourceFile.source, sourceLineCount, diff: canonicalDiff, lane: "repair"
     });
     if (!checked.ok) return {
       ...checked,
