@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "evolution-eae2f85426aa5914",
+  "backlog_id": "test_coverage_0a4ad60e2144",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-22T12:15:43.979Z",
+  "base_sha": "73ec7aa72d600bb9115b78b5e88ce290769cc739",
+  "objective": "Add focused tests for the observed public contracts of scripts/import-additional-instruments.py.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_correction_version": "failure-evidence-v2",
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/import-additional-instruments.py",
+    "test_target_path": "scripts/test_import_additional_instruments.py",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-eae2f85426aa5914",
+    "backlog_id": "test_coverage_0a4ad60e2144",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "test_authoring_source_mapping_invalid",
+    "started_at": "2026-12-22T12:16:00.490Z",
+    "finished_at": "2026-12-22T12:16:04.412Z"
+  }
+}
