@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 test("bounded repair workflow dispatches leased operational-risk tasks through lease recovery", () => {
   const workflow = readFileSync(".github/workflows/intelligence-github-native-bounded-repair.yml", "utf8");
   const executor = readFileSync("scripts/intelligence-github-native-task-executor.mjs", "utf8");
@@ -1320,5 +1322,29 @@ test("protected syntax and relative-import findings are repairable only through 
     assert.equal(planned.skipped, false, item.code);
     assert.equal(planned.mission.scope.patch_lane, "control_plane_recovery", item.code);
     assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true, item.code);
+  }
+});
+
+
+test("queue integrity scans every mission by default and tags explicit truncation with its repair target", async () => {
+  const { inspectQueueIntegrity } = await import("./intelligence-github-native-tick.mjs");
+  const root = mkdtempSync(join(tmpdir(), "mehran-queue-scan-"));
+  try {
+    mkdirSync(join(root, "queue"), { recursive: true });
+    writeFileSync(join(root, "queue", "one.json"), JSON.stringify({ id: "one", status: "queued" }));
+    writeFileSync(join(root, "queue", "two.json"), JSON.stringify({ id: "two", status: "queued" }));
+    const defaultFindings = [];
+    const all = inspectQueueIntegrity(defaultFindings, root);
+    assert.equal(all.queued, 2);
+    assert.equal(all.truncated.length, 0);
+    assert.equal(defaultFindings.some(item => item.code === "queue_scan_limit_exceeded"), false);
+
+    const boundedFindings = [];
+    const bounded = inspectQueueIntegrity(boundedFindings, root, 1);
+    assert.equal(bounded.truncated.length, 1);
+    const scanLimit = boundedFindings.find(item => item.code === "queue_scan_limit_exceeded");
+    assert.equal(scanLimit?.targetPath, "scripts/intelligence-github-native-queue.mjs");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

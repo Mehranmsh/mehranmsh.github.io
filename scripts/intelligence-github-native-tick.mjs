@@ -873,7 +873,7 @@ export function inspectRepositoryJsonFiles(jsonFiles, readSource = path => readF
   });
 }
 
-export function inspectQueueIntegrity(findings = [], root = "intelligence/github-native", maxEntries = 100, onReadError, readSource = path => readFileSync(path, "utf8")) {
+export function inspectQueueIntegrity(findings = [], root = "intelligence/github-native", maxEntries = Number.POSITIVE_INFINITY, onReadError, readSource = path => readFileSync(path, "utf8")) {
   const result = {
     queued: 0, awaiting_merge: 0, completed: 0, failed: 0,
     malformed: [], unreadable: [], statusMismatches: [], truncated: []
@@ -891,7 +891,8 @@ export function inspectQueueIntegrity(findings = [], root = "intelligence/github
     if (names.length > maxEntries) {
       result.truncated.push({ status, discovered: names.length, checked: maxEntries });
       addFinding(findings, "high", "queue_scan_limit_exceeded",
-        status + " contains " + names.length + " mission files; only " + maxEntries + " were checked.");
+        status + " contains " + names.length + " mission files; only " + maxEntries + " were checked.",
+        { targetPath: "scripts/intelligence-github-native-queue.mjs" });
     }
     for (const name of names.slice(0, maxEntries)) {
       let source;
@@ -1856,7 +1857,7 @@ export function observeGithubNativeFindings(options = {}) {
     complexInferenceAllowed: complexBudget.inferenceAllowed === true
   }));
 
-  const queueIntegrity = inspectQueueIntegrity(findings, "intelligence/github-native", 100, onScanReadError);
+  const queueIntegrity = inspectQueueIntegrity(findings, "intelligence/github-native", Number.POSITIVE_INFINITY, onScanReadError);
   const recentMissionFailures = readRecentGithubNativeFailures("intelligence/github-native/failed", {
     currentBaseSha: options.baseSha,
     onReadError: onScanReadError
