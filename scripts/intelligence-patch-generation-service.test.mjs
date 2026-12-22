@@ -444,6 +444,7 @@ test("Python test authoring falls back to deterministic static source assertions
   assert.match(result.artifact.diff, /pathlib\.Path\(__file__\)\.with_name\("example\.py"\)\.read_text/);
   assert.match(result.artifact.diff, /test_source_declares_main/);
   assert.match(result.artifact.diff, /test_source_declares_Runner/);
+  assert.ok(result.artifact.diff.split("\n").filter(line => line.includes("self.assertRegex")).every(line => line.trimEnd().endsWith(")")));
   assert.doesNotMatch(result.artifact.diff, /import example|from example/);
 });
 
