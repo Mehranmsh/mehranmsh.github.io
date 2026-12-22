@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T12:17:38.165Z",
+  "updatedAt": "2026-12-22T12:18:21.105Z",
   "missions": [
     {
       "missionId": "evolution-6fa1c515217fb1f6",
@@ -10,9 +10,14 @@
       "objective": "Add focused tests for the observed public contracts of scripts/import-vocalset.py.",
       "evidence": "No conventionally paired test file was found for scripts/import-vocalset.py",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-22T12:17:38.165Z"
+      "queuedAt": "2026-12-22T12:17:38.165Z",
+      "updatedAt": "2026-12-22T12:18:21.103Z",
+      "leaseToken": "a6261610-4e2c-4f14-9e72-03060cf9d3cf",
+      "leaseRunId": "51055385289",
+      "leaseStartedAt": "2026-12-22T12:18:21.103Z",
+      "leaseExpiresAt": "2026-12-22T12:53:21.103Z"
     }
   ],
   "history": [
