@@ -388,8 +388,8 @@ test("Python test authoring falls back to deterministic static source assertions
   assert.equal(result.validation.testContentContract.modelContractFailureReason,
     "python_static_source_read_contract_required");
   assert.match(result.artifact.diff, /pathlib\.Path\(__file__\)\.with_name\("example\.py"\)\.read_text/);
-  assert.match(result.artifact.diff, /source declares main/);
-  assert.match(result.artifact.diff, /source declares Runner/);
+  assert.match(result.artifact.diff, /test_source_declares_main/);
+  assert.match(result.artifact.diff, /test_source_declares_Runner/);
   assert.doesNotMatch(result.artifact.diff, /import example|from example/);
 });
 
