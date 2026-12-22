@@ -199,10 +199,16 @@ function extractJsonObject(raw) {
   return "";
 }
 
-async function fetchCurrentMainCommit(fetchImpl) {
+async function fetchCurrentMainCommit(fetchImpl, env) {
+  const token = typeof env?.MEHRAN_RUNNER_GITHUB_TOKEN === "string"
+    ? env.MEHRAN_RUNNER_GITHUB_TOKEN.trim() : "";
   const headers = {
     "Accept": "application/vnd.github+json",
-    "User-Agent": "MEHRAN-INTELLIGENCE-Patch-Generator"
+    "User-Agent": "MEHRAN-INTELLIGENCE-Patch-Generator",
+    ...(token.length >= 20 ? {
+      "Authorization": "Bearer " + token,
+      "X-GitHub-Api-Version": "2022-11-28"
+    } : {})
   };
   const sources = [
     {
@@ -846,7 +852,7 @@ async function generateMultiFilePatchArtifact({
 }) {
   if (!Array.isArray(targetPaths) || targetPaths.length < 2 || targetPaths.length > 4) return fail("invalid_target_count");
   if (new Set(targetPaths).size !== targetPaths.length || targetPaths.some(path => !isAllowedPatchPath(path))) return fail("path_not_allowed");
-  const mainCommit = await fetchCurrentMainCommit(fetchImpl);
+  const mainCommit = await fetchCurrentMainCommit(fetchImpl, env);
   if (!mainCommit.ok) return mainCommit;
   if (mainCommit.sha !== baseSha) return fail("stale_base_sha");
 
@@ -965,7 +971,7 @@ async function generateMultiFilePatchArtifact({
       typeof generated.summary !== "string" || !Array.isArray(generated.files) ||
       generated.files.length !== targetPaths.length) return fail("model_output_schema_invalid");
 
-  const finalMainCommit = await fetchCurrentMainCommit(fetchImpl);
+  const finalMainCommit = await fetchCurrentMainCommit(fetchImpl, env);
   if (!finalMainCommit.ok) return fail("main_commit_recheck_failed");
   if (finalMainCommit.sha !== baseSha) return fail("stale_base_sha");
 
@@ -1040,7 +1046,7 @@ export async function generatePatchArtifact({
   if (allowTestAuthoring ? !isAllowedTestAuthoringTarget(targetPath) : !isAllowedPatchPath(targetPath)) return fail("path_not_allowed");
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) return fail("invalid_base_sha");
 
-  const mainCommit = await fetchCurrentMainCommit(fetchImpl);
+  const mainCommit = await fetchCurrentMainCommit(fetchImpl, env);
   if (!mainCommit.ok) return mainCommit;
   if (mainCommit.sha !== baseSha) return fail("stale_base_sha");
 
@@ -1084,7 +1090,7 @@ export async function generatePatchArtifact({
   if (selectedDeterministicRuleId) {
     const deterministic = buildDeterministicRepairPatch({ ruleId: selectedDeterministicRuleId, baseSha, targetPath, source });
     if (!deterministic.ok) return deterministic;
-    const finalMainCommit = await fetchCurrentMainCommit(fetchImpl);
+    const finalMainCommit = await fetchCurrentMainCommit(fetchImpl, env);
     if (!finalMainCommit.ok) return fail("main_commit_recheck_failed");
     if (finalMainCommit.sha !== baseSha) return fail("stale_base_sha");
     let artifact;
@@ -1321,7 +1327,7 @@ export async function generatePatchArtifact({
   }
 
 
-  const finalMainCommit = await fetchCurrentMainCommit(fetchImpl);
+  const finalMainCommit = await fetchCurrentMainCommit(fetchImpl, env);
   if (!finalMainCommit.ok) return fail("main_commit_recheck_failed");
   if (finalMainCommit.sha !== baseSha) return fail("stale_base_sha");
 
@@ -1658,7 +1664,7 @@ export async function generateCreateFileArtifact({
     ...evidence
   });
   if (!evidenceShape.ok) return evidenceShape;
-  const mainCommit = await fetchCurrentMainCommit(fetchImpl);
+  const mainCommit = await fetchCurrentMainCommit(fetchImpl, env);
   if (!mainCommit.ok) return mainCommit;
   if (mainCommit.sha !== baseSha) return fail("stale_base_sha");
 
@@ -1755,7 +1761,7 @@ export async function generateCreateFileArtifact({
     baseSha, expectedBaseSha: baseSha, targetPath, content: output.content, ...evidence
   });
   if (!validated.ok) return validated;
-  const finalMainCommit = await fetchCurrentMainCommit(fetchImpl);
+  const finalMainCommit = await fetchCurrentMainCommit(fetchImpl, env);
   if (!finalMainCommit.ok) return fail("main_commit_recheck_failed");
   if (finalMainCommit.sha !== baseSha) return fail("stale_base_sha");
   const artifact = await createPatchArtifactRecord({
