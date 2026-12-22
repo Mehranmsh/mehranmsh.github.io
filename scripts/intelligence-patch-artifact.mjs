@@ -8,6 +8,19 @@ async function digestText(value) {
   return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 }
 function canonicalArtifactFields(value) {
+  if (value.schemaVersion === 4 && value.lane === "control_plane_recovery") {
+    return {
+      schemaVersion: 4,
+      lane: "control_plane_recovery",
+      proposalId: value.proposalId,
+      createdAt: value.createdAt,
+      baseSha: value.baseSha,
+      targetPath: value.targetPath,
+      summary: value.summary,
+      diffSha256: value.diffSha256,
+      diff: value.diff
+    };
+  }
   if (value.schemaVersion === 3 && value.operation === "create_file") {
     return {
       schemaVersion: 3,
@@ -94,12 +107,15 @@ async function createFile(input) {
 }
 
 async function createSingle(input) {
-  const validated = validatePatchProposal(input);
+  const lane = input.lane ?? "repair";
+  if (!["repair", "control_plane_recovery"].includes(lane)) return { ok: false, code: "invalid_patch_lane" };
+  const validated = validatePatchProposal(input, { lane });
   if (!validated.ok) return validated;
   const identity = validIdentity(input);
   if (!identity.ok) return identity;
   const artifact = canonicalArtifactFields({
-    schemaVersion: 1,
+    schemaVersion: lane === "control_plane_recovery" ? 4 : 1,
+    ...(lane === "control_plane_recovery" ? { lane } : {}),
     proposalId: input.proposalId,
     createdAt: identity.createdAt,
     baseSha: validated.baseSha,
@@ -112,6 +128,7 @@ async function createSingle(input) {
 }
 
 async function createMulti(input) {
+  if (input.lane !== undefined && input.lane !== "repair") return { ok: false, code: "invalid_patch_lane" };
   if (typeof input.baseSha !== "string" || !/^[a-f0-9]{40}$/.test(input.baseSha)) {
     return { ok: false, code: "invalid_base_sha" };
   }
@@ -171,8 +188,15 @@ export async function createPatchArtifactRecord(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return { ok: false, code: "invalid_input" };
   }
-  if (input.operation === "create_file") return createFile(input);
-  return Array.isArray(input.files) ? createMulti(input) : createSingle(input);
+  if (input.lane !== undefined && !["repair", "control_plane_recovery"].includes(input.lane)) {
+    return { ok: false, code: "invalid_patch_lane" };
+  }
+  if (input.operation === "create_file") {
+    if (input.lane !== undefined && input.lane !== "repair") return { ok: false, code: "invalid_patch_lane" };
+    return createFile(input);
+  }
+  if (Array.isArray(input.files)) return createMulti(input);
+  return createSingle(input);
 }
 
 export async function verifyPatchArtifactRecord(record, expectedArtifactSha256) {
@@ -216,6 +240,16 @@ export async function verifyPatchArtifactRecord(record, expectedArtifactSha256) 
       ...(file.inlineStyleIndex !== undefined ? { inlineStyleIndex: file.inlineStyleIndex } : {})
     });
     if (!validated.ok) return validated;
+  } else if (record.schemaVersion === 4 && record.lane === "control_plane_recovery") {
+    const keys = Object.keys(record).sort();
+    const expectedKeys = ["baseSha", "createdAt", "diff", "diffSha256", "lane", "proposalId", "schemaVersion", "summary", "targetPath"].sort();
+    if (JSON.stringify(keys) !== JSON.stringify(expectedKeys)) return { ok: false, code: "artifact_schema_mismatch" };
+    const validated = validatePatchProposal({
+      baseSha: record.baseSha, summary: record.summary,
+      targetPaths: [record.targetPath], diff: record.diff
+    }, { lane: "control_plane_recovery" });
+    if (!validated.ok) return validated;
+    if (await digestText(record.diff) !== record.diffSha256) return { ok: false, code: "diff_digest_mismatch" };
   } else if (record.schemaVersion === 1) {
     const keys = Object.keys(record).sort();
     const expectedKeys = ["baseSha", "createdAt", "diff", "diffSha256", "proposalId", "schemaVersion", "summary", "targetPath"].sort();
@@ -275,6 +309,7 @@ export async function verifyPatchArtifactRecord(record, expectedArtifactSha256) 
     targetPath: record.targetPath,
     targetPaths: record.schemaVersion === 2 ? record.targetPaths : [record.targetPath],
     operation: record.schemaVersion === 3 ? record.operation : "patch",
+    ...(record.schemaVersion === 4 ? { lane: record.lane } : {}),
     artifactSha256: expectedArtifactSha256,
     diffSha256: record.diffSha256,
     mode: "verify_only"
