@@ -21,6 +21,23 @@ test("test-authoring source mapping supports Python targets and preserves JavaSc
   assert.equal(testAuthoringSourcePath("scripts/example.py"), null);
 });
 
+test("Python test-authoring prompts request offline unittest tests and static source reads", () => {
+  const prompt = buildNewTestFilePrompt({
+    baseSha,
+    objective: "Add focused tests for the visible source contract.",
+    source: "def load_items():\n    return []\n",
+    sourcePath: "scripts/import-vocalset.py",
+    targetPath: "scripts/test_import_vocalset.py"
+  });
+  assert.equal(prompt.ok, true);
+  assert.match(prompt.system, /Python 3 tests using only the standard-library unittest framework/);
+  assert.match(prompt.system, /Do NOT import or execute the implementation module/);
+  assert.match(prompt.system, /pathlib\.Path\(__file__\)\.with_name\("import-vocalset\.py"\)/);
+  assert.doesNotMatch(prompt.system, /Write complete, executable Node\.js tests/);
+  assert.match(prompt.user, /New test target: scripts\/test_import_vocalset\.py/);
+  assert.match(prompt.user, /Implementation source path in repository: scripts\/import-vocalset\.py/);
+});
+
 test("Workers AI JSON Mode object responses are normalized into JSON text", () => {
   const payload = { summary: "Add a regression test", diff: "--- a/file\n+++ b/file\n" };
   assert.equal(extractPatchModelText({ response: payload }), JSON.stringify(payload));
