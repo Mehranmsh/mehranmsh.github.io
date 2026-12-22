@@ -31,6 +31,7 @@ const musicStudioSource = await readFile(new URL("../music-studio.html", import.
 const capabilityImport = 'import { INTELLIGENCE_ACTION_TYPES, PREAPPROVED_INTELLIGENCE_ACTION_TYPES } from "./scripts/intelligence-capabilities.mjs";';
 const patchStoreImport = 'import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivatePatchArtifactPath, getVerifiedPrivatePatchArtifactAtPath } from "./scripts/intelligence-private-patch-store.mjs";';
 const patchPolicyImport = 'import { isAllowedPatchPath, isAllowedTestAuthoringTarget, isAllowedInspectionPath, normalizeInspectionPaths } from "./scripts/intelligence-patch-policy.mjs";';
+const recoveryPolicyImport = 'import { isAllowedControlPlaneRecoveryTarget } from "./scripts/intelligence-patch-policy.mjs";';
 const patchGenerationImport = 'import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";';
 const patchResponseSchemaImport = 'import { buildCreateFileResponseSchema, buildPatchGenerationResponseSchema } from "./scripts/intelligence-patch-response-schema.mjs";';
 const githubNativePatchGenerationImport = 'import { generateGithubNativePatchProposal } from "./scripts/intelligence-github-native-patch-generation.mjs";';
@@ -59,7 +60,7 @@ const d1RetryImport = 'import { runIntelligenceD1Migration, runIntelligenceD1Ope
 const schemaCacheImport = 'import { runIntelligenceD1SchemaOnce } from "./scripts/intelligence-d1-schema-cache.mjs";';
 const d1SelfDiagnosticImport = 'import { runIntelligenceD1ReadOnlySelfDiagnostic } from "./scripts/intelligence-d1-readonly-diagnostic.mjs";';
 const packageCompletionImport = 'import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";';
-if (!workerSource.includes(capabilityImport) || !workerSource.includes(patchStoreImport) || !workerSource.includes(patchPolicyImport) ||
+if (!workerSource.includes(capabilityImport) || !workerSource.includes(patchStoreImport) || !workerSource.includes(patchPolicyImport) || !workerSource.includes(recoveryPolicyImport) ||
     !workerSource.includes(patchGenerationImport) || !workerSource.includes(githubNativePatchGenerationImport) || !workerSource.includes(deterministicRepairImport) || !workerSource.includes(repairRoutingImport) || !workerSource.includes(inboxSchemaImport) ||
     !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(githubApiErrorsImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(resultCheckpointPolicyImport) || !workerSource.includes(taskNextErrorClassifierImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport) || !workerSource.includes(aiBudgetPolicyImport) || !workerSource.includes(aiBudgetStoreImport) || !workerSource.includes(providerDiagnosticsImport) || !workerSource.includes(packageCompletionImport) || !workerSource.includes(d1RetryImport) || !workerSource.includes(schemaCacheImport) || !workerSource.includes(d1SelfDiagnosticImport)) {
   throw new Error("Worker capability, patch storage, or private inbox schema imports were not found");
@@ -214,6 +215,7 @@ const workerRest = workerSource.replace(taskNextErrorClassifierImport, "")
   .replace(capabilityImport, "")
   .replace(patchStoreImport, "")
   .replace(patchPolicyImport, "")
+  .replace(recoveryPolicyImport, `import { isAllowedControlPlaneRecoveryTarget } from "${policyUrl}";`)
   .replace(patchGenerationImport, "")
   .replace(patchResponseSchemaImport, `import { buildCreateFileResponseSchema, buildPatchGenerationResponseSchema } from "${patchResponseSchemaUrl}";`)
   .replace(githubNativePatchGenerationImport, "")
