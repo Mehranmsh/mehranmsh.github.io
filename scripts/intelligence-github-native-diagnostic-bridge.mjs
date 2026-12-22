@@ -103,10 +103,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const eligibleGroups = groups.filter(group =>
     // Test-authoring failures belong to their own lane and cannot establish a source defect.
     !(Array.isArray(group.failureCodes) && group.failureCodes.includes("isolated_test_authoring_failed")) &&
-    (["critical", "high"].includes(group.maxSeverity) ||
-      (group.maxSeverity === "medium" &&
-        Array.isArray(group.findingCodes) &&
-        group.findingCodes.some(code => deterministicCodes.has(code) || code === htmlControlRepairCode))) &&
+    ["critical", "high", "medium", "low"].includes(group.maxSeverity) &&
     Array.isArray(group.affectedTargets) &&
     group.affectedTargets.some(path => isQueueInspectionPath(path))
   );
@@ -142,12 +139,11 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
             Number.isSafeInteger(item.referenceIndex) && item.referenceIndex > 0)
         : hasExactTarget(group, code, /\.(?:html|css)$/i)));
     const hasDeterministic = codes.some(code => deterministicCodes.has(code) && hasExactTarget(group, code));
-    const hasGenericPathFinding = ["critical", "high"].includes(group.maxSeverity) &&
-      targets.some(item => typeof item?.code === "string" &&
+    const hasGenericPathFinding = targets.some(item => typeof item?.code === "string" &&
         /^[a-z0-9_:-]{1,100}$/.test(item.code) &&
         ![...deterministicCodes, ...importRepairCodes, ...jsonRepairCodes, ...htmlCssRepairCodes,
           "critical_source_syntax_invalid", htmlControlRepairCode, "unknown"].includes(item.code) &&
-        ["critical", "high"].includes(item.severity) &&
+        ["critical", "high", "medium", "low"].includes(item.severity) &&
         typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
         !/\.test\.(?:mjs|js|cjs)$/i.test(item.targetPath));
     return hasSyntax || hasJson || hasImport || hasHtmlControl || hasHtmlCss || hasDeterministic || hasGenericPathFinding;
@@ -209,7 +205,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     ![...deterministicCodes, ...importRepairCodes, ...jsonRepairCodes, ...htmlCssRepairCodes,
       "critical_source_syntax_invalid", htmlControlRepairCode, "unknown"].includes(code) &&
     (candidate.findingTargets || []).some(item => item?.code === code &&
-      ["critical", "high"].includes(item.severity) &&
+      ["critical", "high", "medium", "low"].includes(item.severity) &&
       typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
       !/\.test\.(?:mjs|js|cjs)$/i.test(item.targetPath)));
   const testAuthoringFailure = failureCodes.includes("isolated_test_authoring_failed");
