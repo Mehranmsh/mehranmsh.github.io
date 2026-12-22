@@ -1,7 +1,20 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T14:13:01.577Z",
-  "missions": [],
+  "updatedAt": "2026-12-22T14:13:26.059Z",
+  "missions": [
+    {
+      "missionId": "evolution-ba00dcbdd9cbd280",
+      "backlogId": "test_coverage_841932034ef3",
+      "baseSha": "a1962236c143e79d437cb0be58879e2af57f7655",
+      "targetPath": "scripts/test_browser_smoke.py",
+      "objective": "Add focused tests for the observed public contracts of scripts/browser-smoke.py.",
+      "evidence": "No conventionally paired test file was found for scripts/browser-smoke.py",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-22T14:13:26.059Z"
+    }
+  ],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
