@@ -159,9 +159,11 @@ export async function generateGithubNativeAIProposal({
              (/\.html?$/i.test(createFileEvidence.ownerPath)
                ? !Number.isSafeInteger(createFileEvidence.inlineStyleIndex) || createFileEvidence.inlineStyleIndex < 1
                : !/\.css$/i.test(createFileEvidence.ownerPath) || createFileEvidence.inlineStyleIndex !== undefined)))) ||
-      !targetPaths.every(path => lane === "test_authoring"
-        ? isAllowedTestAuthoringTarget(path)
-        : isAllowedAIPatchTarget(path) ||
+      !targetPaths.every(path => lane === "control_plane_recovery"
+        ? isAllowedControlPlaneRecoveryTarget(path)
+        : lane === "test_authoring"
+          ? isAllowedTestAuthoringTarget(path)
+          : isAllowedAIPatchTarget(path) ||
           (createFileEvidence?.referenceKind === "import" &&
             findingCode === "css_asset_target_missing" && /\.css$/i.test(path) && isAllowedPatchPath(path)) ||
           (["embedded_html_script_syntax_invalid", "html_control_accessible_name_missing"].includes(findingCode) &&
