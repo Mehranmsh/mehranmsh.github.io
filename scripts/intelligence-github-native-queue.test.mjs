@@ -1048,3 +1048,70 @@ test("unknown path-scoped findings enter the quota-gated generic repair lane", a
     ...finding, code: "queue_json_corrupt"
   }).lane, "blocked");
 });
+
+
+test("confirmed same-SHA findings in the exact recovery allowlist become one-file recovery missions", () => {
+  const baseSha = "a".repeat(40);
+  const targetPath = "scripts/intelligence-github-native-queue.mjs";
+  const finding = {
+    severity: "high",
+    code: "unknown_control_plane_regression",
+    targetPath,
+    detail: "A confirmed control-plane regression"
+  };
+  const diagnosticVerification = {
+    status: "confirmed",
+    verification_method: "same_sha_source_identity",
+    base_sha: baseSha,
+    target_path: targetPath,
+    finding_code: finding.code,
+    digest: "b".repeat(64),
+    targets: [{
+      target_path: targetPath,
+      finding_code: finding.code,
+      source_sha256: "c".repeat(64)
+    }]
+  };
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha, findings: [finding], diagnosticVerification
+  });
+  assert.equal(classifyGithubNativeFinding(finding).lane, "manual_review");
+  assert.equal(result.skipped, false);
+  assert.equal(result.mission.mode, "bounded_app_repair");
+  assert.equal(result.mission.scope.patch_lane, "control_plane_recovery");
+  assert.equal(result.mission.scope.patch_target_path, targetPath);
+  assert.equal(result.mission.scope.patch_target_paths, undefined);
+  assert.equal(result.mission.scope.ai_patch_allowed, true);
+  assert.equal(result.mission.ai_required, true);
+  assert.equal(result.mission.d1_required, false);
+  assert.equal(result.mission.repairability.control_plane_recovery, 1);
+});
+
+test("control-plane recovery missions fail closed without exact same-SHA evidence", () => {
+  const baseSha = "d".repeat(40);
+  const targetPath = "scripts/intelligence-github-native-repair-runner.mjs";
+  const finding = {
+    severity: "critical", code: "unknown_runner_regression", targetPath,
+    detail: "A candidate recovery finding"
+  };
+  const valid = {
+    status: "confirmed", verification_method: "same_sha_source_identity",
+    base_sha: baseSha, target_path: targetPath, finding_code: finding.code,
+    digest: "e".repeat(64),
+    targets: [{ target_path: targetPath, finding_code: finding.code, source_sha256: "f".repeat(64) }]
+  };
+  for (const diagnosticVerification of [
+    null,
+    { ...valid, base_sha: "a".repeat(40) },
+    { ...valid, target_path: "scripts/intelligence-github-native-queue.mjs" },
+    { ...valid, digest: "invalid" },
+    { ...valid, targets: [{ ...valid.targets[0], source_sha256: "" }] }
+  ]) {
+    const result = buildGithubNativeSelfRepairMission({
+      baseSha, findings: [finding], diagnosticVerification
+    });
+    assert.equal(result.mission.mode, "read_only_diagnostic");
+    assert.equal(result.mission.scope.patch_lane, undefined);
+    assert.equal(result.mission.ai_required, false);
+  }
+});
