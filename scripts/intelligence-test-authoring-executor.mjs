@@ -42,10 +42,15 @@ export function buildIsolatedTestCommand(targetPath) {
     const filename = targetPath.slice(targetPath.lastIndexOf("/") + 1);
     return "python3 -m unittest discover -s scripts -p " + JSON.stringify(filename) +
       " -v > /tmp/python-target.log 2>&1; target_status=$?; " +
-      "if ! grep -Eq '^Ran [1-9][0-9]* tests?
+      "if ! grep -Eq 'Ran [1-9][0-9]* tests?' /tmp/python-target.log; then target_status=1; fi; " +
+      "cat /tmp/python-target.log; printf 'TAP version 13\\n1..1\\n'; " +
+      "if [ \\"$target_status\\" -eq 0 ]; then printf 'ok 1 - Python unittest target\\n'; pass=1; fail=0; " +
+      "else printf 'not ok 1 - Python unittest target\\n'; pass=0; fail=1; fi; " +
+      "printf '# tests 1\\n# suites 0\\n# pass %s\\n# fail %s\\n# cancelled 0\\n# skipped 0\\n# todo 0\\n# duration_ms 0\\n' \\"$pass\\" \\"$fail\\"; " +
+      "exit \\"$target_status\\"";
   }
   return "node --test --test-reporter=tap " + JSON.stringify(targetPath) +
-    " >/tmp/target-tests.tap; target_status=$?; if [ \"$target_status\" -ne 0 ]; then cat /tmp/target-tests.tap; exit \"$target_status\"; fi; node --test --test-reporter=tap";
+    " >/tmp/target-tests.tap; target_status=$?; if [ \\"$target_status\\" -ne 0 ]; then cat /tmp/target-tests.tap; exit \\"$target_status\\"; fi; node --test --test-reporter=tap";
 }
 
 export function isDockerInfrastructureFailure(result={}) {
