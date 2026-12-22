@@ -159,3 +159,45 @@ test("applies a create-file proposal only when the target is absent", async () =
     baseSha, expectedBaseSha: "b".repeat(40), proposal
   }).code, "stale_base_sha");
 });
+
+
+test("applies a control-plane recovery patch only when the explicit recovery lane is supplied", () => {
+  const recoveryPath = "scripts/intelligence-github-native-queue.mjs";
+  const recoverySource = "const queued = true;\n";
+  const recoveryDiff = `--- a/${recoveryPath}
++++ b/${recoveryPath}
+@@ -1,1 +1,1 @@
+-const queued = true;
++const queued = false;
+`;
+  const ordinary = applyValidatedPatchInMemory({
+    baseSha, expectedBaseSha: baseSha, source: recoverySource,
+    targetPath: recoveryPath, summary: "Repair a verified queue control-plane defect",
+    diff: recoveryDiff
+  });
+  assert.equal(ordinary.ok, false);
+  assert.equal(ordinary.code, "path_not_allowed");
+
+  const recovered = applyValidatedPatchInMemory({
+    baseSha, expectedBaseSha: baseSha, source: recoverySource,
+    targetPath: recoveryPath, summary: "Repair a verified queue control-plane defect",
+    diff: recoveryDiff, lane: "control_plane_recovery"
+  });
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.content, "const queued = false;\n");
+  assert.equal(recovered.mode, "in_memory_only");
+});
+
+test("rejects control-plane recovery lane for multi-file patch application", async () => {
+  const { applyValidatedPatchesInMemory } = await import("./intelligence-patch-apply.mjs");
+  const result = applyValidatedPatchesInMemory({
+    baseSha, expectedBaseSha: baseSha, lane: "control_plane_recovery",
+    summary: "Reject a multi-file control-plane recovery patch",
+    files: [
+      { targetPath: "scripts/first.mjs", source: "const a = true;\\n", diff: "x" },
+      { targetPath: "scripts/second.mjs", source: "const b = true;\\n", diff: "y" }
+    ]
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "invalid_patch_lane");
+});

@@ -6,10 +6,19 @@ const ALLOWED_ROOT_FILES = new Set(["index.html","social.html","nexus.html","ai.
 const ALLOWED_PREFIXES = Object.freeze(["scripts/","src/","api/","lib/","server/","services/","functions/","routes/","utils/","hooks/","store/","state/","config/","styles/","themes/","data/","locales/","i18n/","workers/","pages/","components/","modules/","social/","nexus/","ai/","music-studio/","studio/","assets/","public/","ai-singer/","engine/","intelligence/"]);
 const FORBIDDEN_PATH = /(?:^|\/)(?:\.env[^/]*|[^/]*(?:secret|credential|wallet|private[-_]?key|private[-_]?data|private|user[-_]?data|account[-_]?data)[^/]*|private(?:\.|\/$|$)|node_modules|\.github(?:\/|$)|vendor|dist|build|coverage|\.git|\.next|\.cache|migrations?|[^/]*(?:deploy|release|publish)[^/]*)\/?/i;
 const FORBIDDEN_PATCH_PATH = /(?:^|\/)(?:wrangler[^/]*|(?:auth|security|identity|wallet|payments?|transactions?|credentials?)(?:[-_.][^/]*)?)\/?/i;
-const PROTECTED_CONTROL_PLANE = /^scripts\/intelligence-(?:agent|capabilities|patch-policy|patch-apply|patch-artifact|patch-generation(?:-service)?|github-native-queue|github-native-repair-runner|github-native-ai-transport|private-patch-store|proposal-pr-runner|proposal-pr-integrity|ai-policy|ai-budget-policy|checkpoint|mission-generator-policy|self-improvement|html-inline-script-validator)\.mjs$/i;
+const PROTECTED_CONTROL_PLANE = /^scripts\/intelligence-(?:agent|capabilities|patch-policy|patch-apply|patch-artifact|patch-generation(?:-service)?|github-native-queue|github-native-repair-runner|github-native-ai-transport|github-native-patch-generation|private-patch-store|proposal-pr-runner|proposal-pr-integrity|ai-policy|ai-budget-policy|checkpoint|mission-generator-policy|self-improvement|html-inline-script-validator)\.mjs$/i;
 const PROTECTED_RECOVERY_SUPERVISOR = /^scripts\/intelligence-recovery-supervisor(?:\.test)?\.cjs$/i;
 const PROTECTED_QUALITY_GATE = /^scripts\/quality-check\.py$/i;
 const PROTECTED_DURABLE_STATE = /^intelligence\/github-native(?:\/|$)/i;
+const CONTROL_PLANE_RECOVERY_TARGETS = new Set([
+  "scripts/intelligence-github-native-queue.mjs",
+  "scripts/intelligence-github-native-repair-runner.mjs",
+  "scripts/intelligence-github-native-ai-transport.mjs",
+  "scripts/intelligence-github-native-patch-generation.mjs",
+  "scripts/intelligence-patch-generation-service.mjs",
+  "scripts/intelligence-patch-artifact.mjs",
+  "scripts/intelligence-patch-apply.mjs"
+]);
 const AUTONOMY_DIAGNOSTIC_REPAIR_TARGETS = new Set([
   "scripts/intelligence-diagnostic-clustering.mjs",
   "scripts/intelligence-executor-diagnostics.mjs",
@@ -34,6 +43,17 @@ export function isTestSourcePath(path) {
 }
 
 function fail(code) { return { ok: false, code }; }
+/**
+ * Exact, one-file recovery allowlist for the repair control plane.
+ * Auth, credentials, policy, verifier, workflow, durable-state, and deployment
+ * code are intentionally not eligible for this lane.
+ */
+export function isAllowedControlPlaneRecoveryTarget(path) {
+  return typeof path === "string" &&
+    CONTROL_PLANE_RECOVERY_TARGETS.has(path) &&
+    /^scripts\/intelligence-[a-z0-9-]+\.mjs$/i.test(path) &&
+    !isTestSourcePath(path);
+}
 export function isAllowedPatchPath(path) {
   if (typeof path !== "string" || !path || path.length > 240 || path.startsWith("/") || !/^[A-Za-z0-9_./-]+$/.test(path) ||
       path.includes("\\") || path.split("/").some(part => !part || part === "." || part === "..") ||
@@ -45,13 +65,19 @@ function count(value) {
   if (value === undefined) return 1;
   const n=Number(value); return Number.isSafeInteger(n)&&n>=0&&n<=MAX_CHANGED_LINES? n:null;
 }
-export function validatePatchProposal(input) {
+export function validatePatchProposal(input, options = {}) {
+  const lane = options?.lane ?? "repair";
+  if (!["repair", "control_plane_recovery"].includes(lane)) return fail("invalid_patch_lane");
   if (!input || typeof input !== "object" || Array.isArray(input)) return fail("invalid_input");
   const {baseSha,targetPaths,diff,summary}=input;
   if (typeof baseSha!=="string" || !/^[a-f0-9]{40}$/.test(baseSha)) return fail("invalid_base_sha");
   if (typeof summary!=="string" || summary.trim().length<12 || summary.length>500) return fail("invalid_summary");
   if (!Array.isArray(targetPaths)||targetPaths.length!==1) return fail("invalid_target_count");
-  const targetPath=targetPaths[0]; if(!isAllowedPatchPath(targetPath)) return fail("path_not_allowed");
+  const targetPath=targetPaths[0];
+  const targetAllowed = lane === "control_plane_recovery"
+    ? isAllowedControlPlaneRecoveryTarget(targetPath)
+    : isAllowedPatchPath(targetPath);
+  if(!targetAllowed) return fail("path_not_allowed");
   if(typeof diff!=="string"||diff.length<20||new TextEncoder().encode(diff).byteLength>MAX_PATCH_BYTES) return fail("patch_size_invalid");
   if(diff.includes("\u0000")||diff.includes("\r")||!diff.endsWith("\n")) return fail("patch_encoding_invalid");
   const lines=diff.slice(0,-1).split("\n");
@@ -90,6 +116,10 @@ export function isAllowedAIPatchTarget(path) {
   const scriptTarget = /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path);
   const applicationTarget = /^(?:src|api|lib|server|services|functions|routes|utils|hooks|store|state|config|styles|themes|data|locales|i18n|workers|pages|components|modules|social|nexus|ai|music-studio|studio|ai-singer|engine|intelligence|assets\/(?:js|css)|public\/(?:js|css))\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path);
   return scriptTarget || applicationTarget;
+}
+
+export function validateControlPlaneRecoveryPatchProposal(input) {
+  return validatePatchProposal(input, { lane: "control_plane_recovery" });
 }
 
 export function isSafeRelativeImportSpecifier(value) {

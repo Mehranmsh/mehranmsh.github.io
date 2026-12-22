@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedUIAIPatchTarget, isTestSourcePath, isAllowedInspectionPath, normalizeInspectionPaths, validatePatchProposal } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedUIAIPatchTarget, isTestSourcePath, isAllowedInspectionPath, normalizeInspectionPaths, validatePatchProposal, validateControlPlaneRecoveryPatchProposal, isAllowedControlPlaneRecoveryTarget } from "./intelligence-patch-policy.mjs";
 
 const path = "scripts/intelligence-capabilities.test.mjs";
 const base = {
@@ -183,4 +183,59 @@ test("test-authoring lane permits only test files under scripts without widening
     "src/example.test.js"
   ]) assert.equal(isAllowedTestAuthoringTarget(path), false, path);
   assert.equal(isAllowedAIPatchTarget("scripts/intelligence-github-native-tick.test.mjs"), false);
+});
+
+
+test("control-plane recovery lane is limited to exact repair-engine modules and one-file bounded patches", () => {
+  const allowed = [
+    "scripts/intelligence-github-native-queue.mjs",
+    "scripts/intelligence-github-native-repair-runner.mjs",
+    "scripts/intelligence-github-native-ai-transport.mjs",
+    "scripts/intelligence-github-native-patch-generation.mjs",
+    "scripts/intelligence-patch-generation-service.mjs",
+    "scripts/intelligence-patch-artifact.mjs",
+    "scripts/intelligence-patch-apply.mjs"
+  ];
+  for (const target of allowed) {
+    assert.equal(isAllowedControlPlaneRecoveryTarget(target), true, target);
+    const diff = `--- a/${target}
++++ b/${target}
+@@ -1,1 +1,1 @@
+-const before = true;
++const after = true;
+`;
+    const input = {
+      baseSha: "c".repeat(40), targetPaths: [target],
+      summary: "Apply a narrowly scoped verified control-plane recovery change",
+      diff
+    };
+    assert.equal(validateControlPlaneRecoveryPatchProposal(input).ok, true, target);
+    assert.equal(validatePatchProposal(input).code, "path_not_allowed", target);
+  }
+  for (const target of [
+    "scripts/intelligence-patch-policy.mjs",
+    "scripts/intelligence-patch-request-store.mjs",
+    "scripts/intelligence-agent.mjs",
+    "scripts/quality-check.py",
+    ".github/workflows/ci.yml",
+    "worker.js",
+    "intelligence/github-native/queue/mission.json",
+    "scripts/intelligence-github-native-queue.test.mjs"
+  ]) assert.equal(isAllowedControlPlaneRecoveryTarget(target), false, target);
+
+  const target = allowed[0];
+  const diff = `--- a/${target}
++++ b/${target}
+@@ -1,1 +1,1 @@
+-const before = true;
++const after = true;
+`;
+  assert.equal(validateControlPlaneRecoveryPatchProposal({
+    baseSha: "c".repeat(40), targetPaths: [target, allowed[1]],
+    summary: "Attempt a multi-file control-plane recovery patch", diff
+  }).code, "invalid_target_count");
+  assert.equal(validatePatchProposal({
+    baseSha: "c".repeat(40), targetPaths: [target],
+    summary: "Attempt unknown patch lane", diff
+  }, { lane: "untrusted" }).code, "invalid_patch_lane");
 });
