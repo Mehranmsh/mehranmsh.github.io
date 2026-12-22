@@ -97,7 +97,7 @@ jobs:
       MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED: "false"
       MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER: "true"
       MEHRAN_REPAIR_DOCKER_IMAGE: mehran-repair-runner:${{ github.sha }}
-      GH_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
       GITHUB_TOKEN: ${{ github.token }}
       GITHUB_RUN_ID: ${{ github.run_id }}
     steps:
@@ -122,6 +122,15 @@ jobs:
           echo "## Self-evolution capability assessment" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           node -e 'const r=require(process.env.RUNNER_TEMP+"/self-evolution-assessment.json"); console.log(JSON.stringify({summary:r.summary,capabilities:r.capabilities,backlog:r.backlog.slice(0,12)},null,2))' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Validate GitHub automation token
+        shell: bash
+        run: |
+          if [ -z "${GH_TOKEN:-}" ] || [ "${GH_TOKEN}" = "${GITHUB_TOKEN:-}" ]; then
+            echo "::error::MEHRAN_REPORTS_GITHUB_TOKEN is missing or resolves to the GitHub Actions token. Set a repository PAT with contents, pull-requests, and actions write access."
+            exit 1
+          fi
+          gh auth status
 
       - name: Restore durable GitHub-native queue state
         id: restore_queue_state
@@ -319,7 +328,7 @@ jobs:
       - name: Dispatch independent verifier for the exact repair PR SHA
         if: always()
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
           REPAIR_RESULT_PATH: ${{ runner.temp }}/github-native-repair.json
         run: |
           set -euo pipefail
@@ -376,7 +385,7 @@ jobs:
       - name: Dispatch independent verifier for the exact test-authoring PR SHA
         if: always()
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
           TEST_RESULT_PATH: ${{ runner.temp }}/github-native-test-authoring.json
         run: |
           set -euo pipefail
@@ -526,7 +535,7 @@ jobs:
       - name: Continue remaining queued repair missions
         if: always() && steps.persist_durable_state.outcome == 'success'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
           REPAIR_RESULT_PATH: ${{ runner.temp }}/github-native-repair.json
         run: |
           set -euo pipefail

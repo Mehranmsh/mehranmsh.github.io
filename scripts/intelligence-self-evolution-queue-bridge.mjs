@@ -25,6 +25,10 @@ const TRANSIENT_RETRY_CODES = new Set([
   "ai_worker_unreachable",
   // The Worker source-mapping defect was fixed and deployed; retry only on a newer SHA.
   "test_authoring_source_mapping_invalid",
+  // PR creation failed after the test was generated because the Actions token
+  // could not create PRs. Retry once on a newer base after the PAT is wired.
+  "pull request create failed",
+  "main_commit_recheck_failed",
   // A generated test can fail because the implementation or test contract
   // changed. Retry once after the repository base advances; never loop on one SHA.
   "isolated_new_test_not_verified_pass",
@@ -34,7 +38,7 @@ const TRANSIENT_RETRY_CODES = new Set([
 
 // This failure came from a Worker version that lacked Python target mapping.
 // Retry it once only after the corrected Worker is deployed and main advances.
-const DEPLOYED_WORKER_FIX_RETRY_CODES = new Set(["test_authoring_source_mapping_invalid"]);
+const DEPLOYED_WORKER_FIX_RETRY_CODES = new Set(["test_authoring_source_mapping_invalid", "pull request create failed"]);
 
 function persistedBacklogState(currentBaseSha) {
   const excluded = new Set();
@@ -73,14 +77,17 @@ function persistedBacklogState(currentBaseSha) {
             const attempt = Math.max(
               Number.isSafeInteger(mission.retryCount) ? mission.retryCount : 0,
               Number.isSafeInteger(mission.queueAttempts) ? mission.queueAttempts : 0,
-              errorCode === "test_authoring_source_mapping_invalid" ? Math.max(0, aiAttempt - 1) : aiAttempt
+              ["test_authoring_source_mapping_invalid", "pull request create failed"].includes(errorCode)
+                ? Math.max(0, aiAttempt - 1) : aiAttempt
             );
             if (/^[a-f0-9]{40}$/.test(String(mission.baseSha || "")) &&
-                mission.baseSha !== currentBaseSha && attempt < MAX_TRANSIENT_RETRIES) {
+                mission.baseSha !== currentBaseSha) {
+              // Retain exhausted attempts too: an older retryable failure must
+              // never outvote a newer-base failure that already consumed budget.
               const previous = transientFailures.get(backlogId) || [];
               previous.push({ baseSha: mission.baseSha, attempt });
               transientFailures.set(backlogId, previous);
-              continue;
+              if (attempt < MAX_TRANSIENT_RETRIES) continue;
             }
           }
           excluded.add(backlogId);
@@ -271,7 +278,7 @@ function persistedBacklogState(currentBaseSha) {
           const previous = transientFailures.get(backlogId) || [];
           previous.push({
             baseSha: String(mission.base_sha || ""),
-            attempt: errorCode === "test_authoring_source_mapping_invalid"
+            attempt: ["test_authoring_source_mapping_invalid", "pull request create failed"].includes(errorCode)
               ? Math.max(0, (Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0) - 1)
               : (Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0)
           });
@@ -290,7 +297,11 @@ function persistedBacklogState(currentBaseSha) {
       .map(failure => failure.baseSha);
     const baseChanged = latestAttemptBases.length > 0 &&
       latestAttemptBases.every(baseSha => baseSha !== currentBaseSha);
-    if (latestAttempt < MAX_TRANSIENT_RETRIES && baseChanged) {
+    if (latestAttempt < MAX_TRANSIENT_RETRIES && baseChanged && !nonFailedBacklogs.has(backlogId)) {
+      // A newer immutable base plus a recognized one-shot recovery supersedes
+      // older terminal records for the same backlog; otherwise one stale
+      // permission failure can permanently mask a valid retry.
+      excluded.delete(backlogId);
       retryAttempts.set(backlogId, latestAttempt + 1);
     } else {
       excluded.add(backlogId);
