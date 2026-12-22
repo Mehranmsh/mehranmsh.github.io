@@ -34,6 +34,18 @@ function runDeferred(cmd,args,{code=cmd+"_recovery_lookup_deferred",...options}=
   }
   return result;
 }
+export function buildIsolatedTestCommand(targetPath) {
+  if (typeof targetPath !== "string" || !isAllowedTestAuthoringTarget(targetPath)) {
+    throw new Error("test_authoring_target_rejected");
+  }
+  if (targetPath.toLowerCase().endsWith(".py")) {
+    return "python3 " + JSON.stringify(targetPath) +
+      " && python3 -m unittest discover -s engine -p 'test_*.py' -v";
+  }
+  return "node --test --test-reporter=tap " + JSON.stringify(targetPath) +
+    " >/tmp/target-tests.tap; target_status=$?; if [ \"$target_status\" -ne 0 ]; then cat /tmp/target-tests.tap; exit \"$target_status\"; fi; node --test --test-reporter=tap";
+}
+
 export function isDockerInfrastructureFailure(result={}) {
   if (result.error || result.status === null || result.status === undefined || result.signal) return true;
   const output = String(result.stderr || result.stdout || "").toLowerCase();
@@ -625,7 +637,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
         "--tmpfs","/tmp:rw,exec,nosuid,nodev,size=64m",
         "--mount","type=bind,src="+workspace+",dst=/workspace,readonly",
         "--workdir","/workspace",IMAGE,"sh","-c",
-        "node --test --test-reporter=tap "+JSON.stringify(item.targetPath)+" >/tmp/target-tests.tap; target_status=$?; if [ \"$target_status\" -ne 0 ]; then cat /tmp/target-tests.tap; exit \"$target_status\"; fi; node --test --test-reporter=tap"
+        buildIsolatedTestCommand(item.targetPath)
       ];
       const testResult=run("docker",dockerArgs,{timeout:240000,allowFailure:true});
       const testEvidence=summarizeIntelligenceTestOutput({
@@ -702,7 +714,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       "--tmpfs","/tmp:rw,exec,nosuid,nodev,size=64m",
       "--mount","type=bind,src="+workspace+",dst=/workspace,readonly",
       "--workdir","/workspace",IMAGE,"sh","-c",
-      "node --test --test-reporter=tap "+JSON.stringify(item.targetPath)+" >/tmp/target-tests.tap; target_status=$?; if [ \"$target_status\" -ne 0 ]; then cat /tmp/target-tests.tap; exit \"$target_status\"; fi; node --test --test-reporter=tap"
+      buildIsolatedTestCommand(item.targetPath)
     ];
     const test=run("docker",dockerArgs,{timeout:240000,allowFailure:true});
     const evidence=summarizeIntelligenceTestOutput({
