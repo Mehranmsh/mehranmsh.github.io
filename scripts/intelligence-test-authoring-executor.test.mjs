@@ -11,7 +11,7 @@ const PATH="scripts/example.test.mjs";
 const SUMMARY="Add focused regression coverage for the module.";
 
 test("builds an isolated Python test command with the repository unittest lane", () => {
-  const command = buildIsolatedTestCommand("scripts/test-import-additional-instruments.py");
+  const command = buildIsolatedTestCommand("scripts/test_import_additional_instruments.py");
   assert.match(command, /^python3 "scripts\/test-import-additional-instruments\.py"/);
   assert.match(command, /python3 -m unittest discover -s engine -p 'test_\*\.py' -v$/);
   assert.throws(() => buildIsolatedTestCommand("scripts/import-additional-instruments.py"), /test_authoring_target_rejected/);
