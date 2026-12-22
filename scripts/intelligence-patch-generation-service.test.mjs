@@ -320,6 +320,25 @@ test("generated Python tests are validated against the unittest and static-sourc
   assert.equal(result.testFramework, "python_unittest");
 });
 
+test("generated Python tests accept double-quoted UTF-8 source reads", () => {
+  const readLine = "        source_text = pathlib.Path(__file__).with_name(" + JSON.stringify("quality-check.py") + ").read_text(encoding=" + JSON.stringify("utf-8") + ")";
+  const content = [
+    "import pathlib",
+    "import unittest",
+    "class TestQualityCheck(unittest.TestCase):",
+    "    def test_source(self):",
+    readLine,
+    "        self.assertIn(\"def main\", source_text)"
+  ].join("\n");
+  const result = validateGeneratedTestContent({
+    content,
+    source: "def main():\\n    return 0\\n",
+    sourcePath: "scripts/quality-check.py",
+    targetPath: "scripts/test_quality_check.py"
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.testFramework, "python_unittest");
+});
 test("generated Python tests reject missing unittest, source imports, and unsafe runtimes", () => {
   const base = [
     "import pathlib",
