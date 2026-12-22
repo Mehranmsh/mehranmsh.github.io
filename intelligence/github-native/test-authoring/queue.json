@@ -1,7 +1,20 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T11:56:50.866Z",
-  "missions": [],
+  "updatedAt": "2026-12-22T11:58:57.737Z",
+  "missions": [
+    {
+      "missionId": "evolution-ed2171f3b926c193",
+      "backlogId": "test_coverage_0a4ad60e2144",
+      "baseSha": "060b4532da0fd213f82f83d99a6c40953994feeb",
+      "targetPath": "scripts/test_import_additional_instruments.py",
+      "objective": "Add focused tests for the observed public contracts of scripts/import-additional-instruments.py.",
+      "evidence": "No conventionally paired test file was found for scripts/import-additional-instruments.py",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-22T11:58:57.737Z"
+    }
+  ],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
