@@ -126,7 +126,8 @@ jobs:
         if: env.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true' && env.GITHUB_NATIVE_DIAGNOSTICS_ONLY != 'true'
         id: deterministic_repair
         env:
-          GH_TOKEN: ${{ github.token }}
+          # Prefer the dedicated repository-capable token; fall back to the legacy automation token.
+          GH_TOKEN: ${{ secrets.MEHRAN_GITHUB_TOKEN || secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER: "true"
