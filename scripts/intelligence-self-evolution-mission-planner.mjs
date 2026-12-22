@@ -9,6 +9,9 @@ const PRIORITY = Object.freeze({ critical: 0, high: 1, medium: 2, low: 3 });
 
 function expectedTestTarget(sourcePath) {
   if (typeof sourcePath !== "string") return null;
+  if (sourcePath.startsWith("scripts/") && sourcePath.endsWith(".py")) {
+    return "scripts/test_" + sourcePath.slice("scripts/".length, -".py".length).replace(/-/g, "_") + ".py";
+  }
   for (const extension of [".mjs", ".cjs", ".js"]) {
     if (sourcePath.endsWith(extension)) return sourcePath.slice(0, -extension.length) + ".test" + extension;
   }
