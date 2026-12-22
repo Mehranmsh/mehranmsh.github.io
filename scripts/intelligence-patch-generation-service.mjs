@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { buildPatchGenerationPrompt, buildBoundedPatchSourceContext, validateGeneratedPatch, MAX_PATCH_GENERATION_INPUT_CHARS } from "./intelligence-patch-generation.mjs";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, validatePatchProposal } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedControlPlaneRecoveryTarget, validatePatchProposal } from "./intelligence-patch-policy.mjs";
 import { validateCreateFileProposal } from "./intelligence-create-file-contract.mjs";
 import { extractExternalHtmlScripts, extractCssAssetReferences, extractInlineHtmlStyles } from "./intelligence-github-native-tick.mjs";
 import { createPatchArtifactRecord } from "./intelligence-patch-artifact.mjs";
@@ -990,7 +990,7 @@ async function generateMultiFilePatchArtifact({
     const canonicalDiff = canonicalizeAppendOnlyHunkHeader(normalized, sourceLineCount, sourceFile.targetPath);
     const checked = validateGeneratedPatch({
       baseSha, targetPath: sourceFile.targetPath, summary: generated.summary,
-      source: sourceFile.source, sourceLineCount, diff: canonicalDiff
+      source: sourceFile.source, sourceLineCount, diff: canonicalDiff, lane: allowControlPlaneRecovery ? "control_plane_recovery" : "repair"
     });
     if (!checked.ok) return {
       ...checked,
@@ -1028,7 +1028,8 @@ export async function generatePatchArtifact({
   proposalId = () => crypto.randomUUID(),
   deterministicRuleId,
   allowAiFallback = false,
-  allowTestAuthoring = false
+  allowTestAuthoring = false,
+  allowControlPlaneRecovery = false
 } = {}) {
   const deterministicMode = typeof deterministicRuleId === "string" && deterministicRuleId.length > 0;
   if (Array.isArray(targetPaths)) {
@@ -1043,7 +1044,8 @@ export async function generatePatchArtifact({
       env, baseSha, objective, targetPaths, reserveBudget, runAI, fetchImpl, now, proposalId
     });
   }
-  if (allowTestAuthoring ? !isAllowedTestAuthoringTarget(targetPath) : !isAllowedPatchPath(targetPath)) return fail("path_not_allowed");
+  if (allowTestAuthoring && allowControlPlaneRecovery) return fail("invalid_patch_lane");
+  if (allowTestAuthoring ? !isAllowedTestAuthoringTarget(targetPath) : allowControlPlaneRecovery ? !isAllowedControlPlaneRecoveryTarget(targetPath) : !isAllowedPatchPath(targetPath)) return fail("path_not_allowed");
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) return fail("invalid_base_sha");
 
   const mainCommit = await fetchCurrentMainCommit(fetchImpl, env);
@@ -1072,7 +1074,7 @@ export async function generatePatchArtifact({
   if (deterministicMode && !listDeterministicRepairRules().includes(deterministicRuleId)) {
     return fail("unknown_deterministic_rule");
   }
-  const route = allowTestAuthoring ? { mode: "manual_review_required" } : planIntelligenceRepairRoute({ baseSha, targetPath, source, objective });
+  const route = (allowTestAuthoring || allowControlPlaneRecovery) ? { mode: "manual_review_required" } : planIntelligenceRepairRoute({ baseSha, targetPath, source, objective });
   if (deterministicMode) {
     if (route.mode !== "deterministic_no_ai" || route.repairRuleId !== deterministicRuleId) {
       return fail("deterministic_objective_mismatch");
@@ -1127,7 +1129,7 @@ export async function generatePatchArtifact({
 
   const prompt = allowTestAuthoring
     ? buildNewTestFilePrompt({ baseSha, objective, source, sourcePath, targetPath })
-    : buildPatchGenerationPrompt({ baseSha, objective, source, targetPath });
+    : buildPatchGenerationPrompt({ baseSha, objective, source, targetPath, controlPlaneRecovery: allowControlPlaneRecovery });
   if (!prompt.ok) return prompt;
 
   let raw = "";
@@ -1568,7 +1570,8 @@ export async function generatePatchArtifact({
       baseSha,
       targetPaths: [targetPath],
       summary: generated.summary,
-      diff: canonicalDiff
+      diff: canonicalDiff,
+      ...(allowControlPlaneRecovery ? { lane: "control_plane_recovery" } : {})
     });
   } catch {
     return fail("artifact_creation_failed");
