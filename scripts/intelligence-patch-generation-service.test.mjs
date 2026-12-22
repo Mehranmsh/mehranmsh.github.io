@@ -299,6 +299,60 @@ test("generated test contract rejects repository-prefixed source imports", () =>
   assert.equal(result.diagnostic.reason, "exact_relative_source_import_required");
 });
 
+test("main SHA verification authenticates GitHub REST reads with the existing runner token", async () => {
+  const token = "ghp_" + "x".repeat(36);
+  const targetPath = "scripts/test_example.py";
+  const sourcePath = "scripts/example.py";
+  const source = "def main():\\n    return 0\\n";
+  const diff = [
+    "--- a/" + targetPath,
+    "+++ b/" + targetPath,
+    "@@ -0,0 +1,6 @@",
+    "+import pathlib",
+    "+import unittest",
+    "+class TestExample(unittest.TestCase):",
+    "+    def test_source_has_main(self):",
+    '+        source_text = pathlib.Path(__file__).with_name("example.py").read_text(encoding="utf-8")',
+    '+        self.assertIn("def main", source_text)',
+    ""
+  ].join("\\n");
+  const requests = [];
+  const result = await generatePatchArtifact({
+    env: { ...env, MEHRAN_RUNNER_GITHUB_TOKEN: token },
+    baseSha,
+    targetPath,
+    objective: "Add a focused static unittest for the Python source contract.",
+    allowTestAuthoring: true,
+    allowAiFallback: true,
+    runAI: async () => ({
+      ok: true,
+      text: JSON.stringify({ summary: "Add static Python source test", diff }),
+      model: "test-model",
+      provider: "test"
+    }),
+    fetchImpl: async (url, options = {}) => {
+      const value = String(url);
+      const headers = options.headers || {};
+      requests.push({ url: value, authorization: headers.Authorization || headers.authorization || "" });
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.endsWith("/" + sourcePath)) return new Response(source, { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true, result.code);
+  const apiReads = requests.filter(item => item.url.includes("api.github.com/repos/"));
+  const atomReads = requests.filter(item => item.url.includes("commits/main.atom"));
+  assert.equal(apiReads.length, 4);
+  assert.ok(apiReads.every(item => item.authorization === "Bearer " + token));
+  assert.equal(atomReads.length, 2);
+  assert.ok(atomReads.every(item => item.authorization === ""));
+});
+
 test("generated Python tests are validated against the unittest and static-source contract", () => {
   const content = [
     "import pathlib",
