@@ -605,10 +605,24 @@ function validateGeneratedPythonTestContent({ content, sourcePath } = {}) {
   if (!/^\s+def\s+test_[A-Za-z0-9_]+\s*\(\s*self\s*\)\s*:/m.test(content)) {
     return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "python_unittest_test_method_missing" } };
   }
-  const expectedReadPrefix = "pathlib.Path(__file__).with_name(" + JSON.stringify(sourceFilename) + ").read_text(encoding=";
-  const hasExpectedRead = content.includes(expectedReadPrefix + "'utf-8')") ||
-    content.includes(expectedReadPrefix + "\"utf-8\")");
-  if (!hasExpectedRead) {
+  const filenameDouble = JSON.stringify(sourceFilename);
+  const filenameSingle = "'" + sourceFilename + "'";
+  const sourcePathExpressions = [
+    "pathlib.Path(__file__).with_name(" + filenameDouble + ")",
+    "pathlib.Path(__file__).with_name(" + filenameSingle + ")",
+    "Path(__file__).with_name(" + filenameDouble + ")",
+    "Path(__file__).with_name(" + filenameSingle + ")",
+    "pathlib.Path(__file__).parent / " + filenameDouble,
+    "pathlib.Path(__file__).parent / " + filenameSingle,
+    "Path(__file__).resolve().parent / " + filenameDouble,
+    "Path(__file__).resolve().parent / " + filenameSingle,
+    "pathlib.Path(__file__).parent.joinpath(" + filenameDouble + ")",
+    "Path(__file__).parent.joinpath(" + filenameDouble + ")"
+  ];
+  const hasSourceFilePath = sourcePathExpressions.some(expression => content.includes(expression));
+  const hasUtf8Read = /\\.read_text\\(\\s*encoding\\s*=\\s*(['\"])utf-8\\1\\s*\\)/m.test(content);
+  const hasPathlibImport = /^\\s*(?:import\\s+pathlib\\b|from\\s+pathlib\\s+import\\s+Path\\b)/m.test(content);
+  if (!hasPathlibImport || !hasSourceFilePath || !hasUtf8Read) {
     return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "python_static_source_read_contract_required" } };
   }
   const sourceImport = new RegExp("^\\s*(?:from\\s+" + sourceModuleName + "\\s+import|import\\s+" + sourceModuleName + "(?:\\s|$))", "m");
