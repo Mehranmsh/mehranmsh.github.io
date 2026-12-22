@@ -10,10 +10,11 @@ const SHA="b".repeat(40);
 const PATH="scripts/example.test.mjs";
 const SUMMARY="Add focused regression coverage for the module.";
 
-test("builds an isolated Python test command with the repository unittest lane", () => {
+test("builds an isolated Python unittest command and rejects production targets", () => {
   const command = buildIsolatedTestCommand("scripts/test_import_additional_instruments.py");
-  assert.match(command, /^python3 "scripts\/test-import-additional-instruments\.py"/);
-  assert.match(command, /python3 -m unittest discover -s engine -p 'test_\*\.py' -v$/);
+  assert.match(command, /^python3 -m unittest discover -s scripts -p "test_import_additional_instruments\\.py"/);
+  assert.match(command, /Ran \[1-9\]\[0-9\]\* tests\?/);
+  assert.match(command, /TAP version 13\\\\n1\.\.1/);
   assert.throws(() => buildIsolatedTestCommand("scripts/import-additional-instruments.py"), /test_authoring_target_rejected/);
 });
 
