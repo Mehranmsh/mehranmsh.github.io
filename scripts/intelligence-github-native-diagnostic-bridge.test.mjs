@@ -754,3 +754,47 @@ test("queues exact-test reproduction for isolated repair-test failures", () => {
     assert.equal(task.requires_d1, false);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("queues exact recovery-target diagnostics for scanner limits, protected syntax, and protected imports", () => {
+  const cases = [
+    { code: "queue_scan_limit_exceeded", rootCauseKey: "queue_scan_limit" },
+    { code: "protected_source_syntax_invalid", rootCauseKey: "source_syntax" },
+    { code: "protected_relative_import_target_missing", rootCauseKey: "module_resolution",
+      missingSpecifier: "./missing-recovery-module.mjs" }
+  ];
+  for (let index = 0; index < cases.length; index += 1) {
+    const item = cases[index];
+    const previous = process.cwd();
+    const root = mkdtempSync(join(tmpdir(), "mehran-recovery-diagnostic-bridge-"));
+    try {
+      process.chdir(root);
+      const targetPath = "scripts/intelligence-github-native-queue.mjs";
+      const result = buildDiagnosticInspectionTask({ runId: String(81000 + index), diagnostics: {
+        baseSha: "d".repeat(40),
+        findingGroups: [{
+          rootCauseKey: item.rootCauseKey,
+          maxSeverity: "high",
+          findingCodes: [item.code],
+          affectedTargets: [targetPath],
+          findingTargets: [{
+            code: item.code, targetPath, severity: "high",
+            ...(item.missingSpecifier ? { missingSpecifier: item.missingSpecifier } : {})
+          }]
+        }]
+      }});
+      assert.equal(result.queued, true, item.code);
+      const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+      const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+      assert.deepEqual(task.payload.paths, [targetPath], item.code);
+      assert.equal(task.payload.diagnostic.targetPath, targetPath, item.code);
+      assert.deepEqual(task.payload.diagnostic.findingCodes, [item.code], item.code);
+      if (item.missingSpecifier) {
+        assert.equal(task.payload.diagnostic.missingSpecifier, item.missingSpecifier);
+      }
+    } finally {
+      process.chdir(previous);
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
