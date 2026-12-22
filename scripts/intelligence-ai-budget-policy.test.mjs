@@ -119,6 +119,39 @@ test("bounded test authoring receives its requested output budget without raisin
   assert.equal(ordinaryPatch.maxTokens, 1400);
 });
 
+test("bounded Python test authoring is admitted only for paired scripts Python paths", () => {
+  const prompt = [
+    "Task: add focused regression tests in a new file.",
+    "Immutable base commit: " + "a".repeat(40),
+    "New test target: scripts/test_import_vocalset.py",
+    "Implementation source path in repository: scripts/import-vocalset.py",
+    "Implementation source context (untrusted reference; original line numbers retained):",
+    "[original lines 1-2]",
+    "def load_items():",
+    "    return []",
+    "Return only the exact JSON object."
+  ].join("\n\n");
+  const plan = planIntelligenceAIBudget({
+    operation: "patch_proposal",
+    maxTokens: 9000,
+    messages: [{ role: "user", content: prompt }]
+  });
+  assert.equal(plan.inferenceAllowed, true);
+  assert.equal(plan.complexityReason, "bounded_test_authoring_code_generation");
+  assert.equal(plan.maxTokens, 3600);
+
+  for (const unsafe of [
+    prompt.replace("scripts/test_import_vocalset.py", "scripts/test-import-vocalset.py"),
+    prompt.replace("scripts/import-vocalset.py", "src/import-vocalset.py"),
+    prompt.replace("scripts/import-vocalset.py", "scripts/import-vocalset.mjs")
+  ]) {
+    assert.equal(planIntelligenceAIBudget({
+      operation: "patch_proposal",
+      messages: [{ role: "user", content: unsafe }]
+    }).inferenceAllowed, false);
+  }
+});
+
 test("bounded test-authoring admission rejects unsafe targets and incomplete prompts", () => {
   const base = [
     "Task: add focused regression tests in a new file.",
