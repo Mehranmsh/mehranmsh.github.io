@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T13:34:04.084Z",
-  "missions": [
-    {
-      "missionId": "evolution-fbc6e7b596b42def",
-      "backlogId": "test_coverage_c72f4fc068c7",
-      "baseSha": "a772ceefdbcd6a5a1fed5f7294d649389ac38813",
-      "targetPath": "scripts/test_quality_check.py",
-      "objective": "Add focused tests for the observed public contracts of scripts/quality-check.py.",
-      "evidence": "No conventionally paired test file was found for scripts/quality-check.py",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-22T13:33:15.555Z",
-      "updatedAt": "2026-12-22T13:34:04.082Z",
-      "leaseToken": "8119ff18-8e64-42d4-aaa0-1757079bf8c7",
-      "leaseRunId": "51070597286",
-      "leaseStartedAt": "2026-12-22T13:34:04.082Z",
-      "leaseExpiresAt": "2026-12-22T14:09:04.082Z"
-    }
-  ],
+  "updatedAt": "2026-12-22T13:34:16.108Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -1810,6 +1792,25 @@
       "leaseExpiresAt": null,
       "lastError": "source_size_invalid",
       "finishedAt": "2026-12-22T13:30:16.408Z"
+    },
+    {
+      "missionId": "evolution-fbc6e7b596b42def",
+      "backlogId": "test_coverage_c72f4fc068c7",
+      "baseSha": "a772ceefdbcd6a5a1fed5f7294d649389ac38813",
+      "targetPath": "scripts/test_quality_check.py",
+      "objective": "Add focused tests for the observed public contracts of scripts/quality-check.py.",
+      "evidence": "No conventionally paired test file was found for scripts/quality-check.py",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-22T13:33:15.555Z",
+      "updatedAt": "2026-12-22T13:34:16.107Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "main_commit_recheck_failed",
+      "finishedAt": "2026-12-22T13:34:16.107Z"
     }
   ]
 }
