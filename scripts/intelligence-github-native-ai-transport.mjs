@@ -135,7 +135,10 @@ export async function generateGithubNativeAIProposal({
   // before the GitHub runner abandons the HTTP response.
   timeoutMs = 120000
 } = {}) {
-  if (lane === "control_plane_recovery" && !isAllowedControlPlaneRecoveryTarget(targetPaths?.[0])) {\n    return fail("ai_patch_target_not_allowed");\n  }\n  if (!/^[a-f0-9]{40}$/.test(String(baseSha || "")) ||
+  if (lane === "control_plane_recovery" && !isAllowedControlPlaneRecoveryTarget(targetPaths?.[0])) {
+    return fail("ai_patch_target_not_allowed");
+  }
+  if (!/^[a-f0-9]{40}$/.test(String(baseSha || "")) ||
       typeof objective !== "string" || objective.trim().length < 12 || objective.length > 800 ||
       !Array.isArray(targetPaths) || targetPaths.length !== 1 ||
       !["repair", "test_authoring", "control_plane_recovery"].includes(lane) ||
