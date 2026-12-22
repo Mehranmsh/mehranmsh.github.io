@@ -591,6 +591,58 @@ function buildDeterministicStaticSourceTest({ source, sourcePath, targetPath } =
   return { ok: true, summary: "Add deterministic static source contract tests", diff };
 }
 
+function buildDeterministicPythonStaticSourceTest({ source, sourcePath, targetPath } = {}) {
+  if (typeof source !== "string" || typeof sourcePath !== "string" ||
+      !sourcePath.startsWith("scripts/") || !sourcePath.endsWith(".py") ||
+      typeof targetPath !== "string" || !targetPath.startsWith("scripts/test_") ||
+      !targetPath.endsWith(".py")) return fail("python_static_source_fallback_input_invalid");
+  const sourceFilename = sourcePath.split("/").pop();
+  if (!/^[a-zA-Z0-9_-]+\.py$/.test(sourceFilename)) return fail("python_static_source_fallback_path_invalid");
+  const declarations = [];
+  const seen = new Set();
+  const patterns = [
+    { kind: "function", pattern: /^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(/gm },
+    { kind: "class", pattern: /^\s*class\s+([A-Za-z_]\w*)\s*[:(]/gm }
+  ];
+  for (const { kind, pattern } of patterns) {
+    for (const match of source.matchAll(pattern)) {
+      if (!seen.has(match[1])) {
+        seen.add(match[1]);
+        declarations.push({ name: match[1], kind });
+      }
+    }
+  }
+  const lines = [
+    "import pathlib",
+    "import unittest",
+    "",
+    "class TestGeneratedSourceContract(unittest.TestCase):",
+    "    def test_source_is_non_empty(self):",
+    "        source_text = pathlib.Path(__file__).with_name(" + JSON.stringify(sourceFilename) + ").read_text(encoding='utf-8')",
+    "        self.assertTrue(source_text.strip())"
+  ];
+  for (const { name, kind } of declarations.slice(0, 8)) {
+    const methodName = "test_source_declares_" + name;
+    const pattern = kind === "function"
+      ? "(?m)^\\s*(?:async\\s+)?def\\s+" + name + "\\s*\\("
+      : "(?m)^\\s*class\\s+" + name + "\\s*[:(]";
+    lines.push(
+      "",
+      "    def " + methodName + "(self):",
+      "        source_text = pathlib.Path(__file__).with_name(" + JSON.stringify(sourceFilename) + ").read_text(encoding='utf-8')",
+      "        self.assertRegex(source_text, " + "r" + JSON.stringify(pattern)
+    );
+  }
+  const diff = [
+    "--- a/" + targetPath,
+    "+++ b/" + targetPath,
+    "@@ -0,0 +1," + lines.length + " @@",
+    ...lines.map(line => "+" + line),
+    ""
+  ].join("\n");
+  return { ok: true, summary: "Add deterministic Python static source contract tests", diff };
+}
+
 function validateGeneratedPythonTestContent({ content, sourcePath } = {}) {
   const sourceFilename = sourcePath.split("/").pop();
   const sourceModuleName = sourceFilename.replace(/\.py$/i, "").replace(/-/g, "_");
@@ -1366,6 +1418,33 @@ export async function generatePatchArtifact({
     let contract = validateGeneratedTestContent({
       content: validated.content, source, sourcePath, targetPath
     });
+    if (!contract.ok && isPythonTestAuthoring) {
+      // Model-authored Python tests must obey the same strict unittest and
+      // static-source contract. If they do not, replace them with a deterministic
+      // source-text suite rather than spending another inference call or weakening
+      // the validator. The implementation module is never imported or executed.
+      const fallback = buildDeterministicPythonStaticSourceTest({ source, sourcePath, targetPath });
+      if (!fallback.ok) return fallback;
+      const fallbackNormalized = normalizeGeneratedDiff(fallback.diff);
+      if (fallbackNormalized === null) return fail("model_diff_encoding_invalid");
+      const fallbackCanonical = canonicalizeAppendOnlyHunkHeader(fallbackNormalized, 0, targetPath);
+      const fallbackValidation = validateNewTestFileDiff({
+        baseSha, targetPath, summary: fallback.summary, diff: fallbackCanonical
+      });
+      if (!fallbackValidation.ok) return fallbackValidation;
+      const fallbackContract = validateGeneratedTestContent({
+        content: fallbackValidation.content, source, sourcePath, targetPath
+      });
+      if (!fallbackContract.ok) return fallbackContract;
+      generated = { summary: fallback.summary, diff: fallback.diff };
+      canonicalDiff = fallbackCanonical;
+      validated = fallbackValidation;
+      contract = {
+        ...fallbackContract,
+        deterministicStaticFallbackApplied: true,
+        modelContractFailureReason: contract.diagnostic?.reason || "generated_test_contract_invalid"
+      };
+    }
     if (!contract.ok && !sourceHasExports &&
         contract.diagnostic?.reason === "non_export_source_private_function_called" &&
         typeof runAI === "function") {
