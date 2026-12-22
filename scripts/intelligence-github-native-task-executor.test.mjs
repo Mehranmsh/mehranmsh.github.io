@@ -630,3 +630,39 @@ test("repair-test triage runs only the exact test target and reports a fixed fai
   assert.equal(result.evidence.verification.status, "not_reproduced");
   assert.equal(result.evidence.verification.checks[0].path, "scripts/example.test.mjs");
 }));
+
+
+test("diagnostic inspection verifies protected recovery-target syntax failures with exact source identity", () => isolated(() => {
+  writeFileSync("scripts/protected-broken.mjs", "export const = ;\n");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/protected-broken.mjs"], diagnostic: {
+      rootCauseKey: "source_syntax", findingCodes: ["protected_source_syntax_invalid"],
+      severity: "high", targetPath: "scripts/protected-broken.mjs", digest: "a".repeat(64)
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(result.evidence.verification.checks[0].passed, false);
+  assert.match(result.evidence.verification.checks[0].stderr, /SyntaxError/);
+  assert.match(result.evidence.verification.checks[0].sourceSha256, /^[a-f0-9]{64}$/);
+}));
+
+test("diagnostic inspection verifies protected recovery-target missing relative imports exactly", () => isolated(() => {
+  writeFileSync("scripts/protected-import.mjs", "import missing from './missing-recovery.mjs';\n");
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: {
+    paths: ["scripts/protected-import.mjs"], diagnostic: {
+      rootCauseKey: "module_resolution",
+      findingCodes: ["protected_relative_import_target_missing"],
+      targetPath: "scripts/protected-import.mjs",
+      missingSpecifier: "./missing-recovery.mjs",
+      severity: "high", digest: "b".repeat(64)
+    }
+  }});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(result.evidence.verification.checks[0].missing, true);
+  assert.equal(result.evidence.verification.checks[0].missingSpecifier, "./missing-recovery.mjs");
+  assert.equal(result.evidence.verification.checks[0].findingCode, "protected_relative_import_target_missing");
+}));
