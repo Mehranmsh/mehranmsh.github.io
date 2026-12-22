@@ -10,7 +10,7 @@ import { readFileSync, existsSync, writeFileSync, readdirSync, mkdtempSync, rmSy
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedInspectionPath, isTestSourcePath, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedControlPlaneRecoveryTarget, isAllowedTestAuthoringTarget, isAllowedInspectionPath, isTestSourcePath, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 import { buildIntelligenceStaticSecurityAudit } from "./intelligence-static-security-audit.mjs";
 import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
@@ -2259,12 +2259,15 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       "python_absolute_import_target_missing", "relative_import_target_missing"
     ]);
     const targetPath = targetPaths.length === 1 ? targetPaths[0] : null;
+    const recoveryTarget = typeof targetPath === "string" && isAllowedControlPlaneRecoveryTarget(targetPath);
     if (knownSpecializedCodes.has(code) || typeof targetPath !== "string" ||
-        !isAllowedAIPatchTarget(targetPath) || !isAllowedDiagnosticSourcePath(targetPath) ||
+        (!isAllowedAIPatchTarget(targetPath) && !recoveryTarget) || !isAllowedDiagnosticSourcePath(targetPath) ||
         targetPath.split("/").some(part => !part || part === "." || part === "..")) return null;
     const finding = findings.find(item =>
       item?.code === code && item?.targetPath === targetPath &&
-      ["critical", "high"].includes(String(item?.severity || "").toLowerCase()));
+      (recoveryTarget
+        ? ["critical", "high", "medium", "low"].includes(String(item?.severity || "").toLowerCase())
+        : ["critical", "high"].includes(String(item?.severity || "").toLowerCase())));
     const inspected = Array.isArray(evidence.files)
       ? evidence.files.find(file => file?.path === targetPath) : null;
     const check = verification.checks.find(item =>

@@ -1207,3 +1207,63 @@ test("bounded repair workflow gives exact repair-test triage priority over risk-
   assert.match(workflow, /triagePending \? triageId/);
   assert.match(workflow, /!triagePending && !genericPending/);
 });
+
+
+test("resolves verified scanner-limit findings on the exact recovery allowlist into runner-eligible missions", async () => {
+  const { createHash } = await import("node:crypto");
+  const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
+  const baseSha = "7".repeat(40);
+  const code = "queue_scan_limit_exceeded";
+  const targetPath = "scripts/intelligence-github-native-queue.mjs";
+  const rootCauseKey = "queue_scan_limit";
+  const findingCodes = [code];
+  const sourceSha256 = "8".repeat(64);
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+  })).digest("hex");
+  const taskResult = {
+    executed: true, status: "completed",
+    result: { success: true, evidence: {
+      baseSha,
+      files: [{ path: targetPath, sha256: sourceSha256 }],
+      diagnostic: { rootCauseKey, findingCodes, targetPath, severity: "medium", digest },
+      verification: { status: "confirmed", checks: [{
+        path: targetPath, findingCode: code, sourceSha256,
+        verifier: "same_sha_source_identity", passed: true
+      }] }
+    } }
+  };
+  const findings = [{ code, targetPath, severity: "medium",
+    detail: "The scanner reached its configured limit before all findings were examined." }];
+  const verification = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+  assert.equal(verification?.status, "confirmed");
+  assert.equal(verification?.verification_method, "same_sha_source_identity");
+  assert.equal(verification?.targets?.length, 1);
+  const planned = buildGithubNativeSelfRepairMission({
+    baseSha, findings, diagnosticVerification: verification
+  });
+  assert.equal(planned.skipped, false);
+  assert.equal(planned.mission.scope.patch_lane, "control_plane_recovery");
+  assert.equal(planned.mission.scope.patch_target_path, targetPath);
+  assert.equal(planned.mission.ai_required, true);
+  assert.equal(planned.mission.d1_required, false);
+  assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true);
+
+  const wrongHash = structuredClone(taskResult);
+  wrongHash.result.evidence.files[0].sha256 = "9".repeat(64);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(wrongHash, { baseSha, findings }), null);
+
+  const protectedPath = "scripts/intelligence-patch-policy.mjs";
+  const protectedDigest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [protectedPath], targetPath: protectedPath
+  })).digest("hex");
+  const protectedTask = structuredClone(taskResult);
+  protectedTask.result.evidence.files[0] = { path: protectedPath, sha256: sourceSha256 };
+  protectedTask.result.evidence.diagnostic.targetPath = protectedPath;
+  protectedTask.result.evidence.diagnostic.digest = protectedDigest;
+  protectedTask.result.evidence.verification.checks[0].path = protectedPath;
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(protectedTask, {
+    baseSha, findings: [{ ...findings[0], targetPath: protectedPath }]
+  }), null);
+});
