@@ -591,11 +591,40 @@ function buildDeterministicStaticSourceTest({ source, sourcePath, targetPath } =
   return { ok: true, summary: "Add deterministic static source contract tests", diff };
 }
 
+function validateGeneratedPythonTestContent({ content, sourcePath } = {}) {
+  const sourceFilename = sourcePath.split("/").pop();
+  const sourceModuleName = sourceFilename.replace(/\.py$/i, "").replace(/-/g, "_");
+  const hasUnittestImport = /^\s*(?:import\s+unittest\b|from\s+unittest\s+import\s+[^\n]*\bTestCase\b)/m.test(content);
+  if (!hasUnittestImport) {
+    return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "python_unittest_import_missing_or_invalid" } };
+  }
+  const hasTestCase = /^\s*class\s+[A-Za-z_]\w*\s*\(\s*(?:unittest\.)?TestCase\s*\)\s*:/m.test(content);
+  if (!hasTestCase) {
+    return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "python_unittest_testcase_missing_or_invalid" } };
+  }
+  if (!/^\s+def\s+test_[A-Za-z0-9_]+\s*\(\s*self\s*\)\s*:/m.test(content)) {
+    return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "python_unittest_test_method_missing" } };
+  }
+  const expectedRead = "pathlib.Path(__file__).with_name(" + JSON.stringify(sourceFilename) + ").read_text(encoding='utf-8')";
+  if (!content.includes(expectedRead)) {
+    return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "python_static_source_read_contract_required" } };
+  }
+  const sourceImport = new RegExp("^\\s*(?:from\\s+" + sourceModuleName + "\\s+import|import\\s+" + sourceModuleName + "(?:\\s|$))", "m");
+  const forbiddenRuntimeImport = /^\s*(?:import|from)\s+(?:pytest|requests|httpx|urllib|socket|subprocess|playwright)\b/m;
+  if (sourceImport.test(content) || forbiddenRuntimeImport.test(content) || /\b(?:exec|eval)\s*\(/.test(content)) {
+    return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "python_test_uses_forbidden_runtime_or_source_import" } };
+  }
+  return { ok: true, sourceAccessMode: "static_source_read", testFramework: "python_unittest" };
+}
+
 export function validateGeneratedTestContent({ content, source, sourcePath, targetPath } = {}) {
   if (typeof content !== "string" || typeof source !== "string" ||
       typeof sourcePath !== "string" || typeof targetPath !== "string") {
     return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "input_invalid" } };
   }
+  const isPythonTestAuthoring = sourcePath.startsWith("scripts/") &&
+    sourcePath.endsWith(".py") && targetPath.startsWith("scripts/test_") && targetPath.endsWith(".py");
+  if (isPythonTestAuthoring) return validateGeneratedPythonTestContent({ content, sourcePath });
   const importSpecifier = testAuthoringImportSpecifier(sourcePath, targetPath);
   const hasTestImport = /^\s*import\s+(?:test|\{\s*test\s*\})\s+from\s*(['"])node:test\1\s*;?\s*$/m.test(content);
   if (!hasTestImport) {
@@ -1256,7 +1285,9 @@ export async function generatePatchArtifact({
   }
 
   if (allowTestAuthoring) {
-    const sourceHasExports = source.split("\n").some(line => {
+    const isPythonTestAuthoring = sourcePath.startsWith("scripts/") &&
+      sourcePath.endsWith(".py") && targetPath.startsWith("scripts/test_") && targetPath.endsWith(".py");
+    const sourceHasExports = isPythonTestAuthoring || source.split("\n").some(line => {
       const trimmed = line.trimStart();
       return trimmed.startsWith("export ") || trimmed.startsWith("export{") || trimmed.startsWith("export*");
     });
