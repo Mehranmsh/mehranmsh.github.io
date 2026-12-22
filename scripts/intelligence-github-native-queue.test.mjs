@@ -1105,7 +1105,8 @@ test("control-plane recovery missions fail closed without exact same-SHA evidenc
     { ...valid, base_sha: "a".repeat(40) },
     { ...valid, target_path: "scripts/intelligence-github-native-queue.mjs" },
     { ...valid, digest: "invalid" },
-    { ...valid, targets: [{ ...valid.targets[0], source_sha256: "" }] }
+    { ...valid, targets: [{ ...valid.targets[0], source_sha256: "" }] },
+    { ...valid, targets: [valid.targets[0], { ...valid.targets[0], target_path: "scripts/intelligence-github-native-repair-runner.mjs" }] }
   ]) {
     const result = buildGithubNativeSelfRepairMission({
       baseSha, findings: [finding], diagnosticVerification

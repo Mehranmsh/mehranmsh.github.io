@@ -43,6 +43,7 @@ export function classifyGithubNativeFinding(finding = {}, { baseSha = "", diagno
     diagnosticVerification?.base_sha === String(baseSha || "").toLowerCase() &&
     diagnosticVerification?.target_path === targetPath &&
     diagnosticVerification?.finding_code === code &&
+    Array.isArray(diagnosticVerification?.targets) && diagnosticVerification.targets.length === 1 &&
     /^[a-f0-9]{64}$/.test(String(diagnosticVerification?.digest || "")) &&
     /^[a-f0-9]{64}$/.test(String(verifiedRecoveryTarget?.source_sha256 || "")) &&
     ["critical", "high", "medium", "low"].includes(String(finding?.severity || "").toLowerCase());
