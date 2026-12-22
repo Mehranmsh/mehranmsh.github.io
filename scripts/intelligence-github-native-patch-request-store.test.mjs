@@ -172,3 +172,37 @@ test("failed requests remain terminal and cannot be silently retried", async () 
   assert.equal(repeated.failed, true);
   assert.equal(repeated.record.failureCode, "ai_budget_exhausted");
 });
+
+
+test("control-plane recovery request reservations persist schema-v2 lane metadata for one exact target", async () => {
+  const memory = makeMemoryGitHub();
+  const targetPath = "scripts/intelligence-github-native-queue.mjs";
+  const recoveryRequest = request({
+    requestId: "e".repeat(64),
+    lane: "control_plane_recovery",
+    targetPaths: [targetPath]
+  });
+  const first = await reserveGithubNativePatchRequest({ ...recoveryRequest, fetchImpl: memory.fetchImpl });
+  const second = await reserveGithubNativePatchRequest({ ...recoveryRequest, fetchImpl: memory.fetchImpl });
+  const loaded = await getGithubNativePatchRequest({
+    token: TOKEN, requestId: recoveryRequest.requestId, fetchImpl: memory.fetchImpl
+  });
+  assert.equal(first.ok, true);
+  assert.equal(first.reserved, true);
+  assert.equal(second.ok, true);
+  assert.equal(second.inProgress, true);
+  assert.equal(loaded.record.schemaVersion, 2);
+  assert.equal(loaded.record.lane, "control_plane_recovery");
+  assert.deepEqual(loaded.record.targetPaths, [targetPath]);
+  assert.equal(memory.writes, 1);
+  const multi = await reserveGithubNativePatchRequest({
+    ...request({
+      requestId: "f".repeat(64),
+      lane: "control_plane_recovery",
+      targetPaths: [targetPath, "scripts/intelligence-github-native-repair-runner.mjs"]
+    }),
+    fetchImpl: memory.fetchImpl
+  });
+  assert.equal(multi.ok, false);
+  assert.equal(multi.code, "invalid_request_identity");
+});
