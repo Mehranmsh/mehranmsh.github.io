@@ -10,7 +10,7 @@ import { readFileSync, existsSync, writeFileSync, readdirSync, mkdtempSync, rmSy
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedInspectionPath, isTestSourcePath, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedControlPlaneRecoveryTarget, isAllowedTestAuthoringTarget, isAllowedInspectionPath, isTestSourcePath, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 import { buildIntelligenceStaticSecurityAudit } from "./intelligence-static-security-audit.mjs";
 import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
@@ -174,6 +174,20 @@ export function buildSourceSyntaxFinding(path, detail) {
       : "protected_source_syntax_invalid",
     detail: String(path) + ": " + String(detail || "syntax_check_failed").slice(0, 180),
     targetPath: path
+  };
+}
+
+export function buildRelativeImportFinding(path, missingSpecifier) {
+  const ordinaryRepairTarget = isAllowedDiagnosticSourcePath(path);
+  const recoveryTarget = isAllowedControlPlaneRecoveryTarget(path);
+  return {
+    severity: "high",
+    code: ordinaryRepairTarget
+      ? "relative_import_target_missing"
+      : "protected_relative_import_target_missing",
+    detail: String(path) + " -> " + String(missingSpecifier || ""),
+    ...(ordinaryRepairTarget || recoveryTarget ? { targetPath: path } : {}),
+    missingSpecifier: String(missingSpecifier || "")
   };
 }
 
@@ -873,7 +887,7 @@ export function inspectRepositoryJsonFiles(jsonFiles, readSource = path => readF
   });
 }
 
-export function inspectQueueIntegrity(findings = [], root = "intelligence/github-native", maxEntries = 100, onReadError, readSource = path => readFileSync(path, "utf8")) {
+export function inspectQueueIntegrity(findings = [], root = "intelligence/github-native", maxEntries = Number.POSITIVE_INFINITY, onReadError, readSource = path => readFileSync(path, "utf8")) {
   const result = {
     queued: 0, awaiting_merge: 0, completed: 0, failed: 0,
     malformed: [], unreadable: [], statusMismatches: [], truncated: []
@@ -891,7 +905,8 @@ export function inspectQueueIntegrity(findings = [], root = "intelligence/github
     if (names.length > maxEntries) {
       result.truncated.push({ status, discovered: names.length, checked: maxEntries });
       addFinding(findings, "high", "queue_scan_limit_exceeded",
-        status + " contains " + names.length + " mission files; only " + maxEntries + " were checked.");
+        status + " contains " + names.length + " mission files; only " + maxEntries + " were checked.",
+        { targetPath: "scripts/intelligence-github-native-queue.mjs" });
     }
     for (const name of names.slice(0, maxEntries)) {
       let source;
@@ -982,8 +997,8 @@ export function findSingleTrailingWhitespaceLines(sourceFiles, readSource = path
 /** Resolve explicit Python relative imports without importing or executing modules. */
 /** True only for application source files eligible for diagnostic repair routing. */
 export function isAllowedDiagnosticSourcePath(path) {
-  // Keep diagnosis and repair admission aligned: every source accepted here
-  // must also have an isolated validator and pass the central patch allowlist.
+  // Keep ordinary diagnostic admission aligned with the ordinary AI patch allowlist.
+  // The exact recovery lane is admitted separately by resolveConfirmedGithubNativeDiagnostic.
   return typeof path === "string" &&
     /\.(?:mjs|js|cjs|py)$/i.test(path) &&
     isAllowedAIPatchTarget(path);
@@ -1622,11 +1637,11 @@ export function observeGithubNativeFindings(options = {}) {
     for (const check of inspectJavaScriptRelativeImports(sourcePath, source)) {
       importChecks.push({ ...check, source: check.source || sourcePath });
       if (!check.present) {
-        const repairEligible = isAllowedDiagnosticSourcePath(sourcePath);
-        addFinding(findings, "high",
-          repairEligible ? "relative_import_target_missing" : "protected_relative_import_target_missing",
-          sourcePath + " -> " + check.target,
-          repairEligible ? { targetPath: sourcePath, missingSpecifier: check.target } : { missingSpecifier: check.target });
+        const finding = buildRelativeImportFinding(sourcePath, check.target);
+        addFinding(findings, finding.severity, finding.code, finding.detail, {
+          ...(finding.targetPath ? { targetPath: finding.targetPath } : {}),
+          missingSpecifier: finding.missingSpecifier
+        });
       }
     }
   }
@@ -1856,7 +1871,7 @@ export function observeGithubNativeFindings(options = {}) {
     complexInferenceAllowed: complexBudget.inferenceAllowed === true
   }));
 
-  const queueIntegrity = inspectQueueIntegrity(findings, "intelligence/github-native", 100, onScanReadError);
+  const queueIntegrity = inspectQueueIntegrity(findings, "intelligence/github-native", Number.POSITIVE_INFINITY, onScanReadError);
   const recentMissionFailures = readRecentGithubNativeFailures("intelligence/github-native/failed", {
     currentBaseSha: options.baseSha,
     onReadError: onScanReadError
@@ -1951,6 +1966,28 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
   const code = findingCodes[0];
   const targetPaths = Array.isArray(diagnostic.targetPaths)
     ? diagnostic.targetPaths : [diagnostic.targetPath];
+  if (code === "protected_source_syntax_invalid") {
+    const targetPath = targetPaths.length === 1 ? targetPaths[0] : null;
+    if (typeof targetPath !== "string" || !isAllowedControlPlaneRecoveryTarget(targetPath)) return null;
+    const finding = findings.find(item => item?.code === code &&
+      item?.targetPath === targetPath && ["critical", "high"].includes(String(item?.severity || "").toLowerCase()));
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    const check = verification.checks.find(item =>
+      item?.path === targetPath && item.passed === false &&
+      item.error_code === null && item.exit_code === 1 &&
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspected?.sha256 === item.sourceSha256 &&
+      /(?:(?:SyntaxError|IndentationError|TabError):|Unexpected token|Invalid or unexpected token|Unexpected end of input|unterminated string|unterminated template|Invalid regular expression)/i.test(String(item.stderr || "")));
+    if (!finding || !inspected || !check) return null;
+    const expectedDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+    })).digest("hex");
+    if (diagnostic.digest !== expectedDigest) return null;
+    return { status: "confirmed", verification_method: "same_sha_source_identity",
+      base_sha: baseSha, target_path: targetPath, finding_code: code, digest: diagnostic.digest,
+      targets: [{ target_path: targetPath, finding_code: code, source_sha256: check.sourceSha256 }] };
+  }
   if (code === "critical_source_syntax_invalid") {
     if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
         !isAllowedDiagnosticSourcePath(targetPaths[0])) return null;
@@ -2221,6 +2258,33 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       missing_specifier: diagnostic.missingSpecifier,
       targets: [{ target_path: targetPath, finding_code: code, source_sha256: check.sourceSha256 }] };
   }
+  if (code === "protected_relative_import_target_missing") {
+    const targetPath = targetPaths.length === 1 ? targetPaths[0] : null;
+    if (typeof targetPath !== "string" || !isAllowedControlPlaneRecoveryTarget(targetPath) ||
+        targetPath.split("/").some(part => !part || part === "." || part === "..") ||
+        typeof diagnostic.missingSpecifier !== "string" ||
+        !isSafeRelativeImportSpecifier(diagnostic.missingSpecifier)) return null;
+    const finding = findings.find(item => (item?.code === code || item?.failureCode === code) &&
+      item?.targetPath === targetPath && ["critical", "high"].includes(String(item?.severity || "").toLowerCase()) &&
+      item?.missingSpecifier === diagnostic.missingSpecifier);
+    const inspected = Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null;
+    const check = verification.checks.find(item =>
+      item?.path === targetPath && item.findingCode === code &&
+      item.missingSpecifier === diagnostic.missingSpecifier &&
+      item.missing === true && item.passed === true &&
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
+      inspected?.sha256 === item.sourceSha256);
+    const expectedDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+      missingSpecifier: diagnostic.missingSpecifier
+    })).digest("hex");
+    if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
+    return { status: "confirmed", verification_method: "same_sha_source_identity",
+      base_sha: baseSha, target_path: targetPath, finding_code: code, digest: diagnostic.digest,
+      missing_specifier: diagnostic.missingSpecifier,
+      targets: [{ target_path: targetPath, finding_code: code, source_sha256: check.sourceSha256 }] };
+  }
   if (code === "relative_import_target_missing") {
     if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
         !isAllowedDiagnosticSourcePath(targetPaths[0]) ||
@@ -2252,19 +2316,23 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
   const ruleId = ruleByCode[code];
   if (!ruleId) {
     const knownSpecializedCodes = new Set([
-      "critical_source_syntax_invalid", "html_control_accessible_name_missing",
+      "critical_source_syntax_invalid", "protected_source_syntax_invalid",
+      "protected_relative_import_target_missing", "html_control_accessible_name_missing",
       "css_asset_target_missing", "html_media_target_missing",
       "html_script_target_missing", "embedded_html_script_syntax_invalid",
       "repository_json_invalid", "python_relative_import_target_missing",
       "python_absolute_import_target_missing", "relative_import_target_missing"
     ]);
     const targetPath = targetPaths.length === 1 ? targetPaths[0] : null;
+    const recoveryTarget = typeof targetPath === "string" && isAllowedControlPlaneRecoveryTarget(targetPath);
     if (knownSpecializedCodes.has(code) || typeof targetPath !== "string" ||
-        !isAllowedAIPatchTarget(targetPath) || !isAllowedDiagnosticSourcePath(targetPath) ||
+        (!isAllowedAIPatchTarget(targetPath) && !recoveryTarget) || (!isAllowedDiagnosticSourcePath(targetPath) && !recoveryTarget) ||
         targetPath.split("/").some(part => !part || part === "." || part === "..")) return null;
     const finding = findings.find(item =>
       item?.code === code && item?.targetPath === targetPath &&
-      ["critical", "high"].includes(String(item?.severity || "").toLowerCase()));
+      (recoveryTarget
+        ? ["critical", "high", "medium", "low"].includes(String(item?.severity || "").toLowerCase())
+        : ["critical", "high"].includes(String(item?.severity || "").toLowerCase())));
     const inspected = Array.isArray(evidence.files)
       ? evidence.files.find(file => file?.path === targetPath) : null;
     const check = verification.checks.find(item =>

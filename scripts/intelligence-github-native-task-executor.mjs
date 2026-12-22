@@ -302,7 +302,7 @@ export function executeGithubNativeTask(task) {
             }
           };
         }
-      } else if (codes.length === 1 && codes[0] === "relative_import_target_missing") {
+      } else if (codes.length === 1 && ["relative_import_target_missing", "protected_relative_import_target_missing"].includes(codes[0])) {
         const targetPath = task.payload.diagnostic?.targetPath;
         const specifier = task.payload.diagnostic?.missingSpecifier;
         const candidate = typeof targetPath === "string" && task.payload.paths.length === 1 &&
@@ -580,7 +580,7 @@ export function executeGithubNativeTask(task) {
         } else {
           verification = { status: "inconclusive", checks: [], reason: "exact_inline_html_script_target_missing_or_unsafe" };
         }
-      } else if (codes.includes("critical_source_syntax_invalid")) {
+      } else if (codes.some(code => ["critical_source_syntax_invalid", "protected_source_syntax_invalid"].includes(code))) {
         const targetPath = task.payload.diagnostic?.targetPath;
         const candidate = typeof targetPath === "string" &&
           task.payload.paths.length === 1 && task.payload.paths[0] === targetPath
@@ -621,8 +621,8 @@ export function executeGithubNativeTask(task) {
         verification = verifyExactTestTarget(
           task.payload.diagnostic?.testTargetPath, task.payload.paths, task.base_sha);
       } else if (codes.length === 1 &&
-          !["critical_source_syntax_invalid", "repository_json_invalid",
-            "relative_import_target_missing", "python_relative_import_target_missing",
+          !["critical_source_syntax_invalid", "protected_source_syntax_invalid", "repository_json_invalid",
+            "relative_import_target_missing", "protected_relative_import_target_missing", "python_relative_import_target_missing",
             "python_absolute_import_target_missing", "html_control_accessible_name_missing",
             "css_asset_target_missing", "html_media_target_missing",
             "html_script_target_missing", "embedded_html_script_syntax_invalid"].includes(codes[0]) &&

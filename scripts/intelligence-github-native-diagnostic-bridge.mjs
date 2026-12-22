@@ -96,7 +96,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     "single_standalone_console_info", "single_standalone_console_warn",
     "single_standalone_console_error"
   ]);
-  const importRepairCodes = new Set(["relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing"]);
+  const importRepairCodes = new Set(["relative_import_target_missing", "protected_relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing"]);
   const jsonRepairCodes = new Set(["repository_json_invalid"]);
   const htmlCssRepairCodes = new Set(["css_asset_target_missing", "html_media_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid"]);
   const htmlControlRepairCode = "html_control_accessible_name_missing";

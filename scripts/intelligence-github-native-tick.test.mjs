@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 test("bounded repair workflow dispatches leased operational-risk tasks through lease recovery", () => {
   const workflow = readFileSync(".github/workflows/intelligence-github-native-bounded-repair.yml", "utf8");
   const executor = readFileSync("scripts/intelligence-github-native-task-executor.mjs", "utf8");
@@ -100,6 +102,7 @@ test("confirms exact-path deterministic findings only with same-SHA rule evidenc
 test("resolves exact same-SHA CSS @import evidence into a runner-eligible create-file mission", async () => {
   const { createHash } = await import("node:crypto");
   const { resolveConfirmedGithubNativeDiagnostic } = await import("./intelligence-github-native-tick.mjs");
+  const { isAllowedDiagnosticSourcePath } = await import("./intelligence-github-native-tick.mjs");
   const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
   const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
   const baseSha = "f".repeat(40);
@@ -135,6 +138,7 @@ test("resolves exact same-SHA CSS @import evidence into a runner-eligible create
     referencedTargetPath, referenceSource, referenceKind: "import",
     referenceIndex: 2, detail: "missing exact local CSS import"
   }];
+  assert.equal(isAllowedDiagnosticSourcePath(targetPath), false);
   const verification = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
   assert.equal(verification?.status, "confirmed");
   assert.equal(verification?.reference_kind, "import");
@@ -178,7 +182,7 @@ test("bounded repair Worker transport is recognized only behind the explicit quo
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runGithubNativeIntelligenceTick, resolveConfirmedGithubNativeDiagnostic, resolveCachedGithubNativeDiagnostics, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage, hasFailedGithubNativeRepairForDiagnostic } from "./intelligence-github-native-tick.mjs";
+import { runGithubNativeIntelligenceTick, resolveConfirmedGithubNativeDiagnostic, resolveCachedGithubNativeDiagnostics, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage, hasFailedGithubNativeRepairForDiagnostic, isAllowedDiagnosticSourcePath } from "./intelligence-github-native-tick.mjs";
 
 test("queued test-authoring missions do not block bounded repair intake", () => {
   const testMission = {
@@ -1206,4 +1210,156 @@ test("bounded repair workflow gives exact repair-test triage priority over risk-
   assert.doesNotMatch(workflow, /\["queued", "leased", "completed"\]\.includes\(triageStatus\)/);
   assert.match(workflow, /triagePending \? triageId/);
   assert.match(workflow, /!triagePending && !genericPending/);
+});
+
+
+test("resolves verified scanner-limit findings on the exact recovery allowlist into runner-eligible missions", async () => {
+  const { createHash } = await import("node:crypto");
+  const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
+  const baseSha = "7".repeat(40);
+  const code = "queue_scan_limit_exceeded";
+  const targetPath = "scripts/intelligence-github-native-queue.mjs";
+  const rootCauseKey = "queue_scan_limit";
+  const findingCodes = [code];
+  const sourceSha256 = "8".repeat(64);
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+  })).digest("hex");
+  const taskResult = {
+    executed: true, status: "completed",
+    result: { success: true, evidence: {
+      baseSha,
+      files: [{ path: targetPath, sha256: sourceSha256 }],
+      diagnostic: { rootCauseKey, findingCodes, targetPath, severity: "medium", digest },
+      verification: { status: "confirmed", checks: [{
+        path: targetPath, findingCode: code, sourceSha256,
+        verifier: "same_sha_source_identity", passed: true
+      }] }
+    } }
+  };
+  const findings = [{ code, targetPath, severity: "medium",
+    detail: "The scanner reached its configured limit before all findings were examined." }];
+  assert.equal(isAllowedDiagnosticSourcePath(targetPath), false);
+  assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-patch-policy.mjs"), false);
+  const verification = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+  assert.equal(verification?.status, "confirmed");
+  assert.equal(verification?.verification_method, "same_sha_source_identity");
+  assert.equal(verification?.targets?.length, 1);
+  const planned = buildGithubNativeSelfRepairMission({
+    baseSha, findings, diagnosticVerification: verification
+  });
+  assert.equal(planned.skipped, false);
+  assert.equal(planned.mission.scope.patch_lane, "control_plane_recovery");
+  assert.equal(planned.mission.scope.patch_target_path, targetPath);
+  assert.equal(planned.mission.ai_required, true);
+  assert.equal(planned.mission.d1_required, false);
+  assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true);
+
+  const wrongHash = structuredClone(taskResult);
+  wrongHash.result.evidence.files[0].sha256 = "9".repeat(64);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(wrongHash, { baseSha, findings }), null);
+
+  const protectedPath = "scripts/intelligence-patch-policy.mjs";
+  const protectedDigest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [protectedPath], targetPath: protectedPath
+  })).digest("hex");
+  const protectedTask = structuredClone(taskResult);
+  protectedTask.result.evidence.files[0] = { path: protectedPath, sha256: sourceSha256 };
+  protectedTask.result.evidence.diagnostic.targetPath = protectedPath;
+  protectedTask.result.evidence.diagnostic.digest = protectedDigest;
+  protectedTask.result.evidence.verification.checks[0].path = protectedPath;
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(protectedTask, {
+    baseSha, findings: [{ ...findings[0], targetPath: protectedPath }]
+  }), null);
+});
+
+
+test("protected syntax and relative-import findings are repairable only through exact same-SHA recovery evidence", async () => {
+  const { createHash } = await import("node:crypto");
+  const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
+  const baseSha = "6".repeat(40);
+  const targetPath = "scripts/intelligence-github-native-queue.mjs";
+  const sourceSha256 = "5".repeat(64);
+  const cases = [
+    {
+      code: "protected_source_syntax_invalid",
+      rootCauseKey: "source_syntax",
+      severity: "high",
+      check: { path: targetPath, passed: false, error_code: null, exit_code: 1,
+        sourceSha256, stderr: "SyntaxError: Unexpected token" }
+    },
+    {
+      code: "protected_relative_import_target_missing",
+      rootCauseKey: "module_resolution",
+      severity: "high",
+      missingSpecifier: "./missing-recovery-module.mjs",
+      check: { path: targetPath, findingCode: "protected_relative_import_target_missing",
+        missingSpecifier: "./missing-recovery-module.mjs", missing: true, passed: true, sourceSha256 }
+    }
+  ];
+  for (const item of cases) {
+    const findingCodes = [item.code];
+    const digest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey: item.rootCauseKey, findingCodes, paths: [targetPath], targetPath,
+      ...(item.missingSpecifier ? { missingSpecifier: item.missingSpecifier } : {})
+    })).digest("hex");
+    const taskResult = { executed: true, status: "completed", result: { success: true, evidence: {
+      baseSha, files: [{ path: targetPath, sha256: sourceSha256 }],
+      diagnostic: { rootCauseKey: item.rootCauseKey, findingCodes, targetPath, digest,
+        ...(item.missingSpecifier ? { missingSpecifier: item.missingSpecifier } : {}) },
+      verification: { status: "confirmed", checks: [item.check] }
+    } } };
+    const findings = [{ code: item.code, targetPath, severity: item.severity,
+      ...(item.missingSpecifier ? { missingSpecifier: item.missingSpecifier } : {}) }];
+    const verification = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+    assert.equal(verification?.status, "confirmed", item.code);
+    assert.equal(verification?.verification_method, "same_sha_source_identity", item.code);
+    const planned = buildGithubNativeSelfRepairMission({
+      baseSha, findings, diagnosticVerification: verification
+    });
+    assert.equal(planned.skipped, false, item.code);
+    assert.equal(planned.mission.scope.patch_lane, "control_plane_recovery", item.code);
+    assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true, item.code);
+  }
+});
+
+
+test("queue integrity scans every mission by default and tags explicit truncation with its repair target", async () => {
+  const { inspectQueueIntegrity } = await import("./intelligence-github-native-tick.mjs");
+  const root = mkdtempSync(join(tmpdir(), "mehran-queue-scan-"));
+  try {
+    mkdirSync(join(root, "queue"), { recursive: true });
+    writeFileSync(join(root, "queue", "one.json"), JSON.stringify({ id: "one", status: "queued" }));
+    writeFileSync(join(root, "queue", "two.json"), JSON.stringify({ id: "two", status: "queued" }));
+    const defaultFindings = [];
+    const all = inspectQueueIntegrity(defaultFindings, root);
+    assert.equal(all.queued, 2);
+    assert.equal(all.truncated.length, 0);
+    assert.equal(defaultFindings.some(item => item.code === "queue_scan_limit_exceeded"), false);
+
+    const boundedFindings = [];
+    const bounded = inspectQueueIntegrity(boundedFindings, root, 1);
+    assert.equal(bounded.truncated.length, 1);
+    const scanLimit = boundedFindings.find(item => item.code === "queue_scan_limit_exceeded");
+    assert.equal(scanLimit?.targetPath, "scripts/intelligence-github-native-queue.mjs");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("protected relative imports expose a target only for the exact recovery allowlist", async () => {
+  const { buildRelativeImportFinding } = await import("./intelligence-github-native-tick.mjs");
+  const recoveryPath = "scripts/intelligence-github-native-queue.mjs";
+  const recovery = buildRelativeImportFinding(recoveryPath, "./missing-recovery-module.mjs");
+  assert.equal(recovery.code, "protected_relative_import_target_missing");
+  assert.equal(recovery.targetPath, recoveryPath);
+  assert.equal(recovery.missingSpecifier, "./missing-recovery-module.mjs");
+
+  const protectedPath = "scripts/intelligence-patch-policy.mjs";
+  const protectedFinding = buildRelativeImportFinding(protectedPath, "./missing-policy-helper.mjs");
+  assert.equal(protectedFinding.code, "protected_relative_import_target_missing");
+  assert.equal(protectedFinding.targetPath, undefined);
 });
