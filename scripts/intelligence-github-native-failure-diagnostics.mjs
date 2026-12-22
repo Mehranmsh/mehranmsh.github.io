@@ -46,6 +46,8 @@ function safeFailedChecks(mission) {
   const repairErrorCodes = new Map([
     ["model_request_failed", "ai_model_request_failed"],
     ["generated_test_contract_invalid", "isolated_test_authoring_failed"],
+    ["test_authoring_source_mapping_invalid", "isolated_test_authoring_failed"],
+    ["source_target_exceeds_test_authoring_limit", "isolated_test_authoring_failed"],
     ["model_diff_encoding_invalid", "ai_model_output_invalid"],
     // This is a known legacy queue retirement, not a current code defect.
     ["legacy_test_authoring_lane_retired", "legacy_test_authoring_lane_retired"],

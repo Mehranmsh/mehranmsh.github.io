@@ -764,3 +764,29 @@ test("known test-authoring failure outcomes are classified without promoting leg
   assert.equal(JSON.stringify(result).includes("legacy_test_authoring_lane_retired:"), false);
 });
 
+
+
+test("classifies known Python test-authoring source failures as stale test-lane evidence", () => {
+  const currentBaseSha = "b".repeat(40);
+  const result = analyzeRecentGithubNativeFailures([
+    { mission: {
+      id: "python-source-mapping",
+      created_at: "2026-12-22T12:16:00.000Z",
+      base_sha: "a".repeat(40),
+      outcome: { success: false, error: "test_authoring_source_mapping_invalid" }
+    } },
+    { mission: {
+      id: "python-source-size",
+      created_at: "2026-12-22T13:31:00.000Z",
+      base_sha: "a".repeat(40),
+      outcome: { success: false, error: "source_target_exceeds_test_authoring_limit" }
+    } }
+  ], { nowMs: Date.parse("2026-12-22T16:02:00.000Z"), currentBaseSha });
+
+  assert.equal(result.recordsWithoutRecognizedFailure, 0);
+  assert.equal(result.recordsWithRecognizedFailure, 0);
+  assert.equal(result.recordsStaleBaseSha, 2);
+  assert.deepEqual(result.staleBaseFailureCountsByCode, { isolated_test_authoring_failed: 2 });
+  assert.equal(result.findings.some(item => item.code === "failed_mission_outcome_unrecognized"), false);
+  assert.equal(result.findings.length, 0, "old test-authoring failures must not become live source-repair findings");
+});
