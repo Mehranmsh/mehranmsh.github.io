@@ -244,7 +244,8 @@ jobs:
         id: execute
         if: github.event_name == 'pull_request' || steps.checkpoint.outcome == 'success'
         env:
-          GH_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
+          # Prefer the repository automation token when configured; retain the reports token as fallback.
+          GH_TOKEN: ${{ secrets.MEHRAN_GITHUB_TOKEN || secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
           MEHRAN_WORKER_BASE_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
           MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
           MEHRAN_TEST_AUTHORING_RECONCILE_ONLY: ${{ github.event_name == 'pull_request' && 'true' || 'false' }}
