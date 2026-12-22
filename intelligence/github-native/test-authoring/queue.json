@@ -1,7 +1,20 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T16:07:02.207Z",
-  "missions": [],
+  "updatedAt": "2026-12-22T16:07:27.169Z",
+  "missions": [
+    {
+      "missionId": "evolution-fbef5ccefb181dd3",
+      "backlogId": "test_coverage_c72f4fc068c7",
+      "baseSha": "7bce0f1b9236f89f8923cf4752aa5bb3ee3b6245",
+      "targetPath": "scripts/test_quality_check.py",
+      "objective": "Add focused tests for the observed public contracts of scripts/quality-check.py.",
+      "evidence": "No conventionally paired test file was found for scripts/quality-check.py",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-22T16:07:27.169Z"
+    }
+  ],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
