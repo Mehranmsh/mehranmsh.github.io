@@ -1513,6 +1513,19 @@ export function isCompletedGithubNativeRepairOutcome(outcome = {}) {
     /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[1-9][0-9]*$/.test(outcome.pr_url);
 }
 
+export function shouldContinueGithubNativeRepairQueue({
+  completedCount = 0, maxMissions = 1, terminalOutcome = null, hasQueued = false
+} = {}) {
+  if (hasQueued !== true) return false;
+  if (Number.isSafeInteger(completedCount) && Number.isSafeInteger(maxMissions) &&
+      maxMissions > 0 && completedCount >= maxMissions) return true;
+  // A terminal failure is already moved out of the queued state. Continue with
+  // the next eligible mission, but never immediately retry a deferred mission
+  // that remains queued (for example, a temporary provider outage).
+  return terminalOutcome?.success === false &&
+    terminalOutcome?.deferred !== true && terminalOutcome?.queued !== true;
+}
+
 export function buildGithubNativeRepairRunnerResult(reconciliation = {}, outcome = {}) {
   const safeReconciliation = reconciliation && typeof reconciliation === "object" && !Array.isArray(reconciliation)
     ? reconciliation : {};
@@ -1547,8 +1560,12 @@ if (process.argv[1]?.endsWith("intelligence-github-native-repair-runner.mjs")) {
     terminalOutcome = outcome;
     break;
   }
-  const continuationRequired = completed.length === maxMissionsPerRun &&
-    hasQueuedGithubNativeRepairMission();
+  const continuationRequired = shouldContinueGithubNativeRepairQueue({
+    completedCount: completed.length,
+    maxMissions: maxMissionsPerRun,
+    terminalOutcome,
+    hasQueued: hasQueuedGithubNativeRepairMission()
+  });
   const aggregate = {
     ...(terminalOutcome || {}),
     ...(completed.length > 0 && !terminalOutcome
