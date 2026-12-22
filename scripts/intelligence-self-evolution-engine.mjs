@@ -66,10 +66,14 @@ export function testTargetPathForSource(path) {
 function pairedTestCandidates(path) {
   const extension = extname(path);
   const stem = path.slice(0, -extension.length);
-  return [
+  const candidates = [
     stem + ".test.mjs", stem + ".test.js", stem + ".spec.mjs",
     stem + ".spec.js", stem + ".test.cjs", stem + ".test.py"
   ];
+  if (extension.toLowerCase() === ".py" && path.startsWith("scripts/")) {
+    candidates.push(join(dirname(path), "test_" + basename(path).replace(/-/g, "_")));
+  }
+  return candidates;
 }
 
 function walkSources(root, rootPath, files, depth = 0) {
