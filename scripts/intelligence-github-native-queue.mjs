@@ -18,7 +18,7 @@ import {
   writeFileSync
 } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedControlPlaneRecoveryTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 
 export const GITHUB_NATIVE_ROOT = "intelligence/github-native";
 export const GITHUB_NATIVE_QUEUE_DIR = join(GITHUB_NATIVE_ROOT, "queue");
@@ -29,13 +29,28 @@ export const GITHUB_NATIVE_FAILED_DIR = join(GITHUB_NATIVE_ROOT, "failed");
 const BLOCKED_REPAIR_CODES = new Set(["queue_directory_unreadable", "queue_read_failed", "queue_mission_unreadable", "queue_scan_limit_exceeded", "queue_json_corrupt", "queue_status_mismatch", "failed_mission_inventory_truncated", "failed_mission_inventory_unreadable", "source_scan_limit_exceeded", "repository_scan_incomplete", "repair_isolation_contract_broken", "ai_budget_policy_invalid", "github_native_workflow_invalid", "workflow_yaml_invalid", "wrangler_config_invalid", "high_frequency_worker_cron", "critical_path_missing"]);
 
 /** Explicit repairability gate: unsupported findings never enter an automatic patch lane. */
-export function classifyGithubNativeFinding(finding = {}) {
+export function classifyGithubNativeFinding(finding = {}, { baseSha = "", diagnosticVerification = null } = {}) {
   // Preserve the concrete cause carried by recent-mission findings. The outer
   // diagnostic code remains a grouping label, not the underlying failure type.
   const code = String(finding?.failureCode || finding?.code || "unknown");
   const targetPath = typeof finding?.targetPath === "string" ? finding.targetPath : "";
   const allowed = isAllowedPatchPath(targetPath) && !isTestSourcePath(targetPath);
   if (BLOCKED_REPAIR_CODES.has(code)) return { code, lane: "blocked", automated: false, reason: "integrity_or_infrastructure_recovery_required" };
+  const verifiedRecoveryTarget = Array.isArray(diagnosticVerification?.targets)
+    ? diagnosticVerification.targets.find(item => item?.target_path === targetPath && item?.finding_code === code)
+    : null;
+  const recoveryEvidenceValid = diagnosticVerification?.status === "confirmed" &&
+    diagnosticVerification?.verification_method === "same_sha_source_identity" &&
+    diagnosticVerification?.base_sha === String(baseSha || "").toLowerCase() &&
+    diagnosticVerification?.target_path === targetPath &&
+    diagnosticVerification?.finding_code === code &&
+    /^[a-f0-9]{64}$/.test(String(diagnosticVerification?.digest || "")) &&
+    /^[a-f0-9]{64}$/.test(String(verifiedRecoveryTarget?.source_sha256 || "")) &&
+    ["critical", "high", "medium", "low"].includes(String(finding?.severity || "").toLowerCase());
+  if (isAllowedControlPlaneRecoveryTarget(targetPath) && recoveryEvidenceValid) {
+    return { code, lane: "control_plane_recovery", automated: true,
+      reason: "exact_allowlisted_control_plane_target_with_same_sha_source_identity" };
+  }
   if (["standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error"].includes(code) && allowed) return { code, lane: "deterministic", automated: true, reason: "allowlisted_single_source_cleanup" };
   if (["critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid"].includes(code) && isAllowedAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "bounded_worker_ai_patch_with_cloudflare_quota_gate" };
   if (code === "embedded_html_script_syntax_invalid" && /\.html$/i.test(targetPath) && isAllowedUIAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "verified_embedded_script_syntax_repair_with_quota_gate" };
@@ -87,9 +102,9 @@ export function classifyGithubNativeFinding(finding = {}) {
   return { code, lane: "manual_review", automated: false, reason: "no_approved_repair_rule" };
 }
 
-export function summarizeGithubNativeRepairability(findings = []) {
-  const classified = findings.map(classifyGithubNativeFinding);
-  return { total: classified.length, deterministic: classified.filter(x => x.lane === "deterministic").length, ai_assisted: classified.filter(x => x.lane === "ai_assisted").length, create_file: classified.filter(x => x.lane === "create_file").length, manual_review: classified.filter(x => x.lane === "manual_review").length, blocked: classified.filter(x => x.lane === "blocked").length, findings: classified };
+export function summarizeGithubNativeRepairability(findings = [], options = {}) {
+  const classified = findings.map(item => classifyGithubNativeFinding(item, options));
+  return { total: classified.length, deterministic: classified.filter(x => x.lane === "deterministic").length, ai_assisted: classified.filter(x => x.lane === "ai_assisted").length, control_plane_recovery: classified.filter(x => x.lane === "control_plane_recovery").length, create_file: classified.filter(x => x.lane === "create_file").length, manual_review: classified.filter(x => x.lane === "manual_review").length, blocked: classified.filter(x => x.lane === "blocked").length, findings: classified };
 }
 const ALLOWED_ACTIONS = Object.freeze([
   "inspect_repository",
@@ -177,7 +192,8 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   const actionable = findings.filter(item => ["critical", "high", "medium", "low"].includes(String(item?.severity || "").toLowerCase()));
   if (!actionable.length) return { skipped: true, reason: "no_actionable_findings" };
 
-  const repairability = summarizeGithubNativeRepairability(actionable);
+  const classificationOptions = { baseSha, diagnosticVerification };
+  const repairability = summarizeGithubNativeRepairability(actionable, classificationOptions);
   const single = actionable.length === 1 ? actionable[0] : null;
   const ruleByCode = {
     standalone_debugger_statement: "remove-standalone-debugger-v1",
@@ -199,13 +215,16 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   // exactly one allowlisted AI-assisted finding. Homogeneous deterministic
   // batches retain their existing all-or-nothing path.
   const selected = batchRuleId ? null : (single ||
-    actionable.find(item => classifyGithubNativeFinding(item).lane === "deterministic") ||
-    actionable.find(item => classifyGithubNativeFinding(item).lane === "ai_assisted") ||
-    actionable.find(item => classifyGithubNativeFinding(item).lane === "generic_ai_assisted") ||
-    actionable.find(item => classifyGithubNativeFinding(item).lane === "create_file") || null);
-  const classification = selected ? classifyGithubNativeFinding(selected) : null;
+    actionable.find(item => classifyGithubNativeFinding(item, classificationOptions).lane === "deterministic") ||
+    actionable.find(item => classifyGithubNativeFinding(item, classificationOptions).lane === "ai_assisted") ||
+    actionable.find(item => classifyGithubNativeFinding(item, classificationOptions).lane === "generic_ai_assisted") ||
+    actionable.find(item => classifyGithubNativeFinding(item, classificationOptions).lane === "control_plane_recovery") ||
+    actionable.find(item => classifyGithubNativeFinding(item, classificationOptions).lane === "create_file") || null);
+  const classification = selected ? classifyGithubNativeFinding(selected, classificationOptions) : null;
   const deterministicTarget = classification?.lane === "deterministic" ? selected.targetPath : null;
-  const aiTargetAllowed = ["ai_assisted", "generic_ai_assisted"].includes(classification?.lane) && (isAllowedAIPatchTarget(selected?.targetPath) ||
+  const aiTargetAllowed = classification?.lane === "control_plane_recovery"
+    ? isAllowedControlPlaneRecoveryTarget(selected?.targetPath)
+    : ["ai_assisted", "generic_ai_assisted"].includes(classification?.lane) && (isAllowedAIPatchTarget(selected?.targetPath) ||
     (["embedded_html_script_syntax_invalid", "html_control_accessible_name_missing"].includes(selected?.code) &&
       /\.html?$/i.test(String(selected?.targetPath || "")) && isAllowedUIAIPatchTarget(selected?.targetPath)));
   const aiTarget = aiTargetAllowed ? selected.targetPath : null;
@@ -324,13 +343,16 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
       allowed_actions: repairable
         ? [...ALLOWED_ACTIONS, "run_repository_tests", "propose_code_patch"]
         : [...ALLOWED_ACTIONS],
-      ...(repairable ? (repairTargetPaths.length > 1
+      ...(repairable ? {
+        ...(classification?.lane === "control_plane_recovery" ? { patch_lane: "control_plane_recovery" } : {}),
+        ...(repairTargetPaths.length > 1
         ? { patch_target_paths: repairTargetPaths, deterministic_rule_id: batchRuleId }
         : {
             patch_target_path: repairTarget,
             ...(deterministicTarget && ruleByCode[selected?.code]
               ? { deterministic_rule_id: ruleByCode[selected.code] } : {})
-          }) : {}),
+          })
+      } : {}),
       ...(createFileTarget ? {
         operation: "create_file",
         create_file_evidence: {
@@ -400,7 +422,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
       }
     } : {}),
     findings: missionFindingItems.map(item => ({
-      repairability: classifyGithubNativeFinding(item),
+      repairability: classifyGithubNativeFinding(item, classificationOptions),
       severity: ["high", "critical"].includes(String(item.severity || "").toLowerCase()) ? "high" : "medium",
       code: String(item.code || "unknown").slice(0, 64),
       ...(typeof item.failureCode === "string" && /^[a-z0-9_]{1,80}$/.test(item.failureCode)
