@@ -493,6 +493,22 @@ test("accepts a verified schema-four artifact only for the explicit control-plan
   assert.equal(result.verification.lane, "control_plane_recovery");
 });
 
+test("recovery transport rejects a valid artifact bound to a different target path", async () => {
+  const artifactTarget = "scripts/intelligence-github-native-queue.mjs";
+  const requestedTarget = "scripts/intelligence-github-native-ai-transport.mjs";
+  const payload = await validPayload({ lane: "control_plane_recovery", targetPath: artifactTarget });
+  payload.requestId = buildGithubNativeAIRequestId({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [requestedTarget], lane: "control_plane_recovery"
+  });
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [requestedTarget], lane: "control_plane_recovery",
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async () => Response.json(payload)
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "ai_patch_artifact_verification_failed");
+});
+
 test("recovery lane is part of request identity and only an allowlisted single target is sent", async () => {
   const recoveryTarget = "scripts/intelligence-github-native-queue.mjs";
   const recoveryId = buildGithubNativeAIRequestId({ baseSha: BASE, objective: OBJECTIVE, targetPaths: [recoveryTarget], lane: "control_plane_recovery" });
