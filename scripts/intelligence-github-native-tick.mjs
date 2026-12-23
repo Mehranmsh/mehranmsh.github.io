@@ -148,12 +148,21 @@ export function hasFailedGithubNativeRepairForDiagnostic(failedEntries = [], {
   if (!/^[a-f0-9]{40}$/.test(String(baseSha || ""))) return false;
   const identity = repairFindingIdentity({ diagnostic_verification: diagnosticVerification });
   if (!identity) return false;
-  return failedEntries.some(entry => {
-    const mission = entry?.mission && typeof entry.mission === "object" ? entry.mission : entry;
-    return mission?.status === "failed" &&
+  const matchingFailures = failedEntries
+    .map(entry => entry?.mission && typeof entry.mission === "object" ? entry.mission : entry)
+    .filter(mission => mission?.status === "failed" &&
       mission.base_sha === baseSha &&
-      repairFindingIdentity(mission) === identity;
-  });
+      repairFindingIdentity(mission) === identity);
+  if (!matchingFailures.length) return false;
+  // One isolated-suite failure may be transient. Permit exactly one bounded
+  // retry; the runner re-runs the complete isolated suite before PR creation.
+  // A second test-gate failure or any other failure remains fail-closed.
+  const retryableTestFailures = matchingFailures.filter(mission =>
+    typeof mission.outcome?.error === "string" &&
+    mission.outcome.error.startsWith("isolated_repository_tests_not_verified_pass:")
+  );
+  const nonRetryableFailures = matchingFailures.length - retryableTestFailures.length;
+  return nonRetryableFailures > 0 || retryableTestFailures.length >= 2;
 }
 
 export function buildGithubNativeNextActions(findings = [], operationalRisks = []) {
