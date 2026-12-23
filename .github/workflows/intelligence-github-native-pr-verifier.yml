@@ -296,16 +296,23 @@ jobs:
             if (!result.data.merged) throw new Error("automatic_merge_not_confirmed");
             core.info("Merged PR #" + pull_number + " at verified SHA " + expectedSha +
               "; merge commit " + String(result.data.sha || "unknown"));
-      - name: Dispatch the next autonomous test-authoring queue mission after merge
+      - name: Dispatch the next autonomous planning-to-repair pipeline after merge
         if: success()
         uses: actions/github-script@v7
         with:
           script: |
             const { owner, repo } = context.repo;
-            await github.rest.actions.createWorkflowDispatch({
-              owner,
-              repo,
-              workflow_id: "intelligence-test-authoring-executor.yml",
-              ref: "main"
-            });
-            core.info("Dispatched the test-authoring executor on main after the verified merge.");
+            // The shared state-writer concurrency group preserves planner -> bridge -> executor order.
+            for (const workflow_id of [
+              "intelligence-self-evolution-planner.yml",
+              "intelligence-test-authoring-queue-bridge.yml",
+              "intelligence-test-authoring-executor.yml"
+            ]) {
+              await github.rest.actions.createWorkflowDispatch({
+                owner,
+                repo,
+                workflow_id,
+                ref: "main"
+              });
+              core.info("Queued " + workflow_id + " on main.");
+            }
