@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildDiagnosticInspectionTask, buildDiagnosticInspectionTaskFromReport } from "./intelligence-github-native-diagnostic-bridge.mjs";
+import { buildDiagnosticInspectionTask, buildDiagnosticInspectionTaskFromReport, selectDiagnosticTaskForExecution } from "./intelligence-github-native-diagnostic-bridge.mjs";
 import { analyzeRecentGithubNativeFailures } from "./intelligence-github-native-failure-diagnostics.mjs";
 import { groupDiagnosticFindings } from "./intelligence-diagnostic-clustering.mjs";
 
@@ -832,4 +832,30 @@ test("routes wrapped mission findings by their exact target failure code", () =>
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+
+test("replays an idempotently completed repair-failure triage task ahead of other work", () => {
+  const selected = selectDiagnosticTaskForExecution({
+    task_ids: ["diag-current-run"],
+    statuses: ["queued"],
+    repair_failure_triage_task_id: "repair-failure-repro-prior-run",
+    repair_failure_triage_status: "completed",
+    operational_risk_task_ids: ["risk-current-run"],
+    operational_risk_statuses: ["queued"]
+  });
+  assert.deepEqual(selected, {
+    id: "repair-failure-repro-prior-run",
+    status: "completed"
+  });
+});
+
+test("does not select a failed triage task as a completed result", () => {
+  const selected = selectDiagnosticTaskForExecution({
+    repair_failure_triage_task_id: "repair-failure-repro-prior-run",
+    repair_failure_triage_status: "failed",
+    task_ids: ["diag-current-run"],
+    statuses: ["queued"]
+  });
+  assert.deepEqual(selected, { id: "diag-current-run", status: "queued" });
 });
