@@ -41,6 +41,7 @@ export function groupDiagnosticFindings(findings = []) {
     if (typeof finding.targetPath === "string" && finding.targetPath.length <= 240) {
       group.affectedTargets.add(finding.targetPath);
       group.findingTargets.push({ code, targetPath: finding.targetPath,
+        ...(failureCode ? { failureCode } : {}),
         targetKind: finding.targetKind === "test" ? "test" : "source", severity,
         ...(typeof finding.missingSpecifier === "string" ? { missingSpecifier: finding.missingSpecifier.slice(0, 180) } : {}),
         ...(["referencedTargetPath", "referenceSource", "referenceKind", "referenceTag", "referenceAttribute"].reduce((out, key) => {
@@ -60,7 +61,9 @@ export function groupDiagnosticFindings(findings = []) {
           if (!Number.isSafeInteger(control?.controlIndex) || control.controlIndex < 1 ||
               typeof control.tag !== "string" || !/^[a-f0-9]{64}$/.test(String(control.sourceSha256 || ""))) continue;
           group.findingTargets.push({
-            code, targetPath: finding.targetPath, targetKind: "source", severity,
+            code, targetPath: finding.targetPath,
+            ...(failureCode ? { failureCode } : {}),
+            targetKind: "source", severity,
             controlIndex: control.controlIndex, controlTag: control.tag,
             ...(typeof control.id === "string" ? { controlId: control.id } : {}),
             controlSourceSha256: control.sourceSha256
@@ -70,7 +73,8 @@ export function groupDiagnosticFindings(findings = []) {
     }
     if (typeof finding.testTargetPath === "string" && finding.testTargetPath.length <= 240) {
       group.affectedTargets.add(finding.testTargetPath);
-      group.findingTargets.push({ code, targetPath: finding.testTargetPath, targetKind: "test", severity });
+      group.findingTargets.push({ code, targetPath: finding.testTargetPath,
+        ...(failureCode ? { failureCode } : {}), targetKind: "test", severity });
     }
   }
   return [...groups.values()].map(group => ({
