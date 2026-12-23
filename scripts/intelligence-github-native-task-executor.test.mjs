@@ -671,9 +671,9 @@ test("diagnostic inspection verifies protected recovery-target missing relative 
 test("reproduced repair-test failure carries exact source identity for root-cause repair", () => isolated(() => {
   const sourceTargetPath = "scripts/sample.mjs";
   const testTargetPath = "scripts/sample.test.mjs";
-  writeFileSync(sourceTargetPath, "export function value() { return 1; }\\n");
+  writeFileSync(sourceTargetPath, "export function value() { return 1; }\n");
   writeFileSync(testTargetPath,
-    "import test from 'node:test'; import assert from 'node:assert/strict'; test('fails', () => assert.equal(1, 2));\\n");
+    "import test from 'node:test'; import assert from 'node:assert/strict'; test('fails', () => assert.equal(1, 2));\n");
   const task = makeTask({
     action_type: "diagnostic_finding_inspection",
     payload: { paths: [testTargetPath], diagnostic: {
