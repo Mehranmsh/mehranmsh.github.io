@@ -283,7 +283,28 @@ export function analyzeRecentGithubNativeFailures(records, {
         continue;
       }
       const historicalId = safeMissionShortId(mission?.id);
-      historicalSummaries.push({ missionId: historicalId, failedChecks: historicalCodes });
+      const historicalEvidence = safeFailureEvidence(mission);
+      historicalSummaries.push({ missionId: historicalId, failedChecks: historicalCodes, ...historicalEvidence });
+      // Old repair-test failures must not disappear merely because they aged
+      // out of the health window. Re-intake only when both the original source
+      // target and exact test target are independently path-allowlisted. The
+      // diagnostic bridge will reproduce the test read-only at the current SHA;
+      // this historical record never authorizes a patch by itself.
+      if (historicalCodes.includes("isolated_repair_tests_failed") &&
+          typeof historicalEvidence.repairTargetPath === "string" &&
+          typeof historicalEvidence.testTargetPath === "string") {
+        findings.push({
+          severity: "medium",
+          code: "recent_github_native_mission_failure",
+          failureCode: "isolated_repair_tests_failed",
+          targetPath: historicalEvidence.repairTargetPath,
+          targetKind: "source",
+          testTargetPath: historicalEvidence.testTargetPath,
+          testTargetKind: "test",
+          historical: true,
+          detail: historicalId + ": historical isolated repair-test failure requires current-SHA reproduction."
+        });
+      }
       for (const code of historicalCodes) {
         historicalFailureCountsByCode[code] = (historicalFailureCountsByCode[code] || 0) + 1;
       }
