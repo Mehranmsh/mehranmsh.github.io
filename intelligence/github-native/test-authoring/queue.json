@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-23T16:25:45.267Z",
+  "updatedAt": "2026-12-23T16:26:26.310Z",
   "missions": [
     {
       "missionId": "evolution-6fd7384199b29125",
@@ -10,9 +10,14 @@
       "objective": "Add focused tests for the observed public contracts of scripts/import-additional-instruments.py.",
       "evidence": "No conventionally paired test file was found for scripts/import-additional-instruments.py",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-23T16:25:45.267Z"
+      "queuedAt": "2026-12-23T16:25:45.267Z",
+      "updatedAt": "2026-12-23T16:26:26.308Z",
+      "leaseToken": "f91794ce-a804-4996-ba14-0ba812ea4303",
+      "leaseRunId": "51381386741",
+      "leaseStartedAt": "2026-12-23T16:26:26.307Z",
+      "leaseExpiresAt": "2026-12-23T17:01:26.307Z"
     }
   ],
   "history": [
