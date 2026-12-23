@@ -68,8 +68,10 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     : null;
   let repairFailureTriage = null;
   if (repairFailureCandidate) {
-    const rootCauseKey = /^[a-z0-9_:-]{1,100}$/.test(repairFailureCandidate.rootCauseKey || "")
-      ? repairFailureCandidate.rootCauseKey : "isolated_repair_tests_failed";
+    // The resolver accepts one canonical root-cause identity for this staged
+    // lane; clustering labels must not make an otherwise valid reproduction
+    // silently fail provenance validation.
+    const rootCauseKey = "repair_test_verification";
     const sourceTargetPath = repairFailureCandidate.findingTargets
       .filter(item => item?.targetKind === "source")
       .map(item => item?.targetPath)
