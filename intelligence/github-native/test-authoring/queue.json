@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-23T16:01:55.113Z",
-  "missions": [
-    {
-      "missionId": "evolution-546de6cc868bb969",
-      "backlogId": "test_coverage_0a4ad60e2144",
-      "baseSha": "ed4d5fad916ce4284d60c605b3116a7cf11fa540",
-      "targetPath": "scripts/test_import_additional_instruments.py",
-      "objective": "Add focused tests for the observed public contracts of scripts/import-additional-instruments.py.",
-      "evidence": "No conventionally paired test file was found for scripts/import-additional-instruments.py",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-23T16:01:17.939Z",
-      "updatedAt": "2026-12-23T16:01:55.111Z",
-      "leaseToken": "7e9260a7-e371-4f38-8b91-67596f58767e",
-      "leaseRunId": "51376084183",
-      "leaseStartedAt": "2026-12-23T16:01:55.110Z",
-      "leaseExpiresAt": "2026-12-23T16:36:55.110Z"
-    }
-  ],
+  "updatedAt": "2026-12-23T16:02:13.563Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -2199,6 +2181,29 @@
       "lastError": "pull_request_closed_without_merge",
       "reconciliationRequired": false,
       "lastReconcileError": null
+    },
+    {
+      "missionId": "evolution-546de6cc868bb969",
+      "backlogId": "test_coverage_0a4ad60e2144",
+      "baseSha": "ed4d5fad916ce4284d60c605b3116a7cf11fa540",
+      "targetPath": "scripts/test_import_additional_instruments.py",
+      "objective": "Add focused tests for the observed public contracts of scripts/import-additional-instruments.py.",
+      "evidence": "No conventionally paired test file was found for scripts/import-additional-instruments.py",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-23T16:01:17.939Z",
+      "updatedAt": "2026-12-23T16:02:13.561Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "generated_test_contract_invalid",
+      "lastDiagnostics": {
+        "stage": "generated_test_contract",
+        "reason": "python_behavioral_test_required"
+      },
+      "finishedAt": "2026-12-23T16:02:13.561Z"
     }
   ]
 }
