@@ -302,6 +302,7 @@ jobs:
         with:
           script: |
             const { owner, repo } = context.repo;
+            // The shared state-writer concurrency group preserves planner -> bridge -> executor order.
             for (const workflow_id of [
               "intelligence-self-evolution-planner.yml",
               "intelligence-test-authoring-queue-bridge.yml",
