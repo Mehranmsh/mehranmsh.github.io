@@ -393,6 +393,75 @@ test("generated Python tests accept double-quoted UTF-8 source reads", () => {
   assert.equal(result.ok, true);
   assert.equal(result.testFramework, "python_unittest");
 });
+test("Python test authoring retries one invalid contract and accepts a corrected source-grounded unittest", async () => {
+  const targetPath = "scripts/test_import_recorded_instruments.py";
+  const sourcePath = "scripts/import-recorded-instruments.py";
+  const source = [
+    "def midi(note):",
+    "    if not note:",
+    "        raise ValueError(\"Unrecognized pitch: \" + note)",
+    "    return (int(note) + 1) * 12"
+  ].join("\n");
+  const invalidDiff = [
+    "--- a/" + targetPath,
+    "+++ b/" + targetPath,
+    "@@ -0,0 +1,4 @@",
+    "+import unittest",
+    "+class TestImportRecordedInstruments(unittest.TestCase):",
+    "+    def test_placeholder(self):",
+    "+        self.assertTrue(True)",
+    ""
+  ].join("\n");
+  const validDiff = [
+    "--- a/" + targetPath,
+    "+++ b/" + targetPath,
+    "@@ -0,0 +1,8 @@",
+    "+import pathlib",
+    "+import unittest",
+    "+",
+    "+class TestImportRecordedInstruments(unittest.TestCase):",
+    "+    def test_midi_source_contract(self):",
+    "+        source_text = pathlib.Path(__file__).with_name(\"import-recorded-instruments.py\").read_text(encoding='utf-8')",
+    "+        self.assertIn('raise ValueError(\"Unrecognized pitch: \" + note)', source_text)",
+    "+        self.assertIn(\"return (int(note) + 1) * 12\", source_text)",
+    ""
+  ].join("\n");
+  let aiCalls = 0;
+  const result = await generatePatchArtifact({
+    env: null,
+    baseSha,
+    targetPath,
+    objective: "Add source-grounded offline regression tests for recorded instrument pitch parsing",
+    allowTestAuthoring: true,
+    allowAiFallback: true,
+    runAI: async () => ({
+      ok: true,
+      text: JSON.stringify({
+        summary: "Add recorded instrument importer tests",
+        diff: ++aiCalls === 1 ? invalidDiff : validDiff
+      }),
+      model: "test-model",
+      provider: "test"
+    }),
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.endsWith("/" + sourcePath)) return new Response(source, { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(aiCalls, 2);
+  assert.equal(result.validation.testContentContract.correctiveRetryAttempted, true);
+  assert.match(result.validation.content, /read_text\(encoding='utf-8'\)/);
+  assert.equal(result.artifact.targetPath, targetPath);
+});
+
 test("Python test authoring rejects invalid model output instead of publishing declaration-only tests", async () => {
   const targetPath = "scripts/test_example.py";
   const sourcePath = "scripts/example.py";
@@ -440,7 +509,7 @@ test("Python test authoring rejects invalid model output instead of publishing d
   assert.equal(result.code, "generated_test_contract_invalid");
   assert.equal(result.diagnostic.reason, "python_behavioral_test_required");
   assert.equal(result.diagnostic.modelContractFailureReason, "python_static_source_read_contract_required");
-  assert.equal(aiCalls, 1);
+  assert.equal(aiCalls, 2);
   assert.equal(result.artifact, undefined);
 });
 
