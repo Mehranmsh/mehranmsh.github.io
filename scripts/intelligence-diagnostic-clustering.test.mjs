@@ -75,8 +75,8 @@ test("keeps test targets distinct from source targets in grouped findings", () =
   }]);
   assert.equal(groups[0].rootCauseKey, "test_authoring");
   assert.deepEqual(groups[0].findingTargets, [
-    { code: "recent_github_native_mission_failure", targetPath: "src/application.js", targetKind: "source", severity: "medium" },
-    { code: "recent_github_native_mission_failure", targetPath: "scripts/application.test.mjs", targetKind: "test", severity: "medium" }
+    { code: "recent_github_native_mission_failure", failureCode: "isolated_test_authoring_failed", targetPath: "src/application.js", targetKind: "source", severity: "medium" },
+    { code: "recent_github_native_mission_failure", failureCode: "isolated_test_authoring_failed", targetPath: "scripts/application.test.mjs", targetKind: "test", severity: "medium" }
   ]);
 });
 test("untrusted failure-code values cannot override the generic finding classification", () => {
@@ -147,5 +147,22 @@ test("preserves CSS reference kind for provenance-bound inline-style repair task
     targetKind: "source", severity: "high",
     referencedTargetPath: "pages/theme.css", referenceSource: "./theme.css",
     referenceKind: "import", referenceIndex: 1, inlineStyleIndex: 2
+  }]);
+});
+
+test("preserves the effective failure code on each wrapped mission target", () => {
+  const groups = groupDiagnosticFindings([{
+    code: "recent_github_native_mission_failure",
+    failureCode: "queue_scan_limit_exceeded",
+    severity: "high",
+    targetPath: "scripts/intelligence-github-native-tick.mjs"
+  }]);
+  assert.equal(groups[0].rootCauseKey, "queue_integrity");
+  assert.deepEqual(groups[0].findingTargets, [{
+    code: "recent_github_native_mission_failure",
+    failureCode: "queue_scan_limit_exceeded",
+    targetPath: "scripts/intelligence-github-native-tick.mjs",
+    targetKind: "source",
+    severity: "high"
   }]);
 });
