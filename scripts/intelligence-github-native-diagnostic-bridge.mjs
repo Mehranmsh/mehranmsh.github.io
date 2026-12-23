@@ -70,12 +70,17 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   if (repairFailureCandidate) {
     const rootCauseKey = /^[a-z0-9_:-]{1,100}$/.test(repairFailureCandidate.rootCauseKey || "")
       ? repairFailureCandidate.rootCauseKey : "isolated_repair_tests_failed";
+    const sourceTargetPath = repairFailureCandidate.findingTargets
+      .filter(item => item?.targetKind === "source")
+      .map(item => item?.targetPath)
+      .find(path => typeof path === "string" && isQueueInspectionPath(path) &&
+        /\.(?:mjs|js|cjs)$/.test(path) && !/\.test\.(?:mjs|js|cjs)$/.test(path));
     const testTargetPath = repairFailureCandidate.findingTargets
       .filter(item => item?.targetKind === "test")
       .map(item => item?.targetPath)
       .find(path => typeof path === "string" && isQueueInspectionPath(path) &&
         /^scripts\/.+\.test\.(?:mjs|js)$/.test(path));
-    if (testTargetPath) {
+    if (testTargetPath && sourceTargetPath) {
       const task = createGithubNativeTask({
         id: "repair-failure-repro-" + runId,
         idempotency_key: "repair-failure-reproduction:" + baseSha + ":" +
@@ -89,10 +94,11 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
           findingCodes: ["recent_github_native_mission_failure"],
           severity: "medium",
           digest: createHash("sha256").update(JSON.stringify({
-            baseSha, rootCauseKey, testTargetPath,
+            baseSha, rootCauseKey, testTargetPath, sourceTargetPath,
             failureCodes: ["isolated_repair_tests_failed"]
           })).digest("hex"),
-          testTargetPath
+          testTargetPath,
+          sourceTargetPath
         } },
         base_sha: baseSha,
         max_attempts: 1
