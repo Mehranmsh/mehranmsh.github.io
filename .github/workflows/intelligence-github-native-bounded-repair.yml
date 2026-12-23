@@ -179,9 +179,34 @@ jobs:
           TASK_METADATA="$(node --input-type=module - "$RUNNER_TEMP/github-native-diagnostic-bridge.json" <<'NODE'
           import { readFileSync } from "node:fs";
           const result = JSON.parse(readFileSync(process.argv[2], "utf8"));
-          import { selectDiagnosticTaskForExecution } from "./scripts/intelligence-github-native-diagnostic-bridge.mjs";
-          const selected = selectDiagnosticTaskForExecution(result);
-          if (selected) process.stdout.write(JSON.stringify(selected));
+          const genericId = result.task_ids?.[0];
+          const genericStatus = result.statuses?.[0];
+          const triageId = result.repair_failure_triage_task_id;
+          const triageStatus = result.repair_failure_triage_status;
+          const triagePending = typeof triageId === "string" &&
+            ["queued", "leased"].includes(triageStatus);
+          const riskIds = result.operational_risk_task_ids || [];
+          const riskStatuses = result.operational_risk_statuses || [];
+          const queuedRiskIndex = riskStatuses.findIndex(status => status === "queued");
+          const leasedRiskIndex = riskStatuses.findIndex(status => status === "leased");
+          const completedRiskIndex = riskStatuses.findIndex(status => status === "completed");
+          const selectedRiskIndex = queuedRiskIndex >= 0 ? queuedRiskIndex
+            : leasedRiskIndex >= 0 ? leasedRiskIndex : completedRiskIndex;
+          const riskId = selectedRiskIndex >= 0 ? riskIds[selectedRiskIndex] : undefined;
+          const riskStatus = selectedRiskIndex >= 0 ? riskStatuses[selectedRiskIndex] : undefined;
+          // Exact failed-test reproduction takes priority so read-only risk
+          // inspections cannot consume the one task execution slot and starve triage.
+          const genericPending = typeof genericId === "string" &&
+            ["queued", "leased", "completed"].includes(genericStatus);
+          const useRiskTask = !triagePending && !genericPending && (
+            queuedRiskIndex >= 0 || leasedRiskIndex >= 0 ||
+            (typeof genericId !== "string" && completedRiskIndex >= 0)
+          );
+          const id = triagePending ? triageId : useRiskTask ? riskId : genericId;
+          const status = triagePending ? triageStatus : useRiskTask ? riskStatus : genericStatus;
+          if (typeof id === "string" && ["queued", "leased", "completed"].includes(status)) {
+            process.stdout.write(JSON.stringify({ id, status }));
+          }
           NODE
           )"
           TASK_ID="$(node -e 'const v=JSON.parse(process.argv[1]||"{}"); process.stdout.write(v.id||"")' "$TASK_METADATA")"
