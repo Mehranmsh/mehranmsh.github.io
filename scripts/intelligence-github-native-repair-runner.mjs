@@ -250,6 +250,13 @@ export function buildRepairTargetValidationCommand(targetPath, {
   return null;
 }
 
+function missionHasFindingProvenance(mission, findingCode, targetPath) {
+  return Array.isArray(mission?.findings) && mission.findings.some(finding =>
+    finding?.targetPath === targetPath &&
+    (finding?.code === findingCode || finding?.failureCode === findingCode)
+  );
+}
+
 export function isBoundedGithubNativeRepairMission(mission) {
   const verification = mission?.diagnostic_verification;
   const targetPath = mission?.scope?.patch_target_path;
@@ -314,9 +321,7 @@ export function isBoundedGithubNativeRepairMission(mission) {
     });
   const legacySingleEvidence = !Array.isArray(verification?.targets) && !createFileEvidence && targetPaths.length === 1 &&
     verification?.target_path === targetPaths[0] &&
-    mission?.findings?.some(finding =>
-      finding?.code === verification?.finding_code && finding?.targetPath === verification?.target_path
-    ) &&
+    missionHasFindingProvenance(mission, verification?.finding_code, verification?.target_path) &&
     (verification?.finding_code !== "html_control_accessible_name_missing" ||
       (targetPaths.length === 1 && accessibleNameEvidence));
   const aiVerifiedFindingCodes = new Set([
@@ -349,9 +354,7 @@ export function isBoundedGithubNativeRepairMission(mission) {
         target.finding_code === verification?.finding_code &&
         (hasDeterministicRule || isVerifiedAiFinding || isVerifiedGenericAiFinding(target)) &&
         /^[a-f0-9]{64}$/.test(String(target?.source_sha256 || "")) &&
-        mission?.findings?.some(finding =>
-          finding?.code === target.finding_code && finding?.targetPath === target.target_path
-        );
+        missionHasFindingProvenance(mission, target.finding_code, target.target_path);
     })
   );
   return Boolean(mission && ["bounded_app_repair", "auto_classify"].includes(mission.mode) &&
