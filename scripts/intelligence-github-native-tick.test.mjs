@@ -1224,7 +1224,7 @@ test("exact repair-test triage advances a reproduced failure into a same-SHA sou
       baseSha,
       files: status === "not_reproduced" ? [] : [{ path: sourceTargetPath, sha256: sourceSha256 }],
       diagnostic: { rootCauseKey, failureCodes, findingCodes: ["recent_github_native_mission_failure"],
-        severity: "medium", digest, testTargetPath, sourceTargetPath },
+        severity: "medium", digest, testTargetPath, targetPath: sourceTargetPath },
       verification: { status, checks: [
         { path: testTargetPath, exitCode: status === "not_reproduced" ? 0 : 1, failureClass: "assertion" },
         ...(status === "test_failure_reproduced" ? [{
@@ -1242,7 +1242,9 @@ test("exact repair-test triage advances a reproduced failure into a same-SHA sou
     severity: "medium",
     detail: "An isolated repair test failed again on the current source revision."
   }];
-  const confirmed = resolveConfirmedGithubNativeDiagnostic(makeResult("test_failure_reproduced"), { baseSha, findings });
+  const reproduced = resolveConfirmedGithubNativeDiagnostic(makeResult("test_failure_reproduced"), { baseSha, findings });
+  assert.equal(reproduced?.status, "test_failure_reproduced");
+  const confirmed = reproduced?.repair_verification;
   assert.equal(confirmed?.status, "confirmed");
   assert.equal(confirmed?.finding_code, "isolated_repair_tests_failed");
   assert.equal(confirmed?.verification_method, "same_sha_source_identity");
