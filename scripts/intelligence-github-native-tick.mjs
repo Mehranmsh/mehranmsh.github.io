@@ -156,6 +156,13 @@ export function hasFailedGithubNativeRepairForDiagnostic(failedEntries = [], {
   });
 }
 
+export function matchesVerifiedGithubNativeFinding(finding, target) {
+  return typeof target?.finding_code === "string" &&
+    typeof target?.target_path === "string" &&
+    finding?.targetPath === target.target_path &&
+    (finding?.code === target.finding_code || finding?.failureCode === target.finding_code);
+}
+
 export function buildGithubNativeNextActions(findings = [], operationalRisks = []) {
   const hasFindings = Array.isArray(findings) && findings.length > 0;
   const hasOperationalRisks = Array.isArray(operationalRisks) && operationalRisks.length > 0;
@@ -2466,8 +2473,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
         ? diagnosticVerification.targets : [{ target_path: diagnosticVerification.target_path,
             finding_code: diagnosticVerification.finding_code }];
       const verifiedFindings = observed.findings.filter(item =>
-        verifiedTargets.some(target => item?.code === target.finding_code &&
-          item?.targetPath === target.target_path) &&
+        verifiedTargets.some(target => matchesVerifiedGithubNativeFinding(item, target)) &&
         (diagnosticVerification.missing_specifier === undefined ||
           item?.missingSpecifier === diagnosticVerification.missing_specifier) &&
         (diagnosticVerification.referenced_target_path === undefined ||
