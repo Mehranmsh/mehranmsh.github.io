@@ -663,23 +663,25 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       }
       assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
       prCreationAttempted=true;
-    const pr=run("gh",["pr","create","--repo",REPO,"--base","main","--head",branch,
-        "--title","[INTELLIGENCE] Add regression coverage",
-        "--body",[
+    const prBody=[
           "## Recovered test-authoring proposal","",
           "- Mission: \`"+item.missionId+"\`","- Immutable base: \`"+baseSha+"\`",
           "- Verified orphan branch head: \`"+verified.headSha+"\`",
           "- Test target: \`"+item.targetPath+"\`","- Patch policy: single-parent, exact-base, additive-only test-file change",
           "- Isolated tests: "+testEvidence.summary.passed+" passed, "+testEvidence.summary.failed+" failed.",
           "- Existing remote branch was verified; it was not overwritten."
-        ].join("\n")],{timeout:60000,allowFailure:true});
+        ].join("\n");
+    const pr=run("gh",["api","--method","POST","repos/"+REPO+"/pulls",
+      "-f","title=[INTELLIGENCE] Add regression coverage","-f","head="+branch,"-f","base=main","-f","body="+prBody],{timeout:60000,allowFailure:true});
       if(pr.status!==0) {
         const deferred=new Error("orphan_recovery_pr_creation_deferred");
         deferred.code="orphan_recovery_pr_creation_deferred";
         deferred.deferred=true;
         throw deferred;
       }
-      const url=String(pr.stdout||"").trim();
+      let createdPullRequest;
+    try { createdPullRequest=JSON.parse(String(pr.stdout||"")); } catch {}
+    const url=String(createdPullRequest?.html_url||"").trim();
       if(!/^https:\/\/github\.com\/Mehranmsh\/mehranmsh\.github\.io\/pull\/\d+$/.test(url))
         { const deferred=new Error("orphan_recovery_pr_url_invalid"); deferred.code=deferred.message; deferred.deferred=true; throw deferred; }
       assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
@@ -750,16 +752,16 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     if(!/^[a-f0-9]{40}$/.test(prHeadSha)) throw new Error("test_authoring_pr_head_sha_invalid");
     assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
     prCreationAttempted=true;
-    const pr=run("gh",["pr","create","--repo",REPO,"--base","main","--head",branch,
-      "--title","[INTELLIGENCE] Add regression coverage",
-      "--body",[
+    const prBody=[
         "## Automated test-authoring proposal","",
         "- Mission: `"+item.missionId+"`","- Immutable base: `"+baseSha+"`",
         "- Test target: `"+item.targetPath+"`","- Patch policy: additive-only test changes",
         "- Isolated Docker validation: "+evidence.summary.passed+" passed, 0 failed",
         "- Worker owns AI quota; no D1 used; Docker network disabled.",
         "- Auto-merge is disabled; independent exact-SHA verification and required checks remain mandatory."
-      ].join("\n")],{timeout:60000,allowFailure:true});
+      ].join("\n");
+    const pr=run("gh",["api","--method","POST","repos/"+REPO+"/pulls",
+      "-f","title=[INTELLIGENCE] Add regression coverage","-f","head="+branch,"-f","base=main","-f","body="+prBody],{timeout:60000,allowFailure:true});
     if(pr.status!==0) {
       const deferred=new Error("test_authoring_pr_creation_deferred");
       deferred.code=deferred.message;
@@ -767,7 +769,9 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
       deferred.diagnostics=buildCommandFailureDiagnostics(pr);
       throw deferred;
     }
-    const url=String(pr.stdout||"").trim();
+    let createdPullRequest;
+    try { createdPullRequest=JSON.parse(String(pr.stdout||"")); } catch {}
+    const url=String(createdPullRequest?.html_url||"").trim();
     if(!/^https:\/\/github\.com\/Mehranmsh\/mehranmsh\.github\.io\/pull\/\d+$/.test(url)) { const deferred=new Error("test_authoring_pr_url_invalid"); deferred.code=deferred.message; deferred.deferred=true; throw deferred; }
     assertActiveTestAuthoringLease(item,{runId,baseSha,leaseToken:resumeLeaseToken});
     updateItem(queue,item,"awaiting_merge",{
