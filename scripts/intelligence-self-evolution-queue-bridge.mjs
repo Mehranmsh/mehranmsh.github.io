@@ -51,6 +51,7 @@ function persistedBacklogState(currentBaseSha) {
   const staticSourceContractRecoveryAttempts = new Map();
   const modelOutputFormatRecoveryAttempts = new Map();
   const nodeTestImportRecoveryAttempts = new Map();
+  const pythonTestContractRecoveryAttempts = new Map();
   const correctionAlreadyUsedBacklogs = new Set();
   const nonFailedBacklogs = new Set();
   // Test-authoring failures are reconciled into this durable mission ledger,
@@ -212,6 +213,22 @@ function persistedBacklogState(currentBaseSha) {
             continue;
           }
         }
+        if (errorCode === "generated_test_contract_invalid" &&
+            mission?.outcome?.provider_diagnostic?.reason === "python_behavioral_test_required") {
+          const previousRecovery = pythonTestContractRecoveryAttempts.get(backlogId);
+          if (mission?.ai_python_test_contract_recovery_used === true || missionAttempt >= 2) {
+            pythonTestContractRecoveryAttempts.set(backlogId, { blocked: true, attempt: missionAttempt });
+            continue;
+          }
+          if (mission.base_sha !== currentBaseSha &&
+              (!previousRecovery || missionAttempt > previousRecovery.attempt)) {
+            // Retry this exact generator-contract failure once after the corrective generator is on a newer base.
+            pythonTestContractRecoveryAttempts.set(backlogId, {
+              blocked: false, attempt: missionAttempt, retryAttempt: missionAttempt + 1
+            });
+            continue;
+          }
+        }
         if (errorCode === "model_output_not_json") {
           const previousRecovery = modelOutputFormatRecoveryAttempts.get(backlogId);
           if (mission?.ai_correction_used === true || missionAttempt > 4) {
@@ -343,6 +360,15 @@ function persistedBacklogState(currentBaseSha) {
     excluded.delete(backlogId);
     retryAttempts.set(backlogId, recovery.retryAttempt);
   }
+  for (const [backlogId, recovery] of pythonTestContractRecoveryAttempts) {
+    if (nonFailedBacklogs.has(backlogId)) continue;
+    if (recovery.blocked) {
+      excluded.add(backlogId);
+      continue;
+    }
+    excluded.delete(backlogId);
+    retryAttempts.set(backlogId, recovery.retryAttempt);
+  }
   for (const backlogId of correctionRecoveryBacklogs) {
     // Never resurrect completed/active work or a correction that was already used.
     if (nonFailedBacklogs.has(backlogId) || correctionAlreadyUsedBacklogs.has(backlogId)) continue;
@@ -360,6 +386,8 @@ function persistedBacklogState(currentBaseSha) {
     correctionRecoveryBacklogs,
     assertionCorrectionRecoveryBacklogs,
     nodeTestImportRecoveryBacklogs: new Set([...nodeTestImportRecoveryAttempts]
+      .filter(([, recovery]) => !recovery.blocked).map(([backlogId]) => backlogId)),
+    pythonTestContractRecoveryBacklogs: new Set([...pythonTestContractRecoveryAttempts]
       .filter(([, recovery]) => !recovery.blocked).map(([backlogId]) => backlogId))
   };
 }
@@ -428,6 +456,12 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
     base_sha: baseSha, objective: selected.objective, mode: "bounded_test_authoring",
     ai_required: true, d1_required: false,
     ai_correction_version: TEST_AUTHORING_CORRECTION_VERSION,
+    ...(persisted.pythonTestContractRecoveryBacklogs.has(selected.backlogId)
+      ? {
+          ai_request_attempt: persisted.retryAttempts.get(selected.backlogId),
+          ai_python_test_contract_recovery_used: true
+        }
+      : {}),
     ...(persisted.nodeTestImportRecoveryBacklogs.has(selected.backlogId)
       ? {
           ai_request_attempt: persisted.retryAttempts.get(selected.backlogId),

@@ -1054,6 +1054,67 @@ test("recovers one invalid Node.js test-import contract on a newer base and neve
 });
 
 
+test("retries an old Python generated-test contract failure once after the corrective generator is deployed", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-python-contract-retry-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) {
+      mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    }
+    const backlogId = "test_coverage_abcdef123456";
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: backlogId, priority: "medium",
+        sourcePath: "scripts/import-recorded-instruments.py",
+        sourceHasExports: false,
+        targetPath: "scripts/test_import_recorded_instruments.py",
+        objective: "Add focused tests for scripts/import-recorded-instruments.py."
+      }]
+    };
+    const failedMission = {
+      backlog_id: backlogId,
+      base_sha: "a".repeat(40),
+      ai_request_attempt: 1,
+      ai_correction_version: "failure-evidence-v2",
+      outcome: {
+        error: "generated_test_contract_invalid",
+        provider_diagnostic: {
+          stage: "generated_test_contract",
+          reason: "python_behavioral_test_required"
+        }
+      }
+    };
+    writeFileSync("intelligence/github-native/failed/python-contract.json", JSON.stringify(failedMission));
+
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "a".repeat(40) }).queued, false,
+      "never retry a Python contract failure on the same immutable base");
+    const recovered = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) });
+    assert.equal(recovered.queued, true);
+    const savedName = readdirSync("intelligence/github-native/queue")[0];
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", savedName), "utf8"));
+    assert.equal(saved.base_sha, "b".repeat(40));
+    assert.equal(saved.ai_request_attempt, 2);
+    assert.equal(saved.ai_python_test_contract_recovery_used, true);
+
+    rmSync(join("intelligence/github-native/queue", savedName));
+    writeFileSync("intelligence/github-native/failed/python-contract-recovery.json", JSON.stringify({
+      ...saved,
+      status: "failed",
+      outcome: {
+        error: "generated_test_contract_invalid",
+        provider_diagnostic: {
+          stage: "generated_test_contract",
+          reason: "python_behavioral_test_required"
+        }
+      }
+    }));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "c".repeat(40) }).queued, false,
+      "a failed Python contract recovery must not create a second recovery");
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
 test("retries a durable Python source-mapping failure once after the Worker fix is deployed", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-worker-fix-retry-"));
