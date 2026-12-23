@@ -937,6 +937,10 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     }
   }
   const queuedEntries = listGithubNativeMissions("queued");
+  // A checkpoint that cannot be reconciled in this run must not block
+  // independent queued repairs. Skip only that mission for this invocation;
+  // its durable state remains available to the next scheduled recovery run.
+  const deferredCheckpointMissionIds = new Set();
   const checkpointEntry = queuedEntries.find(entry =>
     ["branch_push_pending", "branch_pushed"].includes(entry.mission?.repair_checkpoint?.status));
   if (checkpointEntry) {
@@ -954,20 +958,20 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         }
         persistQueuedMission(checkpointEntry, checkpointEntry.mission);
         if (recovery === "remote_branch_absent") {
-          return { success: false, skipped: true, deferred: true, queued: true,
-            mission_id: checkpointEntry.mission.id, reason: recovery, retry: "next_bounded_repair_run" };
+          deferredCheckpointMissionIds.add(String(checkpointEntry.mission.id));
+        } else {
+          return resumePushedRepairMission(checkpointEntry);
         }
+      } else {
+        return resumePushedRepairMission(checkpointEntry);
       }
-      return resumePushedRepairMission(checkpointEntry);
     } catch (error) {
-      return { success: false, skipped: true, deferred: true, queued: true,
-        mission_id: checkpointEntry.mission.id,
-        reason: String(error?.code || error?.message || "repair_push_recovery_unavailable").slice(0, 100),
-        retry: "next_bounded_repair_run" };
+      deferredCheckpointMissionIds.add(String(checkpointEntry.mission.id));
     }
   }
   const boundedCandidates = queuedEntries
-    .filter(entry => isBoundedGithubNativeRepairMission(entry.mission) &&
+    .filter(entry => !deferredCheckpointMissionIds.has(String(entry.mission?.id)) &&
+      isBoundedGithubNativeRepairMission(entry.mission) &&
       (Array.isArray(entry.mission.scope?.patch_target_paths)
         ? entry.mission.scope.patch_target_paths.length >= 1 && entry.mission.scope.patch_target_paths.length <= 240 && entry.mission.scope.patch_target_paths.every(path => isAllowedGithubNativeRepairTarget(path, entry.mission.diagnostic_verification?.finding_code, entry.mission.scope?.patch_lane))
         : isAllowedGithubNativeRepairTarget(entry.mission.scope?.patch_target_path, entry.mission.diagnostic_verification?.finding_code, entry.mission.scope?.patch_lane)));
