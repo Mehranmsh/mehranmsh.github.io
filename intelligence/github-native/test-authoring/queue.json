@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-23T16:48:06.285Z",
+  "updatedAt": "2026-12-23T16:48:43.780Z",
   "missions": [
     {
       "missionId": "evolution-8e6a285c15d99dc5",
@@ -10,14 +10,22 @@
       "objective": "Add focused tests for the observed public contracts of scripts/import-vocalset.py.",
       "evidence": "No conventionally paired test file was found for scripts/import-vocalset.py",
       "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
+      "status": "queued",
+      "attempts": 1,
       "queuedAt": "2026-12-23T16:47:16.078Z",
-      "updatedAt": "2026-12-23T16:48:06.282Z",
-      "leaseToken": "b6434e64-5d9a-4da6-8fa1-6e59f103cf7c",
-      "leaseRunId": "51385979192",
-      "leaseStartedAt": "2026-12-23T16:48:06.282Z",
-      "leaseExpiresAt": "2026-12-23T17:23:06.282Z"
+      "updatedAt": "2026-12-23T16:48:43.777Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "test_authoring_pr_creation_deferred",
+      "lastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "stdoutExcerpt": "",
+        "stderrExcerpt": "pull request create failed: GraphQL: Resource not accessible by personal access token [REDACTED]"
+      }
     }
   ],
   "history": [
