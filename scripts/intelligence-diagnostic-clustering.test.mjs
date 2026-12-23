@@ -149,3 +149,20 @@ test("preserves CSS reference kind for provenance-bound inline-style repair task
     referenceKind: "import", referenceIndex: 1, inlineStyleIndex: 2
   }]);
 });
+
+test("preserves the effective failure code on each wrapped mission target", () => {
+  const groups = groupDiagnosticFindings([{
+    code: "recent_github_native_mission_failure",
+    failureCode: "queue_scan_limit_exceeded",
+    severity: "high",
+    targetPath: "scripts/intelligence-github-native-tick.mjs"
+  }]);
+  assert.equal(groups[0].rootCauseKey, "queue_integrity");
+  assert.deepEqual(groups[0].findingTargets, [{
+    code: "recent_github_native_mission_failure",
+    failureCode: "queue_scan_limit_exceeded",
+    targetPath: "scripts/intelligence-github-native-tick.mjs",
+    targetKind: "source",
+    severity: "high"
+  }]);
+});
