@@ -91,11 +91,9 @@ test("self-evolution backlog does not silently starve uncovered modules beyond t
       "scripts/intelligence-github-native-tick.mjs",
       "scripts/intelligence-github-native-queue.mjs",
       "scripts/intelligence-github-native-repair-runner.mjs"
-    ]) writeFileSync(join(root, path), "export {};
-");
+    ]) writeFileSync(join(root, path), "export {};\\n");
     for (let index = 0; index < 55; index++) {
-      writeFileSync(join(root, "scripts", `module-${String(index).padStart(3, "0")}.mjs`), "export const ready = true;
-");
+      writeFileSync(join(root, "scripts", `module-${String(index).padStart(3, "0")}.mjs`), "export const ready = true;\\n");
     }
     const report = buildIntelligenceSelfEvolutionAssessment({ root });
     const candidates = report.backlog.filter(item => item.id.startsWith("test_coverage_"));
