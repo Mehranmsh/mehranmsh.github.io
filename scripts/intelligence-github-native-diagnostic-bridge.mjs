@@ -15,6 +15,16 @@ function isQueueInspectionPath(path) {
     !path.split("/").some(part => !part || part === "." || part === "..");
 }
 
+// Recent mission failures retain their wrapper code for identity, while the
+// failureCode is the actionable diagnostic that must drive repair routing.
+function diagnosticTargetCode(item) {
+  const code = typeof item?.code === "string" ? item.code : "";
+  const failureCode = item?.failureCode;
+  return code === "recent_github_native_mission_failure" &&
+    typeof failureCode === "string" && /^[a-z0-9_]{1,80}$/.test(failureCode)
+    ? failureCode : code;
+}
+
 export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   if (!/^[0-9]{1,24}$/.test(String(runId || ""))) return { queued: false, reason: "invalid_run_id" };
   const baseSha = diagnostics?.baseSha || "";
@@ -111,7 +121,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   // deterministic cleanup rules; unsupported medium findings remain inspect-only.
   const hasExactTarget = (group, code, extensionPattern = null) =>
     (group.findingTargets || []).some(item =>
-      item?.code === code && typeof item.targetPath === "string" &&
+      diagnosticTargetCode(item) === code && typeof item.targetPath === "string" &&
       isQueueInspectionPath(item.targetPath) &&
       (!extensionPattern || extensionPattern.test(item.targetPath)));
   const candidateGroups = eligibleGroups.filter(group => {
@@ -125,28 +135,28 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       hasExactTarget(group, "critical_source_syntax_invalid", /\.(?:mjs|js|cjs|py)$/);
     const hasJson = codes.some(code => jsonRepairCodes.has(code) && hasExactTarget(group, code, /\.json$/i));
     const hasImport = codes.some(code => importRepairCodes.has(code) && targets.some(item =>
-      item?.code === code && typeof item.targetPath === "string" &&
+      diagnosticTargetCode(item) === code && typeof item.targetPath === "string" &&
       isQueueInspectionPath(item.targetPath) &&
       (code.startsWith("python_") ? /\.py$/i.test(item.targetPath) : /\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
       typeof item.missingSpecifier === "string"));
     const hasHtmlControl = codes.includes(htmlControlRepairCode) && targets.some(item =>
-      item?.code === htmlControlRepairCode && typeof item.targetPath === "string" &&
+      diagnosticTargetCode(item) === htmlControlRepairCode && typeof item.targetPath === "string" &&
       isQueueInspectionPath(item.targetPath) && /\.html$/i.test(item.targetPath) &&
       Number.isSafeInteger(item.controlIndex) && item.controlIndex > 0 &&
       typeof item.controlTag === "string" && /^[a-f0-9]{64}$/.test(String(item.controlSourceSha256 || "")));
     const hasHtmlCss = codes.some(code => htmlCssRepairCodes.has(code) &&
       (code === "css_asset_target_missing"
-        ? targets.some(item => item?.code === code && item.referenceKind === "import" &&
+        ? targets.some(item => diagnosticTargetCode(item) === code && item.referenceKind === "import" &&
             typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
             /\.(?:html|css)$/i.test(item.targetPath) &&
             typeof item.referencedTargetPath === "string" && typeof item.referenceSource === "string" &&
             Number.isSafeInteger(item.referenceIndex) && item.referenceIndex > 0)
         : hasExactTarget(group, code, /\.(?:html|css)$/i)));
     const hasDeterministic = codes.some(code => deterministicCodes.has(code) && hasExactTarget(group, code));
-    const hasGenericPathFinding = targets.some(item => typeof item?.code === "string" &&
-        /^[a-z0-9_:-]{1,100}$/.test(item.code) &&
+    const hasGenericPathFinding = targets.some(item => typeof diagnosticTargetCode(item) === "string" &&
+        /^[a-z0-9_:-]{1,100}$/.test(diagnosticTargetCode(item)) &&
         ![...deterministicCodes, ...importRepairCodes, ...jsonRepairCodes, ...htmlCssRepairCodes,
-          "critical_source_syntax_invalid", htmlControlRepairCode, "unknown"].includes(item.code) &&
+          "critical_source_syntax_invalid", htmlControlRepairCode, "unknown"].includes(diagnosticTargetCode(item)) &&
         ["critical", "high", "medium", "low"].includes(item.severity) &&
         typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
         !/\.test\.(?:mjs|js|cjs)$/i.test(item.targetPath));
@@ -172,10 +182,16 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     repair_failure_triage_task_id: repairFailureTriage?.taskId || null,
     repair_failure_triage_status: repairFailureTriage?.status || null
   };
-  const findingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
+  const rawFindingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
   const failureCodes = [...new Set((candidate.failureCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
+  const testAuthoringFailure = failureCodes.includes("isolated_test_authoring_failed");
+  const findingCodes = testAuthoringFailure ? rawFindingCodes : [...new Set(
+    (candidate.findingTargets || []).map(diagnosticTargetCode)
+      .filter(code => typeof code === "string" && /^[a-z0-9_:-]{1,100}$/.test(code))
+  )];
+  if (!findingCodes.length) findingCodes.push(...rawFindingCodes);
   const controlFindingCandidates = (candidate.findingTargets || []).filter(item =>
-    item?.code === htmlControlRepairCode && typeof item.targetPath === "string" &&
+    diagnosticTargetCode(item) === htmlControlRepairCode && typeof item.targetPath === "string" &&
     isQueueInspectionPath(item.targetPath) && /\.html$/i.test(item.targetPath) &&
     Number.isSafeInteger(item.controlIndex) && item.controlIndex > 0 &&
     typeof item.controlTag === "string" && /^[a-f0-9]{64}$/.test(String(item.controlSourceSha256 || "")));
@@ -189,7 +205,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     hasExactTarget(candidate, "repository_json_invalid", /\.json$/i);
   const htmlCssCode = findingCodes.find(code => htmlCssRepairCodes.has(code) &&
     (code === "css_asset_target_missing"
-      ? (candidate.findingTargets || []).some(item => item?.code === code &&
+      ? (candidate.findingTargets || []).some(item => diagnosticTargetCode(item) === code &&
           item.referenceKind === "import" && typeof item.targetPath === "string" &&
           isQueueInspectionPath(item.targetPath) && /\.(?:html|css)$/i.test(item.targetPath) &&
           typeof item.referencedTargetPath === "string" && typeof item.referenceSource === "string" &&
@@ -204,17 +220,16 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     "single_standalone_console_info", "single_standalone_console_warn",
     "single_standalone_console_error"
   ].includes(code) && hasExactTarget(candidate, code));
-  const genericFindingCode = findingCodes.find(code =>
+  const genericFindingCode = [...new Set((candidate.findingTargets || []).map(diagnosticTargetCode))].find(code =>
     /^[a-z0-9_:-]{1,100}$/.test(code) &&
     ![...deterministicCodes, ...importRepairCodes, ...jsonRepairCodes, ...htmlCssRepairCodes,
       "critical_source_syntax_invalid", htmlControlRepairCode, "unknown"].includes(code) &&
-    (candidate.findingTargets || []).some(item => item?.code === code &&
+    (candidate.findingTargets || []).some(item => diagnosticTargetCode(item) === code &&
       ["critical", "high", "medium", "low"].includes(item.severity) &&
       typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
       !/\.test\.(?:mjs|js|cjs)$/i.test(item.targetPath)));
-  const testAuthoringFailure = failureCodes.includes("isolated_test_authoring_failed");
   const importFindings = (candidate.findingTargets || []).filter(item =>
-    importRepairCodes.has(item?.code) && typeof item?.targetPath === "string" &&
+    importRepairCodes.has(diagnosticTargetCode(item)) && typeof item?.targetPath === "string" &&
     isQueueInspectionPath(item.targetPath) &&
     (item.code.startsWith("python_") ? /\.py$/i.test(item.targetPath) : /\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
     typeof item?.missingSpecifier === "string");
@@ -235,9 +250,9 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const exactTargets = selectedHtmlControlFinding && selectedControlFinding
     ? [selectedControlFinding.targetPath]
     : importFindings.length && exactCode === importCode
-      ? [...new Set(importFindings.filter(item => item.code === exactCode).map(item => item.targetPath))].sort()
+      ? [...new Set(importFindings.filter(item => diagnosticTargetCode(item) === exactCode).map(item => item.targetPath))].sort()
       : [...new Set((candidate.findingTargets || [])
-    .filter(finding => finding?.code === exactCode &&
+    .filter(finding => diagnosticTargetCode(finding) === exactCode &&
       typeof finding.targetPath === "string" && isQueueInspectionPath(finding.targetPath) &&
       (!selectedSyntaxFinding || /\.(?:mjs|js|cjs|py)$/.test(finding.targetPath)) &&
       (!selectedJsonFinding || /\.json$/i.test(finding.targetPath)) &&
@@ -269,10 +284,10 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   // Bind the missing specifier to the same rotated target path. Taking the
   // first import in a cluster can pair another file's specifier with this file.
   const selectedImportFinding = importFindings.find(item =>
-    item.code === exactCode && item.targetPath === targetPath);
+    diagnosticTargetCode(item) === exactCode && item.targetPath === targetPath);
   const missingSpecifier = selectedImportFinding?.missingSpecifier;
   const referenceFinding = selectedHtmlControlFinding ? selectedControlFinding : (candidate.findingTargets || []).find(item =>
-    item?.code === exactCode && item?.targetPath === targetPath
+    diagnosticTargetCode(item) === exactCode && item?.targetPath === targetPath
   );
   const referenceEvidence = referenceFinding ? {
     ...(typeof referenceFinding.referencedTargetPath === "string" ? { referencedTargetPath: referenceFinding.referencedTargetPath } : {}),
