@@ -686,7 +686,7 @@ export function validateGeneratedTestContent({ content, source, sourcePath, targ
     sourcePath.endsWith(".py") && targetPath.startsWith("scripts/test_") && targetPath.endsWith(".py");
   if (isPythonTestAuthoring) return validateGeneratedPythonTestContent({ content, sourcePath });
   const importSpecifier = testAuthoringImportSpecifier(sourcePath, targetPath);
-  const hasTestImport = /^\s*import\s+(?:test|\{\s*test\s*\})\s+from\s*(['"])node:test\1\s*;?\s*$/m.test(content);
+  const hasTestImport = /^\s*import\s+(?:[A-Za-z_$][\w$]*(?:\s*,\s*\{[\s\S]*?\})?|\{\s*[^}]*\btest(?:\s+as\s+[A-Za-z_$][\w$]*)?[^}]*\})\s+from\s*(["'])node:test\1\s*;?\s*$/m.test(content);
   if (!hasTestImport) {
     return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "node_test_import_missing_or_invalid" } };
   }

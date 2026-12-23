@@ -556,6 +556,40 @@ test("generated test contract accepts exact relative imports and static-only sou
   assert.equal(staticRead.sourceAccessMode, "static_source_read");
 });
 
+test("generated test contract accepts valid multiline and aliased node:test imports", () => {
+  const source = "export function add(a, b) { return a + b; }";
+  const common = [
+    'import assert from "node:assert/strict";',
+    'import { add } from "./example.mjs";',
+    'test("adds values", () => assert.equal(add(1, 2), 3));'
+  ];
+  const multiline = validateGeneratedTestContent({
+    content: [
+      "import {",
+      "  test,",
+      "  describe",
+      '} from "node:test";',
+      ...common
+    ].join("\n"),
+    source,
+    sourcePath: "scripts/example.mjs",
+    targetPath: "scripts/example.test.mjs"
+  });
+  assert.equal(multiline.ok, true);
+  const aliasedDefault = validateGeneratedTestContent({
+    content: [
+      'import runTest from "node:test";',
+      'import assert from "node:assert/strict";',
+      'import { add } from "./example.mjs";',
+      'runTest("adds values", () => assert.equal(add(1, 2), 3));'
+    ].join("\n"),
+    source,
+    sourcePath: "scripts/example.mjs",
+    targetPath: "scripts/example.test.mjs"
+  });
+  assert.equal(aliasedDefault.ok, true);
+});
+
 test("non-export source call detection ignores function-like text in strings and comments", () => {
   const result = validateGeneratedTestContent({
     content: [
