@@ -291,7 +291,8 @@ test("every diagnostic finding has an explicit repairability lane", async () => 
       ? "scripts/example.mjs" : "worker.js"
   }));
   const summary = summarizeGithubNativeRepairability(findings);
-  assert.equal(summary.total, codes.length);\n  assert.equal(summary.generic_ai_assisted, 1);
+  assert.equal(summary.total, codes.length);
+  assert.equal(summary.generic_ai_assisted, 1);
   assert.equal(summary.deterministic, 7);
   assert.equal(summary.ai_assisted, 2);
   assert.equal(summary.blocked, 15);
