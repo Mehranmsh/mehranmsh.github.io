@@ -393,6 +393,539 @@ test("generated Python tests accept double-quoted UTF-8 source reads", () => {
   assert.equal(result.ok, true);
   assert.equal(result.testFramework, "python_unittest");
 });
+test("Python test authoring retries one invalid contract and accepts a corrected source-grounded unittest", async () => {
+  const targetPath = "scripts/test_import_recorded_instruments.py";
+  const sourcePath = "scripts/import-recorded-instruments.py";
+  const source = [
+    "def midi(note):",
+    "    if not note:",
+    "        raise ValueError(\\"Unrecognized pitch: \\" + note)",
+    "    return (int(note) + 1) * 12"
+  ].join("\\n");
+  const invalidDiff = [
+    "--- a/" + targetPath,
+    "+++ b/" + targetPath,
+    "@@ -0,0 +1,4 @@",
+    "+import unittest",
+    "+class TestImportRecordedInstruments(unittest.TestCase):",
+    "+    def test_placeholder(self):",
+    "+        self.assertTrue(True)",
+    ""
+  ].join("\\n");
+  const validDiff = [
+    "--- a/" + targetPath,
+    "+++ b/" + targetPath,
+    "@@ -0,0 +1,8 @@",
+    "+import pathlib",
+    "+import unittest",
+    "+",
+    "+class TestImportRecordedInstruments(unittest.TestCase):",
+    "+    def test_midi_source_contract(self):",
+    "+        source_text = pathlib.Path(__file__).with_name(\\"import-recorded-instruments.py\\").read_text(encoding='utf-8')",
+    "+        self.assertIn('raise ValueError(\\"Unrecognized pitch: \\" + note)', source_text)",
+    "+        self.assertIn(\\"return (int(note) + 1) * 12\\", source_text)",
+    ""
+  ].join("\\n");
+  let aiCalls = 0;
+  const result = await generatePatchArtifact({
+    env: null,
+    baseSha,
+    targetPath,
+    objective: "Add source-grounded offline regression tests for recorded instrument pitch parsing",
+    allowTestAuthoring: true,
+    allowAiFallback: true,
+    runAI: async () => ({
+      ok: true,
+      text: JSON.stringify({
+        summary: "Add recorded instrument importer tests",
+        diff: ++aiCalls === 1 ? invalidDiff : validDiff
+      }),
+      model: "test-model",
+      provider: "test"
+    }),
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.endsWith("/" + sourcePath)) return new Response(source, { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(aiCalls, 2);
+  assert.equal(result.validation.testContentContract.correctiveRetryAttempted, true);
+  assert.match(result.validation.content, /read_text\\(encoding='utf-8'\\)/);
+  assert.equal(result.artifact.targetPaths[0], targetPath);
+});
+
+ort test from "node:test";
+import { createHash } from "node:crypto";
+import assert from "node:assert/strict";
+import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, generateCreateFileArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff, validateGeneratedTestContent, buildNewTestFilePrompt, ensureStaticSourceReadContract, testAuthoringSourcePath, MAX_TEST_AUTHORING_SOURCE_BYTES } from "./intelligence-patch-generation-service.mjs";
+import { buildPatchGenerationPrompt, MAX_PATCH_GENERATION_INPUT_CHARS, PATCH_GENERATION_POLICY } from "./intelligence-patch-generation.mjs";
+import { planIntelligenceAIBudget } from "./intelligence-ai-budget-policy.mjs";
+
+const baseSha = "a".repeat(40);
+const currentSha = "b".repeat(40);
+const env = { AI: { run: async () => { throw new Error("AI must not run in lookup tests"); } } };
+
+test("test-authoring source mapping supports Python targets and preserves JavaScript mappings", () => {
+  assert.equal(testAuthoringSourcePath("scripts/example.test.mjs"), "scripts/example.mjs");
+  assert.equal(testAuthoringSourcePath("scripts/example.spec.cjs"), "scripts/example.cjs");
+  assert.equal(testAuthoringSourcePath("scripts/example.test.js"), "scripts/example.js");
+  assert.equal(testAuthoringSourcePath("scripts/test_import_vocalset.py"), "scripts/import-vocalset.py");
+  assert.equal(testAuthoringSourcePath("scripts/test_import_additional_instruments.py"), "scripts/import-additional-instruments.py");
+  assert.equal(testAuthoringSourcePath("scripts/test_example_2.py"), "scripts/example-2.py");
+  assert.equal(testAuthoringSourcePath("scripts/test_Invalid-name.py"), null);
+  assert.equal(testAuthoringSourcePath("src/test_example.py"), null);
+  assert.equal(testAuthoringSourcePath("scripts/example.py"), null);
+});
+
+test("Python test authoring accepts bounded source files above the general patch limit", () => {
+  const source = Array.from({ length: 7000 }, (_, index) =>
+    "def contract_" + index + "():\n    return " + index
+  ).join("\n");
+  assert.ok(source.length > 128 * 1024);
+  assert.ok(source.length < MAX_TEST_AUTHORING_SOURCE_BYTES);
+  const prompt = buildNewTestFilePrompt({
+    baseSha,
+    objective: "Add focused tests for the visible source contract.",
+    source,
+    sourcePath: "scripts/browser-smoke.py",
+    targetPath: "scripts/test_browser_smoke.py"
+  });
+  assert.equal(prompt.ok, true);
+  assert.equal(prompt.sourceContextTruncated, true);
+  assert.match(prompt.system, /Python 3 tests using only the standard-library unittest framework/);
+});
+
+test("Python test-authoring prompts request offline unittest tests and static source reads", () => {
+  const prompt = buildNewTestFilePrompt({
+    baseSha,
+    objective: "Add focused tests for the visible source contract.",
+    source: "def load_items():\n    return []\n",
+    sourcePath: "scripts/import-vocalset.py",
+    targetPath: "scripts/test_import_vocalset.py"
+  });
+  assert.equal(prompt.ok, true);
+  assert.match(prompt.system, /Python 3 tests using only the standard-library unittest framework/);
+  assert.match(prompt.system, /Do NOT import or execute the implementation module/);
+  assert.match(prompt.system, /pathlib\.Path\(__file__\)\.with_name\("import-vocalset\.py"\)/);
+  assert.doesNotMatch(prompt.system, /Write complete, executable Node\.js tests/);
+  assert.match(prompt.user, /New test target: scripts\/test_import_vocalset\.py/);
+  assert.match(prompt.user, /Implementation source path in repository: scripts\/import-vocalset\.py/);
+});
+
+test("Workers AI JSON Mode object responses are normalized into JSON text", () => {
+  const payload = { summary: "Add a regression test", diff: "--- a/file\n+++ b/file\n" };
+  assert.equal(extractPatchModelText({ response: payload }), JSON.stringify(payload));
+});
+
+test("accepts a raw unified diff when the model omits its JSON envelope", async () => {
+  const raw = [
+    "```diff",
+    "--- a/scripts/example.test.mjs",
+    "+++ b/scripts/example.test.mjs",
+    "@@ -0,0 +1,2 @@",
+    '+import test from "node:test";',
+    '+test("raw diff", () => {});',
+    "```"
+  ].join("\n");
+  const parsed = (await import("./intelligence-patch-generation-service.mjs")).parseSingleFileModelOutput(raw);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.generated.summary, "Generated bounded patch");
+  assert.ok(parsed.generated.diff.startsWith("--- a/scripts/example.test.mjs\n+++ b/scripts/example.test.mjs\n"));
+  assert.ok(parsed.generated.diff.endsWith("\n"));
+});
+
+test("extracts a unified diff embedded in a malformed JSON envelope", async () => {
+  const raw = [
+    '{"summary":"Generated test","diff":"--- a/scripts/example.test.mjs',
+    '+++ b/scripts/example.test.mjs',
+    '@@ -0,0 +1,2 @@',
+    '+import test from "node:test";',
+    '+test("raw diff", () => {});",}'
+  ].join("\n");
+  const parsed = (await import("./intelligence-patch-generation-service.mjs")).parseSingleFileModelOutput(raw);
+  assert.equal(parsed.ok, true);
+  assert.ok(parsed.generated.diff.startsWith("--- a/scripts/example.test.mjs\n+++ b/scripts/example.test.mjs\n"));
+  assert.ok(parsed.generated.diff.includes('+test("raw diff", () => {});'));
+});
+
+test("bounded model response extraction accepts compact JSON inside a bounded oversized envelope", async () => {
+  const payload = {
+    summary: "Add a bounded test",
+    diff: "--- a/scripts/example.test.mjs\n+++ b/scripts/example.test.mjs\n@@ -0,0 +1,1 @@\n+test(\\\"bounded\\\", () => {});\n"
+  };
+  const raw = "provider preamble ".repeat(1800) + JSON.stringify(payload) + " provider footer";
+  const parsed = (await import("./intelligence-patch-generation-service.mjs")).parseSingleFileModelOutput(raw);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.generated.summary, payload.summary);
+  assert.equal(parsed.generated.diff, payload.diff);
+});
+
+test("bounded model response extraction rejects responses beyond the hard ceiling", async () => {
+  const parsed = (await import("./intelligence-patch-generation-service.mjs")).parseSingleFileModelOutput("x".repeat(128 * 1024 + 1));
+  assert.equal(parsed.ok, false);
+  assert.equal(parsed.code, "model_output_invalid");
+  assert.equal(parsed.diagnostic.responseLimit, 128 * 1024);
+});
+
+test("patch model response extraction preserves text and output_text fallbacks", () => {
+  assert.equal(extractPatchModelText({ response: '{"summary":"ok"}' }), '{"summary":"ok"}');
+  assert.equal(extractPatchModelText({ output_text: '{"summary":"fallback"}' }), '{"summary":"fallback"}');
+  assert.equal(extractPatchModelText({ response: ["not", "an", "object"] }), "");
+  assert.equal(extractPatchModelText(null), "");
+});
+
+test("patch generation preserves only safe structural diagnostics for empty model output", async () => {
+  const result = await generatePatchArtifact({
+    env,
+    baseSha,
+    objective: "Add a focused regression test for a verified edge case",
+    allowAiFallback: true,
+    runAI: async () => ({
+      ok: false,
+      code: "model_output_invalid",
+      diagnostic: {
+        stage: "worker_response_extraction",
+        resultType: "object",
+        resultKeys: ["response"],
+        responseType: "undefined",
+        responseLength: null
+      }
+    }),
+    fetchImpl: async url => {
+      if (String(url).includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (String(url).includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      return new Response(
+        `<feed><entry><id>tag:github.com,2008:Grit::Commit/${baseSha}</id></entry></feed>`,
+        { status: 200 }
+      );
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "model_output_invalid");
+  assert.equal(result.diagnostic.stage, "worker_response_extraction");
+  assert.deepEqual(result.diagnostic.resultKeys, ["response"]);
+  assert.equal(Object.hasOwn(result.diagnostic, "raw"), false);
+  assert.equal(Object.hasOwn(result.diagnostic, "prompt"), false);
+});
+
+
+test("patch generation verifies the immutable base using concurrent independent GitHub refs", async () => {
+  let calls = 0;
+  const result = await generatePatchArtifact({
+    env,
+    baseSha,
+    objective: "Add a focused regression test for a verified edge case",
+    reserveBudget: async () => ({ allowed: true }),
+    fetchImpl: async url => {
+      calls++;
+      if (String(url).includes("/commits/main")) return new Response("temporary upstream failure", { status: 502 });
+      if (String(url).includes("/git/ref/heads/main")) return Response.json({ object: { sha: currentSha } });
+      return new Response(
+        `<feed><entry><id>tag:github.com,2008:Grit::Commit/${currentSha}</id></entry></feed>`,
+        { status: 200 }
+      );
+    }
+  });
+  assert.equal(calls, 3);
+  assert.deepEqual(result, { ok: false, code: "stale_base_sha" });
+});
+
+test("patch generation bounds repeated failures across all independent GitHub refs", async () => {
+  let calls = 0;
+  const result = await generatePatchArtifact({
+    env,
+    baseSha,
+    objective: "Add a focused regression test for a verified edge case",
+    reserveBudget: async () => ({ allowed: true }),
+    fetchImpl: async () => {
+      calls++;
+      return new Response("temporary upstream failure", { status: 502 });
+    }
+  });
+  assert.equal(calls, 6);
+  assert.deepEqual(result, { ok: false, code: "main_commit_lookup_failed" });
+});
+
+test("patch generation retries independent ref lookups after network failures and fails closed", async () => {
+  let calls = 0;
+  const result = await generatePatchArtifact({
+    env,
+    baseSha,
+    objective: "Add a focused regression test for a verified edge case",
+    reserveBudget: async () => ({ allowed: true }),
+    fetchImpl: async () => {
+      calls++;
+      throw new Error("temporary network failure");
+    }
+  });
+  assert.equal(calls, 6);
+  assert.deepEqual(result, { ok: false, code: "main_commit_lookup_failed" });
+});
+
+test("patch generation accepts the independent Atom ref when REST endpoints fail", async () => {
+  let calls = 0;
+  const result = await generatePatchArtifact({
+    env,
+    baseSha,
+    objective: "Add a focused regression test for a verified edge case",
+    reserveBudget: async () => ({ allowed: true }),
+    fetchImpl: async url => {
+      calls++;
+      if (String(url).includes("api.github.com")) {
+        return new Response("temporary upstream failure", { status: 502 });
+      }
+      return new Response(
+        `<feed><entry><id>tag:github.com,2008:Grit::Commit/${currentSha}</id></entry></feed>`,
+        { status: 200 }
+      );
+    }
+  });
+  assert.equal(calls, 3);
+  assert.deepEqual(result, { ok: false, code: "stale_base_sha" });
+});
+
+test("patch generation fails closed when independent GitHub refs disagree", async () => {
+  let calls = 0;
+  const result = await generatePatchArtifact({
+    env,
+    baseSha,
+    objective: "Add a focused regression test for a verified edge case",
+    reserveBudget: async () => ({ allowed: true }),
+    fetchImpl: async url => {
+      calls++;
+      if (String(url).includes("/commits/main")) return Response.json({ sha: currentSha });
+      if (String(url).includes("/git/ref/heads/main")) return Response.json({ object: { sha: "c".repeat(40) } });
+      return new Response("<feed></feed>", { status: 200 });
+    }
+  });
+  assert.equal(calls, 6);
+  assert.deepEqual(result, { ok: false, code: "main_commit_lookup_failed" });
+});
+
+
+test("patch prompt binds a selected app source path to one bounded unified diff hunk", () => {
+  const source = "const first = 1;\nconst second = 2;\n";
+  const prompt = buildPatchGenerationPrompt({
+    baseSha,
+    objective: "Add a focused regression test for a verified edge case",
+    source,
+    targetPath: "src/app.js"
+  });
+  assert.equal(prompt.ok, true);
+  const budget = planIntelligenceAIBudget({ operation: "patch_proposal", messages: [
+    { role: "system", content: prompt.system }, { role: "user", content: prompt.user }
+  ] });
+  assert.equal(budget.inferenceAllowed, true);
+  assert.equal(budget.complexityReason, "evidence_backed_bounded_code_repair");
+  assert.match(prompt.user, /Target path: src\/app\.js/);
+  assert.match(prompt.user, /Repair classification: evidence-backed bounded code repair/);
+  assert.match(prompt.system, /exactly one bounded @@ hunk/);
+  assert.match(prompt.system, /bounded @@ hunk/);
+  assert.match(prompt.system, /exact unchanged context lines/);
+  assert.doesNotMatch(prompt.system, /at most two context lines/);
+  assert.equal(PATCH_GENERATION_POLICY.appendOnly, false);
+  assert.equal(PATCH_GENERATION_POLICY.boundedHunks, true);
+  assert.match(prompt.system, /may add, delete, or replace existing lines/);
+  assert.match(prompt.system, /every context and deleted line must match the immutable source/);
+  assert.match(prompt.system, /original file line numbers from the supplied excerpts/);
+  assert.match(prompt.system, /fully contained within one supplied original line range/);
+  assert.match(prompt.system, /160 changed lines/);
+});
+
+test("generated test contract rejects a non-callable named assert import", () => {
+  const result = validateGeneratedTestContent({
+    content: 'import { test } from "node:test";\nimport { assert } from "node:assert/strict";\nimport { add } from "./example.mjs";\n',
+    source: "export function add(a, b) { return a + b; }",
+    sourcePath: "scripts/example.mjs",
+    targetPath: "scripts/example.test.mjs"
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "generated_test_contract_invalid");
+  assert.equal(result.diagnostic.reason, "callable_assert_default_import_required");
+});
+
+test("generated test contract rejects repository-prefixed source imports", () => {
+  const result = validateGeneratedTestContent({
+    content: 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { add } from "scripts/example.mjs";\n',
+    source: "export function add(a, b) { return a + b; }",
+    sourcePath: "scripts/example.mjs",
+    targetPath: "scripts/example.test.mjs"
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.diagnostic.reason, "exact_relative_source_import_required");
+});
+
+test("main SHA verification authenticates GitHub REST reads with the existing runner token", async () => {
+  const token = "ghp_" + "x".repeat(36);
+  const targetPath = "scripts/test_example.py";
+  const sourcePath = "scripts/example.py";
+  const source = "def main():\n    return 0\n";
+  const diff = [
+    "--- a/" + targetPath,
+    "+++ b/" + targetPath,
+    "@@ -0,0 +1,6 @@",
+    "+import pathlib",
+    "+import unittest",
+    "+class TestExample(unittest.TestCase):",
+    "+    def test_source_has_main(self):",
+    '+        source_text = pathlib.Path(__file__).with_name("example.py").read_text(encoding="utf-8")',
+    '+        self.assertIn("def main", source_text)',
+    ""
+  ].join("\n");
+  const requests = [];
+  const result = await generatePatchArtifact({
+    env: { ...env, MEHRAN_RUNNER_GITHUB_TOKEN: token },
+    baseSha,
+    targetPath,
+    objective: "Add a focused static unittest for the Python source contract.",
+    allowTestAuthoring: true,
+    allowAiFallback: true,
+    runAI: async () => ({
+      ok: true,
+      text: JSON.stringify({ summary: "Add static Python source test", diff }),
+      model: "test-model",
+      provider: "test"
+    }),
+    fetchImpl: async (url, options = {}) => {
+      const value = String(url);
+      const headers = options.headers || {};
+      requests.push({ url: value, authorization: headers.Authorization || headers.authorization || "" });
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.endsWith("/" + sourcePath)) return new Response(source, { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true, result.code);
+  const apiReads = requests.filter(item => item.url.includes("api.github.com/repos/"));
+  const atomReads = requests.filter(item => item.url.includes("commits/main.atom"));
+  assert.equal(apiReads.length, 4);
+  assert.ok(apiReads.every(item => item.authorization === "Bearer " + token));
+  assert.equal(atomReads.length, 2);
+  assert.ok(atomReads.every(item => item.authorization === ""));
+});
+
+test("generated Python tests are validated against the unittest and static-source contract", () => {
+  const content = [
+    "import pathlib",
+    "import unittest",
+    "",
+    "class TestQualityCheck(unittest.TestCase):",
+    "    def test_source_contains_main(self):",
+    `        source_text = pathlib.Path(__file__).with_name("quality-check.py").read_text(encoding='utf-8')`,
+    '        self.assertIn("def main", source_text)'
+  ].join("\n");
+  const result = validateGeneratedTestContent({
+    content,
+    source: "def main():\n    return 0\n",
+    sourcePath: "scripts/quality-check.py",
+    targetPath: "scripts/test_quality_check.py"
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.sourceAccessMode, "static_source_read");
+  assert.equal(result.testFramework, "python_unittest");
+});
+
+test("generated Python tests accept double-quoted UTF-8 source reads", () => {
+  const readLine = "        source_text = pathlib.Path(__file__).with_name(" + JSON.stringify("quality-check.py") + ").read_text(encoding=" + JSON.stringify("utf-8") + ")";
+  const content = [
+    "import pathlib",
+    "import unittest",
+    "class TestQualityCheck(unittest.TestCase):",
+    "    def test_source(self):",
+    readLine,
+    "        self.assertIn(\"def main\", source_text)"
+  ].join("\n");
+  const result = validateGeneratedTestContent({
+    content,
+    source: "def main():\n    return 0\n",
+    sourcePath: "scripts/quality-check.py",
+    targetPath: "scripts/test_quality_check.py"
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.testFramework, "python_unittest");
+});
+test("Python test authoring retries one invalid contract and accepts a corrected source-grounded unittest", async () => {
+  const targetPath = "scripts/test_import_recorded_instruments.py";
+  const sourcePath = "scripts/import-recorded-instruments.py";
+  const source = [
+    "def midi(note):",
+    "    if not note:",
+    "        raise ValueError(\\"Unrecognized pitch: \\" + note)",
+    "    return (int(note) + 1) * 12"
+  ].join("\\n");
+  const invalidDiff = [
+    "--- a/" + targetPath,
+    "+++ b/" + targetPath,
+    "@@ -0,0 +1,4 @@",
+    "+import unittest",
+    "+class TestImportRecordedInstruments(unittest.TestCase):",
+    "+    def test_placeholder(self):",
+    "+        self.assertTrue(True)",
+    ""
+  ].join("\\n");
+  const validDiff = [
+    "--- a/" + targetPath,
+    "+++ b/" + targetPath,
+    "@@ -0,0 +1,8 @@",
+    "+import pathlib",
+    "+import unittest",
+    "+",
+    "+class TestImportRecordedInstruments(unittest.TestCase):",
+    "+    def test_midi_source_contract(self):",
+    "+        source_text = pathlib.Path(__file__).with_name(\\"import-recorded-instruments.py\\").read_text(encoding='utf-8')",
+    "+        self.assertIn('raise ValueError(\\"Unrecognized pitch: \\" + note)', source_text)",
+    "+        self.assertIn(\\"return (int(note) + 1) * 12\\", source_text)",
+    ""
+  ].join("\\n");
+  let aiCalls = 0;
+  const result = await generatePatchArtifact({
+    env: null,
+    baseSha,
+    targetPath,
+    objective: "Add source-grounded offline regression tests for recorded instrument pitch parsing",
+    allowTestAuthoring: true,
+    allowAiFallback: true,
+    runAI: async () => ({
+      ok: true,
+      text: JSON.stringify({
+        summary: "Add recorded instrument importer tests",
+        diff: ++aiCalls === 1 ? invalidDiff : validDiff
+      }),
+      model: "test-model",
+      provider: "test"
+    }),
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.endsWith("/" + sourcePath)) return new Response(source, { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(aiCalls, 2);
+  assert.equal(result.validation.testContentContract.correctiveRetryAttempted, true);
+  assert.match(result.validation.content, /read_text\\(encoding='utf-8'\\)/);
+  assert.equal(result.artifact.targetPaths[0], targetPath);
+});
+
 test("Python test authoring rejects invalid model output instead of publishing declaration-only tests", async () => {
   const targetPath = "scripts/test_example.py";
   const sourcePath = "scripts/example.py";
