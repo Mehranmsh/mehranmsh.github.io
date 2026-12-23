@@ -1544,8 +1544,7 @@ export async function generatePatchArtifact({
       }
     }
     if (!contract.ok && !sourceHasExports &&
-        contract.diagnostic?.reason === "non_export_source_private_function_called" &&
-        typeof runAI === "function") {
+        contract.diagnostic?.reason === "non_export_source_private_function_called") {
       // A static-only test can still accidentally call a private identifier
       // while trying to cover it. Regenerate once as source-text assertions;
       // never relax the independent private-call validator.
@@ -1572,14 +1571,30 @@ export async function generatePatchArtifact({
         }
       ];
       let privateCallCorrection;
-      try {
-        privateCallCorrection = await runAI({
-          messages: privateCallCorrectionMessages,
-          maxTokens: 3600,
-          temperature: 0.1
-        });
-      } catch {
-        return fail("model_request_failed");
+      let deterministicPrivateCallFallbackApplied = false;
+      if (typeof runAI === "function") {
+        try {
+          privateCallCorrection = await runAI({
+            messages: privateCallCorrectionMessages,
+            maxTokens: 3600,
+            temperature: 0.1
+          });
+        } catch {
+          return fail("model_request_failed");
+        }
+      } else {
+        // The worker's native env.AI path does not inject runAI. Avoid an
+        // unbudgeted second provider call: create a deterministic static test
+        // and pass it through the same strict validators.
+        const fallback = buildDeterministicStaticSourceTest({ source, sourcePath, targetPath });
+        if (!fallback.ok) return fallback;
+        deterministicPrivateCallFallbackApplied = true;
+        privateCallCorrection = {
+          ok: true,
+          text: JSON.stringify({ summary: fallback.summary, diff: fallback.diff }),
+          model: "deterministic-static-fallback",
+          provider: "deterministic"
+        };
       }
       if (!privateCallCorrection?.ok) return {
         ok: false,
@@ -1650,7 +1665,9 @@ export async function generatePatchArtifact({
         generated = correctedParsed.generated;
         canonicalDiff = finalCorrectedDiff;
         validated = finalCorrectedValidation;
-        contract = correctedContract;
+        contract = deterministicPrivateCallFallbackApplied
+          ? { ...correctedContract, deterministicStaticFallbackApplied: true }
+          : correctedContract;
       }
     }
     if (!contract.ok) return contract;

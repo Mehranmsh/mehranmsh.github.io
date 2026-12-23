@@ -2055,6 +2055,52 @@ test("test-authoring uses deterministic static assertions when the corrective re
   assert.doesNotMatch(result.artifact.diff, /privateHelper\(1\)|secondHelper\(1\)/);
 });
 
+test("test-authoring falls back deterministically when native env.AI path rejects a private call", async () => {
+  const targetPath = "scripts/example.test.mjs";
+  const sourcePath = "scripts/example.mjs";
+  const source = "function privateHelper(value) { return value + 1; }\n";
+  const invalidDiff = [
+    "--- a/scripts/example.test.mjs",
+    "+++ b/scripts/example.test.mjs",
+    "@@ -0,0 +1,5 @@",
+    '+import test from "node:test";',
+    '+import assert from "node:assert/strict";',
+    '+import { readFileSync } from "node:fs";',
+    '+const sourceText = readFileSync(new URL("./example.mjs", import.meta.url), "utf8");',
+    '+test("private helper behavior", () => assert.equal(privateHelper(1), 2));',
+    ""
+  ].join("\n");
+  let aiCalls = 0;
+  let budgetCalls = 0;
+  const result = await generatePatchArtifact({
+    env: { AI: { run: async () => {
+      aiCalls++;
+      return { response: JSON.stringify({ summary: "Add static source test", diff: invalidDiff }) };
+    } } },
+    reserveBudget: async amount => { budgetCalls++; assert.equal(amount, 100); return { allowed: true }; },
+    baseSha, targetPath,
+    objective: "Add safe static source coverage for private helper declarations.",
+    allowTestAuthoring: true, allowAiFallback: true,
+    fetchImpl: async url => {
+      const value = String(url);
+      if (value.includes("/commits/main")) return Response.json({ sha: baseSha });
+      if (value.includes("/git/ref/heads/main")) return Response.json({ object: { sha: baseSha } });
+      if (value.includes("commits/main.atom")) return new Response(
+        "<feed><entry><id>tag:github.com,2008:Grit::Commit/" + baseSha + "</id></entry></feed>",
+        { status: 200 }
+      );
+      if (value.endsWith("/" + sourcePath)) return new Response(source, { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(result.ok, true, result.code);
+  assert.equal(aiCalls, 1, "native env.AI path must not make an unbudgeted second model call");
+  assert.equal(budgetCalls, 1, "deterministic correction must not reserve another AI budget");
+  assert.equal(result.validation.testContentContract.deterministicStaticFallbackApplied, true);
+  assert.match(result.artifact.diff, /source declares privateHelper/);
+  assert.doesNotMatch(result.artifact.diff, /privateHelper\(1\)/);
+});
+
 test("test-authoring makes one explicit static-source correction when the model imports a non-exporting module", async () => {
   const targetPath = "scripts/example.test.mjs";
   const sourcePath = "scripts/example.mjs";
