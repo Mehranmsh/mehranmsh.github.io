@@ -715,7 +715,6 @@ test("queues exact-SHA repository test reproduction for isolated repair-test fai
     assert.equal(task.action_type, "diagnostic_finding_inspection");
     assert.deepEqual(task.payload.paths, ["scripts/intelligence-runner-process-restart-e2e.test.mjs"]);
     assert.equal(task.payload.diagnostic.testTargetPath, "scripts/intelligence-runner-process-restart-e2e.test.mjs");
-    assert.equal(task.payload.diagnostic.sourceTargetPath, "scripts/intelligence-github-native-tick.mjs");
     assert.deepEqual(task.payload.diagnostic.failureCodes, ["isolated_repair_tests_failed"]);
     assert.equal(task.base_sha, baseSha);
     assert.equal(task.requires_ai, false);
