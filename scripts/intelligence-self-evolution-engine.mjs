@@ -196,7 +196,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
       objective: "Restore the expected scheduled GitHub-native lifecycle and verify it with workflow policy tests."
     })),
     ...uncovered.sort((a, b) => (a.priority === "high" ? -1 : 1) - (b.priority === "high" ? -1 : 1) || a.path.localeCompare(b.path))
-      .slice(0, 20).map(item => {
+      .map(item => {
         const targetPath = testTargetPathForSource(item.path);
         return {
           id: "test_coverage_" + createHash("sha256").update(item.path).digest("hex").slice(0, 12),
@@ -229,7 +229,10 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
     summary,
     capabilities: Object.fromEntries([...capabilities.entries()].sort(([a], [b]) => a.localeCompare(b))),
     coreRequirements: CORE_REQUIREMENTS.map(item => ({ ...item, present: sourceSet.has(item.path) || existsSync(join(root, item.path)) })),
-    backlog: backlog.slice(0, 40),
+    // Keep every discovered candidate visible to the durable planner. Truncating
+    // this list before exclusion caused permanent starvation: once the first
+    // 40 items were completed, candidates after the cutoff were never reachable.
+    backlog,
     missionPlan: planNextSelfEvolutionMission(backlog, { assessmentDigest: digest }),
     guardrails: {
       sourceMutation: false,

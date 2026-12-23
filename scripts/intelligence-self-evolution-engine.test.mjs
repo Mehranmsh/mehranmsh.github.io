@@ -81,3 +81,28 @@ test("maps Node source gaps to a separate test-authoring target", () => {
   assert.equal(testTargetPathForSource("scripts/import-additional-instruments.py"), "scripts/test_import_additional_instruments.py");
   assert.equal(testTargetPathForSource("src/example.mjs"), null);
 });
+
+
+test("self-evolution backlog does not silently starve uncovered modules beyond the former 20/40 item caps", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-large-backlog-"));
+  try {
+    mkdirSync(join(root, "scripts"), { recursive: true });
+    for (const path of [
+      "scripts/intelligence-github-native-tick.mjs",
+      "scripts/intelligence-github-native-queue.mjs",
+      "scripts/intelligence-github-native-repair-runner.mjs"
+    ]) writeFileSync(join(root, path), "export {};\\n");
+    for (let index = 0; index < 55; index++) {
+      writeFileSync(join(root, "scripts", `module-${String(index).padStart(3, "0")}.mjs`), "export const ready = true;\\n");
+    }
+    const report = buildIntelligenceSelfEvolutionAssessment({ root });
+    const candidates = report.backlog.filter(item => item.id.startsWith("test_coverage_"));
+    const generatedModules = candidates.filter(item => /^scripts\/module-\d{3}\.mjs$/.test(item.sourcePath));
+    assert.equal(generatedModules.length, 55);
+    assert.equal(report.summary.uncoveredScriptModules, candidates.length);
+    assert.equal(new Set(candidates.map(item => item.sourcePath)).size, candidates.length);
+    assert.ok(generatedModules.some(item => item.sourcePath === "scripts/module-054.mjs"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
