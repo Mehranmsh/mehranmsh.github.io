@@ -335,8 +335,10 @@ export function isBoundedGithubNativeRepairMission(mission) {
     typeof target?.finding_code === "string" &&
     /^[a-z0-9_:-]{1,100}$/.test(target.finding_code) &&
     target.finding_code !== "unknown" &&
-    mission?.findings?.some(finding =>
-      finding?.code === target.finding_code && finding?.targetPath === target.target_path &&
+    missionHasFindingProvenance(mission, target.finding_code, target.target_path) &&
+    mission.findings.some(finding =>
+      finding?.targetPath === target.target_path &&
+      (finding?.code === target.finding_code || finding?.failureCode === target.finding_code) &&
       ["low", "medium", "high", "critical"].includes(String(finding?.severity || "").toLowerCase()));
   const batchEvidenceValid = createFileEvidence || legacySingleEvidence || (
     verifiedTargets.length === targetPaths.length &&
