@@ -129,8 +129,11 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     // Avoid enqueueing the same source finding a second time as a generic repair task.
     if (Array.isArray(group.failureCodes) &&
         group.failureCodes.includes("isolated_repair_tests_failed")) return false;
-    const codes = Array.isArray(group.findingCodes) ? group.findingCodes : [];
     const targets = Array.isArray(group.findingTargets) ? group.findingTargets : [];
+    const targetCodes = [...new Set(targets.map(diagnosticTargetCode)
+      .filter(code => typeof code === "string" && /^[a-z0-9_:-]{1,100}$/.test(code)))];
+    const codes = targetCodes.length ? targetCodes :
+      (Array.isArray(group.findingCodes) ? group.findingCodes : []);
     const hasSyntax = codes.includes("critical_source_syntax_invalid") &&
       hasExactTarget(group, "critical_source_syntax_invalid", /\.(?:mjs|js|cjs|py)$/);
     const hasJson = codes.some(code => jsonRepairCodes.has(code) && hasExactTarget(group, code, /\.json$/i));
