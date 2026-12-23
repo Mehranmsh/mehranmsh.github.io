@@ -886,14 +886,16 @@ test("unknown failed-mission error shapes enter generic diagnosis only with a va
     } }
   ], { nowMs: Date.parse("2026-12-10T12:00:00.000Z") });
 
-  assert.deepEqual(result.findings.map(item => item.failureCode), [
+  const genericFindings = result.findings.filter(item => item.code === "recent_github_native_mission_failure");
+  assert.deepEqual(genericFindings.map(item => item.failureCode), [
     "unclassified_repair_failure",
     "unclassified_repair_failure"
   ]);
-  assert.deepEqual(result.findings.map(item => item.targetPath), [
+  assert.deepEqual(genericFindings.map(item => item.targetPath), [
     "scripts/application.mjs",
     "src/application.js"
   ]);
+  assert.equal(result.findings.some(item => item.code === "failed_mission_outcome_unrecognized"), true);
   assert.equal(JSON.stringify(result).includes("private provider payload"), false);
   assert.equal(JSON.stringify(result).includes("private raw runtime failure"), false);
 });
