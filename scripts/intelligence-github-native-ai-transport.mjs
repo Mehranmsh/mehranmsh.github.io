@@ -267,7 +267,9 @@ export async function generateGithubNativeAIProposal({
           payload.artifact.createFile?.referenceIndex !== createFileEvidence.referenceIndex ||
           payload.artifact.createFile?.referenceKind !== createFileEvidence.referenceKind ||
           payload.artifact.createFile?.inlineStyleIndex !== createFileEvidence.inlineStyleIndex)
-        : (payload.artifact.schemaVersion !== 1 || payload.artifact.targetPath !== targetPaths[0])) ||
+        : (lane === "control_plane_recovery"
+          ? (payload.artifact.schemaVersion !== 4 || payload.artifact.lane !== "control_plane_recovery" || payload.artifact.targetPath !== targetPaths[0])
+          : (payload.artifact.schemaVersion !== 1 || payload.artifact.targetPath !== targetPaths[0]))) ||
       verified.targetPaths.length !== 1 || verified.targetPaths[0] !== targetPaths[0]) {
     return fail("ai_patch_artifact_verification_failed");
   }

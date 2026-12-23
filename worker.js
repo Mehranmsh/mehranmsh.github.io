@@ -8705,6 +8705,8 @@ export default {
             // Forward the Worker owner policy into the generator; runIntelligenceAI
             // independently enforces the same policy and reserves the AI budget.
             allowAiFallback:isAutomaticIntelligenceAIEnabled(env),
+            // This privilege is derived only from the exact-key trusted Worker request gate above.
+            allowControlPlaneRecovery: Object.keys(body || {}).sort().join(",") === "baseSha,lane,objective,requestId,targetPath" && body?.lane === "control_plane_recovery",
             // Retain the reservation hook for deterministic Worker test hooks and legacy callers.
             // Production inference uses runIntelligenceAI, which owns its own reservation lifecycle.
             reserveBudget:credits => reserveSocialWorkersAIBudget(env,credits,"intelligence"),

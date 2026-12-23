@@ -16,6 +16,7 @@ async function validPayload({ lane = "repair", targetPath = TARGET, objective = 
     createdAt: "2026-12-12T00:00:00.000Z",
     baseSha: BASE,
     targetPaths: [targetPath],
+    ...(lane === "control_plane_recovery" ? { lane } : {}),
     summary: "Correct the confirmed source syntax issue",
     diff: [
       "--- a/" + targetPath,
@@ -476,6 +477,36 @@ test("retains only a bounded numeric private artifact HTTP status", () => {
   }), {
     code: "artifact_write_failed"
   });
+});
+
+test("accepts a verified schema-four artifact only for the explicit control-plane recovery lane", async () => {
+  const targetPath = "scripts/intelligence-github-native-queue.mjs";
+  const payload = await validPayload({ lane: "control_plane_recovery", targetPath });
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [targetPath], lane: "control_plane_recovery",
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async () => Response.json(payload)
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.artifact.schemaVersion, 4);
+  assert.equal(result.artifact.lane, "control_plane_recovery");
+  assert.equal(result.verification.lane, "control_plane_recovery");
+});
+
+test("recovery transport rejects a valid artifact bound to a different target path", async () => {
+  const artifactTarget = "scripts/intelligence-github-native-queue.mjs";
+  const requestedTarget = "scripts/intelligence-github-native-ai-transport.mjs";
+  const payload = await validPayload({ lane: "control_plane_recovery", targetPath: artifactTarget });
+  payload.requestId = buildGithubNativeAIRequestId({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [requestedTarget], lane: "control_plane_recovery"
+  });
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [requestedTarget], lane: "control_plane_recovery",
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async () => Response.json(payload)
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "ai_patch_artifact_verification_failed");
 });
 
 test("recovery lane is part of request identity and only an allowlisted single target is sent", async () => {

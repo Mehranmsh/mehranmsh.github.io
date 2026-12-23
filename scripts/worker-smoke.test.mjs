@@ -5029,3 +5029,10 @@ test("one-time runner recovery workflow uses supported permissions and stays bra
   assert.match(workflow, /HEAD:feat\/bounded-github-self-repair/);
   assert.doesNotMatch(workflow, /HEAD:main/, "the recovery helper must never push to main");
 });
+
+
+test("Worker recovery privilege is derived from the exact trusted request and remains one-file scoped", () => {
+  assert.match(workerSource, /const controlPlaneRecoveryRequest = requestKeys === "baseSha,lane,objective,requestId,targetPath" && body\?\.lane === "control_plane_recovery"/);
+  assert.match(workerSource, /controlPlaneRecoveryRequest\s*\?\s*targetPaths\.length === 1/);
+  assert.match(workerSource, /allowControlPlaneRecovery:\s*Object\.keys\(body \|\| \{\}\)\.sort\(\)\.join\(\",\"\) === "baseSha,lane,objective,requestId,targetPath" && body\?\.lane === "control_plane_recovery"/);
+});
