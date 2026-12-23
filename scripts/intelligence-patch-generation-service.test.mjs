@@ -509,8 +509,8 @@ test("Python test authoring falls back to validated deterministic source declara
   assert.equal(aiCalls, 2);
   assert.equal(result.validation.testContentContract.deterministicStaticFallbackApplied, true);
   assert.equal(result.validation.testContentContract.modelContractFailureReason, "python_static_source_read_contract_required");
-  assert.match(result.artifact.diff, /source declares main/);
-  assert.match(result.artifact.diff, /source declares Runner/);
+  assert.match(result.artifact.diff, /test_source_declares_main/);
+  assert.match(result.artifact.diff, /test_source_declares_Runner/);
   assert.match(result.artifact.diff, /assertRegex\(source_text/);
 });
 
