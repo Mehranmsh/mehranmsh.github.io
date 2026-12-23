@@ -1177,6 +1177,34 @@ test("resolves an unknown finding only with exact same-SHA source identity and m
 });
 
 
+
+
+test("verified diagnostic findings match their effective failureCode without weakening target identity", async () => {
+  const { matchesVerifiedGithubNativeFinding } = await import("./intelligence-github-native-tick.mjs");
+  const target = {
+    target_path: "scripts/example.mjs",
+    finding_code: "custom_runtime_invariant_failed"
+  };
+  assert.equal(matchesVerifiedGithubNativeFinding({
+    code: "recent_github_native_mission_failure",
+    failureCode: target.finding_code,
+    targetPath: target.target_path
+  }, target), true);
+  assert.equal(matchesVerifiedGithubNativeFinding({
+    code: target.finding_code,
+    targetPath: target.target_path
+  }, target), true);
+  assert.equal(matchesVerifiedGithubNativeFinding({
+    code: "recent_github_native_mission_failure",
+    failureCode: "different_failure",
+    targetPath: target.target_path
+  }, target), false);
+  assert.equal(matchesVerifiedGithubNativeFinding({
+    code: target.finding_code,
+    targetPath: "scripts/other.mjs"
+  }, target), false);
+});
+
 test("exact repair-test triage distinguishes a resolved historical failure from a reproducible one", async () => {
   const { resolveConfirmedGithubNativeDiagnostic } = await import("./intelligence-github-native-tick.mjs");
   const baseSha = "f".repeat(40);
