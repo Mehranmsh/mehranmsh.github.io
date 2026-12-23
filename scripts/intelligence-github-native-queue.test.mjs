@@ -283,7 +283,7 @@ test("every diagnostic finding has an explicit repairability lane", async () => 
     "critical_source_syntax_invalid", "standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error", "relative_import_target_missing",
     "repository_json_invalid", "workflow_yaml_invalid", "wrangler_config_invalid",
     "high_frequency_worker_cron", "github_native_workflow_invalid", "repair_isolation_contract_broken",
-    "ai_budget_policy_invalid", "repository_scan_incomplete"
+    "ai_budget_policy_invalid", "repository_scan_incomplete", "custom_runtime_invariant_failed"
   ];
   const findings = codes.map(code => ({
     severity: "high", code,
@@ -291,14 +291,14 @@ test("every diagnostic finding has an explicit repairability lane", async () => 
       ? "scripts/example.mjs" : "worker.js"
   }));
   const summary = summarizeGithubNativeRepairability(findings);
-  assert.equal(summary.total, codes.length);
+  assert.equal(summary.total, codes.length);\n  assert.equal(summary.generic_ai_assisted, 1);
   assert.equal(summary.deterministic, 7);
   assert.equal(summary.ai_assisted, 2);
   assert.equal(summary.blocked, 15);
   assert.equal(summary.manual_review, 5);
   for (const finding of findings) {
     const classification = classifyGithubNativeFinding(finding);
-    assert.ok(["deterministic", "ai_assisted", "create_file", "manual_review", "blocked"].includes(classification.lane), finding.code);
+    assert.ok(["deterministic", "ai_assisted", "generic_ai_assisted", "control_plane_recovery", "create_file", "manual_review", "blocked"].includes(classification.lane), finding.code);
     assert.equal(typeof classification.reason, "string");
   }
 });

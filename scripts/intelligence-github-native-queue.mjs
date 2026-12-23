@@ -105,7 +105,7 @@ export function classifyGithubNativeFinding(finding = {}, { baseSha = "", diagno
 
 export function summarizeGithubNativeRepairability(findings = [], options = {}) {
   const classified = findings.map(item => classifyGithubNativeFinding(item, options));
-  return { total: classified.length, deterministic: classified.filter(x => x.lane === "deterministic").length, ai_assisted: classified.filter(x => x.lane === "ai_assisted").length, control_plane_recovery: classified.filter(x => x.lane === "control_plane_recovery").length, create_file: classified.filter(x => x.lane === "create_file").length, manual_review: classified.filter(x => x.lane === "manual_review").length, blocked: classified.filter(x => x.lane === "blocked").length, findings: classified };
+  return { total: classified.length, deterministic: classified.filter(x => x.lane === "deterministic").length, ai_assisted: classified.filter(x => x.lane === "ai_assisted").length, generic_ai_assisted: classified.filter(x => x.lane === "generic_ai_assisted").length, control_plane_recovery: classified.filter(x => x.lane === "control_plane_recovery").length, create_file: classified.filter(x => x.lane === "create_file").length, manual_review: classified.filter(x => x.lane === "manual_review").length, blocked: classified.filter(x => x.lane === "blocked").length, findings: classified };
 }
 const ALLOWED_ACTIONS = Object.freeze([
   "inspect_repository",
