@@ -5,7 +5,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { isAllowedInspectionPath, isAllowedPatchPath, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedInspectionPath, isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provider-diagnostics.mjs";
 
 const WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -76,7 +76,8 @@ function safeFailedChecks(mission) {
   if (repairErrorCode) mappedChecks.push(repairErrorCodes.get(repairErrorCode));
   const testAuthoringMission = mission?.mode === "github_native_ai_test_authoring" ||
     mission?.mode === "bounded_test_authoring" ||
-    mission?.outcome?.mode === "github_native_ai_test_authoring";
+    mission?.outcome?.mode === "github_native_ai_test_authoring" ||
+    mission?.scope?.lane === "test_authoring";
   const normalizedRepairError = String(repairError || "");
   if (testAuthoringMission && (
       normalizedRepairError === "main_commit_recheck_failed" ||
@@ -95,6 +96,18 @@ function safeFailedChecks(mission) {
   ]);
   for (const attempt of attempts) {
     if (providerReasonCodes.has(attempt.reason)) mappedChecks.push(providerReasonCodes.get(attempt.reason));
+  }
+  // Unknown failure codes must remain private, but a failed mission with a
+  // validated application-source target should still enter generic diagnosis.
+  // This is an intake signal only: it does not authorize a patch.
+  const repairTarget = [mission?.scope?.patch_target_path, mission?.scope?.source_target_path]
+    .find(path => typeof path === "string" && isAllowedInspectionPath(path) &&
+      isAllowedPatchPath(path) && isAllowedAIPatchTarget(path) && !isTestSourcePath(path));
+  const hasUnclassifiedFailureSignal = values.some(value => typeof value === "string") ||
+    (typeof repairError === "string" && repairError.trim().length > 0) ||
+    (repairError && typeof repairError === "object");
+  if (mappedChecks.length === 0 && !testAuthoringMission && repairTarget && hasUnclassifiedFailureSignal) {
+    mappedChecks.push("unclassified_repair_failure");
   }
   return [...new Set(mappedChecks)].sort();
 }

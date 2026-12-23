@@ -852,3 +852,50 @@ test("classifies main-commit recheck failures from the test-authoring lane", () 
   assert.equal(result.findings.some(item => item.code === "failed_mission_outcome_unrecognized"), false);
   assert.equal(result.findings.length, 0, "stale test-authoring orchestration failures must not become live source defects");
 });
+
+
+test("unknown failed-mission error shapes enter generic diagnosis only with a validated source target", () => {
+  const result = analyzeRecentGithubNativeFailures([
+    { mission: {
+      id: "unknownshape1",
+      status: "failed",
+      created_at: "2026-12-10T11:00:00.000Z",
+      scope: { patch_target_path: "scripts/application.mjs" },
+      outcome: { success: false, error: { name: "UnexpectedRuntimeError", message: "private provider payload" } }
+    } },
+    { mission: {
+      id: "unknowncode01",
+      status: "failed",
+      created_at: "2026-12-10T11:01:00.000Z",
+      scope: { source_target_path: "src/application.js" },
+      outcome: { success: false, failed_checks: ["unrecognized_runtime_assertion"] }
+    } },
+    { mission: {
+      id: "unscoped001",
+      status: "failed",
+      created_at: "2026-12-10T11:02:00.000Z",
+      outcome: { success: false, error: "private raw runtime failure" }
+    } },
+    { mission: {
+      id: "testlane001",
+      status: "failed",
+      mode: "bounded_test_authoring",
+      created_at: "2026-12-10T11:03:00.000Z",
+      scope: { lane: "test_authoring", patch_target_path: "scripts/application.mjs" },
+      outcome: { success: false, error: "unknown test authoring error" }
+    } }
+  ], { nowMs: Date.parse("2026-12-10T12:00:00.000Z") });
+
+  const genericFindings = result.findings.filter(item => item.code === "recent_github_native_mission_failure");
+  assert.deepEqual(genericFindings.map(item => item.failureCode), [
+    "unclassified_repair_failure",
+    "unclassified_repair_failure"
+  ]);
+  assert.deepEqual(genericFindings.map(item => item.targetPath), [
+    "scripts/application.mjs",
+    "src/application.js"
+  ]);
+  assert.equal(result.findings.some(item => item.code === "failed_mission_outcome_unrecognized"), true);
+  assert.equal(JSON.stringify(result).includes("private provider payload"), false);
+  assert.equal(JSON.stringify(result).includes("private raw runtime failure"), false);
+});
