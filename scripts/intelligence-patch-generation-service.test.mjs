@@ -459,7 +459,7 @@ test("Python test authoring retries one invalid contract and accepts a corrected
   assert.equal(aiCalls, 2);
   assert.equal(result.validation.testContentContract.correctiveRetryAttempted, true);
   assert.match(result.validation.content, /read_text\(encoding='utf-8'\)/);
-  assert.equal(result.artifact.targetPaths[0], targetPath);
+  assert.equal(result.artifact.targetPath, targetPath);
 });
 
 test("Python test authoring rejects invalid model output instead of publishing declaration-only tests", async () => {
