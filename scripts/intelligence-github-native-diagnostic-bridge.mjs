@@ -25,6 +25,28 @@ function diagnosticTargetCode(item) {
     ? failureCode : code;
 }
 
+/**
+ * Replays a completed idempotent triage task through the workflow's existing
+ * generic-result recovery slot. The persisted task remains completed; only
+ * the output ordering changes so its exact stored result is consumed first.
+ */
+export function prioritizeCompletedTriageTask(result = {}) {
+  const triageId = result.repair_failure_triage_task_id;
+  if (typeof triageId !== "string" || result.repair_failure_triage_status !== "completed") {
+    return result;
+  }
+  const taskIds = Array.isArray(result.task_ids) ? result.task_ids : [];
+  const statuses = Array.isArray(result.statuses) ? result.statuses : [];
+  const remaining = taskIds
+    .map((id, index) => ({ id, status: statuses[index] }))
+    .filter(task => typeof task.id === "string" && task.id !== triageId);
+  return {
+    ...result,
+    task_ids: [triageId, ...remaining.map(task => task.id)],
+    statuses: ["completed", ...remaining.map(task => task.status)]
+  };
+}
+
 export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   if (!/^[0-9]{1,24}$/.test(String(runId || ""))) return { queued: false, reason: "invalid_run_id" };
   const baseSha = diagnostics?.baseSha || "";
@@ -465,6 +487,8 @@ if (process.argv[1]?.endsWith("intelligence-github-native-diagnostic-bridge.mjs"
       }, null, 2));
     }
   }
-  const result = buildDiagnosticInspectionTaskFromReport({ report: diagnosticReport, runId });
+  const result = prioritizeCompletedTriageTask(
+    buildDiagnosticInspectionTaskFromReport({ report: diagnosticReport, runId })
+  );
   process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 }
