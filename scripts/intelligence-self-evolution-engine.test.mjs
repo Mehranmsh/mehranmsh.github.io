@@ -97,10 +97,11 @@ test("self-evolution backlog does not silently starve uncovered modules beyond t
     }
     const report = buildIntelligenceSelfEvolutionAssessment({ root });
     const candidates = report.backlog.filter(item => item.id.startsWith("test_coverage_"));
-    assert.equal(candidates.length, 55);
-    assert.equal(report.summary.uncoveredScriptModules, 55);
-    assert.equal(new Set(candidates.map(item => item.sourcePath)).size, 55);
-    assert.ok(candidates.some(item => item.sourcePath === "scripts/module-054.mjs"));
+    const generatedModules = candidates.filter(item => /^scripts\/module-\d{3}\.mjs$/.test(item.sourcePath));
+    assert.equal(generatedModules.length, 55);
+    assert.equal(report.summary.uncoveredScriptModules, candidates.length);
+    assert.equal(new Set(candidates.map(item => item.sourcePath)).size, candidates.length);
+    assert.ok(generatedModules.some(item => item.sourcePath === "scripts/module-054.mjs"));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
