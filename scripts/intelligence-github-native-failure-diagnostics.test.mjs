@@ -278,6 +278,35 @@ test("failure inventory preserves bounded test failure names and blocks test-sou
 });
 
 
+test("historical isolated repair-test failures with safe source and test paths re-enter read-only triage", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "historicrepair1",
+      created_at: "2026-12-01T10:00:00.000Z",
+      scope: {
+        patch_target_path: "scripts/application.mjs",
+        test_target_path: "scripts/application.test.mjs"
+      },
+      outcome: { error: "isolated_repository_tests_not_verified_pass" }
+    }
+  }], { nowMs: Date.parse("2026-12-10T12:00:00.000Z") });
+
+  assert.equal(result.recordsOutsideWindow, 1);
+  assert.equal(result.historicalRecordsWithRecognizedFailure, 1);
+  assert.equal(result.findings.length, 1);
+  assert.deepEqual(result.findings[0], {
+    severity: "medium",
+    code: "recent_github_native_mission_failure",
+    failureCode: "isolated_repair_tests_failed",
+    targetPath: "scripts/application.mjs",
+    targetKind: "source",
+    testTargetPath: "scripts/application.test.mjs",
+    testTargetKind: "test",
+    historical: true,
+    detail: "historicr: historical isolated repair-test failure requires current-SHA reproduction."
+  });
+});
+
 test("historical failed missions are classified separately without becoming active repair findings", () => {
   const result = analyzeRecentGithubNativeFailures([
     { mission: {
