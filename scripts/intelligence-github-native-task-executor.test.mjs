@@ -666,3 +666,31 @@ test("diagnostic inspection verifies protected recovery-target missing relative 
   assert.equal(result.evidence.verification.checks[0].missingSpecifier, "./missing-recovery.mjs");
   assert.equal(result.evidence.verification.checks[0].findingCode, "protected_relative_import_target_missing");
 }));
+
+
+test("reproduced repair-test failure carries exact source identity for root-cause repair", () => isolated(() => {
+  const sourceTargetPath = "scripts/sample.mjs";
+  const testTargetPath = "scripts/sample.test.mjs";
+  writeFileSync(sourceTargetPath, "export function value() { return 1; }\\n");
+  writeFileSync(testTargetPath,
+    "import test from 'node:test'; import assert from 'node:assert/strict'; test('fails', () => assert.equal(1, 2));\\n");
+  const task = makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: [testTargetPath], diagnostic: {
+      rootCauseKey: "repair_test_verification",
+      findingCodes: ["recent_github_native_mission_failure"],
+      failureCodes: ["isolated_repair_tests_failed"],
+      severity: "medium", testTargetPath, sourceTargetPath, digest: "a".repeat(64)
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "test_failure_reproduced");
+  assert.deepEqual(result.evidence.files.map(file => file.path).sort(), [sourceTargetPath, testTargetPath].sort());
+  const sourceFile = result.evidence.files.find(file => file.path === sourceTargetPath);
+  const sourceCheck = result.evidence.verification.checks.find(check => check.path === sourceTargetPath);
+  assert.equal(sourceCheck.findingCode, "isolated_repair_tests_failed");
+  assert.equal(sourceCheck.verifier, "same_sha_source_identity");
+  assert.equal(sourceCheck.passed, true);
+  assert.equal(sourceCheck.sourceSha256, sourceFile.sha256);
+}));
