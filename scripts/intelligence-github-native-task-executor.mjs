@@ -624,7 +624,7 @@ export function executeGithubNativeTask(task) {
           task.payload.diagnostic?.testTargetPath, task.payload.paths, task.base_sha);
         if (task.payload.diagnostic?.failureCodes?.includes("isolated_repair_tests_failed") &&
             verification.status === "test_failure_reproduced") {
-          const sourceTargetPath = task.payload.diagnostic?.targetPath;
+          const sourceTargetPath = task.payload.diagnostic?.sourceTargetPath;
           if (typeof sourceTargetPath !== "string" ||
               !isAllowedInspectionPath(sourceTargetPath) ||
               !/\.(?:mjs|js|cjs)$/.test(sourceTargetPath) ||
