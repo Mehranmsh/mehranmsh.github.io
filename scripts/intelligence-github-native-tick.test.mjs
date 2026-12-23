@@ -1391,3 +1391,57 @@ test("protected relative imports expose a target only for the exact recovery all
   assert.equal(protectedFinding.code, "protected_relative_import_target_missing");
   assert.equal(protectedFinding.targetPath, undefined);
 });
+
+
+test("generic path-scoped findings at medium and low severity can reach quota-gated repair after exact same-SHA verification", async () => {
+  const { createHash } = await import("node:crypto");
+  const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const baseSha = "a".repeat(40);
+  const targetPath = "scripts/example-runtime-module.mjs";
+  const code = "runtime_contract_violation";
+  const rootCauseKey = "runtime_contract";
+  const findingCodes = [code];
+  const sourceSha256 = "c".repeat(64);
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+  })).digest("hex");
+  const taskResult = {
+    executed: true,
+    status: "completed",
+    result: { success: true, evidence: {
+      baseSha,
+      files: [{ path: targetPath, sha256: sourceSha256 }],
+      diagnostic: { rootCauseKey, findingCodes, targetPath, digest },
+      verification: { status: "confirmed", checks: [{
+        path: targetPath,
+        findingCode: code,
+        sourceSha256,
+        verifier: "same_sha_source_identity",
+        passed: true
+      }] }
+    } }
+  };
+
+  for (const severity of ["medium", "low"]) {
+    const findings = [{ severity, code, targetPath }];
+    const verification = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+    assert.equal(verification?.status, "confirmed", severity);
+    const planned = buildGithubNativeSelfRepairMission({
+      baseSha, findings, diagnosticVerification: verification
+    });
+    assert.equal(planned.skipped, false, severity);
+    assert.equal(planned.mission.scope.patch_lane, "generic_ai_assisted", severity);
+    assert.equal(planned.mission.ai_required, true, severity);
+    assert.equal(planned.mission.d1_required, false, severity);
+  }
+
+  const invalidSeverity = resolveConfirmedGithubNativeDiagnostic(taskResult, {
+    baseSha, findings: [{ severity: "informational", code, targetPath }]
+  });
+  assert.equal(invalidSeverity, null);
+  const wrongHash = structuredClone(taskResult);
+  wrongHash.result.evidence.files[0].sha256 = "d".repeat(64);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(wrongHash, {
+    baseSha, findings: [{ severity: "low", code, targetPath }]
+  }), null);
+});
