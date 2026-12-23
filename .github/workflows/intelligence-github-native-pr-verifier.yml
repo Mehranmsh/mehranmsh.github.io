@@ -59,10 +59,8 @@ jobs:
               owner, repo, pull_number: prNumber, per_page: 100
             });
             const changedPaths = changedFiles.map(file => file.filename).sort();
-            const workflowMaintenanceBranch = [
-  "intelligence/github-native-verifier-wait-smoke-check",
-  "intelligence/github-native-post-merge-dispatch"
-].includes(pr.head.ref);
+            const workflowMaintenanceBranch = pr.head.ref === "intelligence/github-native-verifier-wait-smoke-check" ||
+              pr.head.ref === "intelligence/github-native-post-merge-dispatch";
             const allowedRoots = [
               "scripts/", "src/", "pages/", "components/", "modules/", "social/",
               "nexus/", "ai/", "music-studio/", "studio/", "assets/js/", "assets/css/",
