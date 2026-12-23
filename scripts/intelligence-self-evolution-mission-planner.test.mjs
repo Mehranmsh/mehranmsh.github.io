@@ -228,16 +228,18 @@ test("an exhausted same-base transient retry is excluded from further planning",
   assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([exhausted], "a".repeat(40)), [backlogId]);
 });
 
-test("completed work remains excluded across base changes and stale-base failures do not consume retry budget", () => {
+test("completed work stays excluded while old source-mapping failures replan only on a newer base", () => {
   const completedId = "test_coverage_cccccccccccc";
   const staleId = "test_coverage_dddddddddddd";
   const retiredId = "test_coverage_eeeeeeeeeeee";
   const encodingId = "test_coverage_ffffffffffff";
+  const mappingId = "test_coverage_aaaaaaaaaaaa";
   const missions = [
     {backlogId: completedId, baseSha: "a".repeat(40), status: "superseded", queueStatus: "completed"},
     {backlogId: staleId, baseSha: "a".repeat(40), status: "superseded", queueStatus: "failed", queueLastError: "stale_mission_base_sha"},
     {backlogId: retiredId, baseSha: "a".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "legacy_test_authoring_lane_retired"},
-    {backlogId: encodingId, baseSha: "a".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "patch_encoding_invalid"}
+    {backlogId: encodingId, baseSha: "a".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "patch_encoding_invalid"},
+    {backlogId: mappingId, baseSha: "a".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "test_authoring_source_mapping_invalid"}
   ];
   assert.deepEqual(buildExcludedSelfEvolutionBacklogIds(missions, "b".repeat(40)), [completedId]);
   assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([
@@ -246,4 +248,10 @@ test("completed work remains excluded across base changes and stale-base failure
   assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([
     {backlogId: encodingId, baseSha: "b".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "patch_encoding_invalid"}
   ], "b".repeat(40)), [encodingId]);
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([
+    {backlogId: mappingId, baseSha: "a".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "test_authoring_source_mapping_invalid"}
+  ], "b".repeat(40)), [], "an old source-mapping failure must be reconsidered after the source revision changes");
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([
+    {backlogId: mappingId, baseSha: "b".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "test_authoring_source_mapping_invalid"}
+  ], "b".repeat(40)), [mappingId], "a same-base source-mapping failure must not loop forever");
 });
