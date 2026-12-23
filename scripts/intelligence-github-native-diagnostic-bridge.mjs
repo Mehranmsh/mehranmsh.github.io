@@ -26,36 +26,25 @@ function diagnosticTargetCode(item) {
 }
 
 /**
- * Select the diagnostic task whose persisted result must be handed to the tick.
- * Completed triage tasks are reusable idempotent work and must be replayed;
- * otherwise a duplicate triage task can be silently bypassed on later runs.
+ * Replays a completed idempotent triage task through the workflow's existing
+ * generic-result recovery slot. The persisted task remains completed; only
+ * the output ordering changes so its exact stored result is consumed first.
  */
-export function selectDiagnosticTaskForExecution(result = {}) {
-  const genericId = result.task_ids?.[0];
-  const genericStatus = result.statuses?.[0];
+export function prioritizeCompletedTriageTask(result = {}) {
   const triageId = result.repair_failure_triage_task_id;
-  const triageStatus = result.repair_failure_triage_status;
-  const triageAvailable = typeof triageId === "string" &&
-    ["queued", "leased", "completed"].includes(triageStatus);
-  const riskIds = result.operational_risk_task_ids || [];
-  const riskStatuses = result.operational_risk_statuses || [];
-  const queuedRiskIndex = riskStatuses.findIndex(status => status === "queued");
-  const leasedRiskIndex = riskStatuses.findIndex(status => status === "leased");
-  const completedRiskIndex = riskStatuses.findIndex(status => status === "completed");
-  const selectedRiskIndex = queuedRiskIndex >= 0 ? queuedRiskIndex
-    : leasedRiskIndex >= 0 ? leasedRiskIndex : completedRiskIndex;
-  const riskId = selectedRiskIndex >= 0 ? riskIds[selectedRiskIndex] : undefined;
-  const riskStatus = selectedRiskIndex >= 0 ? riskStatuses[selectedRiskIndex] : undefined;
-  const genericAvailable = typeof genericId === "string" &&
-    ["queued", "leased", "completed"].includes(genericStatus);
-  const useRiskTask = !triageAvailable && !genericAvailable && (
-    queuedRiskIndex >= 0 || leasedRiskIndex >= 0 ||
-    (typeof genericId !== "string" && completedRiskIndex >= 0)
-  );
-  const id = triageAvailable ? triageId : useRiskTask ? riskId : genericId;
-  const status = triageAvailable ? triageStatus : useRiskTask ? riskStatus : genericStatus;
-  return typeof id === "string" && ["queued", "leased", "completed"].includes(status)
-    ? { id, status } : null;
+  if (typeof triageId !== "string" || result.repair_failure_triage_status !== "completed") {
+    return result;
+  }
+  const taskIds = Array.isArray(result.task_ids) ? result.task_ids : [];
+  const statuses = Array.isArray(result.statuses) ? result.statuses : [];
+  const remaining = taskIds
+    .map((id, index) => ({ id, status: statuses[index] }))
+    .filter(task => typeof task.id === "string" && task.id !== triageId);
+  return {
+    ...result,
+    task_ids: [triageId, ...remaining.map(task => task.id)],
+    statuses: ["completed", ...remaining.map(task => task.status)]
+  };
 }
 
 export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
@@ -498,6 +487,8 @@ if (process.argv[1]?.endsWith("intelligence-github-native-diagnostic-bridge.mjs"
       }, null, 2));
     }
   }
-  const result = buildDiagnosticInspectionTaskFromReport({ report: diagnosticReport, runId });
+  const result = prioritizeCompletedTriageTask(
+    buildDiagnosticInspectionTaskFromReport({ report: diagnosticReport, runId })
+  );
   process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 }
