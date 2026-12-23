@@ -287,7 +287,7 @@ test("every diagnostic finding has an explicit repairability lane", async () => 
   ];
   const findings = codes.map(code => ({
     severity: "high", code,
-    targetPath: ["critical_source_syntax_invalid", "relative_import_target_missing", "standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error"].includes(code)
+    targetPath: ["critical_source_syntax_invalid", "relative_import_target_missing", "standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error", "custom_runtime_invariant_failed"].includes(code)
       ? "scripts/example.mjs" : "worker.js"
   }));
   const summary = summarizeGithubNativeRepairability(findings);
