@@ -1432,18 +1432,98 @@ export async function generatePatchArtifact({
       content: validated.content, source, sourcePath, targetPath
     });
     if (!contract.ok && isPythonTestAuthoring) {
-      // A declaration-only source scan is not a regression test: it can pass
-      // while every implementation behavior is broken. Reject invalid model
-      // output instead of silently publishing structural placeholder tests.
-      return {
-        ok: false,
-        code: "generated_test_contract_invalid",
-        diagnostic: {
-          stage: "generated_test_contract",
-          reason: "python_behavioral_test_required",
-          modelContractFailureReason: contract.diagnostic?.reason || "generated_test_contract_invalid"
+      // Correct one malformed Python test response without weakening the
+      // unittest, static-source, offline, or no-source-import requirements.
+      const modelContractFailureReason = String(
+        contract.diagnostic?.reason || "generated_test_contract_invalid"
+      ).slice(0, 100);
+      if (typeof runAI === "function") {
+        const pythonContractCorrectionMessages = [
+          {
+            role: "system",
+            content: prompt.system +
+              " PYTHON TEST CONTRACT CORRECTION: the previous response was rejected because " +
+              modelContractFailureReason +
+              ". Regenerate the complete Python test file. It must import pathlib and unittest; " +
+              "define a unittest.TestCase subclass and at least one test_ method; read the exact " +
+              "implementation source as text using pathlib.Path(__file__).with_name(" +
+              JSON.stringify(sourcePath.split("/").pop()) +
+              ").read_text(encoding='utf-8'); and make meaningful self.assert... assertions " +
+              "against source_text. Do not import or execute the implementation module. Do not " +
+              "use pytest, requests, httpx, urllib, socket, subprocess, playwright, exec, or eval. " +
+              "Keep the test offline and deterministic. Return exactly one JSON object with " +
+              "summary and a complete, line-count-correct new-file diff."
+          },
+          {
+            role: "user",
+            content: prompt.user +
+              "\n\nThe previous Python test failed the contract check: " +
+              modelContractFailureReason +
+              ". Replace the entire file with a valid unittest.TestCase regression test. " +
+              "Read only the source text from pathlib.Path(__file__).with_name(" +
+              JSON.stringify(sourcePath.split("/").pop()) +
+              ").read_text(encoding='utf-8') and assert meaningful source-proven behavior " +
+              "with self.assert... methods. Do not import or execute the source module or use " +
+              "network, subprocess, or third-party test dependencies. Return the full new-file diff."
+          }
+        ];
+        let pythonContractCorrection;
+        try {
+          pythonContractCorrection = await runAI({
+            messages: pythonContractCorrectionMessages,
+            maxTokens: 3600,
+            temperature: 0.1
+          });
+        } catch {
+          return fail("model_request_failed");
         }
-      };
+        if (!pythonContractCorrection?.ok) return {
+          ok: false,
+          code: pythonContractCorrection?.code || "model_request_failed",
+          ...(pythonContractCorrection?.diagnostic && typeof pythonContractCorrection.diagnostic === "object"
+            ? { diagnostic: pythonContractCorrection.diagnostic } : {})
+        };
+        const correctedParsed = parseSingleFileModelOutput(pythonContractCorrection.text);
+        if (!correctedParsed.ok) return correctedParsed;
+        const correctedDiff = normalizeGeneratedDiff(correctedParsed.generated.diff);
+        if (correctedDiff === null) return fail("model_diff_encoding_invalid");
+        const correctedCanonicalDiff = canonicalizeAppendOnlyHunkHeader(correctedDiff, 0, targetPath);
+        const correctedValidation = validateNewTestFileDiff({
+          baseSha, targetPath, summary: correctedParsed.generated.summary, diff: correctedCanonicalDiff
+        });
+        if (!correctedValidation.ok) return correctedValidation;
+        const correctedContract = validateGeneratedTestContent({
+          content: correctedValidation.content, source, sourcePath, targetPath
+        });
+        if (!correctedContract.ok) {
+          contract = {
+            ok: false,
+            code: "generated_test_contract_invalid",
+            diagnostic: {
+              stage: "generated_test_contract",
+              reason: "python_behavioral_test_required",
+              modelContractFailureReason: correctedContract.diagnostic?.reason || "generated_test_contract_invalid",
+              correctiveRetryAttempted: true
+            }
+          };
+        } else {
+          generated = correctedParsed.generated;
+          canonicalDiff = correctedValidation.diff;
+          validated = correctedValidation;
+          contract = { ...correctedContract, correctiveRetryAttempted: true };
+        }
+      } else {
+        contract = {
+          ok: false,
+          code: "generated_test_contract_invalid",
+          diagnostic: {
+            stage: "generated_test_contract",
+            reason: "python_behavioral_test_required",
+            modelContractFailureReason,
+            correctiveRetryAttempted: false
+          }
+        };
+      }
     }
     if (!contract.ok && !sourceHasExports &&
         contract.diagnostic?.reason === "non_export_source_private_function_called" &&
