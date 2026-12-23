@@ -112,6 +112,10 @@ export function buildExcludedSelfEvolutionBacklogIds(missions = [], currentBaseS
     if (queueStatus !== "failed" && mission.status !== "failed") continue;
     const error = String(mission.queueLastError || mission.lastError || "").split(":", 1)[0];
     if (STALE_BASE_FAILURES.has(error)) continue;
+    // Failures caused by source-path mapping can become valid after a newer
+    // main revision changes the source layout or the mapping contract. Replan
+    // them only on a different immutable base; same-base failures stay terminal.
+    if (error === "test_authoring_source_mapping_invalid" && !sameBase) continue;
     // A patch-encoding failure from an older immutable base must not blacklist
     // the backlog forever after the canonicalizer changes on main. On the same
     // base it remains terminal, preventing a blind retry loop.
