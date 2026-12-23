@@ -98,7 +98,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
             failureCodes: ["isolated_repair_tests_failed"]
           })).digest("hex"),
           testTargetPath,
-          targetPath: sourceTargetPath
+          sourceTargetPath
         } },
         base_sha: baseSha,
         max_attempts: 1
