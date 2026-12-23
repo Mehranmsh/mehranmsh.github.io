@@ -303,7 +303,7 @@ test("historical isolated repair-test failures with safe source and test paths r
     testTargetPath: "scripts/application.test.mjs",
     testTargetKind: "test",
     historical: true,
-    detail: "historicr: historical isolated repair-test failure requires current-SHA reproduction."
+    detail: "historic: historical isolated repair-test failure requires current-SHA reproduction."
   });
 });
 
