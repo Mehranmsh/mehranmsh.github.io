@@ -2377,9 +2377,11 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
         targetPath.split("/").some(part => !part || part === "." || part === "..")) return null;
     const finding = findings.find(item =>
       (item?.code === code || item?.failureCode === code) && item?.targetPath === targetPath &&
-      (recoveryTarget || code === "isolated_repair_tests_failed"
-        ? ["critical", "high", "medium", "low"].includes(String(item?.severity || "").toLowerCase())
-        : ["critical", "high"].includes(String(item?.severity || "").toLowerCase())));
+      // Generic path-scoped findings are eligible at every recognized severity
+      // only after exact current-SHA source identity has been independently verified.
+      // The downstream repair classifier still applies path policy, quota gating,
+      // isolated tests, and PR verification before any change can be merged.
+      ["critical", "high", "medium", "low"].includes(String(item?.severity || "").toLowerCase()));
     const inspected = Array.isArray(evidence.files)
       ? evidence.files.find(file => file?.path === targetPath) : null;
     const check = verification.checks.find(item =>
