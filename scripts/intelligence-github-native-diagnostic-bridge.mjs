@@ -25,6 +25,39 @@ function diagnosticTargetCode(item) {
     ? failureCode : code;
 }
 
+/**
+ * Select the diagnostic task whose persisted result must be handed to the tick.
+ * Completed triage tasks are reusable idempotent work and must be replayed;
+ * otherwise a duplicate triage task can be silently bypassed on later runs.
+ */
+export function selectDiagnosticTaskForExecution(result = {}) {
+  const genericId = result.task_ids?.[0];
+  const genericStatus = result.statuses?.[0];
+  const triageId = result.repair_failure_triage_task_id;
+  const triageStatus = result.repair_failure_triage_status;
+  const triageAvailable = typeof triageId === "string" &&
+    ["queued", "leased", "completed"].includes(triageStatus);
+  const riskIds = result.operational_risk_task_ids || [];
+  const riskStatuses = result.operational_risk_statuses || [];
+  const queuedRiskIndex = riskStatuses.findIndex(status => status === "queued");
+  const leasedRiskIndex = riskStatuses.findIndex(status => status === "leased");
+  const completedRiskIndex = riskStatuses.findIndex(status => status === "completed");
+  const selectedRiskIndex = queuedRiskIndex >= 0 ? queuedRiskIndex
+    : leasedRiskIndex >= 0 ? leasedRiskIndex : completedRiskIndex;
+  const riskId = selectedRiskIndex >= 0 ? riskIds[selectedRiskIndex] : undefined;
+  const riskStatus = selectedRiskIndex >= 0 ? riskStatuses[selectedRiskIndex] : undefined;
+  const genericAvailable = typeof genericId === "string" &&
+    ["queued", "leased", "completed"].includes(genericStatus);
+  const useRiskTask = !triageAvailable && !genericAvailable && (
+    queuedRiskIndex >= 0 || leasedRiskIndex >= 0 ||
+    (typeof genericId !== "string" && completedRiskIndex >= 0)
+  );
+  const id = triageAvailable ? triageId : useRiskTask ? riskId : genericId;
+  const status = triageAvailable ? triageStatus : useRiskTask ? riskStatus : genericStatus;
+  return typeof id === "string" && ["queued", "leased", "completed"].includes(status)
+    ? { id, status } : null;
+}
+
 export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   if (!/^[0-9]{1,24}$/.test(String(runId || ""))) return { queued: false, reason: "invalid_run_id" };
   const baseSha = diagnostics?.baseSha || "";
