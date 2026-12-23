@@ -1642,6 +1642,45 @@ test("control-plane recovery missions require one exact allowlisted target and s
 });
 
 
+test("accepts generic repair provenance when the confirmed code is carried as failureCode", () => {
+  const baseSha = "a".repeat(40);
+  const targetPath = "scripts/example.mjs";
+  const findingCode = "custom_runtime_invariant_failed";
+  const mission = {
+    mode: "bounded_app_repair",
+    base_sha: baseSha,
+    ai_required: true,
+    findings: [{
+      code: "recent_github_native_mission_failure",
+      failureCode: findingCode,
+      targetPath,
+      severity: "high"
+    }],
+    diagnostic_verification: {
+      status: "confirmed",
+      verification_method: "same_sha_source_identity",
+      base_sha: baseSha,
+      target_path: targetPath,
+      finding_code: findingCode,
+      digest: "b".repeat(64),
+      targets: [{
+        target_path: targetPath,
+        finding_code: findingCode,
+        source_sha256: "c".repeat(64)
+      }]
+    },
+    scope: {
+      patch_target_path: targetPath,
+      ai_patch_allowed: true,
+      allowed_actions: ["inspect_repository", "propose_code_patch"]
+    }
+  };
+  assert.equal(isBoundedGithubNativeRepairMission(mission), true);
+  const mismatched = structuredClone(mission);
+  mismatched.findings[0].failureCode = "different_failure";
+  assert.equal(isBoundedGithubNativeRepairMission(mismatched), false);
+});
+
 test("continues the durable repair queue after terminal failures but not deferred retries", () => {
   assert.equal(shouldContinueGithubNativeRepairQueue({
     completedCount: 1, maxMissions: 1, hasQueued: true
