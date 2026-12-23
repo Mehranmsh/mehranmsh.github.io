@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildDiagnosticInspectionTask, buildDiagnosticInspectionTaskFromReport, selectDiagnosticTaskForExecution } from "./intelligence-github-native-diagnostic-bridge.mjs";
+import { buildDiagnosticInspectionTask, buildDiagnosticInspectionTaskFromReport, prioritizeCompletedTriageTask } from "./intelligence-github-native-diagnostic-bridge.mjs";
 import { analyzeRecentGithubNativeFailures } from "./intelligence-github-native-failure-diagnostics.mjs";
 import { groupDiagnosticFindings } from "./intelligence-diagnostic-clustering.mjs";
 
@@ -835,8 +835,8 @@ test("routes wrapped mission findings by their exact target failure code", () =>
 });
 
 
-test("replays an idempotently completed repair-failure triage task ahead of other work", () => {
-  const selected = selectDiagnosticTaskForExecution({
+test("prioritizes an idempotently completed triage result through the existing generic replay slot", () => {
+  const result = prioritizeCompletedTriageTask({
     task_ids: ["diag-current-run"],
     statuses: ["queued"],
     repair_failure_triage_task_id: "repair-failure-repro-prior-run",
@@ -844,18 +844,17 @@ test("replays an idempotently completed repair-failure triage task ahead of othe
     operational_risk_task_ids: ["risk-current-run"],
     operational_risk_statuses: ["queued"]
   });
-  assert.deepEqual(selected, {
-    id: "repair-failure-repro-prior-run",
-    status: "completed"
-  });
+  assert.deepEqual(result.task_ids, ["repair-failure-repro-prior-run", "diag-current-run"]);
+  assert.deepEqual(result.statuses, ["completed", "queued"]);
+  assert.equal(result.repair_failure_triage_status, "completed");
 });
 
-test("does not select a failed triage task as a completed result", () => {
-  const selected = selectDiagnosticTaskForExecution({
-    repair_failure_triage_task_id: "repair-failure-repro-prior-run",
-    repair_failure_triage_status: "failed",
+test("does not rewrite task ordering for failed or pending triage tasks", () => {
+  const input = {
     task_ids: ["diag-current-run"],
-    statuses: ["queued"]
-  });
-  assert.deepEqual(selected, { id: "diag-current-run", status: "queued" });
+    statuses: ["queued"],
+    repair_failure_triage_task_id: "repair-failure-repro-prior-run",
+    repair_failure_triage_status: "failed"
+  };
+  assert.equal(prioritizeCompletedTriageTask(input), input);
 });
