@@ -798,3 +798,38 @@ test("queues exact recovery-target diagnostics for scanner limits, protected syn
     }
   }
 });
+
+test("routes wrapped mission findings by their exact target failure code", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-effective-target-code-"));
+  try {
+    process.chdir(root);
+    const code = "queue_scan_limit_exceeded";
+    const targetPath = "scripts/intelligence-github-native-tick.mjs";
+    const result = buildDiagnosticInspectionTask({ runId: "75320", diagnostics: {
+      baseSha: "d".repeat(40),
+      findingGroups: [{
+        rootCauseKey: "queue_integrity",
+        maxSeverity: "high",
+        findingCodes: ["recent_github_native_mission_failure"],
+        failureCodes: [code],
+        affectedTargets: [targetPath],
+        findingTargets: [{
+          code: "recent_github_native_mission_failure",
+          failureCode: code,
+          targetPath,
+          severity: "high"
+        }]
+      }]
+    }});
+    assert.equal(result.queued, true);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.deepEqual(task.payload.diagnostic.findingCodes, [code]);
+    assert.equal(task.payload.diagnostic.targetPath, targetPath);
+    assert.equal(task.payload.diagnostic.failureCodes, undefined);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
