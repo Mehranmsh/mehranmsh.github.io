@@ -1,33 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-23T16:48:43.780Z",
-  "missions": [
-    {
-      "missionId": "evolution-8e6a285c15d99dc5",
-      "backlogId": "test_coverage_4247fff93303",
-      "baseSha": "4ebd0cd8f8ce3783421ec11cb57f5e135bf1f820",
-      "targetPath": "scripts/test_import_vocalset.py",
-      "objective": "Add focused tests for the observed public contracts of scripts/import-vocalset.py.",
-      "evidence": "No conventionally paired test file was found for scripts/import-vocalset.py",
-      "priority": "medium",
-      "status": "queued",
-      "attempts": 1,
-      "queuedAt": "2026-12-23T16:47:16.078Z",
-      "updatedAt": "2026-12-23T16:48:43.777Z",
-      "leaseToken": null,
-      "leaseRunId": null,
-      "leaseStartedAt": null,
-      "leaseExpiresAt": null,
-      "lastError": "test_authoring_pr_creation_deferred",
-      "lastDiagnostics": {
-        "exitCode": 1,
-        "signal": null,
-        "spawnError": null,
-        "stdoutExcerpt": "",
-        "stderrExcerpt": "pull request create failed: GraphQL: Resource not accessible by personal access token [REDACTED]"
-      }
-    }
-  ],
+  "updatedAt": "2026-12-23T17:02:23.560Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -2264,6 +2238,40 @@
       "mergedAt": "2026-12-23T16:45:51Z",
       "mergedHeadSha": "5d0556fc46a399cf1ba7851fd76faee123720cb7",
       "finishedAt": "2026-12-23T16:45:51Z"
+    },
+    {
+      "missionId": "evolution-8e6a285c15d99dc5",
+      "backlogId": "test_coverage_4247fff93303",
+      "baseSha": "4ebd0cd8f8ce3783421ec11cb57f5e135bf1f820",
+      "targetPath": "scripts/test_import_vocalset.py",
+      "objective": "Add focused tests for the observed public contracts of scripts/import-vocalset.py.",
+      "evidence": "No conventionally paired test file was found for scripts/import-vocalset.py",
+      "priority": "medium",
+      "status": "completed",
+      "attempts": 1,
+      "queuedAt": "2026-12-23T16:47:16.078Z",
+      "updatedAt": "2026-12-23T17:02:23.559Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "test_authoring_pr_creation_deferred",
+      "lastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "stdoutExcerpt": "",
+        "stderrExcerpt": "pull request create failed: GraphQL: Resource not accessible by personal access token [REDACTED]"
+      },
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1243",
+      "prNumber": 1243,
+      "prHeadSha": "660b952fa8cbc88fa983282c5493d6bdaa8f31fb",
+      "recoveredExistingPrAt": "2026-12-23T17:02:23.559Z",
+      "reconciliationRequired": false,
+      "lastReconcileError": null,
+      "mergedAt": "2026-12-23T16:51:33Z",
+      "mergedHeadSha": "660b952fa8cbc88fa983282c5493d6bdaa8f31fb",
+      "finishedAt": "2026-12-23T16:51:33Z"
     }
   ]
 }
