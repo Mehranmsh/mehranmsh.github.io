@@ -1430,7 +1430,8 @@ test("generic path-scoped findings at medium and low severity can reach quota-ga
       baseSha, findings, diagnosticVerification: verification
     });
     assert.equal(planned.skipped, false, severity);
-    assert.equal(planned.mission.scope.patch_lane, "generic_ai_assisted", severity);
+    assert.equal(planned.mission.scope.patch_lane, undefined, severity);
+    assert.equal(planned.mission.scope.ai_patch_allowed, true, severity);
     assert.equal(planned.mission.ai_required, true, severity);
     assert.equal(planned.mission.d1_required, false, severity);
   }
