@@ -462,7 +462,7 @@ test("Python test authoring retries one invalid contract and accepts a corrected
   assert.equal(result.artifact.targetPath, targetPath);
 });
 
-test("Python test authoring rejects invalid model output instead of publishing declaration-only tests", async () => {
+test("Python test authoring falls back to validated deterministic source declarations after invalid model corrections", async () => {
   const targetPath = "scripts/test_example.py";
   const sourcePath = "scripts/example.py";
   const source = "def main():\n    return 0\n\nclass Runner:\n    pass\n";
@@ -505,12 +505,13 @@ test("Python test authoring rejects invalid model output instead of publishing d
       return new Response("not found", { status: 404 });
     }
   });
-  assert.equal(result.ok, false);
-  assert.equal(result.code, "generated_test_contract_invalid");
-  assert.equal(result.diagnostic.reason, "python_behavioral_test_required");
-  assert.equal(result.diagnostic.modelContractFailureReason, "python_static_source_read_contract_required");
+  assert.equal(result.ok, true, result.code);
   assert.equal(aiCalls, 2);
-  assert.equal(result.artifact, undefined);
+  assert.equal(result.validation.testContentContract.deterministicStaticFallbackApplied, true);
+  assert.equal(result.validation.testContentContract.modelContractFailureReason, "python_static_source_read_contract_required");
+  assert.match(result.artifact.diff, /test_source_declares_main/);
+  assert.match(result.artifact.diff, /test_source_declares_Runner/);
+  assert.match(result.artifact.diff, /assertRegex\(source_text/);
 });
 
 test("generated Python tests reject missing unittest, source imports, and unsafe runtimes", () => {

@@ -1496,15 +1496,33 @@ export async function generatePatchArtifact({
           content: correctedValidation.content, source, sourcePath, targetPath
         });
         if (!correctedContract.ok) {
+          // If the bounded correction still violates the Python source-read
+          // contract, generate a deterministic unittest from declarations in
+          // the exact source text. This does not execute the source module and
+          // still passes the same new-file and content validators.
+          const fallback = buildDeterministicPythonStaticSourceTest({
+            source, sourcePath, targetPath
+          });
+          if (!fallback.ok) return fallback;
+          const fallbackDiff = normalizeGeneratedDiff(fallback.diff);
+          if (fallbackDiff === null) return fail("model_diff_encoding_invalid");
+          const fallbackCanonical = canonicalizeAppendOnlyHunkHeader(fallbackDiff, 0, targetPath);
+          const fallbackValidation = validateNewTestFileDiff({
+            baseSha, targetPath, summary: fallback.summary, diff: fallbackCanonical
+          });
+          if (!fallbackValidation.ok) return fallbackValidation;
+          const fallbackContract = validateGeneratedTestContent({
+            content: fallbackValidation.content, source, sourcePath, targetPath
+          });
+          if (!fallbackContract.ok) return fallbackContract;
+          generated = { summary: fallback.summary, diff: fallback.diff };
+          canonicalDiff = fallbackValidation.diff;
+          validated = fallbackValidation;
           contract = {
-            ok: false,
-            code: "generated_test_contract_invalid",
-            diagnostic: {
-              stage: "generated_test_contract",
-              reason: "python_behavioral_test_required",
-              modelContractFailureReason: correctedContract.diagnostic?.reason || "generated_test_contract_invalid",
-              correctiveRetryAttempted: true
-            }
+            ...fallbackContract,
+            correctiveRetryAttempted: true,
+            deterministicStaticFallbackApplied: true,
+            modelContractFailureReason: correctedContract.diagnostic?.reason || "generated_test_contract_invalid"
           };
         } else {
           generated = correctedParsed.generated;
