@@ -197,11 +197,15 @@ function validatePayload(actionType, payload) {
          (payload.diagnostic.sourceTargetPath === undefined &&
           (payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.testTargetPath)))) return "invalid_exact_test_target_path";
     if (payload.diagnostic.sourceTargetPath !== undefined &&
-        (!payload.diagnostic.failureCodes?.includes("isolated_test_authoring_failed") ||
+        (!payload.diagnostic.failureCodes?.some(code =>
+           ["isolated_test_authoring_failed", "isolated_repair_tests_failed"].includes(code)) ||
          typeof payload.diagnostic.sourceTargetPath !== "string" ||
          !/^scripts\/[A-Za-z0-9_./-]{1,180}\.(?:mjs|js|cjs)$/.test(payload.diagnostic.sourceTargetPath) ||
          /\.test\.(?:mjs|js|cjs)$/.test(payload.diagnostic.sourceTargetPath) ||
-         payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.sourceTargetPath)) return "invalid_exact_test_source_target_path";
+         payload.paths.length !== 1 ||
+         (payload.diagnostic.failureCodes.includes("isolated_repair_tests_failed")
+           ? payload.paths[0] !== payload.diagnostic.testTargetPath
+           : payload.paths[0] !== payload.diagnostic.sourceTargetPath))) return "invalid_exact_test_source_target_path";
     if (payload.diagnostic.failureCodes?.some(code =>
         ["isolated_test_authoring_failed", "isolated_repair_tests_failed"].includes(code)) &&
         payload.diagnostic.testTargetPath === undefined) return "missing_exact_test_target_path";
