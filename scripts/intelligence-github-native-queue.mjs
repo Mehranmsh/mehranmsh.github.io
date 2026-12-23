@@ -347,7 +347,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         ? [...ALLOWED_ACTIONS, "run_repository_tests", "propose_code_patch"]
         : [...ALLOWED_ACTIONS],
       ...(repairable ? {
-        ...(classification?.lane === "control_plane_recovery" ? { patch_lane: "control_plane_recovery" } : {}),
+        ...(classification?.lane === "control_plane_recovery" || classification?.lane === "generic_ai_assisted" ? { patch_lane: classification.lane } : {}),
         ...(repairTargetPaths.length > 1
         ? { patch_target_paths: repairTargetPaths, deterministic_rule_id: batchRuleId }
         : {
