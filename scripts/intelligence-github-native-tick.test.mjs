@@ -1205,27 +1205,54 @@ test("verified diagnostic findings match their effective failureCode without wea
   }, target), false);
 });
 
-test("exact repair-test triage distinguishes a resolved historical failure from a reproducible one", async () => {
+test("exact repair-test triage advances a reproduced failure into a same-SHA source repair mission", async () => {
+  const { createHash } = await import("node:crypto");
   const { resolveConfirmedGithubNativeDiagnostic } = await import("./intelligence-github-native-tick.mjs");
+  const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
+  const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
   const baseSha = "f".repeat(40);
   const testTargetPath = "scripts/example.test.mjs";
+  const sourceTargetPath = "scripts/example.mjs";
   const rootCauseKey = "repair_test_verification";
   const failureCodes = ["isolated_repair_tests_failed"];
-  const digest = (await import("node:crypto")).createHash("sha256").update(JSON.stringify({
-    baseSha, rootCauseKey, testTargetPath, failureCodes
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, testTargetPath, sourceTargetPath, failureCodes
   })).digest("hex");
+  const sourceSha256 = "b".repeat(64);
   const makeResult = status => ({
     executed: true, status: "completed", result: { success: true, evidence: {
       baseSha,
+      files: status === "not_reproduced" ? [] : [{ path: sourceTargetPath, sha256: sourceSha256 }],
       diagnostic: { rootCauseKey, failureCodes, findingCodes: ["recent_github_native_mission_failure"],
-        severity: "medium", digest, testTargetPath },
-      verification: { status, checks: [{ path: testTargetPath, exitCode: status === "not_reproduced" ? 0 : 1,
-        failureClass: "assertion" }] }
+        severity: "medium", digest, testTargetPath, sourceTargetPath },
+      verification: { status, checks: [
+        { path: testTargetPath, exitCode: status === "not_reproduced" ? 0 : 1, failureClass: "assertion" },
+        ...(status === "test_failure_reproduced" ? [{
+          path: sourceTargetPath, findingCode: "isolated_repair_tests_failed",
+          verifier: "same_sha_source_identity", passed: true, sourceSha256
+        }] : [])
+      ] }
     } }
   });
   assert.equal(resolveConfirmedGithubNativeDiagnostic(makeResult("not_reproduced"), { baseSha })?.status, "not_reproduced");
-  assert.equal(resolveConfirmedGithubNativeDiagnostic(makeResult("test_failure_reproduced"), { baseSha })?.status, "test_failure_reproduced");
-  assert.equal(resolveConfirmedGithubNativeDiagnostic(makeResult("not_reproduced"), { baseSha: "e".repeat(40) }), null);
+  const findings = [{
+    code: "recent_github_native_mission_failure",
+    failureCode: "isolated_repair_tests_failed",
+    targetPath: sourceTargetPath,
+    severity: "medium",
+    detail: "An isolated repair test failed again on the current source revision."
+  }];
+  const confirmed = resolveConfirmedGithubNativeDiagnostic(makeResult("test_failure_reproduced"), { baseSha, findings });
+  assert.equal(confirmed?.status, "confirmed");
+  assert.equal(confirmed?.finding_code, "isolated_repair_tests_failed");
+  assert.equal(confirmed?.verification_method, "same_sha_source_identity");
+  const planned = buildGithubNativeSelfRepairMission({ baseSha, findings, diagnosticVerification: confirmed });
+  assert.equal(planned.skipped, false);
+  assert.equal(planned.mission.scope.patch_target_path, sourceTargetPath);
+  assert.equal(planned.mission.ai_required, true);
+  assert.equal(planned.mission.d1_required, false);
+  assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(makeResult("test_failure_reproduced"), { baseSha: "e".repeat(40), findings }), null);
 });
 
 
