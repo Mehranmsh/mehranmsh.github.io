@@ -1,33 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-23T17:08:29.165Z",
-  "missions": [
-    {
-      "missionId": "evolution-0bf08cf5cbc7eb09",
-      "backlogId": "test_coverage_8147a6170ef3",
-      "baseSha": "769ec30ad475dadc2abe7871d20a988396ab7172",
-      "targetPath": "scripts/test_import_recorded_instruments.py",
-      "objective": "Add focused tests for the observed public contracts of scripts/import-recorded-instruments.py.",
-      "evidence": "No conventionally paired test file was found for scripts/import-recorded-instruments.py",
-      "priority": "medium",
-      "status": "queued",
-      "attempts": 1,
-      "queuedAt": "2026-12-23T17:07:25.744Z",
-      "updatedAt": "2026-12-23T17:08:29.162Z",
-      "leaseToken": null,
-      "leaseRunId": null,
-      "leaseStartedAt": null,
-      "leaseExpiresAt": null,
-      "lastError": "test_authoring_pr_creation_deferred",
-      "lastDiagnostics": {
-        "exitCode": 1,
-        "signal": null,
-        "spawnError": null,
-        "stdoutExcerpt": "{\"message\":\"Resource not accessible by personal access token\",\"documentation_url\":\"https://docs.github.com/rest/pulls/pulls#create-a-pull-request\",\"status\":\"403\"}",
-        "stderrExcerpt": "gh: Resource not accessible by personal access token [REDACTED] 403)"
-      }
-    }
-  ],
+  "updatedAt": "2026-12-23T17:12:34.134Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -2298,6 +2272,40 @@
       "mergedAt": "2026-12-23T16:51:33Z",
       "mergedHeadSha": "660b952fa8cbc88fa983282c5493d6bdaa8f31fb",
       "finishedAt": "2026-12-23T16:51:33Z"
+    },
+    {
+      "missionId": "evolution-0bf08cf5cbc7eb09",
+      "backlogId": "test_coverage_8147a6170ef3",
+      "baseSha": "769ec30ad475dadc2abe7871d20a988396ab7172",
+      "targetPath": "scripts/test_import_recorded_instruments.py",
+      "objective": "Add focused tests for the observed public contracts of scripts/import-recorded-instruments.py.",
+      "evidence": "No conventionally paired test file was found for scripts/import-recorded-instruments.py",
+      "priority": "medium",
+      "status": "completed",
+      "attempts": 1,
+      "queuedAt": "2026-12-23T17:07:25.744Z",
+      "updatedAt": "2026-12-23T17:12:34.131Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "test_authoring_pr_creation_deferred",
+      "lastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "stdoutExcerpt": "{\"message\":\"Resource not accessible by personal access token\",\"documentation_url\":\"https://docs.github.com/rest/pulls/pulls#create-a-pull-request\",\"status\":\"403\"}",
+        "stderrExcerpt": "gh: Resource not accessible by personal access token [REDACTED] 403)"
+      },
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1248",
+      "prNumber": 1248,
+      "prHeadSha": "a38d6246464ad86f887fb5c4fe86694e91045c32",
+      "recoveredExistingPrAt": "2026-12-23T17:12:34.131Z",
+      "reconciliationRequired": false,
+      "lastReconcileError": null,
+      "mergedAt": "2026-12-23T17:11:08Z",
+      "mergedHeadSha": "a38d6246464ad86f887fb5c4fe86694e91045c32",
+      "finishedAt": "2026-12-23T17:11:08Z"
     }
   ]
 }
