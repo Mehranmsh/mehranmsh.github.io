@@ -1932,26 +1932,66 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
   const failureCodes = diagnostic?.failureCodes;
   if (Array.isArray(failureCodes) && failureCodes.includes("isolated_repair_tests_failed")) {
     const testTargetPath = diagnostic.testTargetPath;
+    const sourceTargetPath = diagnostic.sourceTargetPath;
     const expectedTriageDigest = createHash("sha256").update(JSON.stringify({
       baseSha, rootCauseKey: diagnostic.rootCauseKey, testTargetPath,
+      ...(typeof sourceTargetPath === "string" ? { sourceTargetPath } : {}),
       failureCodes: ["isolated_repair_tests_failed"]
     })).digest("hex");
+    const testCheck = verification.checks[0];
+    const sourceCheck = verification.checks[1];
     const exactCheck = diagnostic.rootCauseKey === "repair_test_verification" &&
       diagnostic.digest === expectedTriageDigest &&
-      verification.checks.length === 1 &&
-      verification.checks[0]?.path === testTargetPath &&
-      verification.checks[0]?.exitCode !== null &&
-      Number.isInteger(verification.checks[0]?.exitCode);
-    if (!exactCheck || typeof testTargetPath !== "string" ||
-        !isAllowedTestAuthoringTarget(testTargetPath)) return null;
+      typeof testTargetPath === "string" && isAllowedTestAuthoringTarget(testTargetPath) &&
+      (sourceTargetPath === undefined ||
+        (typeof sourceTargetPath === "string" && isAllowedAIPatchTarget(sourceTargetPath) &&
+         isAllowedInspectionPath(sourceTargetPath) && !isTestSourcePath(sourceTargetPath))) &&
+      verification.checks.length === (verification.status === "test_failure_reproduced" && sourceTargetPath ? 2 : 1) &&
+      testCheck?.path === testTargetPath &&
+      testCheck?.exitCode !== null &&
+      Number.isInteger(testCheck?.exitCode);
+    if (!exactCheck) return null;
     if (verification.status === "not_reproduced") {
       return { status: "not_reproduced", base_sha: baseSha,
         test_target_path: testTargetPath, failure_code: "isolated_repair_tests_failed" };
     }
-    if (verification.status === "test_failure_reproduced") {
+    if (verification.status === "test_failure_reproduced" && !sourceTargetPath) {
       return { status: "test_failure_reproduced", base_sha: baseSha,
         test_target_path: testTargetPath, failure_code: "isolated_repair_tests_failed",
-        failure_class: verification.checks[0].failureClass || "test_failure_unclassified" };
+        failure_class: testCheck.failureClass || "test_failure_unclassified" };
+    }
+    if (verification.status === "test_failure_reproduced") {
+      const sourceFile = Array.isArray(evidence.files)
+        ? evidence.files.find(file => file?.path === sourceTargetPath) : null;
+      const finding = findings.find(item =>
+        item?.failureCode === "isolated_repair_tests_failed" &&
+        item?.targetPath === sourceTargetPath &&
+        item?.severity === "medium");
+      if (!sourceFile || !/^[a-f0-9]{64}$/.test(String(sourceFile.sha256 || "")) ||
+          sourceCheck?.path !== sourceTargetPath ||
+          sourceCheck?.findingCode !== "isolated_repair_tests_failed" ||
+          sourceCheck?.verifier !== "same_sha_source_identity" ||
+          sourceCheck?.passed !== true ||
+          sourceCheck?.sourceSha256 !== sourceFile.sha256 || !finding) return null;
+      const findingCodes = ["isolated_repair_tests_failed"];
+      const digest = createHash("sha256").update(JSON.stringify({
+        baseSha, rootCauseKey: diagnostic.rootCauseKey, findingCodes,
+        paths: [sourceTargetPath], targetPath: sourceTargetPath
+      })).digest("hex");
+      return {
+        status: "test_failure_reproduced", base_sha: baseSha,
+        test_target_path: testTargetPath,
+        failure_class: testCheck.failureClass || "test_failure_unclassified",
+        repair_verification: {
+          status: "confirmed", base_sha: baseSha,
+          target_path: sourceTargetPath, finding_code: "isolated_repair_tests_failed",
+          digest, verification_method: "same_sha_source_identity",
+          test_target_path: testTargetPath,
+          failure_class: testCheck.failureClass || "test_failure_unclassified",
+          targets: [{ target_path: sourceTargetPath,
+            finding_code: "isolated_repair_tests_failed", source_sha256: sourceFile.sha256 }]
+        }
+      };
     }
     return null;
   }
@@ -2337,7 +2377,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
         targetPath.split("/").some(part => !part || part === "." || part === "..")) return null;
     const finding = findings.find(item =>
       (item?.code === code || item?.failureCode === code) && item?.targetPath === targetPath &&
-      (recoveryTarget
+      (recoveryTarget || code === "isolated_repair_tests_failed"
         ? ["critical", "high", "medium", "low"].includes(String(item?.severity || "").toLowerCase())
         : ["critical", "high"].includes(String(item?.severity || "").toLowerCase())));
     const inspected = Array.isArray(evidence.files)
@@ -2449,18 +2489,20 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       awaitingMerge: awaitingMerge.length
     };
   } else {
-    const diagnosticVerification = resolveConfirmedGithubNativeDiagnostic(
+    const resolvedDiagnostic = resolveConfirmedGithubNativeDiagnostic(
       options.diagnosticTaskResult, { baseSha, findings: observed.findings }
     );
-    if (!diagnosticVerification) {
+    const diagnosticVerification = resolvedDiagnostic?.status === "test_failure_reproduced"
+      ? resolvedDiagnostic.repair_verification : resolvedDiagnostic;
+    if (!resolvedDiagnostic) {
       enqueueResult = { skipped: true, reason: "confirmed_same_sha_diagnostic_required" };
-    } else if (diagnosticVerification.status === "not_reproduced") {
+    } else if (resolvedDiagnostic.status === "not_reproduced") {
       enqueueResult = { skipped: true, reason: "historical_repair_test_failure_not_reproduced",
         testTargetPath: diagnosticVerification.test_target_path };
-    } else if (diagnosticVerification.status === "test_failure_reproduced") {
+    } else if (resolvedDiagnostic.status === "test_failure_reproduced" && !diagnosticVerification) {
       enqueueResult = { skipped: true, reason: "exact_repair_test_failure_reproduced_requires_root_cause_analysis",
-        testTargetPath: diagnosticVerification.test_target_path,
-        failureClass: diagnosticVerification.failure_class };
+        testTargetPath: resolvedDiagnostic.test_target_path,
+        failureClass: resolvedDiagnostic.failure_class };
     } else if (hasFailedGithubNativeRepairForDiagnostic(failedMissions, {
       baseSha, diagnosticVerification
     })) {

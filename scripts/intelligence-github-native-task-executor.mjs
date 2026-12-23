@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, statSync, lstatSync, realpathSync, existsSyn
 import { dirname, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
-import { isAllowedTestAuthoringTarget, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
+import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 import { inspectPythonAbsoluteImports, inspectPythonDynamicImports, inspectPythonRelativeImports, extractInlineHtmlScripts, extractExternalHtmlScripts, extractHtmlMediaReferences, extractCssAssetReferences, extractInlineHtmlStyles, inspectHtmlSemanticInventory } from "./intelligence-github-native-tick.mjs";
 import {
   claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
@@ -616,10 +616,39 @@ export function executeGithubNativeTask(task) {
           verification = { status: "inconclusive", checks: [], reason: "exact_syntax_target_missing_or_uninspected" };
         }
       } else if (isTestAuthoringFailure) {
-        // A source file's existence cannot confirm a generated-test failure.
-        // Reproduce only against the exact test artifact; missing artifacts stay inconclusive.
+        // Reproduce only against the exact test artifact. For an isolated repair
+        // failure, also bind the paired source snapshot so a reproduced failure
+        // can enter root-cause analysis without treating the test alone as proof
+        // that the source is defective.
         verification = verifyExactTestTarget(
           task.payload.diagnostic?.testTargetPath, task.payload.paths, task.base_sha);
+        if (task.payload.diagnostic?.failureCodes?.includes("isolated_repair_tests_failed") &&
+            verification.status === "test_failure_reproduced") {
+          const sourceTargetPath = task.payload.diagnostic?.sourceTargetPath;
+          if (typeof sourceTargetPath !== "string" ||
+              !isAllowedInspectionPath(sourceTargetPath) ||
+              !/\.(?:mjs|js|cjs)$/.test(sourceTargetPath) ||
+              /\.test\.(?:mjs|js|cjs)$/.test(sourceTargetPath)) {
+            verification = { status: "inconclusive", checks: [], reason: "repair_failure_source_target_missing_or_disallowed" };
+          } else {
+            const sourceSnapshot = inspect([sourceTargetPath], { ignoreMissing: true });
+            const sourceFile = sourceSnapshot.files.find(file => file.path === sourceTargetPath);
+            if (!sourceFile) {
+              verification = { status: "inconclusive", checks: [], reason: "repair_failure_source_target_missing" };
+            } else {
+              verification = {
+                ...verification,
+                checks: [...verification.checks, {
+                  path: sourceTargetPath,
+                  findingCode: "isolated_repair_tests_failed",
+                  verifier: "same_sha_source_identity",
+                  passed: true,
+                  sourceSha256: sourceFile.sha256
+                }]
+              };
+            }
+          }
+        }
       } else if (codes.length === 1 &&
           !["critical_source_syntax_invalid", "protected_source_syntax_invalid", "repository_json_invalid",
             "relative_import_target_missing", "protected_relative_import_target_missing", "python_relative_import_target_missing",
@@ -655,7 +684,14 @@ export function executeGithubNativeTask(task) {
         (isTestAuthoringFailure === true &&
           ["test_failure_reproduced", "not_reproduced"].includes(verification.status))
       );
-      if (isTestAuthoringFailure && verificationAccepted) inspected = inspect(task.payload.paths);
+      if (isTestAuthoringFailure && verificationAccepted) {
+        const sourceTargetPath = verification.status === "test_failure_reproduced"
+          ? task.payload.diagnostic?.sourceTargetPath : null;
+        inspected = inspect([
+          ...task.payload.paths,
+          ...(typeof sourceTargetPath === "string" ? [sourceTargetPath] : [])
+        ]);
+      }
       return { success: verificationAccepted, evidence: { verified: verificationAccepted, baseSha: task.base_sha,
         diagnostic: task.payload.diagnostic, verification, ...inspected } };
     }
