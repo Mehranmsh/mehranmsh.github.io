@@ -1976,7 +1976,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
   if (code === "protected_source_syntax_invalid") {
     const targetPath = targetPaths.length === 1 ? targetPaths[0] : null;
     if (typeof targetPath !== "string" || !isAllowedControlPlaneRecoveryTarget(targetPath)) return null;
-    const finding = findings.find(item => item?.code === code &&
+    const finding = findings.find(item => (item?.code === code || item?.failureCode === code) &&
       item?.targetPath === targetPath && ["critical", "high"].includes(String(item?.severity || "").toLowerCase()));
     const inspected = Array.isArray(evidence.files)
       ? evidence.files.find(file => file?.path === targetPath) : null;
@@ -1999,7 +1999,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
         !isAllowedDiagnosticSourcePath(targetPaths[0])) return null;
     const targetPath = targetPaths[0];
-    const finding = findings.find(item => item?.code === code &&
+    const finding = findings.find(item => (item?.code === code || item?.failureCode === code) &&
       item?.targetPath === targetPath && item?.severity === "high");
     const inspected = Array.isArray(evidence.files)
       ? evidence.files.find(file => file?.path === targetPath) : null;
@@ -2030,7 +2030,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
         typeof controlTag !== "string" || !/^(?:input|select|textarea)$/i.test(controlTag) ||
         (controlId !== undefined && controlId !== null && typeof controlId !== "string") ||
         !/^[a-f0-9]{64}$/.test(String(controlSourceSha256 || ""))) return null;
-    const finding = findings.find(item => item?.code === code &&
+    const finding = findings.find(item => (item?.code === code || item?.failureCode === code) &&
       item?.targetPath === targetPath && item?.severity === "medium" &&
       Array.isArray(item.controlEvidence) && item.controlEvidence.some(control =>
         control?.controlIndex === controlIndex && control?.tag === controlTag &&
@@ -2082,7 +2082,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
         !Number.isSafeInteger(referenceIndex) || referenceIndex < 1 ||
         (inlineStyleIndex !== undefined &&
           (!Number.isSafeInteger(inlineStyleIndex) || inlineStyleIndex < 1))) return null;
-    const finding = findings.find(item => item?.code === code &&
+    const finding = findings.find(item => (item?.code === code || item?.failureCode === code) &&
       item?.targetPath === targetPath && item?.severity === "high" &&
       item?.referencedTargetPath === referencedTargetPath &&
       item?.referenceSource === referenceSource &&
@@ -2132,7 +2132,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
           (typeof referenceTag !== "string" || typeof referenceAttribute !== "string")) ||
         (code === "html_script_target_missing" &&
           (referenceTag !== "script" || referenceAttribute !== "src"))) return null;
-    const finding = findings.find(item => item?.code === code &&
+    const finding = findings.find(item => (item?.code === code || item?.failureCode === code) &&
       item?.targetPath === targetPath && item?.severity === "high" &&
       item?.referencedTargetPath === referencedTargetPath &&
       item?.referenceSource === referenceSource &&
@@ -2183,7 +2183,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
         !Number.isSafeInteger(scriptIndex) || scriptIndex < 1 ||
         !/^[a-f0-9]{64}$/.test(String(scriptSha || "")) ||
         typeof moduleScript !== "boolean") return null;
-    const finding = findings.find(item => item?.code === code &&
+    const finding = findings.find(item => (item?.code === code || item?.failureCode === code) &&
       item?.targetPath === targetPath && item?.severity === "high" &&
       item?.inlineScriptIndex === scriptIndex &&
       item?.inlineScriptSha256 === scriptSha &&
@@ -2336,7 +2336,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
         (!isAllowedAIPatchTarget(targetPath) && !recoveryTarget) || (!isAllowedDiagnosticSourcePath(targetPath) && !recoveryTarget) ||
         targetPath.split("/").some(part => !part || part === "." || part === "..")) return null;
     const finding = findings.find(item =>
-      item?.code === code && item?.targetPath === targetPath &&
+      (item?.code === code || item?.failureCode === code) && item?.targetPath === targetPath &&
       (recoveryTarget
         ? ["critical", "high", "medium", "low"].includes(String(item?.severity || "").toLowerCase())
         : ["critical", "high"].includes(String(item?.severity || "").toLowerCase())));
@@ -2380,7 +2380,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       inspected?.sha256 === item.sourceSha256
     );
     const finding = findings.find(item =>
-      item?.code === code && item?.targetPath === targetPath && item?.severity === "medium"
+      (item?.code === code || item?.failureCode === code) && item?.targetPath === targetPath && item?.severity === "medium"
     );
     if (!check || !finding) return null;
     targets.push({ target_path: targetPath, finding_code: code,
