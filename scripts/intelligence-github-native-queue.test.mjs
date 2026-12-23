@@ -1124,7 +1124,8 @@ test("same-SHA verified scanner-limit findings in recovery targets are not block
   const targetPath = "scripts/intelligence-github-native-queue.mjs";
   const finding = {
     severity: "high",
-    code: "queue_scan_limit_exceeded",
+    code: "recent_github_native_mission_failure",
+    failureCode: "queue_scan_limit_exceeded",
     targetPath,
     detail: "The source scanner stopped before all repair candidates were examined."
   };
@@ -1133,9 +1134,9 @@ test("same-SHA verified scanner-limit findings in recovery targets are not block
     verification_method: "same_sha_source_identity",
     base_sha: baseSha,
     target_path: targetPath,
-    finding_code: finding.code,
+    finding_code: finding.failureCode,
     digest: "c".repeat(64),
-    targets: [{ target_path: targetPath, finding_code: finding.code, source_sha256: "d".repeat(64) }]
+    targets: [{ target_path: targetPath, finding_code: finding.failureCode, source_sha256: "d".repeat(64) }]
   };
   const classification = classifyGithubNativeFinding(finding, { baseSha, diagnosticVerification });
   assert.equal(classification.lane, "control_plane_recovery");
@@ -1148,4 +1149,5 @@ test("same-SHA verified scanner-limit findings in recovery targets are not block
   assert.equal(result.mission.scope.patch_lane, "control_plane_recovery");
   assert.equal(result.mission.scope.patch_target_path, targetPath);
   assert.equal(result.mission.ai_required, true);
+  assert.match(result.mission.objective, /queue_scan_limit_exceeded/);
 });

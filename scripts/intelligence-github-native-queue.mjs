@@ -194,6 +194,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   if (!actionable.length) return { skipped: true, reason: "no_actionable_findings" };
 
   const classificationOptions = { baseSha, diagnosticVerification };
+  const effectiveFindingCode = item => typeof item?.failureCode === "string" ? item.failureCode : item?.code;
   const repairability = summarizeGithubNativeRepairability(actionable, classificationOptions);
   const single = actionable.length === 1 ? actionable[0] : null;
   const ruleByCode = {
@@ -206,10 +207,10 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     single_standalone_console_error: "remove-standalone-console-error-v1"
   };
   const batchCode = actionable.length >= 2 && actionable.length <= 240 &&
-    actionable.every(item => item.code === actionable[0].code) &&
+    actionable.every(item => effectiveFindingCode(item) === effectiveFindingCode(actionable[0])) &&
     new Set(actionable.map(item => item.targetPath)).size === actionable.length &&
     actionable.every(item => classifyGithubNativeFinding(item).lane === "deterministic" &&
-      typeof item.targetPath === "string") ? actionable[0].code : null;
+      typeof item.targetPath === "string") ? effectiveFindingCode(actionable[0]) : null;
   const batchRuleId = batchCode ? ruleByCode[batchCode] : null;
   // One tick must still make progress when the diagnostic scan finds many
   // unrelated issues. Prefer deterministic work (zero AI quota), then select
@@ -221,29 +222,30 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     actionable.find(item => classifyGithubNativeFinding(item, classificationOptions).lane === "generic_ai_assisted") ||
     actionable.find(item => classifyGithubNativeFinding(item, classificationOptions).lane === "control_plane_recovery") ||
     actionable.find(item => classifyGithubNativeFinding(item, classificationOptions).lane === "create_file") || null);
+  const selectedCode = effectiveFindingCode(selected);
   const classification = selected ? classifyGithubNativeFinding(selected, classificationOptions) : null;
   const deterministicTarget = classification?.lane === "deterministic" ? selected.targetPath : null;
   const aiTargetAllowed = classification?.lane === "control_plane_recovery"
     ? isAllowedControlPlaneRecoveryTarget(selected?.targetPath)
     : ["ai_assisted", "generic_ai_assisted"].includes(classification?.lane) && (isAllowedAIPatchTarget(selected?.targetPath) ||
-    (["embedded_html_script_syntax_invalid", "html_control_accessible_name_missing"].includes(selected?.code) &&
+    (["embedded_html_script_syntax_invalid", "html_control_accessible_name_missing"].includes(selectedCode) &&
       /\.html?$/i.test(String(selected?.targetPath || "")) && isAllowedUIAIPatchTarget(selected?.targetPath)));
   const aiTarget = aiTargetAllowed ? selected.targetPath : null;
   const createFileEvidenceValid = classification?.lane === "create_file" &&
     diagnosticVerification?.status === "confirmed" &&
     diagnosticVerification?.base_sha === String(baseSha || "").toLowerCase() &&
     /^[a-f0-9]{64}$/.test(String(diagnosticVerification?.digest || "")) &&
-    diagnosticVerification?.finding_code === selected?.code &&
+    diagnosticVerification?.finding_code === selectedCode &&
     diagnosticVerification?.target_path === selected?.targetPath &&
     diagnosticVerification?.referenced_target_path === selected?.referencedTargetPath &&
     diagnosticVerification?.reference_source === selected?.referenceSource &&
     diagnosticVerification?.reference_index === selected?.referenceIndex &&
     /^[a-f0-9]{64}$/.test(String(diagnosticVerification?.owner_sha256 || "")) &&
-    (selected?.code === "html_script_target_missing"
+    (selectedCode === "html_script_target_missing"
       ? diagnosticVerification?.reference_tag === "script" &&
         diagnosticVerification?.reference_attribute === "src" &&
         diagnosticVerification?.reference_kind === undefined
-      : selected?.code === "css_asset_target_missing" &&
+      : selectedCode === "css_asset_target_missing" &&
         diagnosticVerification?.reference_kind === "import" &&
         selected?.referenceKind === "import" &&
         diagnosticVerification?.inline_style_index === (selected?.inlineStyleIndex || undefined) &&
@@ -259,7 +261,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
 
   let repairObjective = "";
   if (createFileTarget) {
-    repairObjective = selected.code === "css_asset_target_missing"
+    repairObjective = selectedCode === "css_asset_target_missing"
       ? ("Create the missing local CSS stylesheet " + createFileTarget +
         " referenced by " + selected.targetPath + " through the exact local @import at reference index " +
         selected.referenceIndex + (selected.inlineStyleIndex ? " in inline style block " + selected.inlineStyleIndex : "") +
@@ -272,10 +274,10 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
     const specifier = String(selected.missingSpecifier || "").replace(/[^a-zA-Z0-9._/@+-]/g, "").slice(0, 120);
     if (classification?.lane === "generic_ai_assisted" || classification?.lane === "control_plane_recovery") {
       repairObjective = ("Investigate and repair the independently confirmed repository finding " +
-        selected.code + " in " + aiTarget + ". Root cause evidence: " +
+        selectedCode + " in " + aiTarget + ". Root cause evidence: " +
         String(selected.detail || selected.evidenceSummary || "See verified diagnostic evidence.") +
         ". Make the smallest correct change, preserve unrelated behavior, and add or update a focused regression test.").slice(0, 780);
-    } else if (selected.code === "html_control_accessible_name_missing") {
+    } else if (selectedCode === "html_control_accessible_name_missing") {
       const control = Array.isArray(selected.controlEvidence)
         ? selected.controlEvidence.find(item => item?.controlIndex === diagnosticVerification?.control_index)
         : null;
@@ -289,22 +291,22 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         ". Preserve the control's identity and behavior. Add a meaningful accessible name using an appropriate label, aria-label, or aria-labelledby. Do not alter unrelated controls or page content. Original control opening-tag SHA-256: " +
         String(diagnosticVerification?.control_source_sha256 || "")).slice(0, 780);
     } else {
-      repairObjective = ("Repair the confirmed " + selected.code + " finding in " + aiTarget +
-        (selected.code === "embedded_html_script_syntax_invalid"
+      repairObjective = ("Repair the confirmed " + selectedCode + " finding in " + aiTarget +
+        (selectedCode === "embedded_html_script_syntax_invalid"
           ? ". Edit only inline script number " + String(selected.inlineScriptIndex) +
             "; preserve its " + (selected.scriptModule === true ? "JavaScript module" : "classic JavaScript") +
             " type and all surrounding HTML and other scripts. Original inline-script SHA-256: " +
             String(selected.inlineScriptSha256 || "")
           : (specifier ? ". Missing import: " + specifier : ""))).slice(0, 780);
     }
-  } else if (deterministicTarget && selected.code === "standalone_debugger_statement") {
+  } else if (deterministicTarget && selectedCode === "standalone_debugger_statement") {
     repairObjective = "Remove the single confirmed standalone debugger statement.";
-  } else if (deterministicTarget && selected.code === "single_trailing_whitespace_line") {
+  } else if (deterministicTarget && selectedCode === "single_trailing_whitespace_line") {
     repairObjective = "Remove trailing whitespace from the single confirmed source line.";
   } else if (batchRuleId) {
     repairObjective = "Apply the same confirmed deterministic cleanup to " + repairTargetPaths.length + " source files.";
-  } else if (deterministicTarget && /^single_standalone_console_(?:debug|log|info|warn|error)$/.test(selected.code)) {
-    const method = selected.code.slice("single_standalone_console_".length);
+  } else if (deterministicTarget && /^single_standalone_console_(?:debug|log|info|warn|error)$/.test(selectedCode)) {
+    const method = selectedCode.slice("single_standalone_console_".length);
     repairObjective = "Remove the single confirmed standalone console." + method + " statement.";
   }
 
@@ -350,8 +352,8 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         ? { patch_target_paths: repairTargetPaths, deterministic_rule_id: batchRuleId }
         : {
             patch_target_path: repairTarget,
-            ...(deterministicTarget && ruleByCode[selected?.code]
-              ? { deterministic_rule_id: ruleByCode[selected.code] } : {})
+            ...(deterministicTarget && ruleByCode[selectedCode]
+              ? { deterministic_rule_id: ruleByCode[selectedCode] } : {})
           })
       } : {}),
       ...(createFileTarget ? {
@@ -360,10 +362,10 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
           owner_path: selected.targetPath,
           owner_sha256: diagnosticVerification.owner_sha256,
           reference_source: selected.referenceSource,
-          reference_tag: selected.code === "css_asset_target_missing" ? "css" : "script",
-          reference_attribute: selected.code === "css_asset_target_missing" ? "import" : "src",
+          reference_tag: selectedCode === "css_asset_target_missing" ? "css" : "script",
+          reference_attribute: selectedCode === "css_asset_target_missing" ? "import" : "src",
           reference_index: selected.referenceIndex,
-          ...(selected.code === "css_asset_target_missing" ? {
+          ...(selectedCode === "css_asset_target_missing" ? {
             reference_kind: "import",
             ...(Number.isSafeInteger(selected.inlineStyleIndex) ? { inline_style_index: selected.inlineStyleIndex } : {})
           } : {})
