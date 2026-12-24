@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
-import { validatePatchProposal, isAllowedInspectionPath, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { validatePatchProposal, isAllowedTestAuthoringSource, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { generateGithubNativeAIProposal, safeWorkerDiagnostic } from "./intelligence-github-native-ai-transport.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 import { MAX_TEST_AUTHORING_SOURCE_BYTES } from "./intelligence-patch-generation-service.mjs";
@@ -48,10 +48,11 @@ function sourcePathForTestTarget(targetPath) {
   for (const extension of [".mjs", ".cjs", ".js"]) {
     if (targetPath.endsWith(".test" + extension)) return targetPath.slice(0, -(".test" + extension).length) + extension;
   }
-  if (targetPath.startsWith("scripts/test_") && targetPath.endsWith(".py")) {
-    const stem = targetPath.slice("scripts/test_".length, -".py".length);
+  if (/^(?:scripts|ai-singer|engine)\//.test(targetPath) && targetPath.slice(targetPath.lastIndexOf("/") + 1).startsWith("test_") && targetPath.endsWith(".py")) {
+    const filename = targetPath.slice(targetPath.lastIndexOf("/") + 1);
+    const stem = filename.slice("test_".length, -".py".length);
     if (!/^[a-z0-9_]+$/.test(stem)) return null;
-    return "scripts/" + stem.replace(/_/g, "-") + ".py";
+    return targetPath.slice(0, targetPath.lastIndexOf("/") + 1) + stem.replace(/_/g, "-") + ".py";
   }
   return null;
 }
@@ -237,7 +238,7 @@ export function isBoundedTestAuthoringMission(mission) {
     mission.scope?.lane === "test_authoring" &&
     Array.isArray(mission.scope?.allowed_actions) && mission.scope.allowed_actions.includes("propose_code_patch") &&
     isAllowedTestAuthoringTarget(targetPath) && sourcePath === sourcePathForTestTarget(targetPath) &&
-    sourcePath.startsWith("scripts/") && isAllowedInspectionPath(sourcePath) && !isTestSourcePath(sourcePath));
+    isAllowedTestAuthoringSource(sourcePath));
 }
 
 /** Repair one omitted '+' marker only when the complete diff proves a pure new-file addition. */
