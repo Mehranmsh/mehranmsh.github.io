@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T19:05:22.248Z",
+  "updatedAt": "2026-12-24T19:05:57.737Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -99,9 +99,14 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/midi_parser.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/midi_parser.py",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-24T19:05:22.248Z"
+      "queuedAt": "2026-12-24T19:05:22.248Z",
+      "updatedAt": "2026-12-24T19:05:57.735Z",
+      "leaseToken": "091cf371-1092-4037-ae3d-b506a739ae6c",
+      "leaseRunId": "51646456355",
+      "leaseStartedAt": "2026-12-24T19:05:57.735Z",
+      "leaseExpiresAt": "2026-12-24T19:40:57.735Z"
     }
   ],
   "history": [
