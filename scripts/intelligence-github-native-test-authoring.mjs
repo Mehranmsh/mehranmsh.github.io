@@ -72,7 +72,7 @@ export function buildIsolatedPythonTestCommand(targetPath) {
     "if count < 1: raise SystemExit(\"no_python_tests_discovered\")",
     "result = unittest.TextTestRunner(verbosity=2).run(suite)",
     "raise SystemExit(0 if result.wasSuccessful() else 1)"
-  ].join("; ");
+  ].join("\\n");
   return "python3 -c '" + loader + "' " + JSON.stringify(targetPath) +
     " >/tmp/python-test.log 2>&1; status=$?; cat /tmp/python-test.log; " +
     "if [ $status -eq 0 ] && grep -Eq 'Ran [1-9][0-9]* tests?' /tmp/python-test.log; then " +
