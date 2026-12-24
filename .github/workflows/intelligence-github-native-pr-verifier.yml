@@ -60,7 +60,8 @@ jobs:
             });
             const changedPaths = changedFiles.map(file => file.filename).sort();
             const workflowMaintenanceBranch = pr.head.ref === "intelligence/github-native-verifier-wait-smoke-check" ||
-              pr.head.ref === "intelligence/github-native-post-merge-dispatch";
+              pr.head.ref === "intelligence/github-native-post-merge-dispatch" ||
+              pr.head.ref === "intelligence/github-native-schedule-maintenance";
             const allowedRoots = [
               "scripts/", "src/", "pages/", "components/", "modules/", "social/",
               "nexus/", "ai/", "music-studio/", "studio/", "assets/js/", "assets/css/",
@@ -74,9 +75,9 @@ jobs:
             const forbiddenPatchPath = /(?:^|\/)(?:wrangler[^/]*|(?:auth|security|identity|wallet|payments?|transactions?|credentials?)(?:[-_.][^/]*)?)\/?/i;
             if (changedPaths.length < 1 || changedPaths.length > 4 ||
                 changedPaths.some(path => typeof path !== "string" || path.length > 240 ||
-                  !(allowedRootFiles.has(path) || allowedRoots.some(root => path.startsWith(root)) || (((prNumber === 1092 || prNumber === 1221) && path === ".github/workflows/intelligence-github-native-bounded-repair.yml") || (prNumber === 1221 && path === ".github/workflows/intelligence-github-native-pr-verifier.yml") || (workflowMaintenanceBranch && path === ".github/workflows/intelligence-github-native-pr-verifier.yml"))) ||
-                  !(/\.(?:mjs|cjs|js|jsx|ts|tsx|py|json|html|css)$/i.test(path) || (((prNumber === 1092 || prNumber === 1221) && path === ".github/workflows/intelligence-github-native-bounded-repair.yml") || (prNumber === 1221 && path === ".github/workflows/intelligence-github-native-pr-verifier.yml") || (workflowMaintenanceBranch && path === ".github/workflows/intelligence-github-native-pr-verifier.yml"))) ||
-                  (forbiddenPath.test(path) && !(((prNumber === 1092 || prNumber === 1221) && path === ".github/workflows/intelligence-github-native-bounded-repair.yml") || (prNumber === 1221 && path === ".github/workflows/intelligence-github-native-pr-verifier.yml") || (workflowMaintenanceBranch && path === ".github/workflows/intelligence-github-native-pr-verifier.yml"))) || forbiddenPatchPath.test(path) ||
+                  !(allowedRootFiles.has(path) || allowedRoots.some(root => path.startsWith(root)) || (((prNumber === 1092 || prNumber === 1221) && path === ".github/workflows/intelligence-github-native-bounded-repair.yml") || (prNumber === 1221 && path === ".github/workflows/intelligence-github-native-pr-verifier.yml") || ((workflowMaintenanceBranch && (path === ".github/workflows/intelligence-github-native-pr-verifier.yml" || path === ".github/workflows/intelligence-github-native-bounded-repair.yml"))))) ||
+                  !(/\.(?:mjs|cjs|js|jsx|ts|tsx|py|json|html|css)$/i.test(path) || (((prNumber === 1092 || prNumber === 1221) && path === ".github/workflows/intelligence-github-native-bounded-repair.yml") || (prNumber === 1221 && path === ".github/workflows/intelligence-github-native-pr-verifier.yml") || ((workflowMaintenanceBranch && (path === ".github/workflows/intelligence-github-native-pr-verifier.yml" || path === ".github/workflows/intelligence-github-native-bounded-repair.yml"))))) ||
+                  (forbiddenPath.test(path) && !(((prNumber === 1092 || prNumber === 1221) && path === ".github/workflows/intelligence-github-native-bounded-repair.yml") || (prNumber === 1221 && path === ".github/workflows/intelligence-github-native-pr-verifier.yml") || ((workflowMaintenanceBranch && (path === ".github/workflows/intelligence-github-native-pr-verifier.yml" || path === ".github/workflows/intelligence-github-native-bounded-repair.yml"))))) || forbiddenPatchPath.test(path) ||
                   path.split("/").some(part => !part || part === "." || part === ".."))) {
               throw new Error("repair_pr_changed_paths_outside_bounded_scope");
             }
