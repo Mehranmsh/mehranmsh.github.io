@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T19:47:01.880Z",
+  "updatedAt": "2026-12-24T19:47:38.084Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -63,35 +63,6 @@
       "finishedAt": "2026-12-24T18:00:52.027Z"
     },
     {
-      "missionId": "evolution-638e41e922a5182f",
-      "backlogId": "test_coverage_ec150b5c5339",
-      "baseSha": "65572b2cf5c5ee5040f2d5f84905757bdecb7570",
-      "targetPath": "ai-singer/test_job_store.py",
-      "objective": "Add focused tests for the observed public contracts of ai-singer/job_store.py.",
-      "evidence": "No conventionally paired test file was found for ai-singer/job_store.py",
-      "priority": "medium",
-      "status": "awaiting_merge",
-      "attempts": 0,
-      "queuedAt": "2026-12-24T19:43:35.565Z",
-      "updatedAt": "2026-12-24T19:44:37.280Z",
-      "leaseToken": null,
-      "leaseRunId": null,
-      "leaseStartedAt": null,
-      "leaseExpiresAt": null,
-      "aiRequired": false,
-      "aiQuotaConsumed": false,
-      "authoringMode": "deterministic_no_ai",
-      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1347",
-      "prNumber": 1347,
-      "prHeadSha": "2410df7d11d3f07606734a6f364b7e74924ef786",
-      "isolatedTests": {
-        "passed": 1,
-        "failed": 0
-      },
-      "proposalSha256": "14cc86541ea65b47d940fe60f2a3eda6d17b3cb5beb160b73c18d6a985a82227",
-      "finishedAt": "2026-12-24T19:44:37.280Z"
-    },
-    {
       "missionId": "evolution-363e531060c440f5",
       "backlogId": "test_coverage_f35053cd55d7",
       "baseSha": "5a567b659a6ca24d4215fc6fbab36b8a40935064",
@@ -99,9 +70,14 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/inference_runtime.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/inference_runtime.py",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-24T19:47:01.880Z"
+      "queuedAt": "2026-12-24T19:47:01.880Z",
+      "updatedAt": "2026-12-24T19:47:38.078Z",
+      "leaseToken": "d9800751-425b-44f5-a01a-dd75b1f4e6da",
+      "leaseRunId": "51650071699",
+      "leaseStartedAt": "2026-12-24T19:47:38.078Z",
+      "leaseExpiresAt": "2026-12-24T20:22:38.078Z"
     }
   ],
   "history": [
@@ -3591,6 +3567,39 @@
       "finishedAt": "2026-12-24T19:39:25Z",
       "mergedAt": "2026-12-24T19:39:25Z",
       "mergedHeadSha": "64b26489e4420fb27585d7447d7841629184b4f2",
+      "reconciliationRequired": false,
+      "lastReconcileError": null
+    },
+    {
+      "missionId": "evolution-638e41e922a5182f",
+      "backlogId": "test_coverage_ec150b5c5339",
+      "baseSha": "65572b2cf5c5ee5040f2d5f84905757bdecb7570",
+      "targetPath": "ai-singer/test_job_store.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/job_store.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/job_store.py",
+      "priority": "medium",
+      "status": "completed",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T19:43:35.565Z",
+      "updatedAt": "2026-12-24T19:47:38.078Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "aiRequired": false,
+      "aiQuotaConsumed": false,
+      "authoringMode": "deterministic_no_ai",
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1347",
+      "prNumber": 1347,
+      "prHeadSha": "2410df7d11d3f07606734a6f364b7e74924ef786",
+      "isolatedTests": {
+        "passed": 1,
+        "failed": 0
+      },
+      "proposalSha256": "14cc86541ea65b47d940fe60f2a3eda6d17b3cb5beb160b73c18d6a985a82227",
+      "finishedAt": "2026-12-24T19:46:04Z",
+      "mergedAt": "2026-12-24T19:46:04Z",
+      "mergedHeadSha": "2410df7d11d3f07606734a6f364b7e74924ef786",
       "reconciliationRequired": false,
       "lastReconcileError": null
     }
