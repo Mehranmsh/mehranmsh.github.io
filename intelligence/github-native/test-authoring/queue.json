@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T18:42:12.175Z",
+  "updatedAt": "2026-12-24T18:42:23.529Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -70,14 +70,26 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/batch_collator.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/batch_collator.py",
       "priority": "medium",
-      "status": "leased",
+      "status": "awaiting_merge",
       "attempts": 0,
       "queuedAt": "2026-12-24T18:41:37.219Z",
-      "updatedAt": "2026-12-24T18:42:12.173Z",
-      "leaseToken": "41f00a4e-f0b0-4291-92c4-0260234870fe",
-      "leaseRunId": "51644386090",
-      "leaseStartedAt": "2026-12-24T18:42:12.172Z",
-      "leaseExpiresAt": "2026-12-24T19:17:12.172Z"
+      "updatedAt": "2026-12-24T18:42:23.527Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "aiRequired": false,
+      "aiQuotaConsumed": false,
+      "authoringMode": "deterministic_no_ai",
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1315",
+      "prNumber": 1315,
+      "prHeadSha": "82f7cb557bf986ae8d35d0ddd9c62e5dbaa2e532",
+      "isolatedTests": {
+        "passed": 1,
+        "failed": 0
+      },
+      "proposalSha256": "9fa1570b4c3d3d566fdd28b94de71ad2272d8edca81e34a8dd4e7fa6b10fb0ef",
+      "finishedAt": "2026-12-24T18:42:23.527Z"
     }
   ],
   "history": [
