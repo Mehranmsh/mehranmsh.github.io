@@ -60,7 +60,8 @@ jobs:
             });
             const changedPaths = changedFiles.map(file => file.filename).sort();
             const workflowMaintenanceBranch = pr.head.ref === "intelligence/github-native-verifier-wait-smoke-check" ||
-              pr.head.ref === "intelligence/github-native-post-merge-dispatch";
+              pr.head.ref === "intelligence/github-native-post-merge-dispatch" ||
+              pr.head.ref === "intelligence/github-native-schedule-maintenance";
             const allowedRoots = [
               "scripts/", "src/", "pages/", "components/", "modules/", "social/",
               "nexus/", "ai/", "music-studio/", "studio/", "assets/js/", "assets/css/",
