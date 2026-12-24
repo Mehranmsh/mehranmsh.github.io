@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T16:01:23.303Z",
+  "updatedAt": "2026-12-24T16:02:57.740Z",
   "missions": [
     {
       "id": "evolution-5f3046c55d1ecb4c",
@@ -336,7 +336,7 @@
       "queueBaseSha": "7f1d597898f97e5b5a0b6a8161d871820bfeb923",
       "queueAttempts": 0,
       "finishedAt": "2026-12-13T12:11:03.833Z",
-      "reconciledAt": "2026-12-24T16:01:23.303Z"
+      "reconciledAt": "2026-12-24T16:02:57.740Z"
     },
     {
       "id": "evolution-d662e33766651093",
@@ -385,7 +385,7 @@
       "queueBaseSha": "8f00015d3bc0a10136cdedba3206605e7f07bcb9",
       "queueAttempts": 0,
       "finishedAt": "2026-12-13T12:29:53.759Z",
-      "reconciledAt": "2026-12-24T16:01:23.303Z"
+      "reconciledAt": "2026-12-24T16:02:57.740Z"
     },
     {
       "id": "evolution-52446e3aee7ba6ff",
@@ -434,7 +434,7 @@
       "queueBaseSha": "d449342e3eaedcbebf5e5a8bd96b151ed6986864",
       "queueAttempts": 0,
       "finishedAt": "2026-12-13T12:54:21.713Z",
-      "reconciledAt": "2026-12-24T16:01:23.303Z"
+      "reconciledAt": "2026-12-24T16:02:57.740Z"
     },
     {
       "id": "evolution-eedba8673d9dfaaf",
@@ -567,7 +567,7 @@
       "queueBaseSha": "d6962fd3de434a38b3c3a8ffb5c9eb0c27e22395",
       "queueAttempts": 0,
       "finishedAt": "2026-12-13T14:52:20.690Z",
-      "reconciledAt": "2026-12-24T16:01:23.303Z"
+      "reconciledAt": "2026-12-24T16:02:57.740Z"
     },
     {
       "id": "evolution-c866ae2881cf2152",
@@ -596,7 +596,7 @@
       "queueBaseSha": "559f01f75245b18eab8fcc3c0ec30503050f1051",
       "queueAttempts": 0,
       "finishedAt": "2026-12-13T18:09:43.007Z",
-      "reconciledAt": "2026-12-24T16:01:23.303Z"
+      "reconciledAt": "2026-12-24T16:02:57.740Z"
     },
     {
       "id": "evolution-eb8166db0890c27f",
@@ -624,7 +624,7 @@
       "queueBaseSha": "69b849257c8c5e7c0a7770d1ed3f285e3ad9bea0",
       "queueAttempts": 0,
       "finishedAt": "2026-12-13T20:53:21.848Z",
-      "reconciledAt": "2026-12-24T16:01:23.303Z"
+      "reconciledAt": "2026-12-24T16:02:57.740Z"
     },
     {
       "id": "evolution-c963e55d9695ae45",
@@ -727,7 +727,7 @@
       "queueBaseSha": "204ee45825733c18e858a2b2225ae088dd1562c6",
       "queueAttempts": 0,
       "finishedAt": "2026-12-15T10:20:40.283Z",
-      "reconciledAt": "2026-12-24T16:01:23.303Z"
+      "reconciledAt": "2026-12-24T16:02:57.740Z"
     },
     {
       "id": "evolution-d65babdb4b7c4e60",
@@ -781,7 +781,7 @@
       "queueBaseSha": "768a1a259f14bee810524a7a52c86f81332c8d0f",
       "queueAttempts": 0,
       "finishedAt": "2026-12-15T10:55:12.526Z",
-      "reconciledAt": "2026-12-24T16:01:23.303Z"
+      "reconciledAt": "2026-12-24T16:02:57.740Z"
     },
     {
       "id": "evolution-1415240aee99f760",
@@ -840,7 +840,7 @@
       "queueBaseSha": "442ce44794ed1c9bc79cc7f99d163b39a39ea0ac",
       "queueAttempts": 0,
       "finishedAt": "2026-12-15T13:05:20.501Z",
-      "reconciledAt": "2026-12-24T16:01:23.303Z"
+      "reconciledAt": "2026-12-24T16:02:57.740Z"
     },
     {
       "id": "evolution-db4d33f4e757ae31",
@@ -896,7 +896,7 @@
       "queueBaseSha": "529cf59bcabc0bfabc632ab41c4d9559fd15bf0b",
       "queueAttempts": 0,
       "finishedAt": "2026-12-15T13:06:52.579Z",
-      "reconciledAt": "2026-12-24T16:01:23.303Z"
+      "reconciledAt": "2026-12-24T16:02:57.740Z"
     },
     {
       "id": "evolution-2630527b821cca2b",
@@ -951,7 +951,7 @@
       "queueBaseSha": "2a6f2d774eea8b06ba28745b4bd972882600fccb",
       "queueAttempts": 0,
       "finishedAt": "2026-12-15T15:11:08.596Z",
-      "reconciledAt": "2026-12-24T16:01:23.303Z"
+      "reconciledAt": "2026-12-24T16:02:57.740Z"
     },
     {
       "id": "evolution-3a020b188252b0ab",
@@ -1003,7 +1003,7 @@
       "queueBaseSha": "28e5aba7cfd865c85862db34169a24a59f05411e",
       "queueAttempts": 0,
       "finishedAt": "2026-12-15T15:12:35.120Z",
-      "reconciledAt": "2026-12-24T16:01:23.303Z"
+      "reconciledAt": "2026-12-24T16:02:57.740Z"
     },
     {
       "id": "evolution-a761b3ac1309f9bb",
@@ -1123,7 +1123,7 @@
       "queueBaseSha": "fb26207ceef56a116a97e8145f56b361de46d984",
       "queueAttempts": 0,
       "finishedAt": "2026-12-18T01:01:34.879Z",
-      "reconciledAt": "2026-12-24T16:01:23.303Z"
+      "reconciledAt": "2026-12-24T16:02:57.740Z"
     },
     {
       "id": "evolution-c036253ab5da3017",
@@ -1176,7 +1176,7 @@
       "queueBaseSha": "89841423a41f2aa08069e8ce8ce302700bf32635",
       "queueAttempts": 0,
       "finishedAt": "2026-12-16T23:36:01.394Z",
-      "reconciledAt": "2026-12-24T16:01:23.303Z"
+      "reconciledAt": "2026-12-24T16:02:57.740Z"
     },
     {
       "id": "evolution-da1651e257c0fad1",
@@ -1262,7 +1262,7 @@
       "queueBaseSha": "541236d3cd41447bc62be60e20d45b79f9940b09",
       "queueAttempts": 0,
       "finishedAt": "2026-12-16T23:37:07.469Z",
-      "reconciledAt": "2026-12-24T16:01:23.303Z"
+      "reconciledAt": "2026-12-24T16:02:57.740Z"
     },
     {
       "id": "evolution-62f7928868b81588",
@@ -1541,7 +1541,7 @@
       "queueUpdatedAt": "2026-12-20T23:27:42.578Z",
       "queueBaseSha": "1f9681b50818e9e1bfe456bcd562bdcf3c5fa54a",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "generated_test_contract_invalid",
       "queueLastDiagnostics": {
         "stage": "generated_test_contract"
@@ -1616,7 +1616,7 @@
       "queueUpdatedAt": "2026-12-20T23:54:18.908Z",
       "queueBaseSha": "0d249ac43e6c2d7aff8e357dd9415cfdfa0612e2",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "model_output_not_json",
       "queueLastDiagnostics": {
         "stage": "model_response_format_retry",
@@ -1669,7 +1669,7 @@
       "queueUpdatedAt": "2026-12-21T00:07:39.362Z",
       "queueBaseSha": "c284afdd5779980d46efd22bed0b2160a27bfdb0",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "generated_test_contract_invalid",
       "queueLastDiagnostics": {
         "stage": "generated_test_contract",
@@ -1721,7 +1721,7 @@
       "queueUpdatedAt": "2026-12-21T00:18:16.416Z",
       "queueBaseSha": "d9cebacd72897a44869b3d5fcbab772798628322",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "model_output_not_json",
       "queueLastDiagnostics": {
         "stage": "model_response_extraction",
@@ -1753,7 +1753,7 @@
       "queueUpdatedAt": "2026-12-21T00:35:22.166Z",
       "queueBaseSha": "a88ccc7e909ff9ee1787120f9f2f3d72ebae9eac",
       "queueAttempts": 1,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "private_artifact_store_failed",
       "queueLastDiagnostics": {
         "code": "artifact_write_failed"
@@ -1781,7 +1781,7 @@
       "queueUpdatedAt": "2026-12-21T00:36:56.276Z",
       "queueBaseSha": "a7ce69e000f0dd9817dde2063ce9a1846df57c07",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "isolated_test_suite_failed",
       "queueLastDiagnostics": {
         "exitCode": 1,
@@ -1833,7 +1833,7 @@
       "queueUpdatedAt": "2026-12-21T01:05:55.345Z",
       "queueBaseSha": "9d964cce16caf7b765a83b666b45effa35b5e842",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "isolated_test_suite_failed",
       "queueLastDiagnostics": {
         "exitCode": 1,
@@ -1908,7 +1908,7 @@
       "queueUpdatedAt": "2026-12-21T01:21:56.049Z",
       "queueBaseSha": "cfdadf7d1f0e15cdb124130a1ae8060970777054",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "isolated_test_suite_failed",
       "queueLastDiagnostics": {
         "exitCode": 1,
@@ -1960,7 +1960,7 @@
       "queueUpdatedAt": "2026-12-21T12:33:03.713Z",
       "queueBaseSha": "ad39387c711b1cee95c252a3bba27df4fe236b67",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "generated_test_contract_invalid",
       "queueLastDiagnostics": {
         "stage": "generated_test_contract",
@@ -1988,7 +1988,7 @@
       "queueUpdatedAt": "2026-12-21T12:40:14.158Z",
       "queueBaseSha": "cb07ddacd581a4bf14374778c999b22eedcb04c1",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "isolated_test_suite_failed",
       "queueLastDiagnostics": {
         "exitCode": 1,
@@ -2040,7 +2040,7 @@
       "queueUpdatedAt": "2026-12-21T12:46:29.325Z",
       "queueBaseSha": "defd8003dd612e047453641355a6c0ff3cab13a6",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "generated_test_contract_invalid",
       "queueLastDiagnostics": {
         "stage": "generated_test_contract",
@@ -2068,7 +2068,7 @@
       "queueUpdatedAt": "2026-12-21T13:06:14.773Z",
       "queueBaseSha": "8964f690191f0f3aba51b1f26122fcd359737e05",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "new_test_file_must_be_additive_from_line_one",
       "queueLastDiagnostics": {
         "stage": "generated_diff_validation",
@@ -2108,7 +2108,7 @@
       "queueUpdatedAt": "2026-12-21T13:26:05.950Z",
       "queueBaseSha": "cfd4d1a3fa60ad9416543732db7077834b7c6cd1",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "generated_test_contract_invalid",
       "queueLastDiagnostics": {
         "stage": "generated_test_contract",
@@ -2136,7 +2136,7 @@
       "queueUpdatedAt": "2026-12-21T14:34:12.806Z",
       "queueBaseSha": "7e155d773817fff2d673777ee01cd3ddbc1517c7",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "generated_test_contract_invalid",
       "queueLastDiagnostics": {
         "stage": "generated_test_contract",
@@ -2164,7 +2164,7 @@
       "queueUpdatedAt": "2026-12-21T14:42:16.044Z",
       "queueBaseSha": "ddd87323dfec87b74439ccb38aefe414b80e9d00",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "isolated_test_suite_failed",
       "queueLastDiagnostics": {
         "exitCode": 1,
@@ -2216,7 +2216,7 @@
       "queueUpdatedAt": "2026-12-21T15:13:56.817Z",
       "queueBaseSha": "51137ecc3e87af7705c6e523dff3dbe468cf7e8d",
       "queueAttempts": 1,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "stale_mission_base_sha",
       "queueLastDiagnostics": {
         "stage": "patch_generation_provider",
@@ -2401,7 +2401,7 @@
       "queueUpdatedAt": "2026-12-21T19:19:54.085Z",
       "queueBaseSha": "522f631dd56b4e6f810ea3eb4bd4bd4ef1f795ad",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "isolated_test_suite_failed",
       "queueLastDiagnostics": {
         "exitCode": 1,
@@ -2453,7 +2453,7 @@
       "queueUpdatedAt": "2026-12-21T19:27:14.860Z",
       "queueBaseSha": "c94f977d9d13276894288da96d937112ae8022e6",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "generated_test_contract_invalid",
       "queueLastDiagnostics": {
         "stage": "generated_test_contract",
@@ -2481,7 +2481,7 @@
       "queueUpdatedAt": "2026-12-21T21:37:43.918Z",
       "queueBaseSha": "469a9e5de7b8a7b58182c7fa30dc9793328cc312",
       "queueAttempts": 1,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "test_authoring_pr_creation_deferred",
       "queueLastDiagnostics": {
         "exitCode": 1,
@@ -2513,7 +2513,7 @@
       "queueUpdatedAt": "2026-12-21T21:39:20.743Z",
       "queueBaseSha": "67b7a2127a0fc1424ac3d0ca3c7b8716c73a6b22",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "isolated_test_suite_failed",
       "queueLastDiagnostics": {
         "exitCode": 1,
@@ -2565,7 +2565,7 @@
       "queueUpdatedAt": "2026-12-21T21:44:32.186Z",
       "queueBaseSha": "cbfefe100aae8aab707aa9a9b27039722af8b5d2",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "patch_encoding_invalid",
       "queueLastDiagnostics": {
         "stage": "generated_diff_validation",
@@ -2663,7 +2663,7 @@
       "queueUpdatedAt": "2026-12-21T23:09:22.571Z",
       "queueBaseSha": "e7baddcdd7e14f39f569de834cf75f4ad6d4e5c8",
       "queueAttempts": 1,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "stale_mission_base_sha",
       "queueLastDiagnostics": {
         "exitCode": 1,
@@ -2883,7 +2883,7 @@
       "queueUpdatedAt": "2026-12-22T13:43:03.038Z",
       "queueBaseSha": "fd4b18f449d83af5111bcfae2c95ba78cb0354ba",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "generated_test_contract_invalid",
       "queueLastDiagnostics": {
         "stage": "generated_test_contract",
@@ -2911,7 +2911,7 @@
       "queueUpdatedAt": "2026-12-22T13:49:00.497Z",
       "queueBaseSha": "bd1a9d2392f904ab8d50b57891ebce5fd4f2b603",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "generated_test_contract_invalid",
       "queueLastDiagnostics": {
         "stage": "generated_test_contract",
@@ -2939,7 +2939,7 @@
       "queueUpdatedAt": "2026-12-22T13:55:50.967Z",
       "queueBaseSha": "8f700f9dce9ca1236b0873bc4c9d96e3b3f4fbfa",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "generated_test_contract_invalid",
       "queueLastDiagnostics": {
         "stage": "generated_test_contract",
@@ -2991,7 +2991,7 @@
       "queueUpdatedAt": "2026-12-22T14:08:41.456Z",
       "queueBaseSha": "38668be858f12c05a279ab98bfefc353ce56f4c6",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "isolated_test_suite_failed",
       "queueLastDiagnostics": {
         "exitCode": 1,
@@ -3043,7 +3043,7 @@
       "queueUpdatedAt": "2026-12-22T15:51:32.326Z",
       "queueBaseSha": "a1962236c143e79d437cb0be58879e2af57f7655",
       "queueAttempts": 1,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "test_authoring_pr_creation_deferred",
       "queueLastDiagnostics": {
         "exitCode": 1,
@@ -3076,7 +3076,7 @@
       "queueUpdatedAt": "2026-12-22T16:03:08.144Z",
       "queueBaseSha": "b0dfb6d976a6949c7ddd9be3ee19e8ddc8b10812",
       "queueAttempts": 1,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "test_authoring_pr_creation_deferred",
       "queueLastDiagnostics": {
         "exitCode": 1,
@@ -3108,7 +3108,7 @@
       "queueUpdatedAt": "2026-12-22T16:07:02.104Z",
       "queueBaseSha": "5de28a0aa51858a6e76bcebb8d7befe5aef2a68c",
       "queueAttempts": 1,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "test_authoring_pr_creation_deferred",
       "queueLastDiagnostics": {
         "exitCode": 1,
@@ -3206,7 +3206,7 @@
       "queueUpdatedAt": "2026-12-22T16:34:35.397Z",
       "queueBaseSha": "f41b22dd21bc3cad3e18de77cd291e42f261210d",
       "queueAttempts": 1,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "test_authoring_pr_creation_deferred",
       "queueLastDiagnostics": {
         "exitCode": 1,
@@ -3238,7 +3238,7 @@
       "queueUpdatedAt": "2026-12-22T17:57:34.867Z",
       "queueBaseSha": "a828addd0088476ccaa666db87d445efbe1e22e4",
       "queueAttempts": 2,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "orphan_recovery_pr_creation_deferred",
       "queueLastDiagnostics": {
         "exitCode": 1,
@@ -3321,7 +3321,7 @@
       "queueUpdatedAt": "2026-12-23T16:02:13.561Z",
       "queueBaseSha": "ed4d5fad916ce4284d60c605b3116a7cf11fa540",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "generated_test_contract_invalid",
       "queueLastDiagnostics": {
         "stage": "generated_test_contract",
@@ -3349,7 +3349,7 @@
       "queueUpdatedAt": "2026-12-23T16:46:24.591Z",
       "queueBaseSha": "e2a33e6f57c18fb397acc55ff8141e39470fa542",
       "queueAttempts": 1,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "test_authoring_pr_creation_deferred",
       "queueLastDiagnostics": {
         "exitCode": 1,
@@ -3382,7 +3382,7 @@
       "queueUpdatedAt": "2026-12-23T17:02:23.559Z",
       "queueBaseSha": "4ebd0cd8f8ce3783421ec11cb57f5e135bf1f820",
       "queueAttempts": 1,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "test_authoring_pr_creation_deferred",
       "queueLastDiagnostics": {
         "exitCode": 1,
@@ -3415,7 +3415,7 @@
       "queueUpdatedAt": "2026-12-23T17:12:34.131Z",
       "queueBaseSha": "769ec30ad475dadc2abe7871d20a988396ab7172",
       "queueAttempts": 1,
-      "reconciledAt": "2026-12-24T16:01:23.303Z",
+      "reconciledAt": "2026-12-24T16:02:57.740Z",
       "queueLastError": "test_authoring_pr_creation_deferred",
       "queueLastDiagnostics": {
         "exitCode": 1,
