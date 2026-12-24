@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T19:11:31.781Z",
+  "updatedAt": "2026-12-24T19:12:29.249Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -61,47 +61,6 @@
       },
       "proposalSha256": "e794720f7b9f8e8ba37b872d650fd85e0d8529f49fe2ad60ab3e4cb93c445524",
       "finishedAt": "2026-12-24T18:00:52.027Z"
-    },
-    {
-      "missionId": "evolution-07057203e28e2199",
-      "backlogId": "test_coverage_ba7c8ea9e6b6",
-      "baseSha": "16ad384e6fe5254bd662cc589e81e37b07ffb96d",
-      "targetPath": "ai-singer/test_model_comparison.py",
-      "objective": "Add focused tests for the observed public contracts of ai-singer/model_comparison.py.",
-      "evidence": "No conventionally paired test file was found for ai-singer/model_comparison.py",
-      "priority": "medium",
-      "status": "awaiting_merge",
-      "attempts": 0,
-      "queuedAt": "2026-12-24T19:08:22.854Z",
-      "updatedAt": "2026-12-24T19:09:32.987Z",
-      "leaseToken": null,
-      "leaseRunId": null,
-      "leaseStartedAt": null,
-      "leaseExpiresAt": null,
-      "aiRequired": false,
-      "aiQuotaConsumed": false,
-      "authoringMode": "deterministic_no_ai",
-      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1330",
-      "prNumber": 1330,
-      "prHeadSha": "e4c360b539b4eb325b43ce85892edc987c1a79e1",
-      "isolatedTests": {
-        "passed": 1,
-        "failed": 0
-      },
-      "proposalSha256": "14b868f95d3277c9462c43423ceff11ca6cfd094cf3221033605922b58837f08",
-      "finishedAt": "2026-12-24T19:09:32.986Z"
-    },
-    {
-      "missionId": "evolution-cb2d07c0e07c8cf2",
-      "backlogId": "test_coverage_bdd0799f94db",
-      "baseSha": "6ba9c4aa32529f8f4a6667ceb7da79e3f228f662",
-      "targetPath": "ai-singer/test_studio_dataset_export.py",
-      "objective": "Add focused tests for the observed public contracts of ai-singer/studio_dataset_export.py.",
-      "evidence": "No conventionally paired test file was found for ai-singer/studio_dataset_export.py",
-      "priority": "medium",
-      "status": "queued",
-      "attempts": 0,
-      "queuedAt": "2026-12-24T19:11:31.781Z"
     }
   ],
   "history": [
@@ -3350,6 +3309,54 @@
       "mergedHeadSha": "1ce824811004062d94e214d605db1789262a812a",
       "reconciliationRequired": false,
       "lastReconcileError": null
+    },
+    {
+      "missionId": "evolution-07057203e28e2199",
+      "backlogId": "test_coverage_ba7c8ea9e6b6",
+      "baseSha": "16ad384e6fe5254bd662cc589e81e37b07ffb96d",
+      "targetPath": "ai-singer/test_model_comparison.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/model_comparison.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/model_comparison.py",
+      "priority": "medium",
+      "status": "completed",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T19:08:22.854Z",
+      "updatedAt": "2026-12-24T19:12:29.246Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "aiRequired": false,
+      "aiQuotaConsumed": false,
+      "authoringMode": "deterministic_no_ai",
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1330",
+      "prNumber": 1330,
+      "prHeadSha": "e4c360b539b4eb325b43ce85892edc987c1a79e1",
+      "isolatedTests": {
+        "passed": 1,
+        "failed": 0
+      },
+      "proposalSha256": "14b868f95d3277c9462c43423ceff11ca6cfd094cf3221033605922b58837f08",
+      "finishedAt": "2026-12-24T19:10:59Z",
+      "mergedAt": "2026-12-24T19:10:59Z",
+      "mergedHeadSha": "e4c360b539b4eb325b43ce85892edc987c1a79e1",
+      "reconciliationRequired": false,
+      "lastReconcileError": null
+    },
+    {
+      "missionId": "evolution-cb2d07c0e07c8cf2",
+      "backlogId": "test_coverage_bdd0799f94db",
+      "baseSha": "6ba9c4aa32529f8f4a6667ceb7da79e3f228f662",
+      "targetPath": "ai-singer/test_studio_dataset_export.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/studio_dataset_export.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/studio_dataset_export.py",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T19:11:31.781Z",
+      "lastError": "stale_mission_base_sha",
+      "updatedAt": "2026-12-24T19:12:29.246Z",
+      "finishedAt": "2026-12-24T19:12:29.246Z"
     }
   ]
 }
