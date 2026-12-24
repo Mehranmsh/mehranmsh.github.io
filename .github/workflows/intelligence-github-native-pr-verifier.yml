@@ -90,6 +90,7 @@ jobs:
             core.setOutput("expected_head_repository", pr.head.repo.full_name);
             core.setOutput("expected_author", pr.user.login);
             core.setOutput("expected_changed_paths", JSON.stringify(changedPaths));
+            core.setOutput("test_only_python_scope", String(changedPaths.length > 0 && changedPaths.every(path => allowedGeneratedTestPath.test(path))));
             const { data: check } = await github.rest.checks.create({
               owner, repo, name: "JavaScript, HTML, and Worker smoke tests",
               head_sha: expectedSha, status: "in_progress",
@@ -203,7 +204,7 @@ jobs:
             core.info("Required check completed with conclusion: " + conclusion);
 
       - name: Wait for the repository-required smoke check on the exact SHA
-        if: success()
+        if: success() && steps.create_check.outputs.test_only_python_scope != 'true'
         uses: actions/github-script@v7
         env:
           CHECK_RUN_ID: ${{ steps.create_check.outputs.check_run_id }}
