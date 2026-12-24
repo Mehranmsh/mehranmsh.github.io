@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T16:39:33.861Z",
-  "missions": [
-    {
-      "missionId": "evolution-5ab71abb7b7a1af9",
-      "backlogId": "test_coverage_086647eb58c4",
-      "baseSha": "c50fa374561a89ae4380003061a1fed1fb10184c",
-      "targetPath": "ai-singer/test_dataset_audit.py",
-      "objective": "Add focused tests for the observed public contracts of ai-singer/dataset_audit.py.",
-      "evidence": "No conventionally paired test file was found for ai-singer/dataset_audit.py",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-24T16:38:56.045Z",
-      "updatedAt": "2026-12-24T16:39:33.858Z",
-      "leaseToken": "90a8d8c8-6f41-4305-885e-4e0e9b31cd53",
-      "leaseRunId": "51626507896",
-      "leaseStartedAt": "2026-12-24T16:39:33.857Z",
-      "leaseExpiresAt": "2026-12-24T17:14:33.857Z"
-    }
-  ],
+  "updatedAt": "2026-12-24T16:39:43.843Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -2362,6 +2344,41 @@
       "leaseExpiresAt": null,
       "lastError": "test_authoring_source_mapping_invalid",
       "finishedAt": "2026-12-24T16:31:06.658Z"
+    },
+    {
+      "missionId": "evolution-5ab71abb7b7a1af9",
+      "backlogId": "test_coverage_086647eb58c4",
+      "baseSha": "c50fa374561a89ae4380003061a1fed1fb10184c",
+      "targetPath": "ai-singer/test_dataset_audit.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/dataset_audit.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/dataset_audit.py",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T16:38:56.045Z",
+      "updatedAt": "2026-12-24T16:39:43.841Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "intelligence_ai_operation_not_complex",
+      "lastDiagnostics": {
+        "stage": "patch_generation_provider",
+        "providerAttempts": [
+          {
+            "provider": "policy",
+            "reason": "non_complex_operation_blocked",
+            "stage": "unknown",
+            "status": null,
+            "errorName": "",
+            "errorCode": "",
+            "errorMessage": "",
+            "causeName": "",
+            "causeMessage": ""
+          }
+        ]
+      },
+      "finishedAt": "2026-12-24T16:39:43.841Z"
     }
   ]
 }
