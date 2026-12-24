@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "id": "evolution-ea160815da43f1a2",
+  "backlog_id": "test_coverage_c8c6e3d941c7",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-24T19:18:50.340Z",
+  "base_sha": "f444ee7c65a88a4b98176e3aa3f0e2786e1791d4",
+  "objective": "Add focused tests for the observed public contracts of ai-singer/model_artifact.py.",
+  "mode": "bounded_test_authoring",
+  "ai_required": false,
+  "d1_required": false,
+  "ai_correction_version": "failure-evidence-v2",
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "ai-singer/model_artifact.py",
+    "test_target_path": "ai-singer/test_model_artifact.py",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "awaiting_merge",
+  "ai_quota_consumed": false,
+  "authoring_mode": "deterministic_no_ai_static_contract",
+  "outcome": {
+    "success": true,
+    "proposal_created": true,
+    "mission_id": "evolution-ea160815da43f1a2",
+    "backlog_id": "test_coverage_c8c6e3d941c7",
+    "mode": "github_native_deterministic_test_authoring",
+    "d1_required": false,
+    "ai_required": false,
+    "ai_quota_consumed": false,
+    "authoring_mode": "deterministic_no_ai_static_contract",
+    "lane": "test_authoring",
+    "source_path": "ai-singer/model_artifact.py",
+    "target_path": "ai-singer/test_model_artifact.py",
+    "base_sha": "f444ee7c65a88a4b98176e3aa3f0e2786e1791d4",
+    "pr_url": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1336",
+    "test_file_imports_added": [],
+    "test_file_assert_import_corrected": false,
+    "pr_number": 1336,
+    "isolated_tests": {
+      "passed": 1,
+      "failed": 0
+    },
+    "auto_merge_queued": false,
+    "repair_merged": false,
+    "run_id": "51647755226",
+    "started_at": "2026-12-24T19:19:16.898Z",
+    "finished_at": "2026-12-24T19:19:23.831Z"
+  }
+}
