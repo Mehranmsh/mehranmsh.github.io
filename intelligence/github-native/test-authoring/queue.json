@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T18:36:29.884Z",
+  "updatedAt": "2026-12-24T18:37:04.160Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -70,9 +70,14 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/server.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/server.py",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-24T18:36:29.884Z"
+      "queuedAt": "2026-12-24T18:36:29.884Z",
+      "updatedAt": "2026-12-24T18:37:04.158Z",
+      "leaseToken": "23f15518-0be4-4889-bf9c-33e8777f057c",
+      "leaseRunId": "51643910883",
+      "leaseStartedAt": "2026-12-24T18:37:04.158Z",
+      "leaseExpiresAt": "2026-12-24T19:12:04.158Z"
     }
   ],
   "history": [
