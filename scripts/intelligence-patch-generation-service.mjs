@@ -341,7 +341,7 @@ export function inspectGeneratedDiffShape(diff, targetPath = "scripts/intelligen
 
 
 export function testAuthoringSourcePathCandidates(targetPath) {
-  if (typeof targetPath !== "string" || !/^(?:scripts|ai-singer|engine)\\//.test(targetPath)) return [];
+  if (typeof targetPath !== "string" || !/^(?:scripts|ai-singer|engine)\//.test(targetPath)) return [];
   const directory = targetPath.slice(0, targetPath.lastIndexOf("/") + 1);
   const filename = targetPath.slice(targetPath.lastIndexOf("/") + 1);
   for (const extension of [".mjs", ".cjs", ".js"]) {
