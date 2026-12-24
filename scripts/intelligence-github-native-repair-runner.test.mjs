@@ -1143,7 +1143,7 @@ test("awaiting-merge reconciliation completes only after GitHub confirms merge",
     writeFileSync("intelligence/github-native/awaiting_merge/mission.json", JSON.stringify(mission));
     const result = reconcileAwaitingMergeMissions({ lookupPullRequest: () => ({ state: "MERGED", merged: true, mergedAt: "2026-12-09T20:00:00Z",
       headRefOid: identity.branch_commit_sha, headRefName: identity.branch, baseRefName: "main", headRepository: { nameWithOwner: identity.head_repository }, files: [{ path: "scripts/fix.js" }] }) });
-    assert.deepEqual(result, { checked: 1, completed: 1, failed: 0, still_open: 0, unavailable: 0 });
+    assert.deepEqual(result, { checked: 1, completed: 1, failed: 0, still_open: 0, deferred_test_authoring: 0, unavailable: 0 });
     const saved = JSON.parse(readFileSync("intelligence/github-native/completed/mission.json", "utf8"));
     assert.equal(saved.status, "completed");
     assert.equal(saved.outcome.repair_merged, true);
@@ -1166,7 +1166,7 @@ test("open PRs and unavailable GitHub lookups remain awaiting merge", () => {
         headRefOid: identity.branch_commit_sha, headRefName: identity.branch, baseRefName: "main", headRepository: { nameWithOwner: identity.head_repository }, files: [{ path: "scripts/open.js" }] };
       throw new Error("temporary api failure");
     } });
-    assert.deepEqual(result, { checked: 1, completed: 0, failed: 0, still_open: 1, unavailable: 1 });
+    assert.deepEqual(result, { checked: 1, completed: 0, failed: 0, still_open: 1, deferred_test_authoring: 0, unavailable: 1 });
     assert.deepEqual(readdirSync("intelligence/github-native/awaiting_merge").sort(), ["open.json", "unavailable.json"]);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
@@ -1710,4 +1710,33 @@ test("continues the durable repair queue after terminal failures but not deferre
   assert.equal(shouldContinueGithubNativeRepairQueue({
     completedCount: 1, maxMissions: 1, hasQueued: false
   }), false);
+});
+
+
+test("test-authoring PRs remain pending merge without entering repair reconciliation", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-merge-authoring-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) {
+      mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    }
+    writeFileSync("intelligence/github-native/awaiting_merge/authoring.json", JSON.stringify({
+      id: "evolution-authoring", source: "github_native_self_evolution_test_authoring",
+      mode: "bounded_test_authoring", status: "awaiting_merge",
+      scope: { lane: "test_authoring", test_target_path: "ai-singer/test_example.py" },
+      outcome: { pr_number: 1283, target_path: "ai-singer/test_example.py", base_sha: "a".repeat(40) }
+    }));
+    const result = reconcileAwaitingMergeMissions({
+      lookupPullRequest: () => { throw new Error("test-authoring PR must not use repair provenance lookup"); }
+    });
+    assert.deepEqual(result, {
+      checked: 0, completed: 0, failed: 0, still_open: 0,
+      deferred_test_authoring: 1, unavailable: 0
+    });
+    assert.equal(existsSync("intelligence/github-native/awaiting_merge/authoring.json"), true);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
 });
