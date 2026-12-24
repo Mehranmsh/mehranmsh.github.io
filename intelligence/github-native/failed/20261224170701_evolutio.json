@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "id": "evolution-29873e7341db9bb6",
+  "backlog_id": "test_coverage_0c2ee0bc4c3b",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-24T17:07:01.189Z",
+  "base_sha": "8f021d2949d6ba5c3b65f48ac4126c72a63ff05c",
+  "objective": "Add focused tests for the observed public contracts of ai-singer/waveform_decoder.py.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_correction_version": "failure-evidence-v2",
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "ai-singer/waveform_decoder.py",
+    "test_target_path": "ai-singer/test_waveform_decoder.py",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "ai_syntax_correction_used": true,
+  "ai_correction_used": true,
+  "ai_request_attempt": 1,
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-29873e7341db9bb6",
+    "backlog_id": "test_coverage_0c2ee0bc4c3b",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "isolated_new_test_not_verified_pass:syntax",
+    "failure_evidence": {
+      "exitCode": 1,
+      "spawnError": null,
+      "valid": true,
+      "passed": false,
+      "summary": {
+        "total": 1,
+        "passed": 0,
+        "failed": 1
+      },
+      "failureClass": "syntax",
+      "failedTests": [
+        "Python unittest target"
+      ],
+      "stderrTail": "",
+      "stdoutTail": "Traceback (most recent call last):\n  File \"<string>\", line 7, in <module>\n    spec.loader.exec_module(module)\n    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^\n  File \"<frozen importlib._bootstrap_external>\", line 759, in exec_module\n  File \"<frozen importlib._bootstrap_external>\", line 897, in get_code\n  File \"<frozen importlib._bootstrap_external>\", line 827, in source_to_code\n  File \"<frozen importlib._bootstrap>\", line 496, in _call_with_frames_removed\n  File \"/workspace/ai-singer/test_waveform_decoder.py\", line 1\n    import test from 'node:test';\n                ^^^^\nSyntaxError: invalid syntax\nTAP version 13\n1..1\nnot ok 1 - Python unittest target\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 0\n"
+    },
+    "started_at": "2026-12-24T17:07:16.258Z",
+    "finished_at": "2026-12-24T17:07:43.000Z"
+  }
+}
