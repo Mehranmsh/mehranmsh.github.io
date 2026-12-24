@@ -161,7 +161,7 @@ export function isAllowedTestAuthoringTarget(path) {
 
 export function isAllowedTestAuthoringSource(path) {
   return typeof path === "string" && /^(?:scripts|ai-singer|engine)\//.test(path) &&
-    isAllowedInspectionPath(path) && !isTestSourcePath(path) && isAllowedPatchPath(path);
+    isAllowedInspectionPath(path) && !isTestSourcePath(path);
 }
 
 export function isAllowedInspectionPath(path) {
