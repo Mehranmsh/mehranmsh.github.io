@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T19:56:32.110Z",
+  "updatedAt": "2026-12-24T19:57:18.302Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -70,9 +70,14 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/pitch_targets.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/pitch_targets.py",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-24T19:56:32.110Z"
+      "queuedAt": "2026-12-24T19:56:32.110Z",
+      "updatedAt": "2026-12-24T19:57:18.299Z",
+      "leaseToken": "31556cc7-97f0-44a7-b2e4-3e998148761b",
+      "leaseRunId": "51650929013",
+      "leaseStartedAt": "2026-12-24T19:57:18.299Z",
+      "leaseExpiresAt": "2026-12-24T20:32:18.299Z"
     }
   ],
   "history": [
