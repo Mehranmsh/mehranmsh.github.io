@@ -457,12 +457,10 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
   if (taskId && !ID.test(taskId)) throw new TypeError("invalid_task_identity");
   for (const path of taskFiles("queued")) {
     const task = readJson(path);
-    // A workflow that just enqueued a diagnostic must claim that exact task.
-    // Never substitute an older queued result: the tick would bind it to the
-    // current diagnosis and reject the provenance, stalling repair intake.
-    if (taskId && task.id !== taskId) continue;
-    // Retire stale-base work before claiming a task. Otherwise one obsolete
-    // task consumes an entire scheduled executor run and delays fresh diagnosis.
+    // Retire stale-base work before applying the preferred-task filter.
+    // Otherwise exact-task claims leave every unrelated stale task queued forever.
+    // A workflow that just enqueued a diagnostic must still claim that exact task:
+    // never substitute an older, same-base result with different provenance.
     if (SHA.test(baseSha) && task.base_sha !== baseSha) {
       const terminalRecords = ["completed", "failed"]
         .map(status => ({ status, path: join(dir(status), task.id + ".json") }))
@@ -496,6 +494,8 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
       if (existsSync(path)) unlinkSync(path);
       continue;
     }
+    // Same-base tasks that are not the requested diagnostic remain untouched.
+    if (taskId && task.id !== taskId) continue;
     const validation = validateGithubNativeTask(task);
     if (!validation.valid) {
       const terminalRecords = ["completed", "failed"]
