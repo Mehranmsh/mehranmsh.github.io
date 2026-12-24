@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T19:01:24.499Z",
+  "updatedAt": "2026-12-24T19:02:12.952Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -61,6 +61,18 @@
       },
       "proposalSha256": "e794720f7b9f8e8ba37b872d650fd85e0d8529f49fe2ad60ab3e4cb93c445524",
       "finishedAt": "2026-12-24T18:00:52.027Z"
+    },
+    {
+      "missionId": "evolution-049b2b15cec6d096",
+      "backlogId": "test_coverage_a9483e8036b2",
+      "baseSha": "ff5dbcab21a647122514b1f163c3c629b996f23e",
+      "targetPath": "engine/test_preflight.py",
+      "objective": "Add focused tests for the observed public contracts of engine/preflight.py.",
+      "evidence": "No conventionally paired test file was found for engine/preflight.py",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T19:02:12.952Z"
     }
   ],
   "history": [
