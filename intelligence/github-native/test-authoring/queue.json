@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T16:30:20.190Z",
+  "updatedAt": "2026-12-24T16:30:57.456Z",
   "missions": [
     {
       "missionId": "evolution-5c3a2265eafa2bfd",
@@ -10,9 +10,14 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/dataset_audit.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/dataset_audit.py",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-24T16:30:20.190Z"
+      "queuedAt": "2026-12-24T16:30:20.190Z",
+      "updatedAt": "2026-12-24T16:30:57.453Z",
+      "leaseToken": "bbfe370e-4da3-450b-9053-f721bea260c9",
+      "leaseRunId": "51625078476",
+      "leaseStartedAt": "2026-12-24T16:30:57.453Z",
+      "leaseExpiresAt": "2026-12-24T17:05:57.453Z"
     }
   ],
   "history": [
