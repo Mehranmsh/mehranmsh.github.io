@@ -55,6 +55,31 @@ function testTargetPathForSource(sourcePath) {
 }
 
 
+export function buildIsolatedPythonTestCommand(targetPath) {
+  if (typeof targetPath !== "string" ||
+      !isAllowedTestAuthoringTarget(targetPath) ||
+      !targetPath.endsWith(".py")) return null;
+  const loader = [
+    "import importlib.util, pathlib, sys, unittest",
+    "path = sys.argv[1]",
+    "sys.path.insert(0, str(pathlib.Path(path).resolve().parent))",
+    "spec = importlib.util.spec_from_file_location(\"mehran_test_module\", path)",
+    "if spec is None or spec.loader is None: raise SystemExit(\"test_module_load_failed\")",
+    "module = importlib.util.module_from_spec(spec)",
+    "spec.loader.exec_module(module)",
+    "suite = unittest.defaultTestLoader.loadTestsFromModule(module)",
+    "count = suite.countTestCases()",
+    "if count < 1: raise SystemExit(\"no_python_tests_discovered\")",
+    "result = unittest.TextTestRunner(verbosity=2).run(suite)",
+    "raise SystemExit(0 if result.wasSuccessful() else 1)"
+  ].join("; ");
+  return "python3 -c '" + loader + "' " + JSON.stringify(targetPath) +
+    " >/tmp/python-test.log 2>&1; status=$?; cat /tmp/python-test.log; " +
+    "if [ $status -eq 0 ] && grep -Eq 'Ran [1-9][0-9]* tests?' /tmp/python-test.log; then " +
+    "printf 'TAP version 13\\n1..1\\nok 1 - Python unittest target\\n# tests 1\\n# suites 0\\n# pass 1\\n# fail 0\\n# cancelled 0\\n# skipped 0\\n# todo 0\\n# duration_ms 0\\n'; " +
+    "else printf 'TAP version 13\\n1..1\\nnot ok 1 - Python unittest target\\n# tests 1\\n# suites 0\\n# pass 0\\n# fail 1\\n# cancelled 0\\n# skipped 0\\n# todo 0\\n# duration_ms 0\\n'; exit 1; fi";
+}
+
 export function buildDeterministicPythonStaticContractTest({ sourceContent, sourcePath, targetPath } = {}) {
   if (typeof sourceContent !== "string" || Buffer.byteLength(sourceContent, "utf8") > MAX_TEST_AUTHORING_SOURCE_BYTES ||
       !isAllowedTestAuthoringSource(sourcePath) || !isAllowedTestAuthoringTarget(targetPath) ||
@@ -543,12 +568,10 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
 
     const isPythonTest = targetPath.endsWith(".py");
     const testCommand = isPythonTest
-      ? "python3 -m unittest discover -s " + JSON.stringify(targetPath.slice(0, targetPath.lastIndexOf("/"))) + " -p " + JSON.stringify(targetPath.slice(targetPath.lastIndexOf("/") + 1)) +
-        " -v >/tmp/python-test.log 2>&1; status=$?; cat /tmp/python-test.log; " +
-        "if [ $status -eq 0 ] && grep -Eq 'Ran [1-9][0-9]* tests?' /tmp/python-test.log; then " +
-        "printf 'TAP version 13\n1..1\nok 1 - Python unittest target\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 0\n'; " +
-        "else printf 'TAP version 13\n1..1\nnot ok 1 - Python unittest target\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 0\n'; exit 1; fi"
+      ? buildIsolatedPythonTestCommand(targetPath)
       : "node --check worker.js && node --check " + targetPath + " && node --test --test-reporter=tap " + targetPath;
+    if (typeof testCommand !== "string" || !testCommand) throw new Error("python_test_command_invalid");
+
     const dockerArgs = [
       "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
       "--env", "GIT_CONFIG_COUNT=1", "--env", "GIT_CONFIG_KEY_0=safe.directory", "--env", "GIT_CONFIG_VALUE_0=/workspace",
