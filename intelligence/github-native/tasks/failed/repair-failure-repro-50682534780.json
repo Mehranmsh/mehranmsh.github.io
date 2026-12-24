@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "repair-failure-repro-50682534780",
+  "idempotency_key": "repair-failure-reproduction:5237b26834dcc9ebfdcc571955b9cf1407373c9d:c8b456a8735dddd04e03",
+  "title": "Reproduce isolated repair-test failure",
+  "objective": "Run the allowlisted repository test suite read-only at the exact diagnostic base SHA and preserve bounded failure evidence.",
+  "action_type": "run_repository_tests",
+  "payload": {
+    "baseSha": "5237b26834dcc9ebfdcc571955b9cf1407373c9d"
+  },
+  "base_sha": "5237b26834dcc9ebfdcc571955b9cf1407373c9d",
+  "requires_ai": false,
+  "requires_d1": false,
+  "created_at": "2026-12-20T21:31:50.718Z",
+  "status": "failed",
+  "attempts": 0,
+  "max_attempts": 1,
+  "last_error_code": "task_base_sha_stale",
+  "stale_against_base_sha": "c209516b8b8dfbf984d5c52e3e44988cb239fde7"
+}
