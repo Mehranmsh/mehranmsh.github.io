@@ -64,7 +64,7 @@ test("executes a generated Python static-contract test through the isolated load
     mkdirSync(directory, { recursive: true });
     const sourcePath = "ai-singer/speaker_encoder.py";
     const targetPath = "ai-singer/test_speaker_encoder.py";
-    const sourceContent = "def build_speaker_encoder():\\n    return None\\n";
+    const sourceContent = "def build_speaker_encoder():\n    return None\n";
     writeFileSync(join(root, sourcePath), sourceContent, "utf8");
     const generated = buildDeterministicPythonStaticContractTest({ sourceContent, sourcePath, targetPath });
     assert.equal(generated.ok, true);
