@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T19:21:00.866Z",
+  "updatedAt": "2026-12-24T19:21:41.915Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -61,18 +61,6 @@
       },
       "proposalSha256": "e794720f7b9f8e8ba37b872d650fd85e0d8529f49fe2ad60ab3e4cb93c445524",
       "finishedAt": "2026-12-24T18:00:52.027Z"
-    },
-    {
-      "missionId": "evolution-25a03ac20e296d7f",
-      "backlogId": "test_coverage_c8c6e3d941c7",
-      "baseSha": "bf9ef2da0bc1e2c128b75959e662d14ca5d82865",
-      "targetPath": "ai-singer/test_model_artifact.py",
-      "objective": "Add focused tests for the observed public contracts of ai-singer/model_artifact.py.",
-      "evidence": "No conventionally paired test file was found for ai-singer/model_artifact.py",
-      "priority": "medium",
-      "status": "queued",
-      "attempts": 0,
-      "queuedAt": "2026-12-24T19:21:00.866Z"
     }
   ],
   "history": [
@@ -3435,6 +3423,21 @@
       "mergedHeadSha": "05dff247dd79375ae83e303d50e9b34765a8da58",
       "reconciliationRequired": false,
       "lastReconcileError": null
+    },
+    {
+      "missionId": "evolution-25a03ac20e296d7f",
+      "backlogId": "test_coverage_c8c6e3d941c7",
+      "baseSha": "bf9ef2da0bc1e2c128b75959e662d14ca5d82865",
+      "targetPath": "ai-singer/test_model_artifact.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/model_artifact.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/model_artifact.py",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T19:21:00.866Z",
+      "lastError": "stale_mission_base_sha",
+      "updatedAt": "2026-12-24T19:21:41.912Z",
+      "finishedAt": "2026-12-24T19:21:41.912Z"
     }
   ]
 }
