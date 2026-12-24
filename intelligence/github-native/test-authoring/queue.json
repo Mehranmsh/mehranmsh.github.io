@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T17:41:04.518Z",
-  "missions": [
-    {
-      "missionId": "evolution-59088dcd9a657a13",
-      "backlogId": "test_coverage_0bf3279e76a4",
-      "baseSha": "6279f67db5194513b27751fbf21e66eba4b3cdb4",
-      "targetPath": "ai-singer/test_speaker_encoder.py",
-      "objective": "Add focused tests for the observed public contracts of ai-singer/speaker_encoder.py.",
-      "evidence": "No conventionally paired test file was found for ai-singer/speaker_encoder.py",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-24T17:40:10.053Z",
-      "updatedAt": "2026-12-24T17:41:04.516Z",
-      "leaseToken": "41664bd8-df94-4cff-b24a-73a60aa0acb7",
-      "leaseRunId": "51636291644",
-      "leaseStartedAt": "2026-12-24T17:41:04.516Z",
-      "leaseExpiresAt": "2026-12-24T18:16:04.516Z"
-    }
-  ],
+  "updatedAt": "2026-12-24T17:41:22.883Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -2726,6 +2708,53 @@
         "stderrExcerpt": ""
       },
       "finishedAt": "2026-12-24T17:34:39.951Z"
+    },
+    {
+      "missionId": "evolution-59088dcd9a657a13",
+      "backlogId": "test_coverage_0bf3279e76a4",
+      "baseSha": "6279f67db5194513b27751fbf21e66eba4b3cdb4",
+      "targetPath": "ai-singer/test_speaker_encoder.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/speaker_encoder.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/speaker_encoder.py",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T17:40:10.053Z",
+      "updatedAt": "2026-12-24T17:41:22.881Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "isolated_test_suite_failed",
+      "lastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "evidence": {
+          "valid": true,
+          "passed": false,
+          "summary": {
+            "total": 1,
+            "suites": 0,
+            "passed": 0,
+            "failed": 1,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "failureClass": "syntax",
+          "failedTests": [
+            "Python unittest target"
+          ]
+        },
+        "stdoutHead": "test_speaker_encoder (unittest.loader._FailedTest.test_speaker_encoder) ... ERROR ====================================================================== ERROR: test_speaker_encoder (unittest.loader._FailedTest.test_speaker_encoder) ---------------------------------------------------------------------- ImportError: Failed to import test module: test_speaker_encoder Traceback (most recent call last): File \"/usr/lib/python3.14/unittest/loader.py\", line 433, in _find_test_path module = self._get_module_from_name(name) File \"/usr/lib/python3.14/unittest/loader.py\", line 374, in _get_module_from_name __import__(name) ~~~~~~~~~~^^^^^^ File \"/workspace/ai-singer/test_speaker_encoder.py\", line 1 impo",
+        "stdoutTail": "or: Failed to import test module: test_speaker_encoder Traceback (most recent call last): File \"/usr/lib/python3.14/unittest/loader.py\", line 433, in _find_test_path module = self._get_module_from_name(name) File \"/usr/lib/python3.14/unittest/loader.py\", line 374, in _get_module_from_name __import__(name) ~~~~~~~~~~^^^^^^ File \"/workspace/ai-singer/test_speaker_encoder.py\", line 1 import test from 'node:test'; ^^^^ SyntaxError: invalid syntax ---------------------------------------------------------------------- Ran 1 test in 0.000s FAILED (errors=1) TAP version 13 1..1 not ok 1 - Python unittest target # tests 1 # suites 0 # pass 0 # fail 1 # cancelled 0 # skipped 0 # todo 0 # duration_ms 0",
+        "stderrHead": "",
+        "stderrTail": "",
+        "stdoutExcerpt": "test_speaker_encoder (unittest.loader._FailedTest.test_speaker_encoder) ... ERROR ====================================================================== ERROR: test_speaker_encoder (unittest.loader._FailedTest.test_speaker_encoder) ---------------------------------------------------------------------- ImportError: Failed to import test module: test_speaker_encoder Traceback (most recent call last): File \"/usr/lib/python3.14/unittest/loader.py\", line 433, in _find_test_path module = self._get_module_from_name(name) File \"/usr/lib/python3.14/unittest/loader.py\", line 374, in _get_module_from_name __import__(name) ~~~~~~~~~~^^^^^^ File \"/workspace/ai-singer/test_speaker_encoder.py\", line 1 import test from 'node:test'; ^^^^ SyntaxError: invalid syntax ---------------------------------------------------------------------- Ran 1 test in 0.000s FAILED (errors=1) TAP version 13 1..1 not ok 1 - Python unittest target # tests 1 # suites 0 # pass 0 # fail 1 # cancelled 0 # skipped 0 # todo 0 # duration_ms 0",
+        "stderrExcerpt": ""
+      },
+      "finishedAt": "2026-12-24T17:41:22.881Z"
     }
   ]
 }
