@@ -66,7 +66,7 @@ test("loads nested Python test modules explicitly without unittest discovery pat
     assert.equal(typeof command, "string");
     assert.match(command, /spec_from_file_location/);
     assert.match(command, /loadTestsFromModule/);
-    assert.match(command, /sys\\.path\\.insert/);
+    assert.match(command, /sys\.path\.insert/);
     assert.match(command, /no_python_tests_discovered/);
     assert.doesNotMatch(command, /unittest discover/);
   }
