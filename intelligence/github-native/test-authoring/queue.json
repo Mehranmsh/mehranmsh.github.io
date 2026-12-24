@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T18:08:39.110Z",
+  "updatedAt": "2026-12-24T18:09:16.482Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -61,47 +61,6 @@
       },
       "proposalSha256": "e794720f7b9f8e8ba37b872d650fd85e0d8529f49fe2ad60ab3e4cb93c445524",
       "finishedAt": "2026-12-24T18:00:52.027Z"
-    },
-    {
-      "missionId": "evolution-d99cffc624d6fb93",
-      "backlogId": "test_coverage_0bf3279e76a4",
-      "baseSha": "9848a88aaec61ff72b4d1aeeff36d7f5cb1b7d5b",
-      "targetPath": "ai-singer/test_speaker_encoder.py",
-      "objective": "Add focused tests for the observed public contracts of ai-singer/speaker_encoder.py.",
-      "evidence": "No conventionally paired test file was found for ai-singer/speaker_encoder.py",
-      "priority": "medium",
-      "status": "awaiting_merge",
-      "attempts": 0,
-      "queuedAt": "2026-12-24T18:05:41.192Z",
-      "updatedAt": "2026-12-24T18:06:27.794Z",
-      "leaseToken": null,
-      "leaseRunId": null,
-      "leaseStartedAt": null,
-      "leaseExpiresAt": null,
-      "aiRequired": false,
-      "aiQuotaConsumed": false,
-      "authoringMode": "deterministic_no_ai",
-      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1296",
-      "prNumber": 1296,
-      "prHeadSha": "2e1e5d0567d5d616662ce5aa13b9e8426cc1583d",
-      "isolatedTests": {
-        "passed": 1,
-        "failed": 0
-      },
-      "proposalSha256": "e794720f7b9f8e8ba37b872d650fd85e0d8529f49fe2ad60ab3e4cb93c445524",
-      "finishedAt": "2026-12-24T18:06:27.794Z"
-    },
-    {
-      "missionId": "evolution-5563733bde4cf64d",
-      "backlogId": "test_coverage_0c2ee0bc4c3b",
-      "baseSha": "c779228caa48c095ea1f896cea18ea8624e914a3",
-      "targetPath": "ai-singer/test_waveform_decoder.py",
-      "objective": "Add focused tests for the observed public contracts of ai-singer/waveform_decoder.py.",
-      "evidence": "No conventionally paired test file was found for ai-singer/waveform_decoder.py",
-      "priority": "medium",
-      "status": "queued",
-      "attempts": 0,
-      "queuedAt": "2026-12-24T18:08:39.110Z"
     }
   ],
   "history": [
@@ -2879,6 +2838,54 @@
       "authoringMode": "deterministic_no_ai",
       "lastError": "generated is not defined",
       "finishedAt": "2026-12-24T17:52:16.503Z"
+    },
+    {
+      "missionId": "evolution-d99cffc624d6fb93",
+      "backlogId": "test_coverage_0bf3279e76a4",
+      "baseSha": "9848a88aaec61ff72b4d1aeeff36d7f5cb1b7d5b",
+      "targetPath": "ai-singer/test_speaker_encoder.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/speaker_encoder.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/speaker_encoder.py",
+      "priority": "medium",
+      "status": "completed",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T18:05:41.192Z",
+      "updatedAt": "2026-12-24T18:09:16.479Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "aiRequired": false,
+      "aiQuotaConsumed": false,
+      "authoringMode": "deterministic_no_ai",
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1296",
+      "prNumber": 1296,
+      "prHeadSha": "2e1e5d0567d5d616662ce5aa13b9e8426cc1583d",
+      "isolatedTests": {
+        "passed": 1,
+        "failed": 0
+      },
+      "proposalSha256": "e794720f7b9f8e8ba37b872d650fd85e0d8529f49fe2ad60ab3e4cb93c445524",
+      "finishedAt": "2026-12-24T18:07:57Z",
+      "mergedAt": "2026-12-24T18:07:57Z",
+      "mergedHeadSha": "2e1e5d0567d5d616662ce5aa13b9e8426cc1583d",
+      "reconciliationRequired": false,
+      "lastReconcileError": null
+    },
+    {
+      "missionId": "evolution-5563733bde4cf64d",
+      "backlogId": "test_coverage_0c2ee0bc4c3b",
+      "baseSha": "c779228caa48c095ea1f896cea18ea8624e914a3",
+      "targetPath": "ai-singer/test_waveform_decoder.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/waveform_decoder.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/waveform_decoder.py",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T18:08:39.110Z",
+      "lastError": "stale_mission_base_sha",
+      "updatedAt": "2026-12-24T18:09:16.479Z",
+      "finishedAt": "2026-12-24T18:09:16.479Z"
     }
   ]
 }
