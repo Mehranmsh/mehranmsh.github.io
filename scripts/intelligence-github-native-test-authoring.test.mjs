@@ -150,7 +150,7 @@ test("accepts only explicitly scoped test-authoring missions", () => {
   assert.equal(isBoundedTestAuthoringMission(engineMission), true);
   assert.equal(isBoundedTestAuthoringMission({
     ...aiSingerMission,
-    scope: { ...aiSingerMission.scope, source_target_path: "ai-singer/dataset-audit.py" }
+    scope: { ...aiSingerMission.scope, source_target_path: "ai-singer/other_dataset.py" }
   }), false);
 });
 
