@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T18:00:52.029Z",
+  "updatedAt": "2026-12-24T18:05:41.192Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -61,6 +61,18 @@
       },
       "proposalSha256": "e794720f7b9f8e8ba37b872d650fd85e0d8529f49fe2ad60ab3e4cb93c445524",
       "finishedAt": "2026-12-24T18:00:52.027Z"
+    },
+    {
+      "missionId": "evolution-d99cffc624d6fb93",
+      "backlogId": "test_coverage_0bf3279e76a4",
+      "baseSha": "9848a88aaec61ff72b4d1aeeff36d7f5cb1b7d5b",
+      "targetPath": "ai-singer/test_speaker_encoder.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/speaker_encoder.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/speaker_encoder.py",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T18:05:41.192Z"
     }
   ],
   "history": [
