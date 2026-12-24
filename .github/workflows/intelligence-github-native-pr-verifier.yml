@@ -317,3 +317,13 @@ jobs:
               });
               core.info("Queued " + workflow_id + " on main.");
             }
+            // GITHUB_TOKEN suppresses push-triggered workflow runs. Explicitly dispatch
+            // the bounded repair workflow after the verified merge instead.
+            await github.rest.actions.createWorkflowDispatch({
+              owner,
+              repo,
+              workflow_id: "intelligence-github-native-bounded-repair.yml",
+              ref: "main",
+              inputs: { confirm_bounded_repair: "true" }
+            });
+            core.info("Queued bounded GitHub-native repair on main after verified merge.");
