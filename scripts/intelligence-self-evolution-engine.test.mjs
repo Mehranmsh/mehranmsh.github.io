@@ -58,6 +58,24 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
   }
 });
 
+test("self-evolution assessment scans ai-singer and engine and plans paired tests", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-python-roots-"));
+  try {
+    for (const directory of ["scripts", "ai-singer", "engine", ".github/workflows"]) mkdirSync(join(root, directory), { recursive: true });
+    writeFileSync(join(root, "scripts/intelligence-github-native-tick.mjs"), "export {};\\n");
+    writeFileSync(join(root, "ai-singer/voice-model.py"), "def transcribe(audio):\\n    return audio\\n");
+    writeFileSync(join(root, "engine/audio-core.py"), "def mix(samples):\\n    return samples\\n");
+    writeFileSync(join(root, "ai-singer/covered.py"), "def ready():\\n    return True\\n");
+    writeFileSync(join(root, "ai-singer/test_covered.py"), "from .covered import ready\\n");
+    const report = buildIntelligenceSelfEvolutionAssessment({ root });
+    assert.ok(report.summary.sourceFiles >= 3);
+    assert.ok(report.backlog.some(item => item.sourcePath === "ai-singer/voice-model.py" && item.targetPath === "ai-singer/test_voice_model.py"));
+    assert.ok(report.backlog.some(item => item.sourcePath === "engine/audio-core.py" && item.targetPath === "engine/test_audio_core.py"));
+    assert.equal(report.backlog.some(item => item.sourcePath === "ai-singer/covered.py"), false);
+    assert.equal(report.summary.uncoveredTestableModules, report.summary.uncoveredScriptModules);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("self-evolution assessment reports missing schedules and required components", () => {
   const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-gaps-"));
   try {
@@ -80,6 +98,9 @@ test("maps Node source gaps to a separate test-authoring target", () => {
   assert.equal(testTargetPathForSource("scripts/example.cjs"), "scripts/example.test.cjs");
   assert.equal(testTargetPathForSource("scripts/example.py"), "scripts/test_example.py");
   assert.equal(testTargetPathForSource("scripts/import-additional-instruments.py"), "scripts/test_import_additional_instruments.py");
+  assert.equal(testTargetPathForSource("ai-singer/voice-model.py"), "ai-singer/test_voice_model.py");
+  assert.equal(testTargetPathForSource("engine/audio-core.py"), "engine/test_audio_core.py");
+  assert.equal(testTargetPathForSource("ai-singer/voice-model.mjs"), "ai-singer/voice-model.test.mjs");
   assert.equal(testTargetPathForSource("src/example.mjs"), null);
 });
 
