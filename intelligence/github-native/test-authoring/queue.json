@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T19:54:34.256Z",
+  "updatedAt": "2026-12-24T19:56:32.110Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -61,6 +61,18 @@
       },
       "proposalSha256": "e794720f7b9f8e8ba37b872d650fd85e0d8529f49fe2ad60ab3e4cb93c445524",
       "finishedAt": "2026-12-24T18:00:52.027Z"
+    },
+    {
+      "missionId": "evolution-ef15ea46e0e0c912",
+      "backlogId": "test_coverage_faebb1166590",
+      "baseSha": "343d743b820ab60f106006c77ee60d8ea84d130d",
+      "targetPath": "ai-singer/test_pitch_targets.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/pitch_targets.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/pitch_targets.py",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T19:56:32.110Z"
     }
   ],
   "history": [
