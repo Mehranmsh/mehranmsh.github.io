@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T16:26:57.597Z",
-  "missions": [
-    {
-      "missionId": "evolution-aac42e6843796723",
-      "backlogId": "test_coverage_086647eb58c4",
-      "baseSha": "b33f932747d176e6a1833ca93cbc2556af62151f",
-      "targetPath": "ai-singer/test_dataset_audit.py",
-      "objective": "Add focused tests for the observed public contracts of ai-singer/dataset_audit.py.",
-      "evidence": "No conventionally paired test file was found for ai-singer/dataset_audit.py",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-24T16:26:16.854Z",
-      "updatedAt": "2026-12-24T16:26:57.596Z",
-      "leaseToken": "037b8a65-19d5-400a-a15c-924f68c41274",
-      "leaseRunId": "51624563308",
-      "leaseStartedAt": "2026-12-24T16:26:57.596Z",
-      "leaseExpiresAt": "2026-12-24T17:01:57.596Z"
-    }
-  ],
+  "updatedAt": "2026-12-24T16:27:07.010Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -2324,6 +2306,25 @@
       "mergedAt": "2026-12-23T17:11:08Z",
       "mergedHeadSha": "a38d6246464ad86f887fb5c4fe86694e91045c32",
       "finishedAt": "2026-12-23T17:11:08Z"
+    },
+    {
+      "missionId": "evolution-aac42e6843796723",
+      "backlogId": "test_coverage_086647eb58c4",
+      "baseSha": "b33f932747d176e6a1833ca93cbc2556af62151f",
+      "targetPath": "ai-singer/test_dataset_audit.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/dataset_audit.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/dataset_audit.py",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T16:26:16.854Z",
+      "updatedAt": "2026-12-24T16:27:07.008Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "test_authoring_source_mapping_invalid",
+      "finishedAt": "2026-12-24T16:27:07.008Z"
     }
   ]
 }
