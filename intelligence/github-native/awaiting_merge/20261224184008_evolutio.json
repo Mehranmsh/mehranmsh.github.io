@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "id": "evolution-b6403105555ab1f1",
+  "backlog_id": "test_coverage_8945bf961602",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-24T18:40:08.908Z",
+  "base_sha": "6d4e8ede82ca4ba13ef9addd9ae85e698270dff2",
+  "objective": "Add focused tests for the observed public contracts of ai-singer/heldout_evaluation.py.",
+  "mode": "bounded_test_authoring",
+  "ai_required": false,
+  "d1_required": false,
+  "ai_correction_version": "failure-evidence-v2",
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "ai-singer/heldout_evaluation.py",
+    "test_target_path": "ai-singer/test_heldout_evaluation.py",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "awaiting_merge",
+  "ai_quota_consumed": false,
+  "authoring_mode": "deterministic_no_ai_static_contract",
+  "outcome": {
+    "success": true,
+    "proposal_created": true,
+    "mission_id": "evolution-b6403105555ab1f1",
+    "backlog_id": "test_coverage_8945bf961602",
+    "mode": "github_native_deterministic_test_authoring",
+    "d1_required": false,
+    "ai_required": false,
+    "ai_quota_consumed": false,
+    "authoring_mode": "deterministic_no_ai_static_contract",
+    "lane": "test_authoring",
+    "source_path": "ai-singer/heldout_evaluation.py",
+    "target_path": "ai-singer/test_heldout_evaluation.py",
+    "base_sha": "6d4e8ede82ca4ba13ef9addd9ae85e698270dff2",
+    "pr_url": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1314",
+    "test_file_imports_added": [],
+    "test_file_assert_import_corrected": false,
+    "pr_number": 1314,
+    "isolated_tests": {
+      "passed": 1,
+      "failed": 0
+    },
+    "auto_merge_queued": false,
+    "repair_merged": false,
+    "run_id": "51644017464",
+    "started_at": "2026-12-24T18:40:32.345Z",
+    "finished_at": "2026-12-24T18:40:37.588Z"
+  }
+}
