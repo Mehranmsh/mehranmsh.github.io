@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T18:28:19.037Z",
+  "updatedAt": "2026-12-24T18:28:58.503Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -61,47 +61,6 @@
       },
       "proposalSha256": "e794720f7b9f8e8ba37b872d650fd85e0d8529f49fe2ad60ab3e4cb93c445524",
       "finishedAt": "2026-12-24T18:00:52.027Z"
-    },
-    {
-      "missionId": "evolution-9540fe5fb573e550",
-      "backlogId": "test_coverage_133f0d055ee9",
-      "baseSha": "d19c06b8c29fcf0a272e7f805e457022dee37c2d",
-      "targetPath": "ai-singer/test_model_bundle.py",
-      "objective": "Add focused tests for the observed public contracts of ai-singer/model_bundle.py.",
-      "evidence": "No conventionally paired test file was found for ai-singer/model_bundle.py",
-      "priority": "medium",
-      "status": "awaiting_merge",
-      "attempts": 0,
-      "queuedAt": "2026-12-24T18:25:41.757Z",
-      "updatedAt": "2026-12-24T18:26:37.300Z",
-      "leaseToken": null,
-      "leaseRunId": null,
-      "leaseStartedAt": null,
-      "leaseExpiresAt": null,
-      "aiRequired": false,
-      "aiQuotaConsumed": false,
-      "authoringMode": "deterministic_no_ai",
-      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1306",
-      "prNumber": 1306,
-      "prHeadSha": "05238e309abc57988712cd5c3ca4e99c059b0c80",
-      "isolatedTests": {
-        "passed": 1,
-        "failed": 0
-      },
-      "proposalSha256": "81e1ebfdceed6b9be1c60d9d287b33dbc7815bfe5ad9a0e4be600fe028ce689c",
-      "finishedAt": "2026-12-24T18:26:37.300Z"
-    },
-    {
-      "missionId": "evolution-4b6c720e15864227",
-      "backlogId": "test_coverage_133f0d055ee9",
-      "baseSha": "8470ee02b4909eb7e2c5e8bc1bdd8a4e0cadf3c1",
-      "targetPath": "ai-singer/test_model_bundle.py",
-      "objective": "Add focused tests for the observed public contracts of ai-singer/model_bundle.py.",
-      "evidence": "No conventionally paired test file was found for ai-singer/model_bundle.py",
-      "priority": "medium",
-      "status": "queued",
-      "attempts": 0,
-      "queuedAt": "2026-12-24T18:28:19.037Z"
     }
   ],
   "history": [
@@ -3023,6 +2982,54 @@
       "lastError": "stale_mission_base_sha",
       "updatedAt": "2026-12-24T18:23:53.992Z",
       "finishedAt": "2026-12-24T18:23:53.992Z"
+    },
+    {
+      "missionId": "evolution-9540fe5fb573e550",
+      "backlogId": "test_coverage_133f0d055ee9",
+      "baseSha": "d19c06b8c29fcf0a272e7f805e457022dee37c2d",
+      "targetPath": "ai-singer/test_model_bundle.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/model_bundle.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/model_bundle.py",
+      "priority": "medium",
+      "status": "completed",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T18:25:41.757Z",
+      "updatedAt": "2026-12-24T18:28:58.500Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "aiRequired": false,
+      "aiQuotaConsumed": false,
+      "authoringMode": "deterministic_no_ai",
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1306",
+      "prNumber": 1306,
+      "prHeadSha": "05238e309abc57988712cd5c3ca4e99c059b0c80",
+      "isolatedTests": {
+        "passed": 1,
+        "failed": 0
+      },
+      "proposalSha256": "81e1ebfdceed6b9be1c60d9d287b33dbc7815bfe5ad9a0e4be600fe028ce689c",
+      "finishedAt": "2026-12-24T18:28:19Z",
+      "mergedAt": "2026-12-24T18:28:19Z",
+      "mergedHeadSha": "05238e309abc57988712cd5c3ca4e99c059b0c80",
+      "reconciliationRequired": false,
+      "lastReconcileError": null
+    },
+    {
+      "missionId": "evolution-4b6c720e15864227",
+      "backlogId": "test_coverage_133f0d055ee9",
+      "baseSha": "8470ee02b4909eb7e2c5e8bc1bdd8a4e0cadf3c1",
+      "targetPath": "ai-singer/test_model_bundle.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/model_bundle.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/model_bundle.py",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T18:28:19.037Z",
+      "lastError": "stale_mission_base_sha",
+      "updatedAt": "2026-12-24T18:28:58.501Z",
+      "finishedAt": "2026-12-24T18:28:58.501Z"
     }
   ]
 }
