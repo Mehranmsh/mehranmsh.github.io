@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, generateCreateFileArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff, validateGeneratedTestContent, buildNewTestFilePrompt, ensureStaticSourceReadContract, testAuthoringSourcePath, MAX_TEST_AUTHORING_SOURCE_BYTES } from "./intelligence-patch-generation-service.mjs";
+import { canonicalizeAppendOnlyHunkHeader, extractPatchModelText, generatePatchArtifact, generateCreateFileArtifact, inspectGeneratedDiffShape, normalizeGeneratedDiff, validateGeneratedTestContent, buildNewTestFilePrompt, ensureStaticSourceReadContract, testAuthoringSourcePath, testAuthoringSourcePathCandidates, MAX_TEST_AUTHORING_SOURCE_BYTES } from "./intelligence-patch-generation-service.mjs";
 import { buildPatchGenerationPrompt, MAX_PATCH_GENERATION_INPUT_CHARS, PATCH_GENERATION_POLICY } from "./intelligence-patch-generation.mjs";
 import { planIntelligenceAIBudget } from "./intelligence-ai-budget-policy.mjs";
 
@@ -19,6 +19,18 @@ test("test-authoring source mapping supports Python targets and preserves JavaSc
   assert.equal(testAuthoringSourcePath("scripts/test_Invalid-name.py"), null);
   assert.equal(testAuthoringSourcePath("src/test_example.py"), null);
   assert.equal(testAuthoringSourcePath("scripts/example.py"), null);
+  assert.deepEqual(testAuthoringSourcePathCandidates("ai-singer/test_dataset_audit.py"), [
+    "ai-singer/dataset_audit.py", "ai-singer/dataset-audit.py"
+  ]);
+  assert.deepEqual(testAuthoringSourcePathCandidates("engine/test_model_policy.py"), [
+    "engine/model_policy.py", "engine/model-policy.py"
+  ]);
+  assert.deepEqual(testAuthoringSourcePathCandidates("ai-singer/model.test.mjs"), [
+    "ai-singer/model.mjs"
+  ]);
+  assert.deepEqual(testAuthoringSourcePathCandidates("engine/model.spec.cjs"), [
+    "engine/model.cjs"
+  ]);
 });
 
 test("Python test authoring accepts bounded source files above the general patch limit", () => {
