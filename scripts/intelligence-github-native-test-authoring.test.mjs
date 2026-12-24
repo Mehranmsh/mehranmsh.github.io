@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { MAX_TEST_AUTHORING_SOURCE_BYTES } from "./intelligence-patch-generation-service.mjs";
 import { join } from "node:path";
 import {
-  applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission, buildDeterministicPythonStaticContractTest,
+  applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission, buildDeterministicPythonStaticContractTest, buildIsolatedPythonTestCommand,
   buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence, attachSafeIsolatedTestOutput, normalizeNodeTestImports,
   executeNextGithubNativeTestAuthoring, canAttemptSyntaxCorrection, buildSyntaxCorrectionObjective, buildAssertionCorrectionObjective, shouldAttemptTestAuthoringCorrection, canAttemptBoundedTestCorrection
 } from "./intelligence-github-native-test-authoring.mjs";
@@ -54,6 +54,24 @@ test("builds deterministic Python AST source-contract tests without Workers AI",
   });
   assert.equal(applied.ok, true);
   assert.match(applied.content, /test_public_top_level_api_is_stable/);
+});
+
+test("loads nested Python test modules explicitly without unittest discovery path ambiguity", () => {
+  for (const targetPath of [
+    "ai-singer/test_speaker_encoder.py",
+    "engine/test_model_policy.py",
+    "scripts/test_import_additional_instruments.py"
+  ]) {
+    const command = buildIsolatedPythonTestCommand(targetPath);
+    assert.equal(typeof command, "string");
+    assert.match(command, /spec_from_file_location/);
+    assert.match(command, /loadTestsFromModule/);
+    assert.match(command, /sys\.path\.insert/);
+    assert.match(command, /no_python_tests_discovered/);
+    assert.doesNotMatch(command, /unittest discover/);
+  }
+  assert.equal(buildIsolatedPythonTestCommand("src/test_unapproved.py"), null);
+  assert.equal(buildIsolatedPythonTestCommand("ai-singer/test_not_python.mjs"), null);
 });
 
 test("deterministic Python static-contract fallback rejects ambiguous or unsafe inputs", () => {
