@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T19:09:32.988Z",
+  "updatedAt": "2026-12-24T19:11:31.781Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -90,6 +90,18 @@
       },
       "proposalSha256": "14b868f95d3277c9462c43423ceff11ca6cfd094cf3221033605922b58837f08",
       "finishedAt": "2026-12-24T19:09:32.986Z"
+    },
+    {
+      "missionId": "evolution-cb2d07c0e07c8cf2",
+      "backlogId": "test_coverage_bdd0799f94db",
+      "baseSha": "6ba9c4aa32529f8f4a6667ceb7da79e3f228f662",
+      "targetPath": "ai-singer/test_studio_dataset_export.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/studio_dataset_export.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/studio_dataset_export.py",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T19:11:31.781Z"
     }
   ],
   "history": [
