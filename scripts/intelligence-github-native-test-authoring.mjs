@@ -138,6 +138,69 @@ export function buildDeterministicPythonStaticContractTest({ sourceContent, sour
   return { ok: true, summary, content, diff, publicDeclarations: declarations };
 }
 
+
+export function validatePythonTestContent(content) {
+  if (typeof content !== "string" || !content.trim() ||
+      Buffer.byteLength(content, "utf8") > 128 * 1024) return false;
+  const validator = "import ast,sys; tree=ast.parse(sys.stdin.read()); cases=[n for n in tree.body if isinstance(n,ast.ClassDef) and any((isinstance(b,ast.Name) and b.id=='TestCase') or (isinstance(b,ast.Attribute) and b.attr=='TestCase') for b in n.bases)]; assert any(any(isinstance(m,(ast.FunctionDef,ast.AsyncFunctionDef)) and m.name.startswith('test') for m in c.body) for c in cases)";
+  const result = spawnSync("python3", ["-c", validator], {
+    input: content, encoding: "utf8", timeout: 5000, maxBuffer: 256 * 1024
+  });
+  return !result.error && result.status === 0;
+}
+
+export async function generateTestAuthoringArtifact({
+  baseSha, objective, targetPath, sourcePath, sourceContent, attempt = 0,
+  generateAIProposal = generateGithubNativeAIProposal
+} = {}) {
+  const isPython = typeof targetPath === "string" && targetPath.endsWith(".py");
+  const deterministic = isPython
+    ? buildDeterministicPythonStaticContractTest({ sourceContent, sourcePath, targetPath })
+    : null;
+
+  // Prefer a complete AST-based contract for simple Python modules. This path
+  // is deterministic, requires no model call, and cannot consume AI quota.
+  if (deterministic?.ok) {
+    const applied = applyValidatedNewTestFilePatch({
+      baseSha, expectedBaseSha: baseSha, targetPath,
+      summary: deterministic.summary, diff: deterministic.diff
+    });
+    if (!applied.ok) throw new Error("deterministic_test_patch_rejected:" + applied.code);
+    return {
+      ok: true, aiRequired: false,
+      generated: {
+        artifact: { summary: deterministic.summary, diff: deterministic.diff },
+        executionMode: "deterministic_no_ai"
+      },
+      applied
+    };
+  }
+
+  const result = await generateAIProposal({
+    baseSha, objective, targetPaths: [targetPath], attempt, lane: "test_authoring"
+  });
+  if (!result.ok) {
+    if (isPython && result.code === "intelligence_ai_operation_not_complex") {
+      throw new Error(deterministic?.code || "deterministic_python_contract_unavailable");
+    }
+    return { ok: false, result };
+  }
+
+  const applied = applyValidatedNewTestFilePatch({
+    baseSha, expectedBaseSha: baseSha, targetPath,
+    summary: result.artifact?.summary, diff: result.artifact?.diff
+  });
+  if (!applied.ok) throw new Error("new_test_patch_rejected:" + applied.code);
+  if (isPython && !validatePythonTestContent(applied.content)) {
+    throw new Error("generated_python_test_contract_invalid");
+  }
+  return {
+    ok: true, aiRequired: true,
+    generated: { ...result, executionMode: "workers_ai" },
+    applied
+  };
+}
+
 function safeFailureText(value) {
   return String(value || "")
     .replace(/(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]")
@@ -515,45 +578,24 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
       (!hasTypedCorrectionBudget && mission.ai_correction_used === true &&
         mission.ai_correction_version === TEST_AUTHORING_CORRECTION_VERSION);
     const generateTest = async (objective, attempt) => {
-      const result = await generateGithubNativeAIProposal({
-        baseSha, objective, targetPaths: [targetPath], attempt, lane: "test_authoring"
+      const outcome = await generateTestAuthoringArtifact({
+        baseSha, objective, targetPath, sourcePath, sourceContent, attempt
       });
-      if (!result.ok && result.code === "intelligence_ai_operation_not_complex" && targetPath.endsWith(".py")) {
-        const deterministic = buildDeterministicPythonStaticContractTest({
-          sourceContent, sourcePath, targetPath
-        });
-        if (!deterministic.ok) throw new Error(deterministic.code);
-        const patch = applyValidatedNewTestFilePatch({
-          baseSha, expectedBaseSha: baseSha, targetPath,
-          summary: deterministic.summary, diff: deterministic.diff
-        });
-        if (!patch.ok) throw new Error("deterministic_test_patch_rejected:" + patch.code);
-        mission.ai_required = false;
-        mission.ai_quota_consumed = false;
-        mission.authoring_mode = "deterministic_no_ai_static_contract";
-        return {
-          generated: {
-            artifact: { summary: deterministic.summary, diff: deterministic.diff },
-            executionMode: "deterministic_no_ai"
-          },
-          applied: patch
-        };
-      }
-      if (!result.ok) {
-        providerDiagnostic = safeWorkerDiagnostic(result.diagnostic);
-        const error = new Error(result.code);
-        error.code = result.code;
-        error.deferred = result.deferred === true;
-        error.advanceRequestId = result.advanceRequestId === true;
+      if (!outcome.ok) {
+        providerDiagnostic = safeWorkerDiagnostic(outcome.result?.diagnostic);
+        const error = new Error(outcome.result?.code || "test_authoring_generation_failed");
+        error.code = outcome.result?.code || "test_authoring_generation_failed";
+        error.deferred = outcome.result?.deferred === true;
+        error.advanceRequestId = outcome.result?.advanceRequestId === true;
         error.diagnostic = providerDiagnostic;
         throw error;
       }
-      const patch = applyValidatedNewTestFilePatch({
-        baseSha, expectedBaseSha: baseSha, targetPath,
-        summary: result.artifact.summary, diff: result.artifact.diff
-      });
-      if (!patch.ok) throw new Error("new_test_patch_rejected:" + patch.code);
-      return { generated: { ...result, executionMode: "workers_ai" }, applied: patch };
+      if (outcome.aiRequired === false) {
+        mission.ai_required = false;
+        mission.ai_quota_consumed = false;
+        mission.authoring_mode = "deterministic_no_ai_static_contract";
+      }
+      return { generated: outcome.generated, applied: outcome.applied };
     };
 
     const initialObjective = mission.ai_node_test_import_recovery_used === true

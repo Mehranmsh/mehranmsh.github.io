@@ -7,6 +7,7 @@ import { MAX_TEST_AUTHORING_SOURCE_BYTES } from "./intelligence-patch-generation
 import { join } from "node:path";
 import {
   applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission, buildDeterministicPythonStaticContractTest, buildIsolatedPythonTestCommand,
+  validatePythonTestContent, generateTestAuthoringArtifact,
   buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence, attachSafeIsolatedTestOutput, normalizeNodeTestImports,
   executeNextGithubNativeTestAuthoring, canAttemptSyntaxCorrection, buildSyntaxCorrectionObjective, buildAssertionCorrectionObjective, shouldAttemptTestAuthoringCorrection, canAttemptBoundedTestCorrection
 } from "./intelligence-github-native-test-authoring.mjs";
@@ -102,6 +103,44 @@ test("loads nested Python test modules explicitly without unittest discovery pat
   }
   assert.equal(buildIsolatedPythonTestCommand("src/test_unapproved.py"), null);
   assert.equal(buildIsolatedPythonTestCommand("ai-singer/test_not_python.mjs"), null);
+});
+
+test("uses deterministic Python AST tests before Workers AI for simple modules", async () => {
+  const sourcePath = "ai-singer/speaker_encoder.py";
+  const targetPath = "ai-singer/test_speaker_encoder.py";
+  const sourceContent = [
+    "def build_speaker_encoder(mel_bins=100):",
+    "    if mel_bins < 1:",
+    "        raise ValueError('mel_bins must be positive')",
+    "    return None"
+  ].join("\n");
+  let aiCalls = 0;
+  const outcome = await generateTestAuthoringArtifact({
+    baseSha: sha, objective: "Add source contract tests", sourcePath, targetPath, sourceContent,
+    generateAIProposal: async () => { aiCalls++; throw new Error("AI should not be called"); }
+  });
+  assert.equal(aiCalls, 0);
+  assert.equal(outcome.ok, true);
+  assert.equal(outcome.aiRequired, false);
+  assert.equal(outcome.generated.executionMode, "deterministic_no_ai");
+  assert.match(outcome.applied.content, /import ast/);
+  assert.equal(validatePythonTestContent(outcome.applied.content), true);
+  assert.equal(validatePythonTestContent("import test from 'node:test';"), false);
+});
+
+test("rejects JavaScript test content returned for a Python target", async () => {
+  const targetPath = "ai-singer/test_encoder.py";
+  const sourcePath = "ai-singer/encoder.py";
+  const diff = [
+    "--- a/" + targetPath, "+++ b/" + targetPath, "@@ -0,0 +1,2 @@",
+    "+import test from 'node:test';",
+    "+test('wrong language', () => {});", ""
+  ].join("\n");
+  await assert.rejects(() => generateTestAuthoringArtifact({
+    baseSha: sha, objective: "Generate a Python test", sourcePath, targetPath,
+    sourceContent: "x = 1\n",
+    generateAIProposal: async () => ({ ok: true, artifact: { summary: "Add Python unit tests for the encoder module", diff } })
+  }), /generated_python_test_contract_invalid/);
 });
 
 test("deterministic Python static-contract fallback rejects ambiguous or unsafe inputs", () => {
