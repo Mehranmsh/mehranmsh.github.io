@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T19:05:57.737Z",
+  "updatedAt": "2026-12-24T19:06:10.057Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -99,14 +99,26 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/midi_parser.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/midi_parser.py",
       "priority": "medium",
-      "status": "leased",
+      "status": "awaiting_merge",
       "attempts": 0,
       "queuedAt": "2026-12-24T19:05:22.248Z",
-      "updatedAt": "2026-12-24T19:05:57.735Z",
-      "leaseToken": "091cf371-1092-4037-ae3d-b506a739ae6c",
-      "leaseRunId": "51646456355",
-      "leaseStartedAt": "2026-12-24T19:05:57.735Z",
-      "leaseExpiresAt": "2026-12-24T19:40:57.735Z"
+      "updatedAt": "2026-12-24T19:06:10.055Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "aiRequired": false,
+      "aiQuotaConsumed": false,
+      "authoringMode": "deterministic_no_ai",
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1328",
+      "prNumber": 1328,
+      "prHeadSha": "1ce824811004062d94e214d605db1789262a812a",
+      "isolatedTests": {
+        "passed": 1,
+        "failed": 0
+      },
+      "proposalSha256": "cde1e24b422d2685d64cfa61810562fe9bb1f1b32ec3ed82b8d11fcd57a1a50a",
+      "finishedAt": "2026-12-24T19:06:10.055Z"
     }
   ],
   "history": [
