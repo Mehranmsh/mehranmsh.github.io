@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "id": "repair-failure-repro-51650369881",
+  "idempotency_key": "repair-failure-reproduction:6ba9c4aa32529f8f4a6667ceb7da79e3f228f662:54adc4deb9c49cab6ee2",
+  "title": "Reproduce exact isolated repair-test failure",
+  "objective": "Run only the allowlisted failing test file read-only at the exact diagnostic base SHA; distinguish a fixed historical failure from a reproducible failure.",
+  "action_type": "diagnostic_finding_inspection",
+  "payload": {
+    "paths": [
+      "scripts/intelligence-runner-process-restart-e2e.test.mjs"
+    ],
+    "diagnostic": {
+      "rootCauseKey": "repair_test_verification",
+      "failureCodes": [
+        "isolated_repair_tests_failed"
+      ],
+      "findingCodes": [
+        "recent_github_native_mission_failure"
+      ],
+      "severity": "medium",
+      "digest": "f1008f729e9392b82a1cb19b5ea7e39406841837880e8d1d73b1775b7a244416",
+      "testTargetPath": "scripts/intelligence-runner-process-restart-e2e.test.mjs",
+      "sourceTargetPath": "scripts/intelligence-github-native-tick.mjs"
+    }
+  },
+  "base_sha": "6ba9c4aa32529f8f4a6667ceb7da79e3f228f662",
+  "requires_ai": false,
+  "requires_d1": false,
+  "created_at": "2026-12-24T19:51:51.647Z",
+  "status": "completed",
+  "attempts": 1,
+  "max_attempts": 1,
+  "lease_token": null,
+  "lease_started_at": "2026-12-24T19:51:51.864Z",
+  "lease_expires_at": null,
+  "result": {
+    "success": true,
+    "evidence": {
+      "verified": true,
+      "baseSha": "6ba9c4aa32529f8f4a6667ceb7da79e3f228f662",
+      "diagnostic": {
+        "rootCauseKey": "repair_test_verification",
+        "failureCodes": [
+          "isolated_repair_tests_failed"
+        ],
+        "findingCodes": [
+          "recent_github_native_mission_failure"
+        ],
+        "severity": "medium",
+        "digest": "f1008f729e9392b82a1cb19b5ea7e39406841837880e8d1d73b1775b7a244416",
+        "testTargetPath": "scripts/intelligence-runner-process-restart-e2e.test.mjs",
+        "sourceTargetPath": "scripts/intelligence-github-native-tick.mjs"
+      },
+      "verification": {
+        "status": "not_reproduced",
+        "checks": [
+          {
+            "path": "scripts/intelligence-runner-process-restart-e2e.test.mjs",
+            "exitCode": 0,
+            "timedOut": false,
+            "total": 1,
+            "passed": 1,
+            "failed": 0,
+            "failureClass": "none",
+            "runnerError": null
+          }
+        ]
+      },
+      "files": [
+        {
+          "path": "scripts/intelligence-runner-process-restart-e2e.test.mjs",
+          "bytes": 9347,
+          "lines": 170,
+          "sha256": "4faca0416de7223b53890c9dbfa2cf776449211179ae56d9c13d420d3a973193"
+        }
+      ],
+      "total_files": 1,
+      "total_bytes": 9347
+    }
+  },
+  "finished_at": "2026-12-24T19:51:52.221Z"
+}
