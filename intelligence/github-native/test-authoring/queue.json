@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T19:41:35.753Z",
+  "updatedAt": "2026-12-24T19:43:35.565Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -61,6 +61,18 @@
       },
       "proposalSha256": "e794720f7b9f8e8ba37b872d650fd85e0d8529f49fe2ad60ab3e4cb93c445524",
       "finishedAt": "2026-12-24T18:00:52.027Z"
+    },
+    {
+      "missionId": "evolution-638e41e922a5182f",
+      "backlogId": "test_coverage_ec150b5c5339",
+      "baseSha": "65572b2cf5c5ee5040f2d5f84905757bdecb7570",
+      "targetPath": "ai-singer/test_job_store.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/job_store.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/job_store.py",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T19:43:35.565Z"
     }
   ],
   "history": [
