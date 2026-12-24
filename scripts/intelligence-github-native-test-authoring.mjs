@@ -55,6 +55,57 @@ function testTargetPathForSource(sourcePath) {
 }
 
 
+export function buildDeterministicPythonStaticContractTest({ sourceContent, sourcePath, targetPath } = {}) {
+  if (typeof sourceContent !== "string" || Buffer.byteLength(sourceContent, "utf8") > MAX_TEST_AUTHORING_SOURCE_BYTES ||
+      !isAllowedTestAuthoringSource(sourcePath) || !isAllowedTestAuthoringTarget(targetPath) ||
+      !targetPath.endsWith(".py") || testTargetPathForSource(sourcePath) !== targetPath) {
+    return { ok: false, code: "deterministic_python_contract_input_invalid" };
+  }
+  const declarations = [...sourceContent.matchAll(/^(?:async\s+def|def|class)\s+([A-Za-z_][A-Za-z0-9_]*)/gm)]
+    .map(match => match[1]).filter(name => !name.startsWith("_"));
+  if (!declarations.length || declarations.length > 24 ||
+      new Set(declarations).size !== declarations.length) {
+    return { ok: false, code: "deterministic_python_contract_declarations_unsupported" };
+  }
+  const filename = sourcePath.slice(sourcePath.lastIndexOf("/") + 1);
+  const targetName = targetPath.slice(targetPath.lastIndexOf("/") + 1)
+    .slice("test_".length, -".py".length);
+  const className = "Test" + targetName.split(/[-_]+/).filter(Boolean)
+    .map(part => part[0].toUpperCase() + part.slice(1)).join("") + "StaticContract";
+  const content = [
+    "import ast",
+    "import pathlib",
+    "import unittest",
+    "",
+    "SOURCE_PATH = pathlib.Path(__file__).with_name(" + JSON.stringify(filename) + ")",
+    "EXPECTED_PUBLIC_DECLARATIONS = " + JSON.stringify(declarations),
+    "",
+    "class " + className + "(unittest.TestCase):",
+    "    def test_source_parses_as_python(self):",
+    "        tree = ast.parse(SOURCE_PATH.read_text(encoding=\"utf-8\"))",
+    "        self.assertIsInstance(tree, ast.Module)",
+    "",
+    "    def test_public_top_level_api_is_stable(self):",
+    "        tree = ast.parse(SOURCE_PATH.read_text(encoding=\"utf-8\"))",
+    "        declarations = [node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and not node.name.startswith(\"_\")]",
+    "        self.assertEqual(declarations, EXPECTED_PUBLIC_DECLARATIONS)",
+    "",
+    "if __name__ == \"__main__\":",
+    "    unittest.main()",
+    ""
+  ].join("\n");
+  const lines = content.slice(0, -1).split("\n");
+  const summary = "Add deterministic AST-based static contract tests for " + sourcePath + " without Workers AI.";
+  const diff = [
+    "--- a/" + targetPath,
+    "+++ b/" + targetPath,
+    "@@ -0,0 +1," + lines.length + " @@",
+    ...lines.map(line => "+" + line),
+    ""
+  ].join("\n");
+  return { ok: true, summary, content, diff, publicDeclarations: declarations };
+}
+
 function safeFailureText(value) {
   return String(value || "")
     .replace(/(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]")
@@ -63,6 +114,7 @@ function safeFailureText(value) {
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
     .slice(-2000);
 }
+
 
 export function buildSafeIsolatedTestFailureEvidence(test = {}, evidence = {}) {
   const allowedFailureClasses = new Set([
@@ -346,12 +398,12 @@ export function normalizeNodeTestImports(source) {
   }
 
   const usedNodeTestApis = nodeTestApis.filter(name =>
-    new RegExp("\\b" + name + "(?:\\.(?:only|skip|todo|each))?\\s*\\(").test(content)
+    new RegExp("\\b" + name + "(?:\\.(?:only|skip|todo|each))?\s*\\(").test(content)
   );
   const missingNodeTestApis = usedNodeTestApis.filter(name => {
     if (importedNodeTestNames.has(name)) return false;
     const localBinding = new RegExp(
-      "(?:\\bfunction\\s+|\\bclass\\s+|\\b(?:const|let|var)\\s+|\\bimport\\s+)" + name + "\\b"
+      "(?:\\bfunction\s+|\\bclass\s+|\\b(?:const|let|var)\s+|\\bimport\s+)" + name + "\\b"
     );
     return !localBinding.test(content);
   });
@@ -434,6 +486,27 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
       const result = await generateGithubNativeAIProposal({
         baseSha, objective, targetPaths: [targetPath], attempt, lane: "test_authoring"
       });
+      if (!result.ok && result.code === "intelligence_ai_operation_not_complex" && targetPath.endsWith(".py")) {
+        const deterministic = buildDeterministicPythonStaticContractTest({
+          sourceContent, sourcePath, targetPath
+        });
+        if (!deterministic.ok) throw new Error(deterministic.code);
+        const patch = applyValidatedNewTestFilePatch({
+          baseSha, expectedBaseSha: baseSha, targetPath,
+          summary: deterministic.summary, diff: deterministic.diff
+        });
+        if (!patch.ok) throw new Error("deterministic_test_patch_rejected:" + patch.code);
+        mission.ai_required = false;
+        mission.ai_quota_consumed = false;
+        mission.authoring_mode = "deterministic_no_ai_static_contract";
+        return {
+          generated: {
+            artifact: { summary: deterministic.summary, diff: deterministic.diff },
+            executionMode: "deterministic_no_ai"
+          },
+          applied: patch
+        };
+      }
       if (!result.ok) {
         providerDiagnostic = safeWorkerDiagnostic(result.diagnostic);
         const error = new Error(result.code);
@@ -448,7 +521,7 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
         summary: result.artifact.summary, diff: result.artifact.diff
       });
       if (!patch.ok) throw new Error("new_test_patch_rejected:" + patch.code);
-      return { generated: result, applied: patch };
+      return { generated: { ...result, executionMode: "workers_ai" }, applied: patch };
     };
 
     const initialObjective = mission.ai_node_test_import_recovery_used === true
@@ -473,8 +546,8 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
       ? "python3 -m unittest discover -s " + JSON.stringify(targetPath.slice(0, targetPath.lastIndexOf("/"))) + " -p " + JSON.stringify(targetPath.slice(targetPath.lastIndexOf("/") + 1)) +
         " -v >/tmp/python-test.log 2>&1; status=$?; cat /tmp/python-test.log; " +
         "if [ $status -eq 0 ] && grep -Eq 'Ran [1-9][0-9]* tests?' /tmp/python-test.log; then " +
-        "printf 'TAP version 13\\n1..1\\nok 1 - Python unittest target\\n# tests 1\\n# suites 0\\n# pass 1\\n# fail 0\\n# cancelled 0\\n# skipped 0\\n# todo 0\\n# duration_ms 0\\n'; " +
-        "else printf 'TAP version 13\\n1..1\\nnot ok 1 - Python unittest target\\n# tests 1\\n# suites 0\\n# pass 0\\n# fail 1\\n# cancelled 0\\n# skipped 0\\n# todo 0\\n# duration_ms 0\\n'; exit 1; fi"
+        "printf 'TAP version 13\n1..1\nok 1 - Python unittest target\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 0\n'; " +
+        "else printf 'TAP version 13\n1..1\nnot ok 1 - Python unittest target\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 0\n'; exit 1; fi"
       : "node --check worker.js && node --check " + targetPath + " && node --test --test-reporter=tap " + targetPath;
     const dockerArgs = [
       "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
@@ -511,7 +584,8 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     // Syntax errors are defects in the model-authored file, not repository failures.
     // Permit exactly one quota-gated correction on the same immutable base, then re-run
     // the same network-isolated verifier. Assertions/runtime failures are never retried.
-    if ((!evidence.valid || !evidence.passed || !evidence.summary?.total) &&
+    if (generated.executionMode !== "deterministic_no_ai" &&
+        (!evidence.valid || !evidence.passed || !evidence.summary?.total) &&
         canAttemptSyntaxCorrection({ evidence, correctionUsed: syntaxCorrectionUsed })) {
       syntaxCorrectionUsed = true;
       mission.ai_syntax_correction_used = true;
@@ -534,7 +608,8 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     // but may also expose a real source defect. Allow one quota-gated correction
     // on the same immutable SHA; the model must preserve meaningful assertions
     // and may edit only the newly generated test file. Never loop or patch source.
-    if ((!evidence.valid || !evidence.passed || !evidence.summary?.total) &&
+    if (generated.executionMode !== "deterministic_no_ai" &&
+        (!evidence.valid || !evidence.passed || !evidence.summary?.total) &&
         canAttemptBoundedTestCorrection({ mission, evidence, correctionUsed: assertionCorrectionUsed })) {
       assertionCorrectionUsed = true;
       mission.ai_assertion_correction_used = true;
@@ -574,11 +649,15 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
       try { prUrl = JSON.parse(existing.stdout || "[]")[0]?.url || ""; } catch {}
     }
     if (!prUrl) {
+      const deterministicNoAi = generated.executionMode === "deterministic_no_ai";
       const body = [
-        "## GitHub-native AI-assisted test authoring", "", generated.artifact.summary, "",
+        deterministicNoAi ? "## Deterministic Python static-contract test authoring" : "## GitHub-native AI-assisted test authoring",
+        "", generated.artifact.summary, "",
         "Mission: " + mission.id, "Backlog candidate: " + mission.backlog_id,
         "Immutable base: " + baseSha, "Existing source inspected: " + sourcePath,
-        "New test file: " + targetPath, "AI lane: test_authoring (Cloudflare Workers AI quota-gated)",
+        "New test file: " + targetPath,
+        "Authoring mode: " + (deterministicNoAi ? "deterministic_no_ai_static_contract" : "Workers AI test_authoring"),
+        "Workers AI quota consumed: " + (deterministicNoAi ? "no" : "quota-gated"),
         "D1: not used", "Isolated new-test validation: " + evidence.summary.passed + " passed, 0 failed", "",
         "Only one new allowlisted test file is added. No existing source file is modified. Auto-merge is disabled; the independent exact-SHA verifier and required GitHub checks govern merge."
       ].join("\n");
@@ -590,9 +669,13 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     if (!/^https:\/\/github\.com\/Mehranmsh\/mehranmsh\.github\.io\/pull\/\d+$/.test(prUrl)) {
       throw new Error("test_authoring_pull_request_url_unverified");
     }
+    const deterministicNoAi = generated.executionMode === "deterministic_no_ai";
     const outcome = {
       success: true, proposal_created: true, mission_id: mission.id, backlog_id: mission.backlog_id,
-      mode: "github_native_ai_test_authoring", d1_required: false, ai_required: true, lane: "test_authoring",
+      mode: deterministicNoAi ? "github_native_deterministic_test_authoring" : "github_native_ai_test_authoring",
+      d1_required: false, ai_required: !deterministicNoAi, ai_quota_consumed: deterministicNoAi ? false : null,
+      authoring_mode: deterministicNoAi ? "deterministic_no_ai_static_contract" : "workers_ai_test_authoring",
+      lane: "test_authoring",
       source_path: sourcePath, target_path: targetPath, base_sha: baseSha, pr_url: prUrl,
       test_file_imports_added: normalizedTest.addedImports,
       test_file_assert_import_corrected: normalizedTest.correctedAssertImport,

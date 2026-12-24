@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { MAX_TEST_AUTHORING_SOURCE_BYTES } from "./intelligence-patch-generation-service.mjs";
 import { join } from "node:path";
 import {
-  applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission,
+  applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission, buildDeterministicPythonStaticContractTest,
   buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence, attachSafeIsolatedTestOutput, normalizeNodeTestImports,
   executeNextGithubNativeTestAuthoring, canAttemptSyntaxCorrection, buildSyntaxCorrectionObjective, buildAssertionCorrectionObjective, shouldAttemptTestAuthoringCorrection, canAttemptBoundedTestCorrection
 } from "./intelligence-github-native-test-authoring.mjs";
@@ -23,6 +23,49 @@ const diff = [
 test("test-authoring source ceiling covers the largest first-party Python source", () => {
   assert.equal(MAX_TEST_AUTHORING_SOURCE_BYTES, 512 * 1024);
   assert.ok(MAX_TEST_AUTHORING_SOURCE_BYTES > 264916);
+});
+
+test("builds deterministic Python AST source-contract tests without Workers AI", () => {
+  const sourcePath = "ai-singer/dataset_audit.py";
+  const targetPath = "ai-singer/test_dataset_audit.py";
+  const sourceContent = [
+    "class DatasetAuditError(ValueError):",
+    "    pass",
+    "",
+    "def audit_dataset(path):",
+    "    return {}",
+    "",
+    "def main():",
+    "    return 0",
+    "",
+    "def _private_helper():",
+    "    return None"
+  ].join("\n");
+  const generated = buildDeterministicPythonStaticContractTest({ sourceContent, sourcePath, targetPath });
+  assert.equal(generated.ok, true);
+  assert.deepEqual(generated.publicDeclarations, ["DatasetAuditError", "audit_dataset", "main"]);
+  assert.match(generated.content, /ast\.parse/);
+  assert.match(generated.content, /EXPECTED_PUBLIC_DECLARATIONS/);
+  assert.match(generated.content, /dataset_audit\.py/);
+  assert.doesNotMatch(generated.content, /import dataset_audit|from dataset_audit/);
+  const applied = applyValidatedNewTestFilePatch({
+    baseSha: sha, expectedBaseSha: sha, targetPath,
+    summary: generated.summary, diff: generated.diff
+  });
+  assert.equal(applied.ok, true);
+  assert.match(applied.content, /test_public_top_level_api_is_stable/);
+});
+
+test("deterministic Python static-contract fallback rejects ambiguous or unsafe inputs", () => {
+  assert.equal(buildDeterministicPythonStaticContractTest({
+    sourceContent: "x = 1\n", sourcePath: "ai-singer/no_api.py", targetPath: "ai-singer/test_no_api.py"
+  }).ok, false);
+  assert.equal(buildDeterministicPythonStaticContractTest({
+    sourceContent: "def run(): pass\n", sourcePath: "scripts/other.py", targetPath: "ai-singer/test_no_api.py"
+  }).ok, false);
+  assert.equal(buildDeterministicPythonStaticContractTest({
+    sourceContent: "def run(): pass\n", sourcePath: "ai-singer/run.py", targetPath: "scripts/test_run.py"
+  }).ok, false);
 });
 
 test("preserves bounded failure evidence while redacting credentials", () => {
@@ -252,7 +295,7 @@ test("passes concrete TAP assertion failures into the bounded correction objecti
   const objective = buildAssertionCorrectionObjective("Cover the CSS validator CLI contract", {
     failedTests: ["exact_css_import_not_found", "created_css_content_invalid"],
     stdoutTail: tap,
-    sourceContent: 'function fail(code) { process.stderr.write(code + "\\n"); process.exitCode = 1; }'
+    sourceContent: 'function fail(code) { process.stderr.write(code + "\n"); process.exitCode = 1; }'
   });
   assert.ok(objective.length <= 780);
   assert.match(objective, /inspect the source and exact failures/i);
@@ -314,7 +357,7 @@ test("builds a bounded syntax-only correction objective without exposing arbitra
       "/workspace/scripts/example.test.mjs:6",
       "  const bad = /unterminated;",
       "SyntaxError: Invalid regular expression: missing /"
-    ].join("\\n")
+    ].join("\n")
   });
   assert.match(objective, /one bounded syntax-correction attempt/i);
   assert.match(objective, /generated test line 6/);
