@@ -4,7 +4,7 @@
  * test-file changes are accepted. Queue state is persisted by the workflow.
  */
 import { spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync, renameSync, mkdtempSync, rmSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
@@ -848,7 +848,7 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     updateItem(queue,item,"awaiting_merge",{
       prUrl:url,prNumber:Number(url.match(/\/(\d+)$/)?.[1]||0),prHeadSha,baseSha,
       isolatedTests:{passed:evidence.summary.passed,failed:evidence.summary.failed},
-      proposalSha256:generated.artifactSha256,finishedAt:new Date().toISOString()
+      proposalSha256:createHash("sha256").update(patchedContent).digest("hex"),finishedAt:new Date().toISOString()
     });
     persistLifecycle();
     return {success:true,missionId:item.missionId,prUrl:url,prNumber:item.prNumber,isolatedTests:item.isolatedTests,runId:String(runId).slice(0,40)};
