@@ -29,7 +29,7 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
       const absolute = join(root, path);
       mkdirSync(join(absolute, ".."), { recursive: true });
       writeFileSync(absolute, path.endsWith(".yml")
-        ? 'on:\n  schedule:\n    - cron: "' + (path.endsWith("bounded-repair.yml") ? "40 * * * *" : "20 * * * *") + '"\n'
+        ? 'on:\n  schedule:\n    - cron: "' + (path.endsWith("bounded-repair.yml") ? "47 * * * *" : "20 * * * *") + '"\n'
         : path.endsWith("aggregate-contract.test.mjs")
           ? 'import { covered } from "./intelligence-covered.mjs";\n'
           : path.endsWith("intelligence-agent.mjs")
@@ -39,6 +39,7 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
     const report = buildIntelligenceSelfEvolutionAssessment({ root });
     assert.equal(report.mode, "read_only_self_evolution_assessment");
     assert.equal(report.summary.missingCoreComponents, 0);
+    assert.equal(report.backlog.some(item => item.id === "hourly_repair_schedule"), false, "the active 47-minute repair schedule must not be reported missing");
     assert.equal(report.summary.sourceFiles, 7);
     assert.ok(report.capabilities.orchestration >= 1);
     assert.ok(report.backlog.some(item => item.evidence.includes("scripts/intelligence-new-capability.mjs")));
