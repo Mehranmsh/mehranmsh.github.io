@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedUIAIPatchTarget, isTestSourcePath, isAllowedInspectionPath, normalizeInspectionPaths, validatePatchProposal, validateControlPlaneRecoveryPatchProposal, isAllowedControlPlaneRecoveryTarget } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedTestAuthoringSource, isAllowedUIAIPatchTarget, isTestSourcePath, isAllowedInspectionPath, normalizeInspectionPaths, validatePatchProposal, validateControlPlaneRecoveryPatchProposal, isAllowedControlPlaneRecoveryTarget } from "./intelligence-patch-policy.mjs";
 
 const path = "scripts/intelligence-capabilities.test.mjs";
 const base = {
@@ -167,11 +167,15 @@ test("all safe Intelligence orchestration modules are eligible while core trust 
   }
 });
 
-test("test-authoring lane permits only test files under scripts without widening ordinary AI repair", () => {
+test("test-authoring lane permits only test files under approved roots without widening ordinary AI repair", () => {
   for (const path of [
     "scripts/intelligence-github-native-tick.test.mjs",
     "scripts/nested/tool.spec.js",
-    "scripts/tool_test.py"
+    "scripts/tool_test.py",
+    "ai-singer/model.test.mjs",
+    "ai-singer/test_model.py",
+    "engine/audio.spec.js",
+    "engine/test_audio_core.py"
   ]) assert.equal(isAllowedTestAuthoringTarget(path), true, path);
   for (const path of [
     "scripts/intelligence-github-native-tick.mjs",
@@ -180,9 +184,16 @@ test("test-authoring lane permits only test files under scripts without widening
     "scripts/quality-check.test.py",
     "scripts/secrets.test.json",
     ".github/workflows/test.yml",
-    "src/example.test.js"
+    "src/example.test.js",
+    "ai-singer/model.mjs",
+    "engine/audio.py",
+    "ai-singer/secrets.test.json"
   ]) assert.equal(isAllowedTestAuthoringTarget(path), false, path);
   assert.equal(isAllowedAIPatchTarget("scripts/intelligence-github-native-tick.test.mjs"), false);
+  assert.equal(isAllowedTestAuthoringSource("ai-singer/voice-model.py"), true);
+  assert.equal(isAllowedTestAuthoringSource("engine/audio-core.py"), true);
+  assert.equal(isAllowedTestAuthoringSource("ai-singer/test_voice_model.py"), false);
+  assert.equal(isAllowedTestAuthoringSource("src/unapproved.mjs"), false);
 });
 
 

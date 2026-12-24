@@ -11,7 +11,7 @@ import { planNextSelfEvolutionMission } from "./intelligence-self-evolution-miss
 
 const SOURCE_ROOTS = Object.freeze([
   "scripts", "src", "components", "modules", "pages", "social",
-  "nexus", "ai", "music-studio", "studio", "assets/js", "public/js"
+  "nexus", "ai", "ai-singer", "engine", "music-studio", "studio", "assets/js", "public/js"
 ]);
 const ENTRY_FILES = Object.freeze([
   "index.html", "music-studio.html", "worker.js", "instrument-sampler.js"
@@ -53,11 +53,11 @@ function isTestFile(path) {
 }
 
 export function testTargetPathForSource(path) {
-  if (typeof path !== "string" || !path.startsWith("scripts/")) return null;
+  if (typeof path !== "string" || !/^(?:scripts|ai-singer|engine)\//.test(path)) return null;
   const extension = extname(path).toLowerCase();
   if (extension === ".py") {
     const filename = basename(path);
-    return "scripts/test_" + filename.replace(/-/g, "_");
+    return join(dirname(path), "test_" + filename.replace(/-/g, "_"));
   }
   if (![".mjs", ".js", ".cjs"].includes(extension)) return null;
   return path.slice(0, -extension.length) + ".test" + extension;
@@ -70,7 +70,7 @@ function pairedTestCandidates(path) {
     stem + ".test.mjs", stem + ".test.js", stem + ".spec.mjs",
     stem + ".spec.js", stem + ".test.cjs", stem + ".test.py"
   ];
-  if (extension.toLowerCase() === ".py" && path.startsWith("scripts/")) {
+  if (extension.toLowerCase() === ".py" && /^(?:scripts|ai-singer|engine)\//.test(path)) {
     candidates.push(join(dirname(path), "test_" + basename(path).replace(/-/g, "_")));
   }
   return candidates;
@@ -160,7 +160,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
     capabilities.set(capability, (capabilities.get(capability) || 0) + 1);
     const hasTest = pairedTestCandidates(path).some(candidate => existsSync(join(root, candidate))) ||
       aggregateTestCoverage.has(path);
-    if (!hasTest && path.startsWith("scripts/")) {
+    if (!hasTest && /^(?:scripts|ai-singer|engine)\//.test(path)) {
       let sourceHasExports = false;
       try {
         const source = readFileSync(join(root, path), "utf8");
@@ -216,6 +216,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
     capabilityCount: capabilities.size,
     missingCoreComponents: missingCore.length,
     uncoveredScriptModules: uncovered.length,
+    uncoveredTestableModules: uncovered.length,
     scheduledDiagnosis: diagnosisWorkflow,
     scheduledRepair: repairWorkflow,
     backlogItems: backlog.length
