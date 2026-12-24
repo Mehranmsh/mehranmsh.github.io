@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T18:55:38.090Z",
+  "updatedAt": "2026-12-24T18:56:35.926Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -70,9 +70,14 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/train_singing_pipeline.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/train_singing_pipeline.py",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-24T18:55:38.090Z"
+      "queuedAt": "2026-12-24T18:55:38.090Z",
+      "updatedAt": "2026-12-24T18:56:35.924Z",
+      "leaseToken": "b52278c8-c2db-4168-ba4d-b03955a55f8e",
+      "leaseRunId": "51645716686",
+      "leaseStartedAt": "2026-12-24T18:56:35.923Z",
+      "leaseExpiresAt": "2026-12-24T19:31:35.923Z"
     }
   ],
   "history": [
