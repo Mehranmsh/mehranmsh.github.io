@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T18:30:36.322Z",
+  "updatedAt": "2026-12-24T18:31:11.215Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -70,9 +70,14 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/phoneme_timing.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/phoneme_timing.py",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-24T18:30:36.322Z"
+      "queuedAt": "2026-12-24T18:30:36.322Z",
+      "updatedAt": "2026-12-24T18:31:11.213Z",
+      "leaseToken": "e95336d8-ebb1-4030-b59a-4e36367dd4bc",
+      "leaseRunId": "51643121441",
+      "leaseStartedAt": "2026-12-24T18:31:11.213Z",
+      "leaseExpiresAt": "2026-12-24T19:06:11.213Z"
     }
   ],
   "history": [
