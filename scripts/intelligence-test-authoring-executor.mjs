@@ -5,12 +5,13 @@
  */
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync, renameSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync, renameSync, mkdtempSync, rmSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { generateGithubNativeAIProposal } from "./intelligence-github-native-ai-transport.mjs";
 import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
-import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
+import { isAllowedTestAuthoringTarget, isAllowedTestAuthoringSource } from "./intelligence-patch-policy.mjs";
+import { generateTestAuthoringArtifact, validatePythonTestContent } from "./intelligence-github-native-test-authoring.mjs";
 import { compactTestAuthoringQueue, persistSelfEvolutionMissionStateAtomically, reconcileTestAuthoringMissionStatuses, validateTestAuthoringCrossStoreState, validateTestAuthoringQueueIdentityUniqueness } from "./intelligence-test-authoring-queue-bridge.mjs";
 import { validateNewTestFileDiff } from "./intelligence-patch-generation-service.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
@@ -101,6 +102,83 @@ export function validateOrphanBranchEvidence({baseSha,targetPath,branchHead,pare
       !additiveOnly(diff)) return {ok:false,code:"orphan_branch_evidence_rejected"};
   return {ok:true,headSha:String(branchHead).toLowerCase(),baseSha,targetPath};
 }
+function testTargetPathForSource(sourcePath) {
+  if (typeof sourcePath !== "string" || !/^(?:scripts|ai-singer|engine)\//.test(sourcePath)) return null;
+  const directory = sourcePath.slice(0, sourcePath.lastIndexOf("/") + 1);
+  const filename = sourcePath.slice(sourcePath.lastIndexOf("/") + 1);
+  return filename.endsWith(".py") ? directory + "test_" + filename.replace(/-/g, "_") : null;
+}
+
+export function resolvePythonSourceForTestTarget(root, targetPath) {
+  if (typeof targetPath !== "string" || !targetPath.endsWith(".py") ||
+      !isAllowedTestAuthoringTarget(targetPath)) return null;
+  const base = realpathSync(root);
+  const separator = targetPath.lastIndexOf("/");
+  const directory = separator >= 0 ? targetPath.slice(0, separator + 1) : "";
+  const absoluteDirectory = realpathSync(join(base, directory || "."));
+  if (!absoluteDirectory.startsWith(base + sep)) return null;
+  const candidates = readdirSync(absoluteDirectory).filter(name => {
+    const sourcePath = directory + name;
+    return name.endsWith(".py") && testTargetPathForSource(sourcePath) === targetPath;
+  });
+  if (candidates.length !== 1) return null;
+  const sourcePath = directory + candidates[0];
+  if (!isAllowedTestAuthoringSource(sourcePath)) return null;
+  const absolute = join(base, sourcePath);
+  const stat = lstatSync(absolute);
+  if (!stat.isFile() || stat.isSymbolicLink() || !realpathSync(absolute).startsWith(base + sep)) return null;
+  const sourceContent = readFileSync(absolute, "utf8");
+  if (Buffer.byteLength(sourceContent, "utf8") > 512 * 1024) return null;
+  return { sourcePath, sourceContent };
+}
+
+export async function buildTestAuthoringPatch({
+  root, baseSha, item, source = null, attempt = 0,
+  generateAIProposal = generateGithubNativeAIProposal
+} = {}) {
+  const targetPath = item?.targetPath;
+  const isPython = typeof targetPath === "string" && targetPath.endsWith(".py");
+  const sourceInfo = isPython ? resolvePythonSourceForTestTarget(root, targetPath) : null;
+  if (sourceInfo) {
+    const outcome = await generateTestAuthoringArtifact({
+      baseSha, objective: item.objective, targetPath, ...sourceInfo, attempt, generateAIProposal
+    });
+    if (!outcome.ok) {
+      const error = new Error(outcome.result?.code || "test_authoring_generation_failed");
+      error.code = outcome.result?.code || "test_authoring_generation_failed";
+      error.deferred = outcome.result?.deferred === true;
+      if (outcome.result?.diagnostic && typeof outcome.result.diagnostic === "object" &&
+          !Array.isArray(outcome.result.diagnostic)) error.diagnostics = outcome.result.diagnostic;
+      throw error;
+    }
+    return {
+      content: outcome.applied.content,
+      aiRequired: outcome.aiRequired,
+      authoringMode: outcome.generated.executionMode
+    };
+  }
+
+  const generated = await generateAIProposal({
+    baseSha, objective: item.objective, targetPaths: [targetPath], attempt, lane: "test_authoring"
+  });
+  if (!generated.ok) {
+    const error = new Error(generated.code);
+    error.code = generated.code;
+    error.deferred = generated.deferred === true;
+    if (generated.diagnostic && typeof generated.diagnostic === "object" &&
+        !Array.isArray(generated.diagnostic)) error.diagnostics = generated.diagnostic;
+    throw error;
+  }
+  const patchedContent = buildTestContent({
+    baseSha, targetPath, summary: generated.artifact?.summary,
+    diff: generated.artifact?.diff, source
+  });
+  if (isPython && !validatePythonTestContent(patchedContent)) {
+    throw new Error("generated_python_test_contract_invalid");
+  }
+  return { content: patchedContent, aiRequired: true, authoringMode: "workers_ai" };
+}
+
 function safeSource(root,path) {
   if(!isAllowedTestAuthoringTarget(path)) throw new Error("test_authoring_target_rejected");
   const base=realpathSync(root), file=join(root,path), parent=realpathSync(join(root,path.split("/").slice(0,-1).join("/")));
@@ -700,20 +778,11 @@ export async function executeNextTestAuthoringMission({queuePath="intelligence/g
     }
     const root=realpathSync(process.cwd()), source=safeSource(root,item.targetPath);
     const attempt=Number.isSafeInteger(item.attempts)?item.attempts:0;
-    const generated=await generateGithubNativeAIProposal({
-      baseSha,objective:item.objective,targetPaths:[item.targetPath],attempt,lane:"test_authoring"
-    });
-    if(!generated.ok) {
-      const error=new Error(generated.code);
-      error.code=generated.code;
-      error.deferred=generated.deferred===true;
-      if(generated.diagnostic && typeof generated.diagnostic==="object" && !Array.isArray(generated.diagnostic)) {
-        error.diagnostics=generated.diagnostic;
-      }
-      throw error;
-    }
-    const proposal=generated.artifact;
-    const patchedContent=buildTestContent({baseSha,targetPath:item.targetPath,summary:proposal.summary,diff:proposal.diff,source});
+    const patch=await buildTestAuthoringPatch({root,baseSha,item,source,attempt});
+    const patchedContent=patch.content;
+    item.aiRequired=patch.aiRequired;
+    item.aiQuotaConsumed=patch.aiRequired === true;
+    item.authoringMode=patch.authoringMode;
     tempRoot=mkdtempSync(join(tmpdir(),"mehran-test-authoring-"));
     workspace=join(tempRoot,"repo");
     run("git",["worktree","add","--detach",workspace,baseSha]);

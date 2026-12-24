@@ -63,6 +63,9 @@ export function reconcileTestAuthoringMissionStatuses(missionState, queue, recon
     if (!mission || typeof mission.id !== "string") continue;
     const record = byId.get(mission.id);
     if (!record) continue;
+    if (typeof record.aiRequired === "boolean") mission.requiresAI = record.aiRequired;
+    if (typeof record.aiQuotaConsumed === "boolean") mission.aiQuotaConsumed = record.aiQuotaConsumed;
+    if (typeof record.authoringMode === "string") mission.authoringMode = record.authoringMode;
     // Permit one bounded retry for known transient failures on the same immutable
     // base. Remove the failed history record before re-enqueue to preserve unique IDs.
     const retryError = String(record.lastError || mission.queueLastError || "").split(":", 1)[0];
