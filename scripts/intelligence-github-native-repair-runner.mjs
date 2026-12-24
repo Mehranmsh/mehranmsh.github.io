@@ -855,8 +855,15 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
     return JSON.parse(result.stdout || "{}");
   });
   const entries = listGithubNativeMissions("awaiting_merge");
-  const summary = { checked: 0, completed: 0, failed: 0, still_open: 0, unavailable: 0 };
+  const summary = { checked: 0, completed: 0, failed: 0, still_open: 0, deferred_test_authoring: 0, unavailable: 0 };
   for (const entry of entries) {
+    if (entry.mission?.source === "github_native_self_evolution_test_authoring" ||
+        entry.mission?.mode === "bounded_test_authoring" || entry.mission?.scope?.lane === "test_authoring") {
+      // Test-authoring records use a different PR provenance contract. Keep
+      // them pending merge without misclassifying them as unavailable repairs.
+      summary.deferred_test_authoring += 1;
+      continue;
+    }
     const outcome = entry.mission?.outcome || {};
     const number = Number(outcome.pr_number);
     if (!Number.isSafeInteger(number) || number < 1) {
