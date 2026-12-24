@@ -63,7 +63,7 @@ test("verifier runs isolated full-SHA tests and merges only after exact identity
   assert.match(verifier, /sha: expectedSha, merge_method: "squash"/);
 });
 test("bounded repair is scheduled on main and remains single-run, allowlisted, and verifier-gated", () => {
-  assert.match(dispatcher, /schedule:\s*[\s\S]*cron: "40 \* \* \* \*"/);
+  assert.match(dispatcher, /schedule:\s*[\s\S]*cron: "47 \* \* \* \*"/);
   assert.ok(dispatcher.includes("if: (github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_bounded_repair == true)"));
   assert.match(dispatcher, /concurrency:[\s\S]*group: mehran-intelligence-state-writer[\s\S]*cancel-in-progress: false/);
   assert.match(autonomy, /concurrency:[\s\S]*group: mehran-intelligence-diagnostic-repair[\s\S]*cancel-in-progress: false/);
