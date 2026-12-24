@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T19:02:12.952Z",
+  "updatedAt": "2026-12-24T19:02:47.878Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -70,9 +70,14 @@
       "objective": "Add focused tests for the observed public contracts of engine/preflight.py.",
       "evidence": "No conventionally paired test file was found for engine/preflight.py",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-24T19:02:12.952Z"
+      "queuedAt": "2026-12-24T19:02:12.952Z",
+      "updatedAt": "2026-12-24T19:02:47.876Z",
+      "leaseToken": "2d21172a-bb68-4bc2-8c00-a5ae6dd2788a",
+      "leaseRunId": "51646300247",
+      "leaseStartedAt": "2026-12-24T19:02:47.875Z",
+      "leaseExpiresAt": "2026-12-24T19:37:47.875Z"
     }
   ],
   "history": [
