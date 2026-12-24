@@ -1,4 +1,5 @@
 import test from "node:test";
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -54,6 +55,28 @@ test("builds deterministic Python AST source-contract tests without Workers AI",
   });
   assert.equal(applied.ok, true);
   assert.match(applied.content, /test_public_top_level_api_is_stable/);
+});
+
+test("executes a generated Python static-contract test through the isolated loader", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-python-loader-integration-"));
+  try {
+    const directory = join(root, "ai-singer");
+    mkdirSync(directory, { recursive: true });
+    const sourcePath = "ai-singer/speaker_encoder.py";
+    const targetPath = "ai-singer/test_speaker_encoder.py";
+    const sourceContent = "def build_speaker_encoder():\n    return None\n";
+    writeFileSync(join(root, sourcePath), sourceContent, "utf8");
+    const generated = buildDeterministicPythonStaticContractTest({ sourceContent, sourcePath, targetPath });
+    assert.equal(generated.ok, true);
+    writeFileSync(join(root, targetPath), generated.content, "utf8");
+    const command = buildIsolatedPythonTestCommand(targetPath);
+    const result = spawnSync("sh", ["-c", command], { cwd: root, encoding: "utf8", timeout: 15000 });
+    assert.equal(result.error, undefined, result.error?.message);
+    assert.equal(result.status, 0, String(result.stdout || "") + String(result.stderr || ""));
+    assert.match(result.stdout, /Ran 2 tests?/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("loads nested Python test modules explicitly without unittest discovery path ambiguity", () => {
