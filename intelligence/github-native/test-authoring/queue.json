@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T19:23:37.774Z",
+  "updatedAt": "2026-12-24T19:24:31.449Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -61,6 +61,18 @@
       },
       "proposalSha256": "e794720f7b9f8e8ba37b872d650fd85e0d8529f49fe2ad60ab3e4cb93c445524",
       "finishedAt": "2026-12-24T18:00:52.027Z"
+    },
+    {
+      "missionId": "evolution-3063b563a1fa56cf",
+      "backlogId": "test_coverage_cb7af4149475",
+      "baseSha": "3d7712dbf1f00533fa10a0fa753031c533df9d54",
+      "targetPath": "ai-singer/test_pipeline_training_engine.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/pipeline_training_engine.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/pipeline_training_engine.py",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T19:24:31.449Z"
     }
   ],
   "history": [
