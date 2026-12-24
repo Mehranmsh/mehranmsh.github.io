@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T18:45:04.376Z",
+  "updatedAt": "2026-12-24T18:46:47.376Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -61,6 +61,18 @@
       },
       "proposalSha256": "e794720f7b9f8e8ba37b872d650fd85e0d8529f49fe2ad60ab3e4cb93c445524",
       "finishedAt": "2026-12-24T18:00:52.027Z"
+    },
+    {
+      "missionId": "evolution-2e2e7be201538116",
+      "backlogId": "test_coverage_3c91a4ea3ea5",
+      "baseSha": "20ba17ba8dbe686437eb8ade441b98563de55d40",
+      "targetPath": "ai-singer/test_quality_evaluation.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/quality_evaluation.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/quality_evaluation.py",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T18:46:47.376Z"
     }
   ],
   "history": [
