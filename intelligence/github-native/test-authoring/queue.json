@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T18:56:46.131Z",
+  "updatedAt": "2026-12-24T18:58:51.495Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -90,6 +90,18 @@
       },
       "proposalSha256": "ae0d27538f5cf18a894ea65a0304361843aa2d1d5fcb51c90824607f7394aa79",
       "finishedAt": "2026-12-24T18:56:46.129Z"
+    },
+    {
+      "missionId": "evolution-908df4bacbbf132b",
+      "backlogId": "test_coverage_58b6b76ddbef",
+      "baseSha": "086bf096e48f19b4abbd44f83b455fd85e55c1a9",
+      "targetPath": "ai-singer/test_waveform_output.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/waveform_output.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/waveform_output.py",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T18:58:51.495Z"
     }
   ],
   "history": [
