@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T18:17:56.925Z",
+  "updatedAt": "2026-12-24T18:18:08.876Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -70,14 +70,26 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/waveform_training_engine.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/waveform_training_engine.py",
       "priority": "medium",
-      "status": "leased",
+      "status": "awaiting_merge",
       "attempts": 0,
       "queuedAt": "2026-12-24T18:17:16.038Z",
-      "updatedAt": "2026-12-24T18:17:56.923Z",
-      "leaseToken": "6a2a3de0-9d6d-4ec3-b892-417a272c588c",
-      "leaseRunId": "51641596233",
-      "leaseStartedAt": "2026-12-24T18:17:56.923Z",
-      "leaseExpiresAt": "2026-12-24T18:52:56.923Z"
+      "updatedAt": "2026-12-24T18:18:08.875Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "aiRequired": false,
+      "aiQuotaConsumed": false,
+      "authoringMode": "deterministic_no_ai",
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1302",
+      "prNumber": 1302,
+      "prHeadSha": "e837f3132205fd7fa4c32a6ca0e805bb996c29e0",
+      "isolatedTests": {
+        "passed": 1,
+        "failed": 0
+      },
+      "proposalSha256": "246b96d14d6a5e99cd116a547d14d1274afc06f06792a05b419d92320c6e393a",
+      "finishedAt": "2026-12-24T18:18:08.875Z"
     }
   ],
   "history": [
