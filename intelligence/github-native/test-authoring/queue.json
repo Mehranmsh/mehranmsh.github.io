@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T19:57:18.302Z",
+  "updatedAt": "2026-12-24T19:57:28.082Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -70,14 +70,26 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/pitch_targets.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/pitch_targets.py",
       "priority": "medium",
-      "status": "leased",
+      "status": "awaiting_merge",
       "attempts": 0,
       "queuedAt": "2026-12-24T19:56:32.110Z",
-      "updatedAt": "2026-12-24T19:57:18.299Z",
-      "leaseToken": "31556cc7-97f0-44a7-b2e4-3e998148761b",
-      "leaseRunId": "51650929013",
-      "leaseStartedAt": "2026-12-24T19:57:18.299Z",
-      "leaseExpiresAt": "2026-12-24T20:32:18.299Z"
+      "updatedAt": "2026-12-24T19:57:28.080Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "aiRequired": false,
+      "aiQuotaConsumed": false,
+      "authoringMode": "deterministic_no_ai",
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1353",
+      "prNumber": 1353,
+      "prHeadSha": "b359c382c2f3f32e09a03f89c719d0c4ae6c5199",
+      "isolatedTests": {
+        "passed": 1,
+        "failed": 0
+      },
+      "proposalSha256": "aa7fde3d5e94651dc3efda63ff0966d9b7ec55530c03f2fc6284f85caa6ad488",
+      "finishedAt": "2026-12-24T19:57:28.080Z"
     }
   ],
   "history": [
