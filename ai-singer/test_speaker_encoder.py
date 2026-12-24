@@ -3,6 +3,7 @@ import pathlib
 import unittest
 
 # Deterministic AST contract tests; no model or external runtime dependency.
+# Verified by the dedicated AI Singer lane and the bounded repository verifier.
 
 SOURCE_PATH = pathlib.Path(__file__).with_name("speaker_encoder.py")
 EXPECTED_PUBLIC_DECLARATIONS = ["build_speaker_encoder"]
