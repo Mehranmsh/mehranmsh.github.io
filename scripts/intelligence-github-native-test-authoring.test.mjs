@@ -68,7 +68,12 @@ test("executes a generated Python static-contract test through the isolated load
     writeFileSync(join(root, sourcePath), sourceContent, "utf8");
     const generated = buildDeterministicPythonStaticContractTest({ sourceContent, sourcePath, targetPath });
     assert.equal(generated.ok, true);
-    writeFileSync(join(root, targetPath), generated.content, "utf8");
+    const applied = applyValidatedNewTestFilePatch({
+      baseSha: sha, expectedBaseSha: sha, targetPath,
+      summary: generated.summary, diff: generated.diff
+    });
+    assert.equal(applied.ok, true);
+    writeFileSync(join(root, targetPath), applied.content, "utf8");
     const command = buildIsolatedPythonTestCommand(targetPath);
     const result = spawnSync("sh", ["-c", command], { cwd: root, encoding: "utf8", timeout: 15000 });
     assert.equal(result.error, undefined, result.error?.message);
@@ -91,7 +96,7 @@ test("loads nested Python test modules explicitly without unittest discovery pat
     assert.match(command, /loadTestsFromModule/);
     assert.match(command, /sys\.path\.insert/);
     assert.match(command, /no_python_tests_discovered/);
-    assert.ok(command.includes("unittest" + String.fromCharCode(10) + "path = sys.argv[1]"));
+    assert.ok(command.includes("unittest" + String.fromCharCode(10) + "sys.dont_write_bytecode = True"));
     assert.doesNotMatch(command, /unittest discover/);
   }
   assert.equal(buildIsolatedPythonTestCommand("src/test_unapproved.py"), null);
