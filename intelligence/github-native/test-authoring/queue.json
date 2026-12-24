@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T18:11:01.355Z",
+  "updatedAt": "2026-12-24T18:11:39.999Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -70,9 +70,14 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/waveform_decoder.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/waveform_decoder.py",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-24T18:11:01.355Z"
+      "queuedAt": "2026-12-24T18:11:01.355Z",
+      "updatedAt": "2026-12-24T18:11:39.994Z",
+      "leaseToken": "61e175ca-aeaa-4fbe-a610-49701f5c393b",
+      "leaseRunId": "51640878422",
+      "leaseStartedAt": "2026-12-24T18:11:39.993Z",
+      "leaseExpiresAt": "2026-12-24T18:46:39.993Z"
     }
   ],
   "history": [
