@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T18:06:16.282Z",
+  "updatedAt": "2026-12-24T18:06:27.796Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -70,14 +70,26 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/speaker_encoder.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/speaker_encoder.py",
       "priority": "medium",
-      "status": "leased",
+      "status": "awaiting_merge",
       "attempts": 0,
       "queuedAt": "2026-12-24T18:05:41.192Z",
-      "updatedAt": "2026-12-24T18:06:16.280Z",
-      "leaseToken": "71b6a792-1c46-4505-a55d-3a3c9912d7e8",
-      "leaseRunId": "51640226593",
-      "leaseStartedAt": "2026-12-24T18:06:16.280Z",
-      "leaseExpiresAt": "2026-12-24T18:41:16.280Z"
+      "updatedAt": "2026-12-24T18:06:27.794Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "aiRequired": false,
+      "aiQuotaConsumed": false,
+      "authoringMode": "deterministic_no_ai",
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1296",
+      "prNumber": 1296,
+      "prHeadSha": "2e1e5d0567d5d616662ce5aa13b9e8426cc1583d",
+      "isolatedTests": {
+        "passed": 1,
+        "failed": 0
+      },
+      "proposalSha256": "e794720f7b9f8e8ba37b872d650fd85e0d8529f49fe2ad60ab3e4cb93c445524",
+      "finishedAt": "2026-12-24T18:06:27.794Z"
     }
   ],
   "history": [
