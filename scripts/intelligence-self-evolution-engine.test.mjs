@@ -62,11 +62,11 @@ test("self-evolution assessment scans ai-singer and engine and plans paired test
   const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-python-roots-"));
   try {
     for (const directory of ["scripts", "ai-singer", "engine", ".github/workflows"]) mkdirSync(join(root, directory), { recursive: true });
-    writeFileSync(join(root, "scripts/intelligence-github-native-tick.mjs"), "export {};\\n");
-    writeFileSync(join(root, "ai-singer/voice-model.py"), "def transcribe(audio):\\n    return audio\\n");
-    writeFileSync(join(root, "engine/audio-core.py"), "def mix(samples):\\n    return samples\\n");
-    writeFileSync(join(root, "ai-singer/covered.py"), "def ready():\\n    return True\\n");
-    writeFileSync(join(root, "ai-singer/test_covered.py"), "from .covered import ready\\n");
+    writeFileSync(join(root, "scripts/intelligence-github-native-tick.mjs"), "export {};\n");
+    writeFileSync(join(root, "ai-singer/voice-model.py"), "def transcribe(audio):\n    return audio\n");
+    writeFileSync(join(root, "engine/audio-core.py"), "def mix(samples):\n    return samples\n");
+    writeFileSync(join(root, "ai-singer/covered.py"), "def ready():\n    return True\n");
+    writeFileSync(join(root, "ai-singer/test_covered.py"), "from .covered import ready\n");
     const report = buildIntelligenceSelfEvolutionAssessment({ root });
     assert.ok(report.summary.sourceFiles >= 3);
     assert.ok(report.backlog.some(item => item.sourcePath === "ai-singer/voice-model.py" && item.targetPath === "ai-singer/test_voice_model.py"));
@@ -113,9 +113,9 @@ test("self-evolution backlog does not silently starve uncovered modules beyond t
       "scripts/intelligence-github-native-tick.mjs",
       "scripts/intelligence-github-native-queue.mjs",
       "scripts/intelligence-github-native-repair-runner.mjs"
-    ]) writeFileSync(join(root, path), "export {};\\n");
+    ]) writeFileSync(join(root, path), "export {};\n");
     for (let index = 0; index < 55; index++) {
-      writeFileSync(join(root, "scripts", `module-${String(index).padStart(3, "0")}.mjs`), "export const ready = true;\\n");
+      writeFileSync(join(root, "scripts", `module-${String(index).padStart(3, "0")}.mjs`), "export const ready = true;\n");
     }
     const report = buildIntelligenceSelfEvolutionAssessment({ root });
     const candidates = report.backlog.filter(item => item.id.startsWith("test_coverage_"));
