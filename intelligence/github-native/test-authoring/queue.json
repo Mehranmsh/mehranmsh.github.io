@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T18:28:58.503Z",
+  "updatedAt": "2026-12-24T18:30:36.322Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -61,6 +61,18 @@
       },
       "proposalSha256": "e794720f7b9f8e8ba37b872d650fd85e0d8529f49fe2ad60ab3e4cb93c445524",
       "finishedAt": "2026-12-24T18:00:52.027Z"
+    },
+    {
+      "missionId": "evolution-5d8115534f0867f6",
+      "backlogId": "test_coverage_19a15fe6760d",
+      "baseSha": "6d4e8ede82ca4ba13ef9addd9ae85e698270dff2",
+      "targetPath": "ai-singer/test_phoneme_timing.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/phoneme_timing.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/phoneme_timing.py",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T18:30:36.322Z"
     }
   ],
   "history": [
