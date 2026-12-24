@@ -68,7 +68,12 @@ test("executes a generated Python static-contract test through the isolated load
     writeFileSync(join(root, sourcePath), sourceContent, "utf8");
     const generated = buildDeterministicPythonStaticContractTest({ sourceContent, sourcePath, targetPath });
     assert.equal(generated.ok, true);
-    writeFileSync(join(root, targetPath), generated.content, "utf8");
+    const applied = applyValidatedNewTestFilePatch({
+      baseSha: sha, expectedBaseSha: sha, targetPath,
+      summary: generated.summary, diff: generated.diff
+    });
+    assert.equal(applied.ok, true);
+    writeFileSync(join(root, targetPath), applied.content, "utf8");
     const command = buildIsolatedPythonTestCommand(targetPath);
     const result = spawnSync("sh", ["-c", command], { cwd: root, encoding: "utf8", timeout: 15000 });
     assert.equal(result.error, undefined, result.error?.message);
