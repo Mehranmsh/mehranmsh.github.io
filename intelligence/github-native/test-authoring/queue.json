@@ -1,7 +1,20 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T16:25:35.734Z",
-  "missions": [],
+  "updatedAt": "2026-12-24T16:26:16.854Z",
+  "missions": [
+    {
+      "missionId": "evolution-aac42e6843796723",
+      "backlogId": "test_coverage_086647eb58c4",
+      "baseSha": "b33f932747d176e6a1833ca93cbc2556af62151f",
+      "targetPath": "ai-singer/test_dataset_audit.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/dataset_audit.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/dataset_audit.py",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T16:26:16.854Z"
+    }
+  ],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
