@@ -139,7 +139,7 @@ test("rejects JavaScript test content returned for a Python target", async () =>
   await assert.rejects(() => generateTestAuthoringArtifact({
     baseSha: sha, objective: "Generate a Python test", sourcePath, targetPath,
     sourceContent: "x = 1\n",
-    generateAIProposal: async () => ({ ok: true, artifact: { summary: "Add test", diff } })
+    generateAIProposal: async () => ({ ok: true, artifact: { summary: "Add Python unit tests for the encoder module", diff } })
   }), /generated_python_test_contract_invalid/);
 });
 
