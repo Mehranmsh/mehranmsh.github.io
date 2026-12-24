@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T19:43:35.565Z",
+  "updatedAt": "2026-12-24T19:44:25.887Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -70,9 +70,14 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/job_store.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/job_store.py",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-24T19:43:35.565Z"
+      "queuedAt": "2026-12-24T19:43:35.565Z",
+      "updatedAt": "2026-12-24T19:44:25.883Z",
+      "leaseToken": "6b900b80-a1eb-493d-ae61-d7577c2b7de9",
+      "leaseRunId": "51649867882",
+      "leaseStartedAt": "2026-12-24T19:44:25.882Z",
+      "leaseExpiresAt": "2026-12-24T20:19:25.882Z"
     }
   ],
   "history": [
