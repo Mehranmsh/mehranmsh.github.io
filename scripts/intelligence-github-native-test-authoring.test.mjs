@@ -68,6 +68,7 @@ test("loads nested Python test modules explicitly without unittest discovery pat
     assert.match(command, /loadTestsFromModule/);
     assert.match(command, /sys\.path\.insert/);
     assert.match(command, /no_python_tests_discovered/);
+    assert.ok(command.includes("unittest" + String.fromCharCode(10) + "path = sys.argv[1]"));
     assert.doesNotMatch(command, /unittest discover/);
   }
   assert.equal(buildIsolatedPythonTestCommand("src/test_unapproved.py"), null);
