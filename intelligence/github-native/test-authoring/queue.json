@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T18:59:28.440Z",
+  "updatedAt": "2026-12-24T18:59:40.788Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -70,14 +70,26 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/waveform_output.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/waveform_output.py",
       "priority": "medium",
-      "status": "leased",
+      "status": "awaiting_merge",
       "attempts": 0,
       "queuedAt": "2026-12-24T18:58:51.495Z",
-      "updatedAt": "2026-12-24T18:59:28.438Z",
-      "leaseToken": "58937d5e-dde2-4396-9dd8-aa5d7056d91e",
-      "leaseRunId": "51645996298",
-      "leaseStartedAt": "2026-12-24T18:59:28.437Z",
-      "leaseExpiresAt": "2026-12-24T19:34:28.437Z"
+      "updatedAt": "2026-12-24T18:59:40.785Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "aiRequired": false,
+      "aiQuotaConsumed": false,
+      "authoringMode": "deterministic_no_ai",
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1324",
+      "prNumber": 1324,
+      "prHeadSha": "cdadd6be847610ad5d82ecb9b3565e99729f2f12",
+      "isolatedTests": {
+        "passed": 1,
+        "failed": 0
+      },
+      "proposalSha256": "d8bc27903a8798efe326f19eadfffec754b7548932776a1a29a2cca23ddcae08",
+      "finishedAt": "2026-12-24T18:59:40.785Z"
     }
   ],
   "history": [
