@@ -158,6 +158,7 @@ jobs:
           fi
 
       - name: Reconcile stale native tasks before selecting diagnostic work
+        # Always reconcile restored state even when diagnostic replay finds no new work.
         id: reconcile_stale_native_tasks
         if: steps.restore_queue_state.outcome == 'success'
         run: |
