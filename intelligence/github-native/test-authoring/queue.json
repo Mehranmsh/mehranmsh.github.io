@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T17:19:41.369Z",
-  "missions": [
-    {
-      "missionId": "evolution-a3cebff09b1dadc3",
-      "backlogId": "test_coverage_0bf3279e76a4",
-      "baseSha": "1e13fdd37938988ba9c1251f2da1f092b7a55d77",
-      "targetPath": "ai-singer/test_speaker_encoder.py",
-      "objective": "Add focused tests for the observed public contracts of ai-singer/speaker_encoder.py.",
-      "evidence": "No conventionally paired test file was found for ai-singer/speaker_encoder.py",
-      "priority": "medium",
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-24T17:19:01.041Z",
-      "updatedAt": "2026-12-24T17:19:41.367Z",
-      "leaseToken": "c308a027-8bfd-45ac-87a2-f90d90d8c1ea",
-      "leaseRunId": "51632947449",
-      "leaseStartedAt": "2026-12-24T17:19:41.367Z",
-      "leaseExpiresAt": "2026-12-24T17:54:41.367Z"
-    }
-  ],
+  "updatedAt": "2026-12-24T17:20:04.891Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -2585,6 +2567,53 @@
         "stderrExcerpt": ""
       },
       "finishedAt": "2026-12-24T17:13:00.545Z"
+    },
+    {
+      "missionId": "evolution-a3cebff09b1dadc3",
+      "backlogId": "test_coverage_0bf3279e76a4",
+      "baseSha": "1e13fdd37938988ba9c1251f2da1f092b7a55d77",
+      "targetPath": "ai-singer/test_speaker_encoder.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/speaker_encoder.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/speaker_encoder.py",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T17:19:01.041Z",
+      "updatedAt": "2026-12-24T17:20:04.889Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "isolated_test_suite_failed",
+      "lastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "evidence": {
+          "valid": true,
+          "passed": false,
+          "summary": {
+            "total": 1,
+            "suites": 0,
+            "passed": 0,
+            "failed": 1,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "failureClass": "test_failure_unclassified",
+          "failedTests": [
+            "Python unittest target"
+          ]
+        },
+        "stdoutHead": "---------------------------------------------------------------------- Ran 0 tests in 0.000s NO TESTS RAN TAP version 13 1..1 not ok 1 - Python unittest target # tests 1 # suites 0 # pass 0 # fail 1 # cancelled 0 # skipped 0 # todo 0 # duration_ms 0",
+        "stdoutTail": "---------------------------------------------------------------------- Ran 0 tests in 0.000s NO TESTS RAN TAP version 13 1..1 not ok 1 - Python unittest target # tests 1 # suites 0 # pass 0 # fail 1 # cancelled 0 # skipped 0 # todo 0 # duration_ms 0",
+        "stderrHead": "",
+        "stderrTail": "",
+        "stdoutExcerpt": "---------------------------------------------------------------------- Ran 0 tests in 0.000s NO TESTS RAN TAP version 13 1..1 not ok 1 - Python unittest target # tests 1 # suites 0 # pass 0 # fail 1 # cancelled 0 # skipped 0 # todo 0 # duration_ms 0",
+        "stderrExcerpt": ""
+      },
+      "finishedAt": "2026-12-24T17:20:04.889Z"
     }
   ]
 }
