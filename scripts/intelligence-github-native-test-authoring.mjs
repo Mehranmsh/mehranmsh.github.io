@@ -61,18 +61,25 @@ export function buildIsolatedPythonTestCommand(targetPath) {
       !targetPath.endsWith(".py")) return null;
   const loader = [
     "import importlib.util, pathlib, sys, unittest",
-    "path = sys.argv[1]",
-    "sys.path.insert(0, str(pathlib.Path(path).resolve().parent))",
+    "sys.dont_write_bytecode = True",
+    "path = str(pathlib.Path(sys.argv[1]).resolve())",
+    "sys.path.insert(0, str(pathlib.Path(path).parent))",
     "spec = importlib.util.spec_from_file_location(\"mehran_test_module\", path)",
     "if spec is None or spec.loader is None: raise SystemExit(\"test_module_load_failed\")",
     "module = importlib.util.module_from_spec(spec)",
+    "sys.modules[spec.name] = module",
     "spec.loader.exec_module(module)",
+    "test_case_types = [value for value in vars(module).values() if isinstance(value, type) and issubclass(value, unittest.TestCase) and value is not unittest.TestCase]",
+    "if not test_case_types: raise SystemExit(\"no_python_test_case_classes\")",
     "suite = unittest.defaultTestLoader.loadTestsFromModule(module)",
     "count = suite.countTestCases()",
+    "print(\"PYTHON_TEST_TARGET_BYTES=\" + str(pathlib.Path(path).stat().st_size))",
+    "print(\"PYTHON_TEST_CASE_CLASSES=\" + str(len(test_case_types)))",
+    "print(\"PYTHON_TEST_DISCOVERED_CASES=\" + str(count))",
     "if count < 1: raise SystemExit(\"no_python_tests_discovered\")",
     "result = unittest.TextTestRunner(verbosity=2).run(suite)",
     "raise SystemExit(0 if result.wasSuccessful() else 1)"
-  ].join("\n");
+  ].join(\"\\n\");
   return "python3 -c '" + loader + "' " + JSON.stringify(targetPath) +
     " >/tmp/python-test.log 2>&1; status=$?; cat /tmp/python-test.log; " +
     "if [ $status -eq 0 ] && grep -Eq 'Ran [1-9][0-9]* tests?' /tmp/python-test.log; then " +
