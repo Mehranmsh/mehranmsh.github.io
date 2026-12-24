@@ -40,13 +40,13 @@ test("builds deterministic Python AST source-contract tests without Workers AI",
     "",
     "def _private_helper():",
     "    return None"
-  ].join("\\n");
+  ].join("\n");
   const generated = buildDeterministicPythonStaticContractTest({ sourceContent, sourcePath, targetPath });
   assert.equal(generated.ok, true);
   assert.deepEqual(generated.publicDeclarations, ["DatasetAuditError", "audit_dataset", "main"]);
-  assert.match(generated.content, /ast\\.parse/);
+  assert.match(generated.content, /ast\.parse/);
   assert.match(generated.content, /EXPECTED_PUBLIC_DECLARATIONS/);
-  assert.match(generated.content, /dataset_audit\\.py/);
+  assert.match(generated.content, /dataset_audit\.py/);
   assert.doesNotMatch(generated.content, /import dataset_audit|from dataset_audit/);
   const applied = applyValidatedNewTestFilePatch({
     baseSha: sha, expectedBaseSha: sha, targetPath,
@@ -58,13 +58,13 @@ test("builds deterministic Python AST source-contract tests without Workers AI",
 
 test("deterministic Python static-contract fallback rejects ambiguous or unsafe inputs", () => {
   assert.equal(buildDeterministicPythonStaticContractTest({
-    sourceContent: "x = 1\\n", sourcePath: "ai-singer/no_api.py", targetPath: "ai-singer/test_no_api.py"
+    sourceContent: "x = 1\n", sourcePath: "ai-singer/no_api.py", targetPath: "ai-singer/test_no_api.py"
   }).ok, false);
   assert.equal(buildDeterministicPythonStaticContractTest({
-    sourceContent: "def run(): pass\\n", sourcePath: "scripts/other.py", targetPath: "ai-singer/test_no_api.py"
+    sourceContent: "def run(): pass\n", sourcePath: "scripts/other.py", targetPath: "ai-singer/test_no_api.py"
   }).ok, false);
   assert.equal(buildDeterministicPythonStaticContractTest({
-    sourceContent: "def run(): pass\\n", sourcePath: "ai-singer/run.py", targetPath: "scripts/test_run.py"
+    sourceContent: "def run(): pass\n", sourcePath: "ai-singer/run.py", targetPath: "scripts/test_run.py"
   }).ok, false);
 });
 
@@ -295,7 +295,7 @@ test("passes concrete TAP assertion failures into the bounded correction objecti
   const objective = buildAssertionCorrectionObjective("Cover the CSS validator CLI contract", {
     failedTests: ["exact_css_import_not_found", "created_css_content_invalid"],
     stdoutTail: tap,
-    sourceContent: 'function fail(code) { process.stderr.write(code + "\\n"); process.exitCode = 1; }'
+    sourceContent: 'function fail(code) { process.stderr.write(code + "\n"); process.exitCode = 1; }'
   });
   assert.ok(objective.length <= 780);
   assert.match(objective, /inspect the source and exact failures/i);
@@ -357,7 +357,7 @@ test("builds a bounded syntax-only correction objective without exposing arbitra
       "/workspace/scripts/example.test.mjs:6",
       "  const bad = /unterminated;",
       "SyntaxError: Invalid regular expression: missing /"
-    ].join("\\n")
+    ].join("\n")
   });
   assert.match(objective, /one bounded syntax-correction attempt/i);
   assert.match(objective, /generated test line 6/);
