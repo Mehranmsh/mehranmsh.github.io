@@ -6,7 +6,7 @@ import { readFileSync, existsSync, lstatSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { planNextSelfEvolutionMission } from "./intelligence-self-evolution-mission-planner.mjs";
 import { enqueueGithubNativeMission, GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR } from "./intelligence-github-native-queue.mjs";
-import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedTestAuthoringSource, isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
 
 const STATE_DIRS = [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR];
 
@@ -400,17 +400,14 @@ function summarizeCandidateEligibility(backlog = []) {
     test_coverage_candidates: testCandidates.length,
     eligible_candidates: testCandidates.filter(item =>
       isAllowedTestAuthoringTarget(item?.targetPath) &&
-      typeof item?.sourcePath === "string" && item.sourcePath.startsWith("scripts/") &&
-      isAllowedInspectionPath(item.sourcePath) && !isTestSourcePath(item.sourcePath) &&
+      isAllowedTestAuthoringSource(item?.sourcePath) &&
       typeof item.sourceHasExports === "boolean").length,
     rejected: testCandidates.slice(0, 20).map(item => ({
       backlog_id: String(item.id).slice(0, 100),
       source_path: typeof item.sourcePath === "string" ? item.sourcePath.slice(0, 240) : null,
       target_path: typeof item.targetPath === "string" ? item.targetPath.slice(0, 240) : null,
       source_has_exports: item.sourceHasExports === true,
-      source_path_allowed: typeof item.sourcePath === "string" &&
-        item.sourcePath.startsWith("scripts/") && isAllowedInspectionPath(item.sourcePath) &&
-        !isTestSourcePath(item.sourcePath),
+      source_path_allowed: isAllowedTestAuthoringSource(item.sourcePath),
       target_path_allowed: isAllowedTestAuthoringTarget(item.targetPath)
     }))
   };
@@ -424,8 +421,7 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
   const eligible = assessment.backlog.filter(item =>
     /^test_coverage_[a-f0-9]{12}$/.test(String(item?.id || "")) &&
     isAllowedTestAuthoringTarget(item?.targetPath) &&
-    typeof item?.sourcePath === "string" && item.sourcePath.startsWith("scripts/") &&
-    isAllowedInspectionPath(item.sourcePath) && !isTestSourcePath(item.sourcePath) &&
+    isAllowedTestAuthoringSource(item?.sourcePath) &&
     typeof item.sourceHasExports === "boolean");
   const persisted = persistedBacklogState(baseSha);
   const plan = planNextSelfEvolutionMission(eligible, {
@@ -435,7 +431,7 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
   const selected = plan.selected;
   if (!selected || selected.lane !== "ai_assisted" || selected.requiresAI !== true ||
       !isAllowedTestAuthoringTarget(selected.targetPath) ||
-      !isAllowedInspectionPath(selected.sourcePath) || !selected.sourcePath.startsWith("scripts/") || isTestSourcePath(selected.sourcePath)) {
+      !isAllowedTestAuthoringSource(selected.sourcePath)) {
     return {
       queued: false, reason: selected?.reason || "no_eligible_test_authoring_candidate",
       plan_status: plan.status, eligibility: summarizeCandidateEligibility(assessment.backlog),
