@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T19:38:07.187Z",
+  "updatedAt": "2026-12-24T19:40:00.039Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -61,35 +61,6 @@
       },
       "proposalSha256": "e794720f7b9f8e8ba37b872d650fd85e0d8529f49fe2ad60ab3e4cb93c445524",
       "finishedAt": "2026-12-24T18:00:52.027Z"
-    },
-    {
-      "missionId": "evolution-e0841031fc570c79",
-      "backlogId": "test_coverage_eb4d4a01a9e6",
-      "baseSha": "0c09dce24730b906aa659e7b0f75ec014d087880",
-      "targetPath": "ai-singer/test_waveform_losses.py",
-      "objective": "Add focused tests for the observed public contracts of ai-singer/waveform_losses.py.",
-      "evidence": "No conventionally paired test file was found for ai-singer/waveform_losses.py",
-      "priority": "medium",
-      "status": "awaiting_merge",
-      "attempts": 0,
-      "queuedAt": "2026-12-24T19:37:20.374Z",
-      "updatedAt": "2026-12-24T19:38:07.186Z",
-      "leaseToken": null,
-      "leaseRunId": null,
-      "leaseStartedAt": null,
-      "leaseExpiresAt": null,
-      "aiRequired": false,
-      "aiQuotaConsumed": false,
-      "authoringMode": "deterministic_no_ai",
-      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1344",
-      "prNumber": 1344,
-      "prHeadSha": "64b26489e4420fb27585d7447d7841629184b4f2",
-      "isolatedTests": {
-        "passed": 1,
-        "failed": 0
-      },
-      "proposalSha256": "0afa36e6ba6908854e64baa5e985c77f237ede618231fb6a3402fd4ebd3dbc96",
-      "finishedAt": "2026-12-24T19:38:07.186Z"
     }
   ],
   "history": [
@@ -3546,6 +3517,39 @@
       "finishedAt": "2026-12-24T19:36:39Z",
       "mergedAt": "2026-12-24T19:36:39Z",
       "mergedHeadSha": "e4171af4913b0847ab16d1f248df33ee8c0fe3bc",
+      "reconciliationRequired": false,
+      "lastReconcileError": null
+    },
+    {
+      "missionId": "evolution-e0841031fc570c79",
+      "backlogId": "test_coverage_eb4d4a01a9e6",
+      "baseSha": "0c09dce24730b906aa659e7b0f75ec014d087880",
+      "targetPath": "ai-singer/test_waveform_losses.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/waveform_losses.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/waveform_losses.py",
+      "priority": "medium",
+      "status": "completed",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T19:37:20.374Z",
+      "updatedAt": "2026-12-24T19:40:00.037Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "aiRequired": false,
+      "aiQuotaConsumed": false,
+      "authoringMode": "deterministic_no_ai",
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1344",
+      "prNumber": 1344,
+      "prHeadSha": "64b26489e4420fb27585d7447d7841629184b4f2",
+      "isolatedTests": {
+        "passed": 1,
+        "failed": 0
+      },
+      "proposalSha256": "0afa36e6ba6908854e64baa5e985c77f237ede618231fb6a3402fd4ebd3dbc96",
+      "finishedAt": "2026-12-24T19:39:25Z",
+      "mergedAt": "2026-12-24T19:39:25Z",
+      "mergedHeadSha": "64b26489e4420fb27585d7447d7841629184b4f2",
       "reconciliationRequired": false,
       "lastReconcileError": null
     }
