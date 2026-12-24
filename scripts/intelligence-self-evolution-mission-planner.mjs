@@ -3,14 +3,15 @@
  * Planning is read-only: it never queues, patches, or executes repository changes.
  */
 import { createHash } from "node:crypto";
-import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedTestAuthoringSource, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 
 const PRIORITY = Object.freeze({ critical: 0, high: 1, medium: 2, low: 3 });
 
 function expectedTestTarget(sourcePath) {
   if (typeof sourcePath !== "string") return null;
-  if (sourcePath.startsWith("scripts/") && sourcePath.endsWith(".py")) {
-    return "scripts/test_" + sourcePath.slice("scripts/".length, -".py".length).replace(/-/g, "_") + ".py";
+  if (/^(?:scripts|ai-singer|engine)\//.test(sourcePath) && sourcePath.endsWith(".py")) {
+    const filename = sourcePath.slice(sourcePath.lastIndexOf("/") + 1);
+    return sourcePath.slice(0, sourcePath.lastIndexOf("/") + 1) + "test_" + filename.replace(/-/g, "_");
   }
   for (const extension of [".mjs", ".cjs", ".js"]) {
     if (sourcePath.endsWith(extension)) return sourcePath.slice(0, -extension.length) + ".test" + extension;
@@ -20,8 +21,7 @@ function expectedTestTarget(sourcePath) {
 
 function classifyCandidate(item) {
   if (/^test_coverage_[a-f0-9]{12}$/.test(String(item?.id || ""))) {
-    const sourceAllowed = typeof item?.sourcePath === "string" && item.sourcePath.startsWith("scripts/") &&
-      isAllowedInspectionPath(item.sourcePath) && !isTestSourcePath(item.sourcePath);
+    const sourceAllowed = isAllowedTestAuthoringSource(item?.sourcePath);
     if (!isAllowedTestAuthoringTarget(item?.targetPath) || !sourceAllowed ||
         expectedTestTarget(item?.sourcePath) !== item?.targetPath) {
       return {
@@ -169,8 +169,7 @@ export function planNextSelfEvolutionMission(backlog = [], { assessmentDigest = 
       objective: String(item.objective || "Review the evidence-backed improvement candidate.").slice(0, 300),
       evidence: String(item.evidence || "").slice(0, 300),
       ...(isAllowedTestAuthoringTarget(item.targetPath) ? { targetPath: item.targetPath } : {}),
-      ...(typeof item.sourcePath === "string" && item.sourcePath.startsWith("scripts/") &&
-        isAllowedInspectionPath(item.sourcePath) && !isTestSourcePath(item.sourcePath) ? { sourcePath: item.sourcePath } : {}),
+      ...(isAllowedTestAuthoringSource(item.sourcePath) ? { sourcePath: item.sourcePath } : {}),
       lane: routing.lane,
       requiresAI: routing.requiresAI,
       executable: routing.executable,
