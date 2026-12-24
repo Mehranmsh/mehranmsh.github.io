@@ -68,6 +68,51 @@ test("Python test-authoring prompts request offline unittest tests and static so
   assert.match(prompt.user, /Implementation source path in repository: scripts\/import-vocalset\.py/);
 });
 
+test("Python test-authoring prompts and validators cover AI Singer and Engine", () => {
+  const cases = [
+    {
+      sourcePath: "ai-singer/dataset_audit.py",
+      targetPath: "ai-singer/test_dataset_audit.py",
+      sourceName: "dataset_audit.py"
+    },
+    {
+      sourcePath: "engine/model_policy.py",
+      targetPath: "engine/test_model_policy.py",
+      sourceName: "model_policy.py"
+    }
+  ];
+  for (const item of cases) {
+    const source = "def public_contract():\\n    return True\\n";
+    const prompt = buildNewTestFilePrompt({
+      baseSha,
+      objective: "Add focused tests for the visible source contract.",
+      source,
+      sourcePath: item.sourcePath,
+      targetPath: item.targetPath
+    });
+    assert.equal(prompt.ok, true);
+    assert.match(prompt.system, /Python 3 tests using only the standard-library unittest framework/);
+    assert.match(prompt.system, /Do NOT import or execute the implementation module/);
+    assert.match(prompt.system, new RegExp("with_name\\(\\\"" + item.sourceName.replace(".", "\\\\.") + "\\\"\\)"));
+    assert.doesNotMatch(prompt.system, /Write complete, executable Node\\.js tests/);
+    const generated = validateGeneratedTestContent({
+      content: [
+        "import pathlib",
+        "import unittest",
+        "class TestPublicContract(unittest.TestCase):",
+        "    def test_source_contract(self):",
+        "        source_text = pathlib.Path(__file__).with_name(" + JSON.stringify(item.sourceName) + ").read_text(encoding=\\"utf-8\\")",
+        "        self.assertIn(\\"def public_contract\\", source_text)"
+      ].join("\\n"),
+      source,
+      sourcePath: item.sourcePath,
+      targetPath: item.targetPath
+    });
+    assert.equal(generated.ok, true, generated.code);
+    assert.equal(generated.testFramework, "python_unittest");
+  }
+});
+
 test("Workers AI JSON Mode object responses are normalized into JSON text", () => {
   const payload = { summary: "Add a regression test", diff: "--- a/file\n+++ b/file\n" };
   assert.equal(extractPatchModelText({ response: payload }), JSON.stringify(payload));
