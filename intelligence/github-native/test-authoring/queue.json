@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T19:44:37.283Z",
+  "updatedAt": "2026-12-24T19:47:01.880Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -90,6 +90,18 @@
       },
       "proposalSha256": "14cc86541ea65b47d940fe60f2a3eda6d17b3cb5beb160b73c18d6a985a82227",
       "finishedAt": "2026-12-24T19:44:37.280Z"
+    },
+    {
+      "missionId": "evolution-363e531060c440f5",
+      "backlogId": "test_coverage_f35053cd55d7",
+      "baseSha": "5a567b659a6ca24d4215fc6fbab36b8a40935064",
+      "targetPath": "ai-singer/test_inference_runtime.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/inference_runtime.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/inference_runtime.py",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T19:47:01.880Z"
     }
   ],
   "history": [
