@@ -18,7 +18,7 @@ import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summ
 import {
   buildGithubNativeSelfRepairMission, enqueueGithubNativeMission,
   claimNextGithubNativeMission, executeGithubNativeMission,
-  githubNativeQueueDigest, listGithubNativeMissions
+  githubNativeQueueDigest, listGithubNativeMissions, isBlockingGithubNativeMergeGate
 } from "./intelligence-github-native-queue.mjs";
 
 function runGit(args) {
@@ -2483,12 +2483,14 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       queued: blockingQueued.length,
       nonBlockingTestAuthoring: queued.length - blockingQueued.length
     };
-  } else if (awaitingMerge.length) {
-    // A repair PR is already awaiting an independent human merge decision.
-    // Do not recreate the same finding as a second repair mission/PR.
+  } else if (awaitingMerge.some(isBlockingGithubNativeMergeGate)) {
+    // Only source-repair PRs gate another repair. Additive test-authoring PRs
+    // do not modify production sources and must not starve independent repairs.
+    const blockingAwaitingMerge = awaitingMerge.filter(isBlockingGithubNativeMergeGate);
     enqueueResult = {
       skipped: true, reason: "repair_pr_awaiting_merge",
-      awaitingMerge: awaitingMerge.length
+      awaitingMerge: blockingAwaitingMerge.length,
+      nonBlockingTestAuthoring: awaitingMerge.length - blockingAwaitingMerge.length
     };
   } else {
     const resolvedDiagnostic = resolveConfirmedGithubNativeDiagnostic(
