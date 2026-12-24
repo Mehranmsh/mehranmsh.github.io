@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T18:05:41.192Z",
+  "updatedAt": "2026-12-24T18:06:16.282Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -70,9 +70,14 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/speaker_encoder.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/speaker_encoder.py",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-24T18:05:41.192Z"
+      "queuedAt": "2026-12-24T18:05:41.192Z",
+      "updatedAt": "2026-12-24T18:06:16.280Z",
+      "leaseToken": "71b6a792-1c46-4505-a55d-3a3c9912d7e8",
+      "leaseRunId": "51640226593",
+      "leaseStartedAt": "2026-12-24T18:06:16.280Z",
+      "leaseExpiresAt": "2026-12-24T18:41:16.280Z"
     }
   ],
   "history": [
