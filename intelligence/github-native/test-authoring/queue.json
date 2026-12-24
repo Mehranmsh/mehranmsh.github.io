@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T19:53:53.959Z",
+  "updatedAt": "2026-12-24T19:54:34.256Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -61,18 +61,6 @@
       },
       "proposalSha256": "e794720f7b9f8e8ba37b872d650fd85e0d8529f49fe2ad60ab3e4cb93c445524",
       "finishedAt": "2026-12-24T18:00:52.027Z"
-    },
-    {
-      "missionId": "evolution-a6431af807edd733",
-      "backlogId": "test_coverage_f6f30985cd2a",
-      "baseSha": "332570fc3ffe7f91f5dc93172221f52731c1343c",
-      "targetPath": "ai-singer/test_dataset_review_apply.py",
-      "objective": "Add focused tests for the observed public contracts of ai-singer/dataset_review_apply.py.",
-      "evidence": "No conventionally paired test file was found for ai-singer/dataset_review_apply.py",
-      "priority": "medium",
-      "status": "queued",
-      "attempts": 0,
-      "queuedAt": "2026-12-24T19:53:53.959Z"
     }
   ],
   "history": [
@@ -3630,6 +3618,21 @@
       "mergedHeadSha": "b706054a6164218e481fb0989afab4bf2397e92a",
       "reconciliationRequired": false,
       "lastReconcileError": null
+    },
+    {
+      "missionId": "evolution-a6431af807edd733",
+      "backlogId": "test_coverage_f6f30985cd2a",
+      "baseSha": "332570fc3ffe7f91f5dc93172221f52731c1343c",
+      "targetPath": "ai-singer/test_dataset_review_apply.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/dataset_review_apply.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/dataset_review_apply.py",
+      "priority": "medium",
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T19:53:53.959Z",
+      "lastError": "stale_mission_base_sha",
+      "updatedAt": "2026-12-24T19:54:34.253Z",
+      "finishedAt": "2026-12-24T19:54:34.253Z"
     }
   ]
 }
