@@ -364,6 +364,15 @@ export function testAuthoringSourcePath(targetPath) {
 }
 
 
+function isPythonTestAuthoringTarget(sourcePath, targetPath) {
+  if (typeof sourcePath !== "string" || typeof targetPath !== "string" ||
+      !isAllowedTestAuthoringSource(sourcePath) || !isAllowedTestAuthoringTarget(targetPath) ||
+      !/^(?:scripts|ai-singer|engine)\\//.test(sourcePath) || !sourcePath.endsWith(".py")) return false;
+  const sourceDirectory = sourcePath.slice(0, sourcePath.lastIndexOf("/"));
+  const sourceFilename = sourcePath.slice(sourcePath.lastIndexOf("/") + 1);
+  return targetPath === sourceDirectory + "/test_" + sourceFilename.replace(/-/g, "_");
+}
+
 function testAuthoringImportSpecifier(sourcePath, targetPath) {
   const sourceParts = sourcePath.split("/");
   const targetDirectory = targetPath.split("/").slice(0, -1);
@@ -692,8 +701,7 @@ export function validateGeneratedTestContent({ content, source, sourcePath, targ
       typeof sourcePath !== "string" || typeof targetPath !== "string") {
     return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "input_invalid" } };
   }
-  const isPythonTestAuthoring = sourcePath.startsWith("scripts/") &&
-    sourcePath.endsWith(".py") && targetPath.startsWith("scripts/test_") && targetPath.endsWith(".py");
+  const isPythonTestAuthoring = isPythonTestAuthoringTarget(sourcePath, targetPath);
   if (isPythonTestAuthoring) return validateGeneratedPythonTestContent({ content, sourcePath });
   const importSpecifier = testAuthoringImportSpecifier(sourcePath, targetPath);
   const hasTestImport = /^\s*import\s+(?:test|\{\s*test\s*\})\s+from\s*(['"])node:test\1\s*;?\s*$/m.test(content);
@@ -1369,8 +1377,7 @@ export async function generatePatchArtifact({
   }
 
   if (allowTestAuthoring) {
-    const isPythonTestAuthoring = sourcePath.startsWith("scripts/") &&
-      sourcePath.endsWith(".py") && targetPath.startsWith("scripts/test_") && targetPath.endsWith(".py");
+    const isPythonTestAuthoring = isPythonTestAuthoringTarget(sourcePath, targetPath);
     const sourceHasExports = isPythonTestAuthoring || source.split("\n").some(line => {
       const trimmed = line.trimStart();
       return trimmed.startsWith("export ") || trimmed.startsWith("export{") || trimmed.startsWith("export*");
