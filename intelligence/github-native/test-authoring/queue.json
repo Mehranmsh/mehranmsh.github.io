@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T18:41:37.219Z",
+  "updatedAt": "2026-12-24T18:42:12.175Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -70,9 +70,14 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/batch_collator.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/batch_collator.py",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-24T18:41:37.219Z"
+      "queuedAt": "2026-12-24T18:41:37.219Z",
+      "updatedAt": "2026-12-24T18:42:12.173Z",
+      "leaseToken": "41f00a4e-f0b0-4291-92c4-0260234870fe",
+      "leaseRunId": "51644386090",
+      "leaseStartedAt": "2026-12-24T18:42:12.172Z",
+      "leaseExpiresAt": "2026-12-24T19:17:12.172Z"
     }
   ],
   "history": [
