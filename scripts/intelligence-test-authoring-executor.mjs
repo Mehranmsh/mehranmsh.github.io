@@ -39,8 +39,10 @@ export function buildIsolatedTestCommand(targetPath) {
     throw new Error("test_authoring_target_rejected");
   }
   if (targetPath.toLowerCase().endsWith(".py")) {
-    const filename = targetPath.slice(targetPath.lastIndexOf("/") + 1);
-    return "python3 -m unittest discover -s scripts -p " + JSON.stringify(filename) +
+    const separator = targetPath.lastIndexOf("/");
+    const directory = separator >= 0 ? targetPath.slice(0, separator) : ".";
+    const filename = targetPath.slice(separator + 1);
+    return "python3 -m unittest discover -s " + JSON.stringify(directory) + " -p " + JSON.stringify(filename) +
       " -v > /tmp/python-target.log 2>&1; target_status=$?; " +
       "if ! grep -Eq 'Ran [1-9][0-9]* tests?' /tmp/python-target.log; then target_status=1; fi; " +
       "cat /tmp/python-target.log; printf 'TAP version 13\\n1..1\\n'; " +
