@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "id": "evolution-f413a05758dddb5a",
+  "backlog_id": "test_coverage_0c2ee0bc4c3b",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-24T16:57:25.028Z",
+  "base_sha": "3f09f128753ba16bd45e64c185c3b0c69c9f326e",
+  "objective": "Add focused tests for the observed public contracts of ai-singer/waveform_decoder.py.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_correction_version": "failure-evidence-v2",
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "ai-singer/waveform_decoder.py",
+    "test_target_path": "ai-singer/test_waveform_decoder.py",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "ai_syntax_correction_used": true,
+  "ai_correction_used": true,
+  "ai_request_attempt": 1,
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-f413a05758dddb5a",
+    "backlog_id": "test_coverage_0c2ee0bc4c3b",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "new_test_file_must_be_additive_from_line_one",
+    "provider_diagnostic": {
+      "stage": "generated_diff_validation",
+      "shape": {
+        "reason": "contains_non_addition",
+        "lineCount": 124,
+        "additions": 113,
+        "deletions": 0,
+        "contexts": 0,
+        "blankPayloadLines": 0,
+        "metadataLines": 0,
+        "unprefixedPayloadLines": 8,
+        "exactPath": true,
+        "thirdLineLooksLikeHunk": true
+      },
+      "canonicalizerApplied": false
+    },
+    "started_at": "2026-12-24T16:57:41.405Z",
+    "finished_at": "2026-12-24T16:58:12.781Z"
+  }
+}
