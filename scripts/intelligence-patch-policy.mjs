@@ -153,10 +153,15 @@ export function isAllowedAutonomyDiagnosticRepairTarget(path) {
 // A separate, narrowly scoped lane for authoring regression tests.
 // This does not widen the ordinary AI repair target policy.
 export function isAllowedTestAuthoringTarget(path) {
-  if (typeof path !== "string" || !path.startsWith("scripts/") || !isTestSourcePath(path)) return false;
+  if (typeof path !== "string" || !/^(?:scripts|ai-singer|engine)\//.test(path) || !isTestSourcePath(path)) return false;
   if (/^scripts\/intelligence-recovery-supervisor(?:\.test)?\.cjs$/i.test(path) ||
       /^scripts\/quality-check(?:\.test)?\.py$/i.test(path)) return false;
   return isAllowedPatchPath(path);
+}
+
+export function isAllowedTestAuthoringSource(path) {
+  return typeof path === "string" && /^(?:scripts|ai-singer|engine)\//.test(path) &&
+    isAllowedInspectionPath(path) && !isTestSourcePath(path) && isAllowedPatchPath(path);
 }
 
 export function isAllowedInspectionPath(path) {
