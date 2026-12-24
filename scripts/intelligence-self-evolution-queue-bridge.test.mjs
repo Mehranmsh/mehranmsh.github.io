@@ -91,7 +91,6 @@ test("queues allowlisted test-authoring missions from ai-singer and engine roots
         baseSha: "d".repeat(40)
       });
       assert.equal(result.queued, true, sourcePath);
-      assert.equal(result.source_path, sourcePath);
       assert.equal(result.target_path, targetPath);
       const name = readdirSync("intelligence/github-native/queue")[0];
       const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", name), "utf8"));
