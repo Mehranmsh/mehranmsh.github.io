@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "evolution-5c3a2265eafa2bfd",
+  "backlog_id": "test_coverage_086647eb58c4",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-24T16:31:40.204Z",
+  "base_sha": "f7c58eee0ba1e6cc15764d04354a20ceafa64035",
+  "objective": "Add focused tests for the observed public contracts of ai-singer/dataset_audit.py.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_correction_version": "failure-evidence-v2",
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "ai-singer/dataset_audit.py",
+    "test_target_path": "ai-singer/test_dataset_audit.py",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "queued"
+}
