@@ -130,6 +130,28 @@ test("accepts only explicitly scoped test-authoring missions", () => {
     ...pythonMission,
     scope: { ...pythonMission.scope, source_target_path: "scripts/import-recorded-instruments.py" }
   }), false);
+  const aiSingerMission = {
+    ...mission,
+    scope: {
+      ...mission.scope,
+      test_target_path: "ai-singer/test_dataset_audit.py",
+      source_target_path: "ai-singer/dataset_audit.py"
+    }
+  };
+  assert.equal(isBoundedTestAuthoringMission(aiSingerMission), true);
+  const engineMission = {
+    ...mission,
+    scope: {
+      ...mission.scope,
+      test_target_path: "engine/test_model_policy.py",
+      source_target_path: "engine/model_policy.py"
+    }
+  };
+  assert.equal(isBoundedTestAuthoringMission(engineMission), true);
+  assert.equal(isBoundedTestAuthoringMission({
+    ...aiSingerMission,
+    scope: { ...aiSingerMission.scope, source_target_path: "ai-singer/other_dataset.py" }
+  }), false);
 });
 
 

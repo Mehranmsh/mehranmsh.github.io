@@ -43,19 +43,17 @@ function readQueuedTestMissions() {
   });
 }
 
-function sourcePathForTestTarget(targetPath) {
-  if (typeof targetPath !== "string") return null;
+function testTargetPathForSource(sourcePath) {
+  if (typeof sourcePath !== "string" || !/^(?:scripts|ai-singer|engine)\//.test(sourcePath)) return null;
+  const directory = sourcePath.slice(0, sourcePath.lastIndexOf("/") + 1);
+  const filename = sourcePath.slice(sourcePath.lastIndexOf("/") + 1);
+  if (filename.endsWith(".py")) return directory + "test_" + filename.replace(/-/g, "_");
   for (const extension of [".mjs", ".cjs", ".js"]) {
-    if (targetPath.endsWith(".test" + extension)) return targetPath.slice(0, -(".test" + extension).length) + extension;
-  }
-  if (/^(?:scripts|ai-singer|engine)\//.test(targetPath) && targetPath.slice(targetPath.lastIndexOf("/") + 1).startsWith("test_") && targetPath.endsWith(".py")) {
-    const filename = targetPath.slice(targetPath.lastIndexOf("/") + 1);
-    const stem = filename.slice("test_".length, -".py".length);
-    if (!/^[a-z0-9_]+$/.test(stem)) return null;
-    return targetPath.slice(0, targetPath.lastIndexOf("/") + 1) + stem.replace(/_/g, "-") + ".py";
+    if (filename.endsWith(extension)) return sourcePath.slice(0, -extension.length) + ".test" + extension;
   }
   return null;
 }
+
 
 function safeFailureText(value) {
   return String(value || "")
@@ -237,7 +235,7 @@ export function isBoundedTestAuthoringMission(mission) {
   return Boolean(mission && mission.status === "queued" && mission.mode === "bounded_test_authoring" && mission.ai_required === true &&
     mission.scope?.lane === "test_authoring" &&
     Array.isArray(mission.scope?.allowed_actions) && mission.scope.allowed_actions.includes("propose_code_patch") &&
-    isAllowedTestAuthoringTarget(targetPath) && sourcePath === sourcePathForTestTarget(targetPath) &&
+    isAllowedTestAuthoringTarget(targetPath) && testTargetPathForSource(sourcePath) === targetPath &&
     isAllowedTestAuthoringSource(sourcePath));
 }
 

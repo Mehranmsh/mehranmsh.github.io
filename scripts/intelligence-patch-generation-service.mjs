@@ -340,19 +340,29 @@ export function inspectGeneratedDiffShape(diff, targetPath = "scripts/intelligen
 
 
 
-export function testAuthoringSourcePath(targetPath) {
-  if (typeof targetPath !== "string" || !targetPath.startsWith("scripts/")) return null;
+export function testAuthoringSourcePathCandidates(targetPath) {
+  if (typeof targetPath !== "string" || !/^(?:scripts|ai-singer|engine)\//.test(targetPath)) return [];
+  const directory = targetPath.slice(0, targetPath.lastIndexOf("/") + 1);
+  const filename = targetPath.slice(targetPath.lastIndexOf("/") + 1);
   for (const extension of [".mjs", ".cjs", ".js"]) {
-    if (targetPath.endsWith(".test" + extension)) return targetPath.slice(0, -(".test" + extension).length) + extension;
-    if (targetPath.endsWith(".spec" + extension)) return targetPath.slice(0, -(".spec" + extension).length) + extension;
+    if (filename.endsWith(".test" + extension)) return [directory + filename.slice(0, -(".test" + extension).length) + extension];
+    if (filename.endsWith(".spec" + extension)) return [directory + filename.slice(0, -(".spec" + extension).length) + extension];
   }
-  if (targetPath.startsWith("scripts/test_") && targetPath.endsWith(".py")) {
-    const stem = targetPath.slice("scripts/test_".length, -".py".length);
-    if (!/^[a-z0-9_]+$/.test(stem)) return null;
-    return "scripts/" + stem.replace(/_/g, "-") + ".py";
+  if (filename.startsWith("test_") && filename.endsWith(".py")) {
+    const stem = filename.slice("test_".length, -".py".length);
+    if (!/^[a-z0-9_]+$/.test(stem)) return [];
+    // The test-target convention normalizes hyphens to underscores. Preserve
+    // snake_case first, then try the legacy kebab-case source spelling.
+    return [...new Set([directory + stem + ".py", directory + stem.replace(/_/g, "-") + ".py"])];
   }
-  return null;
+  return [];
 }
+
+export function testAuthoringSourcePath(targetPath) {
+  const candidates = testAuthoringSourcePathCandidates(targetPath);
+  return candidates.length ? candidates[candidates.length - 1] : null;
+}
+
 
 function testAuthoringImportSpecifier(sourcePath, targetPath) {
   const sourceParts = sourcePath.split("/");
@@ -1053,20 +1063,29 @@ export async function generatePatchArtifact({
   if (!mainCommit.ok) return mainCommit;
   if (mainCommit.sha !== baseSha) return fail("stale_base_sha");
 
-  const sourcePath = allowTestAuthoring ? testAuthoringSourcePath(targetPath) : targetPath;
-  if (!sourcePath) return fail(allowTestAuthoring ? "test_authoring_source_mapping_invalid" : "source_path_invalid");
-  let sourceResponse;
-  try {
-    sourceResponse = await fetchImpl(
-      `https://raw.githubusercontent.com/${REPOSITORY}/${baseSha}/${sourcePath}`,
-      { headers: { "Accept": "text/plain" } }
-    );
-  } catch {
-    return fail("source_fetch_network_failed");
+  const sourcePaths = allowTestAuthoring ? testAuthoringSourcePathCandidates(targetPath) : [targetPath];
+  if (!sourcePaths.length) return fail(allowTestAuthoring ? "test_authoring_source_mapping_invalid" : "source_path_invalid");
+  const sourceMatches = [];
+  for (const candidatePath of sourcePaths) {
+    let sourceResponse;
+    try {
+      sourceResponse = await fetchImpl(
+        `https://raw.githubusercontent.com/${REPOSITORY}/${baseSha}/${candidatePath}`,
+        { headers: { "Accept": "text/plain" } }
+      );
+    } catch {
+      return fail("source_fetch_network_failed");
+    }
+    if (sourceResponse.status === 404) continue;
+    if (!sourceResponse.ok) return fail([429, 502, 503, 504].includes(sourceResponse.status) ? "source_fetch_upstream_failed" : "source_fetch_failed");
+    const candidateSource = await readBoundedText(sourceResponse, allowTestAuthoring ? MAX_TEST_AUTHORING_SOURCE_BYTES : MAX_SOURCE_BYTES);
+    if (candidateSource === null || !candidateSource.trim()) return fail("source_size_invalid");
+    sourceMatches.push({ sourcePath: candidatePath, source: candidateSource });
   }
-  if (!sourceResponse.ok) return fail([429, 502, 503, 504].includes(sourceResponse.status) ? "source_fetch_upstream_failed" : "source_fetch_failed");
-  const source = await readBoundedText(sourceResponse, allowTestAuthoring ? MAX_TEST_AUTHORING_SOURCE_BYTES : MAX_SOURCE_BYTES);
-  if (source === null || !source.trim()) return fail("source_size_invalid");
+  if (!sourceMatches.length) return fail("source_fetch_failed");
+  if (sourceMatches.length > 1) return fail("test_authoring_source_mapping_ambiguous");
+  const { sourcePath, source } = sourceMatches[0];
+
 
   // Route every single-file request through deterministic rules first.
   // Only an unambiguous objective + exactly one safe source match can bypass
