@@ -180,7 +180,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
   if (!diagnosisWorkflow.scheduled || !diagnosisWorkflow.cron.includes("20 * * * *")) {
     scheduleGaps.push({ id: "hourly_diagnosis_schedule", priority: "high", reason: "Expected hourly GitHub-native diagnosis schedule is missing or changed." });
   }
-  if (!repairWorkflow.scheduled || !repairWorkflow.cron.includes("40 * * * *")) {
+  if (!repairWorkflow.scheduled || !repairWorkflow.cron.includes("47 * * * *")) {
     scheduleGaps.push({ id: "hourly_repair_schedule", priority: "high", reason: "Expected hourly bounded repair schedule is missing or changed." });
   }
 
