@@ -472,7 +472,7 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
 
     const isPythonTest = targetPath.endsWith(".py");
     const testCommand = isPythonTest
-      ? "python3 -m unittest discover -s scripts -p " + JSON.stringify(targetPath.slice(targetPath.lastIndexOf("/") + 1)) +
+      ? "python3 -m unittest discover -s " + JSON.stringify(targetPath.slice(0, targetPath.lastIndexOf("/"))) + " -p " + JSON.stringify(targetPath.slice(targetPath.lastIndexOf("/") + 1)) +
         " -v >/tmp/python-test.log 2>&1; status=$?; cat /tmp/python-test.log; " +
         "if [ $status -eq 0 ] && grep -Eq 'Ran [1-9][0-9]* tests?' /tmp/python-test.log; then " +
         "printf 'TAP version 13\\n1..1\\nok 1 - Python unittest target\\n# tests 1\\n# suites 0\\n# pass 1\\n# fail 0\\n# cancelled 0\\n# skipped 0\\n# todo 0\\n# duration_ms 0\\n'; " +
