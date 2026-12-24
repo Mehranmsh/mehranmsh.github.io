@@ -61,7 +61,7 @@ export function buildDeterministicPythonStaticContractTest({ sourceContent, sour
       !targetPath.endsWith(".py") || testTargetPathForSource(sourcePath) !== targetPath) {
     return { ok: false, code: "deterministic_python_contract_input_invalid" };
   }
-  const declarations = [...sourceContent.matchAll(/^(?:async\\s+def|def|class)\\s+([A-Za-z_][A-Za-z0-9_]*)/gm)]
+  const declarations = [...sourceContent.matchAll(/^(?:async\s+def|def|class)\s+([A-Za-z_][A-Za-z0-9_]*)/gm)]
     .map(match => match[1]).filter(name => !name.startsWith("_"));
   if (!declarations.length || declarations.length > 24 ||
       new Set(declarations).size !== declarations.length) {
@@ -93,8 +93,8 @@ export function buildDeterministicPythonStaticContractTest({ sourceContent, sour
     "if __name__ == \"__main__\":",
     "    unittest.main()",
     ""
-  ].join("\\n");
-  const lines = content.slice(0, -1).split("\\n");
+  ].join("\n");
+  const lines = content.slice(0, -1).split("\n");
   const summary = "Add deterministic AST-based static contract tests for " + sourcePath + " without Workers AI.";
   const diff = [
     "--- a/" + targetPath,
@@ -102,7 +102,7 @@ export function buildDeterministicPythonStaticContractTest({ sourceContent, sour
     "@@ -0,0 +1," + lines.length + " @@",
     ...lines.map(line => "+" + line),
     ""
-  ].join("\\n");
+  ].join("\n");
   return { ok: true, summary, content, diff, publicDeclarations: declarations };
 }
 
@@ -388,12 +388,12 @@ export function normalizeNodeTestImports(source) {
   }
 
   const usedNodeTestApis = nodeTestApis.filter(name =>
-    new RegExp("\\b" + name + "(?:\\.(?:only|skip|todo|each))?\\s*\\(").test(content)
+    new RegExp("\\b" + name + "(?:\\.(?:only|skip|todo|each))?\s*\\(").test(content)
   );
   const missingNodeTestApis = usedNodeTestApis.filter(name => {
     if (importedNodeTestNames.has(name)) return false;
     const localBinding = new RegExp(
-      "(?:\\bfunction\\s+|\\bclass\\s+|\\b(?:const|let|var)\\s+|\\bimport\\s+)" + name + "\\b"
+      "(?:\\bfunction\s+|\\bclass\s+|\\b(?:const|let|var)\s+|\\bimport\s+)" + name + "\\b"
     );
     return !localBinding.test(content);
   });
@@ -536,8 +536,8 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
       ? "python3 -m unittest discover -s " + JSON.stringify(targetPath.slice(0, targetPath.lastIndexOf("/"))) + " -p " + JSON.stringify(targetPath.slice(targetPath.lastIndexOf("/") + 1)) +
         " -v >/tmp/python-test.log 2>&1; status=$?; cat /tmp/python-test.log; " +
         "if [ $status -eq 0 ] && grep -Eq 'Ran [1-9][0-9]* tests?' /tmp/python-test.log; then " +
-        "printf 'TAP version 13\\n1..1\\nok 1 - Python unittest target\\n# tests 1\\n# suites 0\\n# pass 1\\n# fail 0\\n# cancelled 0\\n# skipped 0\\n# todo 0\\n# duration_ms 0\\n'; " +
-        "else printf 'TAP version 13\\n1..1\\nnot ok 1 - Python unittest target\\n# tests 1\\n# suites 0\\n# pass 0\\n# fail 1\\n# cancelled 0\\n# skipped 0\\n# todo 0\\n# duration_ms 0\\n'; exit 1; fi"
+        "printf 'TAP version 13\n1..1\nok 1 - Python unittest target\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 0\n'; " +
+        "else printf 'TAP version 13\n1..1\nnot ok 1 - Python unittest target\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 0\n'; exit 1; fi"
       : "node --check worker.js && node --check " + targetPath + " && node --test --test-reporter=tap " + targetPath;
     const dockerArgs = [
       "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
