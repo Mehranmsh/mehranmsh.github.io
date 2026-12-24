@@ -2,6 +2,8 @@ import ast
 import pathlib
 import unittest
 
+# Deterministic AST contract tests; no model or external runtime dependency.
+
 SOURCE_PATH = pathlib.Path(__file__).with_name("speaker_encoder.py")
 EXPECTED_PUBLIC_DECLARATIONS = ["build_speaker_encoder"]
 
