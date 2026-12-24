@@ -617,10 +617,10 @@ function buildDeterministicStaticSourceTest({ source, sourcePath, targetPath } =
 }
 
 function buildDeterministicPythonStaticSourceTest({ source, sourcePath, targetPath } = {}) {
-  if (typeof source !== "string" || typeof sourcePath !== "string" ||
-      !sourcePath.startsWith("scripts/") || !sourcePath.endsWith(".py") ||
-      typeof targetPath !== "string" || !targetPath.startsWith("scripts/test_") ||
-      !targetPath.endsWith(".py")) return fail("python_static_source_fallback_input_invalid");
+  if (typeof source !== "string" || !source.trim() ||
+      !isPythonTestAuthoringTarget(sourcePath, targetPath)) {
+    return fail("python_static_source_fallback_input_invalid");
+  }
   const sourceFilename = sourcePath.split("/").pop();
   if (!/^[a-zA-Z0-9_-]+\.py$/.test(sourceFilename)) return fail("python_static_source_fallback_path_invalid");
   const declarations = [];
@@ -749,8 +749,7 @@ export function buildNewTestFilePrompt({ baseSha, objective, source, sourcePath,
   if (!context.ok) return context;
   const importSpecifier = testAuthoringImportSpecifier(sourcePath, targetPath);
   const sourceHasExports = source.split("\n").some(line => { const trimmed = line.trimStart(); return trimmed.startsWith("export ") || trimmed.startsWith("export{") || trimmed.startsWith("export*"); });
-  const isPythonTestAuthoring = sourcePath.startsWith("scripts/") &&
-    sourcePath.endsWith(".py") && targetPath.startsWith("scripts/test_") && targetPath.endsWith(".py");
+  const isPythonTestAuthoring = isPythonTestAuthoringTarget(sourcePath, targetPath);
   const sourceAccessRule = isPythonTestAuthoring
     ? "The implementation source is Python. Do NOT import or execute the implementation module. Read it as text only with pathlib.Path(__file__).with_name(" + JSON.stringify(sourcePath.split("/").pop()) + ").read_text(encoding='utf-8'). Assert only directly visible source contracts; never execute source text, subprocesses, network services, D1, or credentialed operations."
     : sourceHasExports
