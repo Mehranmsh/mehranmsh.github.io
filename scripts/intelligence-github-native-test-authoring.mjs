@@ -44,7 +44,7 @@ function readQueuedTestMissions() {
 }
 
 function testTargetPathForSource(sourcePath) {
-  if (typeof sourcePath !== "string" || !/^(?:scripts|ai-singer|engine)\\//.test(sourcePath)) return null;
+  if (typeof sourcePath !== "string" || !/^(?:scripts|ai-singer|engine)\//.test(sourcePath)) return null;
   const directory = sourcePath.slice(0, sourcePath.lastIndexOf("/") + 1);
   const filename = sourcePath.slice(sourcePath.lastIndexOf("/") + 1);
   if (filename.endsWith(".py")) return directory + "test_" + filename.replace(/-/g, "_");
