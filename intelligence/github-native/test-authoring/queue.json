@@ -1,7 +1,20 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T17:26:48.939Z",
-  "missions": [],
+  "updatedAt": "2026-12-24T17:33:29.723Z",
+  "missions": [
+    {
+      "missionId": "evolution-2ad9cbc619e09af1",
+      "backlogId": "test_coverage_0bf3279e76a4",
+      "baseSha": "051880ae750c98f38db4a92b6d75dfefc1113655",
+      "targetPath": "ai-singer/test_speaker_encoder.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/speaker_encoder.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/speaker_encoder.py",
+      "priority": "medium",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-24T17:33:29.723Z"
+    }
+  ],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
