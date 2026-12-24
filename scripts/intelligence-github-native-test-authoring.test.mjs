@@ -96,7 +96,7 @@ test("loads nested Python test modules explicitly without unittest discovery pat
     assert.match(command, /loadTestsFromModule/);
     assert.match(command, /sys\.path\.insert/);
     assert.match(command, /no_python_tests_discovered/);
-    assert.match(command, /sys\\.dont_write_bytecode = True/);
+    assert.match(command, /sys\.dont_write_bytecode = True/);
     assert.match(command, /PYTHON_TEST_DISCOVERED_CASES/);
     assert.doesNotMatch(command, /unittest discover/);
   }
