@@ -1,27 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T17:49:21.355Z",
+  "updatedAt": "2026-12-24T17:52:40.916Z",
   "missions": [
     {
-      "missionId": "evolution-3e20ed867c32c660",
+      "missionId": "evolution-72e0f88f74a6f540",
       "backlogId": "test_coverage_0bf3279e76a4",
-      "baseSha": "867893bb5c6f1d7a20389464e9899a74ac33fa14",
+      "baseSha": "01de1c33ca342b753ce68ec3dff6a9be21ce8f6c",
       "targetPath": "ai-singer/test_speaker_encoder.py",
       "objective": "Add focused tests for the observed public contracts of ai-singer/speaker_encoder.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/speaker_encoder.py",
       "priority": "medium",
       "status": "queued",
-      "attempts": 1,
-      "queuedAt": "2026-12-24T17:48:35.700Z",
-      "updatedAt": "2026-12-24T17:49:21.352Z",
-      "leaseToken": null,
-      "leaseRunId": null,
-      "leaseStartedAt": null,
-      "leaseExpiresAt": null,
-      "aiRequired": false,
-      "aiQuotaConsumed": false,
-      "authoringMode": "deterministic_no_ai",
-      "lastError": "generated is not defined"
+      "attempts": 0,
+      "queuedAt": "2026-12-24T17:52:40.916Z"
     }
   ],
   "history": [
@@ -2777,6 +2768,28 @@
         "stderrExcerpt": ""
       },
       "finishedAt": "2026-12-24T17:41:22.881Z"
+    },
+    {
+      "missionId": "evolution-3e20ed867c32c660",
+      "backlogId": "test_coverage_0bf3279e76a4",
+      "baseSha": "867893bb5c6f1d7a20389464e9899a74ac33fa14",
+      "targetPath": "ai-singer/test_speaker_encoder.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/speaker_encoder.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/speaker_encoder.py",
+      "priority": "medium",
+      "status": "superseded",
+      "attempts": 1,
+      "queuedAt": "2026-12-24T17:48:35.700Z",
+      "updatedAt": "2026-12-24T17:52:40.916Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "aiRequired": false,
+      "aiQuotaConsumed": false,
+      "authoringMode": "deterministic_no_ai",
+      "lastError": "generated is not defined",
+      "finishedAt": "2026-12-24T17:52:16.503Z"
     }
   ]
 }
