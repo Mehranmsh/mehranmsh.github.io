@@ -5,10 +5,68 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assertActiveTestAuthoringLease, rollbackUnpublishedTestAuthoringClaim, buildTestContent, buildIsolatedTestCommand, normalizeDuplicateStaticImports, buildIsolatedTestDiagnostics, buildCommandFailureDiagnostics, classifyTestAuthoringFailure, isDockerInfrastructureFailure, persistTestAuthoringQueueAtomically, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence, recoverExpiredTestAuthoringLeases, reconcileAndPersistMissionLifecycle } from "./intelligence-test-authoring-executor.mjs";
 import { compactTestAuthoringQueue } from "./intelligence-test-authoring-queue-bridge.mjs";
+import { resolvePythonSourceForTestTarget, buildTestAuthoringPatch } from "./intelligence-test-authoring-executor.mjs";
 
 const SHA="b".repeat(40);
 const PATH="scripts/example.test.mjs";
 const SUMMARY="Add focused regression coverage for the module.";
+
+test("actual executor resolves a sibling Python source and builds a quota-free AST test", async () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-python-source-resolution-"));
+  try {
+    const directory = join(root, "ai-singer");
+    const sourcePath = "ai-singer/speaker_encoder.py";
+    const targetPath = "ai-singer/test_speaker_encoder.py";
+    const sourceContent = [
+      "def build_speaker_encoder(mel_bins=100):",
+      "    if mel_bins < 1:",
+      "        raise ValueError('mel_bins must be positive')",
+      "    return None"
+    ].join("\n");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(root, sourcePath), sourceContent, "utf8");
+    const source = resolvePythonSourceForTestTarget(root, targetPath);
+    assert.deepEqual(source, { sourcePath, sourceContent });
+    let aiCalls = 0;
+    const result = await buildTestAuthoringPatch({
+      root, baseSha: SHA,
+      item: { targetPath, objective: "Add focused tests for ai-singer/speaker_encoder.py." },
+      source: null,
+      generateAIProposal: async () => { aiCalls++; throw new Error("AI should not be called"); }
+    });
+    assert.equal(aiCalls, 0);
+    assert.equal(result.aiRequired, false);
+    assert.equal(result.authoringMode, "deterministic_no_ai");
+    assert.match(result.content, /import ast/);
+    assert.match(result.content, /EXPECTED_PUBLIC_DECLARATIONS/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("actual executor rejects JavaScript artifacts for Python targets", async () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-python-reject-js-"));
+  try {
+    const directory = join(root, "ai-singer");
+    const sourcePath = "ai-singer/encoder.py";
+    const targetPath = "ai-singer/test_encoder.py";
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(root, sourcePath), "x = 1\n", "utf8");
+    const diff = [
+      "--- a/" + targetPath, "+++ b/" + targetPath, "@@ -0,0 +1,2 @@",
+      "+import test from 'node:test';",
+      "+test('wrong language', () => {});", ""
+    ].join("\n");
+    await assert.rejects(() => buildTestAuthoringPatch({
+      root, baseSha: SHA,
+      item: { targetPath, objective: "Add Python unit tests for the encoder module." },
+      source: null,
+      generateAIProposal: async () => ({ ok: true, artifact: { summary: "Add Python unit tests for the encoder module", diff } })
+    }), /generated_python_test_contract_invalid/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("builds Python unittest commands rooted at each approved target directory", () => {
   const cases = [
