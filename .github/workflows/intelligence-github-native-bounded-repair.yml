@@ -157,6 +157,59 @@ jobs:
             mkdir -p "$RUNNER_TEMP/mehran-state-baseline/github-native"
           fi
 
+      - name: Reconcile stale native tasks before selecting diagnostic work
+        id: reconcile_stale_native_tasks
+        if: steps.restore_queue_state.outcome == 'success'
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { existsSync } from "node:fs";
+          import { join } from "node:path";
+          import {
+            claimNextGithubNativeTask,
+            githubNativeTaskQueueSummary
+          } from "./scripts/intelligence-github-native-task-queue.mjs";
+
+          const baseSha = process.env.GITHUB_SHA || "";
+          if (!/^[a-f0-9]{40}$/.test(baseSha)) {
+            throw new Error("invalid_reconciliation_base_sha");
+          }
+          // The exact-task claim path performs stale-base retirement before
+          // applying its task filter. Use a SHA-scoped sentinel that cannot
+          // collide with real work, and assert it is absent before claiming.
+          const sentinelId = "stale-queue-reconciliation-" + baseSha;
+          const sentinelPath = join(
+            "intelligence/github-native/tasks/queued",
+            sentinelId + ".json"
+          );
+          if (existsSync(sentinelPath)) {
+            throw new Error("stale_queue_reconciliation_sentinel_collision");
+          }
+          const claim = claimNextGithubNativeTask({
+            baseSha,
+            taskId: sentinelId
+          });
+          if (claim) {
+            throw new Error("stale_queue_reconciliation_claimed_unexpected_task");
+          }
+          const summary = githubNativeTaskQueueSummary();
+          const report = {
+            baseSha,
+            staleQueueReconciled: true,
+            sentinelClaimed: false,
+            queue: summary
+          };
+          console.log(JSON.stringify(report, null, 2));
+          await import("node:fs").then(({ writeFileSync }) =>
+            writeFileSync(
+              process.env.RUNNER_TEMP + "/stale-native-task-reconciliation.json",
+              JSON.stringify(report, null, 2) + "\\n"
+            )
+          );
+          NODE
+          echo "## Stale native task reconciliation" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/stale-native-task-reconciliation.json" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Enqueue one eligible self-evolution test mission
         id: enqueue_self_evolution
         run: |
