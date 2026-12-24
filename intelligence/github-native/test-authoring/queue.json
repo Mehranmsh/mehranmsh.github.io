@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T19:34:13.721Z",
+  "updatedAt": "2026-12-24T19:34:53.280Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -70,9 +70,14 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/batch_sampler.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/batch_sampler.py",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-24T19:34:13.721Z"
+      "queuedAt": "2026-12-24T19:34:13.721Z",
+      "updatedAt": "2026-12-24T19:34:53.277Z",
+      "leaseToken": "a41c9da0-fb33-4d0a-b3f8-906bf169fc74",
+      "leaseRunId": "51649217923",
+      "leaseStartedAt": "2026-12-24T19:34:53.277Z",
+      "leaseExpiresAt": "2026-12-24T20:09:53.277Z"
     }
   ],
   "history": [
