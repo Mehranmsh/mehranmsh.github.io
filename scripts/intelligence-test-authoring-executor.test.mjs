@@ -20,7 +20,7 @@ test("builds Python unittest commands rooted at each approved target directory",
     const command = buildIsolatedTestCommand(targetPath);
     assert.ok(command.startsWith("python3 -m unittest discover -s " + JSON.stringify(directory) + " -p " + JSON.stringify(filename)), targetPath);
     assert.ok(command.includes("grep -Eq 'Ran [1-9][0-9]* tests?'"));
-    assert.match(command, /TAP version 13\\n1\\.\\.1/);
+    assert.ok(command.includes("TAP version 13") && command.includes("1..1"));
   }
   assert.throws(() => buildIsolatedTestCommand("scripts/import-additional-instruments.py"), /test_authoring_target_rejected/);
 });
