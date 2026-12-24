@@ -163,7 +163,7 @@ jobs:
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
-          import { existsSync } from "node:fs";
+          import { existsSync, writeFileSync } from "node:fs";
           import { join } from "node:path";
           import {
             claimNextGithubNativeTask,
@@ -200,11 +200,9 @@ jobs:
             queue: summary
           };
           console.log(JSON.stringify(report, null, 2));
-          await import("node:fs").then(({ writeFileSync }) =>
-            writeFileSync(
-              process.env.RUNNER_TEMP + "/stale-native-task-reconciliation.json",
-              JSON.stringify(report, null, 2) + "\\n"
-            )
+          writeFileSync(
+            process.env.RUNNER_TEMP + "/stale-native-task-reconciliation.json",
+            JSON.stringify(report, null, 2) + "\n"
           );
           NODE
           echo "## Stale native task reconciliation" >> "$GITHUB_STEP_SUMMARY"
