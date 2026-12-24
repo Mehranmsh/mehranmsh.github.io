@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T18:25:41.757Z",
+  "updatedAt": "2026-12-24T18:26:25.063Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -70,9 +70,14 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/model_bundle.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/model_bundle.py",
       "priority": "medium",
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-24T18:25:41.757Z"
+      "queuedAt": "2026-12-24T18:25:41.757Z",
+      "updatedAt": "2026-12-24T18:26:25.061Z",
+      "leaseToken": "28f73bfb-7658-407b-a122-19338b3de4b4",
+      "leaseRunId": "51642568937",
+      "leaseStartedAt": "2026-12-24T18:26:25.061Z",
+      "leaseExpiresAt": "2026-12-24T19:01:25.061Z"
     }
   ],
   "history": [
