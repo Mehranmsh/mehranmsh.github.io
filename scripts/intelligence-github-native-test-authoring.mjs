@@ -106,7 +106,17 @@ export function buildDeterministicPythonStaticContractTest({ sourceContent, sour
   return { ok: true, summary, content, diff, publicDeclarations: declarations };
 }
 
-function safeFailureText(value) {export function buildSafeIsolatedTestFailureEvidence(test = {}, evidence = {}) {
+function safeFailureText(value) {
+  return String(value || "")
+    .replace(/(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]")
+    .replace(/(authorization\s*:\s*bearer\s+)[^\s]+/gi, "$1[redacted]")
+    .replace(/(token|secret|password)(\s*[:=]\s*)[^\s,;]+/gi, "$1$2[redacted]")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
+    .slice(-2000);
+}
+
+
+export function buildSafeIsolatedTestFailureEvidence(test = {}, evidence = {}) {
   const allowedFailureClasses = new Set([
     "module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "timeout",
     "test_failure_unclassified", "tap_summary_missing_or_invalid",
