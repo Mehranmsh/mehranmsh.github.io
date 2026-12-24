@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T18:56:35.926Z",
+  "updatedAt": "2026-12-24T18:56:46.131Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -70,14 +70,26 @@
       "objective": "Add focused tests for the observed public contracts of ai-singer/train_singing_pipeline.py.",
       "evidence": "No conventionally paired test file was found for ai-singer/train_singing_pipeline.py",
       "priority": "medium",
-      "status": "leased",
+      "status": "awaiting_merge",
       "attempts": 0,
       "queuedAt": "2026-12-24T18:55:38.090Z",
-      "updatedAt": "2026-12-24T18:56:35.924Z",
-      "leaseToken": "b52278c8-c2db-4168-ba4d-b03955a55f8e",
-      "leaseRunId": "51645716686",
-      "leaseStartedAt": "2026-12-24T18:56:35.923Z",
-      "leaseExpiresAt": "2026-12-24T19:31:35.923Z"
+      "updatedAt": "2026-12-24T18:56:46.129Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "aiRequired": false,
+      "aiQuotaConsumed": false,
+      "authoringMode": "deterministic_no_ai",
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1322",
+      "prNumber": 1322,
+      "prHeadSha": "c23f2f7a39a280fba392e8dbb37ccf16c073983d",
+      "isolatedTests": {
+        "passed": 1,
+        "failed": 0
+      },
+      "proposalSha256": "ae0d27538f5cf18a894ea65a0304361843aa2d1d5fcb51c90824607f7394aa79",
+      "finishedAt": "2026-12-24T18:56:46.129Z"
     }
   ],
   "history": [
