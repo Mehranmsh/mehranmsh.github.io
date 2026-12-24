@@ -63,6 +63,47 @@ test("queues static source-contract tests for allowlisted modules without export
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
+
+test("queues allowlisted test-authoring missions from ai-singer and engine roots", () => {
+  const previous = process.cwd();
+  for (const [sourcePath, targetPath] of [
+    ["ai-singer/voice-model.py", "ai-singer/test_voice_model.py"],
+    ["engine/audio-core.py", "engine/test_audio_core.py"]
+  ]) {
+    const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-approved-root-"));
+    try {
+      process.chdir(root);
+      for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) {
+        mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+      }
+      const result = enqueueNextSelfEvolutionTestMission({
+        assessment: {
+          mode: "read_only_self_evolution_assessment",
+          backlog: [{
+            id: "test_coverage_" + (sourcePath.startsWith("ai-singer/") ? "aaaaaaaaaaaa" : "bbbbbbbbbbbb"),
+            priority: "medium",
+            sourcePath,
+            sourceHasExports: false,
+            targetPath,
+            objective: "Add focused tests for " + sourcePath + "."
+          }]
+        },
+        baseSha: "d".repeat(40)
+      });
+      assert.equal(result.queued, true, sourcePath);
+      assert.equal(result.source_path, sourcePath);
+      assert.equal(result.target_path, targetPath);
+      const name = readdirSync("intelligence/github-native/queue")[0];
+      const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", name), "utf8"));
+      assert.equal(saved.scope.source_target_path, sourcePath);
+      assert.equal(saved.scope.test_target_path, targetPath);
+    } finally {
+      process.chdir(previous);
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
 test("does not enqueue candidates without an approved test path", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-invalid-"));
