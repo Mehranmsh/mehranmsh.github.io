@@ -4,7 +4,7 @@ on:
   # Scheduled repair runs separately from the hourly diagnostics-only tick.
   # Each run diagnoses first and drains all executable, independently verified repair missions.
   schedule:
-    - cron: "40 * * * *"
+    - cron: "47 * * * *"
   # A main-branch workflow/config change also kicks one bounded run immediately.
   push:
     branches: [main]
