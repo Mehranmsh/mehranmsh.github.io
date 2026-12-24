@@ -1208,7 +1208,7 @@ test("PR reconciliation refuses a changed head SHA or changed target paths", () 
       headRefOid: "e".repeat(40), headRefName: identity.branch, baseRefName: "main",
       files: [{ path: "scripts/other.js" }]
     }) });
-    assert.deepEqual(result, { checked: 0, completed: 0, failed: 0, still_open: 0, unavailable: 1 });
+    assert.deepEqual(result, { checked: 0, completed: 0, failed: 0, still_open: 0, deferred_test_authoring: 0, unavailable: 1 });
     assert.equal(existsSync("intelligence/github-native/awaiting_merge/mismatch.json"), true);
     assert.equal(readdirSync("intelligence/github-native/completed").length, 0);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
