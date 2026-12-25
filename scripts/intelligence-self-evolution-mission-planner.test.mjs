@@ -234,12 +234,14 @@ test("completed work stays excluded while old source-mapping failures replan onl
   const retiredId = "test_coverage_eeeeeeeeeeee";
   const encodingId = "test_coverage_ffffffffffff";
   const mappingId = "test_coverage_aaaaaaaaaaaa";
+  const policyBlockedId = "test_coverage_bbbbbbbbbbbb";
   const missions = [
     {backlogId: completedId, baseSha: "a".repeat(40), status: "superseded", queueStatus: "completed"},
     {backlogId: staleId, baseSha: "a".repeat(40), status: "superseded", queueStatus: "failed", queueLastError: "stale_mission_base_sha"},
     {backlogId: retiredId, baseSha: "a".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "legacy_test_authoring_lane_retired"},
     {backlogId: encodingId, baseSha: "a".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "patch_encoding_invalid"},
-    {backlogId: mappingId, baseSha: "a".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "test_authoring_source_mapping_invalid"}
+    {backlogId: mappingId, baseSha: "a".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "test_authoring_source_mapping_invalid"},
+    {backlogId: policyBlockedId, baseSha: "a".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "intelligence_ai_operation_not_complex"}
   ];
   assert.deepEqual(buildExcludedSelfEvolutionBacklogIds(missions, "b".repeat(40)), [completedId]);
   assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([
@@ -254,4 +256,10 @@ test("completed work stays excluded while old source-mapping failures replan onl
   assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([
     {backlogId: mappingId, baseSha: "b".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "test_authoring_source_mapping_invalid"}
   ], "b".repeat(40)), [mappingId], "a same-base source-mapping failure must not loop forever");
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([
+    {backlogId: policyBlockedId, baseSha: "a".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "intelligence_ai_operation_not_complex"}
+  ], "b".repeat(40)), [], "a policy-blocked mission must be reconsidered after a newer executor revision");
+  assert.deepEqual(buildExcludedSelfEvolutionBacklogIds([
+    {backlogId: policyBlockedId, baseSha: "b".repeat(40), status: "failed", queueStatus: "failed", queueLastError: "intelligence_ai_operation_not_complex"}
+  ], "b".repeat(40)), [policyBlockedId], "a same-base policy refusal must not loop forever");
 });
