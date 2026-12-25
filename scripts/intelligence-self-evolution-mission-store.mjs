@@ -5,11 +5,11 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
-import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
+import { isAllowedTestAuthoringTarget, isAllowedTestAuthoringSource } from "./intelligence-patch-policy.mjs";
 
 export const SELF_EVOLUTION_STATE_SCHEMA = 1;
 const MAX_RECORDED_MISSIONS = 250;
-const ALLOWED_STATUSES = new Set(["awaiting_ai_quota", "manual_review"]);
+const ALLOWED_STATUSES = new Set(["awaiting_ai_quota", "awaiting_execution", "manual_review"]);
 
 export function readSelfEvolutionMissionState(statePath) {
   if (!existsSync(statePath)) return { schemaVersion: SELF_EVOLUTION_STATE_SCHEMA, missions: [] };
@@ -32,12 +32,19 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
   if (!selected || typeof selected.id !== "string" || !/^evolution-[a-f0-9]{16}$/.test(selected.id) ||
       typeof selected.backlogId !== "string" || !selected.backlogId ||
       typeof selected.objective !== "string" || !selected.objective ||
-      !["ai_assisted", "manual_review"].includes(selected.lane) ||
+      !["ai_assisted", "deterministic_python_static_contract", "manual_review"].includes(selected.lane) ||
       selected.executable !== false ||
-      (selected.lane === "ai_assisted" && !isAllowedTestAuthoringTarget(selected.targetPath))) {
+      (selected.lane !== "manual_review" && !isAllowedTestAuthoringTarget(selected.targetPath)) ||
+      (selected.lane === "deterministic_python_static_contract" &&
+        (selected.requiresAI !== false || selected.deterministicPythonStaticContract !== true ||
+         typeof selected.sourcePath !== "string" || !isAllowedTestAuthoringSource(selected.sourcePath) ||
+         !selected.sourcePath.endsWith(".py") || !selected.targetPath.endsWith(".py") ||
+         selected.targetPath !== selected.sourcePath.slice(0, selected.sourcePath.lastIndexOf("/") + 1) +
+           "test_" + selected.sourcePath.slice(selected.sourcePath.lastIndexOf("/") + 1).replace(/-/g, "_")))) {
     throw new Error("self_evolution_plan_rejected_by_store_policy");
   }
-  const status = selected.lane === "ai_assisted" ? "awaiting_ai_quota" : "manual_review";
+  const status = selected.lane === "ai_assisted" ? "awaiting_ai_quota" :
+    selected.lane === "deterministic_python_static_contract" ? "awaiting_execution" : "manual_review";
   if (!ALLOWED_STATUSES.has(status)) throw new Error("self_evolution_status_not_allowed");
 
   const state = readSelfEvolutionMissionState(statePath);
@@ -52,11 +59,11 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
       "ai_model_request_failed", "model_request_failed", "model_output_not_json",
       "ai_provider_error", "ai_worker_unreachable",
       "isolated_new_test_not_verified_pass", "isolated_test_suite_not_verified_pass",
-      "generated_test_contract_invalid"
+      "isolated_test_suite_failed", "generated_test_contract_invalid"
     ]);
     const retryError = String(existing.queueLastError || existing.lastError || "").split(":", 1)[0];
     const retryCount = Number.isSafeInteger(existing.retryCount) ? existing.retryCount : 0;
-    if (existing.status === "failed" && status === "awaiting_ai_quota" &&
+    if (existing.status === "failed" && ["awaiting_ai_quota", "awaiting_execution"].includes(status) &&
         transientFailures.has(retryError) && retryCount < 1) {
       existing.status = "awaiting_ai_quota";
       existing.retryCount = retryCount + 1;
@@ -89,6 +96,8 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
     objective: selected.objective.slice(0, 300),
     evidence: String(selected.evidence || "").slice(0, 300),
     ...(isAllowedTestAuthoringTarget(selected.targetPath) ? { targetPath: selected.targetPath } : {}),
+    ...(typeof selected.sourcePath === "string" ? { sourcePath: selected.sourcePath } : {}),
+    ...(selected.deterministicPythonStaticContract === true ? { deterministicPythonStaticContract: true } : {}),
     lane: selected.lane,
     requiresAI: selected.requiresAI === true,
     executable: false,
