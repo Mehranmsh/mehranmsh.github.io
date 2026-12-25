@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-25T14:43:59.316Z",
+  "updatedAt": "2026-12-25T14:47:21.839Z",
   "missions": [
     {
       "missionId": "evolution-72e0f88f74a6f540",
@@ -61,35 +61,6 @@
       },
       "proposalSha256": "e794720f7b9f8e8ba37b872d650fd85e0d8529f49fe2ad60ab3e4cb93c445524",
       "finishedAt": "2026-12-24T18:00:52.027Z"
-    },
-    {
-      "missionId": "evolution-e4d89d8c307a8058",
-      "backlogId": "test_coverage_086647eb58c4",
-      "baseSha": "939aec7bdb7c21239021ccb7abda77d2f5836994",
-      "targetPath": "ai-singer/test_dataset_audit.py",
-      "objective": "Add focused tests for the observed public contracts of ai-singer/dataset_audit.py.",
-      "evidence": "No conventionally paired test file was found for ai-singer/dataset_audit.py",
-      "priority": "medium",
-      "status": "awaiting_merge",
-      "attempts": 0,
-      "queuedAt": "2026-12-25T14:43:08.826Z",
-      "updatedAt": "2026-12-25T14:43:59.313Z",
-      "leaseToken": null,
-      "leaseRunId": null,
-      "leaseStartedAt": null,
-      "leaseExpiresAt": null,
-      "aiRequired": false,
-      "aiQuotaConsumed": false,
-      "authoringMode": "deterministic_no_ai",
-      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1357",
-      "prNumber": 1357,
-      "prHeadSha": "df8f3cf1080056d7ec6d263821c574ee602d52cf",
-      "isolatedTests": {
-        "passed": 1,
-        "failed": 0
-      },
-      "proposalSha256": "d1407068d0e01cd8ea33960eadd574d04ef89b88b90afb54b3f5bc927071bdac",
-      "finishedAt": "2026-12-25T14:43:59.313Z"
     }
   ],
   "history": [
@@ -3693,6 +3664,39 @@
       "finishedAt": "2026-12-24T19:58:51Z",
       "mergedAt": "2026-12-24T19:58:51Z",
       "mergedHeadSha": "b359c382c2f3f32e09a03f89c719d0c4ae6c5199",
+      "reconciliationRequired": false,
+      "lastReconcileError": null
+    },
+    {
+      "missionId": "evolution-e4d89d8c307a8058",
+      "backlogId": "test_coverage_086647eb58c4",
+      "baseSha": "939aec7bdb7c21239021ccb7abda77d2f5836994",
+      "targetPath": "ai-singer/test_dataset_audit.py",
+      "objective": "Add focused tests for the observed public contracts of ai-singer/dataset_audit.py.",
+      "evidence": "No conventionally paired test file was found for ai-singer/dataset_audit.py",
+      "priority": "medium",
+      "status": "completed",
+      "attempts": 0,
+      "queuedAt": "2026-12-25T14:43:08.826Z",
+      "updatedAt": "2026-12-25T14:47:21.835Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "aiRequired": false,
+      "aiQuotaConsumed": false,
+      "authoringMode": "deterministic_no_ai",
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1357",
+      "prNumber": 1357,
+      "prHeadSha": "df8f3cf1080056d7ec6d263821c574ee602d52cf",
+      "isolatedTests": {
+        "passed": 1,
+        "failed": 0
+      },
+      "proposalSha256": "d1407068d0e01cd8ea33960eadd574d04ef89b88b90afb54b3f5bc927071bdac",
+      "finishedAt": "2026-12-25T14:45:37Z",
+      "mergedAt": "2026-12-25T14:45:37Z",
+      "mergedHeadSha": "df8f3cf1080056d7ec6d263821c574ee602d52cf",
       "reconciliationRequired": false,
       "lastReconcileError": null
     }
