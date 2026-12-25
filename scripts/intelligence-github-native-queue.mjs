@@ -472,8 +472,49 @@ export function enqueueGithubNativeMission(mission) {
   return { path, name, missionId: mission.id };
 }
 
+/**
+ * Enqueue one full repository test run per immutable main SHA.
+ * Terminal records are retained so unchanged commits do not repeatedly
+ * consume runner time; a new commit receives a new test mission.
+ */
+export function enqueueRepositoryTestMission({ baseSha } = {}) {
+  if (!/^[a-f0-9]{40}$/.test(String(baseSha || ""))) {
+    throw new TypeError("invalid_repository_test_base_sha");
+  }
+  const id = "repository-tests-" + baseSha;
+  for (const status of ["queued", "completed", "failed", "awaiting_merge"]) {
+    const existing = listGithubNativeMissions(status).find(entry =>
+      entry.mission?.id === id &&
+      entry.mission?.source === "github_native_repository_test_suite" &&
+      entry.mission?.base_sha === baseSha
+    );
+    if (existing) return { created: false, status, missionId: id };
+  }
+  const mission = {
+    id,
+    source: "github_native_repository_test_suite",
+    mode: "read_only_diagnostic",
+    objective: "Run the complete allowlisted Node.js repository test suite against this exact commit and persist bounded failure evidence.",
+    base_sha: baseSha,
+    created_at: new Date().toISOString(),
+    scope: {
+      allowed_actions: ["run_repository_tests"],
+      inspect_paths: ["@app-inventory"],
+      forbidden: ["source_changes", "patch_application", "branch_creation", "pull_request_creation", "merge", "deployment", "secret_access", "arbitrary_shell", "ai_inference"]
+    },
+    d1_required: false,
+    ai_required: false
+  };
+  const queued = enqueueGithubNativeMission(mission);
+  return { created: true, status: "queued", missionId: id, path: queued.path };
+}
+
 export function claimNextGithubNativeMission() {
   const queued = listGithubNativeMissions("queued");
+  // A full same-SHA repository test run is the first diagnostic mission.
+  const repositoryTest = queued.find(entry =>
+    entry.mission?.source === "github_native_repository_test_suite");
+  if (repositoryTest) return repositoryTest;
   // Bounded code-repair missions belong exclusively to the isolated repair
   // runner. The routine diagnostic executor must never claim or fail them.
   const diagnostic = queued.find(entry => {
@@ -555,6 +596,7 @@ export function dispatchGithubNativeAction(action, diagnostics = {}, { baseSha }
       failure_class: typeof tests?.failureClass === "string" ? tests.failureClass.slice(0, 64) : null,
       failed_tests: Array.isArray(tests?.failedTests) ? tests.failedTests.slice(0, 8) : [],
       failed_tests_truncated: Number.isSafeInteger(tests?.failedTestsTruncated) ? tests.failedTestsTruncated : 0,
+      failure_details: Array.isArray(tests?.failureDetails) ? tests.failureDetails.slice(0, 8) : [],
       detail: passed ? "same_commit_repository_test_evidence_verified" :
         tests?.status === "failed" ? "same_commit_repository_tests_failed" : "same_commit_test_execution_evidence_missing"
     };

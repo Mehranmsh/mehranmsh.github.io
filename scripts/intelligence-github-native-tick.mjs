@@ -16,7 +16,7 @@ import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native
 import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 import {
-  buildGithubNativeSelfRepairMission, enqueueGithubNativeMission,
+  buildGithubNativeSelfRepairMission, enqueueGithubNativeMission, enqueueRepositoryTestMission,
   claimNextGithubNativeMission, executeGithubNativeMission,
   githubNativeQueueDigest, listGithubNativeMissions
 } from "./intelligence-github-native-queue.mjs";
@@ -2469,6 +2469,21 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     if (options.outputPath) writeFileSync(options.outputPath, JSON.stringify(result, null, 2));
     return result;
   }
+  // Only the durable bounded-repair workflow owns the persisted mission queue.
+  // Its state-restore step runs before this tick; the hourly diagnostics workflow
+  // must not create ephemeral duplicate test missions.
+  let repositoryTestMission = null;
+  if (String(process.env.GITHUB_WORKFLOW_REF || "").includes(
+      "/.github/workflows/intelligence-github-native-bounded-repair.yml@")) {
+    try {
+      repositoryTestMission = enqueueRepositoryTestMission({ baseSha });
+    } catch (error) {
+      observed.findings.push({
+        severity: "high", code: "repository_test_mission_enqueue_failed",
+        detail: String(error?.message || error).slice(0, 180)
+      });
+    }
+  }
   let queueReadError = null;
   let queued = [];
   let awaitingMerge = [];
@@ -2600,7 +2615,8 @@ export function runGithubNativeIntelligenceTick(options = {}) {
               testTotal: Number.isSafeInteger(testEvidence.summary?.total) ? testEvidence.summary.total : 0,
               failureClass: testEvidence.failureClass || "test_evidence_invalid",
               failedTests: Array.isArray(testEvidence.failedTests) ? testEvidence.failedTests.slice(0, 8) : [],
-              failedTestsTruncated: Number.isSafeInteger(testEvidence.failedTestsTruncated) ? testEvidence.failedTestsTruncated : 0
+              failedTestsTruncated: Number.isSafeInteger(testEvidence.failedTestsTruncated) ? testEvidence.failedTestsTruncated : 0,
+              failureDetails: Array.isArray(testEvidence.failureDetails) ? testEvidence.failureDetails.slice(0, 8) : []
             }
           };
         }
@@ -2650,6 +2666,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       } : null
     },
     findings: observed.findings, findingGroups: findingGroups(), selfRepair: enqueueResult, execution,
+    repositoryTestMission,
     operationalRiskInspection,
     queue,
     nextActions: buildGithubNativeNextActions(observed.findings, observed.operationalRisks)
