@@ -15,7 +15,9 @@ function fixture(lane = "ai_assisted", id = "evolution-0123456789abcdef") {
         id, backlogId: "test_coverage_0123456789ab", priority: "high",
         capability: "repair", objective: "Add focused tests.", evidence: "No paired tests.",
         lane, requiresAI: lane === "ai_assisted", executable: false,
-        reason: "Execution is not enabled.", targetPath: "scripts/example.test.mjs", baseSha: "b".repeat(40)
+        ...(lane === "deterministic_python_static_contract" ? { deterministicPythonStaticContract: true, sourcePath: "scripts/example.py" } : {}),
+        reason: "Execution is not enabled.",
+        targetPath: lane === "deterministic_python_static_contract" ? "scripts/test_example.py" : "scripts/example.test.mjs", baseSha: "b".repeat(40)
       }
     }
   };
@@ -32,6 +34,21 @@ test("records AI-assisted plans as awaiting quota, never executable", () => {
     assert.equal(state.missions[0].executable, false);
     assert.equal(state.missions[0].requiresAI, true);
     assert.equal(state.missions[0].targetPath, "scripts/example.test.mjs");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("records deterministic Python static-contract plans as awaiting execution without AI", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-deterministic-"));
+  try {
+    const path = join(root, "missions.json");
+    const result = recordSelfEvolutionMissionPlan({ assessment: fixture("deterministic_python_static_contract"), statePath: path });
+    const mission = readSelfEvolutionMissionState(path).missions[0];
+    assert.equal(result.recorded, true);
+    assert.equal(mission.status, "awaiting_execution");
+    assert.equal(mission.requiresAI, false);
+    assert.equal(mission.deterministicPythonStaticContract, true);
+    assert.equal(mission.sourcePath, "scripts/example.py");
+    assert.equal(mission.targetPath, "scripts/test_example.py");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
