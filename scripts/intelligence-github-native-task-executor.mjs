@@ -48,8 +48,9 @@ function safeFile(path) {
   const isCorePath = SAFE_ROOTS.some(name => normalized === name || normalized.startsWith(name + "/"));
   const isUiPath = SAFE_UI_PREFIXES.some(prefix => normalized.startsWith(prefix));
   const isRootHtml = SAFE_ROOT_HTML_FILES.has(normalized);
-  const isPythonTestPath = /^(?:ai-singer|engine)\/test_[A-Za-z0-9_]+\.py$/.test(normalized);
-  if (!isCorePath && !isUiPath && !isRootHtml && !isPythonTestPath) throw new Error("path_outside_allowlist");
+  const isPythonProjectPath = /^(?:ai-singer|engine)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.py$/.test(normalized) &&
+    isAllowedInspectionPath(normalized);
+  if (!isCorePath && !isUiPath && !isRootHtml && !isPythonProjectPath) throw new Error("path_outside_allowlist");
 
   const repositoryRoot = realpathSync(ROOT());
   const full = resolve(repositoryRoot, normalized);
