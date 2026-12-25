@@ -162,12 +162,19 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
       aggregateTestCoverage.has(path);
     if (!hasTest && /^(?:scripts|ai-singer|engine)\//.test(path)) {
       let sourceHasExports = false;
+      let deterministicPythonStaticContract = false;
       try {
         const source = readFileSync(join(root, path), "utf8");
         sourceHasExports = /^[\t ]*export(?:\s|\{|\*)/m.test(source);
+        if (path.endsWith(".py") && Buffer.byteLength(source, "utf8") <= 512 * 1024) {
+          const declarations = [...source.matchAll(/^(?:async\s+def|def|class)\s+([A-Za-z_][A-Za-z0-9_]*)/gm)]
+            .map(match => match[1]).filter(name => !name.startsWith("_"));
+          deterministicPythonStaticContract = declarations.length >= 1 && declarations.length <= 24 &&
+            new Set(declarations).size === declarations.length;
+        }
       } catch {}
       uncovered.push({
-        path, capability, sourceHasExports,
+        path, capability, sourceHasExports, deterministicPythonStaticContract,
         priority: /intelligence-(?:github-native|self-improvement|repair|mission)/i.test(path) ? "high" : "medium"
       });
     }
@@ -204,6 +211,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
           ...(targetPath ? { targetPath } : {}),
           sourcePath: item.path,
           sourceHasExports: item.sourceHasExports === true,
+          ...(item.deterministicPythonStaticContract === true ? { deterministicPythonStaticContract: true } : {}),
           evidence: "No conventionally paired test file was found for " + item.path,
           objective: "Add focused tests for the observed public contracts of " + item.path + "."
         };
