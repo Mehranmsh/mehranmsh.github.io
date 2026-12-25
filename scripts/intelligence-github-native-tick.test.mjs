@@ -1495,3 +1495,20 @@ test("same-SHA repository test evidence combines Node and Python failures with e
   assert.ok(combined.failedTests.some(value => value.includes("ai-singer/test_dataset_audit.py")));
   assert.equal(combined.failureDetails[0].test_file, "ai-singer/test_dataset_audit.py");
 });
+
+test("same-SHA repository test evidence passes only when both Node and Python suites pass", () => {
+  const combined = combineGithubNativeRepositoryTestEvidence({
+    valid: true, passed: true, summary: { total: 3, passed: 3, failed: 0 },
+    failedTests: [], failureDetails: []
+  }, {
+    passed: true, test_file_count: 2, test_files: ["engine/test_preflight.py", "scripts/test_quality_check.py"],
+    test_total: 4, tests_passed: 4, tests_failed: 0, failure_class: "none",
+    roots_checked: ["engine", "scripts"], test_suites: [], failure_details: []
+  }, "b".repeat(40));
+  assert.equal(combined.status, "passed");
+  assert.equal(combined.testsPassed, 7);
+  assert.equal(combined.testsFailed, 0);
+  assert.equal(combined.testTotal, 7);
+  assert.equal(combined.pythonTestFileCount, 2);
+  assert.equal(combined.pythonTestsPassed, 4);
+});
