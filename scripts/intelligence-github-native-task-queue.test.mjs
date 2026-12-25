@@ -644,7 +644,7 @@ test("Python diagnostic tasks validate exact paths and reproduce one same-SHA un
   try {
     mkdirSync("ai-singer", { recursive: true });
     writeFileSync("ai-singer/test_contract.py",
-      "import unittest\\nclass ContractTests(unittest.TestCase):\\n    def test_contract(self): self.assertTrue(True)\\n");
+      "import unittest\nclass ContractTests(unittest.TestCase):\n    def test_contract(self): self.assertTrue(True)\n");
     const sourceTask = createGithubNativeTask({
       id: "python-test-source", idempotency_key: "python-test-source-idem",
       title: "Inspect Python test failure", objective: "Inspect the exact Python source paired with a failing contract test.",
