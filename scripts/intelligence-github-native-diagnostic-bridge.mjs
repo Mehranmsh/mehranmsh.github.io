@@ -98,12 +98,14 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       .filter(item => item?.targetKind === "source")
       .map(item => item?.targetPath)
       .find(path => typeof path === "string" && isQueueInspectionPath(path) &&
-        /\.(?:mjs|js|cjs)$/.test(path) && !/\.test\.(?:mjs|js|cjs)$/.test(path));
+        /\.(?:mjs|js|cjs|py)$/.test(path) && !/\.test\.(?:mjs|js|cjs)$/.test(path) &&
+        !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(path));
     const testTargetPath = repairFailureCandidate.findingTargets
       .filter(item => item?.targetKind === "test")
       .map(item => item?.targetPath)
       .find(path => typeof path === "string" && isQueueInspectionPath(path) &&
-        /^scripts\/.+\.test\.(?:mjs|js)$/.test(path));
+        (/^scripts\/.+\.test\.(?:mjs|js)$/.test(path) ||
+          /^(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py$/.test(path)));
     if (testTargetPath && sourceTargetPath) {
       const task = createGithubNativeTask({
         id: "repair-failure-repro-" + runId,
