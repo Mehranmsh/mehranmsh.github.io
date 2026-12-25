@@ -203,21 +203,26 @@ function safeFailureEvidence(mission) {
     ...(Array.isArray(outcome.failure_diagnostic?.failureDetails) ? outcome.failure_diagnostic.failureDetails : [])
   ];
   const structuredTestTargetPath = failureDetails.map(item => {
+    const explicit = typeof item?.test_file === "string" && isAllowedTestAuthoringTarget(item.test_file)
+      ? item.test_file : null;
+    if (explicit) return explicit;
     const diagnostic = typeof item?.diagnostic === "string" ? item.diagnostic : "";
-    const match = /location:\s*['"][^'"]*?(scripts\/[A-Za-z0-9_./-]+\.test\.(?:mjs|js|cjs)):\d+:\d+/.exec(diagnostic);
+    const match = /location:\s*['"][^'"]*?((?:scripts|ai-singer|engine)\/[A-Za-z0-9_./-]+\.(?:test\.(?:mjs|js|cjs)|py)):\d+:\d+/.exec(diagnostic);
     return match?.[1] || null;
   }).find(path => typeof path === "string" && isAllowedTestAuthoringTarget(path));
   // A full repository test failure can identify the application module in its
   // TAP stack. Accept only one repository-relative, allowlisted non-test source
   // path; the test location itself never becomes a patch target.
   const structuredSourceTargetPath = failureDetails.flatMap(item => {
+    const explicit = typeof item?.source_file === "string" ? [item.source_file] : [];
     const diagnostic = typeof item?.diagnostic === "string" ? item.diagnostic : "";
-    return [...diagnostic.matchAll(/(?:file:\/\/\/[^\s'")]*?\/)?((?:scripts|src)\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py)):\d+:\d+/g)]
+    const stackPaths = [...diagnostic.matchAll(/(?:file:\/\/\/[^\s'")]*?\/)?((?:ai-singer|engine|scripts|src)\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py)):\d+:\d+/g)]
       .map(match => match[1]);
+    return [...explicit, ...stackPaths];
   }).find(path => typeof path === "string" && !isTestSourcePath(path) &&
     isAllowedInspectionPath(path) && isAllowedPatchPath(path) && isAllowedAIPatchTarget(path));
   const rawErrorTestTargetPath = typeof outcome.error === "string"
-    ? /location:\s*['"][^'"]*?(scripts\/[A-Za-z0-9_./-]+\.test\.(?:mjs|js|cjs)):\d+:\d+/.exec(outcome.error)?.[1] || null
+    ? /location:\s*['"][^'"]*?((?:scripts|ai-singer|engine)\/[A-Za-z0-9_./-]+\.(?:test\.(?:mjs|js|cjs)|py)):\d+:\d+/.exec(outcome.error)?.[1] || null
     : null;
   const embeddedTestTargetPath = structuredTestTargetPath ||
     (rawErrorTestTargetPath && isAllowedTestAuthoringTarget(rawErrorTestTargetPath) ? rawErrorTestTargetPath : null);
