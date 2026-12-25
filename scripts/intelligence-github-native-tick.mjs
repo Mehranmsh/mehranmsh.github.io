@@ -15,6 +15,7 @@ import { buildIntelligenceStaticSecurityAudit } from "./intelligence-static-secu
 import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
+import { runGithubNativePythonTestSuites } from "./intelligence-github-native-python-test-runner.mjs";
 import {
   buildGithubNativeSelfRepairMission, enqueueGithubNativeMission, enqueueRepositoryTestMission,
   claimNextGithubNativeMission, executeGithubNativeMission,
@@ -2443,6 +2444,56 @@ export function isBlockingGithubNativeMergeGate(entry = {}) {
     mission.scope?.lane !== "test_authoring";
 }
 
+export function combineGithubNativeRepositoryTestEvidence(testEvidence, pythonTestEvidence, baseSha) {
+  const summary = testEvidence?.summary || {};
+  const nodeTestsPassed = Number.isSafeInteger(summary.passed) ? summary.passed : 0;
+  const nodeTestsFailed = Number.isSafeInteger(summary.failed)
+    ? summary.failed
+    : (testEvidence?.valid === true && testEvidence?.passed === true ? 0 : 1);
+  const pythonTestsPassed = Number.isSafeInteger(pythonTestEvidence?.tests_passed) ? pythonTestEvidence.tests_passed : 0;
+  const pythonTestsFailed = Number.isSafeInteger(pythonTestEvidence?.tests_failed) ? pythonTestEvidence.tests_failed : 1;
+  const pythonTestSuites = Array.isArray(pythonTestEvidence?.test_suites) ? pythonTestEvidence.test_suites : [];
+  const nodePassed = testEvidence?.valid === true && testEvidence?.passed === true;
+  const pythonPassed = pythonTestEvidence?.passed === true;
+  const failedPythonTests = pythonTestSuites.flatMap(suite =>
+    (Array.isArray(suite.failed_tests) ? suite.failed_tests : []).map(item =>
+      (item.test_file || suite.root || "python") + ": " + item.test_id
+    )
+  );
+  const failedTests = [
+    ...(Array.isArray(testEvidence?.failedTests) ? testEvidence.failedTests : []),
+    ...failedPythonTests
+  ];
+  const failureDetails = [
+    ...(Array.isArray(testEvidence?.failureDetails) ? testEvidence.failureDetails : []),
+    ...(Array.isArray(pythonTestEvidence?.failure_details) ? pythonTestEvidence.failure_details : [])
+  ];
+  const testsPassed = nodeTestsPassed + pythonTestsPassed;
+  const testsFailed = nodeTestsFailed + pythonTestsFailed;
+  return {
+    status: nodePassed && pythonPassed ? "passed" : "failed",
+    baseSha, testsPassed, testsFailed, testTotal: testsPassed + testsFailed,
+    failureClass: !nodePassed ? (testEvidence?.failureClass || "test_evidence_invalid")
+      : !pythonPassed ? (pythonTestEvidence?.failure_class || "python_test_failure") : "none",
+    failedTests: failedTests.slice(0, 8),
+    failedTestsTruncated: Math.max(0,
+      (Number.isSafeInteger(testEvidence?.failedTestsTruncated) ? testEvidence.failedTestsTruncated : 0) +
+      failedTests.length - Math.min(8, failedTests.length)),
+    failureDetails: failureDetails.slice(0, 8),
+    pythonTestFileCount: Number.isSafeInteger(pythonTestEvidence?.test_file_count) ? pythonTestEvidence.test_file_count : 0,
+    pythonTestFiles: Array.isArray(pythonTestEvidence?.test_files) ? pythonTestEvidence.test_files.slice(0, 100) : [],
+    pythonTestTotal: Number.isSafeInteger(pythonTestEvidence?.test_total) ? pythonTestEvidence.test_total : 0,
+    pythonTestsPassed, pythonTestsFailed,
+    pythonTestRootsChecked: Array.isArray(pythonTestEvidence?.roots_checked) ? pythonTestEvidence.roots_checked : [],
+    pythonTestSuites: pythonTestSuites.slice(0, 3).map(suite => ({
+      root: suite.root, test_file_count: suite.test_file_count, test_total: suite.test_total,
+      tests_passed: suite.tests_passed, tests_failed: suite.tests_failed,
+      passed: suite.passed, failure_class: suite.failure_class,
+      failed_tests: (suite.failed_tests || []).slice(0, 8)
+    }))
+  };
+}
+
 export function runGithubNativeIntelligenceTick(options = {}) {
   const startedAt = new Date().toISOString();
   const baseSha = (options.baseSha || runGit(["rev-parse", "HEAD"])).toLowerCase();
@@ -2594,8 +2645,8 @@ export function runGithubNativeIntelligenceTick(options = {}) {
         const requestedActions = Array.isArray(next.mission?.scope?.allowed_actions)
           ? next.mission.scope.allowed_actions : [];
         if (requestedActions.includes("run_repository_tests")) {
-          // Execute the repository test suite in this exact checked-out commit.
-          // No workflow status from another run or SHA is accepted as evidence.
+          // Execute both first-party Node and Python test lanes against this
+          // exact checked-out commit. Never substitute another workflow SHA.
           const testRun = spawnSync(process.execPath, ["--test", "--test-reporter=tap"], {
             encoding: "utf8", timeout: 240000, maxBuffer: 4 * 1024 * 1024,
             env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }
@@ -2605,19 +2656,10 @@ export function runGithubNativeIntelligenceTick(options = {}) {
             stderr: String(testRun.stderr || testRun.error?.message || ""),
             exitCode: Number.isInteger(testRun.status) ? testRun.status : 1
           });
+          const pythonTestEvidence = runGithubNativePythonTestSuites(baseSha);
           missionDiagnostics = {
             ...observed,
-            repositoryTests: {
-              status: testEvidence.valid && testEvidence.passed ? "passed" : "failed",
-              baseSha,
-              testsPassed: Number.isSafeInteger(testEvidence.summary?.passed) ? testEvidence.summary.passed : 0,
-              testsFailed: Number.isSafeInteger(testEvidence.summary?.failed) ? testEvidence.summary.failed : 1,
-              testTotal: Number.isSafeInteger(testEvidence.summary?.total) ? testEvidence.summary.total : 0,
-              failureClass: testEvidence.failureClass || "test_evidence_invalid",
-              failedTests: Array.isArray(testEvidence.failedTests) ? testEvidence.failedTests.slice(0, 8) : [],
-              failedTestsTruncated: Number.isSafeInteger(testEvidence.failedTestsTruncated) ? testEvidence.failedTestsTruncated : 0,
-              failureDetails: Array.isArray(testEvidence.failureDetails) ? testEvidence.failureDetails.slice(0, 8) : []
-            }
+            repositoryTests: combineGithubNativeRepositoryTestEvidence(testEvidence, pythonTestEvidence, baseSha)
           };
         }
         execution = executeGithubNativeMission(next, { baseSha, diagnostics: missionDiagnostics });
@@ -2662,7 +2704,14 @@ export function runGithubNativeIntelligenceTick(options = {}) {
         testTotal: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").tests_total,
         failureClass: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").failure_class,
         failedTests: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").failed_tests || [],
-        failedTestsTruncated: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").failed_tests_truncated || 0
+        failedTestsTruncated: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").failed_tests_truncated || 0,
+        pythonTestFileCount: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").python_test_file_count || 0,
+        pythonTestFiles: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").python_test_files || [],
+        pythonTestTotal: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").python_test_total || 0,
+        pythonTestsPassed: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").python_tests_passed || 0,
+        pythonTestsFailed: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").python_tests_failed || 0,
+        pythonTestRootsChecked: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").python_test_roots_checked || [],
+        pythonTestSuites: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").python_test_suites || []
       } : null
     },
     findings: observed.findings, findingGroups: findingGroups(), selfRepair: enqueueResult, execution,
