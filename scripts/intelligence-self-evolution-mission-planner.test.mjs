@@ -39,6 +39,19 @@ test("Python test-authoring candidates match the isolated unittest filename conv
   assert.match(plan.selected.reason, /static_source_contract_test_authoring_lane/);
 });
 
+test("supported Python static-contract candidates use the deterministic no-AI lane", () => {
+  const plan = planNextSelfEvolutionMission([
+    { id: "test_coverage_123456789abc", priority: "high", evidence: "simple Python contract",
+      objective: "Add deterministic AST-based static contract tests.", sourcePath: "scripts/example.py",
+      targetPath: "scripts/test_example.py", sourceHasExports: false, deterministicPythonStaticContract: true }
+  ], { baseSha: "a".repeat(40) });
+  assert.equal(plan.selected.lane, "deterministic_python_static_contract");
+  assert.equal(plan.selected.requiresAI, false);
+  assert.equal(plan.selected.executable, false);
+  assert.equal(plan.selected.deterministicPythonStaticContract, true);
+  assert.match(plan.selected.reason, /no_ai_or_d1/);
+});
+
 test("focused test-authoring candidates use the bounded Worker AI lane", () => {
   const plan = planNextSelfEvolutionMission([
     { id: "test_coverage_0123456789ab", priority: "high", evidence: "test gap", objective: "Add tests.", sourcePath: "scripts/example.mjs", targetPath: "scripts/example.test.mjs", sourceHasExports: true }
