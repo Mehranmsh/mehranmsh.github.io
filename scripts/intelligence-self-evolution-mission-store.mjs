@@ -65,7 +65,7 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
     const retryCount = Number.isSafeInteger(existing.retryCount) ? existing.retryCount : 0;
     if (existing.status === "failed" && ["awaiting_ai_quota", "awaiting_execution"].includes(status) &&
         transientFailures.has(retryError) && retryCount < 1) {
-      existing.status = "awaiting_ai_quota";
+      existing.status = status;
       existing.retryCount = retryCount + 1;
       delete existing.queueStatus;
       delete existing.queueLastError;
