@@ -1,39 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-25T18:29:56.566Z",
-  "missions": [
-    {
-      "missionId": "evolution-b42114c10c1a4595",
-      "backlogId": "test_coverage_998fea1793a9",
-      "baseSha": "611e71b01121ac224cbba57dc20d43724cdbabd4",
-      "targetPath": "scripts/intelligence-github-native-python-test-runner.test.mjs",
-      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-github-native-python-test-runner.mjs.",
-      "evidence": "No conventionally paired test file was found for scripts/intelligence-github-native-python-test-runner.mjs",
-      "priority": "high",
-      "lane": "ai_assisted",
-      "requiresAI": true,
-      "status": "awaiting_merge",
-      "attempts": 0,
-      "queuedAt": "2026-12-25T18:28:16.040Z",
-      "updatedAt": "2026-12-25T18:29:56.563Z",
-      "leaseToken": null,
-      "leaseRunId": null,
-      "leaseStartedAt": null,
-      "leaseExpiresAt": null,
-      "aiRequired": true,
-      "aiQuotaConsumed": true,
-      "authoringMode": "workers_ai",
-      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1375",
-      "prNumber": 1375,
-      "prHeadSha": "f237494c7c5f5b5d2e2d6d2a4cfe371d0b7defd2",
-      "isolatedTests": {
-        "passed": 1770,
-        "failed": 0
-      },
-      "proposalSha256": "795ca94e1df0ab837749f08d49df8f02c3f5a2054c26319fdbfe4522958a4d2c",
-      "finishedAt": "2026-12-25T18:29:56.563Z"
-    }
-  ],
+  "updatedAt": "2026-12-25T18:31:53.263Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -3786,6 +3754,41 @@
         "stderrExcerpt": ""
       },
       "finishedAt": "2026-12-25T18:25:13.183Z"
+    },
+    {
+      "missionId": "evolution-b42114c10c1a4595",
+      "backlogId": "test_coverage_998fea1793a9",
+      "baseSha": "611e71b01121ac224cbba57dc20d43724cdbabd4",
+      "targetPath": "scripts/intelligence-github-native-python-test-runner.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-github-native-python-test-runner.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-github-native-python-test-runner.mjs",
+      "priority": "high",
+      "lane": "ai_assisted",
+      "requiresAI": true,
+      "status": "completed",
+      "attempts": 0,
+      "queuedAt": "2026-12-25T18:28:16.040Z",
+      "updatedAt": "2026-12-25T18:31:53.258Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "aiRequired": true,
+      "aiQuotaConsumed": true,
+      "authoringMode": "workers_ai",
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1375",
+      "prNumber": 1375,
+      "prHeadSha": "f237494c7c5f5b5d2e2d6d2a4cfe371d0b7defd2",
+      "isolatedTests": {
+        "passed": 1770,
+        "failed": 0
+      },
+      "proposalSha256": "795ca94e1df0ab837749f08d49df8f02c3f5a2054c26319fdbfe4522958a4d2c",
+      "finishedAt": "2026-12-25T18:31:29Z",
+      "mergedAt": "2026-12-25T18:31:29Z",
+      "mergedHeadSha": "f237494c7c5f5b5d2e2d6d2a4cfe371d0b7defd2",
+      "reconciliationRequired": false,
+      "lastReconcileError": null
     }
   ]
 }
