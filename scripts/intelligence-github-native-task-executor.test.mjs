@@ -703,3 +703,24 @@ test("repository test mission marks Python failures as failed and reports the ex
   assert.ok(suite.failed_tests.some(item => item.test_file === "engine/test_broken.py"));
   assert.equal(result.evidence.python_tests_failed, 1);
 }));
+
+test("exact Python test reproduction uses one allowlisted unittest file and the same SHA", () => isolated(() => {
+  mkdirSync("ai-singer", { recursive: true });
+  writeFileSync("ai-singer/test_contract.py",
+    "import unittest\\nclass ContractTests(unittest.TestCase):\\n    def test_contract(self): self.assertTrue(True)\\n");
+  const task = makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["ai-singer/test_contract.py"], diagnostic: {
+      rootCauseKey: "repair_test_verification",
+      failureCodes: ["isolated_repair_tests_failed"],
+      findingCodes: ["recent_github_native_mission_failure"],
+      severity: "medium", digest: "e".repeat(64),
+      testTargetPath: "ai-singer/test_contract.py"
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "not_reproduced");
+  assert.equal(result.evidence.verification.checks[0].path, "ai-singer/test_contract.py");
+  assert.equal(result.evidence.verification.checks[0].total, 1);
+}));
