@@ -858,3 +858,33 @@ test("does not rewrite task ordering for failed or pending triage tasks", () => 
   };
   assert.equal(prioritizeCompletedTriageTask(input), input);
 });
+
+test("queues Python test-authoring failures with the exact source and unittest target", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-python-test-bridge-"));
+  try {
+    process.chdir(root);
+    const baseSha = "a".repeat(40);
+    const result = buildDiagnosticInspectionTask({ runId: "86421", diagnostics: {
+      baseSha,
+      findingGroups: [{
+        rootCauseKey: "python_test_contract",
+        maxSeverity: "medium",
+        findingCodes: ["recent_github_native_mission_failure"],
+        failureCodes: ["isolated_test_authoring_failed"],
+        affectedTargets: ["ai-singer/dataset_audit.py", "ai-singer/test_dataset_audit.py"],
+        findingTargets: [
+          { code: "recent_github_native_mission_failure", targetPath: "ai-singer/dataset_audit.py", targetKind: "source", severity: "medium" },
+          { code: "recent_github_native_mission_failure", targetPath: "ai-singer/test_dataset_audit.py", targetKind: "test", severity: "medium" }
+        ]
+      }]
+    }});
+    assert.equal(result.queued, true);
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", "diag-86421-a1.json"), "utf8"));
+    assert.deepEqual(task.payload.paths, ["ai-singer/dataset_audit.py"]);
+    assert.equal(task.payload.diagnostic.sourceTargetPath, "ai-singer/dataset_audit.py");
+    assert.equal(task.payload.diagnostic.testTargetPath, "ai-singer/test_dataset_audit.py");
+    assert.equal(task.requires_ai, false);
+    assert.equal(task.requires_d1, false);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
