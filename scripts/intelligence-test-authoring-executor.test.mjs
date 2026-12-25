@@ -388,7 +388,7 @@ test("reconciles a mission only when the exact recorded PR head is merged",()=>{
   assert.equal(mission.mergedHeadSha,mission.prHeadSha);
 });
 
-test("marks an exactly identified closed unmerged PR failed, but never reconciles a changed head",()=>{
+test("retires a closed unmerged PR when its mission-bound branch head drifted, but rejects a changed merged head",()=>{
   const closed={missionId:"evolution-1111111111111111",status:"awaiting_merge",prNumber:7,
     prUrl:"https://github.com/Mehranmsh/mehranmsh.github.io/pull/7",prHeadSha:"a".repeat(40)};
   const changed={missionId:"evolution-2222222222222222",status:"awaiting_merge",prNumber:8,
@@ -396,13 +396,15 @@ test("marks an exactly identified closed unmerged PR failed, but never reconcile
   const queue={schemaVersion:1,missions:[closed,changed]};
   reconcileAwaitingMergeMissions(queue,{getPullRequest:number=>number===7?({
     url:closed.prUrl,state:"CLOSED",mergedAt:null,baseRefName:"main",
-    headRefName:"intelligence/github-native-evolution-1111111111111111",headRefOid:closed.prHeadSha
+    headRefName:"intelligence/github-native-evolution-1111111111111111",headRefOid:"c".repeat(40)
   }):({
     url:changed.prUrl,state:"MERGED",mergedAt:"2026-12-18T00:00:00Z",baseRefName:"main",
     headRefName:"intelligence/github-native-evolution-2222222222222222",headRefOid:"c".repeat(40)
   })});
   assert.equal(closed.status,"failed");
   assert.equal(closed.lastError,"pull_request_closed_without_merge");
+  assert.equal(closed.reconciliationRequired,false);
+  assert.equal(closed.lastReconcileError,null);
   assert.equal(changed.status,"awaiting_merge");
   assert.equal(changed.reconciliationRequired,true);
   assert.equal(changed.lastReconcileError,"pr_identity_or_head_sha_mismatch");

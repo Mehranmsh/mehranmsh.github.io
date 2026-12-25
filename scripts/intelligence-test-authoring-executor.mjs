@@ -383,10 +383,29 @@ export function reconcileAwaitingMergeMissions(queue, { getPullRequest } = {}) {
       item.lastReconcileError = String(error?.message || "pr_lookup_failed").slice(0, 160);
       continue;
     }
-    const observedHead = String(pr?.headRefOid || "").toLowerCase();
-    if (!pr || pr.url !== expectedUrl || pr.baseRefName !== "main" ||
-        pr.headRefName !== expectedBranch || !/^[a-f0-9]{40}$/.test(observedHead) ||
-        (expectedHead && observedHead !== expectedHead)) {
+    // A closed, unmerged PR is terminal once its immutable PR number, URL,
+    // base branch, and mission-bound head branch match. Its branch head may have
+    // moved after the last checkpoint; that must not leave a dead queue item
+    // quarantined forever. Merged PRs and still-open PRs still require exact
+    // recorded-head evidence before their outcome can be trusted.
+    const identityMatches = pr && pr.url === expectedUrl && pr.baseRefName === "main" &&
+      pr.headRefName === expectedBranch;
+    if (!identityMatches) {
+      item.reconciliationRequired = true;
+      item.lastReconcileError = "pr_identity_or_head_sha_mismatch";
+      continue;
+    }
+    if (pr.state === "CLOSED" && !pr.mergedAt) {
+      updateItem(queue, item, "failed", {
+        lastError: "pull_request_closed_without_merge",
+        reconciliationRequired: false, lastReconcileError: null,
+        finishedAt: new Date().toISOString()
+      });
+      reconciled.push({ missionId: item.missionId, status: "failed" });
+      continue;
+    }
+    const observedHead = String(pr.headRefOid || "").toLowerCase();
+    if (!/^[a-f0-9]{40}$/.test(observedHead) || (expectedHead && observedHead !== expectedHead)) {
       item.reconciliationRequired = true;
       item.lastReconcileError = "pr_identity_or_head_sha_mismatch";
       continue;
@@ -403,13 +422,6 @@ export function reconcileAwaitingMergeMissions(queue, { getPullRequest } = {}) {
         finishedAt: pr.mergedAt
       });
       reconciled.push({ missionId: item.missionId, status: "completed" });
-    } else if (pr.state === "CLOSED") {
-      updateItem(queue, item, "failed", {
-        lastError: "pull_request_closed_without_merge",
-        reconciliationRequired: false, lastReconcileError: null,
-        finishedAt: new Date().toISOString()
-      });
-      reconciled.push({ missionId: item.missionId, status: "failed" });
     }
   }
   return reconciled;
