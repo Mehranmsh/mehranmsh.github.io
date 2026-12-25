@@ -694,6 +694,7 @@ test("repository test mission marks Python failures as failed and reports the ex
     'import test from "node:test"; test("node smoke", () => {});\n');
   writeFileSync("engine/test_broken.py",
     "import unittest\nclass BrokenTests(unittest.TestCase):\n    def test_failure(self): self.assertEqual(1, 2)\n");
+  writeFileSync("engine/broken.py", "def calculate(): return 1\n");
   const task = makeTask({ action_type: "run_repository_tests", payload: { baseSha: sha } });
   const result = executeGithubNativeTask(task);
   assert.equal(result.success, false);
@@ -701,6 +702,7 @@ test("repository test mission marks Python failures as failed and reports the ex
   assert.equal(suite.passed, false);
   assert.equal(suite.failure_class, "assertion");
   assert.ok(suite.failed_tests.some(item => item.test_file === "engine/test_broken.py"));
+  assert.equal(suite.failure_details[0].source_file, "engine/broken.py");
   assert.equal(result.evidence.python_tests_failed, 1);
 }));
 
