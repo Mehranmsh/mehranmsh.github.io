@@ -9,7 +9,7 @@ import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
 
 export const SELF_EVOLUTION_STATE_SCHEMA = 1;
 const MAX_RECORDED_MISSIONS = 250;
-const ALLOWED_STATUSES = new Set(["awaiting_ai_quota", "manual_review"]);
+const ALLOWED_STATUSES = new Set(["awaiting_ai_quota", "awaiting_execution", "manual_review"]);
 
 export function readSelfEvolutionMissionState(statePath) {
   if (!existsSync(statePath)) return { schemaVersion: SELF_EVOLUTION_STATE_SCHEMA, missions: [] };
@@ -32,12 +32,17 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
   if (!selected || typeof selected.id !== "string" || !/^evolution-[a-f0-9]{16}$/.test(selected.id) ||
       typeof selected.backlogId !== "string" || !selected.backlogId ||
       typeof selected.objective !== "string" || !selected.objective ||
-      !["ai_assisted", "manual_review"].includes(selected.lane) ||
+      !["ai_assisted", "deterministic_python_static_contract", "manual_review"].includes(selected.lane) ||
       selected.executable !== false ||
-      (selected.lane === "ai_assisted" && !isAllowedTestAuthoringTarget(selected.targetPath))) {
+      (selected.lane !== "manual_review" && !isAllowedTestAuthoringTarget(selected.targetPath)) ||
+      (selected.lane === "deterministic_python_static_contract" &&
+        (selected.requiresAI !== false || selected.deterministicPythonStaticContract !== true ||
+         typeof selected.sourcePath !== "string" || !selected.sourcePath.endsWith(".py") ||
+         !selected.targetPath.endsWith(".py")))) {
     throw new Error("self_evolution_plan_rejected_by_store_policy");
   }
-  const status = selected.lane === "ai_assisted" ? "awaiting_ai_quota" : "manual_review";
+  const status = selected.lane === "ai_assisted" ? "awaiting_ai_quota" :
+    selected.lane === "deterministic_python_static_contract" ? "awaiting_execution" : "manual_review";
   if (!ALLOWED_STATUSES.has(status)) throw new Error("self_evolution_status_not_allowed");
 
   const state = readSelfEvolutionMissionState(statePath);
@@ -89,6 +94,8 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
     objective: selected.objective.slice(0, 300),
     evidence: String(selected.evidence || "").slice(0, 300),
     ...(isAllowedTestAuthoringTarget(selected.targetPath) ? { targetPath: selected.targetPath } : {}),
+    ...(typeof selected.sourcePath === "string" ? { sourcePath: selected.sourcePath } : {}),
+    ...(selected.deterministicPythonStaticContract === true ? { deterministicPythonStaticContract: true } : {}),
     lane: selected.lane,
     requiresAI: selected.requiresAI === true,
     executable: false,
