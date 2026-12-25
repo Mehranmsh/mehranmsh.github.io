@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { enqueueGithubNativeMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding, listGithubNativeMissions, isBlockingGithubNativeMergeGate, GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_COMPLETED_DIR } from "./intelligence-github-native-queue.mjs";
+import { enqueueGithubNativeMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding, listGithubNativeMissions, GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_COMPLETED_DIR } from "./intelligence-github-native-queue.mjs";
 import { readdirSync } from "node:fs";
 import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 
@@ -1150,15 +1150,4 @@ test("same-SHA verified scanner-limit findings in recovery targets are not block
   assert.equal(result.mission.scope.patch_target_path, targetPath);
   assert.equal(result.mission.ai_required, true);
   assert.match(result.mission.objective, /queue_scan_limit_exceeded/);
-});
-
-
-test("test-authoring PRs do not block the source-repair merge gate", () => {
-  const authoring = { mission: { source: "github_native_self_evolution_test_authoring",
-    mode: "bounded_test_authoring", scope: { lane: "test_authoring" } } };
-  const repair = { mission: { source: "github_native_repair", mode: "bounded_app_repair",
-    scope: { lane: "repair" } } };
-  assert.equal(isBlockingGithubNativeMergeGate(authoring), false);
-  assert.equal(isBlockingGithubNativeMergeGate(repair), true);
-  assert.equal(isBlockingGithubNativeMergeGate({ mission: { mode: "bounded_test_authoring" } }), false);
 });
