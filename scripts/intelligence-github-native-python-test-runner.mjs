@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { lstatSync, readdirSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { lstatSync, readdirSync, realpathSync } from "node:fs";
+import { basename, dirname, relative, resolve } from "node:path";
 
 export const GITHUB_NATIVE_PYTHON_TEST_ROOTS = Object.freeze(["ai-singer", "engine", "scripts"]);
 
@@ -25,6 +25,29 @@ function discoverPythonTestFiles(cwd) {
       .sort();
   }
   return byRoot;
+}
+
+
+function pairedPythonSourcePath(testFile, cwd) {
+  if (typeof testFile !== "string") return null;
+  const stem = basename(testFile).replace(/^test_/, "").replace(/\.py$/, "");
+  const directory = dirname(testFile);
+  const candidates = [...new Set([
+    directory + "/" + stem + ".py",
+    directory + "/" + stem.replaceAll("_", "-") + ".py"
+  ])];
+  let repositoryRoot;
+  try { repositoryRoot = realpathSync(cwd); } catch { return null; }
+  for (const candidate of candidates) {
+    try {
+      const full = resolve(cwd, candidate);
+      const info = lstatSync(full);
+      if (!info.isFile() || info.isSymbolicLink()) continue;
+      const real = realpathSync(full);
+      if (real.startsWith(repositoryRoot + "/")) return candidate;
+    } catch {}
+  }
+  return null;
 }
 
 export function runGithubNativePythonTestSuites(baseSha, { cwd = process.cwd() } = {}) {
@@ -84,7 +107,9 @@ export function runGithubNativePythonTestSuites(baseSha, { cwd = process.cwd() }
       .filter(item => /^(?:ai-singer|engine|scripts)\//.test(item.path) &&
         !/\/test_[^/]+\.py$/.test(item.path) && !testFiles.includes(item.path));
     const failureDetails = failedTests.map(item => ({
-      test: item.test_id, test_file: item.test_file, failureType: failureClass,
+      test: item.test_id, test_file: item.test_file,
+      ...(pairedPythonSourcePath(item.test_file, cwd) ? { source_file: pairedPythonSourcePath(item.test_file, cwd) } : {}),
+      failureType: failureClass,
       diagnostic: sourceLocations.map(location => "location: '" + location.path + ":" + location.line + ":1'").join("\n")
     }));
     if (!passed && !failureDetails.length) failureDetails.push({
