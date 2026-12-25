@@ -167,7 +167,7 @@ function discoverPythonTestFiles() {
       continue;
     }
     byRoot[root] = entries
-      .filter(entry => entry.isFile() && /^test_[A-Za-z0-9_]+\\.py$/.test(entry.name))
+      .filter(entry => entry.isFile() && /^test_[A-Za-z0-9_]+\.py$/.test(entry.name))
       .map(entry => root + "/" + entry.name)
       .sort();
   }
@@ -195,24 +195,26 @@ function runPythonTestSuites(baseSha) {
     });
     const stdout = String(result.stdout || "");
     const stderr = String(result.stderr || result.error?.message || "");
-    const output = stdout + "\\n" + stderr;
+    const output = stdout + "\n" + stderr;
     const timedOut = result.error?.code === "ETIMEDOUT";
     const passed = result.status === 0 && !result.error;
-    const totalMatch = output.match(/^Ran (\\d+) tests? in /m);
+    const totalMatch = output.match(/^Ran (\d+) tests? in /m);
     const total = totalMatch ? Number(totalMatch[1]) : 0;
-    const summaryMatch = output.match(/^FAILED \\(([^)]*)\\)$/m);
+    const summaryMatch = output.match(/^FAILED \(([^)]*)\)$/m);
     const failureCount = summaryMatch
-      ? [...summaryMatch[1].matchAll(/(?:failures|errors)=(\\d+)/g)]
+      ? [...summaryMatch[1].matchAll(/(?:failures|errors)=(\d+)/g)]
           .reduce((sum, match) => sum + Number(match[1]), 0)
       : 0;
-    const failedTests = [...output.matchAll(/^(?:FAIL|ERROR): (.+?) \\(([^)]+)\\)$/gm)]
+    const failedTests = [...output.matchAll(/^(?:FAIL|ERROR): (.+?) \(([^)]+)\)$/gm)]
       .slice(0, 20)
       .map(match => {
-        const moduleName = match[2].split(".")[0];
+        const failedModule = match[2].includes("unittest.loader._FailedTest.")
+          ? match[2].split("unittest.loader._FailedTest.")[1].split(".")[0]
+          : match[2].split(".")[0];
         return {
           test_id: match[2],
-          test_file: /^[A-Za-z_][A-Za-z0-9_]*$/.test(moduleName)
-            ? root + "/" + moduleName + ".py" : null,
+          test_file: /^[A-Za-z_][A-Za-z0-9_]*$/.test(failedModule)
+            ? root + "/" + failedModule + ".py" : null,
           outcome: match[0].startsWith("ERROR:") ? "error" : "failure"
         };
       });
@@ -223,7 +225,7 @@ function runPythonTestSuites(baseSha) {
       : /SyntaxError|IndentationError|TabError/.test(output) ? "syntax"
       : /AssertionError/.test(output) ? "assertion"
       : /TypeError/.test(output) ? "type_error"
-      : /FAILED \\(/.test(output) ? "test_failure"
+      : /FAILED \(/.test(output) ? "test_failure"
       : "python_test_runner_failed";
     suites.push({
       root, test_file_count: testFiles.length, test_files: testFiles,
@@ -257,7 +259,7 @@ function runTests(baseSha) {
   // Discover every JavaScript test under the allowlisted roots and execute in
   // bounded batches so large repositories stay below OS argument limits.
   const testFiles = SAFE_ROOTS.flatMap(root => walk(resolve(ROOT(), root)))
-    .filter(path => /(?:^|\\/)[^/]+\\.test\\.(?:mjs|js|cjs)$/.test(path))
+    .filter(path => /(?:^|\/)[^/]+\.test\.(?:mjs|js|cjs)$/.test(path))
     .sort();
   if (!testFiles.length) return { passed: false, error_code: "no_allowlisted_tests_found", test_files: [] };
   const relativeFiles = testFiles.map(path => relative(ROOT(), path));
