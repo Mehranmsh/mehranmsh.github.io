@@ -22,7 +22,7 @@ export const TASK_ACTIONS = Object.freeze([
 ]);
 const SHA = /^[a-f0-9]{40}$/;
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,95}$/;
-const PATH = /^(?:(?:scripts|src|tests|pages|components|modules|social|nexus|ai|music-studio|studio|assets\/(?:js|css)|public\/(?:js|css))\/[A-Za-z0-9._/-]{1,180}|(?:index|social|nexus|ai|services|music-studio)\.html)$/i;
+const PATH = /^(?:(?:scripts|src|tests|pages|components|modules|social|nexus|ai|music-studio|studio|assets\/(?:js|css)|public\/(?:js|css))\/[A-Za-z0-9._/-]{1,180}|(?:ai-singer|engine)\/[A-Za-z0-9._/-]{1,180}\.py|(?:index|social|nexus|ai|services|music-studio)\.html)$/i;
 
 function dir(status) { return join(TASK_ROOT, status); }
 function ensureDirs() { for (const status of TASK_STATUSES) mkdirSync(dir(status), { recursive: true }); }
