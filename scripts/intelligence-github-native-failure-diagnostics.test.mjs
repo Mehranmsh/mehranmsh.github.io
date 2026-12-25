@@ -899,3 +899,43 @@ test("unknown failed-mission error shapes enter generic diagnosis only with a va
   assert.equal(JSON.stringify(result).includes("private provider payload"), false);
   assert.equal(JSON.stringify(result).includes("private raw runtime failure"), false);
 });
+
+
+test("routes same-SHA repository test failures through exact test and source path evidence", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "repository-test-failure-01",
+      status: "failed",
+      base_sha: "a".repeat(40),
+      created_at: "2026-12-25T14:30:00.000Z",
+      outcome: {
+        success: false,
+        checks: [{
+          name: "action_dispatch:run_repository_tests",
+          passed: false,
+          failure_class: "assertion",
+          failure_details: [{
+            test: "application behavior regression",
+            diagnostic: [
+              "location: 'file:///home/runner/work/repo/repo/scripts/application.test.mjs:18:7'",
+              "stack: |",
+              "  AssertionError: expected result",
+              "  at TestContext.<anonymous> (file:///home/runner/work/repo/repo/scripts/application.test.mjs:18:7)",
+              "  at runApplication (file:///home/runner/work/repo/repo/src/application.mjs:42:11)"
+            ].join("\n")
+          }]
+        }]
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-25T15:00:00.000Z") });
+  const findings = result.findings.filter(item =>
+    item.code === "recent_github_native_mission_failure");
+  assert.deepEqual(findings.map(item => item.failureCode).sort(), [
+    "isolated_repair_tests_failed", "repository_tests_failed"
+  ]);
+  assert.equal(findings.every(item => item.targetPath === "src/application.mjs"), true);
+  assert.equal(findings.every(item => item.targetKind === "source"), true);
+  assert.equal(findings.every(item => item.testTargetPath === "scripts/application.test.mjs"), true);
+  assert.equal(findings.every(item => item.testTargetKind === "test"), true);
+  assert.equal(JSON.stringify(result).includes("AssertionError: expected result"), false);
+});
