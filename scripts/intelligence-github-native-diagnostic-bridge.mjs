@@ -83,8 +83,9 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       item?.targetKind === "source" &&
       typeof item.targetPath === "string" &&
       isQueueInspectionPath(item.targetPath) &&
-      /\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
-      !/\.test\.(?:mjs|js|cjs)$/.test(item.targetPath)));
+      /\.(?:mjs|js|cjs|py)$/.test(item.targetPath) &&
+      !/\.test\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
+      !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(item.targetPath)));
   const repairFailureCandidate = repairFailureGroups.length
     ? repairFailureGroups[Number(BigInt(runId) % BigInt(repairFailureGroups.length))]
     : null;
