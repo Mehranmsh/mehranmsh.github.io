@@ -37,7 +37,7 @@ function safeFailedChecks(mission) {
     if (value === "wrangler_parse") return ["wrangler_config_parse_failed"];
     if (value === "no_minute_level_cron") return ["worker_minute_cron_detected"];
     if (value === "bounded_repair_executor") return ["bounded_repair_executor_unavailable"];
-    if (value === "action_dispatch:run_repository_tests") return ["repository_tests_failed", "isolated_repair_tests_failed"];
+    if (value === "action_dispatch:run_repository_tests") return ["repository_tests_failed"];
     if (value === "automatic_ai_disabled") return ["legacy_automatic_ai_flag_policy_mismatch"];
     return [];
   });
@@ -310,6 +310,13 @@ export function analyzeRecentGithubNativeFailures(records, {
       }
       const historicalId = safeMissionShortId(mission?.id);
       const historicalEvidence = safeFailureEvidence(mission);
+      // Normalize a repository-wide test failure into the existing exact-test
+      // triage lane only when both the failing test and source path are known.
+      if (historicalCodes.includes("repository_tests_failed") &&
+          typeof historicalEvidence.repairTargetPath === "string" &&
+          typeof historicalEvidence.testTargetPath === "string") {
+        historicalCodes.push("isolated_repair_tests_failed");
+      }
       historicalSummaries.push({ missionId: historicalId, failedChecks: historicalCodes, ...historicalEvidence });
       // Old repair-test failures must not disappear merely because they aged
       // out of the health window. Re-intake only when both the original source
@@ -357,6 +364,11 @@ export function analyzeRecentGithubNativeFailures(records, {
     }
     const id = safeMissionShortId(mission?.id);
     const evidence = safeFailureEvidence(mission);
+    if (codes.includes("repository_tests_failed") &&
+        typeof evidence.repairTargetPath === "string" &&
+        typeof evidence.testTargetPath === "string") {
+      codes.push("isolated_repair_tests_failed");
+    }
     summaries.push({ missionId: id, failedChecks: codes, ...evidence });
     const isolated = evidence.isolatedTestFailure;
     const evidenceHint = isolated
