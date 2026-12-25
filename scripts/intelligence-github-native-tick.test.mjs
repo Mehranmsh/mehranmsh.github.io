@@ -1446,3 +1446,14 @@ test("generic path-scoped findings at medium and low severity can reach quota-ga
     baseSha, findings: [{ severity: "low", code, targetPath }]
   }), null);
 });
+
+test("test-authoring PRs do not block the source-repair merge gate", async () => {
+  const { isBlockingGithubNativeMergeGate } = await import("./intelligence-github-native-tick.mjs");
+  const authoring = { mission: { source: "github_native_self_evolution_test_authoring",
+    mode: "bounded_test_authoring", scope: { lane: "test_authoring" } } };
+  const repair = { mission: { source: "github_native_repair", mode: "bounded_app_repair",
+    scope: { lane: "repair" } } };
+  assert.equal(isBlockingGithubNativeMergeGate(authoring), false);
+  assert.equal(isBlockingGithubNativeMergeGate(repair), true);
+  assert.equal(isBlockingGithubNativeMergeGate({ mission: { mode: "bounded_test_authoring" } }), false);
+});

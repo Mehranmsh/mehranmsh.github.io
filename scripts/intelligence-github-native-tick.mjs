@@ -2435,6 +2435,14 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
   };
 }
 
+/** Test-only PRs must not block source-repair intake while awaiting human merge. */
+export function isBlockingGithubNativeMergeGate(entry = {}) {
+  const mission = entry?.mission || {};
+  return mission.source !== "github_native_self_evolution_test_authoring" &&
+    mission.mode !== "bounded_test_authoring" &&
+    mission.scope?.lane !== "test_authoring";
+}
+
 export function runGithubNativeIntelligenceTick(options = {}) {
   const startedAt = new Date().toISOString();
   const baseSha = (options.baseSha || runGit(["rev-parse", "HEAD"])).toLowerCase();
@@ -2483,12 +2491,14 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       queued: blockingQueued.length,
       nonBlockingTestAuthoring: queued.length - blockingQueued.length
     };
-  } else if (awaitingMerge.length) {
-    // A repair PR is already awaiting an independent human merge decision.
-    // Do not recreate the same finding as a second repair mission/PR.
+  } else if (awaitingMerge.some(isBlockingGithubNativeMergeGate)) {
+    // Only source-repair PRs gate another repair. Additive test-authoring PRs
+    // do not modify production sources and must not starve independent repairs.
+    const blockingAwaitingMerge = awaitingMerge.filter(isBlockingGithubNativeMergeGate);
     enqueueResult = {
       skipped: true, reason: "repair_pr_awaiting_merge",
-      awaitingMerge: awaitingMerge.length
+      awaitingMerge: blockingAwaitingMerge.length,
+      nonBlockingTestAuthoring: awaitingMerge.length - blockingAwaitingMerge.length
     };
   } else {
     const resolvedDiagnostic = resolveConfirmedGithubNativeDiagnostic(
