@@ -46,6 +46,20 @@ test("rejects stale base SHA and production targets", () => withQueue(path => {
   assert.equal(production.enqueued, false);
 }));
 
+test("promotes a deterministic Python static-contract mission without AI quota", () => withQueue(path => {
+  const candidate = mission({ id: "evolution-1111111111111111", backlogId: "test_coverage_111111111111",
+    lane: "deterministic_python_static_contract", requiresAI: false, status: "awaiting_execution",
+    sourcePath: "scripts/example.py", targetPath: "scripts/test_example.py", deterministicPythonStaticContract: true });
+  const state = { schemaVersion: 1, missions: [candidate] };
+  const result = enqueueNextTestAuthoringMission({ missionState: state, queuePath: path, currentBaseSha: SHA });
+  const queue = JSON.parse(readFileSync(path, "utf8"));
+  assert.equal(result.enqueued, true);
+  assert.equal(queue.missions[0].missionId, candidate.id);
+  assert.equal(queue.missions[0].lane, "deterministic_python_static_contract");
+  assert.equal(queue.missions[0].requiresAI, false);
+  assert.equal(candidate.status, "queued");
+}));
+
 test("requires explicit AI lane and non-executable planned state", () => withQueue(path => {
   const items = [
     mission({ id: "evolution-0000000000000001", backlogId: "test_coverage_000000000001", requiresAI: false }),
