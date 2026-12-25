@@ -707,7 +707,7 @@ test("repository test mission marks Python failures as failed and reports the ex
 test("exact Python test reproduction uses one allowlisted unittest file and the same SHA", () => isolated(() => {
   mkdirSync("ai-singer", { recursive: true });
   writeFileSync("ai-singer/test_contract.py",
-    "import unittest\\nclass ContractTests(unittest.TestCase):\\n    def test_contract(self): self.assertTrue(True)\\n");
+    "import unittest\nclass ContractTests(unittest.TestCase):\n    def test_contract(self): self.assertTrue(True)\n");
   const task = makeTask({
     action_type: "diagnostic_finding_inspection",
     payload: { paths: ["ai-singer/test_contract.py"], diagnostic: {
