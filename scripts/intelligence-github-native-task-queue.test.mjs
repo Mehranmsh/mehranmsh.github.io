@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { executeGithubNativeTask } from "./intelligence-github-native-task-executor.mjs";
 import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,6 +12,7 @@ import {
 } from "./intelligence-github-native-task-queue.mjs";
 
 const sha = "a".repeat(40);
+const pythonRuntimeAvailable = spawnSync("python3", ["--version"], { encoding: "utf8" }).status === 0;
 function task(overrides = {}) {
   return createGithubNativeTask({
     id: "task-001", idempotency_key: "idem-001", title: "Inspect repository",
@@ -639,7 +641,7 @@ test("diagnostic queue accepts exact allowlisted Python test and source paths", 
   assert.equal(validateGithubNativeTask(exactTestTask).valid, true);
 });
 
-test("Python diagnostic tasks validate exact paths and reproduce one same-SHA unittest", () => isolated(() => {
+test("Python diagnostic tasks validate exact paths and reproduce one same-SHA unittest", { skip: !pythonRuntimeAvailable }, () => isolated(() => {
   const previousSha = process.env.GITHUB_SHA;
   process.env.GITHUB_SHA = sha;
   try {

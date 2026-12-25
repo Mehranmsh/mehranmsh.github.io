@@ -12,6 +12,7 @@ import { buildGithubNativeSelfRepairMission } from "./intelligence-github-native
 import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 
 const sha = "a".repeat(40);
+const pythonRuntimeAvailable = spawnSync("python3", ["--version"], { encoding: "utf8" }).status === 0;
 function isolated(run) {
   const cwd = process.cwd();
   const oldSha = process.env.GITHUB_SHA;
@@ -667,7 +668,7 @@ test("diagnostic inspection verifies protected recovery-target missing relative 
   assert.equal(result.evidence.verification.checks[0].findingCode, "protected_relative_import_target_missing");
 }));
 
-test("repository test mission includes first-party Python contract suites with exact failure paths", () => isolated(() => {
+test("repository test mission includes first-party Python contract suites with exact failure paths", { skip: !pythonRuntimeAvailable }, () => isolated(() => {
   mkdirSync("ai-singer", { recursive: true });
   mkdirSync("engine", { recursive: true });
   writeFileSync("scripts/sample.test.mjs",
@@ -688,7 +689,7 @@ test("repository test mission includes first-party Python contract suites with e
   assert.equal(result.evidence.python_tests_failed, 0);
 }));
 
-test("repository test mission marks Python failures as failed and reports the exact test file", () => isolated(() => {
+test("repository test mission marks Python failures as failed and reports the exact test file", { skip: !pythonRuntimeAvailable }, () => isolated(() => {
   mkdirSync("engine", { recursive: true });
   writeFileSync("scripts/sample.test.mjs",
     'import test from "node:test"; test("node smoke", () => {});\n');
