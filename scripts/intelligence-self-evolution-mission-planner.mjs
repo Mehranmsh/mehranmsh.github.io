@@ -116,6 +116,10 @@ export function buildExcludedSelfEvolutionBacklogIds(missions = [], currentBaseS
     // main revision changes the source layout or the mapping contract. Replan
     // them only on a different immutable base; same-base failures stay terminal.
     if (error === "test_authoring_source_mapping_invalid" && !sameBase) continue;
+    // A prior policy refusal can become obsolete when a newer executor revision
+    // adds a deterministic no-AI path. Replan only on a different immutable base;
+    // the same-base refusal remains terminal to prevent a repeated blocked claim.
+    if (error === "intelligence_ai_operation_not_complex" && !sameBase) continue;
     // A patch-encoding failure from an older immutable base must not blacklist
     // the backlog forever after the canonicalizer changes on main. On the same
     // base it remains terminal, preventing a blind retry loop.
