@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
-import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
+import { isAllowedTestAuthoringTarget, isAllowedTestAuthoringSource } from "./intelligence-patch-policy.mjs";
 
 export const TEST_AUTHORING_QUEUE_SCHEMA = 1;
 const MAX_QUEUE_ITEMS = 100;
@@ -70,7 +70,7 @@ export function reconcileTestAuthoringMissionStatuses(missionState, queue, recon
     // base. Remove the failed history record before re-enqueue to preserve unique IDs.
     const retryError = String(record.lastError || mission.queueLastError || "").split(":", 1)[0];
     const retryCount = Number.isSafeInteger(mission.retryCount) ? mission.retryCount : 0;
-    if (mission.status === "awaiting_ai_quota" && record.status === "failed" &&
+    if (["awaiting_ai_quota", "awaiting_execution"].includes(mission.status) && record.status === "failed" &&
         /^[a-f0-9]{40}$/.test(String(currentBaseSha || "")) && mission.baseSha === currentBaseSha &&
         RETRYABLE_TEST_AUTHORING_FAILURES.has(retryError) && retryCount < 1) {
       if (record.backlogId !== mission.backlogId ||
@@ -290,8 +290,16 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
   if (!reconciledState.valid) throw new Error(reconciledState.reason);
   const queuedIds = new Set([...queue.missions, ...(queue.history || [])].map(item => item?.missionId).filter(Boolean));
   const candidate = missionState.missions.find(mission =>
-    mission && mission.status === "awaiting_ai_quota" &&
-    mission.lane === "ai_assisted" && mission.requiresAI === true &&
+    mission && (
+      (mission.status === "awaiting_ai_quota" && mission.lane === "ai_assisted" && mission.requiresAI === true) ||
+      (mission.status === "awaiting_execution" && mission.lane === "deterministic_python_static_contract" &&
+        mission.requiresAI === false && mission.deterministicPythonStaticContract === true &&
+        typeof mission.sourcePath === "string" && isAllowedTestAuthoringSource(mission.sourcePath) &&
+        mission.sourcePath.endsWith(".py") && typeof mission.targetPath === "string" &&
+        mission.targetPath.endsWith(".py") &&
+        mission.targetPath === mission.sourcePath.slice(0, mission.sourcePath.lastIndexOf("/") + 1) +
+          "test_" + mission.sourcePath.slice(mission.sourcePath.lastIndexOf("/") + 1).replace(/-/g, "_"))
+    ) &&
     mission.executable === false &&
     /^test_coverage_[a-f0-9]{12}$/.test(String(mission.backlogId || "")) &&
     /^[a-f0-9]{40}$/.test(String(mission.baseSha || "")) &&
@@ -319,6 +327,8 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
     objective: String(candidate.objective || "").slice(0, 300),
     evidence: String(candidate.evidence || "").slice(0, 300),
     priority: String(candidate.priority || "low"),
+    lane: String(candidate.lane || "ai_assisted"),
+    requiresAI: candidate.requiresAI === true,
     status: "queued",
     attempts: 0,
     queuedAt

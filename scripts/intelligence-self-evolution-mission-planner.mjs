@@ -31,6 +31,10 @@ function classifyCandidate(item) {
         reason: "test_authoring_target_missing_or_disallowed"
       };
     }
+    if (item.sourcePath.endsWith(".py") && item.deterministicPythonStaticContract === true) {
+      return { lane: "deterministic_python_static_contract", requiresAI: false, executable: false,
+        reason: "bounded_deterministic_python_static_contract_test_authoring_lane_available_no_ai_or_d1" };
+    }
     if (item.sourceHasExports === false) {
       // The test-authoring generator has a separate static-contract mode for
       // non-exporting modules: it reads source text but never imports or runs it.
@@ -102,7 +106,7 @@ export function buildExcludedSelfEvolutionBacklogIds(missions = [], currentBaseS
     // Same-base active work is excluded, but a failed transient attempt from
     // an older source revision must not block planning against the current SHA.
     if (sameBase &&
-        ["awaiting_ai_quota", "manual_review", "queued", "leased", "awaiting_merge"].includes(mission.status)) {
+        ["awaiting_ai_quota", "awaiting_execution", "manual_review", "queued", "leased", "awaiting_merge"].includes(mission.status)) {
       excluded.add(mission.backlogId);
     }
     if (queueStatus === "completed" || mission.status === "completed") {
@@ -150,7 +154,8 @@ export function planNextSelfEvolutionMission(backlog = [], { assessmentDigest = 
     .slice()
     .sort((a, b) =>
       (PRIORITY[a.priority] ?? 99) - (PRIORITY[b.priority] ?? 99) ||
-      Number(classifyCandidate(a).lane !== "ai_assisted") - Number(classifyCandidate(b).lane !== "ai_assisted") ||
+      ({ deterministic_python_static_contract: 0, ai_assisted: 1, manual_review: 2 }[classifyCandidate(a).lane] ?? 3) -
+        ({ deterministic_python_static_contract: 0, ai_assisted: 1, manual_review: 2 }[classifyCandidate(b).lane] ?? 3) ||
       a.id.localeCompare(b.id)
     );
   const item = candidates[0];
@@ -174,6 +179,7 @@ export function planNextSelfEvolutionMission(backlog = [], { assessmentDigest = 
       evidence: String(item.evidence || "").slice(0, 300),
       ...(isAllowedTestAuthoringTarget(item.targetPath) ? { targetPath: item.targetPath } : {}),
       ...(isAllowedTestAuthoringSource(item.sourcePath) ? { sourcePath: item.sourcePath } : {}),
+      ...(item.deterministicPythonStaticContract === true ? { deterministicPythonStaticContract: true } : {}),
       lane: routing.lane,
       requiresAI: routing.requiresAI,
       executable: routing.executable,
