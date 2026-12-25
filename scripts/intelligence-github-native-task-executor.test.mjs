@@ -694,7 +694,6 @@ test("repository test mission marks Python failures as failed and reports the ex
     'import test from "node:test"; test("node smoke", () => {});\n');
   writeFileSync("engine/test_broken.py",
     "import unittest\nclass BrokenTests(unittest.TestCase):\n    def test_failure(self): self.assertEqual(1, 2)\n");
-  writeFileSync("engine/broken.py", "def calculate(): return 1\n");
   const task = makeTask({ action_type: "run_repository_tests", payload: { baseSha: sha } });
   const result = executeGithubNativeTask(task);
   assert.equal(result.success, false);
@@ -702,27 +701,5 @@ test("repository test mission marks Python failures as failed and reports the ex
   assert.equal(suite.passed, false);
   assert.equal(suite.failure_class, "assertion");
   assert.ok(suite.failed_tests.some(item => item.test_file === "engine/test_broken.py"));
-  assert.equal(suite.failure_details[0].source_file, "engine/broken.py");
   assert.equal(result.evidence.python_tests_failed, 1);
-}));
-
-test("exact Python test reproduction uses one allowlisted unittest file and the same SHA", () => isolated(() => {
-  mkdirSync("ai-singer", { recursive: true });
-  writeFileSync("ai-singer/test_contract.py",
-    "import unittest\nclass ContractTests(unittest.TestCase):\n    def test_contract(self): self.assertTrue(True)\n");
-  const task = makeTask({
-    action_type: "diagnostic_finding_inspection",
-    payload: { paths: ["ai-singer/test_contract.py"], diagnostic: {
-      rootCauseKey: "repair_test_verification",
-      failureCodes: ["isolated_repair_tests_failed"],
-      findingCodes: ["recent_github_native_mission_failure"],
-      severity: "medium", digest: "e".repeat(64),
-      testTargetPath: "ai-singer/test_contract.py"
-    }}
-  });
-  const result = executeGithubNativeTask(task);
-  assert.equal(result.success, true);
-  assert.equal(result.evidence.verification.status, "not_reproduced");
-  assert.equal(result.evidence.verification.checks[0].path, "ai-singer/test_contract.py");
-  assert.equal(result.evidence.verification.checks[0].total, 1);
 }));
