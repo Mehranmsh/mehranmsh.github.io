@@ -1,7 +1,22 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-25T18:25:13.187Z",
-  "missions": [],
+  "updatedAt": "2026-12-25T18:28:16.040Z",
+  "missions": [
+    {
+      "missionId": "evolution-b42114c10c1a4595",
+      "backlogId": "test_coverage_998fea1793a9",
+      "baseSha": "611e71b01121ac224cbba57dc20d43724cdbabd4",
+      "targetPath": "scripts/intelligence-github-native-python-test-runner.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-github-native-python-test-runner.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-github-native-python-test-runner.mjs",
+      "priority": "high",
+      "lane": "ai_assisted",
+      "requiresAI": true,
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-25T18:28:16.040Z"
+    }
+  ],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
