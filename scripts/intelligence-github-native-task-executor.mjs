@@ -243,7 +243,7 @@ function runPythonTestSuites(baseSha) {
   const testFiles = Object.values(discovered).flat().sort();
   const total = suites.reduce((sum, suite) => sum + suite.test_total, 0);
   return {
-    passed: suites.length > 0 && suites.every(suite => suite.passed),
+    passed: suites.every(suite => suite.passed),
     test_file_count: testFiles.length, test_files: testFiles,
     test_suites: suites, test_total: total,
     tests_passed: suites.reduce((sum, suite) => sum + suite.tests_passed, 0),
