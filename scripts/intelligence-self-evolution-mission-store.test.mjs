@@ -87,6 +87,32 @@ test("reopens one transiently failed same-base mission for its bounded retry", (
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test("retries deterministic Python missions into awaiting_execution, never the AI quota lane", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-python-retry-"));
+  try {
+    const path = join(root, "missions.json");
+    const assessment = fixture("deterministic_python_static_contract");
+    const selected = assessment.missionPlan.selected;
+    selected.requiresAI = false;
+    selected.deterministicPythonStaticContract = true;
+    selected.sourcePath = "scripts/example.py";
+    selected.targetPath = "scripts/test_example.py";
+    selected.reason = "bounded deterministic Python static contract";
+    recordSelfEvolutionMissionPlan({ assessment, statePath: path });
+    const state = readSelfEvolutionMissionState(path);
+    state.missions[0].status = "failed";
+    state.missions[0].queueStatus = "failed";
+    state.missions[0].queueLastError = "isolated_test_suite_failed";
+    writeFileSync(path, JSON.stringify(state, null, 2) + "\n");
+    const result = recordSelfEvolutionMissionPlan({ assessment, statePath: path, recordedAt: "2026-12-25T17:00:00.000Z" });
+    const retried = readSelfEvolutionMissionState(path).missions[0];
+    assert.equal(result.retried, true);
+    assert.equal(retried.status, "awaiting_execution");
+    assert.equal(retried.requiresAI, false);
+    assert.equal(retried.retryCount, 1);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("rejects reopening a failed mission when immutable identity differs", () => {
   for (const mismatch of [
     {backlogId: "test_coverage_ffffffffffff"},
