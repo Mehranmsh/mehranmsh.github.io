@@ -140,8 +140,13 @@ export async function buildTestAuthoringPatch({
   const isPython = typeof targetPath === "string" && targetPath.endsWith(".py");
   const sourceInfo = isPython ? resolvePythonSourceForTestTarget(root, targetPath) : null;
   if (sourceInfo) {
+    const deterministicLane = item?.lane === "deterministic_python_static_contract";
+    const proposalGenerator = deterministicLane
+      ? async () => ({ ok: false, code: "intelligence_ai_operation_not_complex" })
+      : generateAIProposal;
     const outcome = await generateTestAuthoringArtifact({
-      baseSha, objective: item.objective, targetPath, ...sourceInfo, attempt, generateAIProposal
+      baseSha, objective: item.objective, targetPath, ...sourceInfo, attempt,
+      generateAIProposal: proposalGenerator
     });
     if (!outcome.ok) {
       const error = new Error(outcome.result?.code || "test_authoring_generation_failed");
@@ -150,6 +155,9 @@ export async function buildTestAuthoringPatch({
       if (outcome.result?.diagnostic && typeof outcome.result.diagnostic === "object" &&
           !Array.isArray(outcome.result.diagnostic)) error.diagnostics = outcome.result.diagnostic;
       throw error;
+    }
+    if (deterministicLane && outcome.aiRequired !== false) {
+      throw new Error("deterministic_python_contract_unavailable");
     }
     return {
       content: outcome.applied.content,
