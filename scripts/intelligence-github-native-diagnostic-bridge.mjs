@@ -83,8 +83,9 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       item?.targetKind === "source" &&
       typeof item.targetPath === "string" &&
       isQueueInspectionPath(item.targetPath) &&
-      /\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
-      !/\.test\.(?:mjs|js|cjs)$/.test(item.targetPath)));
+      /\.(?:mjs|js|cjs|py)$/.test(item.targetPath) &&
+      !/\.test\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
+      !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(item.targetPath)));
   const repairFailureCandidate = repairFailureGroups.length
     ? repairFailureGroups[Number(BigInt(runId) % BigInt(repairFailureGroups.length))]
     : null;
@@ -98,12 +99,14 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       .filter(item => item?.targetKind === "source")
       .map(item => item?.targetPath)
       .find(path => typeof path === "string" && isQueueInspectionPath(path) &&
-        /\.(?:mjs|js|cjs)$/.test(path) && !/\.test\.(?:mjs|js|cjs)$/.test(path));
+        /\.(?:mjs|js|cjs|py)$/.test(path) && !/\.test\.(?:mjs|js|cjs)$/.test(path) &&
+        !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(path));
     const testTargetPath = repairFailureCandidate.findingTargets
       .filter(item => item?.targetKind === "test")
       .map(item => item?.targetPath)
       .find(path => typeof path === "string" && isQueueInspectionPath(path) &&
-        /^scripts\/.+\.test\.(?:mjs|js)$/.test(path));
+        (/^scripts\/.+\.test\.(?:mjs|js)$/.test(path) ||
+          /^(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py$/.test(path)));
     if (testTargetPath && sourceTargetPath) {
       const task = createGithubNativeTask({
         id: "repair-failure-repro-" + runId,
@@ -305,13 +308,15 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const testTargets = [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === "recent_github_native_mission_failure" &&
       finding?.targetKind === "test" && typeof finding.targetPath === "string" &&
-      isQueueInspectionPath(finding.targetPath) && /\.test\.(?:mjs|js|cjs)$/.test(finding.targetPath))
+      isQueueInspectionPath(finding.targetPath) &&
+      (/\.(?:test)\.(?:mjs|js|cjs)$/.test(finding.targetPath) || /(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(finding.targetPath)))
     .map(finding => finding.targetPath))].sort();
   const sourceTargets = [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === "recent_github_native_mission_failure" &&
       finding?.targetKind === "source" && typeof finding.targetPath === "string" &&
-      isQueueInspectionPath(finding.targetPath) && /\.(?:mjs|js|cjs)$/.test(finding.targetPath) &&
-      !/\.test\.(?:mjs|js|cjs)$/.test(finding.targetPath))
+      isQueueInspectionPath(finding.targetPath) && /\.(?:mjs|js|cjs|py)$/.test(finding.targetPath) &&
+      !/\.test\.(?:mjs|js|cjs)$/.test(finding.targetPath) &&
+      !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(finding.targetPath))
     .map(finding => finding.targetPath))].sort();
   const targetPath = exactCode ? selectedExactTarget : undefined;
   // Bind the missing specifier to the same rotated target path. Taking the
