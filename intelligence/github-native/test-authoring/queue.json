@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-25T18:28:55.631Z",
+  "updatedAt": "2026-12-25T18:29:56.566Z",
   "missions": [
     {
       "missionId": "evolution-b42114c10c1a4595",
@@ -12,14 +12,26 @@
       "priority": "high",
       "lane": "ai_assisted",
       "requiresAI": true,
-      "status": "leased",
+      "status": "awaiting_merge",
       "attempts": 0,
       "queuedAt": "2026-12-25T18:28:16.040Z",
-      "updatedAt": "2026-12-25T18:28:55.627Z",
-      "leaseToken": "e7082c48-072e-42b8-83fb-ab85d7d1c622",
-      "leaseRunId": "51829131038",
-      "leaseStartedAt": "2026-12-25T18:28:55.626Z",
-      "leaseExpiresAt": "2026-12-25T19:03:55.626Z"
+      "updatedAt": "2026-12-25T18:29:56.563Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "aiRequired": true,
+      "aiQuotaConsumed": true,
+      "authoringMode": "workers_ai",
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1375",
+      "prNumber": 1375,
+      "prHeadSha": "f237494c7c5f5b5d2e2d6d2a4cfe371d0b7defd2",
+      "isolatedTests": {
+        "passed": 1770,
+        "failed": 0
+      },
+      "proposalSha256": "795ca94e1df0ab837749f08d49df8f02c3f5a2054c26319fdbfe4522958a4d2c",
+      "finishedAt": "2026-12-25T18:29:56.563Z"
     }
   ],
   "history": [
