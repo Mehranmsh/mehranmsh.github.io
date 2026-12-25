@@ -1457,3 +1457,11 @@ test("test-authoring PRs do not block the source-repair merge gate", async () =>
   assert.equal(isBlockingGithubNativeMergeGate(repair), true);
   assert.equal(isBlockingGithubNativeMergeGate({ mission: { mode: "bounded_test_authoring" } }), false);
 });
+
+
+test("builds the isolated repair image before the full same-SHA repository test mission", () => {
+  const workflow = readFileSync(".github/workflows/intelligence-github-native-bounded-repair.yml", "utf8");
+  const imageStep = workflow.indexOf("- name: Build isolated repair image");
+  const testMissionStep = workflow.indexOf("- name: Diagnose current main and enqueue one eligible repair mission");
+  assert.ok(imageStep >= 0 && testMissionStep >= 0 && imageStep < testMissionStep);
+});

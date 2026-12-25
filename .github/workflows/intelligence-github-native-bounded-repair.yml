@@ -302,6 +302,10 @@ jobs:
           echo "## GitHub-native task execution / result recovery" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/github-native-task-executor.json" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Build isolated repair image
+        id: build_repair_image
+        run: docker build --file scripts/intelligence-github-native-repair-runner.Dockerfile --tag "$MEHRAN_REPAIR_DOCKER_IMAGE" .
+
       - name: Diagnose current main and enqueue one eligible repair mission
         env:
           GITHUB_NATIVE_TICK_OUT: ${{ runner.temp }}/github-native-tick.json
@@ -316,10 +320,6 @@ jobs:
           echo '```json' >> "$GITHUB_STEP_SUMMARY"
           cat "$GITHUB_NATIVE_TICK_OUT" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Build isolated repair image
-        id: build_repair_image
-        run: docker build --file scripts/intelligence-github-native-repair-runner.Dockerfile --tag "$MEHRAN_REPAIR_DOCKER_IMAGE" .
 
       - name: Preflight repair orchestration syntax (no test execution)
         id: certify_lanes
