@@ -215,7 +215,7 @@ function safeFailureEvidence(mission) {
   // path; the test location itself never becomes a patch target.
   const structuredSourceTargetPath = failureDetails.flatMap(item => {
     const diagnostic = typeof item?.diagnostic === "string" ? item.diagnostic : "";
-    return [...diagnostic.matchAll(/(?:file:\/\/\/[^\s'")]*?\/)?((?:scripts|src)\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py)):\d+:\d+/g)]
+    return [...diagnostic.matchAll(/(?:file:\/\/\/[^\s'")]*?\/)?((?:ai-singer|engine|scripts|src)\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py)):\d+:\d+/g)]
       .map(match => match[1]);
   }).find(path => typeof path === "string" && !isTestSourcePath(path) &&
     isAllowedInspectionPath(path) && isAllowedPatchPath(path) && isAllowedAIPatchTarget(path));
