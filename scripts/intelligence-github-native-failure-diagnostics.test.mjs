@@ -939,3 +939,31 @@ test("routes same-SHA repository test failures through exact test and source pat
   assert.equal(findings.every(item => item.testTargetKind === "test"), true);
   assert.equal(JSON.stringify(result).includes("AssertionError: expected result"), false);
 });
+
+test("extracts allowlisted Python test and source paths from repository test failures", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "pythonrepo001",
+      created_at: "2026-12-25T17:00:00.000Z",
+      scope: { patch_target_path: "ai-singer/dataset_audit.py" },
+      outcome: {
+        failed_checks: ["action_dispatch:run_repository_tests"],
+        checks: [{
+          name: "action_dispatch:run_repository_tests",
+          passed: false,
+          failure_details: [{
+            test: "test_contract (test_dataset_audit.ContractTests.test_contract)",
+            test_file: "ai-singer/test_dataset_audit.py",
+            failureType: "assertion",
+            diagnostic: "location: 'ai-singer/dataset_audit.py:42:1'"
+          }]
+        }]
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-25T18:00:00.000Z") });
+  assert.equal(result.recordsWithoutRecognizedFailure, 0);
+  assert.equal(result.findings[0].targetPath, "ai-singer/dataset_audit.py");
+  assert.equal(result.findings[0].testTargetPath, "ai-singer/test_dataset_audit.py");
+  assert.equal(result.findings[0].testTargetKind, "test");
+  assert.equal(result.findings[0].targetKind, "source");
+});
