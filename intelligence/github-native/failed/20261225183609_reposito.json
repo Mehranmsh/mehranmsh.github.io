@@ -1,0 +1,199 @@
+{
+  "id": "repository-tests-dfbf05f8dd6c45bd171f1b14e71cd3c0ed42c28f",
+  "source": "github_native_repository_test_suite",
+  "mode": "read_only_diagnostic",
+  "objective": "Run the complete allowlisted Node.js repository test suite against this exact commit and persist bounded failure evidence.",
+  "base_sha": "dfbf05f8dd6c45bd171f1b14e71cd3c0ed42c28f",
+  "created_at": "2026-12-25T18:36:09.914Z",
+  "scope": {
+    "allowed_actions": [
+      "run_repository_tests"
+    ],
+    "inspect_paths": [
+      "@app-inventory"
+    ],
+    "forbidden": [
+      "source_changes",
+      "patch_application",
+      "branch_creation",
+      "pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "ai_inference"
+    ]
+  },
+  "d1_required": false,
+  "ai_required": false,
+  "status": "failed",
+  "outcome": {
+    "mission_id": "repository-tests-dfbf05f8dd6c45bd171f1b14e71cd3c0ed42c28f",
+    "mode": "github_native",
+    "d1_required": false,
+    "ai_required": false,
+    "base_sha": "dfbf05f8dd6c45bd171f1b14e71cd3c0ed42c28f",
+    "started_at": "2026-12-25T18:36:36.614Z",
+    "finished_at": "2026-12-25T18:36:36.614Z",
+    "success": false,
+    "checks": [
+      {
+        "name": "action_dispatch:run_repository_tests",
+        "passed": false,
+        "base_sha": "dfbf05f8dd6c45bd171f1b14e71cd3c0ed42c28f",
+        "tests_passed": 1970,
+        "tests_failed": 1,
+        "tests_total": 1971,
+        "failure_class": "test_failure_unclassified",
+        "failed_tests": [
+          "tick does not enqueue a duplicate repair while a previous repair PR awaits merge"
+        ],
+        "failed_tests_truncated": 0,
+        "failure_details": [
+          {
+            "test": "tick does not enqueue a duplicate repair while a previous repair PR awaits merge",
+            "failureType": "testCodeFailure",
+            "code": "ERR_ASSERTION",
+            "operator": "strictEqual",
+            "error": "|-",
+            "diagnostic": "duration_ms: 71.245944 type: 'test' location: '/home/runner/work/mehranmsh.github.io/mehranmsh.github.io/scripts/intelligence-github-native-queue.test.mjs:639:1' failureType: 'testCodeFailure' error: |- Expected values to be strictly equal: 1 !== 0 code: 'ERR_ASSERTION' name: 'AssertionError' expected: 0 actual: 1 operator: 'strictEqual' stack: |- TestContext.<anonymous> (file:///home/runner/work/mehranmsh.github.io/mehranmsh.github.io/scripts/intelligence-github-native-queue.test.mjs:672:12) async Test.run (node:internal/test_runner/test:1439:7) async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) # Subtest: recent mission findings preserve and classify their concrete failure code without enabling automatic repair"
+          }
+        ],
+        "python_test_file_count": 56,
+        "python_test_files": [
+          "ai-singer/test_acoustic_contract.py",
+          "ai-singer/test_annotation_quality.py",
+          "ai-singer/test_batch_collator.py",
+          "ai-singer/test_batch_sampler.py",
+          "ai-singer/test_conditioning_builder.py",
+          "ai-singer/test_dataset_audit.py",
+          "ai-singer/test_dataset_loader.py",
+          "ai-singer/test_dataset_manifest.py",
+          "ai-singer/test_dataset_review_apply.py",
+          "ai-singer/test_dataset_review_queue.py",
+          "ai-singer/test_heldout_evaluation.py",
+          "ai-singer/test_inference_runtime.py",
+          "ai-singer/test_job_schema.py",
+          "ai-singer/test_job_store.py",
+          "ai-singer/test_joint_model_bundle.py",
+          "ai-singer/test_listening_review.py",
+          "ai-singer/test_lyric_alignment.py",
+          "ai-singer/test_midi_parser.py",
+          "ai-singer/test_model_architecture.py",
+          "ai-singer/test_model_artifact.py",
+          "ai-singer/test_model_bundle.py",
+          "ai-singer/test_model_comparison.py",
+          "ai-singer/test_model_config.py",
+          "ai-singer/test_persian_lyrics.py",
+          "ai-singer/test_phoneme_inventory.py",
+          "ai-singer/test_phoneme_timing.py",
+          "ai-singer/test_pipeline_training_engine.py",
+          "ai-singer/test_pitch_targets.py",
+          "ai-singer/test_quality_evaluation.py",
+          "ai-singer/test_quality_report.py",
+          "ai-singer/test_server.py",
+          "ai-singer/test_signal_features.py",
+          "ai-singer/test_singing_pipeline.py",
+          "ai-singer/test_speaker_encoder.py",
+          "ai-singer/test_speaker_reference.py",
+          "ai-singer/test_studio_dataset_export.py",
+          "ai-singer/test_synthesis_runtime.py",
+          "ai-singer/test_token_encoder.py",
+          "ai-singer/test_train_model.py",
+          "ai-singer/test_train_singing_pipeline.py",
+          "ai-singer/test_train_waveform_decoder.py",
+          "ai-singer/test_training_engine.py",
+          "ai-singer/test_waveform_decoder.py",
+          "ai-singer/test_waveform_losses.py",
+          "ai-singer/test_waveform_output.py",
+          "ai-singer/test_waveform_training_engine.py",
+          "engine/test_acestep_client.py",
+          "engine/test_model_policy.py",
+          "engine/test_preflight.py",
+          "engine/test_resource_guard.py",
+          "engine/test_server.py",
+          "scripts/test_browser_smoke.py",
+          "scripts/test_import_additional_instruments.py",
+          "scripts/test_import_recorded_instruments.py",
+          "scripts/test_import_vocalset.py",
+          "scripts/test_quality_check.py"
+        ],
+        "python_test_total": 199,
+        "python_tests_passed": 199,
+        "python_tests_failed": 0,
+        "python_test_roots_checked": [
+          "ai-singer",
+          "engine",
+          "scripts"
+        ],
+        "python_test_suites": [
+          {
+            "root": "ai-singer",
+            "test_file_count": 46,
+            "test_total": 92,
+            "tests_passed": 92,
+            "tests_failed": 0,
+            "passed": true,
+            "failure_class": "none",
+            "failed_tests": []
+          },
+          {
+            "root": "engine",
+            "test_file_count": 5,
+            "test_total": 65,
+            "tests_passed": 65,
+            "tests_failed": 0,
+            "passed": true,
+            "failure_class": "none",
+            "failed_tests": []
+          },
+          {
+            "root": "scripts",
+            "test_file_count": 5,
+            "test_total": 42,
+            "tests_passed": 42,
+            "tests_failed": 0,
+            "passed": true,
+            "failure_class": "none",
+            "failed_tests": []
+          }
+        ],
+        "detail": "same_commit_repository_tests_failed"
+      },
+      {
+        "name": "path_exists:worker.js",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:wrangler.jsonc",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-tick.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-queue.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:.github/workflows/intelligence-github-native.yml",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "no_minute_level_cron",
+        "passed": true,
+        "detail": "ok"
+      }
+    ],
+    "failed_checks": [
+      "action_dispatch:run_repository_tests"
+    ],
+    "objective": "Run the complete allowlisted Node.js repository test suite against this exact commit and persist bounded failure evidence."
+  }
+}
