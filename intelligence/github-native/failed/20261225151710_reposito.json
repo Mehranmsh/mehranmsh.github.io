@@ -1,0 +1,100 @@
+{
+  "id": "repository-tests-95dbe3f64c4c9ef3a47ed5ae07019ca2efb5411a",
+  "source": "github_native_repository_test_suite",
+  "mode": "read_only_diagnostic",
+  "objective": "Run the complete allowlisted Node.js repository test suite against this exact commit and persist bounded failure evidence.",
+  "base_sha": "95dbe3f64c4c9ef3a47ed5ae07019ca2efb5411a",
+  "created_at": "2026-12-25T15:17:10.958Z",
+  "scope": {
+    "allowed_actions": [
+      "run_repository_tests"
+    ],
+    "inspect_paths": [
+      "@app-inventory"
+    ],
+    "forbidden": [
+      "source_changes",
+      "patch_application",
+      "branch_creation",
+      "pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "ai_inference"
+    ]
+  },
+  "d1_required": false,
+  "ai_required": false,
+  "status": "failed",
+  "outcome": {
+    "mission_id": "repository-tests-95dbe3f64c4c9ef3a47ed5ae07019ca2efb5411a",
+    "mode": "github_native",
+    "d1_required": false,
+    "ai_required": false,
+    "base_sha": "95dbe3f64c4c9ef3a47ed5ae07019ca2efb5411a",
+    "started_at": "2026-12-25T15:17:17.425Z",
+    "finished_at": "2026-12-25T15:17:17.426Z",
+    "success": false,
+    "checks": [
+      {
+        "name": "action_dispatch:run_repository_tests",
+        "passed": false,
+        "base_sha": "95dbe3f64c4c9ef3a47ed5ae07019ca2efb5411a",
+        "tests_passed": 1759,
+        "tests_failed": 1,
+        "tests_total": 1760,
+        "failure_class": "test_failure_unclassified",
+        "failed_tests": [
+          "executes a deterministic four-file repair through isolated tests and manual-review PR creation"
+        ],
+        "failed_tests_truncated": 0,
+        "failure_details": [
+          {
+            "test": "executes a deterministic four-file repair through isolated tests and manual-review PR creation",
+            "failureType": "testCodeFailure",
+            "code": "ERR_ASSERTION",
+            "operator": "strictEqual",
+            "error": "|-",
+            "diagnostic": "duration_ms: 2511.67085 type: 'test' location: '/home/runner/work/mehranmsh.github.io/mehranmsh.github.io/scripts/intelligence-github-native-repair-runner.test.mjs:977:1' failureType: 'testCodeFailure' error: |- {\"success\":false,\"mission_id\":\"native-e2e-repair-test\",\"mode\":\"github_native_deterministic_repair\",\"d1_required\":false,\"ai_required\":false,\"error\":\"isolated_repository_tests_not_verified_pass:{\\\"exitCode\\\":125,\\\"spawnError\\\":null,\\\"spawnErrorMessage\\\":\\\"\\\",\\\"spawnErrorPath\\\":\\\"\\\",\\\"spawnErrorSyscall\\\":\\\"\\\",\\\"signal\\\":null,\\\"valid\\\":false,\\\"failureClass\\\":\\\"test_failure_unclassified\\\",\\\"failedTests\\\":[],\\\"failureDetails\\\":[],\\\"stderrTail\\\":\\\"Unable to find image 'mehran-repair-runner:95dbe3f64c4c9ef3a47ed5ae07019ca2efb5411a' locally\\\\ndocker: Error response from daemon: pull access denied for mehran-repair-runner, repository does not exist or may require 'docker login'\\\\n\\\\nRun 'docker run --help' for more information\\\\n\\\",\\\"stdoutTail\\\":\\\"\\\"}\",\"failure_stage\":\"isolated_docker_tests\",\"failure_command\":\"docker\",\"failure_diagnostic\":{\"stage\":\"isolated_docker_tests\",\"command\":\"docker\",\"timeout_ms\":900000,\"spawn_error_code\":null,\"spawn_error_name\":null,\"signal\":null,\"exit_code\":125,\"test_output_valid\":false,\"test_failure_class\":\"test_failure_unclassified\",\"failure_details\":[]},\"started_at\":\"2026-12-25T15:17:14.725Z\",\"finished_at\":\"2026-12-25T15:17:15.104Z\"} false !== true code: 'ERR_ASSERTION' name: 'AssertionError' expected: true actual: false operator: 'strictEqual' stack: |- TestContext.<anonymous> (file:///home/runner/work/mehranmsh.github.io/mehranmsh.github.io/scripts/intelligence-github-native-repair-runner.test.mjs:1088:12) async Test.run (node:internal/test_runner/test:1439:7) async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) # Subtes"
+          }
+        ],
+        "detail": "same_commit_repository_tests_failed"
+      },
+      {
+        "name": "path_exists:worker.js",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:wrangler.jsonc",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-tick.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:scripts/intelligence-github-native-queue.mjs",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "path_exists:.github/workflows/intelligence-github-native.yml",
+        "passed": true,
+        "detail": "present"
+      },
+      {
+        "name": "no_minute_level_cron",
+        "passed": true,
+        "detail": "ok"
+      }
+    ],
+    "failed_checks": [
+      "action_dispatch:run_repository_tests"
+    ],
+    "objective": "Run the complete allowlisted Node.js repository test suite against this exact commit and persist bounded failure evidence."
+  }
+}
