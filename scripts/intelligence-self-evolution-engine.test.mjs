@@ -69,8 +69,8 @@ test("self-evolution assessment scans ai-singer and engine and plans paired test
     writeFileSync(join(root, "ai-singer/test_covered.py"), "from .covered import ready\n");
     const report = buildIntelligenceSelfEvolutionAssessment({ root });
     assert.ok(report.summary.sourceFiles >= 3);
-    assert.ok(report.backlog.some(item => item.sourcePath === "ai-singer/voice-model.py" && item.targetPath === "ai-singer/test_voice_model.py"));
-    assert.ok(report.backlog.some(item => item.sourcePath === "engine/audio-core.py" && item.targetPath === "engine/test_audio_core.py"));
+    assert.ok(report.backlog.some(item => item.sourcePath === "ai-singer/voice-model.py" && item.targetPath === "ai-singer/test_voice_model.py" && item.deterministicPythonStaticContract === true));
+    assert.ok(report.backlog.some(item => item.sourcePath === "engine/audio-core.py" && item.targetPath === "engine/test_audio_core.py" && item.deterministicPythonStaticContract === true));
     assert.equal(report.backlog.some(item => item.sourcePath === "ai-singer/covered.py"), false);
     assert.equal(report.summary.uncoveredTestableModules, report.summary.uncoveredScriptModules);
   } finally { rmSync(root, { recursive: true, force: true }); }
