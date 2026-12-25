@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
-import { isAllowedTestAuthoringTarget } from "./intelligence-patch-policy.mjs";
+import { isAllowedTestAuthoringTarget, isAllowedTestAuthoringSource } from "./intelligence-patch-policy.mjs";
 
 export const TEST_AUTHORING_QUEUE_SCHEMA = 1;
 const MAX_QUEUE_ITEMS = 100;
@@ -294,8 +294,11 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
       (mission.status === "awaiting_ai_quota" && mission.lane === "ai_assisted" && mission.requiresAI === true) ||
       (mission.status === "awaiting_execution" && mission.lane === "deterministic_python_static_contract" &&
         mission.requiresAI === false && mission.deterministicPythonStaticContract === true &&
-        typeof mission.sourcePath === "string" && mission.sourcePath.endsWith(".py") &&
-        typeof mission.targetPath === "string" && mission.targetPath.endsWith(".py"))
+        typeof mission.sourcePath === "string" && isAllowedTestAuthoringSource(mission.sourcePath) &&
+        mission.sourcePath.endsWith(".py") && typeof mission.targetPath === "string" &&
+        mission.targetPath.endsWith(".py") &&
+        mission.targetPath === mission.sourcePath.slice(0, mission.sourcePath.lastIndexOf("/") + 1) +
+          "test_" + mission.sourcePath.slice(mission.sourcePath.lastIndexOf("/") + 1).replace(/-/g, "_"))
     ) &&
     mission.executable === false &&
     /^test_coverage_[a-f0-9]{12}$/.test(String(mission.backlogId || "")) &&
