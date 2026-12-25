@@ -1448,7 +1448,7 @@ test("generic path-scoped findings at medium and low severity can reach quota-ga
 });
 
 test("test-authoring PRs do not block the source-repair merge gate", async () => {
-  const { isBlockingGithubNativeMergeGate } = await import("./intelligence-github-native-queue.mjs");
+  const { isBlockingGithubNativeMergeGate } = await import("./intelligence-github-native-tick.mjs");
   const authoring = { mission: { source: "github_native_self_evolution_test_authoring",
     mode: "bounded_test_authoring", scope: { lane: "test_authoring" } } };
   const repair = { mission: { source: "github_native_repair", mode: "bounded_app_repair",
