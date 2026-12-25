@@ -597,6 +597,13 @@ export function dispatchGithubNativeAction(action, diagnostics = {}, { baseSha }
       failed_tests: Array.isArray(tests?.failedTests) ? tests.failedTests.slice(0, 8) : [],
       failed_tests_truncated: Number.isSafeInteger(tests?.failedTestsTruncated) ? tests.failedTestsTruncated : 0,
       failure_details: Array.isArray(tests?.failureDetails) ? tests.failureDetails.slice(0, 8) : [],
+      python_test_file_count: Number.isSafeInteger(tests?.pythonTestFileCount) ? tests.pythonTestFileCount : 0,
+      python_test_files: Array.isArray(tests?.pythonTestFiles) ? tests.pythonTestFiles.slice(0, 100) : [],
+      python_test_total: Number.isSafeInteger(tests?.pythonTestTotal) ? tests.pythonTestTotal : 0,
+      python_tests_passed: Number.isSafeInteger(tests?.pythonTestsPassed) ? tests.pythonTestsPassed : 0,
+      python_tests_failed: Number.isSafeInteger(tests?.pythonTestsFailed) ? tests.pythonTestsFailed : 0,
+      python_test_roots_checked: Array.isArray(tests?.pythonTestRootsChecked) ? tests.pythonTestRootsChecked : [],
+      python_test_suites: Array.isArray(tests?.pythonTestSuites) ? tests.pythonTestSuites.slice(0, 3) : [],
       detail: passed ? "same_commit_repository_test_evidence_verified" :
         tests?.status === "failed" ? "same_commit_repository_tests_failed" : "same_commit_test_execution_evidence_missing"
     };

@@ -182,7 +182,7 @@ test("bounded repair Worker transport is recognized only behind the explicit quo
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runGithubNativeIntelligenceTick, resolveConfirmedGithubNativeDiagnostic, resolveCachedGithubNativeDiagnostics, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage, hasFailedGithubNativeRepairForDiagnostic, isAllowedDiagnosticSourcePath } from "./intelligence-github-native-tick.mjs";
+import { runGithubNativeIntelligenceTick, combineGithubNativeRepositoryTestEvidence, resolveConfirmedGithubNativeDiagnostic, resolveCachedGithubNativeDiagnostics, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage, hasFailedGithubNativeRepairForDiagnostic, isAllowedDiagnosticSourcePath } from "./intelligence-github-native-tick.mjs";
 
 test("queued test-authoring missions do not block bounded repair intake", () => {
   const testMission = {
@@ -1464,4 +1464,51 @@ test("builds the isolated repair image before the full same-SHA repository test 
   const imageStep = workflow.indexOf("- name: Build isolated repair image");
   const testMissionStep = workflow.indexOf("- name: Diagnose current main and enqueue one eligible repair mission");
   assert.ok(imageStep >= 0 && testMissionStep >= 0 && imageStep < testMissionStep);
+});
+
+test("same-SHA repository test evidence combines Node and Python failures with exact paths", () => {
+  const combined = combineGithubNativeRepositoryTestEvidence({
+    valid: true, passed: true, summary: { total: 5, passed: 5, failed: 0 },
+    failedTests: [], failureDetails: []
+  }, {
+    passed: false, test_file_count: 1, test_files: ["ai-singer/test_dataset_audit.py"],
+    test_total: 2, tests_passed: 1, tests_failed: 1, failure_class: "assertion",
+    roots_checked: ["ai-singer"],
+    test_suites: [{
+      root: "ai-singer", test_file_count: 1, test_total: 2, tests_passed: 1, tests_failed: 1,
+      passed: false, failure_class: "assertion",
+      failed_tests: [{ test_id: "test_contract (test_dataset_audit.ContractTests.test_contract)", test_file: "ai-singer/test_dataset_audit.py" }]
+    }],
+    failure_details: [{
+      test: "test_contract", test_file: "ai-singer/test_dataset_audit.py",
+      failureType: "assertion", diagnostic: "location: 'ai-singer/dataset_audit.py:42:1'"
+    }]
+  }, "a".repeat(40));
+  assert.equal(combined.status, "failed");
+  assert.equal(combined.baseSha, "a".repeat(40));
+  assert.equal(combined.testsPassed, 6);
+  assert.equal(combined.testsFailed, 1);
+  assert.equal(combined.testTotal, 7);
+  assert.equal(combined.failureClass, "assertion");
+  assert.equal(combined.pythonTestFileCount, 1);
+  assert.deepEqual(combined.pythonTestFiles, ["ai-singer/test_dataset_audit.py"]);
+  assert.ok(combined.failedTests.some(value => value.includes("ai-singer/test_dataset_audit.py")));
+  assert.equal(combined.failureDetails[0].test_file, "ai-singer/test_dataset_audit.py");
+});
+
+test("same-SHA repository test evidence passes only when both Node and Python suites pass", () => {
+  const combined = combineGithubNativeRepositoryTestEvidence({
+    valid: true, passed: true, summary: { total: 3, passed: 3, failed: 0 },
+    failedTests: [], failureDetails: []
+  }, {
+    passed: true, test_file_count: 2, test_files: ["engine/test_preflight.py", "scripts/test_quality_check.py"],
+    test_total: 4, tests_passed: 4, tests_failed: 0, failure_class: "none",
+    roots_checked: ["engine", "scripts"], test_suites: [], failure_details: []
+  }, "b".repeat(40));
+  assert.equal(combined.status, "passed");
+  assert.equal(combined.testsPassed, 7);
+  assert.equal(combined.testsFailed, 0);
+  assert.equal(combined.testTotal, 7);
+  assert.equal(combined.pythonTestFileCount, 2);
+  assert.equal(combined.pythonTestsPassed, 4);
 });
