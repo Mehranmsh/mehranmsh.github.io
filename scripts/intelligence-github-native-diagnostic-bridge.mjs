@@ -305,13 +305,15 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const testTargets = [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === "recent_github_native_mission_failure" &&
       finding?.targetKind === "test" && typeof finding.targetPath === "string" &&
-      isQueueInspectionPath(finding.targetPath) && /\.test\.(?:mjs|js|cjs)$/.test(finding.targetPath))
+      isQueueInspectionPath(finding.targetPath) &&
+      (/\.(?:test)\.(?:mjs|js|cjs)$/.test(finding.targetPath) || /(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(finding.targetPath)))
     .map(finding => finding.targetPath))].sort();
   const sourceTargets = [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === "recent_github_native_mission_failure" &&
       finding?.targetKind === "source" && typeof finding.targetPath === "string" &&
-      isQueueInspectionPath(finding.targetPath) && /\.(?:mjs|js|cjs)$/.test(finding.targetPath) &&
-      !/\.test\.(?:mjs|js|cjs)$/.test(finding.targetPath))
+      isQueueInspectionPath(finding.targetPath) && /\.(?:mjs|js|cjs|py)$/.test(finding.targetPath) &&
+      !/\.test\.(?:mjs|js|cjs)$/.test(finding.targetPath) &&
+      !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(finding.targetPath))
     .map(finding => finding.targetPath))].sort();
   const targetPath = exactCode ? selectedExactTarget : undefined;
   // Bind the missing specifier to the same rotated target path. Taking the
