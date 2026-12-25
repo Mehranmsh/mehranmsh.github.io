@@ -954,8 +954,8 @@ test("extracts allowlisted Python test and source paths from repository test fai
           failure_details: [{
             test: "test_contract (test_dataset_audit.ContractTests.test_contract)",
             test_file: "ai-singer/test_dataset_audit.py",
-            failureType: "assertion",
-            diagnostic: "location: 'ai-singer/dataset_audit.py:42:1'"
+            source_file: "ai-singer/dataset_audit.py",
+            failureType: "assertion", diagnostic: ""
           }]
         }]
       }
