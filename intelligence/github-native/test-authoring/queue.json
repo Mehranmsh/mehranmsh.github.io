@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-25T18:28:16.040Z",
+  "updatedAt": "2026-12-25T18:28:55.631Z",
   "missions": [
     {
       "missionId": "evolution-b42114c10c1a4595",
@@ -12,9 +12,14 @@
       "priority": "high",
       "lane": "ai_assisted",
       "requiresAI": true,
-      "status": "queued",
+      "status": "leased",
       "attempts": 0,
-      "queuedAt": "2026-12-25T18:28:16.040Z"
+      "queuedAt": "2026-12-25T18:28:16.040Z",
+      "updatedAt": "2026-12-25T18:28:55.627Z",
+      "leaseToken": "e7082c48-072e-42b8-83fb-ab85d7d1c622",
+      "leaseRunId": "51829131038",
+      "leaseStartedAt": "2026-12-25T18:28:55.626Z",
+      "leaseExpiresAt": "2026-12-25T19:03:55.626Z"
     }
   ],
   "history": [
