@@ -196,6 +196,7 @@ function safeFailureEvidence(mission) {
   // structured locations first, then the bounded raw error text; emit only a
   // repository-relative allowlisted test path.
   const failureDetails = [
+    ...(Array.isArray(failedCheck?.failure_details) ? failedCheck.failure_details : []),
     ...(Array.isArray(isolated?.failureDetails) ? isolated.failureDetails : []),
     ...(Array.isArray(embeddedFailure?.failureDetails) ? embeddedFailure.failureDetails : []),
     ...(Array.isArray(outcome.failure_diagnostic?.failure_details) ? outcome.failure_diagnostic.failure_details : []),
@@ -206,6 +207,15 @@ function safeFailureEvidence(mission) {
     const match = /location:\s*['"][^'"]*?(scripts\/[A-Za-z0-9_./-]+\.test\.(?:mjs|js|cjs)):\d+:\d+/.exec(diagnostic);
     return match?.[1] || null;
   }).find(path => typeof path === "string" && isAllowedTestAuthoringTarget(path));
+  // A full repository test failure can identify the application module in its
+  // TAP stack. Accept only one repository-relative, allowlisted non-test source
+  // path; the test location itself never becomes a patch target.
+  const structuredSourceTargetPath = failureDetails.flatMap(item => {
+    const diagnostic = typeof item?.diagnostic === "string" ? item.diagnostic : "";
+    return [...diagnostic.matchAll(/(?:file:\/\/\/[^\s'")]*?\/)?((?:scripts|src)\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py)):\d+:\d+/g)]
+      .map(match => match[1]);
+  }).find(path => typeof path === "string" && !isTestSourcePath(path) &&
+    isAllowedInspectionPath(path) && isAllowedPatchPath(path) && isAllowedAIPatchTarget(path));
   const rawErrorTestTargetPath = typeof outcome.error === "string"
     ? /location:\s*['"][^'"]*?(scripts\/[A-Za-z0-9_./-]+\.test\.(?:mjs|js|cjs)):\d+:\d+/.exec(outcome.error)?.[1] || null
     : null;
@@ -227,12 +237,15 @@ function safeFailureEvidence(mission) {
   const providerAttempts = sanitizeIntelligenceProviderAttempts(outcome.provider_diagnostic?.providerAttempts);
   // Any test-authoring failure is evidence about that lane, not proof that its source target is defective.
   const testAuthoringFailure = safeFailedChecks(mission).includes("isolated_test_authoring_failed");
-  const repairTargetPath = !testAuthoringFailure && repairTargetClass === "valid_non_test_source" &&
-    typeof targetPath === "string" ? targetPath : null;
+  const repairTargetPath = !testAuthoringFailure
+    ? (repairTargetClass === "valid_non_test_source" && typeof targetPath === "string"
+        ? targetPath : structuredSourceTargetPath || null)
+    : null;
+  const resolvedRepairTargetClass = repairTargetPath ? "valid_non_test_source" : repairTargetClass;
   return {
     ...(failureClass ? { failureClass } : {}),
     ...(isolatedTestFailure ? { isolatedTestFailure } : {}),
-    ...(repairTargetClass ? { repairTargetClass } : {}),
+    ...(resolvedRepairTargetClass ? { repairTargetClass: resolvedRepairTargetClass } : {}),
     ...(repairTargetPath ? { repairTargetPath } : {}),
     ...(validatedTestTargetPath ? { testTargetPath: validatedTestTargetPath } : {}),
     ...(providerAttempts.length ? { providerAttempts } : {})
@@ -297,6 +310,13 @@ export function analyzeRecentGithubNativeFailures(records, {
       }
       const historicalId = safeMissionShortId(mission?.id);
       const historicalEvidence = safeFailureEvidence(mission);
+      // Normalize a repository-wide test failure into the existing exact-test
+      // triage lane only when both the failing test and source path are known.
+      if (historicalCodes.includes("repository_tests_failed") &&
+          typeof historicalEvidence.repairTargetPath === "string" &&
+          typeof historicalEvidence.testTargetPath === "string") {
+        historicalCodes.push("isolated_repair_tests_failed");
+      }
       historicalSummaries.push({ missionId: historicalId, failedChecks: historicalCodes, ...historicalEvidence });
       // Old repair-test failures must not disappear merely because they aged
       // out of the health window. Re-intake only when both the original source
@@ -344,6 +364,11 @@ export function analyzeRecentGithubNativeFailures(records, {
     }
     const id = safeMissionShortId(mission?.id);
     const evidence = safeFailureEvidence(mission);
+    if (codes.includes("repository_tests_failed") &&
+        typeof evidence.repairTargetPath === "string" &&
+        typeof evidence.testTargetPath === "string") {
+      codes.push("isolated_repair_tests_failed");
+    }
     summaries.push({ missionId: id, failedChecks: codes, ...evidence });
     const isolated = evidence.isolatedTestFailure;
     const evidenceHint = isolated
@@ -359,7 +384,8 @@ export function analyzeRecentGithubNativeFailures(records, {
         failureCode,
         ...(evidence.repairTargetPath ? { targetPath: evidence.repairTargetPath, targetKind: "source" } : {}),
         ...(failureCode === "isolated_test_authoring_failed" ||
-            failureCode === "isolated_repair_tests_failed"
+            failureCode === "isolated_repair_tests_failed" ||
+            failureCode === "repository_tests_failed"
           ? (evidence.testTargetPath
             ? { testTargetPath: evidence.testTargetPath, testTargetKind: "test" } : {})
           : {}),
