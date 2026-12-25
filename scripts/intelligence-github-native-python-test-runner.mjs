@@ -6,7 +6,7 @@ export const GITHUB_NATIVE_PYTHON_TEST_ROOTS = Object.freeze(["ai-singer", "engi
 
 function checkedOutSha(cwd) {
   const result = spawnSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" });
-  return result.status === 0 ? result.stdout.trim() : (process.env.GITHUB_SHA || "");
+  return result.status === 0 ? result.stdout.trim() : "";
 }
 
 function discoverPythonTestFiles(cwd) {
