@@ -879,7 +879,7 @@ test("queues Python test-authoring failures with the exact source and unittest t
         ]
       }]
     }});
-    assert.equal(result.queued, true);
+    assert.equal(result.queued, true, JSON.stringify(result));
     const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", "diag-86421-a1.json"), "utf8"));
     assert.deepEqual(task.payload.paths, ["ai-singer/dataset_audit.py"]);
     assert.equal(task.payload.diagnostic.sourceTargetPath, "ai-singer/dataset_audit.py");
