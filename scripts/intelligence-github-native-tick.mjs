@@ -18,7 +18,7 @@ import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summ
 import {
   buildGithubNativeSelfRepairMission, enqueueGithubNativeMission,
   claimNextGithubNativeMission, executeGithubNativeMission,
-  githubNativeQueueDigest, listGithubNativeMissions, isBlockingGithubNativeMergeGate
+  githubNativeQueueDigest, listGithubNativeMissions
 } from "./intelligence-github-native-queue.mjs";
 
 function runGit(args) {
@@ -2433,6 +2433,14 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     target_path: targets[0].target_path, finding_code: code,
     digest: diagnostic.digest, targets
   };
+}
+
+/** Test-only PRs must not block source-repair intake while awaiting human merge. */
+export function isBlockingGithubNativeMergeGate(entry = {}) {
+  const mission = entry?.mission || {};
+  return mission.source !== "github_native_self_evolution_test_authoring" &&
+    mission.mode !== "bounded_test_authoring" &&
+    mission.scope?.lane !== "test_authoring";
 }
 
 export function runGithubNativeIntelligenceTick(options = {}) {
