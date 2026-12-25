@@ -44,6 +44,25 @@ test("actual executor resolves a sibling Python source and builds a quota-free A
   }
 });
 
+test("deterministic Python queue lane never falls back to Workers AI when static generation is unsupported", async () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-python-no-ai-fallback-"));
+  try {
+    const directory = join(root, "scripts");
+    const sourcePath = "scripts/example.py";
+    const targetPath = "scripts/test_example.py";
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(root, sourcePath), "VALUE = 1\\n", "utf8");
+    let aiCalls = 0;
+    await assert.rejects(() => buildTestAuthoringPatch({
+      root, baseSha: SHA,
+      item: { targetPath, objective: "Add deterministic static contract tests.", lane: "deterministic_python_static_contract" },
+      source: null,
+      generateAIProposal: async () => { aiCalls++; throw new Error("Workers AI must not be called"); }
+    }), /deterministic_python_contract_declarations_unsupported/);
+    assert.equal(aiCalls, 0);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("actual executor rejects JavaScript artifacts for Python targets", async () => {
   const root = mkdtempSync(join(tmpdir(), "mehran-python-reject-js-"));
   try {
