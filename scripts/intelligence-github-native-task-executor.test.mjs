@@ -671,13 +671,13 @@ test("repository test mission includes first-party Python contract suites with e
   mkdirSync("ai-singer", { recursive: true });
   mkdirSync("engine", { recursive: true });
   writeFileSync("scripts/sample.test.mjs",
-    'import test from "node:test"; test("node smoke", () => {});\\n');
+    'import test from "node:test"; test("node smoke", () => {});\n');
   writeFileSync("ai-singer/test_contract.py",
-    "import unittest\\nclass ContractTests(unittest.TestCase):\\n    def test_contract(self): self.assertTrue(True)\\n");
+    "import unittest\nclass ContractTests(unittest.TestCase):\n    def test_contract(self): self.assertTrue(True)\n");
   writeFileSync("engine/test_engine.py",
-    "import unittest\\nclass EngineTests(unittest.TestCase):\\n    def test_engine(self): self.assertEqual(2 + 2, 4)\\n");
+    "import unittest\nclass EngineTests(unittest.TestCase):\n    def test_engine(self): self.assertEqual(2 + 2, 4)\n");
   writeFileSync("scripts/test_script.py",
-    "import unittest\\nclass ScriptTests(unittest.TestCase):\\n    def test_script(self): self.assertTrue(True)\\n");
+    "import unittest\nclass ScriptTests(unittest.TestCase):\n    def test_script(self): self.assertTrue(True)\n");
   const task = makeTask({ action_type: "run_repository_tests", payload: { baseSha: sha } });
   const result = executeGithubNativeTask(task);
   assert.equal(result.success, true, JSON.stringify(result.evidence));
@@ -691,9 +691,9 @@ test("repository test mission includes first-party Python contract suites with e
 test("repository test mission marks Python failures as failed and reports the exact test file", () => isolated(() => {
   mkdirSync("engine", { recursive: true });
   writeFileSync("scripts/sample.test.mjs",
-    'import test from "node:test"; test("node smoke", () => {});\\n');
+    'import test from "node:test"; test("node smoke", () => {});\n');
   writeFileSync("engine/test_broken.py",
-    "import unittest\\nclass BrokenTests(unittest.TestCase):\\n    def test_failure(self): self.assertEqual(1, 2)\\n");
+    "import unittest\nclass BrokenTests(unittest.TestCase):\n    def test_failure(self): self.assertEqual(1, 2)\n");
   const task = makeTask({ action_type: "run_repository_tests", payload: { baseSha: sha } });
   const result = executeGithubNativeTask(task);
   assert.equal(result.success, false);
