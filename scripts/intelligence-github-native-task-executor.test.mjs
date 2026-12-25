@@ -5,13 +5,14 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSyn
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { createGithubNativeTask, enqueueGithubNativeTask, githubNativeTaskQueueSummary } from "./intelligence-github-native-task-queue.mjs";
+import { createGithubNativeTask, enqueueGithubNativeTask, githubNativeTaskQueueSummary, validateGithubNativeTask } from "./intelligence-github-native-task-queue.mjs";
 import { executeGithubNativeTask, runOneGithubNativeTask } from "./intelligence-github-native-task-executor.mjs";
 import { extractInlineHtmlScripts, resolveConfirmedGithubNativeDiagnostic } from "./intelligence-github-native-tick.mjs";
 import { buildGithubNativeSelfRepairMission } from "./intelligence-github-native-queue.mjs";
 import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 
 const sha = "a".repeat(40);
+const pythonRuntimeAvailable = spawnSync("python3", ["--version"], { encoding: "utf8" }).status === 0;
 function isolated(run) {
   const cwd = process.cwd();
   const oldSha = process.env.GITHUB_SHA;
@@ -667,7 +668,7 @@ test("diagnostic inspection verifies protected recovery-target missing relative 
   assert.equal(result.evidence.verification.checks[0].findingCode, "protected_relative_import_target_missing");
 }));
 
-test("repository test mission includes first-party Python contract suites with exact failure paths", () => isolated(() => {
+test("repository test mission includes first-party Python contract suites with exact failure paths", { skip: !pythonRuntimeAvailable }, () => isolated(() => {
   mkdirSync("ai-singer", { recursive: true });
   mkdirSync("engine", { recursive: true });
   writeFileSync("scripts/sample.test.mjs",
@@ -688,12 +689,13 @@ test("repository test mission includes first-party Python contract suites with e
   assert.equal(result.evidence.python_tests_failed, 0);
 }));
 
-test("repository test mission marks Python failures as failed and reports the exact test file", () => isolated(() => {
+test("repository test mission marks Python failures as failed and reports the exact test file", { skip: !pythonRuntimeAvailable }, () => isolated(() => {
   mkdirSync("engine", { recursive: true });
   writeFileSync("scripts/sample.test.mjs",
     'import test from "node:test"; test("node smoke", () => {});\n');
   writeFileSync("engine/test_broken.py",
     "import unittest\nclass BrokenTests(unittest.TestCase):\n    def test_failure(self): self.assertEqual(1, 2)\n");
+  writeFileSync("engine/broken.py", "def calculate(): return 1\n");
   const task = makeTask({ action_type: "run_repository_tests", payload: { baseSha: sha } });
   const result = executeGithubNativeTask(task);
   assert.equal(result.success, false);
@@ -701,5 +703,42 @@ test("repository test mission marks Python failures as failed and reports the ex
   assert.equal(suite.passed, false);
   assert.equal(suite.failure_class, "assertion");
   assert.ok(suite.failed_tests.some(item => item.test_file === "engine/test_broken.py"));
+  assert.equal(suite.failure_details[0].source_file, "engine/broken.py");
   assert.equal(result.evidence.python_tests_failed, 1);
+}));
+
+test("Python diagnostic tasks validate exact paths and reproduce one same-SHA unittest", { skip: !pythonRuntimeAvailable }, () => isolated(() => {
+  mkdirSync("ai-singer", { recursive: true });
+  writeFileSync("ai-singer/test_contract.py",
+    "import unittest\\nclass ContractTests(unittest.TestCase):\\n    def test_contract(self): self.assertTrue(True)\\n");
+  const sourceTask = createGithubNativeTask({
+    id: "python-test-source", idempotency_key: "python-test-source-idem",
+    title: "Inspect Python test failure", objective: "Inspect the exact Python source paired with a failing contract test.",
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["ai-singer/dataset_audit.py"], diagnostic: {
+      rootCauseKey: "python_test_authoring", findingCodes: ["recent_github_native_mission_failure"],
+      failureCodes: ["isolated_test_authoring_failed"], severity: "medium",
+      testTargetPath: "ai-singer/test_dataset_audit.py",
+      sourceTargetPath: "ai-singer/dataset_audit.py", digest: "b".repeat(64)
+    }},
+    base_sha: sha
+  });
+  assert.equal(validateGithubNativeTask(sourceTask).valid, true);
+  const exactTestTask = createGithubNativeTask({
+    id: "python-exact-test", idempotency_key: "python-exact-test-idem",
+    title: "Reproduce Python test failure", objective: "Run the exact allowlisted Python test against the same source revision.",
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["ai-singer/test_contract.py"], diagnostic: {
+      rootCauseKey: "python_test_reproduction", findingCodes: ["recent_github_native_mission_failure"],
+      failureCodes: ["isolated_repair_tests_failed"], severity: "medium",
+      testTargetPath: "ai-singer/test_contract.py", digest: "c".repeat(64)
+    }},
+    base_sha: sha
+  });
+  assert.equal(validateGithubNativeTask(exactTestTask).valid, true);
+  const result = executeGithubNativeTask(exactTestTask);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "not_reproduced");
+  assert.equal(result.evidence.verification.checks[0].path, "ai-singer/test_contract.py");
+  assert.equal(result.evidence.verification.checks[0].total, 1);
 }));
