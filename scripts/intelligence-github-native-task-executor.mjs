@@ -20,6 +20,9 @@ function checkedOutSha() {
   return result.status === 0 ? result.stdout.trim() : (process.env.GITHUB_SHA || "");
 }
 const SAFE_ROOTS = ["scripts", "src", "tests"];
+// Python static-contract suites live at these roots. The dependency-heavy
+// ai-singer/tests suite remains in its dedicated workflow with pinned requirements.
+const PYTHON_TEST_ROOTS = ["ai-singer", "engine", "scripts"];
 const SAFE_UI_PREFIXES = [
   "pages/", "components/", "modules/", "social/", "nexus/", "ai/",
   "music-studio/", "studio/", "assets/js/", "assets/css/", "public/js/", "public/css/"
@@ -151,11 +154,110 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
     reason: timedOut ? "exact_test_timeout" : spawnFailed ? "exact_test_runner_error" : "test_failure_not_proven_by_tap_summary"
   } : {}) };
 }
+function discoverPythonTestFiles() {
+  const byRoot = {};
+  for (const root of PYTHON_TEST_ROOTS) {
+    const directory = resolve(ROOT(), root);
+    let entries;
+    try {
+      const info = lstatSync(directory);
+      if (!info.isDirectory() || info.isSymbolicLink()) continue;
+      entries = readdirSync(directory, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    byRoot[root] = entries
+      .filter(entry => entry.isFile() && /^test_[A-Za-z0-9_]+\.py$/.test(entry.name))
+      .map(entry => root + "/" + entry.name)
+      .sort();
+  }
+  return byRoot;
+}
+
+function runPythonTestSuites(baseSha) {
+  const actualSha = checkedOutSha();
+  if (actualSha && actualSha !== baseSha) throw new Error("checked_out_sha_mismatch");
+  const discovered = discoverPythonTestFiles();
+  const suites = [];
+  for (const root of PYTHON_TEST_ROOTS) {
+    const testFiles = discovered[root] || [];
+    if (!testFiles.length) continue;
+    const result = spawnSync("python3", [
+      "-m", "unittest", "discover", "-s", root, "-p", "test_*.py", "-v"
+    ], {
+      cwd: ROOT(), encoding: "utf8", timeout: 4 * 60 * 1000,
+      maxBuffer: 2 * 1024 * 1024,
+      env: {
+        PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test",
+        PYTHONPATH: resolve(ROOT(), root),
+        PYTHONDONTWRITEBYTECODE: "1", PYTHONHASHSEED: "0", PYTHONNOUSERSITE: "1"
+      }
+    });
+    const stdout = String(result.stdout || "");
+    const stderr = String(result.stderr || result.error?.message || "");
+    const output = stdout + "\n" + stderr;
+    const timedOut = result.error?.code === "ETIMEDOUT";
+    const passed = result.status === 0 && !result.error;
+    const totalMatch = output.match(/^Ran (\d+) tests? in /m);
+    const total = totalMatch ? Number(totalMatch[1]) : 0;
+    const summaryMatch = output.match(/^FAILED \(([^)]*)\)$/m);
+    const failureCount = summaryMatch
+      ? [...summaryMatch[1].matchAll(/(?:failures|errors)=(\d+)/g)]
+          .reduce((sum, match) => sum + Number(match[1]), 0)
+      : 0;
+    const failedTests = [...output.matchAll(/^(?:FAIL|ERROR): (.+?) \(([^)]+)\)$/gm)]
+      .slice(0, 20)
+      .map(match => {
+        const failedModule = match[2].includes("unittest.loader._FailedTest.")
+          ? match[2].split("unittest.loader._FailedTest.")[1].split(".")[0]
+          : match[2].split(".")[0];
+        return {
+          test_id: match[2],
+          test_file: /^[A-Za-z_][A-Za-z0-9_]*$/.test(failedModule)
+            ? root + "/" + failedModule + ".py" : null,
+          outcome: match[0].startsWith("ERROR:") ? "error" : "failure"
+        };
+      });
+    const failureClass = passed ? "none"
+      : timedOut ? "timeout"
+      : result.error ? "python_runtime_unavailable"
+      : /ModuleNotFoundError|ImportError/.test(output) ? "module_import"
+      : /SyntaxError|IndentationError|TabError/.test(output) ? "syntax"
+      : /AssertionError/.test(output) ? "assertion"
+      : /TypeError/.test(output) ? "type_error"
+      : /FAILED \(/.test(output) ? "test_failure"
+      : "python_test_runner_failed";
+    suites.push({
+      root, test_file_count: testFiles.length, test_files: testFiles,
+      passed, exit_code: result.status, timed_out: timedOut,
+      runner_error: result.error && !timedOut ? String(result.error.code || "runner_error") : null,
+      test_total: total,
+      tests_failed: passed ? 0 : Math.max(1, failureCount),
+      tests_passed: passed ? total : Math.max(0, total - Math.max(1, failureCount)),
+      failure_class: failureClass,
+      failed_tests: failedTests,
+      failed_tests_truncated: Math.max(0, [...output.matchAll(/^(?:FAIL|ERROR): /gm)].length - failedTests.length),
+      ...(passed ? {} : { stdout_tail: stdout.slice(-3000), stderr_tail: stderr.slice(-3000) })
+    });
+  }
+  const testFiles = Object.values(discovered).flat().sort();
+  const total = suites.reduce((sum, suite) => sum + suite.test_total, 0);
+  return {
+    passed: suites.every(suite => suite.passed),
+    test_file_count: testFiles.length, test_files: testFiles,
+    test_suites: suites, test_total: total,
+    tests_passed: suites.reduce((sum, suite) => sum + suite.tests_passed, 0),
+    tests_failed: suites.reduce((sum, suite) => sum + suite.tests_failed, 0),
+    roots_checked: suites.map(suite => suite.root),
+    dependency_managed_suite: "ai-singer/tests (executed by ai-singer-test-suite.yml with pinned requirements)"
+  };
+}
+
 function runTests(baseSha) {
   const actualSha = checkedOutSha();
   if (actualSha && actualSha !== baseSha) throw new Error("checked_out_sha_mismatch");
-  // Discover every test under the allowlisted roots. Execute in bounded batches
-  // so large repositories are fully covered without exceeding OS argument limits.
+  // Discover every JavaScript test under the allowlisted roots and execute in
+  // bounded batches so large repositories stay below OS argument limits.
   const testFiles = SAFE_ROOTS.flatMap(root => walk(resolve(ROOT(), root)))
     .filter(path => /(?:^|\/)[^/]+\.test\.(?:mjs|js|cjs)$/.test(path))
     .sort();
@@ -182,15 +284,25 @@ function runTests(baseSha) {
     stdoutTail = (stdoutTail + String(result.stdout || "")).slice(-6000);
     stderrTail = (stderrTail + String(result.stderr || "")).slice(-3000);
   }
+  const python = runPythonTestSuites(baseSha);
+  const javascriptPassed = batches.every(batch => batch.passed);
   return {
-    passed: batches.every(batch => batch.passed),
-    exit_code: batches.every(batch => batch.passed) ? 0 : 1,
-    timed_out: batches.some(batch => batch.timed_out),
+    passed: javascriptPassed && python.passed,
+    exit_code: javascriptPassed && python.passed ? 0 : 1,
+    timed_out: batches.some(batch => batch.timed_out) || python.test_suites.some(suite => suite.timed_out),
     test_file_count: relativeFiles.length,
     test_files: relativeFiles,
     test_batches: batches,
     stdout_tail: stdoutTail,
-    stderr_tail: stderrTail
+    stderr_tail: stderrTail,
+    python_test_file_count: python.test_file_count,
+    python_test_files: python.test_files,
+    python_test_suites: python.test_suites,
+    python_test_total: python.test_total,
+    python_tests_passed: python.tests_passed,
+    python_tests_failed: python.tests_failed,
+    python_test_roots_checked: python.roots_checked,
+    python_dependency_managed_suite: python.dependency_managed_suite
   };
 }
 export function executeGithubNativeTask(task) {

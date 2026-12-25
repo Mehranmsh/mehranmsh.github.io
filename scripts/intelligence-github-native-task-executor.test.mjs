@@ -666,3 +666,40 @@ test("diagnostic inspection verifies protected recovery-target missing relative 
   assert.equal(result.evidence.verification.checks[0].missingSpecifier, "./missing-recovery.mjs");
   assert.equal(result.evidence.verification.checks[0].findingCode, "protected_relative_import_target_missing");
 }));
+
+test("repository test mission includes first-party Python contract suites with exact failure paths", () => isolated(() => {
+  mkdirSync("ai-singer", { recursive: true });
+  mkdirSync("engine", { recursive: true });
+  writeFileSync("scripts/sample.test.mjs",
+    'import test from "node:test"; test("node smoke", () => {});\n');
+  writeFileSync("ai-singer/test_contract.py",
+    "import unittest\nclass ContractTests(unittest.TestCase):\n    def test_contract(self): self.assertTrue(True)\n");
+  writeFileSync("engine/test_engine.py",
+    "import unittest\nclass EngineTests(unittest.TestCase):\n    def test_engine(self): self.assertEqual(2 + 2, 4)\n");
+  writeFileSync("scripts/test_script.py",
+    "import unittest\nclass ScriptTests(unittest.TestCase):\n    def test_script(self): self.assertTrue(True)\n");
+  const task = makeTask({ action_type: "run_repository_tests", payload: { baseSha: sha } });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true, JSON.stringify(result.evidence));
+  assert.equal(result.evidence.python_test_file_count, 3);
+  assert.deepEqual(result.evidence.python_test_roots_checked, ["ai-singer", "engine", "scripts"]);
+  assert.equal(result.evidence.python_test_suites.length, 3);
+  assert.equal(result.evidence.python_test_suites.every(suite => suite.passed), true);
+  assert.equal(result.evidence.python_tests_failed, 0);
+}));
+
+test("repository test mission marks Python failures as failed and reports the exact test file", () => isolated(() => {
+  mkdirSync("engine", { recursive: true });
+  writeFileSync("scripts/sample.test.mjs",
+    'import test from "node:test"; test("node smoke", () => {});\n');
+  writeFileSync("engine/test_broken.py",
+    "import unittest\nclass BrokenTests(unittest.TestCase):\n    def test_failure(self): self.assertEqual(1, 2)\n");
+  const task = makeTask({ action_type: "run_repository_tests", payload: { baseSha: sha } });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, false);
+  const suite = result.evidence.python_test_suites.find(item => item.root === "engine");
+  assert.equal(suite.passed, false);
+  assert.equal(suite.failure_class, "assertion");
+  assert.ok(suite.failed_tests.some(item => item.test_file === "engine/test_broken.py"));
+  assert.equal(result.evidence.python_tests_failed, 1);
+}));
