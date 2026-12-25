@@ -209,6 +209,19 @@ jobs:
           echo "## Stale native task reconciliation" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/stale-native-task-reconciliation.json" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Enqueue one full repository test mission for this immutable SHA
+        id: enqueue_repository_tests
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE' | tee "$RUNNER_TEMP/repository-test-mission.json"
+          import { enqueueRepositoryTestMission } from "./scripts/intelligence-github-native-queue.mjs";
+          const baseSha = process.env.GITHUB_SHA || "";
+          const result = enqueueRepositoryTestMission({ baseSha });
+          process.stdout.write(JSON.stringify({ baseSha, ...result }, null, 2) + "\n");
+          NODE
+          echo "## Full repository test mission" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/repository-test-mission.json" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Enqueue one eligible self-evolution test mission
         id: enqueue_self_evolution
         run: |

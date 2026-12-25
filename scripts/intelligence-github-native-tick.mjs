@@ -2600,7 +2600,8 @@ export function runGithubNativeIntelligenceTick(options = {}) {
               testTotal: Number.isSafeInteger(testEvidence.summary?.total) ? testEvidence.summary.total : 0,
               failureClass: testEvidence.failureClass || "test_evidence_invalid",
               failedTests: Array.isArray(testEvidence.failedTests) ? testEvidence.failedTests.slice(0, 8) : [],
-              failedTestsTruncated: Number.isSafeInteger(testEvidence.failedTestsTruncated) ? testEvidence.failedTestsTruncated : 0
+              failedTestsTruncated: Number.isSafeInteger(testEvidence.failedTestsTruncated) ? testEvidence.failedTestsTruncated : 0,
+              failureDetails: Array.isArray(testEvidence.failureDetails) ? testEvidence.failureDetails.slice(0, 8) : []
             }
           };
         }

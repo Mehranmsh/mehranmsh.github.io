@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { enqueueGithubNativeMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding, listGithubNativeMissions, GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_COMPLETED_DIR } from "./intelligence-github-native-queue.mjs";
+import { enqueueGithubNativeMission, enqueueRepositoryTestMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding, listGithubNativeMissions, GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_COMPLETED_DIR } from "./intelligence-github-native-queue.mjs";
 import { readdirSync } from "node:fs";
 import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 
@@ -1150,4 +1150,32 @@ test("same-SHA verified scanner-limit findings in recovery targets are not block
   assert.equal(result.mission.scope.patch_target_path, targetPath);
   assert.equal(result.mission.ai_required, true);
   assert.match(result.mission.objective, /queue_scan_limit_exceeded/);
+});
+
+
+test("enqueues one full repository test mission per immutable SHA and prioritizes it", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-repository-test-mission-"));
+  try {
+    process.chdir(root);
+    const baseSha = "a".repeat(40);
+    const first = enqueueRepositoryTestMission({ baseSha });
+    assert.equal(first.created, true);
+    assert.equal(first.status, "queued");
+    const duplicate = enqueueRepositoryTestMission({ baseSha });
+    assert.equal(duplicate.created, false);
+    assert.equal(duplicate.missionId, first.missionId);
+    enqueueGithubNativeMission({
+      id: "ordinary-diagnostic", mode: "read_only_diagnostic",
+      scope: { allowed_actions: ["inspect_repository"] }
+    });
+    const claimed = claimNextGithubNativeMission();
+    assert.equal(claimed.mission.id, first.missionId);
+    assert.deepEqual(claimed.mission.scope.allowed_actions, ["run_repository_tests"]);
+    const nextSha = "b".repeat(40);
+    assert.equal(enqueueRepositoryTestMission({ baseSha: nextSha }).created, true);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
 });
