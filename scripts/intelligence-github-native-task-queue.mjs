@@ -22,7 +22,7 @@ export const TASK_ACTIONS = Object.freeze([
 ]);
 const SHA = /^[a-f0-9]{40}$/;
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,95}$/;
-const PATH = /^(?:(?:scripts|src|tests|pages|components|modules|social|nexus|ai|music-studio|studio|assets\/(?:js|css)|public\/(?:js|css))\/[A-Za-z0-9._/-]{1,180}|(?:index|social|nexus|ai|services|music-studio)\.html)$/i;
+const PATH = /^(?:(?:scripts|src|tests|pages|components|modules|social|nexus|ai|music-studio|studio|assets\/(?:js|css)|public\/(?:js|css))\/[A-Za-z0-9._/-]{1,180}|(?:ai-singer|engine)\/[A-Za-z0-9._/-]{1,180}\.py|(?:index|social|nexus|ai|services|music-studio)\.html)$/i;
 
 function dir(status) { return join(TASK_ROOT, status); }
 function ensureDirs() { for (const status of TASK_STATUSES) mkdirSync(dir(status), { recursive: true }); }
@@ -193,15 +193,16 @@ function validatePayload(actionType, payload) {
         (!payload.diagnostic.failureCodes?.some(code =>
            ["isolated_test_authoring_failed", "isolated_repair_tests_failed"].includes(code)) ||
          typeof payload.diagnostic.testTargetPath !== "string" ||
-         !/^scripts\/[A-Za-z0-9_./-]{1,180}\.test\.(?:mjs|js)$/.test(payload.diagnostic.testTargetPath) ||
+         !/^(?:scripts\/[A-Za-z0-9_./-]{1,180}\.test\.(?:mjs|js)|(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py)$/.test(payload.diagnostic.testTargetPath) ||
          (payload.diagnostic.sourceTargetPath === undefined &&
           (payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.testTargetPath)))) return "invalid_exact_test_target_path";
     if (payload.diagnostic.sourceTargetPath !== undefined &&
         (!payload.diagnostic.failureCodes?.some(code =>
            ["isolated_test_authoring_failed", "isolated_repair_tests_failed"].includes(code)) ||
          typeof payload.diagnostic.sourceTargetPath !== "string" ||
-         !/^scripts\/[A-Za-z0-9_./-]{1,180}\.(?:mjs|js|cjs)$/.test(payload.diagnostic.sourceTargetPath) ||
+         !/^(?:scripts\/[A-Za-z0-9_./-]{1,180}\.(?:mjs|js|cjs|py)|(?:ai-singer|engine)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.py)$/.test(payload.diagnostic.sourceTargetPath) ||
          /\.test\.(?:mjs|js|cjs)$/.test(payload.diagnostic.sourceTargetPath) ||
+         /(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(payload.diagnostic.sourceTargetPath) ||
          payload.paths.length !== 1 ||
          (payload.diagnostic.failureCodes.includes("isolated_repair_tests_failed")
            ? payload.paths[0] !== payload.diagnostic.testTargetPath

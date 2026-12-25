@@ -4,8 +4,9 @@
  */
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync, lstatSync, realpathSync, existsSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { runGithubNativePythonTestSuites } from "./intelligence-github-native-python-test-runner.mjs";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
 import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 import { inspectPythonAbsoluteImports, inspectPythonDynamicImports, inspectPythonRelativeImports, extractInlineHtmlScripts, extractExternalHtmlScripts, extractHtmlMediaReferences, extractCssAssetReferences, extractInlineHtmlStyles, inspectHtmlSemanticInventory } from "./intelligence-github-native-tick.mjs";
@@ -20,9 +21,6 @@ function checkedOutSha() {
   return result.status === 0 ? result.stdout.trim() : (process.env.GITHUB_SHA || "");
 }
 const SAFE_ROOTS = ["scripts", "src", "tests"];
-// Python static-contract suites live at these roots. The dependency-heavy
-// ai-singer/tests suite remains in its dedicated workflow with pinned requirements.
-const PYTHON_TEST_ROOTS = ["ai-singer", "engine", "scripts"];
 const SAFE_UI_PREFIXES = [
   "pages/", "components/", "modules/", "social/", "nexus/", "ai/",
   "music-studio/", "studio/", "assets/js/", "assets/css/", "public/js/", "public/css/"
@@ -50,7 +48,9 @@ function safeFile(path) {
   const isCorePath = SAFE_ROOTS.some(name => normalized === name || normalized.startsWith(name + "/"));
   const isUiPath = SAFE_UI_PREFIXES.some(prefix => normalized.startsWith(prefix));
   const isRootHtml = SAFE_ROOT_HTML_FILES.has(normalized);
-  if (!isCorePath && !isUiPath && !isRootHtml) throw new Error("path_outside_allowlist");
+  const isPythonProjectPath = /^(?:ai-singer|engine)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.py$/.test(normalized) &&
+    isAllowedInspectionPath(normalized);
+  if (!isCorePath && !isUiPath && !isRootHtml && !isPythonProjectPath) throw new Error("path_outside_allowlist");
 
   const repositoryRoot = realpathSync(ROOT());
   const full = resolve(repositoryRoot, normalized);
@@ -119,138 +119,69 @@ function qualityCheck() {
 }
 function verifyExactTestTarget(testTargetPath, paths, baseSha) {
   if (checkedOutSha() && checkedOutSha() !== baseSha) return { status: "inconclusive", reason: "checked_out_sha_mismatch", checks: [] };
+  const isNodeTest = typeof testTargetPath === "string" && /^scripts\/.+\.test\.(?:mjs|js)$/.test(testTargetPath);
+  const isPythonTest = typeof testTargetPath === "string" &&
+    /^(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py$/.test(testTargetPath);
   if (typeof testTargetPath !== "string" || !isAllowedTestAuthoringTarget(testTargetPath) ||
-      !/^scripts\/.+\.test\.(?:mjs|js)$/.test(testTargetPath) ||
+      (!isNodeTest && !isPythonTest) ||
       !Array.isArray(paths) || paths.length !== 1 || paths[0] !== testTargetPath) {
     return { status: "inconclusive", reason: "exact_test_target_missing_or_not_allowlisted", checks: [] };
   }
   let fullPath;
   try { fullPath = safeFile(testTargetPath); }
   catch (error) { return { status: "inconclusive", reason: error?.message || "unsafe_test_target", checks: [] }; }
-  const result = spawnSync(process.execPath, ["--test", fullPath], {
-    cwd: ROOT(), encoding: "utf8", timeout: 60_000, maxBuffer: 256 * 1024,
-    env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
-  });
-  const output = String(result.stdout || "") + "\n" + String(result.stderr || "");
-  const number = pattern => { const match = output.match(pattern); return match ? Number(match[1]) : null; };
-  // Node 20 TAP and newer Node spec reporters use different summary prefixes.
-  const summary = label => new RegExp("^(?:#|ℹ) " + label + " (\\d+)$", "m");
-  const total = number(summary("tests")), passed = number(summary("pass")), failed = number(summary("fail"));
-  const timedOut = result.error?.code === "ETIMEDOUT", spawnFailed = Boolean(result.error && !timedOut);
-  const failureClass = /does not provide an export named|has no exported member|not exported by/i.test(output) ? "module_export_mismatch"
-    : /ERR_MODULE_NOT_FOUND|Cannot find module|Cannot resolve package/i.test(output) ? "module_resolution"
-    : /SyntaxError|ERR_PARSE/i.test(output) ? "syntax"
-    : /ReferenceError:\s*(?:describe|it|test|expect)\s+is not defined/i.test(output) ? "test_framework_import_missing"
-    : /AssertionError|ERR_ASSERTION/i.test(output) ? "assertion"
-    : /TypeError/i.test(output) ? "type_error"
-    : /ReferenceError/i.test(output) ? "reference_error"
-    : timedOut ? "timeout" : failed > 0 ? "test_failure_unclassified" : "none";
-  const check = { path: testTargetPath, exitCode: Number.isInteger(result.status) ? result.status : null,
-    timedOut, total, passed, failed, failureClass,
-    runnerError: timedOut ? "timeout" : spawnFailed ? "runner_error" : null };
-  const status = result.status === 0 && !result.error ? "not_reproduced"
-    : !timedOut && !spawnFailed && result.status === 1 && total > 0 && failed > 0 ? "test_failure_reproduced" : "inconclusive";
-  return { status, checks: [check], ...(status === "inconclusive" ? {
-    reason: timedOut ? "exact_test_timeout" : spawnFailed ? "exact_test_runner_error" : "test_failure_not_proven_by_tap_summary"
-  } : {}) };
-}
-function discoverPythonTestFiles() {
-  const byRoot = {};
-  for (const root of PYTHON_TEST_ROOTS) {
-    const directory = resolve(ROOT(), root);
-    let entries;
-    try {
-      const info = lstatSync(directory);
-      if (!info.isDirectory() || info.isSymbolicLink()) continue;
-      entries = readdirSync(directory, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    byRoot[root] = entries
-      .filter(entry => entry.isFile() && /^test_[A-Za-z0-9_]+\.py$/.test(entry.name))
-      .map(entry => root + "/" + entry.name)
-      .sort();
-  }
-  return byRoot;
-}
-
-function runPythonTestSuites(baseSha) {
-  const actualSha = checkedOutSha();
-  if (actualSha && actualSha !== baseSha) throw new Error("checked_out_sha_mismatch");
-  const discovered = discoverPythonTestFiles();
-  const suites = [];
-  for (const root of PYTHON_TEST_ROOTS) {
-    const testFiles = discovered[root] || [];
-    if (!testFiles.length) continue;
-    const result = spawnSync("python3", [
-      "-m", "unittest", "discover", "-s", root, "-p", "test_*.py", "-v"
-    ], {
-      cwd: ROOT(), encoding: "utf8", timeout: 4 * 60 * 1000,
-      maxBuffer: 2 * 1024 * 1024,
-      env: {
-        PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test",
-        PYTHONPATH: resolve(ROOT(), root),
-        PYTHONDONTWRITEBYTECODE: "1", PYTHONHASHSEED: "0", PYTHONNOUSERSITE: "1"
-      }
-    });
-    const stdout = String(result.stdout || "");
-    const stderr = String(result.stderr || result.error?.message || "");
-    const output = stdout + "\n" + stderr;
-    const timedOut = result.error?.code === "ETIMEDOUT";
-    const passed = result.status === 0 && !result.error;
-    const totalMatch = output.match(/^Ran (\d+) tests? in /m);
-    const total = totalMatch ? Number(totalMatch[1]) : 0;
-    const summaryMatch = output.match(/^FAILED \(([^)]*)\)$/m);
-    const failureCount = summaryMatch
-      ? [...summaryMatch[1].matchAll(/(?:failures|errors)=(\d+)/g)]
-          .reduce((sum, match) => sum + Number(match[1]), 0)
-      : 0;
-    const failedTests = [...output.matchAll(/^(?:FAIL|ERROR): (.+?) \(([^)]+)\)$/gm)]
-      .slice(0, 20)
-      .map(match => {
-        const failedModule = match[2].includes("unittest.loader._FailedTest.")
-          ? match[2].split("unittest.loader._FailedTest.")[1].split(".")[0]
-          : match[2].split(".")[0];
-        return {
-          test_id: match[2],
-          test_file: /^[A-Za-z_][A-Za-z0-9_]*$/.test(failedModule)
-            ? root + "/" + failedModule + ".py" : null,
-          outcome: match[0].startsWith("ERROR:") ? "error" : "failure"
-        };
+  const result = isPythonTest
+    ? spawnSync("python3", ["-m", "unittest", "discover", "-s", dirname(testTargetPath), "-p", basename(testTargetPath), "-v"], {
+        cwd: ROOT(), encoding: "utf8", timeout: 60_000, maxBuffer: 256 * 1024,
+        env: {
+          PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test",
+          PYTHONPATH: resolve(ROOT(), dirname(testTargetPath)),
+          PYTHONDONTWRITEBYTECODE: "1", PYTHONHASHSEED: "0", PYTHONNOUSERSITE: "1"
+        }
+      })
+    : spawnSync(process.execPath, ["--test", fullPath], {
+        cwd: ROOT(), encoding: "utf8", timeout: 60_000, maxBuffer: 256 * 1024,
+        env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
       });
-    const failureClass = passed ? "none"
-      : timedOut ? "timeout"
-      : result.error ? "python_runtime_unavailable"
-      : /ModuleNotFoundError|ImportError/.test(output) ? "module_import"
+  const output = String(result.stdout || "") + "\n" + String(result.stderr || "");
+  const timedOut = result.error?.code === "ETIMEDOUT", spawnFailed = Boolean(result.error && !timedOut);
+  let total, passed, failed;
+  if (isPythonTest) {
+    const totalMatch = output.match(/^Ran (\d+) tests? in /m);
+    total = totalMatch ? Number(totalMatch[1]) : null;
+    const summaryMatch = output.match(/^FAILED \(([^)]*)\)$/m);
+    failed = summaryMatch
+      ? [...summaryMatch[1].matchAll(/(?:failures|errors)=(\d+)/g)].reduce((sum, match) => sum + Number(match[1]), 0)
+      : 0;
+    if (result.status !== 0 && total !== null) failed = Math.max(1, failed);
+    passed = total === null ? null : Math.max(0, total - failed);
+  } else {
+    const number = pattern => { const match = output.match(pattern); return match ? Number(match[1]) : null; };
+    const summary = label => new RegExp("^(?:#|ℹ) " + label + " (\\d+)$", "m");
+    total = number(summary("tests")); passed = number(summary("pass")); failed = number(summary("fail"));
+  }
+  const failureClass = isPythonTest
+    ? /ModuleNotFoundError|ImportError/.test(output) ? "module_import"
       : /SyntaxError|IndentationError|TabError/.test(output) ? "syntax"
       : /AssertionError/.test(output) ? "assertion"
       : /TypeError/.test(output) ? "type_error"
-      : /FAILED \(/.test(output) ? "test_failure"
-      : "python_test_runner_failed";
-    suites.push({
-      root, test_file_count: testFiles.length, test_files: testFiles,
-      passed, exit_code: result.status, timed_out: timedOut,
-      runner_error: result.error && !timedOut ? String(result.error.code || "runner_error") : null,
-      test_total: total,
-      tests_failed: passed ? 0 : Math.max(1, failureCount),
-      tests_passed: passed ? total : Math.max(0, total - Math.max(1, failureCount)),
-      failure_class: failureClass,
-      failed_tests: failedTests,
-      failed_tests_truncated: Math.max(0, [...output.matchAll(/^(?:FAIL|ERROR): /gm)].length - failedTests.length),
-      ...(passed ? {} : { stdout_tail: stdout.slice(-3000), stderr_tail: stderr.slice(-3000) })
-    });
-  }
-  const testFiles = Object.values(discovered).flat().sort();
-  const total = suites.reduce((sum, suite) => sum + suite.test_total, 0);
-  return {
-    passed: suites.every(suite => suite.passed),
-    test_file_count: testFiles.length, test_files: testFiles,
-    test_suites: suites, test_total: total,
-    tests_passed: suites.reduce((sum, suite) => sum + suite.tests_passed, 0),
-    tests_failed: suites.reduce((sum, suite) => sum + suite.tests_failed, 0),
-    roots_checked: suites.map(suite => suite.root),
-    dependency_managed_suite: "ai-singer/tests (executed by ai-singer-test-suite.yml with pinned requirements)"
-  };
+      : timedOut ? "timeout" : failed > 0 ? "test_failure_unclassified" : "none"
+    : /does not provide an export named|has no exported member|not exported by/i.test(output) ? "module_export_mismatch"
+      : /ERR_MODULE_NOT_FOUND|Cannot find module|Cannot resolve package/i.test(output) ? "module_resolution"
+      : /SyntaxError|ERR_PARSE/i.test(output) ? "syntax"
+      : /ReferenceError:\s*(?:describe|it|test|expect)\s+is not defined/i.test(output) ? "test_framework_import_missing"
+      : /AssertionError|ERR_ASSERTION/i.test(output) ? "assertion"
+      : /TypeError/i.test(output) ? "type_error"
+      : /ReferenceError/i.test(output) ? "reference_error"
+      : timedOut ? "timeout" : failed > 0 ? "test_failure_unclassified" : "none";
+  const check = { path: testTargetPath, exitCode: Number.isInteger(result.status) ? result.status : null,
+    timedOut, total, passed, failed, failureClass,
+    runnerError: timedOut ? "timeout" : spawnFailed ? "runner_error" : null };
+  const status = result.status === 0 && !result.error && total > 0 ? "not_reproduced"
+    : !timedOut && !spawnFailed && result.status === 1 && total > 0 && failed > 0 ? "test_failure_reproduced" : "inconclusive";
+  return { status, checks: [check], ...(status === "inconclusive" ? {
+    reason: timedOut ? "exact_test_timeout" : spawnFailed ? "exact_test_runner_error" : "test_failure_not_proven_by_runner_summary"
+  } : {}) };
 }
 
 function runTests(baseSha) {
@@ -284,7 +215,7 @@ function runTests(baseSha) {
     stdoutTail = (stdoutTail + String(result.stdout || "")).slice(-6000);
     stderrTail = (stderrTail + String(result.stderr || "")).slice(-3000);
   }
-  const python = runPythonTestSuites(baseSha);
+  const python = runGithubNativePythonTestSuites(baseSha);
   const javascriptPassed = batches.every(batch => batch.passed);
   return {
     passed: javascriptPassed && python.passed,

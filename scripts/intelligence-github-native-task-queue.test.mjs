@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { executeGithubNativeTask } from "./intelligence-github-native-task-executor.mjs";
 import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -608,4 +609,75 @@ test("invalid-task retirement preserves queued work when a malformed lease-path 
   assert.equal(existsSync(queuedPath), true);
   assert.equal(existsSync("intelligence/github-native/tasks/failed/task-001.json"), false);
   assert.equal(readFileSync(leasePath, "utf8"), "{malformed");
+}));
+
+test("diagnostic queue accepts exact allowlisted Python test and source paths", () => {
+  const sourceTask = createGithubNativeTask({
+    id: "python-test-source", idempotency_key: "python-test-source-idem",
+    title: "Inspect Python test failure", objective: "Inspect the exact Python source paired with a failing contract test.",
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["ai-singer/dataset_audit.py"], diagnostic: {
+      rootCauseKey: "python_test_authoring", findingCodes: ["recent_github_native_mission_failure"],
+      failureCodes: ["isolated_test_authoring_failed"], severity: "medium",
+      testTargetPath: "ai-singer/test_dataset_audit.py",
+      sourceTargetPath: "ai-singer/dataset_audit.py", digest: "b".repeat(64)
+    }},
+    base_sha: sha
+  });
+  assert.equal(validateGithubNativeTask(sourceTask).valid, true);
+  const exactTestTask = createGithubNativeTask({
+    id: "python-exact-test", idempotency_key: "python-exact-test-idem",
+    title: "Reproduce Python test failure", objective: "Run the exact allowlisted Python test against the same source revision.",
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["ai-singer/test_dataset_audit.py"], diagnostic: {
+      rootCauseKey: "python_test_reproduction", findingCodes: ["recent_github_native_mission_failure"],
+      failureCodes: ["isolated_repair_tests_failed"], severity: "medium",
+      testTargetPath: "ai-singer/test_dataset_audit.py", digest: "c".repeat(64)
+    }},
+    base_sha: sha
+  });
+  assert.equal(validateGithubNativeTask(exactTestTask).valid, true);
+});
+
+test("Python diagnostic tasks validate exact paths and reproduce one same-SHA unittest", () => isolated(() => {
+  const previousSha = process.env.GITHUB_SHA;
+  process.env.GITHUB_SHA = sha;
+  try {
+    mkdirSync("ai-singer", { recursive: true });
+    writeFileSync("ai-singer/test_contract.py",
+      "import unittest\nclass ContractTests(unittest.TestCase):\n    def test_contract(self): self.assertTrue(True)\n");
+    const sourceTask = createGithubNativeTask({
+      id: "python-test-source", idempotency_key: "python-test-source-idem",
+      title: "Inspect Python test failure", objective: "Inspect the exact Python source paired with a failing contract test.",
+      action_type: "diagnostic_finding_inspection",
+      payload: { paths: ["ai-singer/dataset_audit.py"], diagnostic: {
+        rootCauseKey: "python_test_authoring", findingCodes: ["recent_github_native_mission_failure"],
+        failureCodes: ["isolated_test_authoring_failed"], severity: "medium",
+        testTargetPath: "ai-singer/test_dataset_audit.py",
+        sourceTargetPath: "ai-singer/dataset_audit.py", digest: "b".repeat(64)
+      }},
+      base_sha: sha
+    });
+    assert.equal(validateGithubNativeTask(sourceTask).valid, true);
+    const exactTestTask = createGithubNativeTask({
+      id: "python-exact-test", idempotency_key: "python-exact-test-idem",
+      title: "Reproduce Python test failure", objective: "Run the exact allowlisted Python test against the same source revision.",
+      action_type: "diagnostic_finding_inspection",
+      payload: { paths: ["ai-singer/test_contract.py"], diagnostic: {
+        rootCauseKey: "python_test_reproduction", findingCodes: ["recent_github_native_mission_failure"],
+        failureCodes: ["isolated_repair_tests_failed"], severity: "medium",
+        testTargetPath: "ai-singer/test_contract.py", digest: "c".repeat(64)
+      }},
+      base_sha: sha
+    });
+    assert.equal(validateGithubNativeTask(exactTestTask).valid, true);
+    const result = executeGithubNativeTask(exactTestTask);
+    assert.equal(result.success, true);
+    assert.equal(result.evidence.verification.status, "not_reproduced");
+    assert.equal(result.evidence.verification.checks[0].path, "ai-singer/test_contract.py");
+    assert.equal(result.evidence.verification.checks[0].total, 1);
+  } finally {
+    if (previousSha === undefined) delete process.env.GITHUB_SHA;
+    else process.env.GITHUB_SHA = previousSha;
+  }
 }));
