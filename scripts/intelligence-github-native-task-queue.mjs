@@ -53,9 +53,12 @@ function scanTaskFiles(status) {
       const stat = lstatSync(path);
       if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("task_record_not_regular_file");
       const record = readJson(path);
+      // Keep parseable records visible to the claimant even when their
+      // envelope or directory status is invalid. The claimant owns safe
+      // retirement/recovery; hiding them here can strand terminal collisions.
       const validation = validateGithubNativeTask(record);
-      if (!validation.valid) throw new Error(validation.reason);
-      if (record.status !== status) throw new Error("task_status_directory_mismatch");
+      if (!validation.valid) errors.push({ status, name, reason: validation.reason });
+      if (record.status !== status) errors.push({ status, name, reason: "task_status_directory_mismatch" });
       paths.push(path);
     } catch (error) {
       errors.push({ status, name, reason: String(error?.message || error).slice(0, 160) });
@@ -157,7 +160,7 @@ function validatePayload(actionType, payload) {
     if (deterministicFinding && payload.diagnostic.severity !== "medium") return "invalid_deterministic_finding_severity";
     const genericFinding = payload.diagnostic.findingCodes.length === 1 &&
       typeof payload.diagnostic.targetPath === "string" &&
-      !syntaxFinding && !jsonFinding && !importFinding && !deterministicFinding &&
+      !genericBatchFinding && !syntaxFinding && !jsonFinding && !importFinding && !deterministicFinding &&
       !htmlCssFinding && !htmlControlFinding &&
       typeof payload.diagnostic.findingCodes[0] === "string" &&
       /^[a-z0-9_:-]{1,100}$/.test(payload.diagnostic.findingCodes[0]) &&
