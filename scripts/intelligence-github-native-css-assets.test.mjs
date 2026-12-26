@@ -56,7 +56,7 @@ test("CSS syntax scanner detects unbalanced delimiters and unterminated lexical 
   assert.equal(checkCssSourceSyntax("a { color: red; }}").detail, "unmatched_closing_brace");
   assert.equal(checkCssSourceSyntax('a { content: "unterminated; }').detail, "unterminated_string");
   assert.equal(checkCssSourceSyntax("/* unterminated").detail, "unterminated_comment");
-  assert.equal(checkCssSourceSyntax("a { width: calc(100% - 2px; }").detail, "unclosed_parenthesis");
+  assert.equal(checkCssSourceSyntax("a { width: calc(100% - 2px;").detail, "unclosed_parenthesis");
 });
 
 test("repository CSS syntax scan isolates unreadable files and checks every stylesheet", () => {
