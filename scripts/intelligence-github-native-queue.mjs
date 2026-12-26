@@ -197,6 +197,22 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   const effectiveFindingCode = item => typeof item?.failureCode === "string" ? item.failureCode : item?.code;
   const repairability = summarizeGithubNativeRepairability(actionable, classificationOptions);
   const single = actionable.length === 1 ? actionable[0] : null;
+  const verifiedGenericTargets = Array.isArray(diagnosticVerification?.targets)
+    ? diagnosticVerification.targets : [];
+  const genericBatchCode = diagnosticVerification?.finding_code;
+  const genericBatchFindings = diagnosticVerification?.status === "confirmed" &&
+    diagnosticVerification?.verification_method === "same_sha_source_identity" &&
+    verifiedGenericTargets.length >= 2 && verifiedGenericTargets.length <= 6 &&
+    verifiedGenericTargets.every(target => target?.finding_code === genericBatchCode &&
+      typeof target?.target_path === "string")
+    ? verifiedGenericTargets.map(target => actionable.find(item =>
+        effectiveFindingCode(item) === genericBatchCode && item.targetPath === target.target_path &&
+        classifyGithubNativeFinding(item, classificationOptions).lane === "generic_ai_assisted"))
+    : [];
+  const genericBatchValid = genericBatchFindings.length === verifiedGenericTargets.length &&
+    genericBatchFindings.every(Boolean) &&
+    new Set(genericBatchFindings.map(item => item.targetPath)).size === genericBatchFindings.length;
+  const selectedGenericBatch = genericBatchValid ? genericBatchFindings : [];
   const ruleByCode = {
     standalone_debugger_statement: "remove-standalone-debugger-v1",
     single_trailing_whitespace_line: "trim-single-line-trailing-whitespace-v1",
@@ -216,7 +232,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   // unrelated issues. Prefer deterministic work (zero AI quota), then select
   // exactly one allowlisted AI-assisted finding. Homogeneous deterministic
   // batches retain their existing all-or-nothing path.
-  const selected = batchRuleId ? null : (single ||
+  const selected = batchRuleId ? null : (selectedGenericBatch[0] || single ||
     actionable.find(item => classifyGithubNativeFinding(item, classificationOptions).lane === "deterministic") ||
     actionable.find(item => classifyGithubNativeFinding(item, classificationOptions).lane === "ai_assisted") ||
     actionable.find(item => classifyGithubNativeFinding(item, classificationOptions).lane === "generic_ai_assisted") ||
@@ -252,7 +268,8 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         /\.css$/i.test(String(selected?.referencedTargetPath || "")));
   const createFileTarget = createFileEvidenceValid ? selected.referencedTargetPath : null;
   const repairTargetPaths = batchRuleId ? actionable.map(item => item.targetPath).sort() :
-    (deterministicTarget ? [deterministicTarget] : (aiTarget ? [aiTarget] : (createFileTarget ? [createFileTarget] : [])));
+    (selectedGenericBatch.length > 1 ? selectedGenericBatch.map(item => item.targetPath).sort() :
+      (deterministicTarget ? [deterministicTarget] : (aiTarget ? [aiTarget] : (createFileTarget ? [createFileTarget] : []))));
   const repairTarget = repairTargetPaths[0] || null;
   const repairable = repairTargetPaths.length > 0 &&
     /^[a-f0-9]{40}$/.test(String(baseSha || ""));
@@ -272,7 +289,11 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         ". Preserve the owner HTML unchanged and implement the required entry point; do not create a placeholder.").slice(0, 780);
   } else if (aiTarget) {
     const specifier = String(selected.missingSpecifier || "").replace(/[^a-zA-Z0-9._/@+-]/g, "").slice(0, 120);
-    if (classification?.lane === "generic_ai_assisted" || classification?.lane === "control_plane_recovery") {
+    if (selectedGenericBatch.length > 1) {
+      repairObjective = ("Investigate and repair the same independently confirmed finding " +
+        selectedCode + " across these exact source files: " + repairTargetPaths.join(", ") +
+        ". Preserve unrelated behavior in every file, make the smallest safe change per file, and add or update focused regression tests.").slice(0, 780);
+    } else if (classification?.lane === "generic_ai_assisted" || classification?.lane === "control_plane_recovery") {
       repairObjective = ("Investigate and repair the independently confirmed repository finding " +
         selectedCode + " in " + aiTarget + ". Root cause evidence: " +
         String(selected.detail || selected.evidenceSummary || "See verified diagnostic evidence.") +
@@ -320,9 +341,11 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
 
   // Keep the selected repair finding inside the bounded mission evidence even
   // when earlier, non-repairable findings precede it in the diagnostic list.
-  const missionFindingItems = selected
-    ? [selected, ...actionable.filter(item => item !== selected).slice(0, 4)]
-    : actionable.slice(0, batchRuleId ? 240 : 5);
+  const missionFindingItems = selectedGenericBatch.length > 1
+    ? [...selectedGenericBatch, ...actionable.filter(item => !selectedGenericBatch.includes(item)).slice(0, 4)]
+    : selected
+      ? [selected, ...actionable.filter(item => item !== selected).slice(0, 4)]
+      : actionable.slice(0, batchRuleId ? 240 : 5);
 
   const mission = {
     schema_version: 1,
@@ -349,7 +372,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
       ...(repairable ? {
         ...(classification?.lane === "control_plane_recovery" ? { patch_lane: "control_plane_recovery" } : {}),
         ...(repairTargetPaths.length > 1
-        ? { patch_target_paths: repairTargetPaths, deterministic_rule_id: batchRuleId }
+        ? { patch_target_paths: repairTargetPaths, ...(batchRuleId ? { deterministic_rule_id: batchRuleId } : {}) }
         : {
             patch_target_path: repairTarget,
             ...(deterministicTarget && ruleByCode[selectedCode]

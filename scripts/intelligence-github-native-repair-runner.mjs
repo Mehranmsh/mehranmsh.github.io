@@ -387,7 +387,7 @@ export function isBoundedGithubNativeRepairMission(mission) {
     (targetPaths.length === 1 || typeof mission.scope?.deterministic_rule_id === "string" ||
       (mission.ai_required === true && mission.scope?.ai_patch_allowed === true &&
        verifiedTargets.every(target => target?.rule_id === undefined &&
-         aiVerifiedFindingCodes.has(target?.finding_code)))));
+         (aiVerifiedFindingCodes.has(target?.finding_code) || isVerifiedGenericAiFinding(target))))));
 }
 
 export function assertNoSymlinkPathComponents(root, relativePath, { allowMissingLeaf = false } = {}) {

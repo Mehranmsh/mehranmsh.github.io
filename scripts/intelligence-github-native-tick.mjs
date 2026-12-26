@@ -2414,35 +2414,38 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       "repository_json_invalid", "python_relative_import_target_missing",
       "python_absolute_import_target_missing", "relative_import_target_missing"
     ]);
-    const targetPath = targetPaths.length === 1 ? targetPaths[0] : null;
-    const recoveryTarget = typeof targetPath === "string" && isAllowedControlPlaneRecoveryTarget(targetPath);
-    if (knownSpecializedCodes.has(code) || typeof targetPath !== "string" ||
-        (!isAllowedAIPatchTarget(targetPath) && !recoveryTarget) || (!isAllowedDiagnosticSourcePath(targetPath) && !recoveryTarget) ||
-        targetPath.split("/").some(part => !part || part === "." || part === "..")) return null;
-    const finding = findings.find(item =>
+    const recoveryTarget = targetPaths.length === 1 && isAllowedControlPlaneRecoveryTarget(targetPaths[0]);
+    if (knownSpecializedCodes.has(code) || targetPaths.length < 1 || targetPaths.length > 6 ||
+        new Set(targetPaths).size !== targetPaths.length ||
+        targetPaths.some(path => typeof path !== "string" ||
+          (!isAllowedAIPatchTarget(path) && !(recoveryTarget && isAllowedControlPlaneRecoveryTarget(path))) ||
+          (!isAllowedDiagnosticSourcePath(path) && !(recoveryTarget && isAllowedControlPlaneRecoveryTarget(path))) ||
+          path.split("/").some(part => !part || part === "." || part === ".."))) return null;
+    const findingsByPath = targetPaths.map(targetPath => findings.find(item =>
       (item?.code === code || item?.failureCode === code) && item?.targetPath === targetPath &&
-      // Generic path-scoped findings are eligible at every recognized severity
-      // only after exact current-SHA source identity has been independently verified.
-      // The downstream repair classifier still applies path policy, quota gating,
-      // isolated tests, and PR verification before any change can be merged.
-      ["critical", "high", "medium", "low"].includes(String(item?.severity || "").toLowerCase()));
-    const inspected = Array.isArray(evidence.files)
-      ? evidence.files.find(file => file?.path === targetPath) : null;
-    const check = verification.checks.find(item =>
+      ["critical", "high", "medium", "low"].includes(String(item?.severity || "").toLowerCase())));
+    const inspectedByPath = targetPaths.map(targetPath => Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null);
+    const checksByPath = targetPaths.map(targetPath => verification.checks.find(item =>
       item?.path === targetPath && item.findingCode === code &&
       item.verifier === "same_sha_source_identity" && item.passed === true &&
-      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
-      inspected?.sha256 === item.sourceSha256);
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || ""))));
+    const exactEvidence = targetPaths.every((targetPath, index) =>
+      findingsByPath[index] && inspectedByPath[index] && checksByPath[index] &&
+      inspectedByPath[index].sha256 === checksByPath[index].sourceSha256);
     const expectedDigest = createHash("sha256").update(JSON.stringify({
-      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+      baseSha, rootCauseKey, findingCodes, paths: targetPaths,
+      targetPath: targetPaths[0], ...(targetPaths.length > 1 ? { targetPaths } : {})
     })).digest("hex");
-    if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
+    if (!exactEvidence || diagnostic.digest !== expectedDigest) return null;
+    const targets = targetPaths.map((targetPath, index) => ({
+      target_path: targetPath, finding_code: code,
+      source_sha256: checksByPath[index].sourceSha256
+    }));
     return {
-      status: "confirmed", base_sha: baseSha, target_path: targetPath,
+      status: "confirmed", base_sha: baseSha, target_path: targetPaths[0],
       finding_code: code, digest: diagnostic.digest,
-      verification_method: "same_sha_source_identity",
-      targets: [{ target_path: targetPath, finding_code: code,
-        source_sha256: check.sourceSha256 }]
+      verification_method: "same_sha_source_identity", targets
     };
   }
   if (targetPaths.length < 1 || targetPaths.length > 240 ||
