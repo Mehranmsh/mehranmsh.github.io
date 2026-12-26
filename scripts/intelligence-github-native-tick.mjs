@@ -1928,6 +1928,31 @@ export function observeGithubNativeFindings(options = {}) {
     externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
 }
 
+/**
+ * Retire only the exact historical failure whose test passed at this SHA.
+ * Raw failure-ledger records remain available for audit; current health and
+ * repair intake no longer treat this verified historical event as active.
+ */
+export function filterResolvedHistoricalRepairFindings(findings = [], taskResult, { baseSha } = {}) {
+  const resolved = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+  if (resolved?.status !== "not_reproduced") return Array.isArray(findings) ? findings : [];
+  const diagnostic = taskResult?.result?.evidence?.diagnostic;
+  const testTargetPath = resolved.test_target_path;
+  const sourceTargetPath = diagnostic?.sourceTargetPath;
+  return findings.filter(item => {
+    if (item?.historical !== true ||
+        item?.code !== "recent_github_native_mission_failure" ||
+        !["isolated_repair_tests_failed", "repository_tests_failed"].includes(item?.failureCode) ||
+        item?.testTargetPath !== testTargetPath ||
+        item?.testTargetKind !== "test") return true;
+    if (typeof sourceTargetPath === "string") {
+      return !(item.failureCode === "isolated_repair_tests_failed" &&
+        item.targetKind === "source" && item.targetPath === sourceTargetPath);
+    }
+    return item.failureCode !== "repository_tests_failed";
+  });
+}
+
 export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings = [] } = {}) {
   const evidence = taskResult?.result?.evidence;
   const diagnostic = evidence?.diagnostic;
@@ -1954,8 +1979,11 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
          isAllowedInspectionPath(sourceTargetPath) && !isTestSourcePath(sourceTargetPath))) &&
       verification.checks.length === (verification.status === "test_failure_reproduced" && sourceTargetPath ? 2 : 1) &&
       testCheck?.path === testTargetPath &&
-      testCheck?.exitCode !== null &&
-      Number.isInteger(testCheck?.exitCode);
+      testCheck?.exitCode === 0 &&
+      testCheck?.timedOut !== true &&
+      testCheck?.runnerError == null &&
+      Number.isInteger(testCheck?.total) && testCheck.total > 0 &&
+      testCheck?.failed === 0;
     if (!exactCheck) return null;
     if (verification.status === "not_reproduced") {
       return { status: "not_reproduced", base_sha: baseSha,
@@ -2509,6 +2537,9 @@ export function runGithubNativeIntelligenceTick(options = {}) {
   const observed = typeof options.observeFindings === "function"
     ? options.observeFindings({ baseSha })
     : observeGithubNativeFindings({ baseSha });
+  observed.findings = filterResolvedHistoricalRepairFindings(
+    observed.findings, options.diagnosticTaskResult, { baseSha }
+  );
   const findingGroups = () => groupDiagnosticFindings(observed.findings);
   observed.findingGroups = findingGroups();
   if (options.diagnosticsOnly === true) {
