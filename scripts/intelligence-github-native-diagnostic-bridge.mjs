@@ -179,11 +179,20 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       isQueueInspectionPath(item.targetPath) &&
       (!extensionPattern || extensionPattern.test(item.targetPath)));
   const candidateGroups = eligibleGroups.filter(group => {
-    // Isolated repair-test failures have a dedicated exact-test reproduction lane.
-    // Avoid enqueueing the same source finding a second time as a generic repair task.
+    const targets = Array.isArray(group.findingTargets) ? group.findingTargets : [];
+    // A mixed historical cluster may contain both isolated-repair and
+    // repository-test failures. Keep it eligible when it carries an exact
+    // test target so each failure class can be reproduced independently.
+    const hasExactTestFailure = targets.some(item =>
+      item?.code === "recent_github_native_mission_failure" &&
+      item?.targetKind === "test" &&
+      ["isolated_repair_tests_failed", "repository_tests_failed"].includes(item?.failureCode) &&
+      typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
+      (/\\.test\\.(?:mjs|js|cjs)$/i.test(item.targetPath) || /(?:^|\\/)test_[A-Za-z0-9_]+\\.py$/.test(item.targetPath)));
+    if (hasExactTestFailure) return true;
+    // Do not route isolated repair-test source findings through generic repair.
     if (Array.isArray(group.failureCodes) &&
         group.failureCodes.includes("isolated_repair_tests_failed")) return false;
-    const targets = Array.isArray(group.findingTargets) ? group.findingTargets : [];
     const targetCodes = [...new Set(targets.map(diagnosticTargetCode)
       .filter(code => typeof code === "string" && /^[a-z0-9_:-]{1,100}$/.test(code)))];
     const codes = targetCodes.length ? targetCodes :
@@ -242,7 +251,19 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const rawFindingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
   const failureCodes = [...new Set((candidate.failureCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
   const testAuthoringFailure = failureCodes.includes("isolated_test_authoring_failed");
-  const findingCodes = testAuthoringFailure ? rawFindingCodes : [...new Set(
+  const testFailureCandidates = [...new Map((candidate.findingTargets || [])
+    .filter(item => item?.code === "recent_github_native_mission_failure" &&
+      item?.targetKind === "test" &&
+      ["isolated_repair_tests_failed", "repository_tests_failed"].includes(item?.failureCode) &&
+      typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
+      (/\\.test\\.(?:mjs|js|cjs)$/i.test(item.targetPath) || /(?:^|\\/)test_[A-Za-z0-9_]+\\.py$/.test(item.targetPath)))
+    .map(item => [item.failureCode + ":" + item.targetPath, item])).values()]
+    .sort((a, b) => (a.failureCode + ":" + a.targetPath).localeCompare(b.failureCode + ":" + b.targetPath));
+  const selectedTestFailure = testFailureCandidates.length
+    ? testFailureCandidates[Number(BigInt(runId) % BigInt(testFailureCandidates.length))] : null;
+  const testFailureVerification = Boolean(selectedTestFailure);
+  const testFailureCode = selectedTestFailure?.failureCode;
+  const findingCodes = (testAuthoringFailure || testFailureVerification) ? rawFindingCodes : [...new Set(
     (candidate.findingTargets || []).map(diagnosticTargetCode)
       .filter(code => typeof code === "string" && /^[a-z0-9_:-]{1,100}$/.test(code))
   )];
@@ -368,16 +389,23 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   // contain unrelated codes, so preserve only the selected, path-scoped code.
   // Failure-lane metadata belongs only to test-authoring inspection tasks.
   const provenanceFindingCodes = exactCode ? [exactCode] : findingCodes;
-  const provenanceFailureCodes = exactCode ? [] : failureCodes;
-  const testTargetPath = testAuthoringFailure ? testTargets[0] : undefined;
-  const sourceTargetPath = testAuthoringFailure ? sourceTargets[0] : undefined;
+  const provenanceFailureCodes = testFailureVerification ? [testFailureCode] : exactCode ? [] : failureCodes;
+  const testTargetPath = testAuthoringFailure ? testTargets[0]
+    : testFailureVerification ? selectedTestFailure.targetPath : undefined;
+  const sourceTargetPath = testAuthoringFailure ? sourceTargets[0]
+    : testFailureCode === "isolated_repair_tests_failed" ? sourceTargets[0] : undefined;
   const eligibleTargets = [...new Set(candidate.affectedTargets.filter(path => isQueueInspectionPath(path)))].sort();
   const paths = exactCode ? (batchTargets.length ? batchTargets : (targetPath ? [targetPath] : []))
-    : testAuthoringFailure ? (sourceTargetPath ? [sourceTargetPath] : []) : eligibleTargets;
+    : testFailureVerification ? [testTargetPath]
+      : testAuthoringFailure ? (sourceTargetPath ? [sourceTargetPath] : []) : eligibleTargets;
   if (exactCode && provenanceFindingCodes.length !== 1) return { queued: false, reason: "diagnostic_code_not_isolated" };
   if (testAuthoringFailure && (!testTargetPath || testTargets.length !== 1 ||
       !sourceTargetPath || sourceTargets.length !== 1)) {
     return { queued: false, reason: "exact_source_or_test_target_missing_or_ambiguous" };
+  }
+  if (testFailureVerification && (!testTargetPath ||
+      (testFailureCode === "isolated_repair_tests_failed" && !sourceTargetPath))) {
+    return { queued: false, reason: "exact_historical_test_target_missing_or_ambiguous" };
   }
   if (!paths.length || !findingCodes.length || !/^[a-z0-9_:-]{1,100}$/.test(candidate.rootCauseKey || "")) {
     return { queued: false, reason: "diagnostic_provenance_incomplete" };
