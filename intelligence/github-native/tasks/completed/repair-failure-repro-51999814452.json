@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "id": "repair-failure-repro-51999814452",
+  "idempotency_key": "repair-failure-reproduction:4f6107acf8d9ab088eed9e2de7a08ddfca0bdc2b:2b25dd65ae18a7b37833",
+  "title": "Reproduce exact isolated repair-test failure",
+  "objective": "Run only the allowlisted failing test file read-only at the exact diagnostic base SHA; distinguish a fixed historical failure from a reproducible failure.",
+  "action_type": "diagnostic_finding_inspection",
+  "payload": {
+    "paths": [
+      "scripts/intelligence-github-native-queue.test.mjs"
+    ],
+    "diagnostic": {
+      "rootCauseKey": "repair_test_verification",
+      "failureCodes": [
+        "isolated_repair_tests_failed"
+      ],
+      "findingCodes": [
+        "recent_github_native_mission_failure"
+      ],
+      "severity": "medium",
+      "digest": "4d61651214284708fe1013e395b95df5f588ad8f4821fa527efffec904660ba5",
+      "testTargetPath": "scripts/intelligence-github-native-queue.test.mjs",
+      "sourceTargetPath": "scripts/intelligence-github-native-tick.mjs"
+    }
+  },
+  "base_sha": "4f6107acf8d9ab088eed9e2de7a08ddfca0bdc2b",
+  "requires_ai": false,
+  "requires_d1": false,
+  "created_at": "2026-12-26T19:52:58.766Z",
+  "status": "completed",
+  "attempts": 1,
+  "max_attempts": 1,
+  "lease_token": null,
+  "lease_started_at": "2026-12-26T19:52:58.947Z",
+  "lease_expires_at": null,
+  "result": {
+    "success": true,
+    "evidence": {
+      "verified": true,
+      "baseSha": "4f6107acf8d9ab088eed9e2de7a08ddfca0bdc2b",
+      "diagnostic": {
+        "rootCauseKey": "repair_test_verification",
+        "failureCodes": [
+          "isolated_repair_tests_failed"
+        ],
+        "findingCodes": [
+          "recent_github_native_mission_failure"
+        ],
+        "severity": "medium",
+        "digest": "4d61651214284708fe1013e395b95df5f588ad8f4821fa527efffec904660ba5",
+        "testTargetPath": "scripts/intelligence-github-native-queue.test.mjs",
+        "sourceTargetPath": "scripts/intelligence-github-native-tick.mjs"
+      },
+      "verification": {
+        "status": "not_reproduced",
+        "checks": [
+          {
+            "path": "scripts/intelligence-github-native-queue.test.mjs",
+            "exitCode": 0,
+            "timedOut": false,
+            "total": 47,
+            "passed": 47,
+            "failed": 0,
+            "failureClass": "none",
+            "runnerError": null
+          }
+        ]
+      },
+      "files": [
+        {
+          "path": "scripts/intelligence-github-native-queue.test.mjs",
+          "bytes": 59071,
+          "lines": 1182,
+          "sha256": "b10c601ba8f1ec0a799c5ebb8d42cbefde4a8a87efb5f98af7561c444bda2032"
+        }
+      ],
+      "total_files": 1,
+      "total_bytes": 59071
+    }
+  },
+  "finished_at": "2026-12-26T19:52:59.154Z"
+}
