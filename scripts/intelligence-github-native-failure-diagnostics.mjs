@@ -230,6 +230,19 @@ function safeFailureEvidence(mission) {
     isAllowedTestAuthoringTarget(mission.scope.test_target_path)
     ? mission.scope.test_target_path : null;
   const validatedTestTargetPath = scopedTestTargetPath || embeddedTestTargetPath || null;
+  // Repository test reports often include the exact failing test location but no
+  // production stack frame. Infer only a same-directory sibling module when its
+  // canonical test filename maps unambiguously to an existing allowlisted source.
+  const inferredTestSourceTargetPath = (() => {
+    if (!validatedTestTargetPath || !isAllowedTestAuthoringTarget(validatedTestTargetPath)) return null;
+    const candidates = [];
+    const javascriptTest = /^(.*)\.test\.(mjs|js|cjs)$/i.exec(validatedTestTargetPath);
+    if (javascriptTest) candidates.push(javascriptTest[1] + "." + javascriptTest[2]);
+    const pythonTest = /^(.*\/)test_([^/]+)\.py$/i.exec(validatedTestTargetPath);
+    if (pythonTest) candidates.push(pythonTest[1] + pythonTest[2] + ".py");
+    return candidates.find(path => existsSync(path) && !isTestSourcePath(path) &&
+      isAllowedInspectionPath(path) && isAllowedPatchPath(path) && isAllowedAIPatchTarget(path)) || null;
+  })();
   const isolatedTestFailure = isolatedFailureClass ? {
     failureClass: isolatedFailureClass,
     exitCode: Number.isInteger(isolated.exitCode) ? isolated.exitCode : 1,
@@ -244,7 +257,7 @@ function safeFailureEvidence(mission) {
   const testAuthoringFailure = safeFailedChecks(mission).includes("isolated_test_authoring_failed");
   const repairTargetPath = !testAuthoringFailure
     ? (repairTargetClass === "valid_non_test_source" && typeof targetPath === "string"
-        ? targetPath : structuredSourceTargetPath || null)
+        ? targetPath : structuredSourceTargetPath || inferredTestSourceTargetPath || null)
     : null;
   const resolvedRepairTargetClass = repairTargetPath ? "valid_non_test_source" : repairTargetClass;
   return {

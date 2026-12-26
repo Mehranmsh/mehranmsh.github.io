@@ -894,3 +894,41 @@ test("queues exact-SHA Python unittest reproduction for isolated repair-test fai
     assert.equal(task.max_attempts, 1);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("queues exact-SHA test-only reproduction when a repository test failure has no patchable source target", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-protected-source-test-repro-"));
+  try {
+    process.chdir(root);
+    const baseSha = "8".repeat(40);
+    const testTargetPath = "scripts/intelligence-github-native-queue.test.mjs";
+    const result = buildDiagnosticInspectionTask({ runId: "86423", diagnostics: {
+      baseSha,
+      findingGroups: [{
+        rootCauseKey: "repository_tests_failed",
+        maxSeverity: "medium",
+        findingCodes: ["recent_github_native_mission_failure"],
+        failureCodes: ["repository_tests_failed"],
+        affectedTargets: [testTargetPath],
+        findingTargets: [{
+          code: "recent_github_native_mission_failure",
+          failureCode: "repository_tests_failed",
+          targetPath: testTargetPath,
+          targetKind: "test",
+          severity: "medium"
+        }]
+      }]
+    }});
+    assert.equal(result.repair_failure_triage_queued, true);
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", "repair-failure-repro-86423.json"), "utf8"));
+    assert.deepEqual(task.payload.paths, [testTargetPath]);
+    assert.equal(task.payload.diagnostic.testTargetPath, testTargetPath);
+    assert.equal(task.payload.diagnostic.sourceTargetPath, undefined);
+    assert.deepEqual(task.payload.diagnostic.failureCodes, ["isolated_repair_tests_failed"]);
+    assert.equal(task.base_sha, baseSha);
+    assert.equal(task.requires_ai, false);
+    assert.equal(task.requires_d1, false);
+    assert.equal(task.max_attempts, 1);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
