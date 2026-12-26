@@ -1869,3 +1869,26 @@ test("CSS structural repair is limited to explicitly allowlisted stylesheet targ
   assert.equal(isAllowedGithubNativeRepairTarget("styles/site.css", "css_structure_invalid"), false);
   assert.equal(isAllowedGithubNativeRepairTarget("assets/js/site.js", "css_structure_invalid"), false);
 });
+
+
+test("a deferred remote-branch checkpoint does not block new diagnostic intake", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-checkpoint-backoff-"));
+  try {
+    process.chdir(root);
+    mkdirSync("intelligence/github-native/queue", { recursive: true });
+    const future = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    writeFileSync("intelligence/github-native/queue/checkpoint.json", JSON.stringify({
+      id: "checkpoint", status: "queued", base_sha: "a".repeat(40),
+      retry_after: future,
+      repair_checkpoint: { status: "branch_pushed", branch: "intelligence/github-native-checkpoint" }
+    }));
+    assert.equal(hasQueuedGithubNativeRepairMission(), false);
+    assert.equal(isGithubNativeRepairMissionDue({
+      repair_checkpoint: { status: "branch_pushed" }, retry_after: future
+    }), false);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});

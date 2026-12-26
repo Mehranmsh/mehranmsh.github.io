@@ -995,8 +995,8 @@ export function prioritizeGithubNativeRepairCandidates(entries = [], now = Date.
 export function hasQueuedGithubNativeRepairMission() {
   return listGithubNativeMissions("queued").some(entry => {
     const mission = entry.mission;
-    if (["branch_push_pending", "branch_pushed"].includes(mission?.repair_checkpoint?.status)) return true;
     if (!isGithubNativeRepairMissionDue(mission)) return false;
+    if (["branch_push_pending", "branch_pushed"].includes(mission?.repair_checkpoint?.status)) return true;
     if (!isBoundedGithubNativeRepairMission(mission)) return false;
     const targetPaths = Array.isArray(mission.scope?.patch_target_paths)
       ? mission.scope.patch_target_paths : [mission.scope?.patch_target_path];
@@ -1020,8 +1020,12 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
   // A checkpoint that cannot be reconciled in this run must not block
   // independent queued repairs. Skip only that mission for this invocation;
   // its durable state remains available to the next scheduled recovery run.
-  const deferredCheckpointMissionIds = new Set();
+  const deferredCheckpointMissionIds = new Set(queuedEntries
+    .filter(entry => ["branch_push_pending", "branch_pushed"].includes(entry.mission?.repair_checkpoint?.status) &&
+      !isGithubNativeRepairMissionDue(entry.mission))
+    .map(entry => String(entry.mission?.id)));
   const checkpointEntry = queuedEntries.find(entry =>
+    isGithubNativeRepairMissionDue(entry.mission) &&
     ["branch_push_pending", "branch_pushed"].includes(entry.mission?.repair_checkpoint?.status));
   if (checkpointEntry) {
     try {
@@ -1038,6 +1042,12 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         }
         persistQueuedMission(checkpointEntry, checkpointEntry.mission);
         if (recovery === "remote_branch_absent") {
+          const attempts = Math.min(20, (Number.isSafeInteger(checkpointEntry.mission.checkpoint_recovery_attempts)
+            ? checkpointEntry.mission.checkpoint_recovery_attempts : 0) + 1);
+          checkpointEntry.mission.checkpoint_recovery_attempts = attempts;
+          checkpointEntry.mission.retry_after = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+          checkpointEntry.mission.last_checkpoint_recovery_error = "remote_branch_absent";
+          persistQueuedMission(checkpointEntry, checkpointEntry.mission);
           deferredCheckpointMissionIds.add(String(checkpointEntry.mission.id));
         } else {
           return resumePushedRepairMission(checkpointEntry);
@@ -1046,6 +1056,14 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         return resumePushedRepairMission(checkpointEntry);
       }
     } catch (error) {
+      const attempts = Math.min(20, (Number.isSafeInteger(checkpointEntry.mission.checkpoint_recovery_attempts)
+        ? checkpointEntry.mission.checkpoint_recovery_attempts : 0) + 1);
+      checkpointEntry.mission.checkpoint_recovery_attempts = attempts;
+      checkpointEntry.mission.retry_after = new Date(Date.now() + Math.min(30 * 60 * 1000,
+        60 * 1000 * (2 ** Math.min(attempts - 1, 5)))).toISOString();
+      checkpointEntry.mission.last_checkpoint_recovery_error =
+        String(error?.code || error?.message || "checkpoint_recovery_unavailable").slice(0, 120);
+      try { persistQueuedMission(checkpointEntry, checkpointEntry.mission); } catch {}
       deferredCheckpointMissionIds.add(String(checkpointEntry.mission.id));
     }
   }
