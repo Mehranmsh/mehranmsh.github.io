@@ -343,6 +343,64 @@ function collectRepositoryStylesheetFiles(onReadError) {
   return [...new Set(found)].sort();
 }
 
+export function checkCssSourceSyntax(source = "") {
+  const text = String(source);
+  const stack = [];
+  let quote = "";
+  let escaped = false;
+  let comment = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    const next = text[index + 1];
+    if (comment) {
+      if (char === "*" && next === "/") { comment = false; index += 1; }
+      continue;
+    }
+    if (quote) {
+      if (escaped) { escaped = false; continue; }
+      if (char === "\\") { escaped = true; continue; }
+      if (char === quote) { quote = ""; continue; }
+      if (char === "\n" || char === "\r") return { passed: false, detail: "newline_in_string" };
+      continue;
+    }
+    if (char === "/" && next === "*") { comment = true; index += 1; continue; }
+    if (char === "'" || char === '"') { quote = char; continue; }
+    if (char === "{" || char === "(" || char === "[") {
+      stack.push({ char, index });
+      continue;
+    }
+    if (char === "}" || char === ")" || char === "]") {
+      const expected = char === "}" ? "{" : char === ")" ? "(" : "[";
+      const top = stack.pop();
+      if (!top || top.char !== expected) {
+        return { passed: false, detail: "unmatched_closing_" + (char === "}" ? "brace" : char === ")" ? "parenthesis" : "bracket") };
+      }
+    }
+  }
+  if (comment) return { passed: false, detail: "unterminated_comment" };
+  if (quote) return { passed: false, detail: "unterminated_string" };
+  if (stack.length) {
+    const open = stack[stack.length - 1].char;
+    return { passed: false, detail: open === "{" ? "unclosed_block" : open === "(" ? "unclosed_parenthesis" : "unclosed_bracket" };
+  }
+  return { passed: true, detail: null };
+}
+
+export function checkRepositoryCssSyntax(stylesheetFiles = [],
+  readSource = path => readFileSync(path, "utf8"), onReadError) {
+  const checks = [];
+  for (const path of stylesheetFiles) {
+    try {
+      const result = checkCssSourceSyntax(readSource(path));
+      checks.push({ path, ...result });
+    } catch (error) {
+      noteScanReadError(onReadError, path, "read_css_syntax_source", error);
+      checks.push({ path, passed: false, detail: "unreadable_source" });
+    }
+  }
+  return checks;
+}
+
 function stripCssComments(css = "") {
   const source = String(css);
   let output = "";
@@ -1550,6 +1608,12 @@ export function observeGithubNativeFindings(options = {}) {
         inlineStyleIndex: asset.inlineStyleIndex || null
       });
   }
+  const cssSyntaxChecks = checkRepositoryCssSyntax(stylesheetFiles, readSourceCached, onScanReadError);
+  for (const check of cssSyntaxChecks) {
+    if (!check.passed) addFinding(findings, "high", "css_syntax_invalid",
+      check.path + ": " + check.detail,
+      isAllowedPatchPath(check.path) ? { targetPath: check.path } : {});
+  }
   const embeddedScripts = extractInlineHtmlScripts(htmlFiles, readSourceCached, onScanReadError);
   const externalHtmlScripts = inspectExternalHtmlScriptTargets(htmlFiles, readSourceCached, existsSync, onScanReadError);
   const htmlMediaReferences = inspectHtmlMediaTargets(htmlFiles, readSourceCached, existsSync, onScanReadError);
@@ -1925,7 +1989,7 @@ export function observeGithubNativeFindings(options = {}) {
   };
   return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
     externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
-    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
+    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, cssSyntaxScan: { stylesheetsChecked: stylesheetFiles.length, invalidFiles: cssSyntaxChecks.filter(item => !item.passed).length }, cssSyntaxChecks, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
 }
 
 /**

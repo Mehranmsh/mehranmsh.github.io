@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import {
   extractCssAssetReferences,
   inspectCssAssetTargets,
-  extractInlineHtmlStyles
+  extractInlineHtmlStyles,
+  checkCssSourceSyntax,
+  checkRepositoryCssSyntax
 } from "./intelligence-github-native-tick.mjs";
 
 test("HTML style blocks preserve CSS after greater-than signs in quoted tag attributes", () => {
@@ -44,4 +46,24 @@ test("reports missing local CSS assets without fetching or executing them", () =
   );
   assert.deepEqual(refs.map(item => item.present), [true, false]);
   assert.equal(refs[1].targetPath, "img/missing.svg");
+});
+
+
+test("CSS syntax scanner detects unbalanced delimiters and unterminated lexical constructs", () => {
+  assert.deepEqual(checkCssSourceSyntax('a { color: red; background: url("image.svg"); }'),
+    { passed: true, detail: null });
+  assert.equal(checkCssSourceSyntax("a { color: red;").detail, "unclosed_block");
+  assert.equal(checkCssSourceSyntax("a { color: red; }}").detail, "unmatched_closing_brace");
+  assert.equal(checkCssSourceSyntax('a { content: "unterminated; }').detail, "unterminated_string");
+  assert.equal(checkCssSourceSyntax("/* unterminated").detail, "unterminated_comment");
+  assert.equal(checkCssSourceSyntax("a { width: calc(100% - 2px; }").detail, "unclosed_parenthesis");
+});
+
+test("repository CSS syntax scan isolates unreadable files and checks every stylesheet", () => {
+  const checks = checkRepositoryCssSyntax(["assets/css/good.css", "assets/css/bad.css"],
+    path => path.endsWith("good.css") ? "body { color: black; }" : "body { color: red;");
+  assert.deepEqual(checks, [
+    { path: "assets/css/good.css", passed: true, detail: null },
+    { path: "assets/css/bad.css", passed: false, detail: "unclosed_block" }
+  ]);
 });
