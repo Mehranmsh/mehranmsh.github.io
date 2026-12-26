@@ -67,3 +67,17 @@ test("repository CSS syntax scan isolates unreadable files and checks every styl
     { path: "assets/css/bad.css", passed: false, detail: "unclosed_block" }
   ]);
 });
+
+
+test("unreadable stylesheet is reported as a read error, not misclassified as invalid CSS", () => {
+  const errors = [];
+  const checks = checkRepositoryCssSyntax(["assets/css/unreadable.css"], () => {
+    throw new Error("permission denied");
+  }, item => errors.push(item));
+  assert.deepEqual(checks, [{
+    path: "assets/css/unreadable.css", passed: false,
+    detail: "unreadable_source", readError: true
+  }]);
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0].stage, "read_css_syntax_source");
+});

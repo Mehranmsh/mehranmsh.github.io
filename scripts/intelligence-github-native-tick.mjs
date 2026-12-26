@@ -1610,9 +1610,12 @@ export function observeGithubNativeFindings(options = {}) {
   }
   const cssSyntaxChecks = checkRepositoryCssSyntax(stylesheetFiles, readSourceCached, onScanReadError);
   for (const check of cssSyntaxChecks) {
-    if (!check.passed && check.detail !== "unreadable_source") addFinding(findings, "high", "css_structure_invalid",
-      check.path + ": " + check.detail,
-      isAllowedPatchPath(check.path) ? { targetPath: check.path } : {});
+    if (!check.passed && check.detail !== "unreadable_source") {
+      const queueEligibleTarget = /^(?:assets\\/css|public\\/css)\\//i.test(check.path);
+      addFinding(findings, "high", "css_structure_invalid",
+        check.path + ": " + check.detail,
+        queueEligibleTarget ? { targetPath: check.path } : {});
+    }
   }
   const embeddedScripts = extractInlineHtmlScripts(htmlFiles, readSourceCached, onScanReadError);
   const externalHtmlScripts = inspectExternalHtmlScriptTargets(htmlFiles, readSourceCached, existsSync, onScanReadError);
