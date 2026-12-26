@@ -29,6 +29,8 @@ import {
   isCompletedGithubNativeRepairOutcome,
   shouldContinueGithubNativeRepairQueue,
   hasQueuedGithubNativeRepairMission,
+  isGithubNativeRepairMissionDue,
+  prioritizeGithubNativeRepairCandidates,
   validateRepairCommitEvidence,
   shouldUseGithubNativeRepairAI
 } from "./intelligence-github-native-repair-runner.mjs";
@@ -1803,4 +1805,59 @@ test("repeated transient PR lookup failures eventually release the merge gate in
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+
+test("deferred AI missions back off without blocking new intake or deterministic repairs", async () => {
+  const previous = process.cwd();
+  const previousBase = process.env.MEHRAN_WORKER_BASE_URL;
+  const previousToken = process.env.MEHRAN_ORCHESTRATOR_TOKEN;
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-ai-backoff-"));
+  try {
+    delete process.env.MEHRAN_WORKER_BASE_URL;
+    delete process.env.MEHRAN_ORCHESTRATOR_TOKEN;
+    process.chdir(root);
+    for (const dir of ["queue", "completed", "awaiting_merge", "failed", "review_required"]) {
+      mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    }
+    mkdirSync("scripts", { recursive: true });
+    writeFileSync("scripts/example.js", "export const value = 1;\n");
+    const baseSha = "a".repeat(40);
+    writeFileSync("intelligence/github-native/queue/mission.json", JSON.stringify({
+      id: "legacy-ai-mission", mode: "bounded_app_repair", base_sha: baseSha,
+      objective: "Repair a complex source issue", ai_required: true,
+      diagnostic_verification: { status: "confirmed", base_sha: baseSha,
+        target_path: "scripts/example.js", finding_code: "critical_source_syntax_invalid",
+        digest: "d".repeat(64) },
+      findings: [{ code: "critical_source_syntax_invalid", targetPath: "scripts/example.js" }],
+      scope: { ai_patch_allowed: true, patch_target_path: "scripts/example.js",
+        allowed_actions: ["propose_code_patch"] }
+    }));
+    const first = await executeNextGithubNativeRepair({ baseSha });
+    assert.equal(first.deferred, true);
+    assert.equal(first.retry, "after_backoff");
+    const queued = JSON.parse(readFileSync("intelligence/github-native/queue/mission.json", "utf8"));
+    assert.equal(queued.deferred_attempts, 1);
+    assert.ok(Date.parse(queued.retry_after) > Date.now());
+    assert.equal(isGithubNativeRepairMissionDue(queued), false);
+    assert.equal(hasQueuedGithubNativeRepairMission(), false);
+    const second = await executeNextGithubNativeRepair({ baseSha });
+    assert.equal(second.reason, "all_bounded_repair_missions_deferred");
+    assert.equal(second.deferred_missions, 1);
+  } finally {
+    if (previousBase === undefined) delete process.env.MEHRAN_WORKER_BASE_URL; else process.env.MEHRAN_WORKER_BASE_URL = previousBase;
+    if (previousToken === undefined) delete process.env.MEHRAN_ORCHESTRATOR_TOKEN; else process.env.MEHRAN_ORCHESTRATOR_TOKEN = previousToken;
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("due deterministic repair candidates are prioritized ahead of AI-dependent candidates", () => {
+  const now = Date.now();
+  const ai = { mission: { id: "ai", ai_required: true, created_at: "2026-01-01T00:00:00.000Z" } };
+  const deterministic = { mission: { id: "deterministic", ai_required: false, created_at: "2026-12-01T00:00:00.000Z" } };
+  const deferred = { mission: { id: "deferred", ai_required: false, retry_after: new Date(now + 60_000).toISOString() } };
+  const selected = prioritizeGithubNativeRepairCandidates([ai, deferred, deterministic], now);
+  assert.deepEqual(selected.map(item => item.mission.id), ["deterministic", "ai"]);
+  assert.equal(isGithubNativeRepairMissionDue(deferred.mission, now), false);
 });

@@ -971,10 +971,29 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
   return { ...summary, ...(manualReviewRequired ? { manual_review_required: manualReviewRequired } : {}) };
 }
 
+export function isGithubNativeRepairMissionDue(mission, now = Date.now()) {
+  const retryAt = Date.parse(String(mission?.retry_after || ""));
+  return !Number.isFinite(retryAt) || retryAt <= now;
+}
+
+export function prioritizeGithubNativeRepairCandidates(entries = [], now = Date.now()) {
+  return entries.filter(entry => isGithubNativeRepairMissionDue(entry?.mission, now))
+    .sort((left, right) => {
+      const leftAI = left?.mission?.ai_required === true || left?.mission?.scope?.ai_patch_allowed === true;
+      const rightAI = right?.mission?.ai_required === true || right?.mission?.scope?.ai_patch_allowed === true;
+      if (leftAI !== rightAI) return leftAI ? 1 : -1;
+      const leftCreated = Date.parse(String(left?.mission?.created_at || ""));
+      const rightCreated = Date.parse(String(right?.mission?.created_at || ""));
+      return (Number.isFinite(leftCreated) ? leftCreated : 0) -
+        (Number.isFinite(rightCreated) ? rightCreated : 0);
+    });
+}
+
 export function hasQueuedGithubNativeRepairMission() {
   return listGithubNativeMissions("queued").some(entry => {
     const mission = entry.mission;
     if (["branch_push_pending", "branch_pushed"].includes(mission?.repair_checkpoint?.status)) return true;
+    if (!isGithubNativeRepairMissionDue(mission)) return false;
     if (!isBoundedGithubNativeRepairMission(mission)) return false;
     const targetPaths = Array.isArray(mission.scope?.patch_target_paths)
       ? mission.scope.patch_target_paths : [mission.scope?.patch_target_path];
@@ -1036,8 +1055,17 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
   // Stale bounded missions have already been retired; only current-base
   // executable repair missions can remain eligible here.
   const currentBaseCandidates = boundedCandidates.filter(entry => entry.mission.base_sha === baseSha);
-  const candidates = currentBaseCandidates.length ? currentBaseCandidates : boundedCandidates;
-  if (!candidates.length) return { success: true, skipped: true, reason: "no_bounded_repair_mission" };
+  const candidates = prioritizeGithubNativeRepairCandidates(
+    currentBaseCandidates.length ? currentBaseCandidates : boundedCandidates);
+  if (!candidates.length) {
+    const deferredMissions = boundedCandidates.filter(entry =>
+      !isGithubNativeRepairMissionDue(entry.mission)).length;
+    return {
+      success: true, skipped: true,
+      reason: deferredMissions ? "all_bounded_repair_missions_deferred" : "no_bounded_repair_mission",
+      ...(deferredMissions ? { deferred_missions: deferredMissions } : {})
+    };
+  }
 
   const entry = candidates[0];
   const mission = entry.mission;
@@ -1508,7 +1536,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       return { success: false, skipped: true, deferred: true, queued: true,
         mission_id: mission.id,
         reason: String(error?.code || error?.message || "repair_push_recovery_unavailable").slice(0, 100),
-        retry: "next_bounded_repair_run", branch: mission.repair_checkpoint.branch };
+        retry: "after_backoff", retry_after: mission.retry_after, branch: mission.repair_checkpoint.branch };
     }
     const deferred = error?.deferred === true ||
       isRetryableRepairInfrastructureFailure(error, { branchPushed }) || [
@@ -1522,15 +1550,34 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     if (deferred) {
       if (error?.advanceRequestId === true) {
         const previousAttempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
-        mission.ai_request_attempt = Math.min(10000, previousAttempt + 1);
+        mission.ai_request_attempt = Math.min(10, previousAttempt + 1);
         mission.ai_last_retry_reason = String(error?.code || "worker_request_failed").slice(0, 80);
         if (providerDiagnostic) mission.ai_last_provider_diagnostic = providerDiagnostic;
       }
+      const deferredAttempts = Math.min(100,
+        (Number.isSafeInteger(mission.deferred_attempts) ? mission.deferred_attempts : 0) + 1);
+      const deferredCode = String(error?.code || "deferred_repair_failure");
+      const configurationFailure = [
+        "ai_worker_not_configured", "ai_worker_http_401", "ai_worker_http_403",
+        "ai_budget_exhausted", "ai_patch_generation_disabled_by_owner_policy"
+      ].includes(deferredCode);
+      const retryDelayMs = configurationFailure
+        ? 24 * 60 * 60 * 1000
+        : Math.min(6 * 60 * 60 * 1000, 60 * 1000 * (2 ** Math.min(deferredAttempts - 1, 8)));
+      mission.deferred_attempts = deferredAttempts;
+      mission.deferred_class = configurationFailure ? "configuration" : "transient";
+      mission.retry_after = new Date(Date.now() + retryDelayMs).toISOString();
+      if (configurationFailure && deferredAttempts >= 3) {
+        mission.manual_review_suggested = true;
+        mission.manual_review_reason = "Repeated AI configuration or owner-policy failures; deterministic repairs remain independent.";
+      }
       mission.last_deferred_failure = {
-        code: String(error?.code || "deferred_repair_failure").slice(0, 80),
+        code: deferredCode.slice(0, 80),
         stage: String(error?.stage || stage).slice(0, 80),
         ...(typeof error?.command === "string" ? { command: error.command.slice(0, 40) } : {}),
         ...(error?.diagnostic && typeof error.diagnostic === "object" ? { diagnostic: error.diagnostic } : {}),
+        retry_after: mission.retry_after,
+        deferred_attempt: deferredAttempts,
         recorded_at: new Date().toISOString()
       };
       persistQueuedMission(entry, mission);
