@@ -1942,7 +1942,7 @@ export function filterResolvedHistoricalRepairFindings(findings = [], taskResult
   return findings.filter(item => {
     if (item?.historical !== true ||
         item?.code !== "recent_github_native_mission_failure" ||
-        !["isolated_repair_tests_failed", "repository_tests_failed"].includes(item?.failureCode) ||
+        item?.failureCode !== resolved.failure_code ||
         item?.testTargetPath !== testTargetPath ||
         item?.testTargetKind !== "test") return true;
     // A passing exact-SHA test closes historical records for that exact test
@@ -1965,13 +1965,19 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       taskResult?.result?.success !== true || evidence?.baseSha !== baseSha ||
       !Array.isArray(verification?.checks)) return null;
   const failureCodes = diagnostic?.failureCodes;
-  if (Array.isArray(failureCodes) && failureCodes.includes("isolated_repair_tests_failed")) {
+  const repairTestFailureCode = Array.isArray(failureCodes) && failureCodes.length === 1 &&
+    ["isolated_repair_tests_failed", "repository_tests_failed"].includes(failureCodes[0])
+    ? failureCodes[0] : null;
+  if (repairTestFailureCode) {
     const testTargetPath = diagnostic.testTargetPath;
     const sourceTargetPath = diagnostic.sourceTargetPath;
+    // Repository-suite failures are test-only evidence. A source-level repair
+    // finding must never be inferred from an unrelated test file.
+    if (repairTestFailureCode === "repository_tests_failed" && sourceTargetPath !== undefined) return null;
     const expectedTriageDigest = createHash("sha256").update(JSON.stringify({
       baseSha, rootCauseKey: diagnostic.rootCauseKey, testTargetPath,
       ...(typeof sourceTargetPath === "string" ? { sourceTargetPath } : {}),
-      failureCodes: ["isolated_repair_tests_failed"]
+      failureCodes: [repairTestFailureCode]
     })).digest("hex");
     const testCheck = verification.checks[0];
     const sourceCheck = verification.checks[1];
@@ -1997,14 +2003,14 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     if (!exactCheck) return null;
     if (verification.status === "not_reproduced") {
       return { status: "not_reproduced", base_sha: baseSha,
-        test_target_path: testTargetPath, failure_code: "isolated_repair_tests_failed" };
+        test_target_path: testTargetPath, failure_code: repairTestFailureCode };
     }
     if (verification.status === "test_failure_reproduced" && !sourceTargetPath) {
       return { status: "test_failure_reproduced", base_sha: baseSha,
-        test_target_path: testTargetPath, failure_code: "isolated_repair_tests_failed",
+        test_target_path: testTargetPath, failure_code: repairTestFailureCode,
         failure_class: testCheck.failureClass || "test_failure_unclassified" };
     }
-    if (verification.status === "test_failure_reproduced") {
+    if (verification.status === "test_failure_reproduced" && repairTestFailureCode === "isolated_repair_tests_failed") {
       const sourceFile = Array.isArray(evidence.files)
         ? evidence.files.find(file => file?.path === sourceTargetPath) : null;
       const finding = findings.find(item =>
