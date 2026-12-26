@@ -7,11 +7,13 @@ const dispatcher = readFileSync(".github/workflows/intelligence-github-native-bo
 const autonomy = readFileSync(".github/workflows/intelligence-github-native.yml", "utf8");
 const rules = readFileSync(".github/workflows/quality-checks.yml", "utf8");
 
-test("verifier starts automatically for every repair PR and supports controlled dispatch", () => {
-  assert.match(verifier, /pull_request:\s*[\s\S]*types: \[opened, synchronize, reopened, ready_for_review\]/);
+test("verifier is dispatched once for an exact PR SHA and auto-merge requires explicit opt-in", () => {
+  assert.doesNotMatch(verifier, /pull_request:/);
   assert.match(verifier, /workflow_dispatch:/);
-  assert.match(verifier, /DISPATCH_PR_NUMBER:\s*\$\{\{\s*inputs\.pr_number\s*\|\|\s*github\.event\.pull_request\.number\s*\}\}/);
-  assert.match(verifier, /DISPATCH_EXPECTED_HEAD_SHA:\s*\$\{\{\s*inputs\.expected_head_sha\s*\|\|\s*github\.event\.pull_request\.head\.sha\s*\}\}/);
+  assert.match(verifier, /confirm_auto_merge:[\s\S]*default: false[\s\S]*type: boolean/);
+  assert.match(verifier, /if: success\(\) && inputs\.confirm_auto_merge == true/);
+  assert.match(verifier, /DISPATCH_PR_NUMBER:\s*\$\{\{\s*inputs\.pr_number\s*\}\}/);
+  assert.match(verifier, /DISPATCH_EXPECTED_HEAD_SHA:\s*\$\{\{\s*inputs\.expected_head_sha\s*\}\}/);
   assert.match(verifier, /Number\(process\.env\.DISPATCH_PR_NUMBER\)/);
   assert.match(verifier, /String\(process\.env\.DISPATCH_EXPECTED_HEAD_SHA\s*\|\|\s*""\)\.trim\(\)\.toLowerCase\(\)/);
   assert.doesNotMatch(verifier, /context\.payload\.inputs/);
@@ -39,7 +41,7 @@ test("verifier validates and revalidates complete PR identity and changed paths"
   assert.ok(verifier.includes("ref: ${{ steps.create_check.outputs.expected_head_sha }}"));
   assert.match(verifier, /persist-credentials: false/);
   assert.ok(verifier.includes('gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}"'));
-  assert.ok(verifier.includes('gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files?per_page=100"'));
+  assert.ok(verifier.includes('gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files?per_page=100"'));
   assert.ok(verifier.includes("p.head?.sha !== process.env.EXPECTED_HEAD_SHA"));
   assert.ok(verifier.includes("file.filename"));
   assert.doesNotMatch(verifier, /gh pr view --json/);
@@ -86,4 +88,13 @@ test("bounded repair dispatches the verifier from durable checkpoint SHA, not a 
 test("quality workflow tests the verifier and includes verifier workflow changes", () => {
   assert.match(rules, /intelligence-github-native-pr-verifier\.yml/);
   assert.match(rules, /intelligence-github-native-pr-verifier\.test\.mjs/);
+});
+
+
+test("verifier accepts the runner's full bounded path batch and paginates every changed-file lookup", () => {
+  assert.ok(verifier.includes("changedPaths.length > 240"));
+  assert.match(verifier, /for \(let page = 1; page <= 3; page \+= 1\)/);
+  assert.match(verifier, /per_page: 100, page/);
+  assert.match(verifier, /inputs\.confirm_auto_merge == true/);
+  assert.doesNotMatch(verifier, /changedPaths\.length > 4/);
 });
