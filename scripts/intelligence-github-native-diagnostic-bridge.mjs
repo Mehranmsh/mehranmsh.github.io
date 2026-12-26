@@ -188,7 +188,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       item?.targetKind === "test" &&
       ["isolated_repair_tests_failed", "repository_tests_failed"].includes(item?.failureCode) &&
       typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-      (/\\.test\\.(?:mjs|js|cjs)$/i.test(item.targetPath) || /(?:^|\\/)test_[A-Za-z0-9_]+\\.py$/.test(item.targetPath)));
+      (item.targetPath.endsWith(".test.mjs") || item.targetPath.endsWith(".test.js") || item.targetPath.endsWith(".test.cjs") || (item.targetPath.split("/").pop().startsWith("test_") && item.targetPath.endsWith(".py"))));
     if (hasExactTestFailure) return true;
     // Do not route isolated repair-test source findings through generic repair.
     if (Array.isArray(group.failureCodes) &&
