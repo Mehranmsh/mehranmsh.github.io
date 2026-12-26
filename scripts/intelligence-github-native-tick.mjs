@@ -1611,7 +1611,7 @@ export function observeGithubNativeFindings(options = {}) {
   const cssSyntaxChecks = checkRepositoryCssSyntax(stylesheetFiles, readSourceCached, onScanReadError);
   for (const check of cssSyntaxChecks) {
     if (!check.passed && check.detail !== "unreadable_source") {
-      const queueEligibleTarget = /^(?:assets\\/css|public\\/css)\\//i.test(check.path);
+      const queueEligibleTarget = /^(?:assets\/css|public\/css)\//i.test(check.path);
       addFinding(findings, "high", "css_structure_invalid",
         check.path + ": " + check.detail,
         queueEligibleTarget ? { targetPath: check.path } : {});
