@@ -967,3 +967,105 @@ test("extracts allowlisted Python test and source paths from repository test fai
   assert.equal(result.findings[0].testTargetKind, "test");
   assert.equal(result.findings[0].targetKind, "source");
 });
+
+
+test("infers an exact allowlisted JavaScript sibling source for repository test failures", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "queue-test-regression",
+      created_at: "2026-12-26T16:30:00.000Z",
+      outcome: {
+        failed_checks: ["action_dispatch:run_repository_tests"],
+        checks: [{
+          name: "action_dispatch:run_repository_tests",
+          passed: false,
+          failure_details: [{
+            test: "tick does not enqueue a duplicate repair while a previous repair PR awaits merge",
+            diagnostic: "location: '/home/runner/work/repo/repo/scripts/intelligence-github-native-queue.test.mjs:672:12'"
+          }]
+        }]
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-26T17:00:00.000Z") });
+  const findings = result.findings.filter(item =>
+    item.code === "recent_github_native_mission_failure");
+  assert.deepEqual(findings.map(item => item.failureCode).sort(), [
+    "isolated_repair_tests_failed", "repository_tests_failed"
+  ]);
+  assert.equal(findings.every(item => item.targetPath === "scripts/intelligence-github-native-queue.mjs"), true);
+  assert.equal(findings.every(item => item.targetKind === "source"), true);
+  assert.equal(findings.every(item => item.testTargetPath === "scripts/intelligence-github-native-queue.test.mjs"), true);
+  assert.equal(findings.every(item => item.testTargetKind === "test"), true);
+});
+
+test("infers an exact allowlisted Python sibling source when only test_file is reported", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "python-test-regression",
+      created_at: "2026-12-26T16:31:00.000Z",
+      outcome: {
+        failed_checks: ["action_dispatch:run_repository_tests"],
+        checks: [{
+          name: "action_dispatch:run_repository_tests",
+          passed: false,
+          failure_details: [{
+            test: "test_contract (test_dataset_audit.ContractTests.test_contract)",
+            test_file: "ai-singer/test_dataset_audit.py",
+            failureType: "assertion",
+            diagnostic: ""
+          }]
+        }]
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-26T17:00:00.000Z") });
+  const findings = result.findings.filter(item =>
+    item.code === "recent_github_native_mission_failure");
+  assert.deepEqual(findings.map(item => item.failureCode).sort(), [
+    "isolated_repair_tests_failed", "repository_tests_failed"
+  ]);
+  assert.equal(findings.every(item => item.targetPath === "ai-singer/dataset_audit.py"), true);
+  assert.equal(findings.every(item => item.testTargetPath === "ai-singer/test_dataset_audit.py"), true);
+});
+
+test("does not infer a production source when the canonical sibling is missing", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "missing-test-source",
+      created_at: "2026-12-26T16:32:00.000Z",
+      outcome: {
+        failed_checks: ["action_dispatch:run_repository_tests"],
+        checks: [{
+          name: "action_dispatch:run_repository_tests",
+          passed: false,
+          failure_details: [{
+            test: "missing module test",
+            diagnostic: "location: '/home/runner/work/repo/repo/scripts/nonexistent-module.test.mjs:12:1'"
+          }]
+        }]
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-26T17:00:00.000Z") });
+  const finding = result.findings.find(item =>
+    item.code === "recent_github_native_mission_failure");
+  assert.equal(finding.failureCode, "repository_tests_failed");
+  assert.equal(finding.targetPath, undefined);
+  assert.equal(finding.testTargetPath, "scripts/nonexistent-module.test.mjs");
+  assert.equal(result.findings.some(item => item.failureCode === "isolated_repair_tests_failed"), false);
+});
+
+test("does not infer a production source from test-authoring failures", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "authoring-not-source-defect",
+      mode: "bounded_test_authoring",
+      created_at: "2026-12-26T16:33:00.000Z",
+      scope: { test_target_path: "scripts/intelligence-github-native-queue.test.mjs" },
+      outcome: { success: false, error: "generated_test_contract_invalid" }
+    }
+  }], { nowMs: Date.parse("2026-12-26T17:00:00.000Z") });
+  const finding = result.findings.find(item =>
+    item.code === "recent_github_native_mission_failure");
+  assert.equal(finding.failureCode, "isolated_test_authoring_failed");
+  assert.equal(finding.targetPath, undefined);
+  assert.equal(finding.testTargetPath, "scripts/intelligence-github-native-queue.test.mjs");
+});
