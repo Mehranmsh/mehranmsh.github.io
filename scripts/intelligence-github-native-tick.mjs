@@ -1971,6 +1971,15 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     })).digest("hex");
     const testCheck = verification.checks[0];
     const sourceCheck = verification.checks[1];
+    const exactTestOutcome = verification.status === "not_reproduced"
+      ? testCheck?.exitCode === 0 && testCheck?.timedOut !== true &&
+        testCheck?.runnerError == null && Number.isInteger(testCheck?.total) &&
+        testCheck.total > 0 && testCheck?.failed === 0
+      : verification.status === "test_failure_reproduced"
+        ? testCheck?.exitCode === 1 && testCheck?.timedOut !== true &&
+          testCheck?.runnerError == null && Number.isInteger(testCheck?.total) &&
+          testCheck.total > 0 && Number.isInteger(testCheck?.failed) && testCheck.failed > 0
+        : false;
     const exactCheck = diagnostic.rootCauseKey === "repair_test_verification" &&
       diagnostic.digest === expectedTriageDigest &&
       typeof testTargetPath === "string" && isAllowedTestAuthoringTarget(testTargetPath) &&
@@ -1979,11 +1988,8 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
          isAllowedInspectionPath(sourceTargetPath) && !isTestSourcePath(sourceTargetPath))) &&
       verification.checks.length === (verification.status === "test_failure_reproduced" && sourceTargetPath ? 2 : 1) &&
       testCheck?.path === testTargetPath &&
-      testCheck?.exitCode === 0 &&
-      testCheck?.timedOut !== true &&
-      testCheck?.runnerError == null &&
-      Number.isInteger(testCheck?.total) && testCheck.total > 0 &&
-      testCheck?.failed === 0;
+      Number.isInteger(testCheck?.exitCode) &&
+      exactTestOutcome;
     if (!exactCheck) return null;
     if (verification.status === "not_reproduced") {
       return { status: "not_reproduced", base_sha: baseSha,
