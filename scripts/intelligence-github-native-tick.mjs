@@ -1945,11 +1945,15 @@ export function filterResolvedHistoricalRepairFindings(findings = [], taskResult
         !["isolated_repair_tests_failed", "repository_tests_failed"].includes(item?.failureCode) ||
         item?.testTargetPath !== testTargetPath ||
         item?.testTargetKind !== "test") return true;
+    // A passing exact-SHA test closes historical records for that exact test
+    // path even when the archived record was classified as a repository-suite
+    // failure. It does not close an unrelated source-level repair finding.
+    if (item.failureCode === "repository_tests_failed") return false;
     if (typeof sourceTargetPath === "string") {
       return !(item.failureCode === "isolated_repair_tests_failed" &&
         item.targetKind === "source" && item.targetPath === sourceTargetPath);
     }
-    return item.failureCode !== "repository_tests_failed";
+    return item.failureCode !== "isolated_repair_tests_failed";
   });
 }
 
