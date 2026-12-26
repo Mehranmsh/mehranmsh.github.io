@@ -104,7 +104,9 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     const rootCauseKey = "repair_test_verification";
     const testFailureTargets = repairFailureCandidate.findingTargets
       .filter(item => item?.targetKind === "test" &&
-        ["isolated_repair_tests_failed", "repository_tests_failed"].includes(item?.failureCode))
+        (["isolated_repair_tests_failed", "repository_tests_failed"].includes(item?.failureCode) ||
+          (repairFailureCandidate.failureCodes.length === 1 &&
+            ["isolated_repair_tests_failed", "repository_tests_failed"].includes(repairFailureCandidate.failureCodes[0]))))
       .filter(item => typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
         (/^scripts\/.+\.test\.(?:mjs|js)$/.test(item.targetPath) ||
           /^(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py$/.test(item.targetPath)));
