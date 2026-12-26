@@ -1512,3 +1512,17 @@ test("same-SHA repository test evidence passes only when both Node and Python su
   assert.equal(combined.pythonTestFileCount, 2);
   assert.equal(combined.pythonTestsPassed, 4);
 });
+
+
+test("bounded repair explicitly enqueues one same-SHA Node and Python repository test mission", async () => {
+  const { shouldEnqueueRepositoryTestMission } = await import("./intelligence-github-native-tick.mjs");
+  const workflow = readFileSync(".github/workflows/intelligence-github-native-bounded-repair.yml", "utf8");
+  assert.equal(shouldEnqueueRepositoryTestMission({ explicit: true }), true);
+  assert.equal(shouldEnqueueRepositoryTestMission({
+    workflowRef: "Mehranmsh/mehranmsh.github.io/.github/workflows/intelligence-github-native-bounded-repair.yml@refs/heads/main"
+  }), true);
+  assert.equal(shouldEnqueueRepositoryTestMission({
+    workflowRef: "Mehranmsh/mehranmsh.github.io/.github/workflows/intelligence-github-native.yml@refs/heads/main"
+  }), false);
+  assert.match(workflow, /MEHRAN_ENQUEUE_REPOSITORY_TEST_MISSION:\s*"true"/);
+});

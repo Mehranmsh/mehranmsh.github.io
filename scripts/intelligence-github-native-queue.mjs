@@ -494,7 +494,7 @@ export function enqueueRepositoryTestMission({ baseSha } = {}) {
     id,
     source: "github_native_repository_test_suite",
     mode: "read_only_diagnostic",
-    objective: "Run the complete allowlisted Node.js repository test suite against this exact commit and persist bounded failure evidence.",
+    objective: "Run the complete allowlisted Node.js and first-party Python repository test suites against this exact commit and persist bounded failure evidence.",
     base_sha: baseSha,
     created_at: new Date().toISOString(),
     scope: {
