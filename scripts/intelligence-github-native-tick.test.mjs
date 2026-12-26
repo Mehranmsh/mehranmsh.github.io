@@ -1210,7 +1210,7 @@ test("resolved historical repair findings are excluded from active health only a
   const baseSha = "f".repeat(40);
   const testTargetPath = "scripts/example.test.mjs";
   const rootCauseKey = "repair_test_verification";
-  const failureCodes = ["isolated_repair_tests_failed"];
+  const failureCodes = ["repository_tests_failed"];
   const digest = (await import("node:crypto")).createHash("sha256").update(JSON.stringify({
     baseSha, rootCauseKey, testTargetPath, failureCodes
   })).digest("hex");
