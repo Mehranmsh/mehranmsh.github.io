@@ -703,21 +703,25 @@ export function executeGithubNativeTask(task) {
         // snapshot. The resolver separately requires the same finding in the
         // current diagnostic report and verifies this exact source hash.
         const targetPath = task.payload.diagnostic?.targetPath;
-        const candidate = task.payload.paths.length === 1 &&
-          task.payload.paths[0] === targetPath
-          ? inspected.files.find(file => file.path === targetPath) : null;
-        if (candidate && /^[a-z0-9_:-]{1,100}$/.test(String(codes[0] || "")) &&
+        const targetPaths = Array.isArray(task.payload.diagnostic?.targetPaths)
+          ? task.payload.diagnostic.targetPaths : [targetPath];
+        const candidates = targetPaths.length >= 1 && targetPaths.length <= 6 &&
+          new Set(targetPaths).size === targetPaths.length &&
+          targetPaths.every(path => typeof path === "string" && task.payload.paths.includes(path))
+          ? targetPaths.map(path => inspected.files.find(file => file.path === path)) : [];
+        if (targetPaths[0] === targetPath && candidates.length === targetPaths.length &&
+            candidates.every(Boolean) && /^[a-z0-9_:-]{1,100}$/.test(String(codes[0] || "")) &&
             ["critical", "high", "medium", "low"].includes(task.payload.diagnostic?.severity)) {
-          const source = readFileSync(safeFile(targetPath));
-          const sourceSha256 = createHash("sha256").update(source).digest("hex");
-          verification = sourceSha256 === candidate.sha256 ? {
-            status: "confirmed",
-            checks: [{
-              path: targetPath, findingCode: codes[0],
-              sourceSha256, passed: true,
-              verifier: "same_sha_source_identity"
-            }]
-          } : { status: "inconclusive", checks: [], reason: "generic_source_sha_mismatch" };
+          const checks = candidates.map(candidate => {
+            const source = readFileSync(safeFile(candidate.path));
+            const sourceSha256 = createHash("sha256").update(source).digest("hex");
+            return { path: candidate.path, findingCode: codes[0], sourceSha256,
+              passed: sourceSha256 === candidate.sha256,
+              verifier: "same_sha_source_identity" };
+          });
+          verification = checks.every(check => check.passed)
+            ? { status: "confirmed", checks }
+            : { status: "inconclusive", checks, reason: "generic_source_sha_mismatch" };
         } else {
           verification = { status: "inconclusive", checks: [], reason: "generic_exact_target_missing_or_unsafe" };
         }

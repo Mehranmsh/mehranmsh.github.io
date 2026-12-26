@@ -97,6 +97,18 @@ function validatePayload(actionType, payload) {
     const batchTargets = Array.isArray(payload.diagnostic.targetPaths)
       ? payload.diagnostic.targetPaths
       : (typeof payload.diagnostic.targetPath === "string" ? [payload.diagnostic.targetPath] : []);
+    const genericBatchFinding = Array.isArray(payload.diagnostic.targetPaths) &&
+      !syntaxFinding && !jsonFinding && !importFinding && !deterministicFinding &&
+      !htmlControlFinding && !htmlCssFinding;
+    if (genericBatchFinding && (
+        batchTargets.length < 2 || batchTargets.length > 6 ||
+        payload.paths.length !== batchTargets.length ||
+        [...payload.paths].sort().join("\n") !== [...batchTargets].sort().join("\n") ||
+        payload.diagnostic.targetPath !== batchTargets[0] ||
+        new Set(batchTargets).size !== batchTargets.length ||
+        !batchTargets.every(path => typeof path === "string" && PATH.test(path) && payload.paths.includes(path)))) {
+      return "invalid_generic_diagnostic_batch_targets";
+    }
     if ((syntaxFinding || jsonFinding || importFinding || deterministicFinding) && (
         batchTargets.length < 1 || batchTargets.length > (deterministicFinding ? 240 : 1) ||
         new Set(batchTargets).size !== batchTargets.length ||
