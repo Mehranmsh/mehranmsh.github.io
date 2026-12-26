@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { enqueueGithubNativeMission, enqueueRepositoryTestMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding, listGithubNativeMissions, GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_COMPLETED_DIR } from "./intelligence-github-native-queue.mjs";
+import { enqueueGithubNativeMission, enqueueRepositoryTestMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding, listGithubNativeMissions, inspectGithubNativeQueueIntegrity, GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_COMPLETED_DIR } from "./intelligence-github-native-queue.mjs";
 import { readdirSync } from "node:fs";
 import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 
@@ -1206,4 +1206,45 @@ test("combines verified same-code generic findings into one multi-file AI repair
   assert.equal(result.mission.ai_required, true);
   assert.equal(result.mission.findings.filter(item => item.code === code).length, 2);
   assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
+});
+
+
+test("a corrupt mission record is isolated and reported without blocking healthy queued missions", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-queue-corrupt-record-"));
+  try {
+    process.chdir(root);
+    enqueueGithubNativeMission({
+      id: "healthy-mission", mode: "read_only_diagnostic",
+      scope: { allowed_actions: ["inspect_repository"] }
+    });
+    writeFileSync(join("intelligence/github-native/queue", "broken.json"), "{not-json");
+    const listed = listGithubNativeMissions("queued");
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].mission.id, "healthy-mission");
+    const integrity = inspectGithubNativeQueueIntegrity();
+    assert.equal(integrity.valid, 1);
+    assert.equal(integrity.errors.length, 1);
+    assert.equal(integrity.errors[0].name, "broken.json");
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("operational and provider failures cannot enter the generic AI source repair lane", () => {
+  const codes = [
+    "ai_model_request_failed", "ai_provider_authentication_failed",
+    "ai_provider_daily_quota", "ai_patch_artifact_verification_failed",
+    "repair_branch_integrity_conflict", "repair_pull_request_unverified",
+    "unclassified_repair_failure", "repository_tests_failed"
+  ];
+  for (const code of codes) {
+    const classification = classifyGithubNativeFinding({
+      severity: "high", code, targetPath: "scripts/intelligence-github-native-queue.mjs"
+    });
+    assert.equal(classification.lane, "manual_review", code);
+    assert.equal(classification.automated, false, code);
+  }
 });

@@ -26,6 +26,16 @@ export const GITHUB_NATIVE_COMPLETED_DIR = join(GITHUB_NATIVE_ROOT, "completed")
 export const GITHUB_NATIVE_AWAITING_MERGE_DIR = join(GITHUB_NATIVE_ROOT, "awaiting_merge");
 export const GITHUB_NATIVE_FAILED_DIR = join(GITHUB_NATIVE_ROOT, "failed");
 
+const OPERATIONAL_FAILURE_CODES = new Set([
+  "ai_model_request_failed", "ai_model_output_invalid", "ai_provider_daily_quota",
+  "ai_provider_authentication_failed", "ai_provider_rate_limited",
+  "ai_budget_reservation_failed", "ai_patch_request_failed",
+  "ai_patch_response_invalid", "ai_patch_artifact_verification_failed",
+  "repair_branch_integrity_conflict", "repair_pull_request_closed_unmerged",
+  "repair_pull_request_unverified", "unclassified_repair_failure",
+  "repository_tests_failed", "isolated_test_authoring_failed",
+  "isolated_repair_tests_failed", "task_checks_failed", "executor_error"
+]);
 const BLOCKED_REPAIR_CODES = new Set(["queue_directory_unreadable", "queue_read_failed", "queue_mission_unreadable", "queue_scan_limit_exceeded", "queue_json_corrupt", "queue_status_mismatch", "failed_mission_inventory_truncated", "failed_mission_inventory_unreadable", "source_scan_limit_exceeded", "repository_scan_incomplete", "repair_isolation_contract_broken", "ai_budget_policy_invalid", "github_native_workflow_invalid", "workflow_yaml_invalid", "wrangler_config_invalid", "high_frequency_worker_cron", "critical_path_missing"]);
 
 /** Explicit repairability gate: unsupported findings never enter an automatic patch lane. */
@@ -50,6 +60,13 @@ export function classifyGithubNativeFinding(finding = {}, { baseSha = "", diagno
   if (isAllowedControlPlaneRecoveryTarget(targetPath) && recoveryEvidenceValid) {
     return { code, lane: "control_plane_recovery", automated: true,
       reason: "exact_allowlisted_control_plane_target_with_same_sha_source_identity" };
+  }
+  // Operational, provider, quota, test and PR failures are not source-code
+  // findings. A stale patch_target_path must never turn them into AI repairs.
+  if (OPERATIONAL_FAILURE_CODES.has(code) || /^ai_/.test(code) ||
+      /^repair_(?:branch|pull_request)_/.test(code)) {
+    return { code, lane: "manual_review", automated: false,
+      reason: "operational_failure_requires_retry_or_manual_review_not_source_patch" };
   }
   if (BLOCKED_REPAIR_CODES.has(code)) return { code, lane: "blocked", automated: false, reason: "integrity_or_infrastructure_recovery_required" };
   if (["standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error"].includes(code) && allowed) return { code, lane: "deterministic", automated: true, reason: "allowlisted_single_source_cleanup" };
@@ -157,36 +174,60 @@ function writeJson(path, value) {
   }
 }
 
-export function listGithubNativeMissions(status = "queued") {
+function scanGithubNativeMissions(status = "queued") {
   ensureDirs();
   const dir =
     status === "completed" ? GITHUB_NATIVE_COMPLETED_DIR :
     status === "awaiting_merge" ? GITHUB_NATIVE_AWAITING_MERGE_DIR :
     status === "failed" ? GITHUB_NATIVE_FAILED_DIR :
     GITHUB_NATIVE_QUEUE_DIR;
-  return readdirSync(dir)
-    .filter(name => name.endsWith(".json"))
-    // A terminal record wins if a process stopped after writing it but before
-    // retiring the original queued file.
-    .filter(name => status !== "queued" || ![
-      GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR
-    ].some(terminalDir => {
-      const terminalPath = join(terminalDir, name);
-      try {
-        const stat = lstatSync(terminalPath);
-        if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("queue_terminal_not_regular_file");
-        return true;
-      } catch (error) {
-        if (error?.code === "ENOENT") return false;
-        throw error;
+  const entries = [];
+  const errors = [];
+  for (const name of readdirSync(dir).filter(name => name.endsWith(".json")).sort()) {
+    const path = join(dir, name);
+    try {
+      // A terminal record wins if a process stopped after writing it but before
+      // retiring the original queued file. Isolate a bad record to this file.
+      if (status === "queued") {
+        let terminal = false;
+        for (const terminalDir of [GITHUB_NATIVE_AWAITING_MERGE_DIR,
+          GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR]) {
+          try {
+            const stat = lstatSync(join(terminalDir, name));
+            if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("queue_terminal_not_regular_file");
+            terminal = true;
+            break;
+          } catch (error) {
+            if (error?.code !== "ENOENT") throw error;
+          }
+        }
+        if (terminal) continue;
       }
-    }))
-    .sort()
-    .map(name => {
-      const path = join(dir, name);
       const mission = readJson(path);
-      return { path, name, mission };
-    });
+      if (!mission || typeof mission !== "object" || Array.isArray(mission) ||
+          typeof mission.id !== "string" || !mission.id) {
+        throw new Error("queue_mission_schema_invalid");
+      }
+      entries.push({ path, name, mission });
+    } catch (error) {
+      errors.push({ status, name, reason: String(error?.message || error).slice(0, 160) });
+    }
+  }
+  return { entries, errors };
+}
+
+export function listGithubNativeMissions(status = "queued") {
+  return scanGithubNativeMissions(status).entries;
+}
+
+export function inspectGithubNativeQueueIntegrity() {
+  const scans = ["queued", "awaiting_merge", "completed", "failed"]
+    .map(status => scanGithubNativeMissions(status));
+  return {
+    checked: scans.reduce((total, scan) => total + scan.entries.length + scan.errors.length, 0),
+    valid: scans.reduce((total, scan) => total + scan.entries.length, 0),
+    errors: scans.flatMap(scan => scan.errors)
+  };
 }
 
 export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], runId = "", diagnosticVerification = null } = {}) {
@@ -741,15 +782,21 @@ export function executeGithubNativeMission(entry, { baseSha, diagnostics = {} } 
 
 export function githubNativeQueueDigest() {
   ensureDirs();
-  const queued = listGithubNativeMissions("queued");
-  const completed = listGithubNativeMissions("completed");
-  const awaitingMerge = listGithubNativeMissions("awaiting_merge");
-  const failed = listGithubNativeMissions("failed");
+  const queuedScan = scanGithubNativeMissions("queued");
+  const completedScan = scanGithubNativeMissions("completed");
+  const awaitingMergeScan = scanGithubNativeMissions("awaiting_merge");
+  const failedScan = scanGithubNativeMissions("failed");
+  const queued = queuedScan.entries;
+  const integrityErrors = [
+    ...queuedScan.errors, ...completedScan.errors,
+    ...awaitingMergeScan.errors, ...failedScan.errors
+  ];
   return {
     queued: queued.length,
-    awaiting_merge: awaitingMerge.length,
-    completed: completed.length,
-    failed: failed.length,
-    nextMissionId: queued[0]?.mission?.id || null
+    awaiting_merge: awaitingMergeScan.entries.length,
+    completed: completedScan.entries.length,
+    failed: failedScan.entries.length,
+    nextMissionId: queued[0]?.mission?.id || null,
+    ...(integrityErrors.length ? { integrity_errors: integrityErrors } : {})
   };
 }

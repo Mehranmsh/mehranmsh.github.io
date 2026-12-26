@@ -683,3 +683,15 @@ test("Python diagnostic tasks validate exact paths and reproduce one same-SHA un
     else process.env.GITHUB_SHA = previousSha;
   }
 }));
+
+
+test("a corrupt task record is isolated, reported, and does not block healthy queued work", () => isolated(() => {
+  enqueueGithubNativeTask(task({ id: "healthy-task", idempotency_key: "healthy-task-key" }));
+  writeFileSync("intelligence/github-native/tasks/queued/corrupt.json", "{not-json");
+  const summary = githubNativeTaskQueueSummary();
+  assert.equal(summary.queued, 1);
+  assert.equal(summary.integrity_errors.length, 1);
+  assert.equal(summary.integrity_errors[0].name, "corrupt.json");
+  const claim = claimNextGithubNativeTask({ baseSha: sha });
+  assert.equal(claim.task.id, "healthy-task");
+}));

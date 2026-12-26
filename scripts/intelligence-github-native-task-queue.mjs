@@ -6,7 +6,7 @@
  * the claim boundary. No network, D1, AI, shell execution, or auto-merge.
  */
 import { randomUUID } from "node:crypto";
-import { existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 
@@ -43,9 +43,29 @@ function writeAtomicExclusive(path, value) {
     if (existsSync(temp)) unlinkSync(temp);
   }
 }
+function scanTaskFiles(status) {
+  if (!existsSync(dir(status))) return { paths: [], errors: [] };
+  const paths = [];
+  const errors = [];
+  for (const name of readdirSync(dir(status)).filter(name => name.endsWith(".json")).sort()) {
+    const path = join(dir(status), name);
+    try {
+      const stat = lstatSync(path);
+      if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("task_record_not_regular_file");
+      const record = readJson(path);
+      const validation = validateGithubNativeTask(record);
+      if (!validation.valid) throw new Error(validation.reason);
+      if (record.status !== status) throw new Error("task_status_directory_mismatch");
+      paths.push(path);
+    } catch (error) {
+      errors.push({ status, name, reason: String(error?.message || error).slice(0, 160) });
+    }
+  }
+  return { paths, errors };
+}
+
 function taskFiles(status) {
-  if (!existsSync(dir(status))) return [];
-  return readdirSync(dir(status)).filter(name => name.endsWith(".json")).sort().map(name => join(dir(status), name));
+  return scanTaskFiles(status).paths;
 }
 function validatePayload(actionType, payload) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return "payload_must_be_object";
@@ -626,5 +646,9 @@ export function failGithubNativeTask(taskId, leaseToken, errorCode, detail = "")
 
 export function githubNativeTaskQueueSummary() {
   ensureDirs();
-  return Object.fromEntries(TASK_STATUSES.map(status => [status, taskFiles(status).length]));
+  const scans = Object.fromEntries(TASK_STATUSES.map(status => [status, scanTaskFiles(status)]));
+  const summary = Object.fromEntries(TASK_STATUSES.map(status => [status, scans[status].paths.length]));
+  const integrityErrors = TASK_STATUSES.flatMap(status => scans[status].errors);
+  if (integrityErrors.length) summary.integrity_errors = integrityErrors;
+  return summary;
 }
