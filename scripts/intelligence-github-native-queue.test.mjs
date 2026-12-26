@@ -1179,3 +1179,31 @@ test("enqueues one full repository test mission per immutable SHA and prioritize
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("combines verified same-code generic findings into one multi-file AI repair mission", async () => {
+  const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
+  const baseSha = "a".repeat(40);
+  const code = "custom_runtime_invariant_failed";
+  const targetPaths = ["scripts/first.mjs", "scripts/second.mjs"];
+  const findings = targetPaths.map(targetPath => ({
+    severity: "high", code, targetPath, detail: "The same custom invariant failed."
+  }));
+  const targets = targetPaths.map((target_path, index) => ({
+    target_path, finding_code: code, source_sha256: String(index + 1).repeat(64)
+  }));
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha, findings,
+    diagnosticVerification: {
+      status: "confirmed", verification_method: "same_sha_source_identity",
+      base_sha: baseSha, target_path: targetPaths[0], finding_code: code,
+      digest: "b".repeat(64), targets
+    }
+  });
+  assert.equal(result.skipped, false);
+  assert.deepEqual(result.mission.scope.patch_target_paths, targetPaths);
+  assert.equal(result.mission.scope.ai_patch_allowed, true);
+  assert.equal(result.mission.ai_required, true);
+  assert.equal(result.mission.findings.filter(item => item.code === code).length, 2);
+  assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
+});

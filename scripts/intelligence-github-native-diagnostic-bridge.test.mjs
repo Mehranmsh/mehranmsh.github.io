@@ -966,3 +966,31 @@ test("preserves each historical test failure's own code and exact test target", 
     assert.equal(task.payload.diagnostic.testTargetPath, "scripts/intelligence-github-native-repair-runner.test.mjs");
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("rotates complete generic same-code groups through bounded six-file inspection batches", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-generic-batch-bridge-"));
+  try {
+    process.chdir(root);
+    const code = "custom_runtime_invariant_failed";
+    const targetPaths = Array.from({ length: 8 }, (_, index) =>
+      "scripts/generic-" + String(index).padStart(2, "0") + ".mjs");
+    const result = buildDiagnosticInspectionTask({ runId: "1", diagnostics: {
+      baseSha: "c".repeat(40),
+      findingGroups: [{
+        rootCauseKey: "custom_runtime_invariant", maxSeverity: "high",
+        findingCodes: [code], affectedTargets: targetPaths,
+        findingTargets: targetPaths.map(targetPath => ({ code, targetPath, severity: "high" }))
+      }]
+    }});
+    assert.equal(result.queued, true);
+    assert.equal(result.total_batches, 2);
+    assert.equal(result.selected_batch, 2);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.deepEqual(task.payload.paths, targetPaths.slice(6));
+    assert.deepEqual(task.payload.diagnostic.targetPaths, targetPaths.slice(6));
+    assert.equal(task.payload.diagnostic.targetPath, targetPaths[6]);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});

@@ -704,3 +704,44 @@ test("repository test mission marks Python failures as failed and reports the ex
   assert.ok(suite.failed_tests.some(item => item.test_file === "engine/test_broken.py"));
   assert.equal(result.evidence.python_tests_failed, 1);
 }));
+
+
+test("generic same-code inspection verifies a multi-file batch and builds one bounded AI repair mission", () => isolated(() => {
+  const code = "custom_runtime_invariant_failed";
+  const targetPaths = ["scripts/sample.mjs", "scripts/second.mjs"];
+  writeFileSync(targetPaths[1], "export const second = true;\\n");
+  const sourceHashes = targetPaths.map(path =>
+    createHash("sha256").update(readFileSync(path)).digest("hex"));
+  const rootCauseKey = "custom_runtime_invariant";
+  const findingCodes = [code];
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha: sha, rootCauseKey, findingCodes, paths: targetPaths,
+    targetPath: targetPaths[0], targetPaths
+  })).digest("hex");
+  const task = makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: targetPaths, diagnostic: {
+      rootCauseKey, findingCodes, severity: "high",
+      targetPath: targetPaths[0], targetPaths, digest
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.deepEqual(result.evidence.verification.checks.map(item => item.path), targetPaths);
+  assert.deepEqual(result.evidence.verification.checks.map(item => item.sourceSha256), sourceHashes);
+  const findings = targetPaths.map(targetPath => ({
+    code, targetPath, severity: "high", detail: "Custom invariant failed."
+  }));
+  const confirmed = resolveConfirmedGithubNativeDiagnostic({
+    executed: true, status: "completed", result
+  }, { baseSha: sha, findings });
+  assert.equal(confirmed?.status, "confirmed");
+  assert.equal(confirmed.targets.length, 2);
+  const planned = buildGithubNativeSelfRepairMission({
+    baseSha: sha, findings, diagnosticVerification: confirmed
+  });
+  assert.equal(planned.skipped, false);
+  assert.deepEqual(planned.mission.scope.patch_target_paths, targetPaths);
+  assert.equal(planned.mission.ai_required, true);
+  assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true);
+}));

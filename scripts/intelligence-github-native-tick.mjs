@@ -2416,6 +2416,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     ]);
     const recoveryTarget = targetPaths.length === 1 && isAllowedControlPlaneRecoveryTarget(targetPaths[0]);
     if (knownSpecializedCodes.has(code) || targetPaths.length < 1 || targetPaths.length > 6 ||
+        diagnostic?.targetPath !== targetPaths[0] ||
         new Set(targetPaths).size !== targetPaths.length ||
         targetPaths.some(path => typeof path !== "string" ||
           (!isAllowedAIPatchTarget(path) && !(recoveryTarget && isAllowedControlPlaneRecoveryTarget(path))) ||
