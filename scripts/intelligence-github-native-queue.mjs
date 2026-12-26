@@ -48,13 +48,6 @@ export function classifyGithubNativeFinding(finding = {}, { baseSha = "", diagno
   const verifiedRecoveryTarget = Array.isArray(diagnosticVerification?.targets)
     ? diagnosticVerification.targets.find(item => item?.target_path === targetPath && item?.finding_code === code)
     : null;
-  // Operational, provider, quota, test and PR failures are not source-code
-  // findings. A stale patch_target_path must never turn them into AI repairs.
-  if (OPERATIONAL_FAILURE_CODES.has(code) || /^ai_/.test(code) ||
-      /^repair_(?:branch|pull_request)_/.test(code)) {
-    return { code, lane: "manual_review", automated: false,
-      reason: "operational_failure_requires_retry_or_manual_review_not_source_patch" };
-  }
   const recoveryEvidenceValid = diagnosticVerification?.status === "confirmed" &&
     diagnosticVerification?.verification_method === "same_sha_source_identity" &&
     diagnosticVerification?.base_sha === String(baseSha || "").toLowerCase() &&
@@ -69,6 +62,13 @@ export function classifyGithubNativeFinding(finding = {}, { baseSha = "", diagno
       reason: "exact_allowlisted_control_plane_target_with_same_sha_source_identity" };
   }
   if (BLOCKED_REPAIR_CODES.has(code)) return { code, lane: "blocked", automated: false, reason: "integrity_or_infrastructure_recovery_required" };
+  // Operational, provider, quota, test and PR failures are not source-code
+  // findings. A stale patch_target_path must never turn them into AI repairs.
+  if (OPERATIONAL_FAILURE_CODES.has(code) || /^ai_/.test(code) ||
+      /^repair_(?:branch|pull_request)_/.test(code)) {
+    return { code, lane: "manual_review", automated: false,
+      reason: "operational_failure_requires_retry_or_manual_review_not_source_patch" };
+  }
   if (["standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error"].includes(code) && allowed) return { code, lane: "deterministic", automated: true, reason: "allowlisted_single_source_cleanup" };
   if (["critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid"].includes(code) && isAllowedAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "bounded_worker_ai_patch_with_cloudflare_quota_gate" };
   if (code === "embedded_html_script_syntax_invalid" && /\.html$/i.test(targetPath) && isAllowedUIAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "verified_embedded_script_syntax_repair_with_quota_gate" };

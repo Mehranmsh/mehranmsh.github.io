@@ -394,10 +394,14 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
     if (terminalRecords.length) {
       const consistent = terminalRecords.length === 1 &&
         (() => {
-          const terminal = readJson(terminalRecords[0].path);
-          return terminal.id === task.id &&
-            terminal.idempotency_key === task.idempotency_key &&
-            terminal.status === terminalRecords[0].status;
+              try {
+            const terminal = readJson(terminalRecords[0].path);
+            return terminal.id === task.id &&
+              terminal.idempotency_key === task.idempotency_key &&
+              terminal.status === terminalRecords[0].status;
+          } catch {
+            return false;
+          }
         })();
       if (consistent) {
         unlinkSync(path);
@@ -421,7 +425,12 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
       // identity match; never delete a conflicting or non-queued record.
       const queuedPath = join(dir("queued"), task.id + ".json");
       if (existsSync(queuedPath)) {
-        const queued = readJson(queuedPath);
+        let queued;
+        try { queued = readJson(queuedPath); }
+        catch {
+          recovered.push({ taskId: task.id, status: "recovery_conflict" });
+          continue;
+        }
         if (queued.id !== task.id || queued.idempotency_key !== task.idempotency_key ||
             queued.status !== "queued") {
           recovered.push({ taskId: task.id, status: "recovery_conflict" });
@@ -439,7 +448,12 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
     };
     const destination = join(dir(nextStatus), task.id + ".json");
     if (existsSync(destination)) {
-      const existing = readJson(destination);
+      let existing;
+      try { existing = readJson(destination); }
+      catch {
+        recovered.push({ taskId: task.id, status: "recovery_conflict" });
+        continue;
+      }
       if (existing.id !== task.id || existing.idempotency_key !== task.idempotency_key) {
         recovered.push({ taskId: task.id, status: "recovery_conflict" });
         continue;
@@ -465,7 +479,12 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
       writeAtomicExclusive(destination, next);
     } catch (error) {
       if (error?.code !== "EEXIST") throw error;
-      const winner = readJson(destination);
+      let winner;
+      try { winner = readJson(destination); }
+      catch {
+        recovered.push({ taskId: task.id, status: "recovery_conflict" });
+        continue;
+      }
       if (winner.id !== task.id || winner.idempotency_key !== task.idempotency_key ||
           ![nextStatus, "queued", "completed", "failed"].includes(winner.status)) {
         recovered.push({ taskId: task.id, status: "recovery_conflict" });
