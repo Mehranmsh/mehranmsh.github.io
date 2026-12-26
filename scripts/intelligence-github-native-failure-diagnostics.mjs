@@ -236,9 +236,9 @@ function safeFailureEvidence(mission) {
   const inferredTestSourceTargetPath = (() => {
     if (!validatedTestTargetPath || !isAllowedTestAuthoringTarget(validatedTestTargetPath)) return null;
     const candidates = [];
-    const javascriptTest = /^(.*)\\.test\\.(mjs|js|cjs)$/i.exec(validatedTestTargetPath);
+    const javascriptTest = /^(.*)\.test\.(mjs|js|cjs)$/i.exec(validatedTestTargetPath);
     if (javascriptTest) candidates.push(javascriptTest[1] + "." + javascriptTest[2]);
-    const pythonTest = /^(.*\\/)test_([^/]+)\\.py$/i.exec(validatedTestTargetPath);
+    const pythonTest = /^(.*\/)test_([^/]+)\.py$/i.exec(validatedTestTargetPath);
     if (pythonTest) candidates.push(pythonTest[1] + pythonTest[2] + ".py");
     return candidates.find(path => existsSync(path) && !isTestSourcePath(path) &&
       isAllowedInspectionPath(path) && isAllowedPatchPath(path) && isAllowedAIPatchTarget(path)) || null;
