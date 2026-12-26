@@ -282,11 +282,11 @@ export function executeGithubNativeTask(task) {
       // A missing exact target is evidence for an inconclusive batch, not a
       // runner crash. Other unsafe-path failures remain fail-closed exceptions.
       const codes = task.payload.diagnostic?.findingCodes || [];
-      const isTestAuthoringFailure = task.payload.diagnostic?.failureCodes?.some(code =>
-        ["isolated_test_authoring_failed", "isolated_repair_tests_failed"].includes(code)) === true;
+      const isExactTestFailureTriage = task.payload.diagnostic?.failureCodes?.some(code =>
+        ["isolated_test_authoring_failed", "isolated_repair_tests_failed", "repository_tests_failed"].includes(code)) === true;
       // The exact-test verifier owns missing-file and symlink classification for this lane.
       // Do not let an inventory read throw before it can return a safe inconclusive result.
-      let inspected = isTestAuthoringFailure
+      let inspected = isExactTestFailureTriage
         ? { files: [], total_files: 0, total_bytes: 0 }
         : inspect(task.payload.paths, { ignoreMissing: true });
       let verification = { status: "inconclusive", checks: [], reason: "no_supported_verifier_for_finding_code" };
@@ -658,7 +658,7 @@ export function executeGithubNativeTask(task) {
         } else {
           verification = { status: "inconclusive", checks: [], reason: "exact_syntax_target_missing_or_uninspected" };
         }
-      } else if (isTestAuthoringFailure) {
+      } else if (isExactTestFailureTriage) {
         // Reproduce only against the exact test artifact. For an isolated repair
         // failure, also bind the paired source snapshot so a reproduced failure
         // can enter root-cause analysis without treating the test alone as proof
@@ -729,11 +729,11 @@ export function executeGithubNativeTask(task) {
         }
       }
       const verificationAccepted = Boolean(
-        (verification.status === "confirmed" && !isTestAuthoringFailure) ||
-        (isTestAuthoringFailure === true &&
+        (verification.status === "confirmed" && !isExactTestFailureTriage) ||
+        (isExactTestFailureTriage === true &&
           ["test_failure_reproduced", "not_reproduced"].includes(verification.status))
       );
-      if (isTestAuthoringFailure && verificationAccepted) {
+      if (isExactTestFailureTriage && verificationAccepted) {
         const sourceTargetPath = verification.status === "test_failure_reproduced"
           ? task.payload.diagnostic?.sourceTargetPath : null;
         inspected = inspect([

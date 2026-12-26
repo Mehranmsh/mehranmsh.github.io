@@ -1566,3 +1566,37 @@ test("bounded repair explicitly enqueues one same-SHA Node and Python repository
   }), false);
   assert.match(workflow, /MEHRAN_ENQUEUE_REPOSITORY_TEST_MISSION:\s*"true"/);
 });
+
+
+test("repository test failure triage reproduces only the exact test and never authorizes a source patch", async () => {
+  const { resolveConfirmedGithubNativeDiagnostic } = await import("./intelligence-github-native-tick.mjs");
+  const baseSha = "f".repeat(40);
+  const testTargetPath = "scripts/repository-failure.test.mjs";
+  const rootCauseKey = "repair_test_verification";
+  const failureCodes = ["repository_tests_failed"];
+  const digest = (await import("node:crypto")).createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, testTargetPath, failureCodes
+  })).digest("hex");
+  const makeResult = status => ({
+    executed: true, status: "completed", result: { success: true, evidence: {
+      baseSha,
+      diagnostic: { rootCauseKey, failureCodes,
+        findingCodes: ["recent_github_native_mission_failure"], severity: "medium", digest, testTargetPath },
+      verification: { status, checks: [{
+        path: testTargetPath, exitCode: status === "not_reproduced" ? 0 : 1,
+        timedOut: false, runnerError: null, total: 1,
+        passed: status === "not_reproduced" ? 1 : 0,
+        failed: status === "not_reproduced" ? 0 : 1,
+        failureClass: status === "not_reproduced" ? "none" : "assertion"
+      }] }
+    } }
+  });
+  const passing = resolveConfirmedGithubNativeDiagnostic(makeResult("not_reproduced"), { baseSha });
+  assert.equal(passing?.status, "not_reproduced");
+  assert.equal(passing?.failure_code, "repository_tests_failed");
+  const reproduced = resolveConfirmedGithubNativeDiagnostic(makeResult("test_failure_reproduced"), { baseSha });
+  assert.equal(reproduced?.status, "test_failure_reproduced");
+  assert.equal(reproduced?.failure_code, "repository_tests_failed");
+  assert.equal(reproduced?.repair_verification, undefined);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(makeResult("not_reproduced"), { baseSha: "e".repeat(40) }), null);
+});

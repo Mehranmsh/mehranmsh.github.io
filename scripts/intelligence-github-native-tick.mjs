@@ -1965,6 +1965,43 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       taskResult?.result?.success !== true || evidence?.baseSha !== baseSha ||
       !Array.isArray(verification?.checks)) return null;
   const failureCodes = diagnostic?.failureCodes;
+  if (Array.isArray(failureCodes) && failureCodes.includes("repository_tests_failed")) {
+    // Repository-suite failures are reproduced against the exact test artifact
+    // only. A passing rerun closes stale history; a reproduced failure is
+    // returned for root-cause analysis and never authorizes a source patch.
+    const testTargetPath = diagnostic?.testTargetPath;
+    const expectedTriageDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey: diagnostic?.rootCauseKey, testTargetPath,
+      failureCodes: ["repository_tests_failed"]
+    })).digest("hex");
+    const testCheck = verification.checks[0];
+    const exactTestOutcome = verification.status === "not_reproduced"
+      ? testCheck?.exitCode === 0 && testCheck?.timedOut !== true &&
+        testCheck?.runnerError == null && Number.isInteger(testCheck?.total) &&
+        testCheck.total > 0 && testCheck?.failed === 0
+      : verification.status === "test_failure_reproduced"
+        ? testCheck?.exitCode === 1 && testCheck?.timedOut !== true &&
+          testCheck?.runnerError == null && Number.isInteger(testCheck?.total) &&
+          testCheck.total > 0 && Number.isInteger(testCheck?.failed) && testCheck.failed > 0
+        : false;
+    const exactCheck = failureCodes.length === 1 &&
+      diagnostic?.rootCauseKey === "repair_test_verification" &&
+      diagnostic?.digest === expectedTriageDigest &&
+      typeof testTargetPath === "string" && isAllowedTestAuthoringTarget(testTargetPath) &&
+      verification.checks.length === 1 && testCheck?.path === testTargetPath &&
+      Number.isInteger(testCheck?.exitCode) && exactTestOutcome;
+    if (!exactCheck) return null;
+    if (verification.status === "not_reproduced") {
+      return { status: "not_reproduced", base_sha: baseSha,
+        test_target_path: testTargetPath, failure_code: "repository_tests_failed" };
+    }
+    if (verification.status === "test_failure_reproduced") {
+      return { status: "test_failure_reproduced", base_sha: baseSha,
+        test_target_path: testTargetPath, failure_code: "repository_tests_failed",
+        failure_class: testCheck.failureClass || "test_failure_unclassified" };
+    }
+    return null;
+  }
   if (Array.isArray(failureCodes) && failureCodes.includes("isolated_repair_tests_failed")) {
     const testTargetPath = diagnostic.testTargetPath;
     const sourceTargetPath = diagnostic.sourceTargetPath;
@@ -2630,7 +2667,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       enqueueResult = { skipped: true, reason: "historical_repair_test_failure_not_reproduced",
         testTargetPath: diagnosticVerification.test_target_path };
     } else if (resolvedDiagnostic.status === "test_failure_reproduced" && !diagnosticVerification) {
-      enqueueResult = { skipped: true, reason: "exact_repair_test_failure_reproduced_requires_root_cause_analysis",
+      enqueueResult = { skipped: true, reason: "exact_test_failure_reproduced_requires_root_cause_analysis",
         testTargetPath: resolvedDiagnostic.test_target_path,
         failureClass: resolvedDiagnostic.failure_class };
     } else if (hasFailedGithubNativeRepairForDiagnostic(failedMissions, {

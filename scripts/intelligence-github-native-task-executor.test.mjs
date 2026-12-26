@@ -745,3 +745,27 @@ test("generic same-code inspection verifies a multi-file batch and builds one bo
   assert.equal(planned.mission.ai_required, true);
   assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true);
 }));
+
+
+test("repository test failures use exact-test reproduction without source authorization", () => isolated(() => {
+  const testTargetPath = "scripts/repository-failure.test.mjs";
+  writeFileSync(testTargetPath, 'import test from "node:test";\nimport assert from "node:assert/strict";\ntest("reproduces", () => assert.equal(1, 2));\n');
+  const rootCauseKey = "repair_test_verification";
+  const failureCodes = ["repository_tests_failed"];
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha: sha, rootCauseKey, testTargetPath, failureCodes
+  })).digest("hex");
+  const task = makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: [testTargetPath], diagnostic: {
+      rootCauseKey, findingCodes: ["recent_github_native_mission_failure"],
+      failureCodes, severity: "medium", digest, testTargetPath
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "test_failure_reproduced");
+  assert.equal(result.evidence.verification.checks.length, 1);
+  assert.equal(result.evidence.verification.checks[0].path, testTargetPath);
+  assert.equal(result.evidence.diagnostic.sourceTargetPath, undefined);
+}));

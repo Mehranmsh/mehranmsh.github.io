@@ -288,9 +288,9 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const importFindings = (candidate.findingTargets || []).filter(item =>
     importRepairCodes.has(diagnosticTargetCode(item)) && typeof item?.targetPath === "string" &&
     isQueueInspectionPath(item.targetPath) &&
-    (item.code.startsWith("python_") ? /\.py$/i.test(item.targetPath) : /\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
+    (diagnosticTargetCode(item).startsWith("python_") ? /\.py$/i.test(item.targetPath) : /\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
     typeof item?.missingSpecifier === "string");
-  const importCode = importFindings[0]?.code;
+  const importCode = importFindings.length ? diagnosticTargetCode(importFindings[0]) : undefined;
   // Repairable lanes must win over inspection-only HTML/CSS findings in a
   // mixed root-cause group; otherwise a manual-review code can shadow a
   // deterministic, AI-assisted, or create-file mission indefinitely.

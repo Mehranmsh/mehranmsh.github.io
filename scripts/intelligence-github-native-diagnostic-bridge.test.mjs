@@ -994,3 +994,39 @@ test("rotates complete generic same-code groups through bounded six-file inspect
     assert.equal(task.payload.diagnostic.targetPath, targetPaths[6]);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("historical wrapped import findings retain their underlying JavaScript or Python failure code", () => {
+  const cases = [
+    { failureCode: "relative_import_target_missing", path: "scripts/wrapped-import.mjs", missingSpecifier: "./missing.mjs" },
+    { failureCode: "python_absolute_import_target_missing", path: "scripts/wrapped-import.py", missingSpecifier: "missing_package" }
+  ];
+  for (let index = 0; index < cases.length; index += 1) {
+    const item = cases[index];
+    const previous = process.cwd();
+    const root = mkdtempSync(join(tmpdir(), "mehran-wrapped-import-"));
+    try {
+      process.chdir(root);
+      const result = buildDiagnosticInspectionTask({ runId: String(92000 + index), diagnostics: {
+        baseSha: "a".repeat(40),
+        findingGroups: [{
+          rootCauseKey: "historical_import_failure", maxSeverity: "high",
+          findingCodes: ["recent_github_native_mission_failure"], affectedTargets: [item.path],
+          findingTargets: [{
+            code: "recent_github_native_mission_failure", failureCode: item.failureCode,
+            targetPath: item.path, severity: "high", missingSpecifier: item.missingSpecifier
+          }]
+        }]
+      }});
+      assert.equal(result.queued, true, item.failureCode);
+      const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+      const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+      assert.deepEqual(task.payload.paths, [item.path]);
+      assert.deepEqual(task.payload.diagnostic.findingCodes, [item.failureCode]);
+      assert.equal(task.payload.diagnostic.missingSpecifier, item.missingSpecifier);
+    } finally {
+      process.chdir(previous);
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
