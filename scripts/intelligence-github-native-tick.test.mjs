@@ -1257,7 +1257,10 @@ test("exact repair-test triage distinguishes a resolved historical failure from 
       diagnostic: { rootCauseKey, failureCodes, findingCodes: ["recent_github_native_mission_failure"],
         severity: "medium", digest, testTargetPath },
       verification: { status, checks: [{ path: testTargetPath, exitCode: status === "not_reproduced" ? 0 : 1,
-        failureClass: "assertion" }] }
+        timedOut: false, runnerError: null, total: 1,
+        passed: status === "not_reproduced" ? 1 : 0,
+        failed: status === "not_reproduced" ? 0 : 1,
+        failureClass: status === "not_reproduced" ? "none" : "assertion" }] }
     } }
   });
   assert.equal(resolveConfirmedGithubNativeDiagnostic(makeResult("not_reproduced"), { baseSha })?.status, "not_reproduced");
