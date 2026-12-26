@@ -341,6 +341,21 @@ export function analyzeRecentGithubNativeFailures(records, {
       // target and exact test target are independently path-allowlisted. The
       // diagnostic bridge will reproduce the test read-only at the current SHA;
       // this historical record never authorizes a patch by itself.
+      // Repository-test failures with only a test location are still useful
+      // historical evidence. Re-run that exact test at the current SHA without
+      // inventing a source target or granting patch eligibility.
+      if (historicalCodes.includes("repository_tests_failed") &&
+          typeof historicalEvidence.testTargetPath === "string") {
+        findings.push({
+          severity: "medium",
+          code: "recent_github_native_mission_failure",
+          failureCode: "repository_tests_failed",
+          testTargetPath: historicalEvidence.testTargetPath,
+          testTargetKind: "test",
+          historical: true,
+          detail: historicalId + ": historical repository test failure requires current-SHA read-only reproduction."
+        });
+      }
       if (historicalCodes.includes("isolated_repair_tests_failed") &&
           typeof historicalEvidence.repairTargetPath === "string" &&
           typeof historicalEvidence.testTargetPath === "string") {
@@ -375,6 +390,21 @@ export function analyzeRecentGithubNativeFailures(records, {
       recordsStaleBaseSha += 1;
       const staleId = safeMissionShortId(mission?.id);
       staleBaseSummaries.push({ missionId: staleId, failedChecks: codes });
+      // A stale repository test result cannot describe the current source, but
+      // its exact allowlisted test can be replayed read-only against current SHA.
+      const staleEvidence = safeFailureEvidence(mission);
+      if (codes.includes("repository_tests_failed") &&
+          typeof staleEvidence.testTargetPath === "string") {
+        findings.push({
+          severity: "medium",
+          code: "recent_github_native_mission_failure",
+          failureCode: "repository_tests_failed",
+          testTargetPath: staleEvidence.testTargetPath,
+          testTargetKind: "test",
+          historical: true,
+          detail: staleId + ": stale repository test failure requires current-SHA read-only reproduction."
+        });
+      }
       for (const code of codes) {
         staleBaseFailureCountsByCode[code] = (staleBaseFailureCountsByCode[code] || 0) + 1;
       }
