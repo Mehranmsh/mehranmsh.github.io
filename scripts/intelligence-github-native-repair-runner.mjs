@@ -20,7 +20,7 @@ import { validateInlineHtmlScriptPatch } from "./intelligence-html-inline-script
 import { extractExternalHtmlScripts, extractCssAssetReferences, extractInlineHtmlStyles } from "./intelligence-github-native-tick.mjs";
 import { generateGithubNativeAIProposal, safeWorkerDiagnostic } from "./intelligence-github-native-ai-transport.mjs";
 import {
-  GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR,
+  GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR, GITHUB_NATIVE_REVIEW_REQUIRED_DIR,
   listGithubNativeMissions
 } from "./intelligence-github-native-queue.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
@@ -534,6 +534,11 @@ function missionTerminalOutcomeMatches(existing, outcome, status) {
       sameRepairProvenance(prior, outcome) &&
       prior.pr_number === outcome.pr_number && prior.pr_url === outcome.pr_url;
   }
+  if (status === "review_required") {
+    return prior.manual_review_required === true && outcome?.manual_review_required === true &&
+      sameRepairProvenance(prior, outcome) &&
+      prior.error === outcome.error && prior.review_reason === outcome.review_reason;
+  }
   if (status === "completed" && outcome?.repair_merged === true) {
     return prior.success === true && prior.repair_merged === true &&
       sameRepairProvenance(prior, outcome) &&
@@ -548,7 +553,8 @@ function moveMissionState(entry, status, outcome) {
   const directories = {
     awaiting_merge: GITHUB_NATIVE_AWAITING_MERGE_DIR,
     completed: GITHUB_NATIVE_COMPLETED_DIR,
-    failed: GITHUB_NATIVE_FAILED_DIR
+    failed: GITHUB_NATIVE_FAILED_DIR,
+    review_required: GITHUB_NATIVE_REVIEW_REQUIRED_DIR
   };
   const targetDir = directories[status];
   if (!targetDir) throw new Error("invalid_repair_mission_state");
@@ -621,6 +627,16 @@ function persistQueuedMission(entry, mission) {
   const temporaryPath = entry.path + "." + randomUUID() + ".tmp";
   try {
     writeFileSync(temporaryPath, JSON.stringify({ ...mission, status: "queued" }, null, 2) + "\n", { flag: "wx" });
+    renameSync(temporaryPath, entry.path);
+  } finally {
+    if (existsSync(temporaryPath)) rmSync(temporaryPath, { force: true });
+  }
+}
+
+function persistAwaitingMergeMission(entry, mission) {
+  const temporaryPath = entry.path + "." + randomUUID() + ".tmp";
+  try {
+    writeFileSync(temporaryPath, JSON.stringify({ ...mission, status: "awaiting_merge" }, null, 2) + "\n", { flag: "wx" });
     renameSync(temporaryPath, entry.path);
   } finally {
     if (existsSync(temporaryPath)) rmSync(temporaryPath, { force: true });
@@ -856,32 +872,61 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
   });
   const entries = listGithubNativeMissions("awaiting_merge");
   const summary = { checked: 0, completed: 0, failed: 0, still_open: 0, deferred_test_authoring: 0, unavailable: 0 };
+  let manualReviewRequired = 0;
   for (const entry of entries) {
     if (entry.mission?.source === "github_native_self_evolution_test_authoring" ||
         entry.mission?.mode === "bounded_test_authoring" || entry.mission?.scope?.lane === "test_authoring") {
-      // Test-authoring records use a different PR provenance contract. Keep
-      // them pending merge without misclassifying them as unavailable repairs.
       summary.deferred_test_authoring += 1;
       continue;
     }
-    const outcome = entry.mission?.outcome || {};
+    const mission = entry.mission || {};
+    const outcome = mission.outcome || {};
     const number = Number(outcome.pr_number);
     if (!Number.isSafeInteger(number) || number < 1) {
-      summary.unavailable += 1;
+      moveMissionState(entry, "review_required", {
+        ...outcome, success: false, manual_review_required: true,
+        repair_status: "manual_review_required",
+        error: "pull_request_number_missing_or_invalid",
+        review_reason: "The repair proposal has no verifiable pull request number."
+      });
+      manualReviewRequired += 1;
       continue;
     }
     let pr;
     try {
       pr = lookup(number);
-      const normalizedState = String(pr?.state || "").toLowerCase();
-      if (!pr || !["open", "closed", "merged"].includes(normalizedState)) {
-        throw new Error("invalid_pull_request_state");
-      }
-      pr = { ...pr, state: normalizedState };
-    } catch {
+    } catch (error) {
       summary.unavailable += 1;
+      mission.pr_lookup_failures = Math.min(100, (Number.isSafeInteger(mission.pr_lookup_failures) ? mission.pr_lookup_failures : 0) + 1);
+      mission.last_pr_lookup_error = String(error?.message || error).slice(0, 160);
+      mission.last_pr_lookup_at = new Date().toISOString();
+      if (mission.pr_lookup_failures >= 3) {
+        moveMissionState(entry, "review_required", {
+          ...outcome, success: false, manual_review_required: true,
+          repair_status: "manual_review_required",
+          error: "pull_request_lookup_repeatedly_unavailable",
+          review_reason: "GitHub could not verify this PR after three reconciliation attempts.",
+          pr_lookup_failures: mission.pr_lookup_failures,
+          last_pr_lookup_error: mission.last_pr_lookup_error
+        });
+        manualReviewRequired += 1;
+      } else {
+        persistAwaitingMergeMission(entry, mission);
+      }
       continue;
     }
+    const normalizedState = String(pr?.state || "").toLowerCase();
+    if (!pr || !["open", "closed", "merged"].includes(normalizedState)) {
+      moveMissionState(entry, "review_required", {
+        ...outcome, success: false, manual_review_required: true,
+        repair_status: "manual_review_required",
+        error: "pull_request_state_invalid",
+        review_reason: "GitHub returned a PR record without a recognized state."
+      });
+      manualReviewRequired += 1;
+      continue;
+    }
+    pr = { ...pr, state: normalizedState };
     const expectedSha = String(outcome.branch_commit_sha || "").toLowerCase();
     const expectedBranch = String(outcome.branch || "");
     const expectedPaths = Array.isArray(outcome.target_paths) ? [...outcome.target_paths].sort() : [];
@@ -895,7 +940,13 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
         pr.baseRefName !== "main" || expectedPaths.length < 1 ||
         actualPaths.length !== expectedPaths.length ||
         actualPaths.some((path, index) => path !== expectedPaths[index])) {
-      summary.unavailable += 1;
+      moveMissionState(entry, "review_required", {
+        ...outcome, success: false, manual_review_required: true,
+        repair_status: "manual_review_required",
+        error: "pull_request_provenance_mismatch",
+        review_reason: "The PR identity, branch SHA, base branch, repository, or changed paths do not match the repair mission."
+      });
+      manualReviewRequired += 1;
       continue;
     }
     summary.checked += 1;
@@ -917,7 +968,7 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
       summary.still_open += 1;
     }
   }
-  return summary;
+  return { ...summary, ...(manualReviewRequired ? { manual_review_required: manualReviewRequired } : {}) };
 }
 
 export function hasQueuedGithubNativeRepairMission() {

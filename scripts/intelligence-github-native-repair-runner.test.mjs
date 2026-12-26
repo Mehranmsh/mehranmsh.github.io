@@ -1208,8 +1208,13 @@ test("PR reconciliation refuses a changed head SHA or changed target paths", () 
       headRefOid: "e".repeat(40), headRefName: identity.branch, baseRefName: "main",
       files: [{ path: "scripts/other.js" }]
     }) });
-    assert.deepEqual(result, { checked: 0, completed: 0, failed: 0, still_open: 0, deferred_test_authoring: 0, unavailable: 1 });
-    assert.equal(existsSync("intelligence/github-native/awaiting_merge/mismatch.json"), true);
+    assert.deepEqual(result, { checked: 0, completed: 0, failed: 0, still_open: 0, deferred_test_authoring: 0, unavailable: 0, manual_review_required: 1 });
+    assert.equal(existsSync("intelligence/github-native/awaiting_merge/mismatch.json"), false);
+    assert.equal(existsSync("intelligence/github-native/review_required/mismatch.json"), true);
+    const saved = JSON.parse(readFileSync("intelligence/github-native/review_required/mismatch.json", "utf8"));
+    assert.equal(saved.status, "review_required");
+    assert.equal(saved.outcome.manual_review_required, true);
+    assert.equal(saved.outcome.error, "pull_request_provenance_mismatch");
     assert.equal(readdirSync("intelligence/github-native/completed").length, 0);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
@@ -1735,6 +1740,65 @@ test("test-authoring PRs remain pending merge without entering repair reconcilia
       deferred_test_authoring: 1, unavailable: 0
     });
     assert.equal(existsSync("intelligence/github-native/awaiting_merge/authoring.json"), true);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("missing PR identity is moved to the dedicated review queue and releases the merge gate", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-review-required-pr-"));
+  try {
+    process.chdir(root);
+    const identity = {
+      branch: "intelligence/github-native-review-check",
+      branch_commit_sha: "a".repeat(40), base_ref: "main",
+      head_repository: "Mehranmsh/mehranmsh.github.io",
+      target_paths: ["scripts/fix.js"]
+    };
+    mkdirSync("intelligence/github-native/awaiting_merge", { recursive: true });
+    writeFileSync("intelligence/github-native/awaiting_merge/missing.json", JSON.stringify({
+      id: "missing", status: "awaiting_merge", outcome: { ...identity, pr_url: null }
+    }));
+    const result = reconcileAwaitingMergeMissions({ lookupPullRequest: () => {
+      throw new Error("must not lookup an invalid PR number");
+    } });
+    assert.equal(result.manual_review_required, 1);
+    assert.equal(existsSync("intelligence/github-native/awaiting_merge/missing.json"), false);
+    assert.equal(existsSync("intelligence/github-native/review_required/missing.json"), true);
+    const saved = JSON.parse(readFileSync("intelligence/github-native/review_required/missing.json", "utf8"));
+    assert.equal(saved.outcome.error, "pull_request_number_missing_or_invalid");
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("repeated transient PR lookup failures eventually release the merge gate into manual review", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-review-required-retries-"));
+  try {
+    process.chdir(root);
+    const identity = {
+      branch: "intelligence/github-native-review-check",
+      branch_commit_sha: "a".repeat(40), base_ref: "main",
+      head_repository: "Mehranmsh/mehranmsh.github.io",
+      target_paths: ["scripts/fix.js"]
+    };
+    mkdirSync("intelligence/github-native/awaiting_merge", { recursive: true });
+    writeFileSync("intelligence/github-native/awaiting_merge/retry.json", JSON.stringify({
+      id: "retry", status: "awaiting_merge", outcome: { ...identity, pr_number: 77 }
+    }));
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      reconcileAwaitingMergeMissions({ lookupPullRequest: () => { throw new Error("temporary API failure"); } });
+    }
+    assert.equal(existsSync("intelligence/github-native/awaiting_merge/retry.json"), false);
+    assert.equal(existsSync("intelligence/github-native/review_required/retry.json"), true);
+    const saved = JSON.parse(readFileSync("intelligence/github-native/review_required/retry.json", "utf8"));
+    assert.equal(saved.outcome.error, "pull_request_lookup_repeatedly_unavailable");
+    assert.equal(saved.outcome.pr_lookup_failures, 3);
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });

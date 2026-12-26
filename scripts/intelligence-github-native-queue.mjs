@@ -25,6 +25,7 @@ export const GITHUB_NATIVE_QUEUE_DIR = join(GITHUB_NATIVE_ROOT, "queue");
 export const GITHUB_NATIVE_COMPLETED_DIR = join(GITHUB_NATIVE_ROOT, "completed");
 export const GITHUB_NATIVE_AWAITING_MERGE_DIR = join(GITHUB_NATIVE_ROOT, "awaiting_merge");
 export const GITHUB_NATIVE_FAILED_DIR = join(GITHUB_NATIVE_ROOT, "failed");
+export const GITHUB_NATIVE_REVIEW_REQUIRED_DIR = join(GITHUB_NATIVE_ROOT, "review_required");
 
 const OPERATIONAL_FAILURE_CODES = new Set([
   "ai_model_request_failed", "ai_model_output_invalid", "ai_provider_daily_quota",
@@ -133,7 +134,7 @@ const ALLOWED_ACTIONS = Object.freeze([
 
 function ensureDirs() {
   const root = realpathSync(process.cwd());
-  for (const dir of [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR]) {
+  for (const dir of [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR, GITHUB_NATIVE_REVIEW_REQUIRED_DIR]) {
     const relativeDir = relative(root, dir);
     if (!relativeDir || relativeDir.startsWith("..") || relativeDir.includes("\\\\")) {
       throw new Error("queue_directory_outside_workspace");
@@ -180,6 +181,7 @@ function scanGithubNativeMissions(status = "queued") {
     status === "completed" ? GITHUB_NATIVE_COMPLETED_DIR :
     status === "awaiting_merge" ? GITHUB_NATIVE_AWAITING_MERGE_DIR :
     status === "failed" ? GITHUB_NATIVE_FAILED_DIR :
+    status === "review_required" ? GITHUB_NATIVE_REVIEW_REQUIRED_DIR :
     GITHUB_NATIVE_QUEUE_DIR;
   const entries = [];
   const errors = [];
@@ -191,7 +193,7 @@ function scanGithubNativeMissions(status = "queued") {
       if (status === "queued") {
         let terminal = false;
         for (const terminalDir of [GITHUB_NATIVE_AWAITING_MERGE_DIR,
-          GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR]) {
+          GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR, GITHUB_NATIVE_REVIEW_REQUIRED_DIR]) {
           try {
             const stat = lstatSync(join(terminalDir, name));
             if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("queue_terminal_not_regular_file");
@@ -221,7 +223,7 @@ export function listGithubNativeMissions(status = "queued") {
 }
 
 export function inspectGithubNativeQueueIntegrity() {
-  const scans = ["queued", "awaiting_merge", "completed", "failed"]
+  const scans = ["queued", "awaiting_merge", "completed", "failed", "review_required"]
     .map(status => scanGithubNativeMissions(status));
   return {
     checked: scans.reduce((total, scan) => total + scan.entries.length + scan.errors.length, 0),
@@ -786,16 +788,18 @@ export function githubNativeQueueDigest() {
   const completedScan = scanGithubNativeMissions("completed");
   const awaitingMergeScan = scanGithubNativeMissions("awaiting_merge");
   const failedScan = scanGithubNativeMissions("failed");
+  const reviewRequiredScan = scanGithubNativeMissions("review_required");
   const queued = queuedScan.entries;
   const integrityErrors = [
     ...queuedScan.errors, ...completedScan.errors,
-    ...awaitingMergeScan.errors, ...failedScan.errors
+    ...awaitingMergeScan.errors, ...failedScan.errors, ...reviewRequiredScan.errors
   ];
   return {
     queued: queued.length,
     awaiting_merge: awaitingMergeScan.entries.length,
     completed: completedScan.entries.length,
     failed: failedScan.entries.length,
+    review_required: reviewRequiredScan.entries.length,
     nextMissionId: queued[0]?.mission?.id || null,
     ...(integrityErrors.length ? { integrity_errors: integrityErrors } : {})
   };
