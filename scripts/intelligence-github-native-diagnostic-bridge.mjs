@@ -77,15 +77,22 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   // Reproduce failed isolated repair tests at the exact diagnostic SHA.
   const repairFailureGroups = groups.filter(group =>
     Array.isArray(group.failureCodes) &&
-    group.failureCodes.includes("isolated_repair_tests_failed") &&
+    (group.failureCodes.includes("isolated_repair_tests_failed") ||
+      group.failureCodes.includes("repository_tests_failed")) &&
     Array.isArray(group.findingTargets) &&
     group.findingTargets.some(item =>
-      item?.targetKind === "source" &&
-      typeof item.targetPath === "string" &&
+      item?.targetKind === "test" && typeof item.targetPath === "string" &&
       isQueueInspectionPath(item.targetPath) &&
-      /\.(?:mjs|js|cjs|py)$/.test(item.targetPath) &&
-      !/\.test\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
-      !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(item.targetPath)));
+      (/^scripts\/.+\.test\.(?:mjs|js)$/.test(item.targetPath) ||
+        /^(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py$/.test(item.targetPath))) &&
+    (group.failureCodes.includes("repository_tests_failed") ||
+      group.findingTargets.some(item =>
+        item?.targetKind === "source" &&
+        typeof item.targetPath === "string" &&
+        isQueueInspectionPath(item.targetPath) &&
+        /\.(?:mjs|js|cjs|py)$/.test(item.targetPath) &&
+        !/\.test\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
+        !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(item.targetPath))));
   const repairFailureCandidate = repairFailureGroups.length
     ? repairFailureGroups[Number(BigInt(runId) % BigInt(repairFailureGroups.length))]
     : null;
@@ -107,7 +114,9 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       .find(path => typeof path === "string" && isQueueInspectionPath(path) &&
         (/^scripts\/.+\.test\.(?:mjs|js)$/.test(path) ||
           /^(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py$/.test(path)));
-    if (testTargetPath && sourceTargetPath) {
+    const testOnlyRepositoryFailure = !sourceTargetPath &&
+      repairFailureCandidate.failureCodes.includes("repository_tests_failed");
+    if (testTargetPath && (sourceTargetPath || testOnlyRepositoryFailure)) {
       const task = createGithubNativeTask({
         id: "repair-failure-repro-" + runId,
         idempotency_key: "repair-failure-reproduction:" + baseSha + ":" +
@@ -121,11 +130,12 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
           findingCodes: ["recent_github_native_mission_failure"],
           severity: "medium",
           digest: createHash("sha256").update(JSON.stringify({
-            baseSha, rootCauseKey, testTargetPath, sourceTargetPath,
+            baseSha, rootCauseKey, testTargetPath,
+            ...(sourceTargetPath ? { sourceTargetPath } : {}),
             failureCodes: ["isolated_repair_tests_failed"]
           })).digest("hex"),
           testTargetPath,
-          sourceTargetPath
+          ...(sourceTargetPath ? { sourceTargetPath } : {})
         } },
         base_sha: baseSha,
         max_attempts: 1
