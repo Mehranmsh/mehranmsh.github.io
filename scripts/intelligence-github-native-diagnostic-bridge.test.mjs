@@ -925,7 +925,7 @@ test("queues exact-SHA test-only reproduction when a repository test failure has
     assert.deepEqual(task.payload.paths, [testTargetPath]);
     assert.equal(task.payload.diagnostic.testTargetPath, testTargetPath);
     assert.equal(task.payload.diagnostic.sourceTargetPath, undefined);
-    assert.deepEqual(task.payload.diagnostic.failureCodes, ["isolated_repair_tests_failed"]);
+    assert.deepEqual(task.payload.diagnostic.failureCodes, ["repository_tests_failed"]);
     assert.equal(task.base_sha, baseSha);
     assert.equal(task.requires_ai, false);
     assert.equal(task.requires_d1, false);
