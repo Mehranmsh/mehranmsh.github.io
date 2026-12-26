@@ -191,7 +191,7 @@ function validatePayload(actionType, payload) {
         payload.diagnostic[key] !== undefined && (typeof payload.diagnostic[key] !== "string" || payload.diagnostic[key].length > 240))) return "invalid_reference_metadata";
     if (payload.diagnostic.testTargetPath !== undefined &&
         (!payload.diagnostic.failureCodes?.some(code =>
-           ["isolated_test_authoring_failed", "isolated_repair_tests_failed"].includes(code)) ||
+           ["isolated_test_authoring_failed", "isolated_repair_tests_failed", "repository_tests_failed"].includes(code)) ||
          typeof payload.diagnostic.testTargetPath !== "string" ||
          !/^(?:scripts\/[A-Za-z0-9_./-]{1,180}\.test\.(?:mjs|js)|(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py)$/.test(payload.diagnostic.testTargetPath) ||
          (payload.diagnostic.sourceTargetPath === undefined &&
