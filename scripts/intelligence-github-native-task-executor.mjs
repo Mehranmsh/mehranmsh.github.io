@@ -707,7 +707,7 @@ export function executeGithubNativeTask(task) {
           ? task.payload.diagnostic.targetPaths : [targetPath];
         const candidates = targetPaths.length >= 1 && targetPaths.length <= 6 &&
           targetPaths[0] === targetPath && task.payload.paths.length === targetPaths.length &&
-          [...task.payload.paths].sort().join("\\n") === [...targetPaths].sort().join("\\n") &&
+          [...task.payload.paths].sort().join("\n") === [...targetPaths].sort().join("\\n") &&
           new Set(targetPaths).size === targetPaths.length &&
           targetPaths.every(path => typeof path === "string" && task.payload.paths.includes(path))
           ? targetPaths.map(path => inspected.files.find(file => file.path === path)) : [];

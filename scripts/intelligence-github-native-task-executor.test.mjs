@@ -709,7 +709,7 @@ test("repository test mission marks Python failures as failed and reports the ex
 test("generic same-code inspection verifies a multi-file batch and builds one bounded AI repair mission", () => isolated(() => {
   const code = "custom_runtime_invariant_failed";
   const targetPaths = ["scripts/sample.mjs", "scripts/second.mjs"];
-  writeFileSync(targetPaths[1], "export const second = true;\\n");
+  writeFileSync(targetPaths[1], "export const second = true;\n");
   const sourceHashes = targetPaths.map(path =>
     createHash("sha256").update(readFileSync(path)).digest("hex"));
   const rootCauseKey = "custom_runtime_invariant";
