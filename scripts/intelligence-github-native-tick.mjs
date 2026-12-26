@@ -395,7 +395,7 @@ export function checkRepositoryCssSyntax(stylesheetFiles = [],
       checks.push({ path, ...result });
     } catch (error) {
       noteScanReadError(onReadError, path, "read_css_syntax_source", error);
-      checks.push({ path, passed: false, detail: "unreadable_source" });
+      checks.push({ path, passed: false, detail: "unreadable_source", readError: true });
     }
   }
   return checks;
@@ -1610,7 +1610,7 @@ export function observeGithubNativeFindings(options = {}) {
   }
   const cssSyntaxChecks = checkRepositoryCssSyntax(stylesheetFiles, readSourceCached, onScanReadError);
   for (const check of cssSyntaxChecks) {
-    if (!check.passed) addFinding(findings, "high", "css_syntax_invalid",
+    if (!check.passed && check.detail !== "unreadable_source") addFinding(findings, "high", "css_structure_invalid",
       check.path + ": " + check.detail,
       isAllowedPatchPath(check.path) ? { targetPath: check.path } : {});
   }
@@ -1989,7 +1989,7 @@ export function observeGithubNativeFindings(options = {}) {
   };
   return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
     externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
-    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, cssSyntaxScan: { stylesheetsChecked: stylesheetFiles.length, invalidFiles: cssSyntaxChecks.filter(item => !item.passed).length }, cssSyntaxChecks, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
+    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, cssSyntaxScan: { stylesheetsChecked: stylesheetFiles.length, invalidFiles: cssSyntaxChecks.filter(item => !item.passed && item.detail !== "unreadable_source").length, unreadableFiles: cssSyntaxChecks.filter(item => item.detail === "unreadable_source").length }, cssSyntaxChecks, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
 }
 
 /**
