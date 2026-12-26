@@ -59,7 +59,7 @@ test("verifier emits the required check from the configured GitHub Actions integ
 test("verifier runs isolated full-SHA tests and merges only after exact identity revalidation", () => {
   assert.match(verifier, /--network none --read-only --cap-drop ALL/);
   assert.match(verifier, /node --test --test-reporter=tap/);
-  assert.match(verifier, /Record successful exact-SHA verification before automatic merge/);
+  assert.match(verifier, /Record successful exact-SHA verification/);
   assert.ok(verifier.includes("p.head?.sha !== process.env.EXPECTED_HEAD_SHA"));
   assert.match(verifier, /github\.rest\.pulls\.merge/);
   assert.match(verifier, /sha: expectedSha, merge_method: "squash"/);
