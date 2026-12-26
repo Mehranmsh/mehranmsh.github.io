@@ -739,8 +739,8 @@ test("queues exact-test reproduction for isolated repair-test failures", () => {
         failureCodes: ["isolated_repair_tests_failed"],
         affectedTargets: ["scripts/intelligence-github-native-tick.mjs", "scripts/example.test.mjs"],
         findingTargets: [
-          { code: "recent_github_native_mission_failure", targetPath: "scripts/intelligence-github-native-tick.mjs", targetKind: "source", severity: "medium" },
-          { code: "recent_github_native_mission_failure", targetPath: "scripts/example.test.mjs", targetKind: "test", severity: "medium" }
+          { code: "recent_github_native_mission_failure", failureCode: "isolated_repair_tests_failed", targetPath: "scripts/intelligence-github-native-tick.mjs", targetKind: "source", severity: "medium" },
+          { code: "recent_github_native_mission_failure", failureCode: "isolated_repair_tests_failed", targetPath: "scripts/example.test.mjs", targetKind: "test", severity: "medium" }
         ]
       }]
     }});
