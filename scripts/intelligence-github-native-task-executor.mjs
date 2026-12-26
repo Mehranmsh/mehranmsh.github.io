@@ -283,7 +283,7 @@ export function executeGithubNativeTask(task) {
       // runner crash. Other unsafe-path failures remain fail-closed exceptions.
       const codes = task.payload.diagnostic?.findingCodes || [];
       const isTestAuthoringFailure = task.payload.diagnostic?.failureCodes?.some(code =>
-        ["isolated_test_authoring_failed", "isolated_repair_tests_failed"].includes(code)) === true;
+        ["isolated_test_authoring_failed", "isolated_repair_tests_failed", "repository_tests_failed"].includes(code)) === true;
       // The exact-test verifier owns missing-file and symlink classification for this lane.
       // Do not let an inventory read throw before it can return a safe inconclusive result.
       let inspected = isTestAuthoringFailure
