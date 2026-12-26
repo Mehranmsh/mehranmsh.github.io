@@ -102,37 +102,48 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     // lane; clustering labels must not make an otherwise valid reproduction
     // silently fail provenance validation.
     const rootCauseKey = "repair_test_verification";
-    const sourceTargetPath = repairFailureCandidate.findingTargets
-      .filter(item => item?.targetKind === "source")
-      .map(item => item?.targetPath)
-      .find(path => typeof path === "string" && isQueueInspectionPath(path) &&
-        /\.(?:mjs|js|cjs|py)$/.test(path) && !/\.test\.(?:mjs|js|cjs)$/.test(path) &&
-        !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(path));
-    const testTargetPath = repairFailureCandidate.findingTargets
-      .filter(item => item?.targetKind === "test")
-      .map(item => item?.targetPath)
-      .find(path => typeof path === "string" && isQueueInspectionPath(path) &&
-        (/^scripts\/.+\.test\.(?:mjs|js)$/.test(path) ||
-          /^(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py$/.test(path)));
-    const testOnlyRepositoryFailure = !sourceTargetPath &&
-      repairFailureCandidate.failureCodes.includes("repository_tests_failed");
-    if (testTargetPath && (sourceTargetPath || testOnlyRepositoryFailure)) {
+    const testFailureTargets = repairFailureCandidate.findingTargets
+      .filter(item => item?.targetKind === "test" &&
+        (["isolated_repair_tests_failed", "repository_tests_failed"].includes(item?.failureCode) ||
+          (repairFailureCandidate.failureCodes.length === 1 &&
+            ["isolated_repair_tests_failed", "repository_tests_failed"].includes(repairFailureCandidate.failureCodes[0]))))
+      .filter(item => typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
+        (/^scripts\/.+\.test\.(?:mjs|js)$/.test(item.targetPath) ||
+          /^(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py$/.test(item.targetPath)));
+    const selectedTestFailure = testFailureTargets.length
+      ? testFailureTargets[Number(BigInt(runId) % BigInt(testFailureTargets.length))]
+      : null;
+    if (selectedTestFailure) {
+      const testTargetPath = selectedTestFailure.targetPath;
+      const failureCode = selectedTestFailure.failureCode ||
+        (repairFailureCandidate.failureCodes.length === 1 ? repairFailureCandidate.failureCodes[0] : "");
+      const sourceTargetPath = failureCode === "isolated_repair_tests_failed"
+        ? repairFailureCandidate.findingTargets.find(item =>
+            item?.targetKind === "source" &&
+            (item?.failureCode === failureCode ||
+              (repairFailureCandidate.failureCodes.length === 1 &&
+                repairFailureCandidate.failureCodes[0] === failureCode)) &&
+            typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
+            /\.(?:mjs|js|cjs|py)$/.test(item.targetPath) &&
+            !/\.test\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
+            !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(item.targetPath))?.targetPath
+        : undefined;
       const task = createGithubNativeTask({
         id: "repair-failure-repro-" + runId,
         idempotency_key: "repair-failure-reproduction:" + baseSha + ":" +
-          createHash("sha256").update(rootCauseKey + ":" + testTargetPath).digest("hex").slice(0, 20),
-        title: "Reproduce exact isolated repair-test failure",
-        objective: "Run only the allowlisted failing test file read-only at the exact diagnostic base SHA; distinguish a fixed historical failure from a reproducible failure.",
+          createHash("sha256").update(rootCauseKey + ":" + failureCode + ":" + testTargetPath).digest("hex").slice(0, 20),
+        title: "Reproduce exact-SHA historical test failure",
+        objective: "Run only the exact allowlisted failing test file read-only at the diagnostic base SHA; preserve the distinction between repository-suite and isolated-repair failures.",
         action_type: "diagnostic_finding_inspection",
         payload: { paths: [testTargetPath], diagnostic: {
           rootCauseKey,
-          failureCodes: ["isolated_repair_tests_failed"],
+          failureCodes: [failureCode],
           findingCodes: ["recent_github_native_mission_failure"],
           severity: "medium",
           digest: createHash("sha256").update(JSON.stringify({
             baseSha, rootCauseKey, testTargetPath,
             ...(sourceTargetPath ? { sourceTargetPath } : {}),
-            failureCodes: ["isolated_repair_tests_failed"]
+            failureCodes: [failureCode]
           })).digest("hex"),
           testTargetPath,
           ...(sourceTargetPath ? { sourceTargetPath } : {})
