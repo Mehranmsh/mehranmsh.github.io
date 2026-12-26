@@ -31,9 +31,9 @@ test("does not leak finding details or arbitrary payload fields", () => {
   assert.equal(JSON.stringify(groups).includes("private-token"), false);
   assert.equal(JSON.stringify(groups).includes("hidden"), false);
 });
-test("ignores malformed findings and caps exposed group inventories", () => {
+test("ignores malformed findings and preserves every grouped target", () => {
   const groups = groupDiagnosticFindings([null, {}, { code: "" }, ...Array.from({ length: 25 }, (_, index) => ({ code: "queue_json_corrupt", severity: "medium", targetPath: "queue/" + index + ".json" }))]);
-  assert.equal(groups.length, 1); assert.equal(groups[0].count, 25); assert.equal(groups[0].affectedTargets.length, 20);
+  assert.equal(groups.length, 1); assert.equal(groups[0].count, 25); assert.equal(groups[0].affectedTargets.length, 25);
 });
 
 test("separates recent mission failures by their allowlisted underlying failure code", () => {
