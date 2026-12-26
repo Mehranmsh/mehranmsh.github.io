@@ -966,3 +966,43 @@ test("preserves each historical test failure's own code and exact test target", 
     assert.equal(task.payload.diagnostic.testTargetPath, "scripts/intelligence-github-native-repair-runner.test.mjs");
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+test("reproduces each exact test failure from a mixed historical group without dropping repository-test findings", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-mixed-historical-test-failures-"));
+  try {
+    process.chdir(root);
+    const result = buildDiagnosticInspectionTask({ runId: "7", diagnostics: {
+      baseSha: "c".repeat(40),
+      findingGroups: [{
+        rootCauseKey: "repair_test_verification",
+        maxSeverity: "medium",
+        findingCodes: ["recent_github_native_mission_failure"],
+        failureCodes: ["isolated_repair_tests_failed", "repository_tests_failed"],
+        affectedTargets: [
+          "scripts/intelligence-github-native-tick.mjs",
+          "scripts/intelligence-runner-process-restart-e2e.test.mjs",
+          "scripts/intelligence-github-native-repair-runner.test.mjs"
+        ],
+        findingTargets: [
+          { code: "recent_github_native_mission_failure", targetPath: "scripts/intelligence-github-native-tick.mjs",
+            failureCode: "isolated_repair_tests_failed", targetKind: "source", severity: "medium" },
+          { code: "recent_github_native_mission_failure", targetPath: "scripts/intelligence-runner-process-restart-e2e.test.mjs",
+            failureCode: "isolated_repair_tests_failed", targetKind: "test", severity: "medium" },
+          { code: "recent_github_native_mission_failure", targetPath: "scripts/intelligence-github-native-repair-runner.test.mjs",
+            failureCode: "repository_tests_failed", targetKind: "test", severity: "medium" }
+        ]
+      }]
+    }});
+    assert.equal(result.queued, true);
+    const file = readdirSync("intelligence/github-native/tasks/queued")[0];
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.equal(task.action_type, "diagnostic_finding_inspection");
+    assert.deepEqual(task.payload.paths, ["scripts/intelligence-github-native-repair-runner.test.mjs"]);
+    assert.deepEqual(task.payload.diagnostic.failureCodes, ["repository_tests_failed"]);
+    assert.equal(task.payload.diagnostic.testTargetPath, "scripts/intelligence-github-native-repair-runner.test.mjs");
+    assert.equal(task.payload.diagnostic.sourceTargetPath, undefined);
+    assert.equal(task.requires_ai, false);
+    assert.equal(task.requires_d1, false);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
