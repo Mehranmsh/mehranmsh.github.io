@@ -106,8 +106,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       .filter(item => item?.targetKind === "test" &&
         ["isolated_repair_tests_failed", "repository_tests_failed"].includes(item?.failureCode))
       .filter(item => typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-        (/^scripts\\/.+\\.test\\.(?:mjs|js)$/.test(item.targetPath) ||
-          /^(?:ai-singer|engine|scripts)\\/test_[A-Za-z0-9_]+\\.py$/.test(item.targetPath)));
+        (/^scripts\/.+\.test\.(?:mjs|js)$/.test(item.targetPath) ||
+          /^(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py$/.test(item.targetPath)));
     const selectedTestFailure = testFailureTargets.length
       ? testFailureTargets[Number(BigInt(runId) % BigInt(testFailureTargets.length))]
       : null;
