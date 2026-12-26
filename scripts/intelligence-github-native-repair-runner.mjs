@@ -89,9 +89,12 @@ export function isAllowedGithubNativeRepairTarget(path, findingCode, lane = "rep
     typeof path === "string" && /\.(?:mjs|js)$/i.test(path) && isAllowedAIPatchTarget(path);
   const verifiedMissingCssImportTarget = findingCode === "css_asset_target_missing" &&
     typeof path === "string" && /\.css$/i.test(path) && isAllowedPatchPath(path);
+  const verifiedCssStructureTarget = findingCode === "css_structure_invalid" &&
+    typeof path === "string" && /\.css$/i.test(path) &&
+    /^(?:assets\/css|public\/css)\//i.test(path) && isAllowedUIAIPatchTarget(path);
   return typeof path === "string" &&
     (isAllowedAIPatchTarget(path) || verifiedInlineHtmlTarget || verifiedMissingScriptTarget ||
-      verifiedMissingCssImportTarget || verifiedAccessibleNameHtmlTarget) &&
+      verifiedMissingCssImportTarget || verifiedCssStructureTarget || verifiedAccessibleNameHtmlTarget) &&
     isAllowedPatchPath(path) &&
     !isTestSourcePath(path);
 }

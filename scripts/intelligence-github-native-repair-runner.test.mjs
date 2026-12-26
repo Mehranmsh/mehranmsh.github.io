@@ -1861,3 +1861,11 @@ test("due deterministic repair candidates are prioritized ahead of AI-dependent 
   assert.deepEqual(selected.map(item => item.mission.id), ["deterministic", "ai"]);
   assert.equal(isGithubNativeRepairMissionDue(deferred.mission, now), false);
 });
+
+
+test("CSS structural repair is limited to explicitly allowlisted stylesheet targets", () => {
+  assert.equal(isAllowedGithubNativeRepairTarget("assets/css/site.css", "css_structure_invalid"), true);
+  assert.equal(isAllowedGithubNativeRepairTarget("public/css/theme.css", "css_structure_invalid"), true);
+  assert.equal(isAllowedGithubNativeRepairTarget("styles/site.css", "css_structure_invalid"), false);
+  assert.equal(isAllowedGithubNativeRepairTarget("assets/js/site.js", "css_structure_invalid"), false);
+});
