@@ -981,7 +981,7 @@ test("infers an exact allowlisted JavaScript sibling source for repository test 
           passed: false,
           failure_details: [{
             test: "tick does not enqueue a duplicate repair while a previous repair PR awaits merge",
-            diagnostic: "location: '/home/runner/work/repo/repo/scripts/intelligence-github-native-queue.test.mjs:672:12'"
+            diagnostic: "location: '/home/runner/work/repo/repo/scripts/intelligence-github-native-tick.test.mjs:672:12'"
           }]
         }]
       }
@@ -992,9 +992,9 @@ test("infers an exact allowlisted JavaScript sibling source for repository test 
   assert.deepEqual(findings.map(item => item.failureCode).sort(), [
     "isolated_repair_tests_failed", "repository_tests_failed"
   ]);
-  assert.equal(findings.every(item => item.targetPath === "scripts/intelligence-github-native-queue.mjs"), true);
+  assert.equal(findings.every(item => item.targetPath === "scripts/intelligence-github-native-tick.mjs"), true);
   assert.equal(findings.every(item => item.targetKind === "source"), true);
-  assert.equal(findings.every(item => item.testTargetPath === "scripts/intelligence-github-native-queue.test.mjs"), true);
+  assert.equal(findings.every(item => item.testTargetPath === "scripts/intelligence-github-native-tick.test.mjs"), true);
   assert.equal(findings.every(item => item.testTargetKind === "test"), true);
 });
 
@@ -1068,4 +1068,31 @@ test("does not infer a production source from test-authoring failures", () => {
   assert.equal(finding.failureCode, "isolated_test_authoring_failed");
   assert.equal(finding.targetPath, undefined);
   assert.equal(finding.testTargetPath, "scripts/intelligence-github-native-queue.test.mjs");
+});
+
+
+test("does not promote a protected control-plane sibling into a patch target", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "protected-queue-source",
+      created_at: "2026-12-26T16:34:00.000Z",
+      outcome: {
+        failed_checks: ["action_dispatch:run_repository_tests"],
+        checks: [{
+          name: "action_dispatch:run_repository_tests",
+          passed: false,
+          failure_details: [{
+            test: "tick does not enqueue a duplicate repair while a previous repair PR awaits merge",
+            diagnostic: "location: '/home/runner/work/repo/repo/scripts/intelligence-github-native-queue.test.mjs:672:12'"
+          }]
+        }]
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-26T17:00:00.000Z") });
+  const finding = result.findings.find(item =>
+    item.code === "recent_github_native_mission_failure");
+  assert.equal(finding.failureCode, "repository_tests_failed");
+  assert.equal(finding.targetPath, undefined);
+  assert.equal(finding.testTargetPath, "scripts/intelligence-github-native-queue.test.mjs");
+  assert.equal(result.findings.some(item => item.failureCode === "isolated_repair_tests_failed"), false);
 });
