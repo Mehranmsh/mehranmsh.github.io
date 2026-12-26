@@ -279,7 +279,8 @@ test("resumes PR creation from a durable checkpoint after the repair branch was 
 
 test("a deferred push checkpoint does not starve independent queued repair missions", () => {
   const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
-  assert.ok(source.includes("const deferredCheckpointMissionIds = new Set();"));
+  assert.ok(source.includes("const deferredCheckpointMissionIds = new Set(queuedEntries"));
+  assert.ok(source.includes("!isGithubNativeRepairMissionDue(entry.mission)"));
   assert.ok(source.includes("deferredCheckpointMissionIds.add(String(checkpointEntry.mission.id))"));
   assert.ok(source.includes("!deferredCheckpointMissionIds.has(String(entry.mission?.id))"));
 });
