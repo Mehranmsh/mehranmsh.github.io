@@ -1205,6 +1205,43 @@ test("verified diagnostic findings match their effective failureCode without wea
   }, target), false);
 });
 
+test("resolved historical repair findings are excluded from active health only after exact-SHA passing evidence", async () => {
+  const { filterResolvedHistoricalRepairFindings } = await import("./intelligence-github-native-tick.mjs");
+  const baseSha = "f".repeat(40);
+  const testTargetPath = "scripts/example.test.mjs";
+  const rootCauseKey = "repair_test_verification";
+  const failureCodes = ["isolated_repair_tests_failed"];
+  const digest = (await import("node:crypto")).createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, testTargetPath, failureCodes
+  })).digest("hex");
+  const taskResult = {
+    executed: true, status: "completed", result: { success: true, evidence: {
+      baseSha,
+      diagnostic: { rootCauseKey, failureCodes, findingCodes: ["recent_github_native_mission_failure"],
+        severity: "medium", digest, testTargetPath },
+      verification: { status: "not_reproduced", checks: [{
+        path: testTargetPath, exitCode: 0, timedOut: false, runnerError: null,
+        total: 1, passed: 1, failed: 0, failureClass: "none"
+      }] }
+    } }
+  };
+  const historical = {
+    severity: "medium", code: "recent_github_native_mission_failure",
+    failureCode: "repository_tests_failed", testTargetPath, testTargetKind: "test",
+    historical: true
+  };
+  const current = { ...historical, historical: false };
+  assert.deepEqual(filterResolvedHistoricalRepairFindings([historical, current], taskResult, { baseSha }), [current]);
+
+  const staleEvidence = structuredClone(taskResult);
+  staleEvidence.result.evidence.baseSha = "e".repeat(40);
+  assert.deepEqual(filterResolvedHistoricalRepairFindings([historical], staleEvidence, { baseSha }), [historical]);
+
+  const failedEvidence = structuredClone(taskResult);
+  failedEvidence.result.evidence.verification.checks[0].exitCode = 1;
+  assert.deepEqual(filterResolvedHistoricalRepairFindings([historical], failedEvidence, { baseSha }), [historical]);
+});
+
 test("exact repair-test triage distinguishes a resolved historical failure from a reproducible one", async () => {
   const { resolveConfirmedGithubNativeDiagnostic } = await import("./intelligence-github-native-tick.mjs");
   const baseSha = "f".repeat(40);
@@ -1220,7 +1257,10 @@ test("exact repair-test triage distinguishes a resolved historical failure from 
       diagnostic: { rootCauseKey, failureCodes, findingCodes: ["recent_github_native_mission_failure"],
         severity: "medium", digest, testTargetPath },
       verification: { status, checks: [{ path: testTargetPath, exitCode: status === "not_reproduced" ? 0 : 1,
-        failureClass: "assertion" }] }
+        timedOut: false, runnerError: null, total: 1,
+        passed: status === "not_reproduced" ? 1 : 0,
+        failed: status === "not_reproduced" ? 0 : 1,
+        failureClass: status === "not_reproduced" ? "none" : "assertion" }] }
     } }
   });
   assert.equal(resolveConfirmedGithubNativeDiagnostic(makeResult("not_reproduced"), { baseSha })?.status, "not_reproduced");
