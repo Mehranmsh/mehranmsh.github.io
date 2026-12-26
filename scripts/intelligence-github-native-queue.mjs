@@ -34,7 +34,7 @@ const OPERATIONAL_FAILURE_CODES = new Set([
   "repair_branch_integrity_conflict", "repair_pull_request_closed_unmerged",
   "repair_pull_request_unverified", "unclassified_repair_failure",
   "repository_tests_failed", "isolated_test_authoring_failed",
-  "isolated_repair_tests_failed", "task_checks_failed", "executor_error"
+  "isolated_repair_tests_failed", "task_checks_failed", "executor_error", "recent_github_native_mission_failure"
 ]);
 const BLOCKED_REPAIR_CODES = new Set(["queue_directory_unreadable", "queue_read_failed", "queue_mission_unreadable", "queue_scan_limit_exceeded", "queue_json_corrupt", "queue_status_mismatch", "failed_mission_inventory_truncated", "failed_mission_inventory_unreadable", "source_scan_limit_exceeded", "repository_scan_incomplete", "repair_isolation_contract_broken", "ai_budget_policy_invalid", "github_native_workflow_invalid", "workflow_yaml_invalid", "wrangler_config_invalid", "high_frequency_worker_cron", "critical_path_missing"]);
 
@@ -48,6 +48,13 @@ export function classifyGithubNativeFinding(finding = {}, { baseSha = "", diagno
   const verifiedRecoveryTarget = Array.isArray(diagnosticVerification?.targets)
     ? diagnosticVerification.targets.find(item => item?.target_path === targetPath && item?.finding_code === code)
     : null;
+  // Operational, provider, quota, test and PR failures are not source-code
+  // findings. A stale patch_target_path must never turn them into AI repairs.
+  if (OPERATIONAL_FAILURE_CODES.has(code) || /^ai_/.test(code) ||
+      /^repair_(?:branch|pull_request)_/.test(code)) {
+    return { code, lane: "manual_review", automated: false,
+      reason: "operational_failure_requires_retry_or_manual_review_not_source_patch" };
+  }
   const recoveryEvidenceValid = diagnosticVerification?.status === "confirmed" &&
     diagnosticVerification?.verification_method === "same_sha_source_identity" &&
     diagnosticVerification?.base_sha === String(baseSha || "").toLowerCase() &&
@@ -60,13 +67,6 @@ export function classifyGithubNativeFinding(finding = {}, { baseSha = "", diagno
   if (isAllowedControlPlaneRecoveryTarget(targetPath) && recoveryEvidenceValid) {
     return { code, lane: "control_plane_recovery", automated: true,
       reason: "exact_allowlisted_control_plane_target_with_same_sha_source_identity" };
-  }
-  // Operational, provider, quota, test and PR failures are not source-code
-  // findings. A stale patch_target_path must never turn them into AI repairs.
-  if (OPERATIONAL_FAILURE_CODES.has(code) || /^ai_/.test(code) ||
-      /^repair_(?:branch|pull_request)_/.test(code)) {
-    return { code, lane: "manual_review", automated: false,
-      reason: "operational_failure_requires_retry_or_manual_review_not_source_patch" };
   }
   if (BLOCKED_REPAIR_CODES.has(code)) return { code, lane: "blocked", automated: false, reason: "integrity_or_infrastructure_recovery_required" };
   if (["standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error"].includes(code) && allowed) return { code, lane: "deterministic", automated: true, reason: "allowlisted_single_source_cleanup" };
