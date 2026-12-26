@@ -343,8 +343,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   // Rotate across the complete target set instead of silently processing only
   // the first file in a large diagnostic group.
   const genericAiBatches = exactCode === genericFindingCode
-    ? Array.from({ length: Math.ceil(exactTargets.length / 6) }, (_, index) =>
-        exactTargets.slice(index * 6, index * 6 + 6))
+    ? Array.from({ length: Math.ceil(exactTargets.length / 4) }, (_, index) =>
+        exactTargets.slice(index * 4, index * 4 + 4))
     : [];
   const selectedGenericBatchIndex = genericAiBatches.length
     ? Number(BigInt(runId) % BigInt(genericAiBatches.length)) : 0;

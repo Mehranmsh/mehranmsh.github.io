@@ -968,7 +968,7 @@ test("preserves each historical test failure's own code and exact test target", 
 });
 
 
-test("rotates complete generic same-code groups through bounded six-file inspection batches", () => {
+test("rotates complete generic same-code groups through bounded four-file inspection batches", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-generic-batch-bridge-"));
   try {
@@ -989,9 +989,9 @@ test("rotates complete generic same-code groups through bounded six-file inspect
     assert.equal(result.selected_batch, 2);
     const file = readdirSync("intelligence/github-native/tasks/queued")[0];
     const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
-    assert.deepEqual(task.payload.paths, targetPaths.slice(6));
+    assert.deepEqual(task.payload.paths, targetPaths.slice(4));
     assert.deepEqual(task.payload.diagnostic.targetPaths, targetPaths.slice(6));
-    assert.equal(task.payload.diagnostic.targetPath, targetPaths[6]);
+    assert.equal(task.payload.diagnostic.targetPath, targetPaths[4]);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 

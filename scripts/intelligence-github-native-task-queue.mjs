@@ -124,7 +124,7 @@ function validatePayload(actionType, payload) {
       !syntaxFinding && !jsonFinding && !importFinding && !deterministicFinding &&
       !htmlControlFinding && !htmlCssFinding;
     if (genericBatchFinding && (
-        batchTargets.length < 2 || batchTargets.length > 6 ||
+        batchTargets.length < 2 || batchTargets.length > 4 ||
         payload.paths.length !== batchTargets.length ||
         [...payload.paths].sort().join("\n") !== [...batchTargets].sort().join("\n") ||
         payload.diagnostic.targetPath !== batchTargets[0] ||
