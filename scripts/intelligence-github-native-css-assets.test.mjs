@@ -79,5 +79,5 @@ test("unreadable stylesheet is reported as a read error, not misclassified as in
     detail: "unreadable_source", readError: true
   }]);
   assert.equal(errors.length, 1);
-  assert.equal(errors[0].stage, "read_css_syntax_source");
+  assert.equal(errors[0].operation, "read_css_syntax_source");
 });
