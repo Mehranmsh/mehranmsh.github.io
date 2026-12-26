@@ -1566,3 +1566,30 @@ test("bounded repair explicitly enqueues one same-SHA Node and Python repository
   }), false);
   assert.match(workflow, /MEHRAN_ENQUEUE_REPOSITORY_TEST_MISSION:\s*"true"/);
 });
+
+
+test("resolves repository test failures only against matching exact-SHA repository-test evidence", async () => {
+  const { filterResolvedHistoricalRepairFindings } = await import("./intelligence-github-native-tick.mjs");
+  const { createHash } = await import("node:crypto");
+  const baseSha = "c".repeat(40);
+  const testTargetPath = "scripts/intelligence-github-native-repair-runner.test.mjs";
+  const rootCauseKey = "repair_test_verification";
+  const failureCodes = ["repository_tests_failed"];
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, testTargetPath, failureCodes
+  })).digest("hex");
+  const result = {
+    executed: true, status: "completed", result: { success: true, evidence: {
+      baseSha,
+      diagnostic: { rootCauseKey, failureCodes, testTargetPath, digest },
+      verification: { status: "not_reproduced", checks: [{
+        path: testTargetPath, exitCode: 0, timedOut: false, runnerError: null,
+        total: 12, passed: 12, failed: 0
+      }] }
+    } }
+  };
+  const exact = { code: "recent_github_native_mission_failure", failureCode: "repository_tests_failed",
+    targetPath: testTargetPath, testTargetPath, testTargetKind: "test", historical: true };
+  const unrelated = { ...exact, failureCode: "isolated_repair_tests_failed" };
+  assert.deepEqual(filterResolvedHistoricalRepairFindings([exact, unrelated], result, { baseSha }), [unrelated]);
+});
