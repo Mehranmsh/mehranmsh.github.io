@@ -1096,3 +1096,69 @@ test("does not promote a protected control-plane sibling into a patch target", (
   assert.equal(finding.testTargetPath, "scripts/intelligence-github-native-queue.test.mjs");
   assert.equal(result.findings.some(item => item.failureCode === "isolated_repair_tests_failed"), false);
 });
+
+
+test("re-intakes stale repository test failures as test-only current-SHA evidence", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "stale-repository-test-01",
+      status: "failed",
+      base_sha: "a".repeat(40),
+      created_at: "2026-12-25T18:33:20.000Z",
+      outcome: {
+        failed_checks: ["action_dispatch:run_repository_tests"],
+        checks: [{
+          name: "action_dispatch:run_repository_tests",
+          passed: false,
+          failure_details: [{
+            test: "tick does not enqueue a duplicate repair while a previous repair PR awaits merge",
+            diagnostic: "location: '/home/runner/work/repo/repo/scripts/intelligence-github-native-queue.test.mjs:639:1'"
+          }]
+        }]
+      }
+    }
+  }], {
+    nowMs: Date.parse("2026-12-26T17:00:00.000Z"),
+    currentBaseSha: "b".repeat(40)
+  });
+  assert.equal(result.recordsStaleBaseSha, 1);
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.findings[0].code, "recent_github_native_mission_failure");
+  assert.equal(result.findings[0].failureCode, "repository_tests_failed");
+  assert.equal(result.findings[0].testTargetPath, "scripts/intelligence-github-native-queue.test.mjs");
+  assert.equal(result.findings[0].testTargetKind, "test");
+  assert.equal(result.findings[0].targetPath, undefined);
+  assert.equal(result.findings[0].historical, true);
+});
+
+test("re-intakes aged repository test failures for exact current-SHA replay without source inference", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "aged-repository-test-01",
+      status: "failed",
+      base_sha: "a".repeat(40),
+      created_at: "2026-12-24T17:00:00.000Z",
+      outcome: {
+        failed_checks: ["action_dispatch:run_repository_tests"],
+        checks: [{
+          name: "action_dispatch:run_repository_tests",
+          passed: false,
+          failure_details: [{
+            test: "repair runner integration",
+            diagnostic: "location: '/home/runner/work/repo/repo/scripts/intelligence-github-native-repair-runner.test.mjs:977:1'"
+          }]
+        }]
+      }
+    }
+  }], {
+    nowMs: Date.parse("2026-12-26T17:00:00.000Z"),
+    currentBaseSha: "b".repeat(40)
+  });
+  assert.equal(result.recordsOutsideWindow, 1);
+  assert.equal(result.historicalRecordsWithRecognizedFailure, 1);
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.findings[0].failureCode, "repository_tests_failed");
+  assert.equal(result.findings[0].testTargetPath, "scripts/intelligence-github-native-repair-runner.test.mjs");
+  assert.equal(result.findings[0].targetPath, undefined);
+  assert.equal(result.findings[0].historical, true);
+});
