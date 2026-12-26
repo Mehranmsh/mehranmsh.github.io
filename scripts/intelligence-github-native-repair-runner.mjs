@@ -1536,7 +1536,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
       return { success: false, skipped: true, deferred: true, queued: true,
         mission_id: mission.id,
         reason: String(error?.code || error?.message || "repair_push_recovery_unavailable").slice(0, 100),
-        retry: "after_backoff", retry_after: mission.retry_after, branch: mission.repair_checkpoint.branch };
+        retry: "next_bounded_repair_run", branch: mission.repair_checkpoint.branch };
     }
     const deferred = error?.deferred === true ||
       isRetryableRepairInfrastructureFailure(error, { branchPushed }) || [
@@ -1590,7 +1590,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         ...(typeof error?.command === "string" ? { failure_command: error.command.slice(0, 40) } : {}),
         ...(error?.diagnostic && typeof error.diagnostic === "object" ? { failure_diagnostic: error.diagnostic } : {}),
         request_attempt: Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0,
-        retry: "next_bounded_repair_run",
+        retry: "after_backoff", retry_after: mission.retry_after,
         ...(providerDiagnostic ? { provider_diagnostic: providerDiagnostic } : {})
       };
     }
