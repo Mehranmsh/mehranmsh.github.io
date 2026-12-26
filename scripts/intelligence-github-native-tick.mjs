@@ -50,6 +50,11 @@ export function resolveReadOnlyOperationalRiskInspection(taskResult, { baseSha }
   return { status: "inspected_read_only", inspectionOnly: true, baseSha,
     riskCode: evidence.riskCode, evidence };
 }
+export function shouldEnqueueRepositoryTestMission({ workflowRef = "", explicit = false } = {}) {
+  return explicit === true ||
+    String(workflowRef).includes("/.github/workflows/intelligence-github-native-bounded-repair.yml@");
+}
+
 export const GITHUB_NATIVE_SOURCE_SCAN_LIMIT = Number.POSITIVE_INFINITY;
 
 export function buildRepositorySourceScanPlan(sourceFiles = [], embeddedScripts = []) {
@@ -2524,8 +2529,10 @@ export function runGithubNativeIntelligenceTick(options = {}) {
   // Its state-restore step runs before this tick; the hourly diagnostics workflow
   // must not create ephemeral duplicate test missions.
   let repositoryTestMission = null;
-  if (String(process.env.GITHUB_WORKFLOW_REF || "").includes(
-      "/.github/workflows/intelligence-github-native-bounded-repair.yml@")) {
+  if (shouldEnqueueRepositoryTestMission({
+    workflowRef: process.env.GITHUB_WORKFLOW_REF,
+    explicit: process.env.MEHRAN_ENQUEUE_REPOSITORY_TEST_MISSION === "true"
+  })) {
     try {
       repositoryTestMission = enqueueRepositoryTestMission({ baseSha });
     } catch (error) {
