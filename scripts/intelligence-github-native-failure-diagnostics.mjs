@@ -113,6 +113,30 @@ function safeFailedChecks(mission) {
 }
 
 
+function classifyRepairFailure(error) {
+  const values = typeof error === "string"
+    ? [error]
+    : error && typeof error === "object"
+      ? [error.name, error.code, error.message]
+      : [];
+  const text = values.filter(value => typeof value === "string").join(" ").slice(0, 4000);
+  if (!text) return null;
+  const rules = [
+    ["dependency_resolution", /ERR_MODULE_NOT_FOUND|Cannot find module|Cannot resolve package|package .* not found/i],
+    ["permission_denied", /EACCES|EPERM|permission denied|not authorized|forbidden/i],
+    ["network_failure", /ECONNRESET|ECONNREFUSED|ENOTFOUND|fetch failed|network error|socket hang up/i],
+    ["timeout", /ETIMEDOUT|TimeoutError|timed? out|deadline exceeded/i],
+    ["resource_exhausted", /out of memory|ENOMEM|heap out of memory|quota exceeded|rate limit/i],
+    ["configuration_invalid", /invalid config|configuration error|config parse|malformed .*config/i],
+    ["concurrency_conflict", /lock conflict|already claimed|lease conflict|concurrent update|sha conflict/i],
+    ["validation_failure", /schema validation|invalid payload|contract violation|validation failed/i],
+    ["syntax", /SyntaxError|ERR_PARSE|unexpected token/i],
+    ["type_error", /TypeError/i],
+    ["reference_error", /ReferenceError/i]
+  ];
+  return rules.find(([, pattern]) => pattern.test(text))?.[0] || null;
+}
+
 function classifyIsolatedTestFailure(evidence, fallbackClass) {
   const text = [evidence?.stderrTail, evidence?.stdoutTail]
     .filter(value => typeof value === "string").join("\\n").slice(-4000);
@@ -252,6 +276,7 @@ function safeFailureEvidence(mission) {
     failedTestCount: Array.isArray(isolated.failedTests) ? Math.min(isolated.failedTests.length, 8) : 0,
     ...(validatedTestTargetPath ? { targetPath: validatedTestTargetPath } : {})
   } : null;
+  const repairFailureClass = classifyRepairFailure(outcome.error);
   const providerAttempts = sanitizeIntelligenceProviderAttempts(outcome.provider_diagnostic?.providerAttempts);
   // Any test-authoring failure is evidence about that lane, not proof that its source target is defective.
   const testAuthoringFailure = safeFailedChecks(mission).includes("isolated_test_authoring_failed");
@@ -262,6 +287,7 @@ function safeFailureEvidence(mission) {
   const resolvedRepairTargetClass = repairTargetPath ? "valid_non_test_source" : repairTargetClass;
   return {
     ...(failureClass ? { failureClass } : {}),
+    ...(repairFailureClass ? { repairFailureClass } : {}),
     ...(isolatedTestFailure ? { isolatedTestFailure } : {}),
     ...(resolvedRepairTargetClass ? { repairTargetClass: resolvedRepairTargetClass } : {}),
     ...(repairTargetPath ? { repairTargetPath } : {}),
@@ -421,7 +447,7 @@ export function analyzeRecentGithubNativeFailures(records, {
     const isolated = evidence.isolatedTestFailure;
     const evidenceHint = isolated
       ? " (" + isolated.failureClass + (isolated.summary ? "; " + isolated.summary.failed + " failed/" + isolated.summary.total + " total" : "") + ")"
-      : "";
+      : evidence.repairFailureClass ? " (" + evidence.repairFailureClass + ")" : "";
     const safeTargetPath = evidence.repairTargetPath || isolated?.targetPath || "";
     const targetHint = safeTargetPath ? " @ " + safeTargetPath : "";
     for (const failureCode of codes) {

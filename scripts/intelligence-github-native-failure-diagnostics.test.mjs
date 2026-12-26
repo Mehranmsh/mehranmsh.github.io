@@ -1162,3 +1162,26 @@ test("re-intakes aged repository test failures for exact current-SHA replay with
   assert.equal(result.findings[0].targetPath, undefined);
   assert.equal(result.findings[0].historical, true);
 });
+
+
+test("classifies common repair failure families without exposing raw error messages", () => {
+  const cases = [
+    [{ name: "Error", code: "ECONNRESET", message: "private endpoint details" }, "network_failure"],
+    [{ name: "TimeoutError", message: "private request details" }, "timeout"],
+    [{ name: "Error", code: "EACCES", message: "private filesystem path" }, "permission_denied"],
+    [{ name: "Error", message: "invalid config: private setting" }, "configuration_invalid"],
+    [{ name: "Error", message: "schema validation failed: private payload" }, "validation_failure"],
+    [{ name: "Error", message: "concurrent update conflict" }, "concurrency_conflict"],
+    [{ name: "Error", message: "out of memory" }, "resource_exhausted"]
+  ];
+  const result = analyzeRecentGithubNativeFailures(cases.map(([error], index) => ({
+    mission: {
+      id: "taxonomy" + String(index).padStart(3, "0"),
+      created_at: "2026-12-26T10:00:00.000Z",
+      scope: { patch_target_path: "scripts/application.mjs" },
+      outcome: { success: false, error }
+    }
+  })), { nowMs: Date.parse("2026-12-26T11:00:00.000Z") });
+  assert.deepEqual(result.failures.map(item => item.repairFailureClass), cases.map(([, expected]) => expected));
+  assert.equal(JSON.stringify(result).includes("private"), false);
+});
