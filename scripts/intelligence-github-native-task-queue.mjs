@@ -170,7 +170,8 @@ function validatePayload(actionType, payload) {
         payload.paths[0] !== payload.diagnostic.targetPath ||
         !["critical", "high", "medium", "low"].includes(payload.diagnostic.severity))) return "invalid_generic_exact_target_evidence";
     if (!syntaxFinding && !jsonFinding && !importFinding && !deterministicFinding && !htmlCssFinding && !htmlControlFinding &&
-        !genericFinding && (payload.diagnostic.targetPath !== undefined || payload.diagnostic.targetPaths !== undefined)) return "unexpected_exact_target_path";
+        !genericFinding && !genericBatchFinding &&
+        (payload.diagnostic.targetPath !== undefined || payload.diagnostic.targetPaths !== undefined)) return "unexpected_exact_target_path";
     if (htmlControlFinding && (typeof payload.diagnostic.targetPath !== "string" ||
         !/\.html$/i.test(payload.diagnostic.targetPath) || payload.paths.length !== 1 ||
         payload.paths[0] !== payload.diagnostic.targetPath || payload.diagnostic.targetPaths !== undefined ||
