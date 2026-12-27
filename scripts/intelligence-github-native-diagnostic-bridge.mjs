@@ -6,13 +6,19 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { runGithubNativeIntelligenceTick } from "./intelligence-github-native-tick.mjs";
-import { isAllowedInspectionPath, isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedInspectionPath, isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedControlPlaneRecoveryTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { createGithubNativeTask, enqueueGithubNativeTask } from "./intelligence-github-native-task-queue.mjs";
 
 // Keep producer paths identical to the queue envelope allowlist.
 function isQueueInspectionPath(path) {
   return isAllowedInspectionPath(path) &&
     !path.split("/").some(part => !part || part === "." || part === "..");
+}
+
+function isEligibleRepairDiagnosticTarget(path) {
+  return isAllowedAIPatchTarget(path) ||
+    isAllowedUIAIPatchTarget(path) ||
+    isAllowedControlPlaneRecoveryTarget(path);
 }
 
 // Recent mission failures retain their wrapper code for identity, while the
@@ -250,7 +256,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
           "critical_source_syntax_invalid", htmlControlRepairCode, "unknown"].includes(code) &&
         ["critical", "high", "medium", "low"].includes(item.severity) &&
         typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-        isAllowedAIPatchTarget(item.targetPath) && !isTestSourcePath(item.targetPath);
+        isEligibleRepairDiagnosticTarget(item.targetPath) && !isTestSourcePath(item.targetPath);
     });
     return hasSyntax || hasJson || hasImport || hasHtmlControl || hasHtmlCss || hasDeterministic || hasGenericPathFinding;
   });
@@ -319,7 +325,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     (candidate.findingTargets || []).some(item => diagnosticTargetCode(item) === code &&
       ["critical", "high", "medium", "low"].includes(item.severity) &&
       typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-      isAllowedAIPatchTarget(item.targetPath) && !isTestSourcePath(item.targetPath) &&
+      isEligibleRepairDiagnosticTarget(item.targetPath) && !isTestSourcePath(item.targetPath) &&
       !/\.test\.(?:mjs|js|cjs)$/i.test(item.targetPath)));
   const importFindings = (candidate.findingTargets || []).filter(item =>
     importRepairCodes.has(diagnosticTargetCode(item)) && typeof item?.targetPath === "string" &&
@@ -347,7 +353,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       : [...new Set((candidate.findingTargets || [])
     .filter(finding => diagnosticTargetCode(finding) === exactCode &&
       typeof finding.targetPath === "string" && isQueueInspectionPath(finding.targetPath) &&
-      (exactCode !== genericFindingCode || (isAllowedAIPatchTarget(finding.targetPath) && !isTestSourcePath(finding.targetPath))) &&
+      (exactCode !== genericFindingCode || (isEligibleRepairDiagnosticTarget(finding.targetPath) && !isTestSourcePath(finding.targetPath))) &&
       (!selectedSyntaxFinding || /\.(?:mjs|js|cjs|py)$/.test(finding.targetPath)) &&
       (!selectedJsonFinding || /\.json$/i.test(finding.targetPath)) &&
       (!selectedHtmlControlFinding || /\.html$/i.test(finding.targetPath)) &&
