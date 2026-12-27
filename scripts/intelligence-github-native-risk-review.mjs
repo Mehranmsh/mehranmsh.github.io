@@ -207,7 +207,7 @@ export function verifyRootCauseCandidateEvidence({
     scope: { ...(record.scope && typeof record.scope === "object" ? record.scope : {}), allowed_actions: [] }
   };
   const temporary = recordPath + "." + randomUUID() + ".tmp";
-  writeFileSync(temporary, JSON.stringify(next, null, 2) + "\\n", { flag: "wx" });
+  writeFileSync(temporary, JSON.stringify(next, null, 2) + "\n", { flag: "wx" });
   renameSync(temporary, recordPath);
   const verified = verifications.filter(item => item.outcome === "source_hash_and_line_provenance_verified").length;
   return {
@@ -329,7 +329,7 @@ export function applyRootCauseReviewDisposition({
     scope: { ...(existing.scope && typeof existing.scope === "object" ? existing.scope : {}), allowed_actions: [] }
   };
   const temporary = path + "." + randomUUID() + ".tmp";
-  writeFileSync(temporary, JSON.stringify(next, null, 2) + "\\n", { flag: "wx" });
+  writeFileSync(temporary, JSON.stringify(next, null, 2) + "\n", { flag: "wx" });
   renameSync(temporary, path);
   return {
     success: true, id: rootCauseId, status: decision, candidate_path: candidatePath,
