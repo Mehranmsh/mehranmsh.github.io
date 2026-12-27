@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "id": "repair-failure-repro-52045382424",
+  "idempotency_key": "repair-failure-reproduction:e553f4c457f30bd3db26ab440944df8c0eb6cca8:76f81be3988bdfd007b8",
+  "title": "Reproduce exact-SHA historical test failure",
+  "objective": "Run only the exact allowlisted failing test file read-only at the diagnostic base SHA; preserve the distinction between repository-suite and isolated-repair failures.",
+  "action_type": "diagnostic_finding_inspection",
+  "payload": {
+    "paths": [
+      "scripts/intelligence-github-native-queue.test.mjs"
+    ],
+    "diagnostic": {
+      "rootCauseKey": "repair_test_verification",
+      "failureCodes": [
+        "repository_tests_failed"
+      ],
+      "findingCodes": [
+        "recent_github_native_mission_failure"
+      ],
+      "severity": "medium",
+      "digest": "b1a4328e0cf588686d3ea7dca6d97e17c0bfff1df2c0a504fbcedb6861b21bdc",
+      "testTargetPath": "scripts/intelligence-github-native-queue.test.mjs"
+    }
+  },
+  "base_sha": "e553f4c457f30bd3db26ab440944df8c0eb6cca8",
+  "requires_ai": false,
+  "requires_d1": false,
+  "created_at": "2026-12-27T02:37:35.512Z",
+  "status": "completed",
+  "attempts": 1,
+  "max_attempts": 1,
+  "lease_token": null,
+  "lease_started_at": "2026-12-27T02:37:35.787Z",
+  "lease_expires_at": null,
+  "result": {
+    "success": true,
+    "evidence": {
+      "verified": true,
+      "baseSha": "e553f4c457f30bd3db26ab440944df8c0eb6cca8",
+      "diagnostic": {
+        "rootCauseKey": "repair_test_verification",
+        "failureCodes": [
+          "repository_tests_failed"
+        ],
+        "findingCodes": [
+          "recent_github_native_mission_failure"
+        ],
+        "severity": "medium",
+        "digest": "b1a4328e0cf588686d3ea7dca6d97e17c0bfff1df2c0a504fbcedb6861b21bdc",
+        "testTargetPath": "scripts/intelligence-github-native-queue.test.mjs"
+      },
+      "verification": {
+        "status": "not_reproduced",
+        "checks": [
+          {
+            "path": "scripts/intelligence-github-native-queue.test.mjs",
+            "exitCode": 0,
+            "timedOut": false,
+            "total": 52,
+            "passed": 52,
+            "failed": 0,
+            "failureClass": "none",
+            "runnerError": null
+          }
+        ]
+      },
+      "files": [
+        {
+          "path": "scripts/intelligence-github-native-queue.test.mjs",
+          "bytes": 66250,
+          "lines": 1340,
+          "sha256": "c21d0687d3c13a130a495dccfee8133e6184a80b8190750609857ea6a0c116fe"
+        }
+      ],
+      "total_files": 1,
+      "total_bytes": 66250
+    }
+  },
+  "finished_at": "2026-12-27T02:37:36.046Z"
+}
