@@ -2006,7 +2006,12 @@ export function observeGithubNativeFindings(options = {}) {
   const diagnosticsOnlyMutationsDisabled = !diagnosticsOnlyWorkflow || (
     (workflow.match(/if:\s*env\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true'/g) || []).length >= 4
   );
-  workflowCheck("scheduled_trigger", /schedule:[\s\S]{0,180}cron:/m.test(workflow), "hourly schedule trigger missing");
+  const manualExecutionGate =
+    /workflow_dispatch:[\s\S]*?confirm_autonomy_cycle:[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/.test(workflow) &&
+    /if:\s*github\.ref == 'refs\/heads\/main' && github.event_name == 'workflow_dispatch' && inputs\.confirm_autonomy_cycle == true/.test(workflow) &&
+    !/^  schedule:/m.test(workflow) && !/^  push:/m.test(workflow);
+  workflowCheck("manual_confirmation_gate", manualExecutionGate,
+    "autonomy execution must require explicit workflow_dispatch confirmation and have no automatic schedule or push triggers");
   workflowCheck("bounded_timeout", /timeout-minutes:\s*(?:[1-9]|1[0-5])\b/.test(workflow), "job timeout must be bounded to 1-15 minutes");
   workflowCheck("serialized_runs", /concurrency:[\s\S]{0,180}cancel-in-progress:\s*false/.test(workflow), "workflow concurrency guard missing");
   workflowCheck("diagnostics_only_mutations_disabled", diagnosticsOnlyMutationsDisabled, "diagnostics-only mode must gate inbox ingestion, repair execution, and state persistence");
