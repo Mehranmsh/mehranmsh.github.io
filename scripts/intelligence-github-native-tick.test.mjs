@@ -1913,10 +1913,11 @@ test("root-cause review dispositions are audited, SHA-bound, candidate-bound, an
   const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-disposition-"));
   const baseSha = "c".repeat(40);
   const candidatePath = "scripts/runtime.mjs";
-  const makeRecord = (id, recordBaseSha = baseSha) => writeFileSync(join(root, id + ".json"), JSON.stringify({
+  const makeRecord = (id, recordBaseSha = baseSha, provenanceVerified = true) => writeFileSync(join(root, id + ".json"), JSON.stringify({
     id, status: "review_required", source: "github_native_root_cause_analysis",
     base_sha: recordBaseSha, patch_authorized: false,
     scope: { allowed_actions: [] },
+    candidate_verifications: provenanceVerified ? [{ path: candidatePath, outcome: "source_hash_and_line_provenance_verified" }] : [],
     analysis: { candidate_targets: [{ path: candidatePath, source_sha256: "d".repeat(64) }] }
   }));
   const nonce = "11111111-1111-4111-8111-111111111111";
@@ -1935,6 +1936,15 @@ test("root-cause review dispositions are audited, SHA-bound, candidate-bound, an
     const listed = listOperationalRiskReviews({ root });
     assert.equal(listed.records[0].status, "source_defect_confirmed");
     assert.equal(listed.records[0].patch_authorized, false);
+
+    const unverifiedId = "root-cause-" + "f".repeat(40);
+    makeRecord(unverifiedId, baseSha, false);
+    assert.throws(() => applyRootCauseReviewDisposition({
+      root, rootCauseId: unverifiedId, decision: "source_defect_confirmed",
+      reviewer: "reviewer.one", expectedBaseSha: baseSha, candidatePath,
+      rationale: "Candidate needs source provenance first.",
+      attestationNonce: "55555555-5555-4555-8555-555555555555"
+    }), /root_cause_candidate_provenance_not_verified/);
 
     const evidenceId = "root-cause-" + "b".repeat(40);
     makeRecord(evidenceId);
