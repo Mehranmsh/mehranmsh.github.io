@@ -1647,3 +1647,88 @@ test("unsupported source inventory discovers TypeScript and JSX while excluding 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("root-cause analysis accepts only SHA-bound supplied files and never authorizes a patch", async () => {
+  const { createHash } = await import("node:crypto");
+  const { analyzeGithubNativeRootCause } = await import("./intelligence-github-native-root-cause-analysis.mjs");
+  const digest = value => createHash("sha256").update(value).digest("hex");
+  const testPath = "scripts/example.test.mjs";
+  const sourcePath = "scripts/example.mjs";
+  const testContent = 'import { run } from "./example.mjs";\\ntest("works", () => run());';
+  const sourceContent = "export function run() { return false; }";
+  const files = [
+    { path: testPath, sourceSha256: digest(testContent), content: testContent,
+      contentSha256: digest(testContent), truncated: false },
+    { path: sourcePath, sourceSha256: digest(sourceContent), content: sourceContent,
+      contentSha256: digest(sourceContent), truncated: false }
+  ];
+  const body = {
+    baseSha: "a".repeat(40), requestId: "b".repeat(64),
+    failureCode: "repository_tests_failed", testTargetPath: testPath,
+    testSourceSha256: digest(testContent), failureClass: "assertion",
+    testSummary: { total: 1, passed: 0, failed: 1 },
+    failureOutput: "not ok 1 - works\\nAssertionError: expected true",
+    files
+  };
+  const model = {
+    schemaVersion: 1, classification: "source_defect", confidence: 0.91,
+    summary: "The imported source function returns a value that violates the test assertion.",
+    causalChain: ["The exact test imports the supplied implementation.", "The implementation returns false where the test requires true."],
+    candidateTargets: [{ path: sourcePath, sourceSha256: digest(sourceContent),
+      rationale: "The supplied implementation contradicts the reproduced assertion.",
+      evidenceLines: [1] }],
+    missingEvidence: [],
+    repairDisposition: "separate_source_verification_required"
+  };
+  let called = false;
+  const result = await analyzeGithubNativeRootCause({ body, runAI: async input => {
+    called = true;
+    assert.equal(input.responseSchema.required.includes("candidateTargets"), true);
+    return { ok: true, text: JSON.stringify(model) };
+  }});
+  assert.equal(called, true);
+  assert.equal(result.ok, true);
+  assert.equal(result.patchAuthorized, false);
+  assert.equal(result.sourceVerificationRequired, true);
+  assert.equal(result.analysis.candidateTargets[0].path, sourcePath);
+});
+
+test("root-cause analysis rejects hallucinated paths and mismatched evidence hashes", async () => {
+  const { createHash } = await import("node:crypto");
+  const { analyzeGithubNativeRootCause } = await import("./intelligence-github-native-root-cause-analysis.mjs");
+  const digest = value => createHash("sha256").update(value).digest("hex");
+  const testContent = 'test("fails", () => { throw new Error("failure"); });';
+  const body = {
+    baseSha: "c".repeat(40), requestId: "d".repeat(64),
+    failureCode: "repository_tests_failed", testTargetPath: "scripts/failure.test.mjs",
+    testSourceSha256: digest(testContent), failureClass: "assertion",
+    testSummary: { total: 1, passed: 0, failed: 1 }, failureOutput: "AssertionError",
+    files: [{ path: "scripts/failure.test.mjs", sourceSha256: digest(testContent),
+      content: testContent, contentSha256: digest(testContent), truncated: false }]
+  };
+  const invalidModel = {
+    schemaVersion: 1, classification: "source_defect", confidence: 0.95,
+    summary: "A likely source defect was identified in an unavailable file.",
+    causalChain: ["The test fails against the checked-out source."],
+    candidateTargets: [{ path: "scripts/not-supplied.mjs", sourceSha256: "e".repeat(64),
+      rationale: "The model guessed an implementation target.", evidenceLines: [1] }],
+    missingEvidence: [], repairDisposition: "separate_source_verification_required"
+  };
+  const result = await analyzeGithubNativeRootCause({ body, runAI: async () => ({ ok: true, text: JSON.stringify(invalidModel) }) });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "root_cause_analysis_evidence_validation_failed");
+  const tampered = { ...body, files: [{ ...body.files[0], content: "changed" }] };
+  const rejected = await analyzeGithubNativeRootCause({ body: tampered, runAI: async () => {
+    throw new Error("must not call model with tampered evidence");
+  }});
+  assert.equal(rejected.code, "root_cause_evidence_digest_mismatch");
+});
+
+test("the GitHub-native root-cause endpoint is D1-exempt and uses the complex analysis quota lane", () => {
+  const worker = readFileSync("worker.js", "utf8");
+  assert.match(worker, /githubNativeRootCauseAnalysisRoute/);
+  assert.match(worker, /!githubNativePatchGenerationRoute && !githubNativeRootCauseAnalysisRoute/);
+  assert.match(worker, /operation: "root_cause_analysis"/);
+  assert.match(worker, /cloudflareReservation: 160/);
+});
