@@ -385,6 +385,12 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
       recovered.push({ taskId: path.slice(path.lastIndexOf("/") + 1).replace(/\.json$/, ""), status: "recovery_conflict" });
       continue;
     }
+    const fileTaskId = path.slice(path.lastIndexOf("/") + 1).replace(/\\.json$/, "");
+    const validation = validateGithubNativeTask(task);
+    if (!validation.valid || task.id !== fileTaskId || task.status !== "leased") {
+      recovered.push({ taskId: fileTaskId, status: "recovery_conflict", reason: validation.valid ? "task_status_or_filename_mismatch" : validation.reason });
+      continue;
+    }
     const terminalRecords = ["completed", "failed"]
       .map(status => ({ status, path: join(dir(status), task.id + ".json") }))
       .filter(record => existsSync(record.path));
@@ -513,6 +519,10 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
   if (taskId && !ID.test(taskId)) throw new TypeError("invalid_task_identity");
   for (const path of taskFiles("queued")) {
     const task = readJson(path);
+    const fileTaskId = path.slice(path.lastIndexOf("/") + 1).replace(/\\.json$/, "");
+    // Never use untrusted record identity in filesystem paths before checking
+    // it against the queue filename and the expected queued status.
+    if (!ID.test(task?.id || "") || task.id !== fileTaskId || task.status !== "queued") continue;
     // Retire stale-base work before applying the preferred-task filter.
     // Otherwise exact-task claims leave every unrelated stale task queued forever.
     // A workflow that just enqueued a diagnostic must still claim that exact task:
@@ -597,7 +607,9 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
       writeAtomicExclusive(destination, leased);
     } catch (error) {
       if (error?.code === "EEXIST") {
-        const winner = readJson(destination);
+        let winner;
+        try { winner = readJson(destination); }
+        catch { continue; }
         if (winner.id === task.id && winner.idempotency_key === task.idempotency_key &&
             winner.status === "leased" && winner.lease_token) {
           // A competing worker already owns this task, or it published the
