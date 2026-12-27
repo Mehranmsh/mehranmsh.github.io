@@ -36,6 +36,21 @@ test("causal verification requires the same reproduced failure signature and can
   assert.equal(result.patchAuthorized, false);
 });
 
+test("candidate must be the exception origin, not merely a later caller frame", () => {
+  const baseline = evidence();
+  const callPathOnly = evidence({
+    output: [
+      "not ok 1 - runtime operation",
+      "  error: AssertionError [ERR_ASSERTION]: expected true",
+      "      at TestContext.<anonymous> (/workspace/repo/scripts/runtime.test.mjs:18:5)",
+      "      at run (/workspace/repo/scripts/runtime.mjs:42:9)"
+    ].join("\n")
+  });
+  assert.equal(evaluateRootCauseCausality({
+    baseline, replay: callPathOnly, candidatePath, evidenceLines: [42]
+  }).reason, "candidate_not_reproduced_exception_origin");
+});
+
 test("causal verification remains inconclusive when the replay signature changes", () => {
   const baseline = evidence();
   const replay = evidence({ output: output.replace("expected true", "expected false") });

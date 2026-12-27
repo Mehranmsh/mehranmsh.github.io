@@ -115,20 +115,33 @@ export function evaluateRootCauseCausality({
   }
   const matchesCandidate = frame => frame.path === candidatePath &&
     evidenceLines.some(line => Math.abs(frame.line - line) <= lineTolerance);
-  const baselineFrames = baseline.frames.filter(matchesCandidate);
-  const replayFrames = replay.frames.filter(matchesCandidate);
-  if (!baselineFrames.length) {
-    return { status: "inconclusive", reason: "candidate_not_in_initial_failure_trace" };
+  const originFrame = evidence => candidatePath.endsWith(".py")
+    ? [...evidence.frames].reverse().find(frame => frame.path.endsWith(".py")) || null
+    : evidence.frames[0] || null;
+  const baselineOrigin = originFrame(baseline);
+  const replayOrigin = originFrame(replay);
+  if (!baselineOrigin || !matchesCandidate(baselineOrigin)) {
+    return {
+      status: "inconclusive",
+      reason: baseline.frames.some(matchesCandidate)
+        ? "candidate_not_initial_exception_origin"
+        : "candidate_not_in_initial_failure_trace"
+    };
   }
-  if (!replayFrames.length) {
-    return { status: "inconclusive", reason: "candidate_not_in_reproduced_failure_trace" };
+  if (!replayOrigin || !matchesCandidate(replayOrigin)) {
+    return {
+      status: "inconclusive",
+      reason: replay.frames.some(matchesCandidate)
+        ? "candidate_not_reproduced_exception_origin"
+        : "candidate_not_in_reproduced_failure_trace"
+    };
   }
   return {
     status: "causal_link_supported",
-    reason: "same_failure_signature_reproduced_through_candidate_evidence_lines",
+    reason: "same_failure_signature_reproduced_with_candidate_at_exception_origin",
     signatureSha256: baseline.signatureSha256,
-    baselineCandidateFrames: baselineFrames,
-    replayCandidateFrames: replayFrames,
+    baselineCandidateFrames: [baselineOrigin],
+    replayCandidateFrames: [replayOrigin],
     semanticDefectConfirmed: false,
     patchAuthorized: false
   };
