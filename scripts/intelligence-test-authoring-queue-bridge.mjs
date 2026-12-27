@@ -55,13 +55,22 @@ function isDeterministicStaticJavaScriptMission(mission, currentBaseSha) {
 
 function reclassifyDeterministicStaticJavaScriptMission(mission, currentBaseSha) {
   if (!isDeterministicStaticJavaScriptMission(mission, currentBaseSha)) return false;
+  let changed = false;
+  if (mission.lane !== "deterministic_static_source_contract") changed = true;
+  if (mission.requiresAI !== false) changed = true;
+  if (mission.deterministicStaticSourceContract !== true) changed = true;
+  if (mission.authoringMode !== "deterministic_static_source_contract") changed = true;
+  if (mission.reason !== "non_exporting_source_uses_deterministic_static_contract_no_ai") changed = true;
+  if (mission.status === "awaiting_ai_quota") {
+    mission.status = "awaiting_execution";
+    changed = true;
+  }
   mission.lane = "deterministic_static_source_contract";
   mission.requiresAI = false;
   mission.deterministicStaticSourceContract = true;
   mission.authoringMode = "deterministic_static_source_contract";
   mission.reason = "non_exporting_source_uses_deterministic_static_contract_no_ai";
-  if (mission.status === "awaiting_ai_quota") mission.status = "awaiting_execution";
-  return true;
+  return changed;
 }
 
 
@@ -339,15 +348,21 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
   let reclassified = 0;
   for (const item of queue.missions) {
     const mission = missionById.get(item?.missionId);
-    if (!reclassifyDeterministicStaticJavaScriptMission(mission, currentBaseSha)) continue;
-    item.lane = mission.lane;
-    item.requiresAI = false;
-    item.aiRequired = false;
-    item.authoringMode = mission.authoringMode;
-    item.sourcePath = mission.sourcePath;
-    item.updatedAt = queuedAt;
-    queue.updatedAt = queuedAt;
-    reclassified++;
+    if (!isDeterministicStaticJavaScriptMission(mission, currentBaseSha)) continue;
+    const missionChanged = reclassifyDeterministicStaticJavaScriptMission(mission, currentBaseSha);
+    const itemChanged = item.lane !== mission.lane || item.requiresAI !== false ||
+      item.aiRequired !== false || item.authoringMode !== mission.authoringMode ||
+      item.sourcePath !== mission.sourcePath;
+    if (itemChanged) {
+      item.lane = mission.lane;
+      item.requiresAI = false;
+      item.aiRequired = false;
+      item.authoringMode = mission.authoringMode;
+      item.sourcePath = mission.sourcePath;
+      item.updatedAt = queuedAt;
+      queue.updatedAt = queuedAt;
+    }
+    if (missionChanged || itemChanged) reclassified++;
   }
   const queuedMissionIds = new Set(queue.missions.map(item => item?.missionId).filter(Boolean));
   for (const mission of missionState.missions) {
