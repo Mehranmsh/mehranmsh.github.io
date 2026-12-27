@@ -2109,6 +2109,8 @@ test("pairs an unclassified reproduced test failure with same-SHA source identit
   const { resolveConfirmedGithubNativeDiagnostic } = await import("./intelligence-github-native-tick.mjs");
   const { buildGithubNativeSelfRepairMission } =
     await import("./intelligence-github-native-queue.mjs");
+  const { isBoundedGithubNativeRepairMission } =
+    await import("./intelligence-github-native-repair-runner.mjs");
   const baseSha = "e".repeat(40);
   const rootCauseKey = "repair_test_verification";
   const testTargetPath = "scripts/unclassified-runtime.test.mjs";
