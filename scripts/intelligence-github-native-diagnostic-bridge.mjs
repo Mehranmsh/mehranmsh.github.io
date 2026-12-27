@@ -229,7 +229,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     const nonSourceFailureCodes = new Set([
       "unclassified_repair_failure", "repository_tests_failed", "recent_github_native_mission_failure",
       "isolated_repair_tests_failed", "isolated_test_authoring_failed",
-      "task_checks_failed", "executor_error", "provider_error", "provider_not_configured",\n      "test_authoring_stale_base_sha", "stale_repair_mission_base", "legacy_test_authoring_lane_retired",
+      "task_checks_failed", "executor_error", "provider_error", "provider_not_configured",
+      "test_authoring_stale_base_sha", "stale_repair_mission_base", "legacy_test_authoring_lane_retired",
       "queue_directory_unreadable", "queue_read_failed", "queue_mission_unreadable",
       "queue_scan_limit_exceeded", "queue_json_corrupt", "queue_status_mismatch",
       "failed_mission_inventory_truncated", "failed_mission_inventory_unreadable",
