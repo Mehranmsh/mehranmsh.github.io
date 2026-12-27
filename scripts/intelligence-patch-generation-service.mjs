@@ -731,6 +731,27 @@ export function validateGeneratedTestContent({ content, source, sourcePath, targ
     if (!hasReadFileImport || (!content.includes(exactDoubleQuotedUrl) && !content.includes(exactSingleQuotedUrl))) {
       return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "static_source_read_contract_required" } };
     }
+    const imports = [...content.matchAll(/^\s*import\s+([\s\S]*?)\s+from\s*(['"])([^'"]+)\2\s*;?\s*$/gm)];
+    const allowedImports = new Set(["node:test", "node:assert/strict", "node:fs"]);
+    if (imports.some(match => !allowedImports.has(match[3]))) {
+      return { ok: false, code: "generated_test_contract_invalid",
+        diagnostic: { stage: "generated_test_contract", reason: "static_source_test_unsafe_import" } };
+    }
+    const fsImports = [...content.matchAll(/^\s*import\s+([\s\S]*?)\s+from\s*(['"])node:fs\2\s*;?\s*$/gm)];
+    if (fsImports.length !== 1 || fsImports[0][1].replace(/\s+/g, " ").trim() !== "{ readFileSync }") {
+      return { ok: false, code: "generated_test_contract_invalid",
+        diagnostic: { stage: "generated_test_contract", reason: "static_source_test_filesystem_api_not_allowlisted" } };
+    }
+    const executable = maskNonCodeForCallDetection(content);
+    const readCalls = executable.match(/\breadFileSync\s*\(/g) || [];
+    if (readCalls.length !== 1) {
+      return { ok: false, code: "generated_test_contract_invalid",
+        diagnostic: { stage: "generated_test_contract", reason: "static_source_test_extra_file_read" } };
+    }
+    if (/\b(?:require|import\s*\(|spawnSync|execSync|execFileSync|spawn|exec|fork|eval|Function|fetch|WebSocket|XMLHttpRequest|writeFileSync|appendFileSync|existsSync|mkdirSync|mkdtempSync|rmSync|readdirSync|statSync|lstatSync|realpathSync|unlinkSync|renameSync|openSync|readFile|writeFile)\s*\(/.test(executable)) {
+      return { ok: false, code: "generated_test_contract_invalid",
+        diagnostic: { stage: "generated_test_contract", reason: "static_source_test_runtime_or_network_execution_forbidden" } };
+    }
   }
   return { ok: true, importSpecifier, sourceAccessMode: sourceHasExports ? "module_import" : "static_source_read" };
 }
