@@ -182,6 +182,8 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
   const failureDetails = safeOutput.split(/\r?\n/)
     .filter(line => /(?:not ok |AssertionError|ERR_ASSERTION|SyntaxError|ReferenceError|TypeError|ModuleNotFoundError|ImportError|Error:)/i.test(line))
     .slice(0, 12).map(line => line.slice(0, 300));
+  const status = result.status === 0 && !result.error && total > 0 ? "not_reproduced"
+    : !timedOut && !spawnFailed && result.status === 1 && total > 0 && failed > 0 ? "test_failure_reproduced" : "inconclusive";
   const check = { path: testTargetPath, exitCode: Number.isInteger(result.status) ? result.status : null,
     timedOut, total, passed, failed, failureClass,
     runnerError: timedOut ? "timeout" : spawnFailed ? "runner_error" : null,
@@ -189,8 +191,6 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
       outputExcerpt: safeOutput,
       failureDetails
     } : {}) };
-  const status = result.status === 0 && !result.error && total > 0 ? "not_reproduced"
-    : !timedOut && !spawnFailed && result.status === 1 && total > 0 && failed > 0 ? "test_failure_reproduced" : "inconclusive";
   return { status, checks: [check], ...(status === "inconclusive" ? {
     reason: timedOut ? "exact_test_timeout" : spawnFailed ? "exact_test_runner_error" : "test_failure_not_proven_by_runner_summary"
   } : {}) };
