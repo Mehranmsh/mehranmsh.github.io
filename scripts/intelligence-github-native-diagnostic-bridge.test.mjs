@@ -147,7 +147,7 @@ test("queues a medium-severity deterministic finding only with its exact target 
 test("HTML and CSS bridge selects only targets with the required source extension", () => {
   const cases = [
     { code: "css_asset_target_missing", valid: "pages/home.html", invalid: "scripts/not-a-style.js" },
-    { code: "html_media_target_missing", valid: "pages/home.html", invalid: "assets/css/not-a-page.css" }
+    { code: "html_script_target_missing", valid: "pages/home.html", invalid: "assets/css/not-a-page.css" }
   ];
   for (let index = 0; index < cases.length; index += 1) {
     const item = cases[index];
@@ -161,7 +161,7 @@ test("HTML and CSS bridge selects only targets with the required source extensio
           rootCauseKey: item.code, maxSeverity: "high", findingCodes: [item.code],
           affectedTargets: [item.valid, item.invalid],
           findingTargets: [
-            { code: item.code, targetPath: item.valid, severity: "high", ...(item.code === "css_asset_target_missing" ? { referenceKind: "import", referencedTargetPath: "assets/css/site.css", referenceSource: "@import url(assets/css/site.css)", referenceIndex: 1 } : { referencedTargetPath: "assets/media/image.webp", referenceSource: "<img src=assets/media/image.webp>", referenceIndex: 1, referenceTag: "img", referenceAttribute: "src" }) },
+            { code: item.code, targetPath: item.valid, severity: "high", ...(item.code === "css_asset_target_missing" ? { referenceKind: "import", referencedTargetPath: "assets/css/site.css", referenceSource: "@import url(assets/css/site.css)", referenceIndex: 1 } : { referencedTargetPath: "assets/js/app.mjs", referenceSource: "<script src=assets/js/app.mjs>", referenceIndex: 1, referenceTag: "script", referenceAttribute: "src" }) },
             { code: item.code, targetPath: item.invalid, severity: "high" }
           ]
         }]
@@ -579,6 +579,137 @@ test("bridges a missing external HTML script with exact reference provenance for
   }
 });
 
+
+test("generic diagnostic intake excludes operational, protected, documentation, and test-only targets without starving valid repairs", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-generic-repair-policy-"));
+  try {
+    process.chdir(root);
+    const result = buildDiagnosticInspectionTask({ runId: "0", diagnostics: {
+      baseSha: "c".repeat(40),
+      findingGroups: [
+        { rootCauseKey: "provider_quota", maxSeverity: "high",
+          findingCodes: ["ai_provider_daily_quota"], affectedTargets: ["scripts/intelligence-scheduler.mjs"],
+          findingTargets: [{ code: "ai_provider_daily_quota", targetPath: "scripts/intelligence-scheduler.mjs", severity: "high" }] },
+        { rootCauseKey: "protected_policy", maxSeverity: "high",
+          findingCodes: ["application_invariant_broken"], affectedTargets: ["scripts/intelligence-patch-policy.mjs"],
+          findingTargets: [{ code: "application_invariant_broken", targetPath: "scripts/intelligence-patch-policy.mjs", severity: "high" }] },
+        { rootCauseKey: "protected_import", maxSeverity: "high",
+          findingCodes: ["protected_relative_import_target_missing"], affectedTargets: ["scripts/application-service.mjs"],
+          findingTargets: [{ code: "protected_relative_import_target_missing", targetPath: "scripts/application-service.mjs", missingSpecifier: "../protected/module.mjs", severity: "high" }] },
+        { rootCauseKey: "documentation_only", maxSeverity: "medium",
+          findingCodes: ["documentation_invariant_broken"], affectedTargets: ["docs/architecture.md"],
+          findingTargets: [{ code: "documentation_invariant_broken", targetPath: "docs/architecture.md", severity: "medium" }] },
+        { rootCauseKey: "valid_application_source", maxSeverity: "medium",
+          findingCodes: ["application_invariant_broken"], affectedTargets: ["scripts/application-service.mjs"],
+          findingTargets: [{ code: "application_invariant_broken", targetPath: "scripts/application-service.mjs", severity: "medium" }] }
+      ]
+    }});
+    assert.equal(result.queued, true);
+    const files = readdirSync("intelligence/github-native/tasks/queued");
+    assert.equal(files.length, 1);
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", files[0]), "utf8"));
+    assert.deepEqual(task.payload.paths, ["scripts/application-service.mjs"]);
+    assert.equal(task.payload.diagnostic.rootCauseKey, "valid_application_source");
+    assert.deepEqual(task.payload.diagnostic.findingCodes, ["application_invariant_broken"]);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("does not create generic repair inspection tasks when only non-repairable targets are present", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-no-generic-repair-target-"));
+  try {
+    process.chdir(root);
+    const result = buildDiagnosticInspectionTask({ runId: "0", diagnostics: {
+      baseSha: "d".repeat(40),
+      findingGroups: [
+        { rootCauseKey: "provider_quota", maxSeverity: "high",
+          findingCodes: ["ai_provider_daily_quota"], affectedTargets: ["scripts/app.mjs"],
+          findingTargets: [{ code: "ai_provider_daily_quota", targetPath: "scripts/app.mjs", severity: "high" }] },
+        { rootCauseKey: "protected_policy", maxSeverity: "high",
+          findingCodes: ["application_invariant_broken"], affectedTargets: ["scripts/intelligence-patch-policy.mjs"],
+          findingTargets: [{ code: "application_invariant_broken", targetPath: "scripts/intelligence-patch-policy.mjs", severity: "high" }] },
+        { rootCauseKey: "documentation_only", maxSeverity: "medium",
+          findingCodes: ["documentation_invariant_broken"], affectedTargets: ["docs/architecture.md"],
+          findingTargets: [{ code: "documentation_invariant_broken", targetPath: "docs/architecture.md", severity: "medium" }] }
+      ]
+    }});
+    assert.equal(result.queued, false);
+    assert.equal(result.reason, "no_actionable_path_scoped_finding");
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("skips a protected generic target and selects the later repairable target in the same group", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-generic-target-fallback-"));
+  try {
+    process.chdir(root);
+    const result = buildDiagnosticInspectionTask({ runId: "0", diagnostics: {
+      baseSha: "f".repeat(40),
+      findingGroups: [{
+        rootCauseKey: "mixed_generic_targets",
+        maxSeverity: "high",
+        findingCodes: ["protected_policy_invariant", "ai_provider_daily_quota", "application_service_invariant"],
+        affectedTargets: [
+          "scripts/intelligence-patch-policy.mjs",
+          "scripts/application-service.mjs"
+        ],
+        findingTargets: [
+          { code: "protected_policy_invariant", targetPath: "scripts/intelligence-patch-policy.mjs", severity: "high" },
+          { code: "ai_provider_daily_quota", targetPath: "scripts/application-service.mjs", severity: "high" },
+          { code: "application_service_invariant", targetPath: "scripts/application-service.mjs", severity: "medium" }
+        ]
+      }]
+    }});
+    assert.equal(result.queued, true);
+    const files = readdirSync("intelligence/github-native/tasks/queued");
+    assert.equal(files.length, 1);
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", files[0]), "utf8"));
+    assert.deepEqual(task.payload.paths, ["scripts/application-service.mjs"]);
+    assert.deepEqual(task.payload.diagnostic.findingCodes, ["application_service_invariant"]);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("does not route unsupported HTML media findings into the bounded repair lane", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-html-media-not-repairable-"));
+  try {
+    process.chdir(root);
+    const result = buildDiagnosticInspectionTask({ runId: "0", diagnostics: {
+      baseSha: "e".repeat(40),
+      findingGroups: [{
+        rootCauseKey: "html_media_target_missing",
+        maxSeverity: "high",
+        findingCodes: ["html_media_target_missing"],
+        affectedTargets: ["pages/home.html"],
+        findingTargets: [{
+          code: "html_media_target_missing",
+          targetPath: "pages/home.html",
+          referencedTargetPath: "assets/media/missing.webp",
+          referenceSource: "<img src=assets/media/missing.webp>",
+          referenceIndex: 1,
+          referenceTag: "img",
+          referenceAttribute: "src",
+          severity: "high"
+        }]
+      }]
+    }});
+    assert.equal(result.queued, false);
+    assert.equal(result.reason, "no_actionable_path_scoped_finding");
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("queues fixed-scope operational risk inspections even when no finding groups exist", () => {
   const previous = process.cwd();
