@@ -778,24 +778,34 @@ test("root-cause candidate verification checks exact source provenance but never
       max_attempts: 1
     });
     assert.equal(validateGithubNativeTask(candidateTask).valid, true);
+    mkdirSync("intelligence/github-native/review_required", { recursive: true });
+    writeFileSync(join("intelligence/github-native/review_required", candidateTask.payload.rootCauseId + ".json"), JSON.stringify({
+      id: candidateTask.payload.rootCauseId, status: "source_defect_confirmed",
+      source: "github_native_root_cause_analysis", base_sha: baseSha,
+      failure_code: candidateTask.payload.failureCode, test_target_path: candidateTask.payload.testTargetPath,
+      verification_task_id: candidateTask.id, patch_authorized: false, scope: { allowed_actions: [] },
+      analysis: { classification: "source_defect", candidate_targets: [{
+        path: candidateTask.payload.candidatePath, source_sha256: sourceSha256,
+        evidence_lines: [2]
+      }] }
+    }));
     const result = executeGithubNativeTask(candidateTask);
     assert.equal(result.success, true);
     assert.equal(result.evidence.verification.status, "candidate_provenance_verified_test_not_reproduced");
     assert.equal(result.evidence.testVerification.status, "not_reproduced");
+    assert.equal(result.evidence.reviewRecordUpdate.success, true);
+    const reviewPath = join("intelligence/github-native/review_required", candidateTask.payload.rootCauseId + ".json");
+    assert.equal(JSON.parse(readFileSync(reviewPath, "utf8")).candidate_task_verification.test_status, "not_reproduced");
     assert.equal(result.evidence.semanticDefectConfirmed, false);
     assert.equal(result.evidence.patchAuthorized, false);
     assert.deepEqual(result.evidence.allowedActions, []);
 
-    const staleCandidate = createGithubNativeTask({
-      ...candidateTask,
-      id: "root-cause-verify-stale",
-      idempotency_key: "root-cause-verify-stale-key",
-      payload: { ...candidateTask.payload, sourceSha256: "f".repeat(64) }
-    });
-    const mismatch = executeGithubNativeTask(staleCandidate);
+    writeFileSync("scripts/runtime.mjs", "export function calculate() { return 8; }\n// changed evidence\n");
+    const mismatch = executeGithubNativeTask(candidateTask);
     assert.equal(mismatch.success, false);
     assert.equal(mismatch.evidence.verification.status, "source_hash_mismatch");
     assert.equal(mismatch.evidence.patchAuthorized, false);
+    assert.equal(JSON.parse(readFileSync(reviewPath, "utf8")).candidate_task_verification.outcome, "source_hash_mismatch");
   } finally {
     if (previousSha === undefined) delete process.env.GITHUB_SHA;
     else process.env.GITHUB_SHA = previousSha;
